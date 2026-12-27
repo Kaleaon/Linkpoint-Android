@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.AvatarComplexitySeverity
+import app.linkpoint.core.scene.ParcelBudgetSeverity
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
@@ -1950,5 +1952,249 @@ class HudOverlayContrastAndSafeAreaTest {
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )
+    }
+
+    @Test
+    fun brutalistProjected3dOverlaysHonorResolvedLookTokensAndContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST, cs)
+            val look = LookResolver.resolve(LayoutPacks.BRUTALIST, cs, extra)
+            val tag = "${palette.key}+brutalist"
+
+            // 1. Shared surface alpha helper returns 1.0f in Brutalist even with glassEnabled=true.
+            val surfaceAlpha = resolveProjectedOverlaySurfaceAlpha(
+                look = look,
+                glassEnabled = true,
+                translucentAlpha = 0.80f,
+            )
+            if (surfaceAlpha != 1f) {
+                failures += "$tag/surfaceAlpha: expected 1f, got $surfaceAlpha"
+            }
+
+            // 2. Projected world label frame style (nameplates & hover text).
+            val frameStyle = resolveProjectedWorldLabelFrameStyle(
+                layout = LayoutPacks.BRUTALIST,
+                look = look,
+                colorScheme = cs,
+                extraColors = extra,
+                glassEnabled = true,
+            )
+            if (frameStyle.cornerStyle != HudOverlayCornerStyle.SHARP) {
+                failures += "$tag/worldLabel: expected SHARP cornerStyle, got ${frameStyle.cornerStyle}"
+            }
+            if (frameStyle.nameplateFill.alpha != 1f) {
+                failures += "$tag/worldLabel: nameplateFill alpha ${frameStyle.nameplateFill.alpha} != 1f"
+            }
+            if (frameStyle.hoverFill.alpha != 1f) {
+                failures += "$tag/worldLabel: hoverFill alpha ${frameStyle.hoverFill.alpha} != 1f"
+            }
+            if (frameStyle.borderColor.alpha != 1f) {
+                failures += "$tag/worldLabel: borderColor alpha ${frameStyle.borderColor.alpha} != 1f"
+            }
+            if (frameStyle.borderWidthDp != 1.dp) {
+                failures += "$tag/worldLabel: borderWidthDp ${frameStyle.borderWidthDp} != 1.dp"
+            }
+            val labelBorderRatio = ColorContrast.contrastRatio(frameStyle.borderColor, frameStyle.nameplateFill)
+            if (labelBorderRatio < look.chromeFloor) {
+                failures += "$tag/worldLabel: border contrast $labelBorderRatio < ${look.chromeFloor}"
+            }
+
+            // 3. Projected chat & voice bubble chrome colors.
+            val bubbleChrome = resolveProjectedBubbleChromeColors(
+                frameStyle = frameStyle,
+                colorScheme = cs,
+                extraColors = extra,
+                look = look,
+                clampedBubbleOpacity = 0.78f,
+                glassEnabled = true,
+            )
+            if (bubbleChrome.chatBubbleBaseFill.alpha != 1f) {
+                failures += "$tag/chatBubble: fill alpha ${bubbleChrome.chatBubbleBaseFill.alpha} != 1f"
+            }
+            if (bubbleChrome.voiceBubbleBaseFill.alpha != 1f) {
+                failures += "$tag/voiceBubble: fill alpha ${bubbleChrome.voiceBubbleBaseFill.alpha} != 1f"
+            }
+            if (bubbleChrome.chatBubbleBorderBaseColor.alpha != 1f) {
+                failures += "$tag/chatBubble: border alpha ${bubbleChrome.chatBubbleBorderBaseColor.alpha} != 1f"
+            }
+            if (bubbleChrome.voiceBubbleLiveBorderColor.alpha != 1f) {
+                failures += "$tag/voiceBubble: live border alpha ${bubbleChrome.voiceBubbleLiveBorderColor.alpha} != 1f"
+            }
+            if (bubbleChrome.voiceBubbleRecentBorderColor.alpha != 1f) {
+                failures += "$tag/voiceBubble: recent border alpha ${bubbleChrome.voiceBubbleRecentBorderColor.alpha} != 1f"
+            }
+            if (ColorContrast.contrastRatio(bubbleChrome.chatBubbleTextColor, bubbleChrome.chatBubbleBaseFill) < look.textFloor) {
+                failures += "$tag/chatBubble: text contrast < ${look.textFloor}"
+            }
+            if (ColorContrast.contrastRatio(bubbleChrome.voiceBubbleTextColor, bubbleChrome.voiceBubbleBaseFill) < look.textFloor) {
+                failures += "$tag/voiceBubble: text contrast < ${look.textFloor}"
+            }
+            if (ColorContrast.contrastRatio(bubbleChrome.chatBubbleBorderBaseColor, bubbleChrome.chatBubbleBaseFill) < look.chromeFloor) {
+                failures += "$tag/chatBubble: border contrast < ${look.chromeFloor}"
+            }
+
+            // 4. Projected LookAt crosshair name pills inherit opaque 1.0f fill & border.
+            val lookAtStyle = resolveProjectedLookAtFrameStyle(
+                layout = LayoutPacks.BRUTALIST,
+                look = look,
+                colorScheme = cs,
+                extraColors = extra,
+                glassEnabled = true,
+            )
+            if (lookAtStyle.cornerStyle != HudOverlayCornerStyle.SHARP) {
+                failures += "$tag/lookAt: expected SHARP cornerStyle, got ${lookAtStyle.cornerStyle}"
+            }
+            if (lookAtStyle.fillColor.alpha != 1f) {
+                failures += "$tag/lookAt: fillColor alpha ${lookAtStyle.fillColor.alpha} != 1f"
+            }
+            if (lookAtStyle.borderColor.alpha != 1f) {
+                failures += "$tag/lookAt: borderColor alpha ${lookAtStyle.borderColor.alpha} != 1f"
+            }
+            if (lookAtStyle.borderWidthDp != 1.dp) {
+                failures += "$tag/lookAt: borderWidthDp ${lookAtStyle.borderWidthDp} != 1.dp"
+            }
+            if (ColorContrast.contrastRatio(lookAtStyle.borderColor, lookAtStyle.fillColor) < look.chromeFloor) {
+                failures += "$tag/lookAt: border contrast < ${look.chromeFloor}"
+            }
+
+            // 5. Spatial pin & voice/X-Ray emphasis border tokens enforce 1.dp and 1.0f alpha.
+            for (selected in listOf(false, true)) {
+                val pinWidth = resolveProjectedSpatialPinBorderWidth(look, isSelected = selected)
+                val pinAlpha = resolveProjectedSpatialPinBorderAlpha(look, isSelected = selected)
+                if (pinWidth != 1.dp) {
+                    failures += "$tag/spatialPin(selected=$selected): borderWidth $pinWidth != 1.dp"
+                }
+                if (pinAlpha != 1f) {
+                    failures += "$tag/spatialPin(selected=$selected): borderAlpha $pinAlpha != 1f"
+                }
+            }
+            val emphasisWidth = resolveProjectedEmphasisBorderWidth(look, preferredWidth = 1.5.dp)
+            if (emphasisWidth != 1.dp) {
+                failures += "$tag/emphasisBorderWidth: $emphasisWidth != 1.dp"
+            }
+
+            // 6. ARC complexity badges and object-budget badges use opaque blended containers with >= 4.5:1 text.
+            for (severity in AvatarComplexitySeverity.entries) {
+                val arcColors = resolveOverlayArcBadgeColors(
+                    colorScheme = cs,
+                    lpColors = extra,
+                    severity = severity,
+                    pillFill = frameStyle.nameplateFill,
+                    look = look,
+                    glassEnabled = true,
+                )
+                if (arcColors.badgeContainerColor.alpha != 1f) {
+                    failures += "$tag/arcBadge($severity): container alpha ${arcColors.badgeContainerColor.alpha} != 1f"
+                }
+                val textRatio = ColorContrast.contrastRatio(arcColors.badgeTextColor, arcColors.badgeContainerColor)
+                if (textRatio < look.textFloor) {
+                    failures += "$tag/arcBadge($severity): text contrast $textRatio < ${look.textFloor}"
+                }
+                val borderRatio = ColorContrast.contrastRatio(arcColors.badgeBorderColor, frameStyle.nameplateFill)
+                if (borderRatio < look.chromeFloor) {
+                    failures += "$tag/arcBadge($severity): border contrast $borderRatio < ${look.chromeFloor}"
+                }
+            }
+            for (severity in ParcelBudgetSeverity.entries) {
+                val budgetColors = resolveProjectedBudgetBadgeColors(
+                    severityColor = Color(severity.badgeArgb),
+                    surfaceContainer = cs.surfaceContainer,
+                    pillFill = frameStyle.nameplateFill,
+                    defaultTextColor = cs.onSurface,
+                    look = look,
+                    glassEnabled = true,
+                )
+                if (budgetColors.containerColor.alpha != 1f) {
+                    failures += "$tag/budgetBadge($severity): container alpha ${budgetColors.containerColor.alpha} != 1f"
+                }
+                val textRatio = ColorContrast.contrastRatio(budgetColors.textColor, budgetColors.containerColor)
+                if (textRatio < look.textFloor) {
+                    failures += "$tag/budgetBadge($severity): text contrast $textRatio < ${look.textFloor}"
+                }
+                val borderRatio = ColorContrast.contrastRatio(budgetColors.borderColor, frameStyle.nameplateFill)
+                if (borderRatio < look.chromeFloor) {
+                    failures += "$tag/budgetBadge($severity): border contrast $borderRatio < ${look.chromeFloor}"
+                }
+            }
+        }
+
+        assertTrue(
+            "Brutalist projected 3D overlay contract failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun nonBrutalistProjected3dOverlaysPreserveTranslucentFillsAndPackBorderWidths() {
+        val palette = Palettes.ALL.first()
+        for (pack in listOf(
+            LayoutPacks.DEFAULT,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.CYBERPUNK,
+        )) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val look = LookResolver.resolve(pack, cs, extra)
+
+            assertEquals(
+                "${pack.key}: surfaceAlpha should preserve translucentAlpha when glassEnabled=true",
+                0.80f,
+                resolveProjectedOverlaySurfaceAlpha(look, glassEnabled = true, translucentAlpha = 0.80f),
+                0.0001f,
+            )
+            assertEquals(
+                "${pack.key}: selected spatial pin border should remain 2.dp",
+                2.dp,
+                resolveProjectedSpatialPinBorderWidth(look, isSelected = true),
+            )
+            assertEquals(
+                "${pack.key}: unselected spatial pin border should remain 1.25.dp",
+                1.25.dp,
+                resolveProjectedSpatialPinBorderWidth(look, isSelected = false),
+            )
+            assertEquals(
+                "${pack.key}: unselected spatial pin border alpha should remain 0.85f",
+                0.85f,
+                resolveProjectedSpatialPinBorderAlpha(look, isSelected = false),
+                0.0001f,
+            )
+            assertEquals(
+                "${pack.key}: emphasis border width should remain 1.5.dp",
+                1.5.dp,
+                resolveProjectedEmphasisBorderWidth(look, preferredWidth = 1.5.dp),
+            )
+            val arcColors = resolveOverlayArcBadgeColors(
+                colorScheme = cs,
+                lpColors = extra,
+                severity = AvatarComplexitySeverity.OVER_LIMIT,
+                pillFill = cs.surfaceContainer.copy(alpha = NAMEPLATE_PILL_ALPHA),
+                look = look,
+                glassEnabled = true,
+            )
+            assertEquals(
+                "${pack.key}: ARC badge container alpha should remain 0.94f",
+                0.94f,
+                arcColors.badgeContainerColor.alpha,
+                0.0001f,
+            )
+            val budgetContainer = resolveProjectedSeverityBadgeContainerColor(
+                severityColor = Color(ParcelBudgetSeverity.HIGH.badgeArgb),
+                surfaceContainer = cs.surfaceContainer,
+                look = look,
+                glassEnabled = true,
+            )
+            assertEquals(
+                "${pack.key}: budget badge container alpha should remain 0.28f",
+                0.28f,
+                budgetContainer.alpha,
+                0.0001f,
+            )
+        }
     }
 }
