@@ -374,7 +374,7 @@ internal fun BugReportingSettingsCard(state: DiagnosticsSectionsState) {
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(LinkpointIcons.System.DebugConsole, contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.shell_bug_report_test_capture))
                 }
             }
@@ -760,7 +760,7 @@ internal fun ManualBugReportExportActions(state: DiagnosticsSectionsState) {
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Action.Download, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(stringResource(R.string.shell_bug_report_save_to_downloads))
             }
             ThemedButton(
@@ -838,7 +838,7 @@ internal fun BugReportsFilterHeader(state: DiagnosticsSectionsState) {
                         variant = ThemedButtonVariant.TEXT,
                     ) {
                         Icon(LinkpointIcons.Action.Download, contentDescription = null)
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(stringResource(R.string.shell_bug_report_save_all))
                     }
                     ThemedButton(
@@ -877,7 +877,7 @@ internal fun BugReportsFilterHeader(state: DiagnosticsSectionsState) {
                 }
             },
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
         ThemedFlowActionRow(
             modifier = Modifier.selectableGroup(),
             horizontalSpacing = 6.dp,

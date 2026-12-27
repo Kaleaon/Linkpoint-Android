@@ -147,15 +147,19 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                         tabHorizontalPadding = lcarsTabHorizontalPadding,
                         availableWidthDp = effectiveNavBarWidth,
                     )
+                    val barVerticalPadding = if (isWorldMode) {
+                        LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING
+                    } else {
+                        (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp)
+                    }
                     val barContent: @Composable (Modifier) -> Unit = { navBarModifier ->
                         AdaptiveCompactNavBar(
                             items = state.navLayout.compactItems,
                             selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                             modifier = navBarModifier,
-                            // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
                                 horizontal = barHorizontalPadding,
-                                vertical = if (isWorldMode) LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING else (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
+                                vertical = barVerticalPadding,
                             ),
                             horizontalArrangement = Arrangement.spacedBy(interTabSpacing),
                             scrollHorizontalArrangement = Arrangement.spacedBy(interTabSpacing),
