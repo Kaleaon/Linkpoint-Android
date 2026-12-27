@@ -1427,10 +1427,29 @@ internal fun StargateCommandShell(
                             Spacer(Modifier.height(2.dp))
                         }
                     }
-                    val chevronSectorSubtitle = if (state.subtitle.isNotBlank()) {
-                        "$sectorLabelUpper · ${state.subtitle.uppercase(Locale.getDefault())}"
-                    } else {
-                        sectorLabelUpper
+                    val headerSubtitle = when (chevronLayout.mode) {
+                        StargateHeaderChevronMode.FULL_ROW -> {
+                            if (state.subtitle.isNotBlank()) {
+                                state.subtitle.trim().uppercase(Locale.getDefault())
+                            } else {
+                                ""
+                            }
+                        }
+
+                        StargateHeaderChevronMode.COMPACT_HAIRLINE,
+                        StargateHeaderChevronMode.COMPACT_INLINE,
+                        -> {
+                            val chevronSectorSubtitle = if (state.subtitle.isNotBlank()) {
+                                "$sectorLabelUpper · ${state.subtitle.trim().uppercase(Locale.getDefault())}"
+                            } else {
+                                sectorLabelUpper
+                            }
+                            stringResource(
+                                R.string.shell_design_pack_chevron,
+                                activeSector.chevronNumber,
+                                chevronSectorSubtitle,
+                            )
+                        }
                     }
                     ShellHeaderWithBottomRule(
                         overlayRule = compactPolicy.collapseHeaderToSingleLine,
@@ -1438,11 +1457,7 @@ internal fun StargateCommandShell(
                     ) {
                         ShellHeaderRow(
                             state = state,
-                            subtitleText = stringResource(
-                                R.string.shell_design_pack_chevron,
-                                activeSector.chevronNumber,
-                                chevronSectorSubtitle,
-                            ),
+                            subtitleText = headerSubtitle,
                             titleStyle = MaterialTheme.typography.titleMedium,
                             titleColor = stargateColors.labelColor,
                             titleFontWeight = FontWeight.Bold,
