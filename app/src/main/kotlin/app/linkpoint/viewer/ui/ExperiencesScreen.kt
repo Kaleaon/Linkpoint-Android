@@ -16,8 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -232,7 +230,7 @@ internal fun ExperiencesScreen(
                         kind = StateBlockKind.EMPTY,
                         title = stringResource(R.string.experiences_unsupported_title),
                         message = stringResource(R.string.experiences_unsupported_body),
-                        icon = Icons.Filled.Security,
+                        icon = LinkpointIcons.System.Security,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -415,7 +413,7 @@ internal fun ExperiencesScreen(
                     LinkpointStateBlock(
                         kind = StateBlockKind.EMPTY,
                         message = emptyMessage,
-                        icon = Icons.Filled.Security,
+                        icon = LinkpointIcons.System.Security,
                         actionLabel = actionLabel,
                         onAction = onAction,
                         modifier = Modifier
@@ -630,7 +628,7 @@ internal fun ExperienceDetailSheetContent(
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Icon(
-                imageVector = Icons.Filled.Security,
+                imageVector = LinkpointIcons.System.Security,
                 contentDescription = null,
                 tint = cs.primary,
                 modifier = Modifier.size(22.dp),

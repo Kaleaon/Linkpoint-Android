@@ -3006,8 +3006,10 @@
     <string name="world_gestures_soundboard_color_primary">Primary</string>
     <string name="world_gestures_soundboard_color_secondary">Secondary</string>
     <string name="world_gestures_soundboard_color_tertiary">Accent</string>
+    <string name="world_gestures_soundboard_customize_tile_cd">Customize %1$s</string>
     <string name="world_gestures_soundboard_customize_title">Customize tile</string>
     <string name="world_gestures_soundboard_empty">No active gestures in this view. Activate gestures in List mode or long-press a tile to pin favorites.</string>
+    <string name="world_gestures_soundboard_favorite_state">Pinned to Favorites</string>
     <string name="world_gestures_soundboard_favorites">Favorites</string>
     <string name="world_gestures_soundboard_icon_bolt">Bolt</string>
     <string name="world_gestures_soundboard_icon_chat">Chat</string>
@@ -3028,7 +3030,7 @@
     <string name="world_gestures_soundboard_quick_strip_hide_cd">Hide Quick Soundboard bar</string>
     <string name="world_gestures_soundboard_quick_strip_toggle">Quick bar</string>
     <string name="world_gestures_soundboard_recent">Recent</string>
-    <string name="world_gestures_soundboard_tile_cd">Play %1$s. Long-press to pin or customize.</string>
+    <string name="world_gestures_soundboard_tile_cd">Play %1$s</string>
     <string name="world_gestures_soundboard_tile_color_section">Tile color</string>
     <string name="world_gestures_soundboard_tile_icon_section">Tile icon</string>
     <string name="world_gestures_soundboard_unpin_favorite">Remove from Favorites</string>
@@ -4413,6 +4415,7 @@
     </plurals>
     <string name="world_poser_capture_mode_body">Body</string>
     <string name="world_poser_capture_mode_face">Face</string>
+    <string name="world_poser_capture_model_missing">Pose model (pose_landmarker.task) is missing. Download or provision it locally to enable body pose capture; manual bone posing remains available.</string>
     <string name="world_poser_capture_no_face">No facial expression detected. Try better lighting and face the camera directly.</string>
     <string name="world_poser_capture_no_pose">No clear body pose detected. Try better lighting or a fuller view of the subject.</string>
     <string name="world_poser_capture_paused_low_memory">Live camera capture paused due to low device memory.</string>

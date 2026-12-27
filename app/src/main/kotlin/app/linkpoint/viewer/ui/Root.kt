@@ -42,12 +42,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.ViewSidebar
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
@@ -3019,7 +3014,7 @@ internal fun HeaderActionIcons(
         }
 
         var voiceStatusLabel: String? = null
-        var voiceIcon = Icons.Filled.RecordVoiceOver
+        var voiceIcon = LinkpointIcons.Comms.VoiceSpeaking
         if (host != null) {
             val voice = host.session.voice
             val voiceState by voice.state.collectAsStateWithLifecycle()
@@ -3057,17 +3052,17 @@ internal fun HeaderActionIcons(
             voiceStatusLabel = resolvedLabel
             voiceIcon = when (voiceState) {
                 VoiceSessionState.CONNECTED -> when {
-                    !activeCallLabel.isNullOrBlank() -> Icons.Filled.Call
+                    !activeCallLabel.isNullOrBlank() -> LinkpointIcons.Comms.VoiceCall
 
                     voiceMicMuted || voiceListenOnly || voiceModeratorMuted ||
-                        (voicePttEnabled && !voicePttActive) -> Icons.Filled.MicOff
+                        (voicePttEnabled && !voicePttActive) -> LinkpointIcons.Media.VoiceMicOff
 
                     else -> LinkpointIcons.Media.VoiceMic
                 }
 
-                VoiceSessionState.CONNECTING -> Icons.Filled.GraphicEq
+                VoiceSessionState.CONNECTING -> LinkpointIcons.Media.AudioEqualizer
 
-                else -> Icons.Filled.RecordVoiceOver
+                else -> LinkpointIcons.Comms.VoiceSpeaking
             }
             if (!collapseSecondary) {
                 val voiceIsLive = voiceState == VoiceSessionState.CONNECTED &&
@@ -3330,7 +3325,7 @@ internal fun HeaderActionIcons(
                         add(
                             OverflowMenuAction(
                                 label = stringResource(R.string.shell_topbar_teleport_forward),
-                                icon = Icons.AutoMirrored.Filled.ArrowForward,
+                                icon = LinkpointIcons.Nav.Forward,
                                 enabled = isConnected,
                                 onClick = {
                                     val _ = runConnectedSessionAction(
@@ -3600,7 +3595,7 @@ internal fun HeaderActionIcons(
                                 Text(stringResource(R.string.shell_root_tp_forward))
                                 Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                 Icon(
-                                    Icons.AutoMirrored.Filled.ArrowForward,
+                                    LinkpointIcons.Nav.Forward,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -4073,6 +4068,7 @@ internal fun ShellHeaderRow(
     state: ShellChromeState,
     modifier: Modifier = Modifier,
     titleText: String = state.title,
+    titleContentDescription: String? = null,
     titleSemanticText: String? = null,
     subtitleText: String = state.subtitle,
     titleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleMedium,
@@ -4136,6 +4132,7 @@ internal fun ShellHeaderRow(
                 fontWeight = titleFontWeight,
                 letterSpacing = titleLetterSpacing,
                 textAlign = titleTextAlign,
+                contentDescription = titleContentDescription,
                 semanticText = titleSemanticText,
             )
             if (!compactHeight && subtitleText.isNotBlank()) {
@@ -4455,9 +4452,7 @@ private fun PolishedGlassShell(
                             }
                         },
                         minHeight = packGeometry.toolbarHeightDp.dp,
-                        collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine ||
-                            currentEffectiveFontScale() >= 1.5f ||
-                            state.isUltraCompactWidth,
+                        collapseToSingleLine = rememberShouldCollapseShellHeader(compactPolicy, state),
                         modifier = Modifier.padding(
                             start = if (subscreenHeader != null) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.screenPadding,
                             end = LocalLinkpointDensity.current.microSpacing,
@@ -4477,7 +4472,11 @@ private fun PolishedGlassShell(
                 } else {
                     pad
                 }
-                val consumeBottomSafeArea = showBottomDock && !showSoftKeyBar && bottomOverlayInsetDp > 0.dp
+                val coveredSafeAreaSides = resolveFloatingChromeCoveredSafeAreaSides(
+                    hasBottomOverlayInset = showBottomDock && !showSoftKeyBar && bottomOverlayInsetDp > 0.dp,
+                    bottomCoversLeadingPaneOnly = bookDockWidthDp != null,
+                )
+                val coveredSafeAreaInsets = coveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
                 val hasFloatingBottomDockPreIme = !compactPolicy.hideBottomBar && !keypadActive
                 val effectiveBottomChromeHeightDp = if (hasFloatingBottomDockPreIme) {
                     0.dp
@@ -4494,10 +4493,8 @@ private fun PolishedGlassShell(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .then(
-                                    if (consumeBottomSafeArea) {
-                                        Modifier.consumeWindowInsets(
-                                            safeAreaChromeInsets().only(WindowInsetsSides.Bottom),
-                                        )
+                                    if (coveredSafeAreaInsets != null) {
+                                        Modifier.consumeWindowInsets(coveredSafeAreaInsets)
                                     } else {
                                         Modifier
                                     },
@@ -4764,6 +4761,7 @@ private fun TerminalWireframeShell(
                             } else {
                                 "[ ${state.title} ]"
                             },
+                            titleContentDescription = state.title,
                             subtitleText =
                             if (state.subtitle.isNotBlank()) {
                                 stringResource(R.string.shell_root_uid, state.subtitle.uppercase())
@@ -5129,8 +5127,13 @@ private fun LcarsSplitFrameShell(
                                 val interTabSpacing = (listSpacing * 0.5f).coerceIn(2.dp, 6.dp)
                                 val lcarsTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing
                                 val lcarsTabLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                                val horizontalInsetWidthDp = rememberSafeAreaChromeHorizontalInsetWidthDp(
+                                    bookLeadingPaneOnly = bookLeadingPaneWidthDp != null,
+                                )
+                                val insetAdjustedWidthDp =
+                                    ((bookLeadingPaneWidthDp ?: lcarsViewportWidth) - horizontalInsetWidthDp).coerceAtLeast(0.dp)
                                 val effectiveNavBarWidth = resolveLcarsEffectiveNavBarWidth(
-                                    viewportWidth = bookLeadingPaneWidthDp ?: lcarsViewportWidth,
+                                    viewportWidth = insetAdjustedWidthDp,
                                     collapseTopBarIntoBottomBar = worldChromePolicy.collapseTopBarIntoBottomBar,
                                     barHorizontalPadding = barHorizontalPadding,
                                 )
@@ -5172,6 +5175,7 @@ private fun LcarsSplitFrameShell(
                                                 alternate = cs.scrim,
                                                 minRatio = look.textFloor,
                                             )
+                                        val hasActiveBorder = active && blockColors.borderColor != Color.Unspecified && blockColors.borderColor.alpha > 0f
                                         Column(
                                             modifier =
                                             itemModifier
@@ -5179,6 +5183,7 @@ private fun LcarsSplitFrameShell(
                                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                 .clip(navShape)
                                                 .background(pillBg)
+                                                .then(if (hasActiveBorder) Modifier.themedBorder(border = look.borderStroke(color = blockColors.borderColor, width = look.emphasisBorderWidth(), enforceContrast = false), shape = navShape, enforceContrast = false) else Modifier)
                                                 .shellTabSelectable(
                                                     selected = active,
                                                     shape = navShape,
@@ -5188,6 +5193,16 @@ private fun LcarsSplitFrameShell(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.Center,
                                         ) {
+                                            if (active) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(24.dp)
+                                                        .height(3.dp)
+                                                        .clip(look.badgeShape)
+                                                        .background(pillFg)
+                                                        .testTag("lcars_nav_${dest.testTagKey}_active_indicator"),
+                                                )
+                                            }
                                             ShellBadgedTabIcon(
                                                 destination = dest,
                                                 badgeCount = badgeCount,
@@ -5198,7 +5213,7 @@ private fun LcarsSplitFrameShell(
                                             Text(
                                                 text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
                                                 style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                                 color = pillFg,
                                                 maxLines = 1,
                                                 softWrap = false,
@@ -5586,7 +5601,8 @@ private fun LcarsSplitFrameShell(
                                         resolvedPrimaryHeight < 54.dp -> 2.dp
                                         else -> 5.dp
                                     }
-                                    Column(
+                                    val hasActiveBorder = active && blockColors.borderColor != Color.Unspecified && blockColors.borderColor.alpha > 0f
+                                    Row(
                                         modifier =
                                         Modifier
                                             .fillMaxWidth()
@@ -5599,6 +5615,7 @@ private fun LcarsSplitFrameShell(
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .clip(navShape)
                                             .background(bg)
+                                            .then(if (hasActiveBorder) Modifier.themedBorder(border = look.borderStroke(color = blockColors.borderColor, width = look.emphasisBorderWidth(), enforceContrast = false), shape = navShape, enforceContrast = false) else Modifier)
                                             .shellTabSelectable(
                                                 selected = active,
                                                 shape = navShape,
@@ -5607,71 +5624,89 @@ private fun LcarsSplitFrameShell(
                                             .shellChatDropTarget(state, dest, navShape)
                                             .padding(horizontal = itemHorizontalPadding, vertical = itemVerticalPadding)
                                             .testTag("nav_tab_${dest.testTagKey}"),
-                                        horizontalAlignment = Alignment.End,
-                                        verticalArrangement = if (isCompactSingleRow) Arrangement.Center else Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(if (isSlimRail) 2.dp else 4.dp),
                                     ) {
-                                        if (isCompactSingleRow) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.End),
-                                                modifier = Modifier.fillMaxWidth(),
-                                            ) {
-                                                ShellTabBadge(
-                                                    count = badgeCount,
-                                                    destination = dest,
-                                                    active = active,
-                                                )
-                                                Icon(dest.icon, contentDescription = null, tint = fg, modifier = Modifier.size(itemIconSize))
+                                        if (active) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(if (isSlimRail) 3.dp else 4.dp)
+                                                    .height(if (isCompactSingleRow) 18.dp else 26.dp)
+                                                    .clip(look.badgeShape)
+                                                    .background(fg)
+                                                    .testTag("lcars_nav_${dest.testTagKey}_active_indicator"),
+                                            )
+                                        }
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = (resolvedPrimaryHeight - itemVerticalPadding * 2).coerceAtLeast(0.dp)),
+                                            horizontalAlignment = Alignment.End,
+                                            verticalArrangement = if (isCompactSingleRow) Arrangement.Center else Arrangement.SpaceBetween,
+                                        ) {
+                                            if (isCompactSingleRow) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.End),
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                ) {
+                                                    ShellTabBadge(
+                                                        count = badgeCount,
+                                                        destination = dest,
+                                                        active = active,
+                                                    )
+                                                    Icon(dest.icon, contentDescription = null, tint = fg, modifier = Modifier.size(itemIconSize))
+                                                    Text(
+                                                        text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                        letterSpacing = lcars.slimRailLabelLetterSpacing,
+                                                        color = fg,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f, fill = false),
+                                                    )
+                                                }
+                                            } else {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                                                ) {
+                                                    ShellTabBadge(
+                                                        count = badgeCount,
+                                                        destination = dest,
+                                                        active = active,
+                                                    )
+                                                    Text(
+                                                        text = code,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        letterSpacing = if (isSlimRail) lcars.slimRailLabelLetterSpacing else MaterialTheme.typography.labelSmall.letterSpacing,
+                                                        color = codeColor,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier
+                                                            .weight(1f, fill = false)
+                                                            .testTag("lcars_rail_code_${dest.testTagKey}")
+                                                            .clearAndSetSemantics {},
+                                                    )
+                                                    Icon(dest.icon, contentDescription = null, tint = fg, modifier = Modifier.size(itemIconSize))
+                                                }
                                                 Text(
                                                     text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    letterSpacing = lcars.slimRailLabelLetterSpacing,
+                                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                    letterSpacing = labelLetterSpacing,
                                                     color = fg,
+                                                    textAlign = TextAlign.End,
                                                     maxLines = 1,
                                                     softWrap = false,
                                                     overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f, fill = false),
+                                                    modifier = Modifier.fillMaxWidth(),
                                                 )
                                             }
-                                        } else {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                                            ) {
-                                                ShellTabBadge(
-                                                    count = badgeCount,
-                                                    destination = dest,
-                                                    active = active,
-                                                )
-                                                Text(
-                                                    text = code,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    letterSpacing = if (isSlimRail) lcars.slimRailLabelLetterSpacing else MaterialTheme.typography.labelSmall.letterSpacing,
-                                                    color = codeColor,
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier
-                                                        .weight(1f, fill = false)
-                                                        .testTag("lcars_rail_code_${dest.testTagKey}")
-                                                        .clearAndSetSemantics {},
-                                                )
-                                                Icon(dest.icon, contentDescription = null, tint = fg, modifier = Modifier.size(itemIconSize))
-                                            }
-                                            Text(
-                                                text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                letterSpacing = labelLetterSpacing,
-                                                color = fg,
-                                                textAlign = TextAlign.End,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.fillMaxWidth(),
-                                            )
                                         }
                                     }
                                     if (isPrimaryActive && resolvedRailSubViews != null) {
@@ -7419,9 +7454,7 @@ private fun OrbitalHudShell(
                         reservedLeadingWidthDp = reservedLeadingWidthDp.coerceAtLeast(0.dp),
                     )
                 },
-                collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine ||
-                    currentEffectiveFontScale() >= 1.5f ||
-                    state.isUltraCompactWidth,
+                collapseToSingleLine = rememberShouldCollapseShellHeader(compactPolicy, state),
             )
         }
     }
@@ -7537,16 +7570,13 @@ private fun OrbitalHudShell(
         val dockCoversLeadingPaneOnly = state.isSplitCockpitOpen &&
             state.splitMode == SplitCockpitMode.BOOK &&
             bookDockWidthDp != null
-        var coveredSafeAreaSides: WindowInsetsSides? = null
-        if (topOverlayInsetDp > 0.dp && !canopyCoversLeadingPaneOnly) {
-            coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
-        }
-        if (bottomInset > 0.dp && !dockCoversLeadingPaneOnly) {
-            coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
-        }
-        if (startInset > 0.dp) {
-            coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Start) ?: WindowInsetsSides.Start
-        }
+        val coveredSafeAreaSides = resolveFloatingChromeCoveredSafeAreaSides(
+            hasTopOverlayInset = topOverlayInsetDp > 0.dp,
+            hasBottomOverlayInset = bottomInset > 0.dp,
+            hasStartOverlayInset = startInset > 0.dp,
+            topCoversLeadingPaneOnly = canopyCoversLeadingPaneOnly,
+            bottomCoversLeadingPaneOnly = dockCoversLeadingPaneOnly,
+        )
         val coveredSafeAreaInsets = coveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
         Box(Modifier.fillMaxSize()) {
             Box(
@@ -7672,7 +7702,7 @@ private fun OrbitalHudShell(
     } else {
         Row(Modifier.fillMaxSize().background(cs.background)) {
             if (compactPolicy.useStartRail) {
-                orbitalRail(Modifier)
+                orbitalRail(Modifier.onSizeChanged { startRailWidthPx = it.width })
             }
 
             ShellScaffoldFrame(
@@ -7680,14 +7710,28 @@ private fun OrbitalHudShell(
                 modifier = Modifier.weight(1f),
                 containerColor = cs.background,
                 topBar = {
-                    val canopyBookModifier = if (bookLeadingPaneWidthDp != null && !compactPolicy.useStartRail) {
-                        Modifier.widthIn(max = bookLeadingPaneWidthDp)
+                    val nonWorldStartRailWidthDp = if (compactPolicy.useStartRail) {
+                        if (startRailWidthPx > 0) {
+                            with(density) { startRailWidthPx.toDp() }
+                        } else {
+                            adaptiveRailWidth + panelGap
+                        }
+                    } else {
+                        0.dp
+                    }
+                    val canopyBookMaxWidthDp = resolveBookLeadingPaneCanopyMaxWidth(
+                        bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                        useStartRail = compactPolicy.useStartRail,
+                        startRailWidthDp = nonWorldStartRailWidthDp,
+                    )
+                    val canopyBookModifier = if (canopyBookMaxWidthDp != null) {
+                        Modifier.widthIn(max = canopyBookMaxWidthDp)
                     } else {
                         Modifier
                     }
                     val nonWorldReservedLeadingWidthDp = when {
-                        bookLeadingPaneWidthDp != null && !compactPolicy.useStartRail -> {
-                            val usableCanopyWidthDp = (bookLeadingPaneWidthDp - panelGap * 2).coerceAtLeast(0.dp)
+                        canopyBookMaxWidthDp != null -> {
+                            val usableCanopyWidthDp = (canopyBookMaxWidthDp - panelGap * 2).coerceAtLeast(0.dp)
                             (windowWidthDp - usableCanopyWidthDp).coerceAtLeast(0.dp)
                         }
 
@@ -7701,10 +7745,13 @@ private fun OrbitalHudShell(
                                 Modifier
                                     .then(
                                         when {
+                                            compactPolicy.useStartRail && canopyBookMaxWidthDp != null ->
+                                                Modifier.safeAreaChromePadding(WindowInsetsSides.Top)
+
                                             compactPolicy.useStartRail ->
                                                 Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
 
-                                            bookLeadingPaneWidthDp != null ->
+                                            canopyBookMaxWidthDp != null ->
                                                 Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.Start)
 
                                             else -> Modifier.safeTopBarPadding()

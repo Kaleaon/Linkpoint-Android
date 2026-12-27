@@ -34,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -110,12 +109,23 @@ fun OutfitsAppearanceScreen(
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_OUTFITS] ?: "outfits"
     val pendingWearableEdit by host.pendingWearableEdit.collectAsStateWithLifecycle()
+    val inventoryLocked = rememberRlvaInventoryLocked(host)
     var showLayerManager by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(pendingWearableEdit) {
         if (pendingWearableEdit != null) {
             showLayerManager = false
         }
+    }
+
+    if (inventoryLocked) {
+        OutfitsRlvaLockedPlaceholder(
+            host = host,
+            title = stringResource(R.string.settings_outfits_appearance_outfits),
+            testTag = "outfits_rlva_locked",
+            modifier = modifier,
+        )
+        return
     }
 
     ResponsiveScreenContainer(
@@ -158,33 +168,6 @@ fun OutfitsAppearanceScreen(
     }
 }
 
-private enum class OutfitsSubViewMode {
-    WORN,
-    SAVED,
-    STARTERS,
-}
-
-private enum class QuickStripAction {
-    REMOVE_ALL_CLOTHES,
-    DETACH_ALL_ATTACHMENTS,
-}
-
-internal interface OutfitsRecompositionObserver {
-    fun onOutfitsTabComposed() {}
-    fun onHeroHeaderComposed() {}
-    fun onWornSubViewComposed() {}
-    fun onSavedSubViewComposed() {}
-    fun onAvatarHealthSheetComposed() {}
-    fun onBomLayerManagerTabComposed() {}
-    fun onBomWearablesStatusCardComposed() {}
-    fun onTryOnSandboxBannerHostComposed() {}
-    fun onTryOnDiffRefreshed() {}
-    fun onWorldWornHudSheetComposed() {}
-}
-
-internal val LocalOutfitsRecompositionObserver =
-    staticCompositionLocalOf<OutfitsRecompositionObserver?> { null }
-
 @Composable
 private fun OutfitsAndWornTab(
     host: ViewerHost,
@@ -192,6 +175,15 @@ private fun OutfitsAndWornTab(
     onOpenLayerManager: () -> Unit,
 ) {
     LocalOutfitsRecompositionObserver.current?.onOutfitsTabComposed()
+    val inventoryLocked = rememberRlvaInventoryLocked(host)
+    if (inventoryLocked) {
+        OutfitsRlvaLockedPlaceholder(
+            host = host,
+            title = stringResource(R.string.settings_outfits_appearance_outfits),
+            testTag = "outfits_rlva_locked",
+        )
+        return
+    }
     val outfitsSnapshot by host.session.outfitsInventorySnapshot.collectAsStateWithLifecycle()
     val connState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED

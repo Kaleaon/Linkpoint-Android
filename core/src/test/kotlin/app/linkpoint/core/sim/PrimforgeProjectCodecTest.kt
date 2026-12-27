@@ -17,6 +17,7 @@ import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParticleParams
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
@@ -907,6 +908,67 @@ class PrimforgeProjectCodecTest {
         assertThrowsIllegalArgument("Expected invalid normMap UUID rejection") {
             PrimforgeProjectCodec.read(ByteArrayInputStream(badUuidZip))
         }
+    }
+
+    @Test
+    fun roundTripPhysicalMaterialMasksHighBitsAndDefaultsLegacyJsonToWood() {
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "phys-mat-test", projectName = "Physical Material"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Glass Pane",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    physicalMaterial = 0xF0 or PhysicalMaterial.GLASS,
+                ),
+                LocalScenePrim(
+                    localId = 2L,
+                    name = "Stone Block",
+                    x = 129f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    physicalMaterial = PhysicalMaterial.STONE,
+                ),
+            ),
+        )
+        val out = ByteArrayOutputStream()
+        PrimforgeProjectCodec.write(project, out)
+        val restored = PrimforgeProjectCodec.read(ByteArrayInputStream(out.toByteArray())).project
+        assertEquals(PhysicalMaterial.GLASS, restored.prims[0].physicalMaterial)
+        assertEquals(PhysicalMaterial.STONE, restored.prims[1].physicalMaterial)
+
+        val manifestJson = """{"schemaVersion":3,"projectId":"legacy-mat","projectName":"Legacy"}"""
+        val legacyScene = """
+            {
+              "regionName": "Legacy",
+              "prims": [
+                {
+                  "localId": 10,
+                  "name": "No Material Field"
+                },
+                {
+                  "localId": 11,
+                  "name": "High Bits Material",
+                  "physicalMaterial": 165
+                }
+              ]
+            }
+        """.trimIndent()
+        val legacyZip = buildZip(
+            PrimforgeProjectCodec.MANIFEST_ENTRY to manifestJson.toByteArray(Charsets.UTF_8),
+            PrimforgeProjectCodec.SCENE_ENTRY to legacyScene.toByteArray(Charsets.UTF_8),
+        )
+        val importedLegacy = PrimforgeProjectCodec.read(ByteArrayInputStream(legacyZip)).project
+        assertEquals(PhysicalMaterial.WOOD, importedLegacy.prims[0].physicalMaterial)
+        assertEquals(PhysicalMaterial.PLASTIC, importedLegacy.prims[1].physicalMaterial)
     }
 
     private fun buildZip(vararg entries: Pair<String, ByteArray>): ByteArray {

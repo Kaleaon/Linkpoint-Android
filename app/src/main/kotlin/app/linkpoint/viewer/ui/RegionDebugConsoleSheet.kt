@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -68,16 +69,21 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.clampHeightBoundsToViewport
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import kotlinx.coroutines.launch
@@ -455,6 +461,7 @@ fun RegionDebugConsoleSheet(
                     borderColor = cs.outlineVariant,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .linkpointPoliteStatus()
                         .testTag("region_debug_console_unavailable_banner"),
                 ) {
                     Text(
@@ -466,33 +473,35 @@ fun RegionDebugConsoleSheet(
                 }
             }
 
-            LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("region_debug_console_quick_chips"),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items(REGION_DEBUG_QUICK_COMMANDS, key = { it }) { cmd ->
-                    val chipCd = stringResource(R.string.region_debug_console_quick_chip_cd, cmd)
-                    ThemedButton(
-                        onClick = {
-                            commandInput = cmd
-                            historyIndex = state.commandHistory.size
-                        },
-                        enabled = canSubmit,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = chipCd }
-                            .testTag("region_debug_console_chip_${cmd.replace(' ', '_')}"),
-                    ) {
-                        Text(
-                            text = cmd,
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = look.monoFontFamily),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val chipMaxWidth = maxWidth
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("region_debug_console_quick_chips"),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    items(REGION_DEBUG_QUICK_COMMANDS, key = { it }) { cmd ->
+                        val chipCd = stringResource(R.string.region_debug_console_quick_chip_cd, cmd)
+                        ThemedButton(
+                            onClick = {
+                                commandInput = cmd
+                                historyIndex = state.commandHistory.size
+                            },
+                            enabled = canSubmit,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .widthIn(max = chipMaxWidth)
+                                .semantics { contentDescription = chipCd }
+                                .testTag("region_debug_console_chip_${cmd.replace(' ', '_')}"),
+                        ) {
+                            Text(
+                                text = cmd,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = look.monoFontFamily),
+                            )
+                        }
                     }
                 }
             }
@@ -502,10 +511,13 @@ fun RegionDebugConsoleSheet(
                     text = stringResource(R.string.region_debug_console_copied_feedback),
                     style = MaterialTheme.typography.labelMedium,
                     color = lp.ok,
-                    modifier = Modifier.testTag("region_debug_console_copied_feedback"),
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("region_debug_console_copied_feedback"),
                 )
             }
 
+            val latestEntryId = state.entries.lastOrNull()?.id
             val transcriptContent: @Composable (Modifier) -> Unit = { surfaceModifier ->
                 ThemedSurface(
                     containerColor = cs.surfaceContainerLowest,
@@ -565,19 +577,46 @@ fun RegionDebugConsoleSheet(
                                         color = cs.onSurface,
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .then(
+                                                if (entry.id == latestEntryId) {
+                                                    Modifier.linkpointPoliteStatus()
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
                                             .testTag("region_debug_console_entry_${entry.id}"),
                                     )
                                 }
 
                                 RegionDebugConsoleEntryKind.ERROR -> {
-                                    Text(
-                                        text = (entry.errorReason ?: RegionDebugConsoleError.Unknown).formatLocalized(),
-                                        style = monoStyle,
-                                        color = cs.error,
+                                    Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .then(
+                                                if (entry.id == latestEntryId) {
+                                                    Modifier.linkpointAssertiveAlert()
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
                                             .testTag("region_debug_console_entry_${entry.id}"),
-                                    )
+                                        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        ThemedStatusBadge(
+                                            label = stringResource(R.string.region_debug_console_error_badge),
+                                            icon = LinkpointIcons.Status.ErrorOutline,
+                                            tone = StatusBadgeTone.ERROR,
+                                            surface = cs.surfaceContainerLowest,
+                                            modifier = Modifier.testTag("region_debug_console_error_badge_${entry.id}"),
+                                        )
+                                        Text(
+                                            text = (entry.errorReason ?: RegionDebugConsoleError.Unknown).formatLocalized(),
+                                            style = monoStyle,
+                                            color = cs.error,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
                                 }
 
                                 RegionDebugConsoleEntryKind.REGION_DIVIDER -> {
@@ -598,6 +637,7 @@ fun RegionDebugConsoleSheet(
                                                 fontFamily = look.monoFontFamily,
                                             ),
                                             color = cs.onSurfaceVariant,
+                                            modifier = Modifier.linkpointHeading(),
                                         )
                                     }
                                 }

@@ -4218,6 +4218,7 @@
     </plurals>
     <string name="world_poser_capture_mode_body">ボディ</string>
     <string name="world_poser_capture_mode_face">フェイス</string>
+    <string name="world_poser_capture_model_missing">ポーズモデル（pose_landmarker.task）が見つかりません。ボディポーズキャプチャを使うにはローカルにダウンロードまたは配置してください。手動でのボーン調整は引き続き利用できます。</string>
     <string name="world_poser_capture_no_face">表情が検出されませんでした。明るい場所でカメラを正面から見てください。</string>
     <string name="world_poser_capture_no_pose">明確な体のポーズが検出されませんでした。照明を明るくするか、被写体がより広く映るようにしてください。</string>
     <string name="world_poser_capture_paused_low_memory">端末のメモリ不足によりライブカメラ撮影を一時停止しました。</string>
