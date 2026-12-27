@@ -169,4 +169,90 @@ class WearableColorTintStateTest {
             ),
         )
     }
+
+    @Test
+    fun resettingAndSavingSparseWearableTintClearsStaleWireBytesForSingleAndStackedSlots() {
+        val shirtSpec = VisualParams.tintSpecFor(WearableType.SHIRT)!!
+        val shirtId = UUID.fromString("44444444-0001-4001-8001-000000000001")
+        val staleWire = VisualParams.writeTint(VisualParams.defaultParams(), shirtSpec, 0.2f, 0.3f, 0.4f)
+        val sparseWhiteShirt = LLWearable(
+            name = "Sparse White Shirt",
+            typeCode = WearableType.SHIRT.code,
+            parameters = emptyMap(),
+        )
+
+        // Loading a sparse shirt clears stale wire tint bytes in baselineParams and params.
+        val loaded = BodyShapeEditorState.initial(
+            AvatarAppearanceState(
+                avatarId = UUID.randomUUID(),
+                visualParams = staleWire,
+                revision = 1L,
+            ),
+        ).onWearableLoaded(WearableType.SHIRT, sparseWhiteShirt, shirtId, listOf(shirtId))
+        assertEquals(255, loaded.baselineParams!![shirtSpec.redWireIndex].toInt() and 0xFF)
+        assertEquals(255, loaded.baselineParams!![shirtSpec.greenWireIndex].toInt() and 0xFF)
+        assertEquals(255, loaded.baselineParams!![shirtSpec.blueWireIndex].toInt() and 0xFF)
+        assertEquals(255, loaded.params[shirtSpec.redWireIndex].toInt() and 0xFF)
+        assertEquals(255, loaded.params[shirtSpec.greenWireIndex].toInt() and 0xFF)
+        assertEquals(255, loaded.params[shirtSpec.blueWireIndex].toInt() and 0xFF)
+
+        // Edit tint to crimson, reset tint (removes omitted tint keys), and save sparse wearable.
+        val tinted = loaded.onWearableTintChanged(WearableType.SHIRT, 0.9f, 0.1f, 0.2f, shirtId)
+        assertEquals(230, tinted.params[shirtSpec.redWireIndex].toInt() and 0xFF)
+
+        val reset = tinted.onResetWearableTint(WearableType.SHIRT, shirtId)
+        assertFalse(reset.isSlotDirty(WearableType.SHIRT, shirtId))
+        assertEquals(255, reset.params[shirtSpec.redWireIndex].toInt() and 0xFF)
+        assertEquals(255, reset.params[shirtSpec.greenWireIndex].toInt() and 0xFF)
+        assertEquals(255, reset.params[shirtSpec.blueWireIndex].toInt() and 0xFF)
+
+        val saved = reset.onWearableSaved(WearableType.SHIRT, sparseWhiteShirt, shirtId, shirtId)
+        assertEquals(255, saved.baselineParams!![shirtSpec.redWireIndex].toInt() and 0xFF)
+        assertEquals(255, saved.baselineParams!![shirtSpec.greenWireIndex].toInt() and 0xFF)
+        assertEquals(255, saved.baselineParams!![shirtSpec.blueWireIndex].toInt() and 0xFF)
+        assertEquals(255, saved.params[shirtSpec.redWireIndex].toInt() and 0xFF)
+        assertEquals(255, saved.params[shirtSpec.greenWireIndex].toInt() and 0xFF)
+        assertEquals(255, saved.params[shirtSpec.blueWireIndex].toInt() and 0xFF)
+
+        // Stacked shirts: inner shirt tint survives when outer sparse shirt tint is edited, reset, and saved.
+        val innerId = UUID.fromString("44444444-0002-4002-8002-000000000002")
+        val outerId = UUID.fromString("44444444-0003-4003-8003-000000000003")
+        val order = listOf<UUID?>(innerId, outerId)
+        val innerTinted = LLWearable(
+            name = "Inner Blue Shirt",
+            typeCode = WearableType.SHIRT.code,
+            parameters = emptyMap(),
+        ).withTint(0.2f, 0.4f, 0.6f)
+        val outerSparse = LLWearable(
+            name = "Outer Sparse Shirt",
+            typeCode = WearableType.SHIRT.code,
+            parameters = emptyMap(),
+        )
+
+        var stacked = BodyShapeEditorState.initial(
+            AvatarAppearanceState(
+                avatarId = UUID.randomUUID(),
+                visualParams = staleWire,
+                revision = 1L,
+            ),
+        )
+            .onWearableLoaded(WearableType.SHIRT, innerTinted, innerId, order)
+            .onWearableLoaded(WearableType.SHIRT, outerSparse, outerId, order)
+
+        stacked = stacked.onWearableTintChanged(WearableType.SHIRT, 0.9f, 0.1f, 0.1f, outerId)
+        assertEquals(230, stacked.params[shirtSpec.redWireIndex].toInt() and 0xFF)
+
+        val stackedReset = stacked.onResetWearableTint(WearableType.SHIRT, outerId)
+        assertEquals(51, stackedReset.params[shirtSpec.redWireIndex].toInt() and 0xFF)
+        assertEquals(102, stackedReset.params[shirtSpec.greenWireIndex].toInt() and 0xFF)
+        assertEquals(153, stackedReset.params[shirtSpec.blueWireIndex].toInt() and 0xFF)
+
+        val stackedSaved = stackedReset.onWearableSaved(WearableType.SHIRT, outerSparse, outerId, outerId)
+        assertEquals(51, stackedSaved.baselineParams!![shirtSpec.redWireIndex].toInt() and 0xFF)
+        assertEquals(102, stackedSaved.baselineParams!![shirtSpec.greenWireIndex].toInt() and 0xFF)
+        assertEquals(153, stackedSaved.baselineParams!![shirtSpec.blueWireIndex].toInt() and 0xFF)
+        assertEquals(51, stackedSaved.params[shirtSpec.redWireIndex].toInt() and 0xFF)
+        assertEquals(102, stackedSaved.params[shirtSpec.greenWireIndex].toInt() and 0xFF)
+        assertEquals(153, stackedSaved.params[shirtSpec.blueWireIndex].toInt() and 0xFF)
+    }
 }

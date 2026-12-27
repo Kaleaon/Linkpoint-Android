@@ -2412,7 +2412,7 @@
     <string name="snapshot_preview_flickr_token_expired">Flickr 授权已过期。请重新连接您的账号。</string>
     <string name="snapshot_preview_flickr_verifier_hint">未自动返回？请输入 9 位 Flickr 验证码。</string>
     <string name="snapshot_preview_flickr_verifier_label">验证码</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">请输入来自 Flickr 的验证码。</string>
     <string name="snapshot_preview_flickr_verify_action">完成登录</string>
     <string name="snapshot_preview_freeze_frame_label">定格画面</string>
@@ -2473,8 +2473,9 @@
     <string name="snapshot_preview_uploading">正在上传快照到相册…</string>
     <string name="social_identity_alt_of_badge">%1$s 的小号</string>
     <string name="social_identity_alt_single_badge">1 个关联小号</string>
-    <string name="social_identity_alts_count_badge">%1$d 个关联小号</string>
-    <string name="social_identity_encounter_history_section">相遇记录</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="other">%1$d 个关联小号</item>
+    </plurals>
     <string name="social_identity_link_alt_action">关联小号</string>
     <string name="social_identity_link_alt_dialog_title">为 %1$s 关联小号</string>
     <string name="social_identity_link_alt_empty">没有可关联的匹配居民。</string>
@@ -2487,11 +2488,17 @@
     <string name="social_identity_shared_note_label">来自关联小号的共享备注：%1$s</string>
     <string name="social_identity_unlink_alt_action">取消关联</string>
     <string name="social_identity_unlink_alt_cd">取消关联 %1$s</string>
-    <string name="social_recent_encounter_count_only">相遇 %1$d 次</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="other">相遇 %1$d 次</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">相遇于 %1$s，%2$s</string>
-    <string name="social_recent_encounter_parcel_region_count">相遇于 %1$s，%2$s · %3$d 次</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="other">相遇于 %1$s，%2$s · %3$d 次</item>
+    </plurals>
     <string name="social_recent_encounter_region">相遇于 %1$s</string>
-    <string name="social_recent_encounter_region_count">相遇于 %1$s · %2$d 次</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="other">相遇于 %1$s · %2$d 次</item>
+    </plurals>
     <string name="sound_notif_channel_radar_alerts_desc">雷达检测到的虚拟人物进出</string>
     <string name="sound_notif_channel_radar_alerts_title">雷达出现提醒</string>
     <string name="sound_spoken_readout_channel_group_chat">群组与会议</string>
@@ -3045,7 +3052,6 @@
     <string name="world_quick_prefs_catalog_subtitle">将精选的查看器控件固定到快捷偏好顶部。</string>
     <string name="world_quick_prefs_catalog_title">添加设置</string>
     <string name="world_quick_prefs_catalog_type_choice">选项</string>
-    <string name="world_quick_prefs_catalog_type_slider">滑块</string>
     <string name="world_quick_prefs_catalog_type_slider_range">滑块 · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">开关</string>
     <string name="world_quick_prefs_edit_add_setting">添加设置</string>
@@ -3070,7 +3076,9 @@
     <string name="world_quick_prefs_edit_reset_confirm_title">重置快捷偏好布局？</string>
     <string name="world_quick_prefs_edit_sections_header">分区</string>
     <string name="world_quick_prefs_edit_show_section_cd">显示 %1$s 分区</string>
-    <string name="world_quick_prefs_edit_subtitle">编辑布局 · 已固定 %1$d 项</string>
+    <plurals name="world_quick_prefs_edit_subtitle">
+        <item quantity="other">编辑布局 · 已固定 %1$d 项</item>
+    </plurals>
     <string name="world_quick_prefs_empty_hidden_hint">所有快捷偏好分区均已隐藏。点击“编辑”以自定义或恢复默认设置。</string>
     <string name="world_quick_prefs_section_audio">音频与提示音</string>
     <string name="world_quick_prefs_section_beacons">信标与高亮</string>

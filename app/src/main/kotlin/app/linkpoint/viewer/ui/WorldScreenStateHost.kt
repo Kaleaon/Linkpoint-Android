@@ -2423,11 +2423,13 @@ internal fun WorldScreenState.SyncGriefGuardState() {
 @Composable
 internal fun WorldScreenState.SyncAvatarComplexitySettings() {
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
     val avatarOverrides by host.avatarOverrides.collectAsStateWithLifecycle()
     val alwaysShowFriends by host.alwaysShowFriends.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val friendIds = remember(friends) { friends.mapTo(HashSet(friends.size)) { it.id } }
-    LaunchedEffect(renderer, maxArc, avatarOverrides, alwaysShowFriends, friendIds) {
+    LaunchedEffect(renderer, maxArc, maxNonImpostorAvatars, avatarOverrides, alwaysShowFriends, friendIds) {
+        renderer.maxNonImpostorAvatars = maxNonImpostorAvatars
         renderer.setAvatarComplexitySettings(
             maxArc = maxArc,
             overrides = avatarOverrides,

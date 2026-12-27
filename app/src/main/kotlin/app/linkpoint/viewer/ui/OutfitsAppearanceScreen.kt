@@ -2545,7 +2545,7 @@ internal fun AppearanceWearableFetchEffect(
     onClearError: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    LaunchedEffect(selectedSlot, wornItemId, wornAssetId, loadRetryNonce) {
+    LaunchedEffect(selectedSlot, wornItemId, wornAssetId, layerOrder, loadRetryNonce) {
         val currentDraft = host.appearanceDraft.state.value
         if (BodyShapeEditorLogic.shouldSkipWearableFetch(currentDraft, selectedSlot, wornItemId)) {
             if (selectedSlot.allowsMultipleLayers) {
