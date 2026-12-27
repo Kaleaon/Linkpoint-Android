@@ -568,7 +568,80 @@ internal fun resolveInstancedTintMaterialNameImpl(baseName: String, deviceTier: 
 
     RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS -> Materials.MATERIAL_PRIM_LIT_BLEND_2PASS_INSTANCED
 
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT -> Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK -> Materials.MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> Materials.MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK -> Materials.MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ -> Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK -> Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED
+
     else -> null
+}
+
+internal fun resolveLitInstancedTintBaseName(
+    cacheKind: Materials.CacheKind,
+    useExtendedPbr: Boolean,
+    useExtendedPbrProbe: Boolean,
+    useExtendedPbrProj: Boolean,
+    defaultBaseName: String?,
+): String? {
+    if (!useExtendedPbr) return defaultBaseName
+    return when (cacheKind) {
+        Materials.CacheKind.LIT -> when {
+            useExtendedPbrProj -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ
+            useExtendedPbrProbe -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE
+            else -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT
+        }
+
+        Materials.CacheKind.LIT_MASKED -> when {
+            useExtendedPbrProj -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK
+            useExtendedPbrProbe -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK
+            else -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK
+        }
+
+        else -> null
+    }
+}
+
+internal data class LitInstancedTintSelection<T>(
+    val instancedTintMaterial: T?,
+    val useInstancedTint: Boolean,
+    val effectiveStripTint: Boolean,
+)
+
+internal inline fun <T> resolveLitInstancedTintSelection(
+    cacheKind: Materials.CacheKind,
+    useExtendedPbr: Boolean,
+    useExtendedPbrProbe: Boolean,
+    useExtendedPbrProj: Boolean,
+    defaultBaseName: String?,
+    stripTint: Boolean,
+    deviceTier: DeviceTier,
+    loadInstancedTintMaterial: (String) -> T?,
+): LitInstancedTintSelection<T> {
+    val effectiveBaseName = resolveLitInstancedTintBaseName(
+        cacheKind = cacheKind,
+        useExtendedPbr = useExtendedPbr,
+        useExtendedPbrProbe = useExtendedPbrProbe,
+        useExtendedPbrProj = useExtendedPbrProj,
+        defaultBaseName = defaultBaseName,
+    )
+    val loaded = if (stripTint && effectiveBaseName != null) {
+        Materials.resolveInstancedTintMaterialName(effectiveBaseName, deviceTier)?.let(loadInstancedTintMaterial)
+    } else {
+        null
+    }
+    val useInstanced = loaded != null
+    return LitInstancedTintSelection(
+        instancedTintMaterial = loaded,
+        useInstancedTint = useInstanced,
+        effectiveStripTint = stripTint && useInstanced,
+    )
 }
 
 /**
@@ -1018,11 +1091,20 @@ internal class MaterialVariantWarmupCoordinator {
                 "prim_lit_blend_2pass",
                 "prim_lit_blend_2pass_instanced",
                 "prim_lit_ext",
+                Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED,
                 "prim_lit_ext_mask",
+                Materials.MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED,
                 "prim_lit_ext_blend",
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
+                Materials.MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
+                Materials.MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ,
+                Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK,
+                Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
                 RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
                 RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
