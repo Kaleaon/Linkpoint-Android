@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -36,11 +37,6 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -93,7 +89,7 @@ import app.linkpoint.viewer.ui.components.ThemedNavigationBarItem
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.audioToggleable
-import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -401,6 +397,7 @@ internal fun PipBoyConsoleShell(
                                     state
                                 },
                                 titleText = "[ ${state.title} ]",
+                                titleSemanticText = state.title,
                                 subtitleText = state.subtitle.uppercase(),
                                 titleStyle = MaterialTheme.typography.titleMedium,
                                 titleColor = cs.primary,
@@ -457,29 +454,6 @@ internal fun PipBoyConsoleShell(
                         shadowElevation = chromeElevation,
                         modifier = Modifier
                             .semantics { isTraversalGroup = true }
-                            .linkpointFocusable()
-                            // ui-audio-quiet: D-pad dock stepping delegates to destination selection callback
-                            .onKeyEvent { event ->
-                                if (event.type != KeyEventType.KeyDown) {
-                                    false
-                                } else {
-                                    val step = when (event.key) {
-                                        Key.DirectionRight -> if (isRtl) -1 else 1
-                                        Key.DirectionLeft -> if (isRtl) 1 else -1
-                                        else -> 0
-                                    }
-                                    if (step != 0) {
-                                        val compact = currentNavLayout.compactSelectionFor(currentDestination)
-                                        val target = stepCompactDestination(compact, step, currentNavLayout.compactItems)
-                                        if (target != compact) {
-                                            currentOnSelect(target)
-                                        }
-                                        true
-                                    } else {
-                                        false
-                                    }
-                                }
-                            }
                             .testTag("shell_pipboy_bottom_dock")
                             .then(
                                 if (isCompactDockScrollable) {
@@ -673,14 +647,18 @@ private fun PipBoyWorldTelemetryToggleButton(
     val toggleDescription = stringResource(
         if (expanded) R.string.shell_pipboy_telemetry_hide else R.string.shell_pipboy_telemetry_show,
     )
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .linkpointFocusRing(interactionSource, shape = buttonShape)
             .semantics {
                 contentDescription = toggleDescription
             }
             .audioToggleable(
                 value = expanded,
+                interactionSource = interactionSource,
+                indication = ripple(),
                 role = Role.Button,
                 hapticEffect = { next -> if (next) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF },
                 onValueChange = { onToggle() },
@@ -916,6 +894,7 @@ private fun PipBoyRailTelemetryBlock(
             simTelemetry = simTelemetry,
             borderWidth = borderWidth,
             modifier = Modifier.fillMaxWidth(),
+            stacked = true,
         )
         PipBoyTelemetryCell(
             label = "L$",
@@ -1023,6 +1002,7 @@ private fun PipBoyLinkGaugeCell(
     simTelemetry: SimTelemetry,
     borderWidth: Dp,
     modifier: Modifier = Modifier,
+    stacked: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -1058,30 +1038,56 @@ private fun PipBoyLinkGaugeCell(
             .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = linkLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-            )
-            Text(
-                text = statusLabel,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = cs.primary,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f),
-            )
+        if (stacked) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = linkLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    softWrap = false,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = statusLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.primary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = linkLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    softWrap = false,
+                )
+                Text(
+                    text = statusLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.primary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         Row(
             modifier = Modifier
@@ -1141,10 +1147,10 @@ internal enum class StargateChevronSector(
 
 private val STARGATE_COMPACT_INLINE_MIN_WIDTH: Dp = 480.dp
 private val STARGATE_COMPACT_INLINE_WIDE_WIDTH: Dp = 600.dp
-private val STARGATE_COMPACT_INLINE_STRIP_WIDE_WIDTH: Dp = 76.dp
-private val STARGATE_COMPACT_INLINE_STRIP_COMPACT_WIDTH: Dp = 64.dp
+private val STARGATE_COMPACT_INLINE_STRIP_WIDE_WIDTH: Dp = 112.dp
+private val STARGATE_COMPACT_INLINE_STRIP_COMPACT_WIDTH: Dp = 92.dp
 private val STARGATE_COMPACT_INLINE_STRIP_HEIGHT: Dp = 10.dp
-private val STARGATE_COMPACT_HAIRLINE_STRIP_HEIGHT: Dp = 4.dp
+private val STARGATE_COMPACT_HAIRLINE_STRIP_HEIGHT: Dp = 6.dp
 private val STARGATE_FULL_STRIP_HEIGHT: Dp = 10.dp
 
 internal enum class StargateHeaderChevronMode {
@@ -1165,11 +1171,11 @@ internal data class StargateHeaderChevronLayout(
  * and compact-height viewports, matching the tiered degradation model in
  * [resolveDesktopMenuStargateTelemetryLayout]:
  * - Normal height (`!collapseHeaderToSingleLine`): full-width 10dp strip + locked-sector readout.
- * - Compact height with effective width >= 480dp: compact 64-76dp x 10dp inline strip inside the
+ * - Compact height with effective width >= 480dp: compact 92-112dp x 10dp inline strip inside the
  *   single-line header row (keeping total header height <= 48dp and omitting the text readout).
  * - Compact height with effective width < 480dp (narrow phones or elevated font scale >= 1.5x):
- *   slim 4dp full-width hairline strip above the single-line header row so title and actions keep
- *   full horizontal width.
+ *   6dp full-width compact strip with 3dp vertical clearance above the single-line header row so
+ *   title and actions keep full horizontal width without border collisions.
  */
 internal fun resolveStargateHeaderChevronLayout(
     collapseHeaderToSingleLine: Boolean,
@@ -1284,6 +1290,15 @@ internal fun StargateCommandShell(
                     letterSpacing = 2.sp,
                     color = stargateColors.labelColor,
                 )
+                if (compactPolicy.mergeHeaderIntoRail) {
+                    StargateChevronStrip(
+                        activeSector = activeSector,
+                        destinationLabel = destinationLabel,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(STARGATE_RAIL_CHEVRON_STRIP_HEIGHT),
+                    )
+                }
                 ThemedHorizontalDivider(thickness = chromeRuleWidth, color = stargateColors.divider)
                 val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                 val railTabChromeColors = resolveStargateTabChromeColors(
@@ -1398,12 +1413,17 @@ internal fun StargateCommandShell(
                                 destinationLabel = destinationLabel,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                                    .padding(
+                                        horizontal = LocalLinkpointDensity.current.screenPadding,
+                                        vertical = 3.dp,
+                                    )
                                     .height(chevronLayout.stripHeight),
                             )
                         }
 
-                        StargateHeaderChevronMode.COMPACT_INLINE -> Unit
+                        StargateHeaderChevronMode.COMPACT_INLINE -> {
+                            Spacer(Modifier.height(2.dp))
+                        }
                     }
                     val chevronSectorSubtitle = if (state.subtitle.isNotBlank()) {
                         "$sectorLabelUpper · ${state.subtitle.uppercase(Locale.getDefault())}"

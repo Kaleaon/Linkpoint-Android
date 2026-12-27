@@ -1009,6 +1009,7 @@ internal fun ImSmartReplyBanner(
     val threadKey = app.linkpoint.viewer.chat.ChatIntelligenceController.imThreadKey(peerId.toString())
     val digestMessages = androidx.compose.runtime.remember(lines) { lines.toDigestMessages() }
     val queueFullMsg = stringResource(R.string.chat_queue_full_error)
+    val rlvaImRestrictedMsg = stringResource(R.string.core_notice_rlva_im_restricted)
     ChatThreadSmartReplyStrip(
         host = host,
         threadKey = threadKey,
@@ -1016,16 +1017,18 @@ internal fun ImSmartReplyBanner(
         isPeerMuted = isPeerMuted,
         onInsertDraft = { host.chatDrafts.setDraft(draftKey, it) },
         onAutoSend = { reply ->
-            host.session.setImTyping(peerId, false)
-            if (host.canQueueOutboundChat()) {
-                if (host.enqueuePrivateIm(peerId = peerId, text = reply, peerName = peerName) == null) {
-                    onError(queueFullMsg)
-                }
-            } else {
-                val _ = runConnectedSessionAction(host.session, disconnectedMsg, onError) {
-                    host.session.sendInstantMessage(peerId, reply, peerName = peerName)
-                }
-            }
+            val _ = dispatchPrivateImWithRlvaGuard(
+                host = host,
+                peerId = peerId,
+                peerName = peerName,
+                outgoingText = reply,
+                payload = reply,
+                draftKey = null,
+                disconnectedMsg = disconnectedMsg,
+                queueFullMsg = queueFullMsg,
+                rlvaImRestrictedMsg = rlvaImRestrictedMsg,
+                onError = { msg -> if (msg != null) onError(msg) },
+            )
         },
     )
 }
@@ -1065,6 +1068,7 @@ internal fun GroupSmartReplyBanner(
     val threadKey = app.linkpoint.viewer.chat.ChatIntelligenceController.groupThreadKey(groupId.toString())
     val digestMessages = androidx.compose.runtime.remember(lines) { lines.toDigestMessages() }
     val queueFullMsg = stringResource(R.string.chat_queue_full_error)
+    val rlvaImRestrictedMsg = stringResource(R.string.core_notice_rlva_im_restricted)
     ChatThreadSmartReplyStrip(
         host = host,
         threadKey = threadKey,
@@ -1072,15 +1076,18 @@ internal fun GroupSmartReplyBanner(
         isPeerMuted = false,
         onInsertDraft = { host.chatDrafts.setDraft(draftKey, it) },
         onAutoSend = { reply ->
-            if (host.canQueueOutboundChat()) {
-                if (host.enqueueGroupChat(groupId = groupId, text = reply, groupName = groupName) == null) {
-                    onError(queueFullMsg)
-                }
-            } else {
-                val _ = runConnectedSessionAction(host.session, disconnectedMsg, onError) {
-                    host.session.sendGroupChat(groupId, reply)
-                }
-            }
+            val _ = dispatchGroupChatWithRlvaGuard(
+                host = host,
+                groupId = groupId,
+                groupName = groupName,
+                outgoingText = reply,
+                payload = reply,
+                draftKey = null,
+                disconnectedMsg = disconnectedMsg,
+                queueFullMsg = queueFullMsg,
+                rlvaImRestrictedMsg = rlvaImRestrictedMsg,
+                onError = { msg -> if (msg != null) onError(msg) },
+            )
         },
     )
 }

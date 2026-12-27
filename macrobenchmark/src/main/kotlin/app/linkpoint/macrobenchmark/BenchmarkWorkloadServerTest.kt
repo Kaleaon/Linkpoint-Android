@@ -707,12 +707,28 @@ class BenchmarkWorkloadServerTest {
             val expected = CanonicalWorkloads.tierById(tierId)
             BenchmarkWorkloadServer(workload = workload).start().use { server ->
                 assertEquals("Tier spec id mismatch for $workload", expected.id, server.tierSpec.id)
+                assertEquals("Manifest version mismatch for $tierId", CanonicalWorkloads.manifest.schemaVersion, server.manifestVersion)
+                assertEquals(
+                    "Execution mode mismatch for $tierId",
+                    CanonicalWorkloads.EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING,
+                    server.executionMode,
+                )
+                val summary = server.diagnosticSummary()
+                assertTrue("Expected manifestVersion in summary: $summary", summary.contains("manifestVersion=${server.manifestVersion}"))
+                assertTrue("Expected tier in summary: $summary", summary.contains("tier=${expected.id}"))
+                assertTrue("Expected executionMode in summary: $summary", summary.contains("executionMode=${server.executionMode}"))
                 assertEquals("Region count mismatch for $tierId", expected.regionCount, server.regions.size)
                 val region0 = server.regions.first()
                 assertEquals(
                     "Texture budget mismatch for $tierId",
                     expected.textureBudgetPerRegion,
                     region0.primTextureIds.size,
+                )
+                val observedTexDims = region0.primTextureIds.mapNotNull { server.textureDimensionFor(it) }.toSet()
+                assertEquals(
+                    "Texture dimensions mismatch for $tierId",
+                    expected.textureDimensions.toSet(),
+                    observedTexDims,
                 )
                 assertEquals(
                     "PBR material count mismatch for $tierId",

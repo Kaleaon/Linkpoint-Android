@@ -421,6 +421,7 @@
     <string name="core_notice_rlva_environment_restricted">Активно ограничение RLVa: нельзя изменить настройки окружения</string>
     <string name="core_notice_rlva_flying_restricted">Активно ограничение RLVa: полёт отключён</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Посадка на землю заблокирована ограничениями RLVa.</string>
+    <string name="core_notice_rlva_im_restricted">Активно ограничение RLVa: личные сообщения заблокированы</string>
     <string name="core_notice_rlva_outfit_restricted">Смена наряда заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">Активно ограничение RLVa: общий чат заблокирован</string>
     <string name="core_notice_rlva_remove_wearable_restricted">Снятие «%1$s» заблокировано ограничениями RLVa.</string>
@@ -2910,6 +2911,10 @@
     <string name="transactions_receipt_copy">Копировать квитанцию</string>
     <string name="transactions_receipt_counterparty">Контрагент: %1$s</string>
     <string name="transactions_receipt_details">Детали: %1$s</string>
+    <string name="transactions_receipt_label_balance_after">Баланс после</string>
+    <string name="transactions_receipt_label_details">Детали</string>
+    <string name="transactions_receipt_label_status">Статус</string>
+    <string name="transactions_receipt_label_timestamp">Метка времени</string>
     <string name="transactions_receipt_status">Статус: %1$s</string>
     <string name="transactions_receipt_timestamp">Метка времени: %1$s</string>
     <string name="transactions_receipt_title">Квитанция транзакции</string>
