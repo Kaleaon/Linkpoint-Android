@@ -79,6 +79,8 @@ import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.data.loadCachedFavoriteLandmarks
+import app.linkpoint.viewer.data.loadContacts
 import app.linkpoint.viewer.offlineBuildStudio
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity

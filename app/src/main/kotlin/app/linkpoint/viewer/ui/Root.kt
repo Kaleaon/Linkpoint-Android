@@ -121,6 +121,7 @@ import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ParcelAudioBar
 import app.linkpoint.viewer.ui.components.ParcelAudioBarLogic
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
@@ -1618,13 +1619,15 @@ internal fun Main(
                     SideEffect { desktopTaskbarActive = shellHasDesktopTaskbar }
                     val miniMapStateNow by host.miniMapState.collectAsStateWithLifecycle()
                     val buildUndoRedoNow by host.buildUndoRedoAvailability.collectAsStateWithLifecycle()
-                    var desktopClockText by remember {
-                        mutableStateOf(formatDesktopClockTime())
+                    val desktopClockLocale = LocalConfiguration.current.locales.get(0)
+                        ?: LocaleFormatters.defaultLocale()
+                    var desktopClockText by remember(desktopClockLocale) {
+                        mutableStateOf(formatDesktopClockTime(locale = desktopClockLocale))
                     }
-                    LaunchedEffect(desktopModeEnabled) {
+                    LaunchedEffect(desktopModeEnabled, desktopClockLocale) {
                         if (!desktopModeEnabled) return@LaunchedEffect
                         while (true) {
-                            desktopClockText = formatDesktopClockTime()
+                            desktopClockText = formatDesktopClockTime(locale = desktopClockLocale)
                             delay(30_000L)
                         }
                     }

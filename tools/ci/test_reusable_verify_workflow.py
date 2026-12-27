@@ -2416,24 +2416,43 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(java_with.get("distribution"), "temurin")
         self.assertEqual(str(java_with.get("java-version")), "25")
 
-        cache_steps = [
+        restore_steps = [
             step
             for step in steps
             if isinstance(step, dict)
-            and step.get("uses") == f"actions/cache@{EXPECTED_CACHE_SHA}"
+            and step.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
         ]
         self.assertEqual(
-            len(cache_steps),
+            len(restore_steps),
             1,
-            f"firestore-rules-tests must use uniform actions/cache@{EXPECTED_CACHE_SHA}",
+            f"firestore-rules-tests must use uniform actions/cache/restore@{EXPECTED_CACHE_SHA}",
         )
-        cache_step = cache_steps[0]
+        cache_step = restore_steps[0]
         cache_id = cache_step.get("id")
-        self.assertTrue(cache_id, "Firestore Emulator cache step must define an id")
+        self.assertTrue(cache_id, "Firestore Emulator restore cache step must define an id")
         cache_with = cache_step.get("with", {})
         cache_key = str(cache_with.get("key") or "")
         self.assertIn("${{ runner.os }}", cache_key)
         self.assertIn("05fc86a1b77fd2c2cb145b54a23755a48fdd990699aff2916b8d560bff55867a", cache_key)
+
+        save_steps = [
+            step
+            for step in steps
+            if isinstance(step, dict)
+            and step.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
+        ]
+        self.assertEqual(
+            len(save_steps),
+            1,
+            f"firestore-rules-tests must use uniform actions/cache/save@{EXPECTED_CACHE_SHA}",
+        )
+        save_step = save_steps[0]
+        self.assertIs(save_step.get("continue-on-error"), True)
+        save_if = str(save_step.get("if") or "")
+        self.assertIn("github.event_name != 'pull_request'", save_if)
+        self.assertIn("github.ref == 'refs/heads/main'", save_if)
+        self.assertIn(f"steps.{cache_id}.outputs.cache-hit != 'true'", save_if)
+        self.assertEqual(save_step.get("with", {}).get("key"), cache_key)
 
         download_steps = [
             step
@@ -2845,19 +2864,41 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ]
         self.assertEqual(len(resolve_steps), 1)
 
-        bin_cache_steps = [
+        bin_restore_steps = [
             s for s in steps
             if isinstance(s, dict)
-            and s.get("id") == "cache-ccache-bin"
-            and s.get("uses") == f"actions/cache@{EXPECTED_CACHE_SHA}"
+            and s.get("id") == "restore-ccache-bin"
+            and s.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
         ]
-        self.assertEqual(len(bin_cache_steps), 1)
+        self.assertEqual(len(bin_restore_steps), 1)
         self.assertEqual(
-            bin_cache_steps[0]["with"].get("path"),
+            bin_restore_steps[0]["with"].get("path"),
             "${{ steps.ccache-bin.outputs.dir }}",
         )
         self.assertEqual(
-            bin_cache_steps[0]["with"].get("key"),
+            bin_restore_steps[0]["with"].get("key"),
+            "${{ steps.ccache-bin.outputs.cache_key }}",
+        )
+
+        bin_save_steps = [
+            s for s in steps
+            if isinstance(s, dict)
+            and s.get("id") == "save-ccache-bin"
+            and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
+        ]
+        self.assertEqual(len(bin_save_steps), 1)
+        self.assertIs(bin_save_steps[0].get("continue-on-error"), True)
+        bin_save_if = str(bin_save_steps[0].get("if") or "")
+        self.assertIn("github.event_name != 'pull_request'", bin_save_if)
+        self.assertIn("github.ref == 'refs/heads/main'", bin_save_if)
+        self.assertIn("steps.restore-ccache-bin.outputs.cache-hit != 'true'", bin_save_if)
+        self.assertIn("steps.install-ccache.outputs.static-installed == 'true'", bin_save_if)
+        self.assertEqual(
+            bin_save_steps[0]["with"].get("path"),
+            "${{ steps.ccache-bin.outputs.dir }}",
+        )
+        self.assertEqual(
+            bin_save_steps[0]["with"].get("key"),
             "${{ steps.ccache-bin.outputs.cache_key }}",
         )
 
@@ -3071,6 +3112,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         self.assertIs(save_step.get("continue-on-error"), True)
         save_if = str(save_step.get("if") or "")
+        self.assertIn("github.event_name != 'pull_request'", save_if)
+        self.assertIn("github.ref == 'refs/heads/main'", save_if)
         self.assertIn("steps.restore-android-gmd.outputs.cache-hit != 'true'", save_if)
         self.assertIn("steps.install-android-gmd.outputs.validated == 'true'", save_if)
 

@@ -19,6 +19,10 @@ import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.notificationChannelRevision
+import app.linkpoint.viewer.data.notifyRadarImportanceMigrated
+import app.linkpoint.viewer.data.setNotificationChannelRevision
+import app.linkpoint.viewer.data.setNotificationToneUri
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.notifications.ChatDirectReplyReceiver
 import app.linkpoint.viewer.notifications.EventReminderBootReceiver

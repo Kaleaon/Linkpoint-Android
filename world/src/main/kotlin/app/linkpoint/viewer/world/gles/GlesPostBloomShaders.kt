@@ -152,13 +152,13 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
                     - 0.00232;
                 if (look == 1) {
                     ${d.highp} vec3 lw = vec3(0.2126, 0.7152, 0.0722);
-                    ${d.highp} float luma = dot(v, lw);
                     v = pow(max(v, vec3(0.0)), vec3(1.35));
+                    ${d.highp} float luma = dot(v, lw);
                     v = vec3(luma) + 1.4 * (v - vec3(luma));
                 } else if (look == 2) {
                     ${d.highp} vec3 lw = vec3(0.2126, 0.7152, 0.0722);
-                    ${d.highp} float luma = dot(v, lw);
                     v = pow(max(v * vec3(1.0, 0.9, 0.5), vec3(0.0)), vec3(0.8));
+                    ${d.highp} float luma = dot(v, lw);
                     v = vec3(luma) + 0.8 * (v - vec3(luma));
                 }
                 v = clamp(agxOutset * v, 0.0, 1.0);
