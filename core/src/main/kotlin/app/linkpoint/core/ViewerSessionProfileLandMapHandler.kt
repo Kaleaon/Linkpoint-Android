@@ -2467,17 +2467,7 @@ internal fun ViewerSession.startGroupSessionImpl(groupId: UUID) {
             }
         }
         recomputeChatUnreadState()
-        circuit?.takeIf { login != null }?.send(
-            Messages.instantMessage(
-                agentId = agentId,
-                sessionId = sessionId,
-                fromName = login?.fullName.orEmpty(),
-                toId = oldId,
-                text = "",
-                dialog = ImDialog.SESSION_LEAVE,
-                sessionIdForIm = oldId,
-            ),
-        )
+        sendGroupSessionIm(oldId, ImDialog.SESSION_LEAVE)
     }
     val capUrl = _capabilities.value["ChatSessionRequest"]?.takeIf { it.isNotBlank() }
     val myEpoch = groupSessionEpoch.get()
@@ -2535,20 +2525,7 @@ internal fun ViewerSession.startGroupSessionImpl(groupId: UUID) {
                         )
                     ) {
                         if (!isUpgrade) {
-                            val activeLogin = login
-                            if (activeLogin != null) {
-                                circuit?.send(
-                                    Messages.instantMessage(
-                                        agentId = agentId,
-                                        sessionId = sessionId,
-                                        fromName = activeLogin.fullName,
-                                        toId = groupId,
-                                        text = "",
-                                        dialog = ImDialog.SESSION_GROUP_START,
-                                        sessionIdForIm = groupId,
-                                    ),
-                                )
-                            }
+                            sendGroupSessionIm(groupId, ImDialog.SESSION_GROUP_START)
                         }
                         markGroupSessionReady(groupId)
                     }
@@ -2558,23 +2535,25 @@ internal fun ViewerSession.startGroupSessionImpl(groupId: UUID) {
             }
         }
     } else {
-        val activeLogin = login
-        if (activeLogin != null) {
-            circuit?.send(
-                Messages.instantMessage(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    fromName = activeLogin.fullName,
-                    toId = groupId,
-                    text = "",
-                    dialog = ImDialog.SESSION_GROUP_START,
-                    sessionIdForIm = groupId,
-                ),
-            )
-        }
+        sendGroupSessionIm(groupId, ImDialog.SESSION_GROUP_START)
         if (groupSessionEpoch.get() == myEpoch && _state.value == ConnectionState.CONNECTED) {
             markGroupSessionReady(groupId)
         }
         _groupSessionStartSettledCount.update { it + 1L }
     }
+}
+
+private fun ViewerSession.sendGroupSessionIm(groupId: UUID, dialog: Int) {
+    val activeLogin = login ?: return
+    circuit?.send(
+        Messages.instantMessage(
+            agentId = agentId,
+            sessionId = sessionId,
+            fromName = activeLogin.fullName,
+            toId = groupId,
+            text = "",
+            dialog = dialog,
+            sessionIdForIm = groupId,
+        ),
+    )
 }
