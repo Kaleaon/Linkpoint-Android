@@ -555,9 +555,7 @@ internal class ManagedAndroidRingtonePlayer internal constructor(
             }
             existing
         } ?: return
-        if (ringtone.isPlaying) {
-            ringtone.stop()
-        }
+        val _ = runCatching { ringtone.stop() }
     }
 
     fun isPlaying(token: Long): Boolean {
