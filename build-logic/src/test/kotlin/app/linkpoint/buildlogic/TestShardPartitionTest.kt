@@ -520,4 +520,43 @@ class TestShardPartitionTest {
         assertEquals("all", unshardedTask.inputs.properties["linkpoint.testShard"])
         assertEquals("unsharded", unshardedTask.inputs.properties[TEST_SHARD_MODE_PROPERTY])
     }
+
+    @Test
+    fun resolveConfiguredMaxConcurrentKotlinCompileModulesValidatesPropertyAndWiresPlugin() {
+        val unsetProject = projectWithGradleProperties(emptyMap())
+        assertEquals(1, resolveConfiguredMaxConcurrentKotlinCompileModules(unsetProject.providers))
+        KotlinCompileLimiterPlugin().apply(unsetProject)
+        val defaultRegistration =
+            unsetProject.gradle.sharedServices.registrations.getByName("appKotlinCompileLimiter")
+        assertEquals(1, defaultRegistration.maxParallelUsages.orNull)
+
+        val validProject = projectWithGradleProperties(
+            mapOf("linkpoint.maxConcurrentKotlinCompileModules" to " 2 "),
+        )
+        assertEquals(2, resolveConfiguredMaxConcurrentKotlinCompileModules(validProject.providers))
+        KotlinCompileLimiterPlugin().apply(validProject)
+        val configuredRegistration =
+            validProject.gradle.sharedServices.registrations.getByName("appKotlinCompileLimiter")
+        assertEquals(2, configuredRegistration.maxParallelUsages.orNull)
+
+        val nonIntProject = projectWithGradleProperties(
+            mapOf("linkpoint.maxConcurrentKotlinCompileModules" to "two"),
+        )
+        try {
+            val _ = resolveConfiguredMaxConcurrentKotlinCompileModules(nonIntProject.providers)
+            fail("Expected GradleException for non-integer linkpoint.maxConcurrentKotlinCompileModules")
+        } catch (expected: GradleException) {
+            assertTrue(expected.message.orEmpty().contains("Invalid integer value"))
+        }
+
+        val zeroProject = projectWithGradleProperties(
+            mapOf("linkpoint.maxConcurrentKotlinCompileModules" to "0"),
+        )
+        try {
+            val _ = resolveConfiguredMaxConcurrentKotlinCompileModules(zeroProject.providers)
+            fail("Expected GradleException for linkpoint.maxConcurrentKotlinCompileModules < 1")
+        } catch (expected: GradleException) {
+            assertTrue(expected.message.orEmpty().contains("must be >= 1"))
+        }
+    }
 }

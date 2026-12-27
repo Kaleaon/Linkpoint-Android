@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,7 +32,7 @@ class GroupAdminUiContractTest {
 
     @Test
     fun groupAdminPanelsGatesActionsOnGroupPowersAndUsesThemedControls() {
-        val adminSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GroupAdminPanels.kt").readText()
+        val adminSource = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(adminSource.contains("GroupPowers.GROUP_BAN_ACCESS"))
         assertTrue(adminSource.contains("GroupPowers.ROLE_CREATE"))
         assertTrue(adminSource.contains("GroupPowers.ROLE_DELETE"))

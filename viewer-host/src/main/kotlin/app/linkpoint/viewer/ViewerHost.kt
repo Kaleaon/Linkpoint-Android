@@ -850,7 +850,7 @@ class ViewerHost(
     private val auroraWeatherController by lazy { ViewerHostAuroraWeatherController(this) }
     private val avatarPoserController by lazy { ViewerHostAvatarPoserController(this) }
     private val mcpController by lazy { ViewerHostMcpController(this) }
-    private val settingsBackupController by lazy { ViewerHostSettingsBackupController(this) }
+    internal val settingsBackupController by lazy { ViewerHostSettingsBackupController(this) }
     val scope = CoroutineScope(SupervisorJob() + scopeDispatcher + bugReporter.coroutineExceptionHandler)
     val _deviceHardwareProfile = MutableStateFlow(
         ViewerHostBridge.deviceHardwareProfile(app) ?: DeviceCapabilityProbe.probeHardwareProfile(app),

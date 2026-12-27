@@ -486,6 +486,7 @@
     <string name="hud_layout_edit_2d_reset_undo">已将%1$s 2D HUD 位置重置为默认值</string>
     <string name="hud_layout_global_scale_label">全局 HUD 缩放</string>
     <string name="hud_layout_global_scale_summary">应用于所有已穿戴的 HUD 叠加层，并与单个 HUD 的双指缩放叠加生效。</string>
+    <string name="hud_layout_one_handed_custom_positions_paused">单手模式开启时，已保存的竖屏自定义位置将暂时停用，关闭后自动恢复。</string>
     <string name="hud_layout_one_handed_label">单手拇指弧</string>
     <string name="hud_layout_one_handed_left">左手拇指</string>
     <string name="hud_layout_one_handed_off">关闭</string>

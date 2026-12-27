@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.FilamentRenderPolicy
@@ -60,26 +61,7 @@ class FilamentAtmosphereMaterialsTest {
         return file.readText()
     }
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app/$relPath"), File("../world/$relPath"), File("world/$relPath"))
-        val file = candidates.firstOrNull { it.isFile }
-            ?: throw AssertionError("$relPath missing; tried: ${candidates.joinToString()}")
-        val files = when (file.name) {
-            "WorldRenderer.kt" -> file.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(file)
-
-            "Materials.kt" -> listOf(
-                file,
-                File(file.parentFile, "MaterialBindingLogic.kt"),
-                File(file.parentFile, "MaterialLightingAndFog.kt"),
-                File(file.parentFile, "MaterialLifecycleLogic.kt"),
-                File(file.parentFile, "MaterialsFaceInstances.kt"),
-                File(file.parentFile, "MaterialsUniformsAndRetirement.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun `all sky and atmospheric dome shaders use world vertex domain with depthCulling true and depthWrite false`() {
@@ -275,7 +257,7 @@ class FilamentAtmosphereMaterialsTest {
 
     @Test
     fun `Materials loader uses precompiled filamat assets without preferSourceOverAsset overrides`() {
-        val materialsSrc = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
+        val materialsSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertFalse(
             "Materials.kt must not bypass precompiled .filamat assets with preferSourceOverAsset = true",
             materialsSrc.contains("preferSourceOverAsset = true"),
@@ -292,7 +274,7 @@ class FilamentAtmosphereMaterialsTest {
             val filamat = File(assetsMaterialsDir(), "${matFile.nameWithoutExtension}.filamat")
             assertTrue("Precompiled ${filamat.name} must exist in assets/materials/", filamat.isFile && filamat.length() > 0L)
         }
-        val worldRendererSrc = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val worldRendererSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue("WorldRenderer CAMERA_FAR must remain 1100f", worldRendererSrc.contains("const val CAMERA_FAR = 1100f"))
         assertTrue(FilamentRenderPolicy.SKY_DOME_RADIUS_METERS < 1100f)
         assertTrue(FilamentRenderPolicy.STARS_AURORA_DOME_RADIUS_METERS < FilamentRenderPolicy.SKY_DOME_RADIUS_METERS)
@@ -336,7 +318,7 @@ class FilamentAtmosphereMaterialsTest {
             "weather_precip.mat must use dropActive instead of reserved GLSL keyword active",
             parsed.vertexCode!!.contains("dropActive") && parsed.fragmentCode.contains("dropActive"),
         )
-        val materialsSrc = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
+        val materialsSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "Materials.kt must load weather_precip via MobileMaterialCompiler.loadOrCompile",
             materialsSrc.contains("loadOrCompile(engine, context, \"weather_precip\", targetApi = targetApi)"),
