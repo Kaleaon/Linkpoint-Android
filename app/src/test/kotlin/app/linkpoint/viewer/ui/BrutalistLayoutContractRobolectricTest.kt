@@ -39,6 +39,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -267,6 +269,26 @@ class BrutalistLayoutContractRobolectricTest {
             expectedSubtitleUpper = "RAW GRID · 128,128",
         )
 
+        fun assertAllCompactTabsHaveOneDpBorders(activeDestination: NavDestination) {
+            NavDestination.COMPACT_ITEMS.forEach { destination ->
+                val tabNode = composeRule.onNode(
+                    hasTestTag("nav_tab_${destination.testTagKey}") and
+                        hasAnyAncestor(hasTestTag("shell_brutalist_bar")),
+                )
+                val _ = tabNode.assertIsDisplayed()
+                val borderWidths = extractSubtreeBorderWidthsDp(tabNode.fetchSemanticsNode().layoutInfo)
+                val stateLabel = if (destination == activeDestination) "active" else "inactive"
+                assertEquals(
+                    "Compact Brutalist $stateLabel tab nav_tab_${destination.testTagKey} must render a 1dp border",
+                    listOf(1.dp),
+                    borderWidths,
+                )
+            }
+        }
+
+        // Every active and inactive compact bar tab must carry a 1dp structural outline border.
+        assertAllCompactTabsHaveOneDpBorders(activeDestination = NavDestination.CHAT)
+
         // Clicking a different compact bar tab honors >= 48dp touch target and updates active selection.
         val targetDestination = NavDestination.COMPACT_ITEMS.first { it != NavDestination.CHAT }
         val targetTab = composeRule.onNodeWithTag("nav_tab_${targetDestination.testTagKey}")
@@ -280,6 +302,7 @@ class BrutalistLayoutContractRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals(targetDestination, selected)
+        assertAllCompactTabsHaveOneDpBorders(activeDestination = targetDestination)
     }
 
     @Test
