@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -110,8 +111,11 @@ import kotlin.io.encoding.Base64
 
 private const val GITHUB_ISSUES_REPO_SLUG = "Kaleaon/Linkpoint-Android"
 
-private fun formatReportTime(ms: Long): String = runCatching {
-    LocaleFormatters.formatLocalizedDateTime(ms)
+private fun formatReportTime(
+    ms: Long,
+    locale: java.util.Locale = java.util.Locale.getDefault(),
+): String = runCatching {
+    LocaleFormatters.formatLocalizedDateTime(ms, locale = locale)
 }.getOrDefault("$ms")
 
 /**
@@ -125,6 +129,7 @@ fun CrashDetectedDialog(
     host: ViewerHost,
     reportOverride: BugReport? = null,
 ) {
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val crash by host.bugReporter.pendingCrashPrompt.collectAsStateWithLifecycle()
     val endpoint by host.bugReporter.uploadEndpoint.collectAsStateWithLifecycle()
     val uploadingReports by host.bugReporter.uploadingReports.collectAsStateWithLifecycle()
@@ -142,7 +147,7 @@ fun CrashDetectedDialog(
 
     ThemedDialog(
         title = stringResource(R.string.shell_bug_report_previous_crash_title),
-        subtitle = "${stringResource(report.severity.labelRes())} · ${formatReportTime(report.timestampMs)}",
+        subtitle = "${stringResource(report.severity.labelRes())} · ${formatReportTime(report.timestampMs, locale = activeLocale)}",
         accentColor = cs.error,
         onDismissRequest = { host.bugReporter.dismissCrashPrompt(report.id) },
         scrollableBody = true,
@@ -381,6 +386,7 @@ fun PostCrashLoginBanner(
     host: ViewerHost,
     modifier: Modifier = Modifier,
 ) {
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val pendingCrash by host.bugReporter.pendingCrashPrompt.collectAsStateWithLifecycle()
     val allReports by host.bugReporter.reports.collectAsStateWithLifecycle()
     LaunchedEffect(host.bugReporter) {
@@ -403,7 +409,7 @@ fun PostCrashLoginBanner(
 
     ThemedToolPanel(
         title = stringResource(R.string.shell_bug_report_crash_banner_title),
-        subtitle = "${stringResource(crashReport.severity.labelRes())} · ${formatReportTime(crashReport.timestampMs)}",
+        subtitle = "${stringResource(crashReport.severity.labelRes())} · ${formatReportTime(crashReport.timestampMs, locale = activeLocale)}",
         accentColor = cs.error,
         onClose = { host.bugReporter.dismissCrashPrompt(crashReport.id) },
         modifier = modifier.testTag("login_post_crash_banner"),
@@ -1591,6 +1597,7 @@ private fun BugReportCard(
     onUpload: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
     val accent = when (report.severity) {
@@ -1624,7 +1631,7 @@ private fun BugReportCard(
 
     ThemedToolPanel(
         title = report.title,
-        subtitle = "${stringResource(report.severity.labelRes())} · ${stringResource(report.status.labelRes())} · x${report.occurrenceCount} · ${formatReportTime(report.timestampMs)}",
+        subtitle = "${stringResource(report.severity.labelRes())} · ${stringResource(report.status.labelRes())} · x${report.occurrenceCount} · ${formatReportTime(report.timestampMs, locale = activeLocale)}",
         accentColor = accent,
         modifier = Modifier.fillMaxWidth().testTag("bug_report_card_${report.fingerprint}"),
     ) {
@@ -1957,15 +1964,16 @@ internal fun LiveSimulatorTelemetryPanel(
     onCopySnapshot: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
     val density = LocalLinkpointLook.current.densityTokens
-    val fpsText = simTelemetry.simFps?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
-    val dilationText = simTelemetry.timeDilation?.let { LocaleFormatters.formatDecimal(it, decimals = 2) } ?: "—"
+    val fpsText = simTelemetry.simFps?.let { LocaleFormatters.formatDecimal(it, decimals = 1, locale = activeLocale) } ?: "—"
+    val dilationText = simTelemetry.timeDilation?.let { LocaleFormatters.formatDecimal(it, decimals = 2, locale = activeLocale) } ?: "—"
     val liveRtt = simTelemetry.pingRttMs ?: circuitPingRttMs?.takeIf { it >= 0L }
     val pingText = liveRtt?.let { "$it ms" } ?: "—"
     val liveLoss = resolveLivePacketLoss(simTelemetry, circuitPacketLossRatio)
-    val lossText = formatPacketLoss(liveLoss)
+    val lossText = formatPacketLoss(liveLoss, locale = activeLocale)
     // C.17: absent/stale figures never default healthy and never take ok colour;
     // threshold colouring is suspended unless the sample is live.
     val freshness = simTelemetry.freshness(nowMs)
@@ -1989,7 +1997,7 @@ internal fun LiveSimulatorTelemetryPanel(
         SimStatsFreshness.STALE -> if (ageMs != null && simTelemetry.updatedAtMs > 0L) {
             stringResource(
                 R.string.diagnostics_telemetry_subtitle_stale,
-                LocaleFormatters.formatLocalizedTime(simTelemetry.updatedAtMs),
+                LocaleFormatters.formatLocalizedTime(simTelemetry.updatedAtMs, locale = activeLocale),
                 regionLabel,
             )
         } else {
@@ -2024,10 +2032,10 @@ internal fun LiveSimulatorTelemetryPanel(
         }
         val simFps = simTelemetry.simFps
         val timeDilation = simTelemetry.timeDilation
-        val fpsTargetValue = LocaleFormatters.formatDecimal(45.0f, decimals = 1)
-        val dilationTargetValue = LocaleFormatters.formatDecimal(1.00f, decimals = 2)
-        val pingTargetValue = LocaleFormatters.formatInteger(250)
-        val lossTargetValue = LocaleFormatters.formatDecimal(2.0f, decimals = 1)
+        val fpsTargetValue = LocaleFormatters.formatDecimal(45.0f, decimals = 1, locale = activeLocale)
+        val dilationTargetValue = LocaleFormatters.formatDecimal(1.00f, decimals = 2, locale = activeLocale)
+        val pingTargetValue = LocaleFormatters.formatInteger(250, locale = activeLocale)
+        val lossTargetValue = LocaleFormatters.formatDecimal(2.0f, decimals = 1, locale = activeLocale)
         val lossPercent = liveLoss?.let { (it * 100f).coerceIn(0f, 100f) }
 
         Row(

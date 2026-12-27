@@ -89,9 +89,7 @@ import app.linkpoint.viewer.audio.SpokenReadoutEngineStatus
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundEffect
-import app.linkpoint.viewer.data.Prefs
-import app.linkpoint.viewer.data.StreamBookmark
-import app.linkpoint.viewer.data.TrackJournalEntry
+import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.media.CastMediaSource
 import app.linkpoint.viewer.media.CastRouteState
 import app.linkpoint.viewer.media.MediaPlayerRole
@@ -1530,6 +1528,7 @@ private fun RecentTracksSection(
     onSearch: (TrackJournalEntry) -> Unit,
     onRequestClear: () -> Unit,
 ) {
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1579,7 +1578,7 @@ private fun RecentTracksSection(
                             LocaleFormatters.formatLocalizedTime(
                                 timestampMs = entry.recordedAtMs,
                                 zoneId = ZoneId.systemDefault(),
-                                locale = Locale.getDefault(),
+                                locale = activeLocale,
                             )
                         }.getOrDefault("—")
                     }
@@ -1843,6 +1842,7 @@ internal fun ParcelVideoPlayerDialog(
         onDismissRequest = onDismiss,
         scrollableBody = false,
         maxWidth = 640.dp,
+        applyReadingMeasure = false,
         modifier = Modifier.testTag("parcel_video_dialog"),
         dismissButton = {
             CastRouteButton(
@@ -1958,6 +1958,7 @@ internal fun LiveSpatialMixerSection(
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     val cs = MaterialTheme.colorScheme
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val avatarCategoryLabel = stringResource(R.string.world_sound_explorer_category_avatar)
     val objectCategoryLabel = stringResource(R.string.world_sound_explorer_category_object)
     val loopingLabel = stringResource(R.string.world_sound_explorer_looping)
@@ -2019,7 +2020,7 @@ internal fun LiveSpatialMixerSection(
                     SoundSourceCategory.OBJECT -> objectCategoryLabel
                 }
                 val modeText = if (source.looping) loopingLabel else oneShotLabel
-                val distanceText = LocaleFormatters.formatMeters(source.distanceMeters.coerceAtLeast(0f))
+                val distanceText = LocaleFormatters.formatMeters(source.distanceMeters.coerceAtLeast(0f), locale = activeLocale)
                 val subtitle = if (isMuted) {
                     "$categoryText · $modeText · $distanceText · $mutedBadgeLabel"
                 } else {
@@ -2159,6 +2160,7 @@ internal fun SoundExplorerSection(
     onMuteSource: (SoundHistoryEntry) -> Unit,
     onCopySoundUuid: (UUID) -> Unit,
 ) {
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     var sourceFilter by rememberSaveable { mutableStateOf(SoundExplorerFilter.ALL) }
     var deduplicateRepeated by rememberSaveable { mutableStateOf(false) }
     var expandedEntryId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -2316,10 +2318,10 @@ internal fun SoundExplorerSection(
                     },
                 )
                 val blacklistedLabel = stringResource(R.string.world_sound_explorer_blacklisted)
-                val timeLabel = formatSoundExplorerTime(entry.timestampMs)
+                val timeLabel = formatSoundExplorerTime(entry.timestampMs, locale = activeLocale)
                 val distanceLabel = stringResource(
                     R.string.world_unit_meters_format,
-                    LocaleFormatters.formatDecimal(entry.distanceMeters, decimals = 1),
+                    LocaleFormatters.formatDecimal(entry.distanceMeters, decimals = 1, locale = activeLocale),
                 )
                 val metadataLine = buildString {
                     append(categoryLabel)
@@ -2642,6 +2644,7 @@ private fun AudioStreamingCachePanel(
 
 @Composable
 private fun SpokenReadoutPanel(host: ViewerHost) {
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val cfg by host.audioSettings.collectAsStateWithLifecycle()
     val spokenReadoutState by host.spokenReadout.state.collectAsStateWithLifecycle()
     val readoutSubtitle = when {
@@ -2677,7 +2680,7 @@ private fun SpokenReadoutPanel(host: ViewerHost) {
         } else if (spokenReadoutState.engineStatus == SpokenReadoutEngineStatus.LANGUAGE_MISSING ||
             spokenReadoutState.lastMissingLocaleTag != null
         ) {
-            val missingTag = spokenReadoutState.lastMissingLocaleTag ?: Locale.getDefault().toLanguageTag()
+            val missingTag = spokenReadoutState.lastMissingLocaleTag ?: activeLocale.toLanguageTag()
             ThemedInlineStatusBanner(
                 message = stringResource(R.string.sound_spoken_readout_tts_language_missing_notice, missingTag),
                 tone = StatusBadgeTone.WARNING,
@@ -2694,7 +2697,6 @@ private fun SpokenReadoutPanel(host: ViewerHost) {
             unit = SliderValueUnit.PERCENT,
             sliderModifier = Modifier.testTag("sound_spoken_readout_volume_slider"),
         )
-        val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
         val rateTemplate = stringResource(R.string.settings_controls_unit_multiplier)
         ThemedLabeledSlider(
             label = stringResource(R.string.sound_spoken_readout_rate_label),

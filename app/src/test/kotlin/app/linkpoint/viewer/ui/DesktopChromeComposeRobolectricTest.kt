@@ -1801,12 +1801,13 @@ class DesktopChromeComposeRobolectricTest {
 
         var viewportWidth by mutableStateOf(720.dp)
         var fontScale by mutableFloatStateOf(1.0f)
+        var activeLayout by mutableStateOf(LayoutPacks.DEFAULT)
 
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = fontScale)) {
                 LinkpointTheme(
                     palette = Palettes.ALL.first(),
-                    layout = LayoutPacks.DEFAULT,
+                    layout = activeLayout,
                 ) {
                     Box(Modifier.size(width = viewportWidth, height = 768.dp)) {
                         DesktopTaskbar(
@@ -1822,54 +1823,150 @@ class DesktopChromeComposeRobolectricTest {
             }
         }
 
-        for (width in listOf(720.dp, 900.dp, 1024.dp, 1440.dp)) {
-            for (scale in listOf(1.0f, 1.5f, 2.0f)) {
-                composeRule.runOnIdle {
-                    viewportWidth = width
-                    fontScale = scale
-                }
-                composeRule.waitForIdle()
+        for (pack in listOf(LayoutPacks.DEFAULT, LayoutPacks.WIN95, LayoutPacks.FRUTIGER_AERO)) {
+            for (width in listOf(720.dp, 900.dp, 1024.dp, 1440.dp)) {
+                for (scale in listOf(1.0f, 1.5f, 2.0f)) {
+                    composeRule.runOnIdle {
+                        activeLayout = pack
+                        viewportWidth = width
+                        fontScale = scale
+                    }
+                    composeRule.waitForIdle()
 
-                val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
-                val pillsBounds = composeRule.onNodeWithTag("desktop_taskbar_floater_pills").getUnclippedBoundsInRoot()
-                val chatBounds = composeRule.onNodeWithTag("desktop_taskbar_chat_form").getUnclippedBoundsInRoot()
-                val camBounds = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").getUnclippedBoundsInRoot()
-                val dockBtnBounds = composeRule.onNodeWithTag("desktop_dock_btn_fly").getUnclippedBoundsInRoot()
+                    val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+                    val pillsBounds = composeRule.onNodeWithTag("desktop_taskbar_floater_pills").getUnclippedBoundsInRoot()
+                    val chatBounds = composeRule.onNodeWithTag("desktop_taskbar_chat_form").getUnclippedBoundsInRoot()
+                    val camBounds = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").getUnclippedBoundsInRoot()
+                    val dockBtnBounds = composeRule.onNodeWithTag("desktop_dock_btn_fly").getUnclippedBoundsInRoot()
 
-                assertTrue(
-                    "Floater pills strip must never starve at $width / ${scale}x (was ${pillsBounds.width})",
-                    pillsBounds.width >= 100.dp,
-                )
-                assertTrue(
-                    "Taskbar height must be >= 48dp at $width / ${scale}x (was ${taskbarBounds.height})",
-                    taskbarBounds.height >= DESKTOP_CHROME_TASKBAR_HEIGHT - 1.dp,
-                )
-                assertTrue(
-                    "Chat form height must be >= 48dp at $width / ${scale}x (was ${chatBounds.height})",
-                    chatBounds.height >= DESKTOP_CHAT_INPUT_HEIGHT - 1.dp,
-                )
-                assertTrue(
-                    "CAM HUD button must fit within taskbar height at $width / ${scale}x",
-                    camBounds.height <= taskbarBounds.height + 1.dp,
-                )
-                assertTrue(
-                    "Dock button must fit within taskbar height at $width / ${scale}x",
-                    dockBtnBounds.height <= taskbarBounds.height + 1.dp,
-                )
-                if (scale == 1.0f) {
                     assertTrue(
-                        "Taskbar height at 1.0x must stay compact (48..54dp), got ${taskbarBounds.height}",
-                        taskbarBounds.height in 47.dp..54.dp,
+                        "Floater pills strip must never starve for ${pack.key} at $width / ${scale}x (was ${pillsBounds.width})",
+                        pillsBounds.width >= 100.dp,
                     )
-                    assertEquals(48f, chatBounds.height.value, 1f)
-                } else if (scale >= 2.0f) {
                     assertTrue(
-                        "Chat form must remain >= 48dp without clipping at 2.0x font scale (was ${chatBounds.height})",
+                        "Taskbar height must be >= 48dp for ${pack.key} at $width / ${scale}x (was ${taskbarBounds.height})",
+                        taskbarBounds.height >= DESKTOP_CHROME_TASKBAR_HEIGHT - 1.dp,
+                    )
+                    assertTrue(
+                        "Chat form height must be >= 48dp for ${pack.key} at $width / ${scale}x (was ${chatBounds.height})",
                         chatBounds.height >= DESKTOP_CHAT_INPUT_HEIGHT - 1.dp,
                     )
+                    assertTrue(
+                        "CAM HUD button must fit within taskbar height for ${pack.key} at $width / ${scale}x",
+                        camBounds.height <= taskbarBounds.height + 1.dp,
+                    )
+                    assertTrue(
+                        "Dock button must fit within taskbar height for ${pack.key} at $width / ${scale}x",
+                        dockBtnBounds.height <= taskbarBounds.height + 1.dp,
+                    )
+                    if (scale == 1.0f) {
+                        assertTrue(
+                            "Taskbar height at 1.0x must stay compact (48..54dp) for ${pack.key}, got ${taskbarBounds.height}",
+                            taskbarBounds.height in 47.dp..54.dp,
+                        )
+                        assertEquals(48f, chatBounds.height.value, 1f)
+                    } else if (scale >= 2.0f) {
+                        assertTrue(
+                            "Chat form must remain >= 48dp without clipping at 2.0x font scale for ${pack.key} (was ${chatBounds.height})",
+                            chatBounds.height >= DESKTOP_CHAT_INPUT_HEIGHT - 1.dp,
+                        )
+                    }
                 }
             }
         }
+    }
+
+    @Test
+    fun desktopTaskbarFloaterPills_showOverflowChevronsAndRespectRtlAndFlatWireframeChrome() {
+        val openIds = setOf("chat", "inventory", "friends", "radar", "map", "search")
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when {
+                floater.id == "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                floater.id == "radar" || floater.id == "map" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false)
+                floater.id in openIds -> floater.copy(isOpen = true, isMinimized = false, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+
+        var activePack by mutableStateOf(LayoutPacks.FRUTIGER_AERO)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = activePack,
+                ) {
+                    Box(Modifier.size(width = 720.dp, height = 160.dp)) {
+                        DesktopTaskbar(
+                            state = makeDesktopState(
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    floaters = floaters,
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Frutiger Aero LTR: end overflow cue is displayed before scrolling, start cue is absent,
+        // and the pills strip uses the offscreen edge fade mask without Brutalist flat edge dividers.
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_floater_pills_overflow_end").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_taskbar_floater_pills_overflow_start").assertDoesNotExist()
+        val aeroPillsRow = composeRule.onNodeWithTag("desktop_taskbar_floater_pills").fetchSemanticsNode()
+        val aeroPillsModifiers = aeroPillsRow.layoutInfo.getModifierInfo().map { it.modifier }
+        assertTrue(
+            "Frutiger Aero floater pills strip must apply offscreen fade mask (BlockGraphicsLayer + DrawWithContent)",
+            aeroPillsModifiers.any { it.javaClass.name.contains("BlockGraphicsLayer") } &&
+                aeroPillsModifiers.any { it.javaClass.name.contains("DrawWithContent") },
+        )
+        val aeroContainerModifiers = aeroPillsRow.layoutInfo.parentInfo?.getModifierInfo()?.map { it.modifier }.orEmpty()
+        assertTrue(
+            "Frutiger Aero floater pills container must not attach Brutalist flat edge divider DrawWithContent modifier",
+            aeroContainerModifiers.none { it.javaClass.name.contains("DrawWithContent") },
+        )
+
+        // Scroll forward to the last open floater pill -> start overflow cue appears.
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_search_unfocused").performScrollTo()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_floater_pills_overflow_start").assertIsDisplayed()
+
+        // Brutalist RTL: skips offscreen fade mask, attaches 1dp vertical edge divider on parent Box,
+        // and positions the end overflow chevron on the left half of the pills strip.
+        composeRule.runOnIdle {
+            activePack = LayoutPacks.BRUTALIST
+            layoutDirection = LayoutDirection.Rtl
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_chat_unfocused").performScrollTo()
+        composeRule.waitForIdle()
+
+        val endBoundsRtl = composeRule.onNodeWithTag("desktop_taskbar_floater_pills_overflow_end")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val brutalistPillsRow = composeRule.onNodeWithTag("desktop_taskbar_floater_pills").fetchSemanticsNode()
+        val brutalistPillsBounds = composeRule.onNodeWithTag("desktop_taskbar_floater_pills").getUnclippedBoundsInRoot()
+        val brutalistPillsModifiers = brutalistPillsRow.layoutInfo.getModifierInfo().map { it.modifier }
+        assertTrue(
+            "Brutalist floater pills strip must skip offscreen fade mask (BlockGraphicsLayer + DrawWithContent)",
+            brutalistPillsModifiers.none {
+                it.javaClass.name.contains("BlockGraphicsLayer") || it.javaClass.name.contains("DrawWithContent")
+            },
+        )
+        val brutalistContainerModifiers = brutalistPillsRow.layoutInfo.parentInfo?.getModifierInfo()?.map { it.modifier }.orEmpty()
+        assertTrue(
+            "Brutalist floater pills container must attach 1dp vertical edge divider DrawWithContent modifier",
+            brutalistContainerModifiers.any { it.javaClass.name.contains("DrawWithContent") },
+        )
+        val endMidXRtl = (endBoundsRtl.left + endBoundsRtl.right) / 2
+        val pillsMidXRtl = (brutalistPillsBounds.left + brutalistPillsBounds.right) / 2
+        assertTrue(
+            "In RTL, floater pills end overflow chevron ($endMidXRtl) must sit on the left half of the strip (mid=$pillsMidXRtl)",
+            endMidXRtl < pillsMidXRtl,
+        )
     }
 
     @Test

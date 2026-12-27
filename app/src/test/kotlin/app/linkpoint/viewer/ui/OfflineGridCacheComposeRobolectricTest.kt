@@ -349,7 +349,7 @@ class OfflineGridCacheComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val _ = composeRule.onNodeWithText(internalText).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(internalText).performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithText(externalText).assertDoesNotExist()
 
             // Flip cacheOverview.externalLocation to true while prefs is false -> label updates to External.
@@ -359,7 +359,7 @@ class OfflineGridCacheComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val _ = composeRule.onNodeWithText(externalText).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(externalText).performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithText(internalText).assertDoesNotExist()
         } finally {
             host.prefs.cacheLocationExternal = originalPref

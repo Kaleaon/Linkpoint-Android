@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -31,6 +32,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
@@ -403,6 +405,52 @@ class MoreHubNavigationComposeRobolectricTest {
         assertEquals(look.cardBorder, fallbackConfig.profileAndTileBorder)
         assertFalse(fallbackConfig.useAeroProfileGloss)
         assertFalse(fallbackConfig.useAeroTileGloss)
+        assertFalse(
+            "Expected section surface treatment to be suppressed when Aero tile gloss is active",
+            resolveMoreSectionAppliesSurfaceTreatment(
+                isFrosted = false,
+                navChrome = NavChrome.FRUTIGER_AERO,
+                hubChrome = glossConfig,
+            ),
+        )
+        assertTrue(
+            "Expected section surface treatment to remain enabled when Aero tile gloss is inactive",
+            resolveMoreSectionAppliesSurfaceTreatment(
+                isFrosted = false,
+                navChrome = NavChrome.FRUTIGER_AERO,
+                hubChrome = fallbackConfig,
+            ),
+        )
+
+        val highContrastLook = LookResolver.resolve(
+            layout = pack,
+            colorScheme = buildLinkpointColorScheme(palette, pack),
+            extra = buildLinkpointExtraColors(palette, pack),
+            highContrast = true,
+        )
+        assertEquals(SurfaceTreatment.STANDARD, highContrastLook.surfaceTreatment)
+        for (glassEnabled in listOf(true, false)) {
+            val highContrastConfig = resolveMoreHubChromeConfig(
+                layout = pack,
+                look = highContrastLook,
+                glassEnabled = glassEnabled,
+            )
+            assertFalse(
+                "Expected high-contrast Frutiger Aero to disable profile gloss (glass=$glassEnabled)",
+                highContrastConfig.useAeroProfileGloss,
+            )
+            assertFalse(
+                "Expected high-contrast Frutiger Aero to disable tile gloss (glass=$glassEnabled)",
+                highContrastConfig.useAeroTileGloss,
+            )
+            assertEquals(highContrastLook.cardSurface, highContrastConfig.profileSurfaceColor)
+            assertEquals(highContrastLook.tileSurface, highContrastConfig.tileSurfaceColor)
+            assertEquals(1f, highContrastConfig.profileSurfaceColor.alpha, 0.001f)
+            assertEquals(1f, highContrastConfig.tileSurfaceColor.alpha, 0.001f)
+            assertNotNull(highContrastConfig.profileAndTileBorder)
+            assertEquals(highContrastLook.cardBorder, highContrastConfig.profileAndTileBorder)
+            assertEquals(highContrastLook.cardBorder, highContrastConfig.sectionCardBorder)
+        }
 
         // Non-Aero packs keep their existing badge geometry and opaque surface colors.
         assertEquals(
@@ -467,6 +515,129 @@ class MoreHubNavigationComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("more_item_outfits").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_settings"))
         val _ = composeRule.onNodeWithTag("more_item_settings").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun frutigerAeroMoreHubClipsBeforeGlossDecorAndSuppressesSectionDoubleGloss() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.FRUTIGER_AERO,
+                glassEffectsEnabled = true,
+                highContrastOverride = false,
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    MoreScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val profileLayoutInfo = composeRule
+            .onNodeWithTag("more_item_my_profile")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .layoutInfo
+        assertClipPrecedesAeroGloss(profileLayoutInfo, "more_item_my_profile")
+
+        val tileLayoutInfo = composeRule
+            .onNodeWithTag("more_item_outfits")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .layoutInfo
+        assertClipPrecedesAeroGloss(tileLayoutInfo, "more_item_outfits")
+
+        val sectionCardLayoutInfo = composeRule
+            .onNodeWithTag("more_section_card_world_and_assets")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .layoutInfo
+        val sectionGridLayoutInfo = composeRule
+            .onNodeWithTag("more_section_grid_world_and_assets")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .layoutInfo
+        var cursor: LayoutInfo? = sectionGridLayoutInfo
+        while (cursor != null) {
+            assertFalse(
+                "Expected section container chain to omit frutigerAeroGloss when tile gloss is active",
+                hasAeroGlossModifier(cursor),
+            )
+            if (cursor == sectionCardLayoutInfo) break
+            cursor = cursor.parentInfo
+        }
+    }
+
+    @Test
+    fun frutigerAeroHighContrastMoreHubDisablesGlossAndRendersTouchTargets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.FRUTIGER_AERO,
+                glassEffectsEnabled = true,
+                highContrastOverride = true,
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    MoreScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val profileLayoutInfo = composeRule
+            .onNodeWithTag("more_item_my_profile")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+            .layoutInfo
+        assertFalse(
+            "Expected high-contrast Frutiger Aero profile card to omit frutigerAeroGloss",
+            hasAeroGlossModifier(profileLayoutInfo),
+        )
+
+        val tileLayoutInfo = composeRule
+            .onNodeWithTag("more_item_outfits")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+            .layoutInfo
+        assertFalse(
+            "Expected high-contrast Frutiger Aero tile to omit frutigerAeroGloss",
+            hasAeroGlossModifier(tileLayoutInfo),
+        )
+    }
+
+    private fun hasAeroGlossModifier(layoutInfo: LayoutInfo): Boolean = layoutInfo.getModifierInfo().any { it.modifier.javaClass.simpleName == "ThemedFrutigerAeroGlossElement" }
+
+    private fun isClipModifier(modifier: Modifier): Boolean {
+        val clipField = generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .mapNotNull { cls -> runCatching { cls.getDeclaredField("clip") }.getOrNull() }
+            .firstOrNull()
+            ?: return false
+        clipField.isAccessible = true
+        return clipField.get(modifier) as? Boolean == true
+    }
+
+    private fun assertClipPrecedesAeroGloss(
+        layoutInfo: LayoutInfo,
+        tag: String,
+    ) {
+        val modifiers = layoutInfo.getModifierInfo()
+        val glossIndex = modifiers.indexOfFirst {
+            it.modifier.javaClass.simpleName == "ThemedFrutigerAeroGlossElement"
+        }
+        assertTrue("Expected $tag to apply frutigerAeroGloss modifier", glossIndex >= 0)
+        val clipBeforeGlossIndex = modifiers.indexOfFirst { isClipModifier(it.modifier) }
+        assertTrue(
+            "Expected $tag to apply clip before frutigerAeroGloss (clipIndex=$clipBeforeGlossIndex, glossIndex=$glossIndex)",
+            clipBeforeGlossIndex in 0 until glossIndex,
+        )
     }
 
     @Test
