@@ -36,7 +36,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 
-internal fun Modifier.themedChipFrosted(
+internal fun Modifier.buildThemedChipFrostedModifier(
     frostedChipSurface: FrostedControlSurfaceSpec?,
     enabled: Boolean,
     isActiveVisual: Boolean,
@@ -94,7 +94,7 @@ internal fun resolveThemedChipAccentLook(
     )
 }
 
-internal fun Modifier.themedChipSemantics(
+internal fun Modifier.resolveThemedChipSemanticsModifier(
     contentDescription: String?,
     accessibilityLabel: String?,
     stateDescription: String?,

@@ -204,22 +204,22 @@ internal fun BuildStudioBulkContentPermissionsSheet(
     objectName: String,
     totalLinksetPrims: Int,
     modifiableLinksetPrimCount: Int,
+    modifier: Modifier = Modifier,
+    selectedPrimModifiableCount: Int = if (modifiableLinksetPrimCount > 0) 1 else 0,
     canMutate: Boolean,
+    readOnlyMessage: String = stringResource(R.string.world_build_studio_features_read_only),
     applying: Boolean,
     progress: BulkContentPermissionsProgress?,
     result: BulkContentPermissionsResult?,
-    onApply: (BuildStudioBulkContentPermissionsRequest) -> Unit,
-    onCancelApply: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-    selectedPrimModifiableCount: Int = if (modifiableLinksetPrimCount > 0) 1 else 0,
-    readOnlyMessage: String = stringResource(R.string.world_build_studio_features_read_only),
     initialScope: BulkContentPermissionScope = if (totalLinksetPrims > 1) {
         BulkContentPermissionScope.ENTIRE_LINKSET
     } else {
         BulkContentPermissionScope.SELECTED_PRIM
     },
     initialAssetTypes: Set<BulkContentAssetType> = DEFAULT_SELECTED_ASSET_TYPES,
+    onApply: (BuildStudioBulkContentPermissionsRequest) -> Unit,
+    onCancelApply: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
@@ -299,8 +299,9 @@ internal fun BuildStudioBulkContentPermissionsSheet(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Text(
-                            text = stringResource(
-                                R.string.world_build_studio_bulk_content_perms_progress,
+                            text = pluralStringResource(
+                                R.plurals.world_build_studio_bulk_content_perms_progress,
+                                progress.totalMatchingItems,
                                 progress.processedItems,
                                 progress.totalMatchingItems,
                                 progress.skippedItems,

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
     <string name="a11y_dpad_capture_active">コントロールを操作中です。矢印キーで調整し、戻るキーで終了します。</string>
     <string name="a11y_state_collapsed">折りたたみ</string>
     <string name="a11y_state_expanded">展開中</string>
@@ -2412,7 +2412,7 @@
     <string name="snapshot_preview_flickr_token_expired">Flickr の認証期限が切れました。アカウントを再接続してください。</string>
     <string name="snapshot_preview_flickr_verifier_hint">自動で戻りませんでしたか？9 桁の Flickr 確認コードを入力してください。</string>
     <string name="snapshot_preview_flickr_verifier_label">確認コード</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder" tools:ignore="TypographyDashes">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Flickr の確認コードを入力してください。</string>
     <string name="snapshot_preview_flickr_verify_action">サインインを完了</string>
     <string name="snapshot_preview_freeze_frame_label">フリーズフレーム</string>
@@ -2473,7 +2473,9 @@
     <string name="snapshot_preview_uploading">スナップショットをフォトアルバムにアップロード…</string>
     <string name="social_identity_alt_of_badge">%1$s のサブ垢</string>
     <string name="social_identity_alt_single_badge">リンク済みサブ垢 1件</string>
-    <string name="social_identity_alts_count_badge">リンク済みサブ垢 %1$d件</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="other">リンク済みサブ垢 %1$d件</item>
+    </plurals>
     <string name="social_identity_link_alt_action">サブ垢をリンク</string>
     <string name="social_identity_link_alt_dialog_title">%1$s にサブ垢をリンク</string>
     <string name="social_identity_link_alt_empty">リンク可能な一致する住人がいません。</string>
@@ -2486,11 +2488,17 @@
     <string name="social_identity_shared_note_label">リンク済みサブ垢と共有: %1$s</string>
     <string name="social_identity_unlink_alt_action">リンク解除</string>
     <string name="social_identity_unlink_alt_cd">%1$s のリンクを解除</string>
-    <string name="social_recent_encounter_count_only">%1$d回遭遇</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="other">%1$d回遭遇</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">%1$s（%2$s）で遭遇</string>
-    <string name="social_recent_encounter_parcel_region_count">%1$s（%2$s）で遭遇 · %3$d回</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="other">%1$s（%2$s）で遭遇 · %3$d回</item>
+    </plurals>
     <string name="social_recent_encounter_region">%1$sで遭遇</string>
-    <string name="social_recent_encounter_region_count">%1$sで遭遇 · %2$d回</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="other">%1$sで遭遇 · %2$d回</item>
+    </plurals>
     <string name="sound_notif_channel_radar_alerts_desc">レーダーが検出したアバターの出入り</string>
     <string name="sound_notif_channel_radar_alerts_title">レーダー在席通知</string>
     <string name="sound_spoken_readout_channel_group_chat">グループ・会議</string>
@@ -3068,7 +3076,9 @@
     <string name="world_quick_prefs_edit_reset_confirm_title">クイック設定のレイアウトをリセットしますか？</string>
     <string name="world_quick_prefs_edit_sections_header">セクション</string>
     <string name="world_quick_prefs_edit_show_section_cd">%1$s セクションを表示</string>
-    <string name="world_quick_prefs_edit_subtitle">レイアウト編集中 · %1$d 件ピン留め</string>
+    <plurals name="world_quick_prefs_edit_subtitle">
+        <item quantity="other">レイアウト編集中 · %1$d 件ピン留め</item>
+    </plurals>
     <string name="world_quick_prefs_empty_hidden_hint">すべてのクイック設定セクションが非表示です。「編集」をタップしてカスタマイズするか既定値に戻してください。</string>
     <string name="world_quick_prefs_section_audio">オーディオとチャイム</string>
     <string name="world_quick_prefs_section_beacons">ビーコンとハイライト</string>

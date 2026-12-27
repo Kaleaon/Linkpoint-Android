@@ -13,10 +13,12 @@ import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -1851,11 +1853,13 @@ class RezStudioPlanWizardComposeRobolectricTest {
             }
         }
 
-        composeRule.onNodeWithTag("rez_studio_plan_progress_section").assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_progress_card").assertIsDisplayed()
         composeRule.onNodeWithTag("rez_studio_plan_progress_bar").assertIsDisplayed()
-        // Material-only upload progress must report 2/4 (not 0/0 from texture counters).
-        composeRule.onNodeWithTag("rez_studio_plan_progress_section")
-            .assertTextContains("2 / 4", substring = true)
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_progress_bar")
+            .assertRangeInfoEquals(ProgressBarRangeInfo(current = 0.5f, range = 0f..1f))
+        // Material-only upload progress must report step 2 of 4 (not 0/0 from texture counters).
+        composeRule.onNodeWithTag("rez_studio_plan_progress_step_text")
+            .assertTextContains("Step 2 of 4", substring = true)
     }
 
     @Test
@@ -1876,10 +1880,13 @@ class RezStudioPlanWizardComposeRobolectricTest {
             }
         }
 
-        composeRule.onNodeWithTag("rez_studio_plan_progress_section").assertIsDisplayed()
-        // Update-only build progress must report 3/5 (not 0/5 from rezzedPrimsCount).
-        composeRule.onNodeWithTag("rez_studio_plan_progress_section")
-            .assertTextContains("3 / 5", substring = true)
+        composeRule.onNodeWithTag("rez_studio_plan_progress_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_progress_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_progress_bar")
+            .assertRangeInfoEquals(ProgressBarRangeInfo(current = 0.6f, range = 0f..1f))
+        // Update-only build progress must report step 3 of 5 (not 0/5 from rezzedPrimsCount).
+        composeRule.onNodeWithTag("rez_studio_plan_progress_step_text")
+            .assertTextContains("Step 3 of 5", substring = true)
     }
 
     companion object {

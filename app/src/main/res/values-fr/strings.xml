@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
     <string name="a11y_dpad_capture_active">Contrôle capturé. Utilisez les flèches pour ajuster et Retour pour quitter.</string>
     <string name="a11y_state_collapsed">Replié</string>
     <string name="a11y_state_expanded">Déplié</string>
@@ -2600,7 +2600,7 @@
     <string name="snapshot_preview_flickr_token_expired">L\'autorisation Flickr a expiré. Veuillez reconnecter votre compte.</string>
     <string name="snapshot_preview_flickr_verifier_hint">Pas de retour automatique ? Saisissez le code de vérification Flickr à 9 chiffres.</string>
     <string name="snapshot_preview_flickr_verifier_label">Code de vérification</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder" tools:ignore="TypographyDashes">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Saisissez le code de vérification provenant de Flickr.</string>
     <string name="snapshot_preview_flickr_verify_action">Terminer la connexion</string>
     <string name="snapshot_preview_freeze_frame_label">Arrêt sur image</string>
@@ -2661,7 +2661,11 @@
     <string name="snapshot_preview_uploading">Télécharger un instantané vers l\'album photo…</string>
     <string name="social_identity_alt_of_badge">Alt de %1$s</string>
     <string name="social_identity_alt_single_badge">1 alt associé</string>
-    <string name="social_identity_alts_count_badge">%1$d alts associés</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="one">%1$d alt associé</item>
+        <item quantity="many">%1$d alts associés</item>
+        <item quantity="other">%1$d alts associés</item>
+    </plurals>
     <string name="social_identity_link_alt_action">Associer un alt</string>
     <string name="social_identity_link_alt_dialog_title">Associer un alt à %1$s</string>
     <string name="social_identity_link_alt_empty">Aucun résident correspondant disponible à associer.</string>
@@ -2674,11 +2678,23 @@
     <string name="social_identity_shared_note_label">Partagée depuis un alt associé : %1$s</string>
     <string name="social_identity_unlink_alt_action">Dissocier</string>
     <string name="social_identity_unlink_alt_cd">Dissocier %1$s</string>
-    <string name="social_recent_encounter_count_only">Rencontré %1$d fois</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="one">Rencontré %1$d fois</item>
+        <item quantity="many">Rencontré %1$d fois</item>
+        <item quantity="other">Rencontré %1$d fois</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">Rencontré à %1$s, %2$s</string>
-    <string name="social_recent_encounter_parcel_region_count">Rencontré à %1$s, %2$s · %3$d fois</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="one">Rencontré à %1$s, %2$s · %3$d fois</item>
+        <item quantity="many">Rencontré à %1$s, %2$s · %3$d fois</item>
+        <item quantity="other">Rencontré à %1$s, %2$s · %3$d fois</item>
+    </plurals>
     <string name="social_recent_encounter_region">Rencontré dans %1$s</string>
-    <string name="social_recent_encounter_region_count">Rencontré dans %1$s · %2$d fois</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="one">Rencontré dans %1$s · %2$d fois</item>
+        <item quantity="many">Rencontré dans %1$s · %2$d fois</item>
+        <item quantity="other">Rencontré dans %1$s · %2$d fois</item>
+    </plurals>
     <string name="sound_notif_channel_radar_alerts_desc">Arrivées et départs d\'avatars détectés par le radar</string>
     <string name="sound_notif_channel_radar_alerts_title">Présence radar</string>
     <string name="sound_spoken_readout_channel_group_chat">Groupes et conférences</string>
@@ -3280,7 +3296,11 @@
     <string name="world_quick_prefs_edit_reset_confirm_title">Réinitialiser la disposition des Préférences rapides ?</string>
     <string name="world_quick_prefs_edit_sections_header">SECTIONS</string>
     <string name="world_quick_prefs_edit_show_section_cd">Afficher la section %1$s</string>
-    <string name="world_quick_prefs_edit_subtitle">Modification de la disposition · %1$d épinglé(s)</string>
+    <plurals name="world_quick_prefs_edit_subtitle">
+        <item quantity="one">Modification de la disposition · %1$d épinglé</item>
+        <item quantity="many">Modification de la disposition · %1$d épinglés</item>
+        <item quantity="other">Modification de la disposition · %1$d épinglés</item>
+    </plurals>
     <string name="world_quick_prefs_empty_hidden_hint">Toutes les sections des Préférences rapides sont masquées. Touchez Modifier pour personnaliser ou restaurer les valeurs par défaut.</string>
     <string name="world_quick_prefs_section_audio">Audio et carillons</string>
     <string name="world_quick_prefs_section_beacons">Balises et surbrillances</string>

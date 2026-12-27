@@ -29,9 +29,9 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
-import java.lang.ref.WeakReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import java.lang.ref.WeakReference
 
 /**
  * [FirebaseAccountRepository] backed by Firebase Authentication (email /
@@ -215,18 +215,18 @@ class LinkpointFirebaseAccountRepository(
         const val USERS_COLLECTION: String = "users"
         private const val PROFILE_SYNC_TIMEOUT_MS = 5_000L
         private val firestoreSettingsLock = Any()
-        private var configuredFirestoreRef: WeakReference<FirebaseFirestore>? = null
+        private var configuredFirestore: WeakReference<FirebaseFirestore>? = null
 
         /** This profile mirror has no offline reads; do not persist its account PII. */
         private fun memoryOnlyFirestore(app: FirebaseApp): FirebaseFirestore = synchronized(firestoreSettingsLock) {
             val firestore = FirebaseFirestore.getInstance(app)
-            if (configuredFirestoreRef?.get() !== firestore) {
+            if (configuredFirestore?.get() !== firestore) {
                 // Firestore permits changing cache settings only before the instance is used.
                 // If configuration fails, skip mirroring rather than using the disk cache.
                 firestore.firestoreSettings = FirebaseFirestoreSettings.Builder()
                     .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build())
                     .build()
-                configuredFirestoreRef = WeakReference(firestore)
+                configuredFirestore = WeakReference(firestore)
             }
             firestore
         }
@@ -238,9 +238,8 @@ class LinkpointFirebaseAccountRepository(
          */
         fun create(context: Context): LinkpointFirebaseAccountRepository {
             val appContext = context.applicationContext
-            val webClientId = runCatching {
-                appContext.getString(R.string.default_web_client_id)
-            }.getOrNull()?.takeIf { it.isNotBlank() }
+            val webClientId = appContext.getString(R.string.default_web_client_id)
+                .takeIf { it.isNotBlank() }
             return LinkpointFirebaseAccountRepository(appContext, webClientId)
         }
     }

@@ -400,7 +400,7 @@ internal fun LcarsSplitFrameShell(
                                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                 .clip(navShape)
                                                 .background(pillBg)
-                                                .lcarsActivePrimaryBorder(
+                                                .lcarsActivePrimaryBorderModifier(
                                                     look = look,
                                                     blockColors = blockColors,
                                                     active = active,
@@ -854,7 +854,7 @@ internal fun LcarsSplitFrameShell(
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .clip(navShape)
                                             .background(bg)
-                                            .lcarsActivePrimaryBorder(
+                                            .lcarsActivePrimaryBorderModifier(
                                                 look = look,
                                                 blockColors = blockColors,
                                                 active = active,
@@ -1167,7 +1167,7 @@ internal fun LcarsSplitFrameShell(
 private val LCARS_DUAL_RING_SEPARATOR_WIDTH = 1.5.dp
 
 @Composable
-private fun Modifier.lcarsActivePrimaryBorder(
+private fun Modifier.lcarsActivePrimaryBorderModifier(
     look: ResolvedLook,
     blockColors: LcarsRailBlockColors,
     active: Boolean,
@@ -1183,8 +1183,7 @@ private fun Modifier.lcarsActivePrimaryBorder(
     // Modifier.border draws after drawContent(), so the outer stroke comes first in the chain
     // and paints over the outer half of the wider inner separator stroke.
     return if (hasSeparator) {
-        this
-            .themedBorder(
+        themedBorder(
                 border = look.borderStroke(
                     color = blockColors.borderColor,
                     width = outerWidth,

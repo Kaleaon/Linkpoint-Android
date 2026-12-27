@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -227,9 +228,9 @@ internal fun DebugSettingsScreen(
                             modifier = Modifier.weight(1f),
                         )
                         val countLabel = if (filteredEntries.size == allEntries.size) {
-                            stringResource(R.string.debug_settings_key_count, allEntries.size)
+                            pluralStringResource(R.plurals.debug_settings_key_count, allEntries.size, allEntries.size)
                         } else {
-                            stringResource(R.string.debug_settings_filtered_count, filteredEntries.size, allEntries.size)
+                            pluralStringResource(R.plurals.debug_settings_filtered_count, allEntries.size, filteredEntries.size, allEntries.size)
                         }
                         Text(
                             text = countLabel,
