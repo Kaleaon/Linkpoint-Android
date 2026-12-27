@@ -75,7 +75,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -920,7 +919,7 @@ internal fun AppearanceEditorTab(
                             }
                         }
                         if (selectedSlot == WearableType.SHAPE || selectedSlot == WearableType.PHYSICS) {
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = stringResource(R.string.settings_outfits_appearance_live_3d_preview),
                                 icon = Icons.Filled.ViewInAr,
                                 active = true,

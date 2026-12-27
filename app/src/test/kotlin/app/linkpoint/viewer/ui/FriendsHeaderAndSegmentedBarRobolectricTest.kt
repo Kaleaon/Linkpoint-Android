@@ -262,13 +262,23 @@ class FriendsHeaderAndSegmentedBarRobolectricTest {
                 headerLetterSpacing = LayoutPacks.RULE_RAIL.headerLetterSpacing,
             ),
         )
-        // SegStyle.PIVOT (Metro) keeps -0.25.sp
+        // SegStyle.PIVOT (Metro) keeps -0.25.sp in standard mode and 0.sp in compact mode
         assertEquals(
             (-0.25).sp,
             segmentedSubViewLetterSpacing(
                 segStyle = LayoutPacks.METRO.look.seg,
                 uppercaseLabels = LayoutPacks.METRO.uppercaseHeaders,
                 headerLetterSpacing = LayoutPacks.METRO.headerLetterSpacing,
+                isCompactMetroPivot = false,
+            ),
+        )
+        assertEquals(
+            0.sp,
+            segmentedSubViewLetterSpacing(
+                segStyle = LayoutPacks.METRO.look.seg,
+                uppercaseLabels = LayoutPacks.METRO.uppercaseHeaders,
+                headerLetterSpacing = LayoutPacks.METRO.headerLetterSpacing,
+                isCompactMetroPivot = true,
             ),
         )
         // SegStyle.FILL (Polished lowercase, Terminal uppercase) keeps 0.sp / 0.8.sp
