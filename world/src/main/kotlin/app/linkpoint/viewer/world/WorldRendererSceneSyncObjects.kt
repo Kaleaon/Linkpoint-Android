@@ -137,6 +137,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
                 avatarMorphMaxDistanceMeters = crowdBudget.avatarMorphMaxDistanceMeters,
                 gpuMorphTargetsSupported = effectiveGpuSkinningEnabled,
                 animeshCullRadiusLookup = refreshAnimeshCullRadii(),
+                deviceTier = deviceTier,
             )
         }
         val keep = HashSet<Long>()
