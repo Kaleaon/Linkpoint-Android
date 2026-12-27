@@ -4431,6 +4431,7 @@ class ViewerHost(
         baseDelayMs = ReconnectBackoff.BASE_DELAY_MS,
         maxDelayMs = ReconnectBackoff.MAX_DELAY_MS,
         delayCalculator = { attempt -> ReconnectBackoff.computeDelayMs(attempt - 1) },
+        monotonicClock = SystemClock::elapsedRealtime,
     )
 
     /** Observable bounded exponential-backoff auto-reconnect state for UI banners and ViewerService. */
