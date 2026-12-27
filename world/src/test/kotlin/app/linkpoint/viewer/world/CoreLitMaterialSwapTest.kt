@@ -343,6 +343,43 @@ class CoreLitMaterialSwapTest {
         assertEquals(0.42f, floatParams["uUnderwaterCausticsStrength"]!!, 1e-6f)
         assertEquals(12.5f, floatParams["uUnderwaterCausticsTime"]!!, 1e-6f)
         assertArrayEquals(floatArrayOf(0.2f, 0.6f, 0.9f), float3Params["uUnderwaterCausticsColor"], 1e-6f)
+
+        // Verify live sentinel (-1f) replays cleanly for unfrozen getUserTime() caustics.
+        val liveFloatParams = LinkedHashMap<String, Float>()
+        replayTerrainLitUniforms(
+            pbrState = pbrState,
+            supportsSrgb8A8 = true,
+            compositionTexture = "comp-tex",
+            defaultCompositionTexture = "white-tex",
+            detailArray = "detail-array",
+            defaultDetailArray = "default-detail",
+            normalArray = "normal-array",
+            defaultNormalArray = "default-normal",
+            mrArray = null,
+            defaultMrArray = "default-mr",
+            emissiveArray = "emissive-array",
+            defaultEmissiveArray = "default-emissive",
+            isTextureAlive = { true },
+            triplanarEnabled = true,
+            triplanarFadeStartMeters = 96f,
+            triplanarFadeEndMeters = 144f,
+            causticsStrength = 0.65f,
+            causticsTimeSeconds = UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL,
+            causticsColorR = 0.2f,
+            causticsColorG = 0.6f,
+            causticsColorB = 0.9f,
+            bindComposition = {},
+            bindArraySampler = { _, _ -> },
+            setFloat = { name, v -> liveFloatParams[name] = v },
+            setFloat2 = { _, _, _ -> },
+            setFloat3 = { _, _, _, _ -> },
+            setFloat4 = { _, _, _, _, _ -> },
+        )
+        assertEquals(
+            UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL,
+            liveFloatParams["uUnderwaterCausticsTime"]!!,
+            1e-6f,
+        )
         assertArrayEquals(floatArrayOf(0.2f, 0.3f, 0.4f), float3Params["uFallback0"], 1e-6f)
         assertArrayEquals(floatArrayOf(0.8f, 0.7f, 0.6f), float3Params["uBaseColorFactor1"], 1e-6f)
         assertArrayEquals(floatArrayOf(0.1f, 0.2f, 0.3f), float3Params["uEmissiveFactor0"], 1e-6f)
