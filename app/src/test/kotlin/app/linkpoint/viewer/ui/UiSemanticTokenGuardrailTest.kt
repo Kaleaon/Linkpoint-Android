@@ -4479,4 +4479,77 @@ class UiSemanticTokenGuardrailTest {
             ),
         )
     }
+
+    private val rawBevel3DFrameCallRegex = Regex("""\bbevel3DFrame\s*\(""")
+    private val rawBevel3DFrameExemptionRegex = Regex("""//\s*guardrail-allow-raw-bevel3d:\s*\S""")
+
+    private val win95ChromeBevelGuardedFiles = listOf(
+        "DesktopChrome.kt",
+        "ClassicAppShells.kt",
+        "components/ThemedToolChrome.kt",
+        "components/ParcelAudioBar.kt",
+    )
+
+    private fun findUnexemptedRawBevel3DFrameCalls(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            val codeOnly = inlineCommentStripRegex.replace(line, "")
+            if (rawBevel3DFrameCallRegex.find(codeOnly) != null &&
+                rawBevel3DFrameExemptionRegex.find(line) == null
+            ) {
+                violations += "$relPath:${idx + 1}: $trimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noUnexemptedRawBevel3DFrameInWin95ChromeFiles() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        for (relPath in win95ChromeBevelGuardedFiles) {
+            val file = File(uiDir, relPath)
+            assertTrue("Expected Win95 chrome file to exist: $relPath", file.isFile)
+            violations += findUnexemptedRawBevel3DFrameCalls(relPath, readSourceLines(file))
+        }
+        assertTrue(
+            "Found unexempted raw bevel3DFrame(...) calls in Win95 chrome files " +
+                "(use retroBevelChrome(look) or document an explicit // guardrail-allow-raw-bevel3d: <reason>):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun win95RawBevel3DFrameGuardrailFlagsUnexemptedCallsAndAllowsDocumentedExemptions() {
+        val offending = findUnexemptedRawBevel3DFrameCalls(
+            relPath = "DesktopChrome.kt",
+            lines = listOf(
+                "import app.linkpoint.viewer.ui.components.bevel3DFrame",
+                "// .bevel3DFrame(sunken = false)",
+                "Modifier.retroBevelChrome(look = state.look)",
+                "Modifier.bevel3DFrame(sunken = false, doubleBevel = false) // guardrail-allow-raw-bevel3d: non-retro fallback",
+                "Modifier.bevel3DFrame(sunken = startSelected)",
+            ),
+        )
+        assertEquals(1, offending.size)
+        assertTrue(
+            "Expected line 5 violation, got: $offending",
+            offending.single().startsWith("DesktopChrome.kt:5:"),
+        )
+
+        val clean = findUnexemptedRawBevel3DFrameCalls(
+            relPath = "ClassicAppShells.kt",
+            lines = listOf(
+                "Modifier.retroBevelChrome(look = state.look, polarity = RetroBevelPolarity.RAISED)",
+                "Modifier.bevel3DFrame(sunken = false, doubleBevel = false) // guardrail-allow-raw-bevel3d: WinampClassicShell 1.25dp single bevel",
+            ),
+        )
+        assertEquals(emptyList<String>(), clean)
+    }
 }

@@ -71,6 +71,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -111,6 +113,7 @@ import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.RetroBevelPolarity
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -126,6 +129,8 @@ import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
+import app.linkpoint.viewer.ui.components.resolveRetroBevelPolarity
+import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import java.util.Locale
@@ -1418,7 +1423,11 @@ internal fun DesktopTaskbar(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(RectangleShape)
                                     .background(cs.surface)
-                                    .bevel3DFrame(sunken = startSelected)
+                                    .retroBevelChrome(
+                                        look = state.look,
+                                        polarity = resolveRetroBevelPolarity(selectedOrChecked = startSelected),
+                                    )
+                                    .semantics { selected = startSelected }
                                     .shellTabFocusRing(startInteractionSource, RectangleShape)
                                     .audioClickable(
                                         interactionSource = startInteractionSource,
@@ -1461,14 +1470,19 @@ internal fun DesktopTaskbar(
                                 maxWidth = widthCaps.chatMaxWidth,
                                 height = DESKTOP_CHAT_INPUT_HEIGHT,
                                 shape = quickChatShape,
-                                submitFrameModifier = if (isSharpBevel) {
-                                    Modifier.bevel3DFrame(
+                                submitFrameModifier = when {
+                                    state.look.retroControlBevel.enabled -> Modifier.retroBevelChrome(
+                                        look = state.look,
+                                        polarity = RetroBevelPolarity.RAISED,
+                                    )
+
+                                    isSharpBevel -> Modifier.bevel3DFrame( // guardrail-allow-raw-bevel3d: non-retro sharp-bevel fallback
                                         sunken = false,
                                         doubleBevel = false,
                                         cornerRadius = 0.dp,
                                     )
-                                } else {
-                                    Modifier
+
+                                    else -> Modifier
                                 },
                             )
                         }

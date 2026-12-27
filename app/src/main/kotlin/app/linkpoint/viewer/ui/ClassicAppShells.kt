@@ -49,6 +49,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.FrutigerAeroGlossWeights
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
+import app.linkpoint.viewer.ui.components.RetroBevelPolarity
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -65,6 +66,8 @@ import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossWeights
+import app.linkpoint.viewer.ui.components.resolveRetroBevelPolarity
+import app.linkpoint.viewer.ui.components.retroBevelChrome
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.Locale
@@ -147,7 +150,7 @@ internal fun WinampClassicShell(
                     .fillMaxHeight()
                     .background(cs.surfaceContainerHigh)
                     .shadow(chromeElevation, RectangleShape)
-                    .bevel3DFrame(sunken = false, doubleBevel = false)
+                    .bevel3DFrame(sunken = false, doubleBevel = false) // guardrail-allow-raw-bevel3d: WinampClassicShell 1.25dp single bevel
                     .testTag("shell_winamp_rail"),
                 // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues(
@@ -211,7 +214,7 @@ internal fun WinampClassicShell(
                     host = state.host,
                     modifier = Modifier
                         .background(cs.surfaceContainerHigh)
-                        .bevel3DFrame(sunken = false, doubleBevel = false)
+                        .bevel3DFrame(sunken = false, doubleBevel = false) // guardrail-allow-raw-bevel3d: WinampClassicShell 1.25dp single bevel
                         .testTag("shell_winamp_top_bar"),
                 ) {
                     if (showTitlebar) {
@@ -250,7 +253,7 @@ internal fun WinampClassicShell(
                                         modifier = Modifier
                                             .defaultMinSize(minWidth = 14.dp, minHeight = 14.dp)
                                             .background(cs.surface)
-                                            .bevel3DFrame(sunken = false, doubleBevel = false)
+                                            .bevel3DFrame(sunken = false, doubleBevel = false) // guardrail-allow-raw-bevel3d: WinampClassicShell 1.25dp single bevel
                                             .padding(horizontal = 2.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
@@ -313,7 +316,7 @@ internal fun WinampClassicShell(
                                     vertical = if (compactPolicy.collapseHeaderToSingleLine || state.isDesktopMode) 0.dp else 2.dp,
                                 )
                                 .background(cs.background)
-                                .bevel3DFrame(sunken = true, doubleBevel = false)
+                                .bevel3DFrame(sunken = true, doubleBevel = false) // guardrail-allow-raw-bevel3d: WinampClassicShell 1.25dp single bevel
                                 .padding(horizontal = innerHorizontalPadding),
                         )
                     }
@@ -329,7 +332,7 @@ internal fun WinampClassicShell(
                                 .fillMaxWidth()
                                 .heightIn(min = winampMenuHeight)
                                 .background(cs.surfaceContainer)
-                                .bevel3DFrame(sunken = false, doubleBevel = false)
+                                .bevel3DFrame(sunken = false, doubleBevel = false) // guardrail-allow-raw-bevel3d: WinampClassicShell 1.25dp single bevel
                                 .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -353,7 +356,7 @@ internal fun WinampClassicShell(
                         color = cs.surfaceContainerHigh,
                         tonalElevation = chromeElevation,
                         shadowElevation = chromeElevation,
-                        containerModifier = Modifier.bevel3DFrame(sunken = false, doubleBevel = false),
+                        containerModifier = Modifier.bevel3DFrame(sunken = false, doubleBevel = false), // guardrail-allow-raw-bevel3d: WinampClassicShell 1.25dp single bevel
                         modifier = Modifier.testTag("shell_winamp_dock"),
                     ) {
                         AdaptiveCompactNavBar(
@@ -455,7 +458,7 @@ private fun WinampTransportTabButton(
             .defaultMinSize(minHeight = 48.dp)
             .clip(indicatorShape)
             .background(if (active) cs.background else cs.surfaceContainer)
-            .bevel3DFrame(sunken = active, doubleBevel = false)
+            .bevel3DFrame(sunken = active, doubleBevel = false) // guardrail-allow-raw-bevel3d: WinampClassicShell 1.25dp single bevel
             .shellTabSelectable(selected = active, shape = indicatorShape, onClick = onClick)
             .padding(horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else LocalLinkpointDensity.current.microSpacing, vertical = if (isCompressed) 2.dp else 3.dp)
             .testTag("nav_tab_${destination.testTagKey}"),
@@ -531,7 +534,7 @@ internal fun Win95ClassicShell(
                     .fillMaxHeight()
                     .background(cs.surface)
                     .shadow(chromeElevation, RectangleShape)
-                    .bevel3DFrame(sunken = false)
+                    .retroBevelChrome(look = state.look, polarity = RetroBevelPolarity.RAISED)
                     .testTag("shell_win95_compact_rail"),
                 // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues((spacingUnit * 0.6f).coerceIn(4.dp, 8.dp)),
@@ -557,7 +560,10 @@ internal fun Win95ClassicShell(
                             .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .background(if (active) cs.surfaceContainerHigh else cs.surface)
-                            .bevel3DFrame(sunken = active)
+                            .retroBevelChrome(
+                                look = state.look,
+                                polarity = resolveRetroBevelPolarity(selectedOrChecked = active),
+                            )
                             .shellTabSelectable(
                                 selected = active,
                                 shape = navShape,
@@ -604,7 +610,8 @@ internal fun Win95ClassicShell(
                     host = state.host,
                     modifier = Modifier
                         .background(cs.surface)
-                        .bevel3DFrame(sunken = false, doubleBevel = false),
+                        .retroBevelChrome(look = state.look, polarity = RetroBevelPolarity.RAISED)
+                        .testTag("shell_win95_top_bar"),
                 ) {
                     if (compactPolicy.collapseHeaderToSingleLine) {
                         ShellHeaderRow(
@@ -619,7 +626,12 @@ internal fun Win95ClassicShell(
                                         .padding(end = LocalLinkpointDensity.current.compactSpacing)
                                         .size(18.dp)
                                         .background(cs.surface)
-                                        .bevel3DFrame(sunken = false, doubleBevel = false),
+                                        .retroBevelChrome(
+                                            look = state.look,
+                                            polarity = RetroBevelPolarity.RAISED,
+                                            doubleBevel = false,
+                                        )
+                                        .testTag("shell_win95_titlebar_icon"),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
@@ -635,7 +647,7 @@ internal fun Win95ClassicShell(
                                     modifier = Modifier
                                         .testTag("shell_win95_compact_action_tray")
                                         .background(cs.surface)
-                                        .bevel3DFrame(sunken = false, doubleBevel = false)
+                                        .retroBevelChrome(look = state.look, polarity = RetroBevelPolarity.RAISED)
                                         .padding(horizontal = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -676,7 +688,12 @@ internal fun Win95ClassicShell(
                                     modifier = Modifier
                                         .size(18.dp)
                                         .background(cs.surface)
-                                        .bevel3DFrame(sunken = false, doubleBevel = false),
+                                        .retroBevelChrome(
+                                            look = state.look,
+                                            polarity = RetroBevelPolarity.RAISED,
+                                            doubleBevel = false,
+                                        )
+                                        .testTag("shell_win95_titlebar_icon"),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
@@ -756,7 +773,10 @@ internal fun Win95ClassicShell(
                             border = null,
                             tonalElevation = chromeElevation,
                             shadowElevation = chromeElevation,
-                            containerModifier = Modifier.bevel3DFrame(raised = true, thickness = 2.dp),
+                            containerModifier = Modifier.retroBevelChrome(
+                                look = state.look,
+                                polarity = RetroBevelPolarity.RAISED,
+                            ),
                             modifier = Modifier.testTag("shell_win95_taskbar"),
                         ) {
                             val taskbarItems =
@@ -793,7 +813,10 @@ internal fun Win95ClassicShell(
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .clip(navShape)
                                             .background(cs.surface)
-                                            .bevel3DFrame(sunken = startSelected)
+                                            .retroBevelChrome(
+                                                look = state.look,
+                                                polarity = resolveRetroBevelPolarity(selectedOrChecked = startSelected),
+                                            )
                                             .semantics { selected = startSelected }
                                             .shellTabFocusRing(startInteractionSource, navShape)
                                             .audioClickable(
@@ -834,7 +857,10 @@ internal fun Win95ClassicShell(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(navShape)
                                     .background(if (active) cs.surfaceContainerHigh else cs.surface)
-                                    .bevel3DFrame(sunken = active, doubleBevel = false)
+                                    .retroBevelChrome(
+                                        look = state.look,
+                                        polarity = resolveRetroBevelPolarity(selectedOrChecked = active),
+                                    )
                                     .shellTabSelectable(
                                         selected = active,
                                         shape = navShape,
@@ -1078,7 +1104,10 @@ private fun Win95MenuBarStrip(
                     containerColor = if (expanded) cs.surfaceContainerHigh else cs.surface,
                     contentColor = cs.onSurface,
                     contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
-                    frameModifier = Modifier.bevel3DFrame(sunken = expanded, doubleBevel = false),
+                    frameModifier = Modifier.retroBevelChrome(
+                        look = state.look,
+                        polarity = resolveRetroBevelPolarity(selectedOrChecked = expanded),
+                    ),
                     interactionSource = interactionSource,
                     labelStyle = MaterialTheme.typography.labelSmall,
                     modifier = Modifier
