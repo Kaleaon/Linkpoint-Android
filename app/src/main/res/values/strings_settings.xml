@@ -587,6 +587,7 @@
     <string name="settings_appearance_expand_all">Expand all</string>
     <string name="settings_appearance_expand_group_action">Expand %1$s</string>
     <string name="settings_appearance_featured_combos_title">Featured Design Combos</string>
+    <string name="settings_appearance_glass_high_contrast_paused_note">Paused while High Contrast is active</string>
     <string name="settings_appearance_glass_summary">AGSL fluid refraction on Android 13+ with crisp specular glass fallback</string>
     <string name="settings_appearance_glass_title">Refractive glass &amp; specular blur</string>
     <string name="settings_appearance_layout_pack_title">Layout Pack (%1$d)</string>

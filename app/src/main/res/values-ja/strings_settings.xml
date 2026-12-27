@@ -575,6 +575,7 @@
     <string name="settings_appearance_expand_all">すべて展開</string>
     <string name="settings_appearance_expand_group_action">%1$sを展開</string>
     <string name="settings_appearance_featured_combos_title">おすすめデザイン構成</string>
+    <string name="settings_appearance_glass_high_contrast_paused_note">高コントラストが有効な間は一時停止します</string>
     <string name="settings_appearance_glass_summary">Android 13 以降での AGSL 流体屈折（非対応時は鮮明な鏡面ガラス表示）</string>
     <string name="settings_appearance_glass_title">屈折ガラスと鏡面ブラー</string>
     <string name="settings_appearance_layout_pack_title">レイアウトパック (%1$d)</string>
