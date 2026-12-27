@@ -77,7 +77,6 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
@@ -916,7 +915,7 @@ private fun RecentPersonDetailPanel(
                         "resident",
                     ),
                     onClick = {
-                        val name = rawName ?: return@ThemedHudChip
+                        val name = rawName ?: return@ThemedChip
                         val now = System.currentTimeMillis()
                         host.saveContact(Contact(person.id.toString(), name, savedAt = now, updatedAt = now))
                     },

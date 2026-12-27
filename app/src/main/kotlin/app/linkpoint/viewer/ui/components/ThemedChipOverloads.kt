@@ -35,7 +35,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
-import app.linkpoint.viewer.theme.liquidGlassSurface
 
 internal fun buildThemedChipFrostedModifier(
     frostedChipSurface: FrostedControlSurfaceSpec?,
@@ -118,7 +117,7 @@ internal fun resolveThemedChipSemanticsModifier(
         if (effectiveCd != null) this.contentDescription = effectiveCd
         if (stateDescription != null) this.stateDescription = stateDescription
         if (resolvedRole != null) this.role = resolvedRole
-        if (includeToggleState && checked != null) {
+        if (includeRoleAndToggleState && checked != null) {
             this.toggleableState = ToggleableState(checked)
         }
     }

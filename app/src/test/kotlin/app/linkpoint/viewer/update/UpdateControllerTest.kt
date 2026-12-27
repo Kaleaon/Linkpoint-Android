@@ -16,6 +16,7 @@ import app.linkpoint.viewer.ui.UiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +46,7 @@ import org.robolectric.Shadows.shadowOf
 import java.io.File
 import java.net.InetAddress
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -252,21 +254,28 @@ class UpdateControllerTest {
                     .build()
             }
             .build()
+        // Dedicated executor thread for the blocking read, not a real dispatcher
+        // (guardrail); latch semantics unchanged.
+        val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "test-update-download-io").apply { isDaemon = true }
+        }
+        val ioDispatcher = ioExecutor.asCoroutineDispatcher()
         val checker = UpdateChecker(
             client = client,
             latestUrl = UpdateChecker.LATEST_RELEASE_URL,
             versionName = "2.0.0",
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = ioDispatcher,
         )
         val release = sampleRelease(sizeBytes = firstChunk.size + 100L, sha256 = null)
         val dest = File(app.cacheDir, "updates/cancel-test.apk")
-        val deferred = async(Dispatchers.IO) { checker.download(release.apk!!, dest) { _, _ -> } }
+        val deferred = async(ioDispatcher) { checker.download(release.apk!!, dest) { _, _ -> } }
         assertTrue("download must reach the blocking read", entered.await(5, TimeUnit.SECONDS))
         deferred.cancel()
         releaseLatch.countDown()
         val error = runCatching { deferred.await() }.exceptionOrNull()
         assertTrue("Expected CancellationException but was $error", error is kotlinx.coroutines.CancellationException)
         assertFalse("partial APK must be deleted", dest.exists())
+        ioExecutor.shutdownNow()
     }
 
     @Test

@@ -40,7 +40,7 @@ import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.input.WorldInput
+import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -579,7 +579,7 @@ private fun BuildStudioMediaSummaryCard(
 
 @Composable
 private fun BuildStudioMediaGeneralControls(
-    worldInput: WorldInput?,
+    worldInput: WorldInputController?,
     authoringEnabled: Boolean,
     homeUrl: String,
     currentUrl: String?,
@@ -882,7 +882,7 @@ private fun BuildStudioMediaPermissionsAccordion(
 
 @Composable
 private fun BuildStudioMediaWhitelistAccordion(
-    worldInput: WorldInput?,
+    worldInput: WorldInputController?,
     expanded: Boolean,
     authoringEnabled: Boolean,
     whitelistEnable: Boolean,
