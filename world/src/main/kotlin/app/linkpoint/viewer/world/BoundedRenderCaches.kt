@@ -797,6 +797,37 @@ class BoundedGpuGeometryCache<K, F>(
         return destroyed
     }
 
+    /** Collect all faces currently resident in [lru] and [pendingRetirement] into [out]. */
+    fun collectAllFaces(out: MutableSet<F>) {
+        for (entry in lru.values) {
+            out.addAll(entry.faces)
+        }
+        out.addAll(pendingRetirement)
+    }
+
+    /**
+     * Evict every cached entry whose faces match [predicate] into [pendingRetirement] and invoke
+     * [onEvictKey]. Callers must invoke [sweepPending] on the owning render/GL thread to destroy
+     * detached faces.
+     */
+    fun evictMatchingFaces(predicate: (List<F>) -> Boolean): Int {
+        if (lru.isEmpty()) return 0
+        var evicted = 0
+        val it = lru.entries.iterator()
+        while (it.hasNext()) {
+            val entry = it.next()
+            if (predicate(entry.value.faces)) {
+                totalEstimatedBytes = (totalEstimatedBytes - entry.value.estimatedBytes).coerceAtLeast(0L)
+                pendingRetirement.addAll(entry.value.faces)
+                val evictedKey = entry.key
+                it.remove()
+                onEvictKey?.invoke(evictedKey)
+                evicted++
+            }
+        }
+        return evicted
+    }
+
     /**
      * Evict every cached entry whose key matches [predicate] into [pendingRetirement] and invoke
      * [onEvictKey]. Callers must invoke [sweepPending] on the owning render/GL thread to destroy
