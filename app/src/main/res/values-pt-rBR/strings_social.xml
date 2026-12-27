@@ -1874,6 +1874,7 @@
     <string name="social_rlva_log_status_applied">Aplicado</string>
     <string name="social_rlva_log_status_blocked_policy">Bloqueado pela política</string>
     <string name="social_rlva_log_status_rejected_owner">Proprietário rejeitado</string>
+    <string name="social_rlva_log_status_unsupported">Não suportado</string>
     <string name="social_rlva_log_trust_owner">Confiar no proprietário</string>
     <string name="social_rlva_object_fallback">Objeto</string>
     <string name="social_rlva_owner_public_furniture">Proprietário: Objeto público · Permitido por Móveis seguros</string>
