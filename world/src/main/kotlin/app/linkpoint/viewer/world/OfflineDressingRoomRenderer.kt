@@ -649,6 +649,52 @@ fun resolveOfflineAttachmentPbr(
     return ResolvedPbr.resolve(gltf, override)
 }
 
+internal val DEFAULT_OFFLINE_FACE_APPEARANCE = FaceAppearance(
+    textureId = FaceAppearance.NULL_ID,
+    color = floatArrayOf(1f, 1f, 1f, 1f),
+    repeatU = 1f,
+    repeatV = 1f,
+    glow = 0f,
+)
+
+/**
+ * Resolved per-face appearance, PBR, and legacy Blinn-Phong material inputs for an offline
+ * attachment face, looked up by original Second Life face slot (`faceIndex`).
+ */
+data class OfflineAttachmentFaceInputs(
+    val faceApp: FaceAppearance,
+    val pbr: ResolvedPbr?,
+    val legacyMaterial: LegacyMaterial?,
+)
+
+/**
+ * Pure-Kotlin sparse face lookup for an offline attachment object, indexing textures,
+ * PBR `materialIds`/overrides, and legacy Blinn-Phong materials by original Second Life
+ * [faceIndex] (e.g. `gpuFace.faceIndex`) rather than compacted render-list position.
+ */
+fun resolveOfflineAttachmentFaceInputs(
+    obj: SimObject,
+    faceIndex: Int,
+    scene: SceneStore,
+    materials: Map<UUID, GltfMaterial>,
+    legacyMaterials: Map<UUID, LegacyMaterial>,
+    defaultFaceAppearance: FaceAppearance = DEFAULT_OFFLINE_FACE_APPEARANCE,
+): OfflineAttachmentFaceInputs {
+    val faceApp = obj.textures?.face(faceIndex) ?: defaultFaceAppearance
+    val pbr = resolveOfflineAttachmentPbr(
+        obj = obj,
+        faceIdx = faceIndex,
+        scene = scene,
+        materials = materials,
+    )
+    val legacyMaterial = resolveOfflineAttachmentLegacyMaterial(faceApp, legacyMaterials)
+    return OfflineAttachmentFaceInputs(
+        faceApp = faceApp,
+        pbr = pbr,
+        legacyMaterial = legacyMaterial,
+    )
+}
+
 /**
  * Partitioned rigged mesh skins for an offline dressing room scene, separating avatar
  * attachment skins from per-root Animesh skins so Animesh joint overrides do not warp
@@ -2002,10 +2048,18 @@ class OfflineDressingRoomRenderer(
                 placement.scale.z,
             )
 
-            gpuFaces.forEachIndexed { faceIdx, gpuFace ->
-                val faceApp = obj.textures?.face(faceIdx) ?: DEFAULT_FACE_APPEARANCE
-                val pbr = resolveAttachmentPbr(obj, faceIdx, loaded)
-                val legacyMat = resolveOfflineAttachmentLegacyMaterial(faceApp, snapshot.legacyMaterials)
+            for (gpuFace in gpuFaces) {
+                val faceInputs = resolveOfflineAttachmentFaceInputs(
+                    obj = obj,
+                    faceIndex = gpuFace.faceIndex,
+                    scene = offlineScene,
+                    materials = loaded?.materials.orEmpty(),
+                    legacyMaterials = snapshot.legacyMaterials,
+                    defaultFaceAppearance = DEFAULT_FACE_APPEARANCE,
+                )
+                val faceApp = faceInputs.faceApp
+                val pbr = faceInputs.pbr
+                val legacyMat = faceInputs.legacyMaterial
                 val decision = resolveOfflineAttachmentFace(
                     faceApp = faceApp,
                     pbr = pbr,
@@ -2020,7 +2074,7 @@ class OfflineDressingRoomRenderer(
                 )
                 if (decision.isHidden) {
                     gpuFace.destroy(engine)
-                    return@forEachIndexed
+                    continue
                 }
                 val effectivePbr = decision.effectivePbr
                 val baseTex = decision.baseTextureId?.let { uploadedTextures.colorTexture(it) }
@@ -2051,7 +2105,7 @@ class OfflineDressingRoomRenderer(
                 val mi = when (decision.shader) {
                     WorldRenderOptimization.FilamentFaceShader.HIDDEN -> {
                         gpuFace.destroy(engine)
-                        return@forEachIndexed
+                        continue
                     }
 
                     WorldRenderOptimization.FilamentFaceShader.MASKED_LIT ->
@@ -2334,12 +2388,6 @@ class OfflineDressingRoomRenderer(
     companion object {
         private const val TAG = "OfflineDressingRoom"
         private const val DEFAULT_AVATAR_HEIGHT = 1.8f
-        private val DEFAULT_FACE_APPEARANCE = FaceAppearance(
-            textureId = FaceAppearance.NULL_ID,
-            color = floatArrayOf(1f, 1f, 1f, 1f),
-            repeatU = 1f,
-            repeatV = 1f,
-            glow = 0f,
-        )
+        private val DEFAULT_FACE_APPEARANCE = DEFAULT_OFFLINE_FACE_APPEARANCE
     }
 }
