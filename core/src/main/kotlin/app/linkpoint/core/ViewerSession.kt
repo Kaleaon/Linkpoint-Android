@@ -557,17 +557,15 @@ class ViewerSession(
         listingFolderId: UUID? = null,
         versionFolderId: UUID? = null,
     ): MarketplaceListing = setMarketplaceListingActiveImpl(listingId, active, listingFolderId, versionFolderId)
-    suspend fun syncMarketplaceListingStock(
-        listingId: Int,
-        listingFolderId: UUID? = null,
-        versionFolderId: UUID? = null,
-    ): MarketplaceListing = syncMarketplaceListingStockImpl(listingId, listingFolderId, versionFolderId)
+    suspend fun syncMarketplaceListingStock(listingId: Int, listingFolderId: UUID? = null, versionFolderId: UUID? = null): MarketplaceListing = syncMarketplaceListingStockImpl(listingId, listingFolderId, versionFolderId)
     suspend fun associateMarketplaceListing(
         listingId: Int,
         listingFolderId: UUID,
         versionFolderId: UUID? = null,
     ): MarketplaceListing = associateMarketplaceListingImpl(listingId, listingFolderId, versionFolderId)
     fun setActiveInventoryPath(folderIds: Collection<UUID>) = setActiveInventoryPathImpl(folderIds)
+    fun setActiveInventoryPath(paneId: String, folderIds: Collection<UUID>) = setActiveInventoryPathImpl(paneId, folderIds)
+    fun clearActiveInventoryPath(paneId: String) = clearActiveInventoryPathImpl(paneId)
     fun trimInventoryMemory(aggressive: Boolean = false): Int = trimInventoryMemoryImpl(aggressive)
 
     /** Currently active wearable slots (ordered per-slot lists of body parts & clothing/BoM layers) from `AgentWearablesUpdate` and local wear actions. */
