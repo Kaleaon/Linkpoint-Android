@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -11,19 +12,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 class LslScriptEditorLogicTest {
 
-    private fun readEditorSource(): String {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt"),
-        )
-        return candidates.firstOrNull { it.isFile }?.readText()
-            ?: error("Could not locate LslScriptEditorDialog.kt from ${File(".").absolutePath}")
-    }
+    private fun readEditorSource(): String = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
     @Test
     fun canSaveBlocksWhileLoadingSavingOrLoadErrorPresent() {
