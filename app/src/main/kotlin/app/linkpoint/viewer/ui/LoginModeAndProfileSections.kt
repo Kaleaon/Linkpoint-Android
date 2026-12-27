@@ -57,6 +57,7 @@ import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -365,6 +366,48 @@ internal fun ColumnScope.LoginSavedAccountsSection(
                 Text(stringResource(R.string.shell_login_remove_profile))
             }
         }
+    }
+}
+
+@Composable
+internal fun LoginAddCustomGridAction(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val resolvedLook = LocalLinkpointLook.current
+    val tileLabel = stringResource(R.string.shell_login_add_custom_tile)
+    val addCustomCd = stringResource(R.string.shell_login_add_custom_grid)
+    if (!resolvedLook.chipsEnabled) {
+        ThemedChip(
+            onClick = onClick,
+            label = {
+                Text(
+                    text = tileLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            selected = null,
+            enabled = enabled,
+            compactHairline = true,
+            modifier = modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = addCustomCd
+                }
+                .testTag("login_add_custom_grid"),
+        )
+    } else {
+        ThemedHudChip(
+            label = tileLabel,
+            contentDescription = addCustomCd,
+            enabled = enabled,
+            onClick = onClick,
+            modifier = modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("login_add_custom_grid"),
+        )
     }
 }
 
