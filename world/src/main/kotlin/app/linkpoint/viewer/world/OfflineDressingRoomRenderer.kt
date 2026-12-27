@@ -567,7 +567,7 @@ fun resolveOfflineAttachmentFaceCount(
     val sculpt = obj.sculpt ?: return null
     if (sculpt.kind != SculptKind.MESH) return null
     val decoded = loadedMeshes[sculpt.assetId] ?: return null
-    return decoded.faces.size.takeIf { it > 0 }
+    return LlMesh.faceSlotCount(decoded.faces).takeIf { it > 0 }
 }
 
 /**

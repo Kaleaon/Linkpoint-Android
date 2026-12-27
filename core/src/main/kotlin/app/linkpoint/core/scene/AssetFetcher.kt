@@ -1071,7 +1071,7 @@ class MeshFetcher(
         for (i in faces.indices) {
             tris += faces[i].indices.size / 3
         }
-        val faceCount = faces.size
+        val faceCount = LlMesh.faceSlotCount(faces)
         val isHeadRigged = mesh.isRiggedHeadRegion
         val isRigged = mesh.skin != null && faces.any { it.isRigged }
         val computedProxy = if (!isRigged) MeshOccluderProxyBuilder.buildConservativeInscribedBox(mesh) else null
