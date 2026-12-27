@@ -326,7 +326,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(NavDestination.MORE, selected)
 
-        // Wide (840dp): bottom Start taskbar stays visible with Start button + 11 primary tabs; no left rail
+        // Wide (840dp): bottom Start taskbar stays visible with Start button + 12 primary tabs; no left rail
         composeRule.runOnUiThread {
             isWide = true
             selected = NavDestination.CHAT
@@ -337,7 +337,24 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         val _ = composeRule.onNodeWithTag("win95_start_button").assertExists()
         composeRule.onNodeWithTag("nav_tab_${NavDestination.MORE.testTagKey}").assertDoesNotExist()
         val expectedWideTabs = NavDestination.ALL_ITEMS.filterNot { it == NavDestination.MORE }
-        assertEquals(11, expectedWideTabs.size)
+        assertEquals(12, expectedWideTabs.size)
+        assertEquals(
+            listOf(
+                NavDestination.CHAT,
+                NavDestination.FRIENDS,
+                NavDestination.RADAR,
+                NavDestination.GROUPS,
+                NavDestination.MAP,
+                NavDestination.WORLD,
+                NavDestination.INVENTORY,
+                NavDestination.OUTFITS,
+                NavDestination.OBJECTS,
+                NavDestination.PARCEL,
+                NavDestination.TRANSACTIONS,
+                NavDestination.MUTE_LIST,
+            ),
+            expectedWideTabs,
+        )
         for (dest in expectedWideTabs) {
             val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
         }

@@ -472,8 +472,9 @@ internal fun settingsPanelSearchText(
         SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY to
             stringResource(R.string.hud_layout_panel_subtitle, 0, 0, 0, 0),
         SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY to
-            stringResource(
-                R.string.settings_nav_layout_panel_subtitle,
+            pluralStringResource(
+                R.plurals.settings_nav_layout_panel_subtitle,
+                12,
                 12,
                 12,
                 stringResource(R.string.settings_nav_layout_preset_default),
