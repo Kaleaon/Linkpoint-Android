@@ -1236,6 +1236,7 @@ internal class ViewerSessionInventoryRlvaHandler(
                 stackableOrderBySlot = committedStackableOrder,
                 guardLayerOrder = wearablesChanged && committedStackableOrder.isNotEmpty(),
                 triggerSync = true,
+                timeoutMs = rlvaCofSyncTimeoutMs,
                 swallowCofErrors = true,
                 mutateLocalState = {
                     if (wearablesChanged) {
