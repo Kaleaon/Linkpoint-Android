@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -47,6 +49,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ThemeValidationError
@@ -634,7 +637,6 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink"), layout = LayoutPacks.DEFAULT) {
                 AppearanceStudioLauncherCard(
-                    currentLayoutKey = LayoutPacks.DEFAULT.key,
                     currentPaletteKey = "ink",
                     crtEffectsEnabled = true,
                     crtPausedByPowerPolicy = false,
@@ -659,7 +661,6 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("pipboy_green"), layout = LayoutPacks.PIP_BOY) {
                 AppearanceStudioLauncherCard(
-                    currentLayoutKey = LayoutPacks.PIP_BOY.key,
                     currentPaletteKey = "pipboy_green",
                     crtEffectsEnabled = false,
                     crtPausedByPowerPolicy = true,
@@ -672,6 +673,32 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         val pausedLabel = app.getString(R.string.settings_appearance_badge_crt_paused)
         val _ = composeRule.onNodeWithText(pausedLabel).assertIsDisplayed()
         val _ = composeRule.onNodeWithText("· $pausedLabel", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun appearanceStudioLauncherCardUsesActiveLocalLayoutAndWinampButtonShapeWhenHostLayoutDiffers() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setLayout(LayoutPacks.DEFAULT.key)
+        var resolvedButtonShape: Shape? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink"), layout = LayoutPacks.WINAMP) {
+                resolvedButtonShape = LocalLinkpointLook.current.buttonShape
+                AppearanceStudioLauncherCard(
+                    currentPaletteKey = "ink",
+                    crtEffectsEnabled = false,
+                    onOpenStudio = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(LayoutPacks.DEFAULT.key, app.host.layout.value)
+        assertEquals(RectangleShape, resolvedButtonShape)
+        val _ = composeRule.onNodeWithTag("settings_appearance_launcher_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("settings_open_appearance_studio").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("${LayoutPacks.WINAMP.name} · ${Palettes.byKey("ink").name}").assertIsDisplayed()
+        composeRule.onNodeWithText(LayoutPacks.DEFAULT.name, substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -717,7 +744,6 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
                 layout = LayoutPacks.byKey(layoutKey),
             ) {
                 AppearanceStudioLauncherCard(
-                    currentLayoutKey = layoutKey,
                     currentPaletteKey = paletteKey,
                     crtEffectsEnabled = crtEnabled,
                     crtPausedByPowerPolicy = crtPaused,
@@ -1119,7 +1145,6 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
                     highContrastOverride = highContrastOverride,
                 ) {
                     AppearanceStudioLauncherCard(
-                        currentLayoutKey = LayoutPacks.PIP_BOY.key,
                         currentPaletteKey = "pipboy_green",
                         crtEffectsEnabled = true,
                         crtPausedByPowerPolicy = crtPausedByPowerPolicy,

@@ -182,7 +182,7 @@ class GraphicsSettingsTierComposeRobolectricTest {
         host.setSsaoQuality(SsaoQuality.HIGH)
         host.setSsrEnabled(true)
         host.setAuroraGodRaysEnabled(true)
-        host.setAuroraSkyEnabled(true)
+        host.auroraWeather.setAuroraSkyEnabled(true)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {
@@ -287,7 +287,7 @@ class GraphicsSettingsTierComposeRobolectricTest {
         host.setSsaoQuality(SsaoQuality.MEDIUM)
         host.setSsrEnabled(true)
         host.setAuroraGodRaysEnabled(true)
-        host.setAuroraSkyEnabled(true)
+        host.auroraWeather.setAuroraSkyEnabled(true)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {

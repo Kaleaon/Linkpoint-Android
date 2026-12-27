@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.WeatherPreset
@@ -7,6 +8,7 @@ import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.SavedLookPreset
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import java.util.UUID
 
@@ -16,37 +18,58 @@ import java.util.UUID
  */
 class ViewerHostAuroraWeatherController(
     private val host: ViewerHost,
-) {
-    fun setAuroraSkyEnabled(enabled: Boolean) {
+) : AuroraWeatherFacade {
+    override val auroraSettings: StateFlow<AuroraRenderSettings>
+        get() = host.auroraSettings
+
+    override val weatherSettings: StateFlow<WeatherSettings>
+        get() = host.weatherSettings
+
+    override val phototoolsSkyState: StateFlow<PhototoolsSkyState>
+        get() = host.phototoolsSkyState
+
+    override val cinematicLook: StateFlow<CinematicLookSettings>
+        get() = host.cinematicLook
+
+    override val savedLookPresets: StateFlow<List<SavedLookPreset>>
+        get() = host.savedLookPresets
+
+    override val pendingEepEditorSettingsItem: StateFlow<InventoryItem?>
+        get() = host.pendingEepEditorSettingsItem
+
+    override val pendingOpenEepEditor: StateFlow<Boolean>
+        get() = host.pendingOpenEepEditor
+
+    override fun setAuroraSkyEnabled(enabled: Boolean) {
         host.prefs.auroraSkyEnabled = enabled
         host.auroraSettings.update { it.copy(skyAuroraEnabled = enabled).normalized() }
     }
 
-    fun setAuroraSkyIntensity(intensity: Float) {
+    override fun setAuroraSkyIntensity(intensity: Float) {
         val clamped = intensity.coerceIn(0f, 1f)
         host.prefs.auroraSkyIntensity = clamped
         host.auroraSettings.update { it.copy(skyAuroraIntensity = clamped).normalized() }
     }
 
-    fun setWeatherPreset(preset: WeatherPreset) {
+    override fun setWeatherPreset(preset: WeatherPreset) {
         host.prefs.weatherPresetKey = preset.name
         host.weatherSettings.value = preset.toSettings(
             shelterCullingEnabled = host.weatherSettings.value.shelterCullingEnabled,
         )
     }
 
-    fun updateWeatherSettings(next: WeatherSettings) {
+    override fun updateWeatherSettings(next: WeatherSettings) {
         host.prefs.weatherPresetKey = next.preset.name
         host.weatherSettings.value = next
     }
 
-    fun openEepEditorWithSettingsItem(item: InventoryItem) {
+    override fun openEepEditorWithSettingsItem(item: InventoryItem) {
         if (!host.session.rlva.canSetEnvironment()) return
         host.pendingEepEditorSettingsItem.value = item
         host.pendingOpenEepEditor.value = true
     }
 
-    fun consumePendingEepEditorSettingsItem(): InventoryItem? {
+    override fun consumePendingEepEditorSettingsItem(): InventoryItem? {
         val current = host.pendingEepEditorSettingsItem.value
         if (current != null) {
             host.pendingEepEditorSettingsItem.value = null
@@ -54,7 +77,7 @@ class ViewerHostAuroraWeatherController(
         return current
     }
 
-    fun consumePendingOpenEepEditor(): Boolean {
+    override fun consumePendingOpenEepEditor(): Boolean {
         val current = host.pendingOpenEepEditor.value
         if (current) {
             host.pendingOpenEepEditor.value = false
@@ -62,11 +85,11 @@ class ViewerHostAuroraWeatherController(
         return current
     }
 
-    fun setPhototoolsSkyPreset(
+    override fun setPhototoolsSkyPreset(
         preset: String,
-        azimuthDeg: Float? = null,
-        elevationDeg: Float? = null,
-        activeAssetId: UUID? = null,
+        azimuthDeg: Float?,
+        elevationDeg: Float?,
+        activeAssetId: UUID?,
     ) {
         host.phototoolsSkyState.update { current ->
             current.copy(
@@ -78,7 +101,7 @@ class ViewerHostAuroraWeatherController(
         }
     }
 
-    suspend fun applyInventorySettingsLocally(item: InventoryItem): ParsedEnvironmentSettings? {
+    override suspend fun applyInventorySettingsLocally(item: InventoryItem): ParsedEnvironmentSettings? {
         val resolved = host.session.inventory.value.resolveItem(item)
         val assetId = resolved.assetId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
             ?: throw IllegalArgumentException("This Settings item has no valid asset UUID.")
@@ -94,25 +117,25 @@ class ViewerHostAuroraWeatherController(
         return parsed
     }
 
-    fun useSharedEnvironment() {
+    override fun useSharedEnvironment() {
         host.session.clearFixedEnvironment()
         if (host.session.rlva.canSetEnvironment()) {
             setPhototoolsSkyPreset(preset = "Region", activeAssetId = null)
         }
     }
 
-    fun updateCinematicLook(next: CinematicLookSettings) {
+    override fun updateCinematicLook(next: CinematicLookSettings) {
         val sanitized = next.sanitized()
         host.cinematicLook.value = sanitized
         host.prefs.saveCinematicLook(sanitized)
     }
 
-    fun resetCinematicLook() {
+    override fun resetCinematicLook() {
         host.cinematicLook.value = CinematicLookSettings.DEFAULT
         host.prefs.saveCinematicLook(CinematicLookSettings.DEFAULT)
     }
 
-    fun saveCurrentLookPreset(name: String) {
+    override fun saveCurrentLookPreset(name: String) {
         val updated = upsertSavedLookPreset(
             existing = host.savedLookPresets.value,
             name = name,
@@ -122,11 +145,11 @@ class ViewerHostAuroraWeatherController(
         host.prefs.saveSavedLookPresets(updated)
     }
 
-    fun applySavedLookPreset(preset: SavedLookPreset) {
+    override fun applySavedLookPreset(preset: SavedLookPreset) {
         updateCinematicLook(preset.settings.sanitized())
     }
 
-    fun deleteSavedLookPreset(id: String) {
+    override fun deleteSavedLookPreset(id: String) {
         val updated = removeSavedLookPreset(host.savedLookPresets.value, id)
         if (updated == host.savedLookPresets.value) return
         host.savedLookPresets.value = updated

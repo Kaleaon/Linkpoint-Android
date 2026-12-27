@@ -17,6 +17,7 @@ import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.StudioJournalEntry
+import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.ChatLogRecord
@@ -26,6 +27,7 @@ import app.linkpoint.viewer.data.NotecardDraft
 import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.chatAiDigestEnabled
 import app.linkpoint.viewer.data.chatAiSmartReplyEnabled
 import app.linkpoint.viewer.data.environmentAcousticsEnabled
@@ -989,6 +991,81 @@ class LiveDeviceTierPropagationTest {
                 host.voiceLiveCaptions.maxStoredSegments,
             )
         } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun `applyRuntimeDeviceTierReclassification updates chat translation limits and enforces companion session cap`() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("live_tier_translation_companions_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        val host = ViewerHost(app, prefs)
+        try {
+            val engine = host.chatTranslationController.translationEngine as MlKitChatTranslationEngine
+            assertEquals(
+                DeviceTierDefaults.STANDARD.maxTranslationMessageStates,
+                host.chatTranslationController.currentMaxMessageStates,
+            )
+            assertEquals(
+                DeviceTierDefaults.STANDARD.maxLiveTranslators,
+                engine.currentMaxCachedTranslators,
+            )
+            assertEquals(
+                DeviceTierDefaults.STANDARD.translationCacheMaxEntries,
+                engine.currentMaxCacheEntries,
+            )
+            assertEquals(
+                DeviceTierDefaults.STANDARD.maxCompanionSessions,
+                host.companionSessionManager.maxCompanionSessions(),
+            )
+
+            val loopbackGrid = Grid(
+                key = "loopback-test",
+                label = "Loopback Test",
+                loginUrl = "http://127.0.0.1:1/login",
+            )
+            val ariaProfile = SavedAccountProfile(
+                gridKey = loopbackGrid.key,
+                gridLabel = loopbackGrid.label,
+                residentName = "Aria.TierTest",
+                startLocation = "last",
+            )
+            val kaiProfile = SavedAccountProfile(
+                gridKey = loopbackGrid.key,
+                gridLabel = loopbackGrid.label,
+                residentName = "Kai.TierTest",
+                startLocation = "last",
+            )
+            val _ = host.companionSessionManager.startCompanion(ariaProfile, loopbackGrid, "secret", "", true)
+            val _ = host.companionSessionManager.startCompanion(kaiProfile, loopbackGrid, "secret", "", true)
+            assertEquals(2, host.companionSessionManager.companionAlts.value.size)
+
+            host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+
+            assertEquals(
+                DeviceTierDefaults.CONSTRAINED.maxTranslationMessageStates,
+                host.chatTranslationController.currentMaxMessageStates,
+            )
+            assertEquals(
+                DeviceTierDefaults.CONSTRAINED.maxLiveTranslators,
+                engine.currentMaxCachedTranslators,
+            )
+            assertEquals(
+                DeviceTierDefaults.CONSTRAINED.translationCacheMaxEntries,
+                engine.currentMaxCacheEntries,
+            )
+            assertEquals(
+                DeviceTierDefaults.CONSTRAINED.maxCompanionSessions,
+                host.companionSessionManager.maxCompanionSessions(),
+            )
+            withTimeout(5_000L) {
+                val _ = host.companionSessionManager.companionAlts.first { it.size == 1 }
+            }
+            assertEquals(1, host.companionSessionManager.companionAlts.value.size)
+        } finally {
+            host.companionSessionManager.disconnectAll()
             host.close()
         }
     }
