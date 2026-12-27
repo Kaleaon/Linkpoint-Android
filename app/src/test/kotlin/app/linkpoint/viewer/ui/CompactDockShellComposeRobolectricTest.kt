@@ -764,7 +764,7 @@ class CompactDockShellComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land-xhdpi")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compactWideTabletRailHighContrastDividersRestore2dpThicknessAndMultiSurfaceContrast() {
         var highContrast by mutableStateOf(false)
@@ -774,17 +774,19 @@ class CompactDockShellComposeRobolectricTest {
 
         composeRule.setContent {
             rootView = LocalView.current
-            CompactDockFixture(
-                isWide = true,
-                isCompactHeight = false,
-                highContrast = highContrast,
-                selected = NavDestination.WORLD,
-                onSelect = {},
-                onThemeResolved = { scheme, look ->
-                    resolvedScheme = scheme
-                    resolvedLook = look
-                },
-            )
+            CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                CompactDockFixture(
+                    isWide = true,
+                    isCompactHeight = false,
+                    highContrast = highContrast,
+                    selected = NavDestination.WORLD,
+                    onSelect = {},
+                    onThemeResolved = { scheme, look ->
+                        resolvedScheme = scheme
+                        resolvedLook = look
+                    },
+                )
+            }
         }
         composeRule.waitForIdle()
 
@@ -828,7 +830,7 @@ class CompactDockShellComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w800dp-h440dp-land")
+    @Config(qualifiers = "w640dp-h360dp-land")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compactHeightMergedRailHighContrastDividersRestore2dpThicknessAndAvoidOverflow() {
         var highContrast by mutableStateOf(false)
@@ -894,8 +896,8 @@ class CompactDockShellComposeRobolectricTest {
         val headerDividerBounds = composeRule.onNodeWithTag("shell_compact_rail_header_divider").getUnclippedBoundsInRoot()
         val firstTabBounds = composeRule.onNodeWithTag("nav_tab_${NavDestination.ALL_ITEMS.first().testTagKey}").getUnclippedBoundsInRoot()
         assertTrue(
-            "Merged rail bottom (${railBounds.bottom}) must stay within 440.dp viewport",
-            railBounds.bottom <= 440.5.dp,
+            "Merged rail bottom (${railBounds.bottom}) must stay within 360.dp viewport",
+            railBounds.bottom <= 360.5.dp,
         )
         assertTrue(
             "First rail tab top (${firstTabBounds.top}) must not overlap 2dp header divider bottom (${headerDividerBounds.bottom})",
