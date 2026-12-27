@@ -344,11 +344,16 @@ class NavigationBoundsAndAreaSearchTest {
         val prefetchInternalBody = KotlinPackageSourceLookup.readDeclarationBlock("core", "app.linkpoint.core", "prefetchMissingObjectNamesInternal")
         assertTrue(
             "prefetchMissingObjectNames must delegate to prefetchMissingObjectNamesInternal",
-            prefetchBody.contains("prefetchMissingObjectNamesInternal("),
+            Regex.fromLiteral("prefetchMissingObjectNamesInternal(").find(prefetchBody) != null,
         )
-        assertTrue("prefetchMissingObjectNames must scan via scene.forEachObject", prefetchInternalBody.contains("scene.forEachObject"))
-        assertFalse("prefetchMissingObjectNames must not call scene.snapshot()", prefetchBody.contains("scene.snapshot()"))
-        assertFalse("prefetchMissingObjectNamesInternal must not call scene.snapshot()", prefetchInternalBody.contains("scene.snapshot()"))
+        assertTrue(
+            "prefetchMissingObjectNames must scan via scene.forEachObject",
+            Regex.fromLiteral("scene.forEachObject").find(prefetchInternalBody) != null,
+        )
+        assertFalse(
+            "prefetchMissingObjectNames and prefetchMissingObjectNamesInternal must not call scene.snapshot()",
+            "$prefetchBody\n$prefetchInternalBody".contains("scene.snapshot()"),
+        )
 
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
