@@ -496,7 +496,7 @@ private fun LindenPaymentEntryFooterSection(
                     .testTag("payment_entry_buy_l_button"),
             ) {
                 Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Icon(
                     imageVector = LinkpointIcons.Action.OpenExternal,
                     contentDescription = null,
@@ -643,7 +643,7 @@ internal fun LindenPaymentConfirmStep(state: LindenPaymentModalState) {
                     .testTag("payment_confirm_buy_l_button"),
             ) {
                 Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Icon(
                     imageVector = LinkpointIcons.Action.OpenExternal,
                     contentDescription = null,

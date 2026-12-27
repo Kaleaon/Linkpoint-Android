@@ -177,7 +177,7 @@ class WorldGesturesSheetComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w320dp-h568dp")
+    @Config(qualifiers = "w320dp-h533dp")
     fun modeBarWrapsAllThreeChipsWithoutClippingAt320dpAnd2xFontScale() {
         val (active, inv) = sampleData()
         composeRule.setContent {
@@ -235,7 +235,7 @@ class WorldGesturesSheetComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w320dp-h568dp")
+    @Config(qualifiers = "w320dp-h533dp")
     fun modeBarWrapsQuickBarOntoSecondRowWhenWidthCannotFitThreeChips() {
         val (active, inv) = sampleData()
         composeRule.setContent {
