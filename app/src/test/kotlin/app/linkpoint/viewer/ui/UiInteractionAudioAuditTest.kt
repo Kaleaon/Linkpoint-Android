@@ -582,7 +582,9 @@ class UiInteractionAudioAuditTest {
         assertEquals(
             setOf(
                 "components/LinkpointUiAudio.kt",
-                "components/AccessibleControls.kt",
+                "components/AccessibleFocusAndTextField.kt",
+                "components/AccessibleToggleAndMenuControls.kt",
+                "components/AccessiblePrecisionSliders.kt",
                 "components/ThemedControls.kt",
                 "components/ThemedSelectionControls.kt",
                 "components/ThemedSurfacesAndCards.kt",
@@ -590,7 +592,7 @@ class UiInteractionAudioAuditTest {
                 "components/ThemedDialog.kt",
                 "components/ThemedBottomSheet.kt",
                 "components/AccessibleModalOverlayHost.kt",
-                "components/SkinNativeControls.kt",
+                "components/SkinSliderControl.kt",
             ),
             UiInteractionAudioScanner.ALLOWED_AUDIO_PRIMITIVE_FILES,
         )

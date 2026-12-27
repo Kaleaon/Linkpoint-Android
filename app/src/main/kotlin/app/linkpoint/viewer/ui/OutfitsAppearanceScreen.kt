@@ -137,6 +137,8 @@ fun OutfitsAppearanceScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             when (activeSubView) {
+                "favorites" -> FavoriteWearablesTab(host = host)
+
                 "outfits", "saved", "starters" -> if (showLayerManager) {
                     PredictiveBackContentHost(
                         enabled = true,

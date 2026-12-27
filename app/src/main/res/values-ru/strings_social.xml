@@ -1684,6 +1684,7 @@
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">Профиль группы недоступен для %1$s.</string>
     <string name="social_profile_groups_empty">Открытых групп нет.</string>
+    <string name="social_profile_groups_empty_title">Нет публичных групп</string>
     <string name="social_profile_groups_header">Открытые группы (%1$d)</string>
     <string name="social_profile_groups_tap_to_inspect">Нажмите для просмотра группы</string>
     <string name="social_profile_hidden_from_search">Скрыто из поиска</string>
