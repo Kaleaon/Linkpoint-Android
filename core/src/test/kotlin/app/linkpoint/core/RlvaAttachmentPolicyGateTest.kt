@@ -2460,7 +2460,7 @@ class RlvaAttachmentPolicyGateTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,

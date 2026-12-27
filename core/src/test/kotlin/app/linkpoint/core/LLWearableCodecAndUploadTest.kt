@@ -286,9 +286,9 @@ class LLWearableCodecAndUploadTest {
         assertEquals(0f, lipgloss.valueMin, 1e-6f)
         assertEquals(1f, lipgloss.valueMax, 1e-6f)
 
-        val skirtRed = VisualParams.SLIDER_BY_ID[921]!!
-        assertEquals(WearableType.SKIRT, skirtRed.wearableType)
-        assertEquals(211, skirtRed.paramIndex)
+        val skirtTint = VisualParams.tintSpecFor(WearableType.SKIRT)!!
+        assertEquals(921, skirtTint.redParamId)
+        assertEquals(211, skirtTint.redWireIndex)
 
         val breastMass = VisualParams.SLIDER_BY_ID[10000]!!
         assertEquals(WearableType.PHYSICS, breastMass.wearableType)

@@ -26,6 +26,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -34,6 +35,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -631,9 +636,10 @@ class PersistentConnectionTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun autoReconnectControllerRecordsMonotonicScheduledDeadlineAcrossAttempts(): Unit = runBlocking {
-        val sc = scope()
+    fun autoReconnectControllerRecordsMonotonicScheduledDeadlineAcrossAttempts(): Unit = runTest {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val monitor = BasicNetworkMonitor(initialOnline = true)
         val clockMs = AtomicLong(100_000L)
         val controller = AutoReconnectController(
@@ -662,7 +668,14 @@ class PersistentConnectionTest {
                     },
                 ),
             )
-            val _ = controller.state.awaitState(what = "Idle after deadline test") { it == AutoReconnectState.Idle }
+            runCurrent()
+            advanceTimeBy(20L)
+            runCurrent()
+            advanceTimeBy(40L)
+            runCurrent()
+            advanceTimeBy(60L)
+            runCurrent()
+            assertEquals(AutoReconnectState.Idle, controller.state.value)
             val first = scheduledStates.first { it.attempt == 1 }
             val second = scheduledStates.first { it.attempt == 2 }
             val third = scheduledStates.first { it.attempt == 3 }

@@ -1883,7 +1883,7 @@ class AvatarSitHandshakeTest {
     fun seatedAndMouselookCameraHeadingUpdatesEmitZeroYawControlFlags() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -2054,7 +2054,7 @@ class AvatarSitHandshakeTest {
     fun confirmSitClearsFlightDirectionalMovementAndSprintFlagsAndSendsAgentUpdate() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -3300,7 +3300,7 @@ class AvatarSitHandshakeTest {
     fun midApproachRlvaSitRestrictionCancelsWalkToSitImmediately() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -3361,7 +3361,7 @@ class AvatarSitHandshakeTest {
     fun midApproachRlvaSittpRestrictionCancelsWalkToSitImmediately() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -3422,7 +3422,7 @@ class AvatarSitHandshakeTest {
     fun sitResponseBlocksNonForcedDirectAndAutoPilotSitWhenRlvaRestrictedBeforeResponse() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -3508,7 +3508,7 @@ class AvatarSitHandshakeTest {
     fun autoPilotArrivalReRequestGatesNonForcedSitWhenRlvaRestrictedBeforeArrival() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -3589,7 +3589,7 @@ class AvatarSitHandshakeTest {
     @Test
     fun sitResponseEmitsUnableToSitNoticeWhenStartAutoPilotFails() = runBlocking {
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val notices = session.notices.recordIn(scope)
@@ -3637,7 +3637,7 @@ class AvatarSitHandshakeTest {
     fun rlvaForcedWalkToSitBypassesSitSittpAndUnsitRestrictions() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,

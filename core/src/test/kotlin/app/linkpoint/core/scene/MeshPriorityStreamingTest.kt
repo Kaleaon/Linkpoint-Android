@@ -1,11 +1,9 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -170,7 +168,7 @@ class MeshPriorityStreamingTest {
             HttpResponse(200, meshBytes)
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             // 1 normal + 1 reserved high-priority HTTP permit = 2 total permits.
             val fetcher = MeshFetcher(
@@ -281,7 +279,7 @@ class MeshPriorityStreamingTest {
             HttpResponse(200, meshBytes)
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = MeshFetcher(
                 http = http,
@@ -359,7 +357,7 @@ class MeshPriorityStreamingTest {
             HttpResponse(200, meshBytes)
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = MeshFetcher(
                 http = http,

@@ -4353,7 +4353,7 @@ class AppearanceBakeCoordinatorTest {
     @Test
     fun saveAndSyncShapeFallsBackToLegacyBakeWhenLateSimulatorFeaturesReportsCentralBakeVersionZero() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val shapeItemId = UUID.fromString("44444444-0000-4000-8000-000000000001")
             val shapeAssetId = UUID.fromString("55555555-0000-4000-8000-000000000001")
             val bodyPartsFolderId = UUID.fromString("00000000-0000-4000-8000-000000000013")

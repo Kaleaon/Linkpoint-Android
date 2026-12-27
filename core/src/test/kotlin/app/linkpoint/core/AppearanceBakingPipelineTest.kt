@@ -5979,7 +5979,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, response))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http,
                 scope,

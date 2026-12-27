@@ -2,36 +2,35 @@ package app.linkpoint.core.net
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class PriorityConcurrencyGateTest {
     @Test
-    fun wakesWaitersInStrictPriorityOrderWithFifoTieBreaking() = runBlocking {
+    fun wakesWaitersInStrictPriorityOrderWithFifoTieBreaking() = runTest {
         val gate = PriorityConcurrencyGate<Int>(initialLimit = 1)
-        val holderStarted = CountDownLatch(1)
+        val holderStarted = CompletableDeferred<Unit>()
         val releaseHolder = CompletableDeferred<Unit>()
         val wakeOrder = CopyOnWriteArrayList<String>()
 
-        val holder = launch(Dispatchers.Default) {
+        val holder = launch {
             gate.withPermit(priority = 10) {
-                holderStarted.countDown()
+                holderStarted.complete(Unit)
                 releaseHolder.await()
             }
         }
-        assertTrue(holderStarted.await(5, TimeUnit.SECONDS))
+        runCurrent()
+        assertTrue(holderStarted.isCompleted)
 
         val jobs = listOf(
             "low-1" to 30,
@@ -39,30 +38,22 @@ class PriorityConcurrencyGateTest {
             "high-1" to 10,
             "mid-2" to 20,
             "high-2" to 10,
-        ).map { (label, prio) ->
-            launch(Dispatchers.Default) {
+        ).mapIndexed { idx, (label, prio) ->
+            launch {
                 gate.withPermit(priority = prio) {
                     wakeOrder += label
                 }
             }.also {
                 // Ensure deterministic enqueue order for FIFO tie-breaking assertions.
-                val expectedWaiters = wakeOrder.size + 1
-                withTimeout(5_000) {
-                    while (gate.waitingCount < expectedWaiters && !it.isCompleted) {
-                        delay(1)
-                    }
-                }
+                runCurrent()
+                assertEquals(idx + 1, gate.waitingCount)
             }
         }
 
-        // Wait until all 5 waiters are registered in the gate.
-        withTimeout(5_000) {
-            while (gate.waitingCount < 5) {
-                delay(1)
-            }
-        }
+        assertEquals(5, gate.waitingCount)
 
         releaseHolder.complete(Unit)
+        runCurrent()
         holder.join()
         jobs.forEach { it.join() }
 
@@ -72,45 +63,45 @@ class PriorityConcurrencyGateTest {
     }
 
     @Test
-    fun dynamicReprioritizationPromotesQueuedTokenAheadOfOthers() = runBlocking {
+    fun dynamicReprioritizationPromotesQueuedTokenAheadOfOthers() = runTest {
         val gate = PriorityConcurrencyGate<Int>(initialLimit = 1)
-        val holderStarted = CountDownLatch(1)
+        val holderStarted = CompletableDeferred<Unit>()
         val releaseHolder = CompletableDeferred<Unit>()
         val wakeOrder = CopyOnWriteArrayList<String>()
 
-        val holder = launch(Dispatchers.Default) {
+        val holder = launch {
             gate.withPermit(priority = 0) {
-                holderStarted.countDown()
+                holderStarted.complete(Unit)
                 releaseHolder.await()
             }
         }
-        assertTrue(holderStarted.await(5, TimeUnit.SECONDS))
+        runCurrent()
+        assertTrue(holderStarted.isCompleted)
 
         val midToken = PriorityToken(20)
         val promotedToken = PriorityToken(100)
 
-        val midJob = launch(Dispatchers.Default) {
+        val midJob = launch {
             gate.withPermit(midToken) {
                 wakeOrder += "mid"
             }
         }
-        withTimeout(5_000) {
-            while (gate.waitingCount < 1) delay(1)
-        }
+        runCurrent()
+        assertEquals(1, gate.waitingCount)
 
-        val promotedJob = launch(Dispatchers.Default) {
+        val promotedJob = launch {
             gate.withPermit(promotedToken) {
                 wakeOrder += "promoted"
             }
         }
-        withTimeout(5_000) {
-            while (gate.waitingCount < 2) delay(1)
-        }
+        runCurrent()
+        assertEquals(2, gate.waitingCount)
 
         // Promote the low-priority token above mid while both are waiting.
         assertTrue(promotedToken.promote(5))
 
         releaseHolder.complete(Unit)
+        runCurrent()
         holder.join()
         midJob.join()
         promotedJob.join()
@@ -120,64 +111,67 @@ class PriorityConcurrencyGateTest {
     }
 
     @Test
-    fun promotingNormalTokenToHighPriorityClaimsFreeReservedPermit() = runBlocking {
+    fun promotingNormalTokenToHighPriorityClaimsFreeReservedPermit() = runTest {
         val gate = PriorityConcurrencyGate<Int>(
             initialLimit = 1,
             initialReservedHighPriorityPermits = 1,
             isHighPriority = { it <= 10 },
         )
-        val holderStarted = CountDownLatch(1)
+        val holderStarted = CompletableDeferred<Unit>()
         val releaseHolder = CompletableDeferred<Unit>()
-        val promotedEntered = CountDownLatch(1)
+        val promotedEntered = CompletableDeferred<Unit>()
 
         // Normal holder consumes the single normal permit; reserved high-priority permit is still free.
-        val holder = launch(Dispatchers.Default) {
+        val holder = launch {
             gate.withPermit(priority = 50) {
-                holderStarted.countDown()
+                holderStarted.complete(Unit)
                 releaseHolder.await()
             }
         }
-        assertTrue(holderStarted.await(5, TimeUnit.SECONDS))
+        runCurrent()
+        assertTrue(holderStarted.isCompleted)
 
         val token = PriorityToken(80)
-        val waiter = launch(Dispatchers.Default) {
+        val waiter = launch {
             gate.withPermit(token) {
-                promotedEntered.countDown()
+                promotedEntered.complete(Unit)
             }
         }
-        withTimeout(5_000) {
-            while (gate.waitingCount < 1) delay(1)
-        }
+        runCurrent()
+        assertEquals(1, gate.waitingCount)
 
         // Promote waiter to high priority -> must immediately claim the reserved permit!
         assertTrue(token.promote(5))
-        assertTrue("Promoted waiter must wake immediately on reserved permit", promotedEntered.await(5, TimeUnit.SECONDS))
+        runCurrent()
+        assertTrue("Promoted waiter must wake immediately on reserved permit", promotedEntered.isCompleted)
 
         releaseHolder.complete(Unit)
+        runCurrent()
         holder.join()
         waiter.join()
         assertEquals(0, gate.activePermits)
     }
 
     @Test
-    fun updateLimitLowersAndRaisesCeilingWithoutCancellingActiveHolders() = runBlocking {
+    fun updateLimitLowersAndRaisesCeilingWithoutCancellingActiveHolders() = runTest {
         val gate = PriorityConcurrencyGate<Int>(initialLimit = 3)
-        val enteredInitial = CountDownLatch(3)
+        val enteredInitial = AtomicInteger(0)
         val releaseInitial = CompletableDeferred<Unit>()
         val active = AtomicInteger(0)
         val peakAfterDowngrade = AtomicInteger(0)
 
         val initial = List(3) {
-            launch(Dispatchers.Default) {
+            launch {
                 gate.withPermit(priority = 10) {
                     active.incrementAndGet()
-                    enteredInitial.countDown()
+                    enteredInitial.incrementAndGet()
                     releaseInitial.await()
                     active.decrementAndGet()
                 }
             }
         }
-        assertTrue(enteredInitial.await(5, TimeUnit.SECONDS))
+        runCurrent()
+        assertEquals(3, enteredInitial.get())
 
         // Lower ceiling from 3 to 1 while 3 holders are active.
         gate.updateLimit(1)
@@ -186,81 +180,80 @@ class PriorityConcurrencyGateTest {
 
         // Release active holders: all must complete cleanly.
         releaseInitial.complete(Unit)
+        runCurrent()
         initial.forEach { it.join() }
         assertEquals(0, gate.activePermits)
 
         // Queue 3 waiters under limit 1, then raise ceiling to 3 and verify all wake.
-        val enteredOne = CountDownLatch(1)
-        val enteredAll = CountDownLatch(3)
+        val enteredWave = AtomicInteger(0)
         val releaseWave = CompletableDeferred<Unit>()
         val wave = List(3) { idx ->
-            launch(Dispatchers.Default) {
+            launch {
                 gate.withPermit(priority = idx) {
                     val now = active.incrementAndGet()
                     peakAfterDowngrade.accumulateAndGet(now, ::maxOf)
-                    enteredOne.countDown()
-                    enteredAll.countDown()
+                    enteredWave.incrementAndGet()
                     releaseWave.await()
                     active.decrementAndGet()
                 }
             }
         }
-        assertTrue(enteredOne.await(5, TimeUnit.SECONDS))
-        withTimeout(5_000) {
-            while (gate.waitingCount < 2) delay(1)
-        }
+        runCurrent()
+        assertEquals(1, enteredWave.get())
+        assertEquals(2, gate.waitingCount)
         assertEquals(1, peakAfterDowngrade.get())
 
         gate.updateLimit(3)
-        assertTrue("Raising limit must wake queued waiters", enteredAll.await(5, TimeUnit.SECONDS))
+        runCurrent()
+        assertEquals("Raising limit must wake queued waiters", 3, enteredWave.get())
         releaseWave.complete(Unit)
+        runCurrent()
         wave.forEach { it.join() }
         assertEquals(0, gate.activePermits)
     }
 
     @Test
-    fun cancellationRemovesQueuedWaiterAndNeverLeaksPermits() = runBlocking {
+    fun cancellationRemovesQueuedWaiterAndNeverLeaksPermits() = runTest {
         val gate = PriorityConcurrencyGate<Int>(initialLimit = 1)
-        val holderStarted = CountDownLatch(1)
+        val holderStarted = CompletableDeferred<Unit>()
         val releaseHolder = CompletableDeferred<Unit>()
 
-        val holder = launch(Dispatchers.Default) {
+        val holder = launch {
             gate.withPermit(priority = 1) {
-                holderStarted.countDown()
+                holderStarted.complete(Unit)
                 releaseHolder.await()
             }
         }
-        assertTrue(holderStarted.await(5, TimeUnit.SECONDS))
+        runCurrent()
+        assertTrue(holderStarted.isCompleted)
 
-        val cancelledJob = async(Dispatchers.Default) {
+        val cancelledJob = async {
             gate.withPermit(priority = 2) {
                 "should-not-run"
             }
         }
-        val liveJob = async(Dispatchers.Default) {
+        val liveJob = async {
             gate.withPermit(priority = 3) {
                 "live-ok"
             }
         }
-        withTimeout(5_000) {
-            while (gate.waitingCount < 2) delay(1)
-        }
+        runCurrent()
+        assertEquals(2, gate.waitingCount)
 
         cancelledJob.cancel(CancellationException("user culled"))
-        withTimeout(5_000) {
-            while (gate.waitingCount > 1) delay(1)
-        }
+        runCurrent()
         assertEquals(1, gate.waitingCount)
 
         releaseHolder.complete(Unit)
+        runCurrent()
         holder.join()
-        assertEquals("live-ok", withTimeout(5_000) { liveJob.await() })
+        assertEquals("live-ok", liveJob.await())
         assertEquals(0, gate.activePermits)
         assertEquals(0, gate.waitingCount)
     }
 
     @Test
-    fun starvationPreventionWakesLowPriorityWaiterUnderContinuousHighPriorityLoad() = runBlocking {
+    fun starvationPreventionWakesLowPriorityWaiterUnderContinuousHighPriorityLoad() = runTest {
         val nowMs = AtomicLong(1_000L)
         val gate = PriorityConcurrencyGate<Int>(
             initialLimit = 1,
@@ -271,40 +264,40 @@ class PriorityConcurrencyGateTest {
             maxConsecutiveHighPriorityGrants = 3,
         )
 
-        val highHoldersStarted = CountDownLatch(2)
+        val highHoldersStarted = AtomicInteger(0)
         val releaseHolders = CompletableDeferred<Unit>()
         val holders = List(2) {
-            launch(Dispatchers.Default) {
+            launch {
                 gate.withPermit(priority = 1) {
-                    highHoldersStarted.countDown()
+                    highHoldersStarted.incrementAndGet()
                     releaseHolders.await()
                 }
             }
         }
-        assertTrue(highHoldersStarted.await(5, TimeUnit.SECONDS))
+        runCurrent()
+        assertEquals(2, highHoldersStarted.get())
 
         val wakeOrder = CopyOnWriteArrayList<String>()
-        val lowJob = launch(Dispatchers.Default) {
+        val lowJob = launch {
             gate.withPermit(priority = 100) {
                 wakeOrder += "low"
             }
         }
-        withTimeout(5_000) {
-            while (gate.waitingCount < 1) delay(1)
-        }
+        runCurrent()
+        assertEquals(1, gate.waitingCount)
 
         val highJobs = List(6) { idx ->
-            launch(Dispatchers.Default) {
+            launch {
                 gate.withPermit(priority = 1) {
                     wakeOrder += "high-$idx"
                 }
             }
         }
-        withTimeout(5_000) {
-            while (gate.waitingCount < 7) delay(1)
-        }
+        runCurrent()
+        assertEquals(7, gate.waitingCount)
 
         releaseHolders.complete(Unit)
+        runCurrent()
         holders.forEach { it.join() }
         lowJob.join()
         highJobs.forEach { it.join() }
