@@ -1114,7 +1114,7 @@
     <string name="world_action_arc_triage_within_limit">예산 내</string>
     <string name="world_action_attach_blocked_rlva">RLVa에 의해 부착이 차단되었습니다</string>
     <string name="world_action_attached_object">%1$s을(를) 부착했습니다</string>
-    <string name="world_action_backup_object_chip">오브젝트 백업</string>
+    <string name="world_action_backup_object_chip">오브젝트 내보내기</string>
     <string name="world_action_block_particle_owner">파티클 소유자 차단</string>
     <string name="world_action_build_chip">빌드</string>
     <string name="world_action_buy_linden">L$%1$d 구매</string>
@@ -2552,6 +2552,41 @@
     <string name="world_chat_toast_open_history_action">최근 로컬 채팅 열기</string>
     <string name="world_clear_overlays_cd">활성화된 모든 카테고리 비콘과 투명 강조 표시를 해제합니다</string>
     <string name="world_clear_overlays_chip">오버레이 해제</string>
+    <string name="world_collada_export_button">.dae 내보내기</string>
+    <string name="world_collada_export_center_at_root_title">루트 기준 중앙 정렬</string>
+    <string name="world_collada_export_completed_dae_summary">%1$s(%2$s)을(를) .dae 파일에 저장했습니다.</string>
+    <string name="world_collada_export_completed_with_skips">%1$s 및 %2$s을(를) 제외했습니다.</string>
+    <string name="world_collada_export_completed_zip_summary">%1$s 및 %2$s(%3$s)을(를) .zip 압축 파일에 저장했습니다.</string>
+    <plurals name="world_collada_export_file_count">
+        <item quantity="other">파일 %1$d개</item>
+    </plurals>
+    <string name="world_collada_export_include_textures_summary">허용된 PNG 텍스처를 .zip으로 묶기</string>
+    <string name="world_collada_export_include_textures_title">허용된 텍스처 포함</string>
+    <string name="world_collada_export_options_title">Collada 옵션</string>
+    <string name="world_collada_export_output_format_label">출력 형식</string>
+    <plurals name="world_collada_export_permitted_prim_ratio">
+        <item quantity="other">프림 %1$d/%2$d</item>
+    </plurals>
+    <plurals name="world_collada_export_permitted_texture_ratio">
+        <item quantity="other">허용 텍스처 %1$d/%2$d</item>
+    </plurals>
+    <string name="world_collada_export_phase_writing">COLLADA (.dae) 내보내기 생성 중…</string>
+    <plurals name="world_collada_export_prim_count">
+        <item quantity="other">프림 %1$d개</item>
+    </plurals>
+    <plurals name="world_collada_export_restricted_prim_count">
+        <item quantity="other">제한된 프림 %1$d개</item>
+    </plurals>
+    <plurals name="world_collada_export_restricted_texture_count">
+        <item quantity="other">제한된 텍스처 %1$d개</item>
+    </plurals>
+    <string name="world_collada_export_summary_counts">%1$s · %2$s</string>
+    <plurals name="world_collada_export_texture_count">
+        <item quantity="other">텍스처 %1$d개</item>
+    </plurals>
+    <plurals name="world_collada_export_triangle_count">
+        <item quantity="other">삼각형 %1$d개</item>
+    </plurals>
     <string name="world_command_palette_approve_once">한 번 승인</string>
     <string name="world_command_palette_badge_confirm">확인</string>
     <string name="world_command_palette_badge_off">꺼짐</string>
@@ -3701,6 +3736,8 @@
     <string name="world_object_detail_sale">판매</string>
     <string name="world_object_detail_traits">특성</string>
     <string name="world_object_detail_your_perms">내 권한</string>
+    <string name="world_object_export_tab_dae">Collada 형식 (.dae)</string>
+    <string name="world_object_export_tab_oxp">백업 (.oxp)</string>
     <string name="world_object_fallback_name">오브젝트 #%1$d</string>
     <string name="world_object_kind_grass">풀</string>
     <string name="world_object_kind_mesh">메시</string>
@@ -3790,9 +3827,9 @@
     <string name="world_oxp_backup_phase_inventory">콘텐츠 가져오는 중: %1$s</string>
     <string name="world_oxp_backup_phase_writing">.oxp v2 아카이브 압축 중…</string>
     <string name="world_oxp_backup_restricted_section">제외된 제한 항목</string>
-    <string name="world_oxp_backup_subtitle">허용된 링크셋 프림, 에셋 및 콘텐츠를 Firestorm .oxp v2로 내보내기</string>
+    <string name="world_oxp_backup_subtitle">허용된 링크셋 프림과 텍스처 내보내기</string>
     <string name="world_oxp_backup_summary_counts">프림 %1$d/%2$d · 에셋 %3$d/%4$d · 콘텐츠 %5$d/%6$d 허용됨</string>
-    <string name="world_oxp_backup_title">오브젝트 백업 (.oxp)</string>
+    <string name="world_oxp_backup_title">오브젝트 내보내기</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="other">PBR 재질 %1$d개</item>
     </plurals>

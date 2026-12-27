@@ -1198,7 +1198,7 @@
     <string name="world_action_arc_triage_within_limit">В пределах</string>
     <string name="world_action_attach_blocked_rlva">Прикрепление заблокировано RLVa</string>
     <string name="world_action_attached_object">Прикреплено: %1$s</string>
-    <string name="world_action_backup_object_chip">Резервная копия объекта</string>
+    <string name="world_action_backup_object_chip">Экспорт объекта</string>
     <string name="world_action_block_particle_owner">Заблокировать владельца частиц</string>
     <string name="world_action_build_chip">Строить</string>
     <string name="world_action_buy_linden">Купить за L$%1$d</string>
@@ -2897,6 +2897,65 @@
     <string name="world_chat_toast_open_history_action">Открыть недавний локальный чат</string>
     <string name="world_clear_overlays_cd">Отключить все активные маяки категорий и подсветку прозрачного</string>
     <string name="world_clear_overlays_chip">Скрыть слои</string>
+    <string name="world_collada_export_button">Экспорт .dae</string>
+    <string name="world_collada_export_center_at_root_title">Центрировать по корню</string>
+    <string name="world_collada_export_completed_dae_summary">Сохранено %1$s (%2$s) в файл .dae.</string>
+    <string name="world_collada_export_completed_with_skips">Исключено %1$s и %2$s.</string>
+    <string name="world_collada_export_completed_zip_summary">Сохранено %1$s и %2$s (%3$s) в архив .zip.</string>
+    <plurals name="world_collada_export_file_count">
+        <item quantity="one">%1$d файл</item>
+        <item quantity="few">%1$d файла</item>
+        <item quantity="many">%1$d файлов</item>
+        <item quantity="other">%1$d файла</item>
+    </plurals>
+    <string name="world_collada_export_include_textures_summary">Упаковать разрешённые PNG-текстуры в .zip</string>
+    <string name="world_collada_export_include_textures_title">Включить разрешённые текстуры</string>
+    <string name="world_collada_export_options_title">Параметры Collada</string>
+    <string name="world_collada_export_output_format_label">Формат вывода</string>
+    <plurals name="world_collada_export_permitted_prim_ratio">
+        <item quantity="one">%1$d/%2$d прим</item>
+        <item quantity="few">%1$d/%2$d прима</item>
+        <item quantity="many">%1$d/%2$d примов</item>
+        <item quantity="other">%1$d/%2$d прима</item>
+    </plurals>
+    <plurals name="world_collada_export_permitted_texture_ratio">
+        <item quantity="one">%1$d/%2$d текстура разрешена</item>
+        <item quantity="few">%1$d/%2$d текстуры разрешено</item>
+        <item quantity="many">%1$d/%2$d текстур разрешено</item>
+        <item quantity="other">%1$d/%2$d текстуры разрешено</item>
+    </plurals>
+    <string name="world_collada_export_phase_writing">Создание экспорта COLLADA (.dae)…</string>
+    <plurals name="world_collada_export_prim_count">
+        <item quantity="one">%1$d прим</item>
+        <item quantity="few">%1$d прима</item>
+        <item quantity="many">%1$d примов</item>
+        <item quantity="other">%1$d прима</item>
+    </plurals>
+    <plurals name="world_collada_export_restricted_prim_count">
+        <item quantity="one">%1$d ограниченный прим</item>
+        <item quantity="few">%1$d ограниченных прима</item>
+        <item quantity="many">%1$d ограниченных примов</item>
+        <item quantity="other">%1$d ограниченного прима</item>
+    </plurals>
+    <plurals name="world_collada_export_restricted_texture_count">
+        <item quantity="one">%1$d ограниченная текстура</item>
+        <item quantity="few">%1$d ограниченные текстуры</item>
+        <item quantity="many">%1$d ограниченных текстур</item>
+        <item quantity="other">%1$d ограниченной текстуры</item>
+    </plurals>
+    <string name="world_collada_export_summary_counts">%1$s · %2$s</string>
+    <plurals name="world_collada_export_texture_count">
+        <item quantity="one">%1$d текстура</item>
+        <item quantity="few">%1$d текстуры</item>
+        <item quantity="many">%1$d текстур</item>
+        <item quantity="other">%1$d текстуры</item>
+    </plurals>
+    <plurals name="world_collada_export_triangle_count">
+        <item quantity="one">%1$d треугольник</item>
+        <item quantity="few">%1$d треугольника</item>
+        <item quantity="many">%1$d треугольников</item>
+        <item quantity="other">%1$d треугольника</item>
+    </plurals>
     <string name="world_command_palette_approve_once">Одобрить один раз</string>
     <string name="world_command_palette_badge_confirm">Подтвердить</string>
     <string name="world_command_palette_badge_off">Выкл.</string>
@@ -4154,6 +4213,8 @@
     <string name="world_object_detail_sale">Продажа</string>
     <string name="world_object_detail_traits">Черты</string>
     <string name="world_object_detail_your_perms">Ваши права</string>
+    <string name="world_object_export_tab_dae">Коллада (.dae)</string>
+    <string name="world_object_export_tab_oxp">Бэкап (.oxp)</string>
     <string name="world_object_fallback_name">Объект #%1$d</string>
     <string name="world_object_kind_grass">Трава</string>
     <string name="world_object_kind_mesh">Меш</string>
@@ -4252,9 +4313,9 @@
     <string name="world_oxp_backup_phase_inventory">Получение содержимого: %1$s</string>
     <string name="world_oxp_backup_phase_writing">Сжатие архива .oxp v2…</string>
     <string name="world_oxp_backup_restricted_section">Исключённые ограниченные элементы</string>
-    <string name="world_oxp_backup_subtitle">Экспорт разрешённых примов, ресурсов и содержимого в Firestorm .oxp v2</string>
+    <string name="world_oxp_backup_subtitle">Экспорт разрешённых примов и текстур линксета</string>
     <string name="world_oxp_backup_summary_counts">%1$d/%2$d примов · %3$d/%4$d ресурсов · %5$d/%6$d элементов разрешено</string>
-    <string name="world_oxp_backup_title">Резервная копия объекта (.oxp)</string>
+    <string name="world_oxp_backup_title">Экспорт объекта</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="one">%1$d материал PBR</item>
         <item quantity="few">%1$d материала PBR</item>

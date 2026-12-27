@@ -1254,7 +1254,7 @@
     <string name="world_action_arc_triage_within_limit">ضمن الحد</string>
     <string name="world_action_attach_blocked_rlva">الإرفاق محظور بواسطة RLVa</string>
     <string name="world_action_attached_object">تم إرفاق %1$s</string>
-    <string name="world_action_backup_object_chip">نسخ احتياطي للكائن</string>
+    <string name="world_action_backup_object_chip">تصدير الكائن</string>
     <string name="world_action_block_particle_owner">حظر مالك الجسيمات</string>
     <string name="world_action_build_chip">بناء</string>
     <string name="world_action_buy_linden">شراء &#x2066;L$%1$d&#x2069;</string>
@@ -3127,6 +3127,81 @@
     <string name="world_chat_toast_open_history_action">فتح الدردشة المحلية الأخيرة</string>
     <string name="world_clear_overlays_cd">مسح جميع منارات الفئات النشطة وتمييز الشفافية</string>
     <string name="world_clear_overlays_chip">مسح الطبقات</string>
+    <string name="world_collada_export_button">تصدير .dae</string>
+    <string name="world_collada_export_center_at_root_title">توسيط عند الجذر</string>
+    <string name="world_collada_export_completed_dae_summary">تم حفظ %1$s (%2$s) في ملف .dae.</string>
+    <string name="world_collada_export_completed_with_skips">تم استبعاد %1$s و%2$s.</string>
+    <string name="world_collada_export_completed_zip_summary">تم حفظ %1$s و%2$s (%3$s) في أرشيف .zip.</string>
+    <plurals name="world_collada_export_file_count">
+        <item quantity="zero">%1$d ملف</item>
+        <item quantity="one">%1$d ملف</item>
+        <item quantity="two">%1$d ملفان</item>
+        <item quantity="few">%1$d ملفات</item>
+        <item quantity="many">%1$d ملفًا</item>
+        <item quantity="other">%1$d ملف</item>
+    </plurals>
+    <string name="world_collada_export_include_textures_summary">حزم أنسجة PNG المسموح بها في ملف .zip</string>
+    <string name="world_collada_export_include_textures_title">تضمين الأنسجة المسموح بها</string>
+    <string name="world_collada_export_options_title">خيارات كولادا</string>
+    <string name="world_collada_export_output_format_label">تنسيق الإخراج</string>
+    <plurals name="world_collada_export_permitted_prim_ratio">
+        <item quantity="zero">%1$d/%2$d مجسم</item>
+        <item quantity="one">%1$d/%2$d مجسم</item>
+        <item quantity="two">%1$d/%2$d مجسمين</item>
+        <item quantity="few">%1$d/%2$d مجسمات</item>
+        <item quantity="many">%1$d/%2$d مجسمًا</item>
+        <item quantity="other">%1$d/%2$d مجسم</item>
+    </plurals>
+    <plurals name="world_collada_export_permitted_texture_ratio">
+        <item quantity="zero">%1$d/%2$d خامة مسموح بها</item>
+        <item quantity="one">%1$d/%2$d خامة مسموح بها</item>
+        <item quantity="two">%1$d/%2$d خامتين مسموح بهما</item>
+        <item quantity="few">%1$d/%2$d خامات مسموح بها</item>
+        <item quantity="many">%1$d/%2$d خامة مسموح بها</item>
+        <item quantity="other">%1$d/%2$d خامة مسموح بها</item>
+    </plurals>
+    <string name="world_collada_export_phase_writing">جارٍ إنشاء تصدير COLLADA (.dae)…</string>
+    <plurals name="world_collada_export_prim_count">
+        <item quantity="zero">%1$d مجسم</item>
+        <item quantity="one">%1$d مجسم</item>
+        <item quantity="two">%1$d مجسمان</item>
+        <item quantity="few">%1$d مجسمات</item>
+        <item quantity="many">%1$d مجسمًا</item>
+        <item quantity="other">%1$d مجسم</item>
+    </plurals>
+    <plurals name="world_collada_export_restricted_prim_count">
+        <item quantity="zero">%1$d مجسم مقيّد</item>
+        <item quantity="one">%1$d مجسم مقيّد</item>
+        <item quantity="two">%1$d مجسمان مقيّدان</item>
+        <item quantity="few">%1$d مجسمات مقيّدة</item>
+        <item quantity="many">%1$d مجسمًا مقيّدًا</item>
+        <item quantity="other">%1$d مجسم مقيّد</item>
+    </plurals>
+    <plurals name="world_collada_export_restricted_texture_count">
+        <item quantity="zero">%1$d خامة مقيّدة</item>
+        <item quantity="one">%1$d خامة مقيّدة</item>
+        <item quantity="two">%1$d خامتان مقيّدتان</item>
+        <item quantity="few">%1$d خامات مقيّدة</item>
+        <item quantity="many">%1$d خامة مقيّدة</item>
+        <item quantity="other">%1$d خامة مقيّدة</item>
+    </plurals>
+    <string name="world_collada_export_summary_counts">%1$s · %2$s</string>
+    <plurals name="world_collada_export_texture_count">
+        <item quantity="zero">%1$d خامة</item>
+        <item quantity="one">%1$d خامة</item>
+        <item quantity="two">%1$d خامتان</item>
+        <item quantity="few">%1$d خامات</item>
+        <item quantity="many">%1$d خامة</item>
+        <item quantity="other">%1$d خامة</item>
+    </plurals>
+    <plurals name="world_collada_export_triangle_count">
+        <item quantity="zero">%1$d مثلث</item>
+        <item quantity="one">%1$d مثلث</item>
+        <item quantity="two">%1$d مثلثان</item>
+        <item quantity="few">%1$d مثلثات</item>
+        <item quantity="many">%1$d مثلثًا</item>
+        <item quantity="other">%1$d مثلث</item>
+    </plurals>
     <string name="world_command_palette_approve_once">الموافقة مرة واحدة</string>
     <string name="world_command_palette_badge_confirm">تأكيد</string>
     <string name="world_command_palette_badge_off">متوقف</string>
@@ -4456,6 +4531,8 @@
     <string name="world_object_detail_sale">البيع</string>
     <string name="world_object_detail_traits">السمات</string>
     <string name="world_object_detail_your_perms">صلاحياتك</string>
+    <string name="world_object_export_tab_dae">كولادا (.dae)</string>
+    <string name="world_object_export_tab_oxp">نسخ احتياطي (.oxp)</string>
     <string name="world_object_fallback_name">كائن #%1$d</string>
     <string name="world_object_kind_grass">عشب</string>
     <string name="world_object_kind_mesh">شبكة</string>
@@ -4560,9 +4637,9 @@
     <string name="world_oxp_backup_phase_inventory">جلب المحتويات: %1$s</string>
     <string name="world_oxp_backup_phase_writing">جارٍ ضغط أرشيف .oxp v2…</string>
     <string name="world_oxp_backup_restricted_section">العناصر المقيدة المستبعدة</string>
-    <string name="world_oxp_backup_subtitle">تصدير العناصر والأصول والمحتويات المسموح بها إلى Firestorm .oxp v2</string>
+    <string name="world_oxp_backup_subtitle">تصدير العناصر والأنسجة المسموح بها في المجموعة المرتبطة</string>
     <string name="world_oxp_backup_summary_counts">%1$d/%2$d بريم · %3$d/%4$d أصول · %5$d/%6$d محتويات مسموح بها</string>
-    <string name="world_oxp_backup_title">نسخ احتياطي للكائن (.oxp)</string>
+    <string name="world_oxp_backup_title">تصدير الكائن</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="zero">%1$d مادة PBR</item>
         <item quantity="one">%1$d مادة PBR</item>

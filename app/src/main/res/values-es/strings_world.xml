@@ -1170,7 +1170,7 @@
     <string name="world_action_arc_triage_within_limit">Dentro del límite</string>
     <string name="world_action_attach_blocked_rlva">Acoplamiento bloqueado por RLVa</string>
     <string name="world_action_attached_object">Acoplado %1$s</string>
-    <string name="world_action_backup_object_chip">Respaldar objeto</string>
+    <string name="world_action_backup_object_chip">Exportar objeto</string>
     <string name="world_action_block_particle_owner">Bloquear propietario de partículas</string>
     <string name="world_action_build_chip">Construir</string>
     <string name="world_action_buy_linden">Comprar L$%1$d</string>
@@ -2782,6 +2782,57 @@
     <string name="world_chat_toast_open_history_action">Abrir chat local reciente</string>
     <string name="world_clear_overlays_cd">Desactivar todas las balizas de categoría y resaltados transparentes</string>
     <string name="world_clear_overlays_chip">Quitar capas</string>
+    <string name="world_collada_export_button">Exportar .dae</string>
+    <string name="world_collada_export_center_at_root_title">Centrar en la raíz</string>
+    <string name="world_collada_export_completed_dae_summary">Se guardaron %1$s (%2$s) en el archivo .dae.</string>
+    <string name="world_collada_export_completed_with_skips">Se excluyeron %1$s y %2$s.</string>
+    <string name="world_collada_export_completed_zip_summary">Se guardaron %1$s y %2$s (%3$s) en el archivo .zip.</string>
+    <plurals name="world_collada_export_file_count">
+        <item quantity="one">%1$d archivo</item>
+        <item quantity="many">%1$d archivos</item>
+        <item quantity="other">%1$d archivos</item>
+    </plurals>
+    <string name="world_collada_export_include_textures_summary">Empaquetar texturas PNG permitidas en un .zip</string>
+    <string name="world_collada_export_include_textures_title">Incluir texturas permitidas</string>
+    <string name="world_collada_export_options_title">Opciones de Collada</string>
+    <string name="world_collada_export_output_format_label">Formato de salida</string>
+    <plurals name="world_collada_export_permitted_prim_ratio">
+        <item quantity="one">%1$d/%2$d primitiva</item>
+        <item quantity="many">%1$d/%2$d primitivas</item>
+        <item quantity="other">%1$d/%2$d primitivas</item>
+    </plurals>
+    <plurals name="world_collada_export_permitted_texture_ratio">
+        <item quantity="one">%1$d/%2$d textura permitida</item>
+        <item quantity="many">%1$d/%2$d texturas permitidas</item>
+        <item quantity="other">%1$d/%2$d texturas permitidas</item>
+    </plurals>
+    <string name="world_collada_export_phase_writing">Generando exportación COLLADA (.dae)…</string>
+    <plurals name="world_collada_export_prim_count">
+        <item quantity="one">%1$d primitiva</item>
+        <item quantity="many">%1$d primitivas</item>
+        <item quantity="other">%1$d primitivas</item>
+    </plurals>
+    <plurals name="world_collada_export_restricted_prim_count">
+        <item quantity="one">%1$d prim restringido</item>
+        <item quantity="many">%1$d prims restringidos</item>
+        <item quantity="other">%1$d prims restringidos</item>
+    </plurals>
+    <plurals name="world_collada_export_restricted_texture_count">
+        <item quantity="one">%1$d textura restringida</item>
+        <item quantity="many">%1$d texturas restringidas</item>
+        <item quantity="other">%1$d texturas restringidas</item>
+    </plurals>
+    <string name="world_collada_export_summary_counts">%1$s · %2$s</string>
+    <plurals name="world_collada_export_texture_count">
+        <item quantity="one">%1$d textura</item>
+        <item quantity="many">%1$d texturas</item>
+        <item quantity="other">%1$d texturas</item>
+    </plurals>
+    <plurals name="world_collada_export_triangle_count">
+        <item quantity="one">%1$d triángulo</item>
+        <item quantity="many">%1$d triángulos</item>
+        <item quantity="other">%1$d triángulos</item>
+    </plurals>
     <string name="world_command_palette_approve_once">Aprobar una vez</string>
     <string name="world_command_palette_badge_confirm">Confirmar</string>
     <string name="world_command_palette_badge_off">Desactivado</string>
@@ -4003,6 +4054,8 @@
     <string name="world_object_detail_sale">Venta</string>
     <string name="world_object_detail_traits">Rasgos</string>
     <string name="world_object_detail_your_perms">Tus permisos</string>
+    <string name="world_object_export_tab_dae">Malla Collada (.dae)</string>
+    <string name="world_object_export_tab_oxp">Respaldo (.oxp)</string>
     <string name="world_object_fallback_name">Objeto #%1$d</string>
     <string name="world_object_kind_grass">Hierba</string>
     <string name="world_object_kind_mesh">Malla</string>
@@ -4098,9 +4151,9 @@
     <string name="world_oxp_backup_phase_inventory">Obteniendo contenido: %1$s</string>
     <string name="world_oxp_backup_phase_writing">Comprimiendo archivo .oxp v2…</string>
     <string name="world_oxp_backup_restricted_section">Elementos restringidos excluidos</string>
-    <string name="world_oxp_backup_subtitle">Exportar prims, recursos y contenido permitidos a Firestorm .oxp v2</string>
+    <string name="world_oxp_backup_subtitle">Exportar prims y texturas permitidos del conjunto enlazado</string>
     <string name="world_oxp_backup_summary_counts">%1$d/%2$d prims · %3$d/%4$d recursos · %5$d/%6$d elementos permitidos</string>
-    <string name="world_oxp_backup_title">Respaldar objeto (.oxp)</string>
+    <string name="world_oxp_backup_title">Exportar objeto</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="one">%1$d material PBR</item>
         <item quantity="many">%1$d materiales PBR</item>
