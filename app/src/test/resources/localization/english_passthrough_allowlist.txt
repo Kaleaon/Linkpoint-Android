@@ -258,6 +258,7 @@ string:world_build_studio_measure_deltas
 [values-es]
 string:shell_login_proxy
 string:texture_console_priority_avatar
+string:world_sound_radar_unknown_speaker
 string:enum_bom_channel_short_aux1
 string:enum_bom_channel_short_aux2
 string:enum_bom_channel_short_aux3
@@ -414,6 +415,7 @@ string:settings_nav_layout_preset_social
 [values-pt-rBR]
 string:shell_login_proxy
 string:texture_console_priority_avatar
+string:world_sound_radar_unknown_speaker
 string:bom_wardrobe_type_item
 string:enum_bom_channel_short_aux1
 string:enum_bom_channel_short_aux2
@@ -617,6 +619,7 @@ string:texture_console_priority_avatar
 string:texture_console_priority_distant
 string:texture_console_sort_distance
 string:world_quick_prefs_edit_sections_header
+string:world_sound_radar_unknown_speaker
 string:enum_bom_channel_short_aux1
 string:enum_bom_channel_short_aux2
 string:enum_bom_channel_short_aux3
@@ -936,6 +939,7 @@ string:settings_proxy_host_label
 string:settings_proxy_port_label
 string:shell_login_proxy
 string:texture_console_priority_avatar
+string:world_sound_radar_unknown_speaker
 string:bom_wardrobe_type_mesh
 string:world_parcel_budget_unit_prim
 string:enum_bom_channel_short_left_arm
@@ -1372,6 +1376,7 @@ string:settings_proxy_password_label
 string:shell_login_proxy
 string:texture_console_priority_avatar
 string:world_quick_prefs_section_privacy
+string:world_sound_radar_unknown_speaker
 string:bom_wardrobe_type_mesh
 string:world_parcel_budget_unit_prim
 plurals:social_chat_landmark_avatars

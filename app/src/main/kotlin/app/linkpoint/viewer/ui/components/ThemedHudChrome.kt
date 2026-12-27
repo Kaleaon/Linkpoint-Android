@@ -112,11 +112,13 @@ internal fun resolveHudSurfaceBorderPolicy(
     borderOverride: BorderStroke? = null,
     hasContainerColorOverride: Boolean = false,
     glassEnabled: Boolean = true,
+    highContrast: Boolean = false,
 ): HudSurfaceBorderPolicy {
     val usesFrostedShader = resolveChromeSurfaceDecorationKind(
         pack = pack,
         hasContainerColorOverride = hasContainerColorOverride,
         glassEnabled = glassEnabled,
+        highContrast = highContrast,
     ) == ChromeSurfaceDecorationKind.FROSTED
     if (usesFrostedShader) {
         val overrideSolidColor = (borderOverride?.brush as? SolidColor)?.value
@@ -148,11 +150,13 @@ internal fun resolveHudSurfaceBorderPolicy(
         )
     }
     val needsLcarsFrame = pack.navChrome == NavChrome.LCARS_SPLIT_FRAME || pack.look.card == CardStyle.CAP
+    val baseTreatment = LookResolver.effectiveSurfaceTreatment(pack, highContrast = false)
     val resolvedSurfaceBorder = borderOverride
         ?: styleBorder
         ?: if (
             needsLcarsFrame ||
-            (LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && (hasContainerColorOverride || !glassEnabled))
+            (baseTreatment == SurfaceTreatment.FROSTED && (hasContainerColorOverride || !glassEnabled || highContrast)) ||
+            (baseTreatment == SurfaceTreatment.GLOSS && highContrast)
         ) {
             fallbackBorder
         } else {
@@ -301,6 +305,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
             pack = pack,
             hasContainerColorOverride = containerColorOverride != null,
             glassEnabled = glassEnabled,
+            highContrast = highContrast,
         )
     ) {
         ChromeSurfaceDecorationKind.FROSTED -> {
@@ -545,7 +550,8 @@ internal fun hudSurfaceColors(
     glassEnabled: Boolean = true,
 ): Pair<Color, Color> {
     val resolved = resolveLookOrDefault(pack, colorScheme, extra, resolvedLook)
-    val surfaceTreatment = LookResolver.surfaceTreatmentFor(pack)
+    val surfaceTreatment = resolved.surfaceTreatment
+    val textFloor = resolved.textFloor
     val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
     val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
     val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
@@ -602,14 +608,14 @@ internal fun hudSurfaceColors(
             val preferred = preferredFg.copy(alpha = 1f)
             val alternate = colorScheme.onSurface.copy(alpha = 1f)
             when {
-                frostedHudEnvelope.all { ColorContrast.contrastRatio(preferred, it) >= ColorContrast.WCAG_AA_TEXT } -> preferred
+                frostedHudEnvelope.all { ColorContrast.contrastRatio(preferred, it) >= textFloor } -> preferred
 
-                frostedHudEnvelope.all { ColorContrast.contrastRatio(alternate, it) >= ColorContrast.WCAG_AA_TEXT } -> alternate
+                frostedHudEnvelope.all { ColorContrast.contrastRatio(alternate, it) >= textFloor } -> alternate
 
                 else -> ColorContrast.ensureMinContrastAgainstAll(
                     fg = preferred,
                     backgrounds = frostedHudEnvelope,
-                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                    minRatio = textFloor,
                 )
             }
         }
@@ -619,14 +625,14 @@ internal fun hudSurfaceColors(
             highlight = glossHighlight,
             preferred = preferredFg,
             alternate = colorScheme.onSurface,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
 
         else -> ColorContrast.bestOnColor(
             container = refBg,
             preferred = preferredFg,
             alternate = colorScheme.onSurface,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
     }
     return fg to refBg
@@ -681,6 +687,7 @@ fun ThemedHudSurface(
         fallbackContainerColor = containerColorOverride ?: style.containerColor,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
+        highContrast = resolvedLook.highContrast,
     )
     val isLcarsHud = pack.navChrome == NavChrome.LCARS_SPLIT_FRAME || pack.look.card == CardStyle.CAP
     val lcarsFallbackBorder = if (isLcarsHud) {
@@ -711,6 +718,7 @@ fun ThemedHudSurface(
         borderOverride = borderOverride,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
+        highContrast = resolvedLook.highContrast,
     )
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
     val overlayAccessibilityModifier = Modifier
@@ -773,6 +781,7 @@ fun ThemedHudSurface(
         pack = pack,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
+        highContrast = resolvedLook.highContrast,
     ) == ChromeSurfaceDecorationKind.FROSTED
 
     ThemedSurface(
@@ -1100,6 +1109,7 @@ fun ThemedHudChip(
     playInteractionSound: Boolean = true,
     shape: Shape? = null,
     recessed: Boolean = false,
+    allowHairlineTab: Boolean = true,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -1130,7 +1140,7 @@ fun ThemedHudChip(
     } else {
         Modifier
     }
-    if (!resolvedLook.chipsEnabled && !recessed && role == Role.Tab) {
+    if (!resolvedLook.chipsEnabled && !recessed && allowHairlineTab && checked == null && (role == Role.Tab || role == Role.RadioButton || selected != null)) {
         val hairlineTokens = resolveHairlineChipTabTokens(
             selected = isActive,
             enabled = enabled,
@@ -1187,8 +1197,9 @@ fun ThemedHudChip(
             horizontalPadding = densityTokens.hudChipHorizontalPadding,
             verticalPadding = densityTokens.menuItemVerticalPadding,
             trailingContent = trailingContent,
-            sound = UiInteractionSound.TAB_SWITCH,
-            suppressSoundWhenSelected = true,
+            role = role,
+            sound = if (role == Role.Tab) UiInteractionSound.TAB_SWITCH else UiInteractionSound.SELECTION_TICK,
+            suppressSoundWhenSelected = role == Role.Tab,
             semanticsModifier = semanticsModifier,
         )
         return
@@ -1390,10 +1401,11 @@ fun ThemedHudChip(
         effectiveBorder = effectiveBorder,
         glassEnabled = glassEnabled && !recessed,
         inFrostedBackdropHost = inFrostedBackdropHost,
+        highContrast = highContrast,
     )
     val skinSurfaceModifier = when {
         !recessed &&
-            LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
+            resolvedLook.surfaceTreatment == SurfaceTreatment.FROSTED &&
             !isActive &&
             glassEnabled &&
             !inFrostedBackdropHost -> {
@@ -1448,7 +1460,7 @@ fun ThemedHudChip(
 
         else -> Modifier
     }
-    val aeroGlossModifier = if (!recessed && pack.navChrome == NavChrome.FRUTIGER_AERO) {
+    val aeroGlossModifier = if (!recessed && resolvedLook.surfaceTreatment == SurfaceTreatment.GLOSS) {
         val aeroBaseTint = if (isActive) baseBg else cs.surfaceContainerHigh
         val glossCornerRadii = resolveHudChipGlossCornerRadii(pack = pack, shape = resolvedShape)
         Modifier.frutigerAeroGloss(

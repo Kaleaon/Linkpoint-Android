@@ -65,7 +65,7 @@ internal fun resolveFloaterChromeInternal(
     val effectivePanelRadius = if (isSwissGrid || isBrutalist) 0.dp else wc.panelRadius
     val effectiveControlRadius = if (isSwissGrid || isBrutalist) 0.dp else wc.controlRadius
     val effectiveTitleCapRadius = if (isSwissGrid || isBrutalist) 0.dp else sweep.titleCapRadius
-    val surfaceTreatment = LookResolver.surfaceTreatmentFor(layout)
+    val surfaceTreatment = LookResolver.effectiveSurfaceTreatment(layout, highContrast)
     val isGlossTreatment = surfaceTreatment == SurfaceTreatment.GLOSS
     val isFrostedTreatment = surfaceTreatment == SurfaceTreatment.FROSTED
     val isAquaPorcelainTreatment = surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN

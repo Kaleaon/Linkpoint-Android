@@ -5080,6 +5080,7 @@
     <string name="world_sound_radar_open_mixer">Ouvrir le mixeur</string>
     <string name="world_sound_radar_popover_close_cd">Fermer les commandes sonores rapides</string>
     <string name="world_sound_radar_popover_hint">Audio de session uniquement · Touchez à l’extérieur pour fermer</string>
+    <string name="world_sound_radar_unknown_speaker">Avatar %1$s</string>
     <string name="world_sound_recent_tracks_clear">Effacer l\'historique</string>
     <string name="world_sound_recent_tracks_clear_message">Cela supprime tout l\'historique des titres enregistré sur cet appareil.</string>
     <string name="world_sound_recent_tracks_clear_title">Effacer les titres récents ?</string>

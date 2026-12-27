@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.annotation.StringRes
+import app.linkpoint.core.RlvaTouchBlockReason
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 
@@ -15,6 +17,16 @@ internal data class RlvaReachBlockedNotice(
     @StringRes val resId: Int,
     val maxDistanceMeters: Float?,
 )
+
+internal fun rlvaTouchBlockedNotice(reach: ViewerSession.RlvaTouchReach): RlvaReachBlockedNotice = when (reach.blockReason) {
+    RlvaTouchBlockReason.DISTANCE_EXCEEDED -> rlvaTouchBlockedNotice(reach.maxDistanceMeters)
+
+    RlvaTouchBlockReason.MISSING_POSITION -> RlvaReachBlockedNotice(R.string.world_shared_media_error_touch_rlva_unknown_distance, null)
+
+    RlvaTouchBlockReason.TOUCH_RESTRICTED,
+    RlvaTouchBlockReason.NONE,
+    -> RlvaReachBlockedNotice(R.string.core_notice_rlva_touch_restricted, null)
+}
 
 internal fun rlvaTouchBlockedNotice(maxDistanceMeters: Float?): RlvaReachBlockedNotice = if (maxDistanceMeters != null && maxDistanceMeters.isFinite() && maxDistanceMeters >= 0f) {
     RlvaReachBlockedNotice(R.string.world_action_sheet_touch_blocked_rlva_max, maxDistanceMeters)

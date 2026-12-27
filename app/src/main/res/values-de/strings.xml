@@ -394,6 +394,7 @@
     <string name="core_notice_rlva_detach_point_restricted">Das Abnehmen von %1$s ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_detach_restricted">Das Abnehmen von Objekten ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_detach_shared_folder_restricted">Das Abnehmen des freigegebenen Ordners %1$s ist durch RLVa-Einschränkungen blockiert.</string>
+    <string name="core_notice_rlva_edit_restricted">Das Bearbeiten von Objekten ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_environment_restricted">RLVa-Einschränkung aktiv: Umgebungseinstellungen können nicht geändert werden</string>
     <string name="core_notice_rlva_flying_restricted">RLVa-Einschränkung aktiv: Fliegen ist deaktiviert</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Das Sitzen auf dem Boden ist durch RLVa-Einschränkungen blockiert.</string>
@@ -418,6 +419,7 @@
     <string name="core_notice_rlva_teleport_lure_restricted">RLVa-Einschränkung aktiv: Teleport-Einladungen sind blockiert</string>
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa-Einschränkung aktiv: Teleport im Sitzen nicht möglich</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa-Einschränkung aktiv: Objekt ist außerhalb der Reichweite von %1$s</string>
+    <string name="core_notice_rlva_touch_restricted">Das Berühren dieses Objekts ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_save_new_shape_failed">Neue Gestalt konnte nicht gespeichert werden.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="one">Outfit %1$s konnte nicht gespeichert werden: der %2$d Link fehlgeschlagen.</item>
@@ -1771,6 +1773,7 @@
     <string name="notecard_loading">Notizkarte wird geladen…</string>
     <string name="notif_channel_radar_alerts_desc">Ankunft und Abreise von Avataren auf dem Radar, während Linkpoint im Hintergrund läuft</string>
     <string name="notif_channel_radar_alerts_name">Radar-Präsenz</string>
+    <string name="notification_external_web_link">Externer Weblink</string>
     <string name="notification_web_link_in_chat">Weblink im Chat</string>
     <string name="offline_grid_account_setup_btn">KONTO EINRICHTEN</string>
     <string name="offline_grid_accounts_empty">Noch keine lokalen Bewohnerkonten erstellt.</string>

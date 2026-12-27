@@ -1,4 +1,8 @@
 radar|compact_phone_360dp_shell_chrome_font_scale_2.0x|text_mid_word_wrap|text='Marcus Thorne'
 radar|foldable_book_600dp_font_scale_1.5x|text_mid_word_wrap|text='Elena Vance'
 radar|foldable_book_600dp_font_scale_1.5x|text_mid_word_wrap|text='Marcus Thorne'
+radar|foldable_tabletop_600dp_shell_chrome_ime_open|structural|tag='radar_filter_all'
+radar|foldable_tabletop_600dp_shell_chrome_ime_open|structural|tag='radar_search_input'
 radar|font_scale_2.0x_360dp|text_mid_word_wrap|text='Marcus Thorne'
+radar|unfolded_foldable_768dp_shell_chrome_ime_open|structural|tag='radar_filter_all'
+radar|unfolded_foldable_768dp_shell_chrome_ime_open|structural|tag='radar_search_input'

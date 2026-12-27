@@ -28,9 +28,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +64,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
@@ -1014,6 +1017,25 @@ internal fun NonWorldDetailSidePane(
             .testTag("non_world_detail_pane"),
     ) {
         CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
+            val currentPaneMode = rememberUpdatedState(paneMode)
+            val currentOnCyclePaneMode = rememberUpdatedState(onCyclePaneMode)
+            val currentOnSelectPaneMode = rememberUpdatedState(onSelectPaneMode)
+            val currentOnCollapseSidePane = rememberUpdatedState(onCollapseSidePane)
+            val currentCollapseIcon = rememberUpdatedState(collapseIcon)
+            val movablePersistentRadarMapPane = remember(host) {
+                movableContentOf<Boolean> { useCompactChrome ->
+                    PersistentRadarMapPane(
+                        host = host,
+                        paneMode = currentPaneMode.value,
+                        onCyclePaneMode = currentOnCyclePaneMode.value,
+                        onSelectPaneMode = currentOnSelectPaneMode.value,
+                        compactChrome = useCompactChrome,
+                        onCollapseSidePane = if (useCompactChrome) currentOnCollapseSidePane.value else null,
+                        collapseIcon = currentCollapseIcon.value,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
             if (compactChrome && (destination == NavDestination.RADAR || destination == NavDestination.MAP)) {
                 val detailTag = if (destination == NavDestination.RADAR) {
                     "detail_inspector_radar"
@@ -1025,16 +1047,7 @@ internal fun NonWorldDetailSidePane(
                         .fillMaxSize()
                         .testTag(detailTag),
                 ) {
-                    PersistentRadarMapPane(
-                        host = host,
-                        paneMode = paneMode,
-                        onCyclePaneMode = onCyclePaneMode,
-                        onSelectPaneMode = onSelectPaneMode,
-                        compactChrome = true,
-                        onCollapseSidePane = onCollapseSidePane,
-                        collapseIcon = collapseIcon,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    movablePersistentRadarMapPane(true)
                 }
             } else {
                 ThemedToolPanel(
@@ -1094,14 +1107,7 @@ internal fun NonWorldDetailSidePane(
                                                 .fillMaxSize()
                                                 .testTag("detail_inspector_radar"),
                                         ) {
-                                            PersistentRadarMapPane(
-                                                host = host,
-                                                paneMode = paneMode,
-                                                onCyclePaneMode = onCyclePaneMode,
-                                                onSelectPaneMode = onSelectPaneMode,
-                                                compactChrome = compactChrome,
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
+                                            movablePersistentRadarMapPane(compactChrome)
                                         }
 
                                         NavDestination.MAP -> Box(
@@ -1109,14 +1115,7 @@ internal fun NonWorldDetailSidePane(
                                                 .fillMaxSize()
                                                 .testTag("detail_inspector_map"),
                                         ) {
-                                            PersistentRadarMapPane(
-                                                host = host,
-                                                paneMode = paneMode,
-                                                onCyclePaneMode = onCyclePaneMode,
-                                                onSelectPaneMode = onSelectPaneMode,
-                                                compactChrome = compactChrome,
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
+                                            movablePersistentRadarMapPane(compactChrome)
                                         }
 
                                         NavDestination.OUTFITS -> OutfitsDetailInspector(
@@ -1152,14 +1151,7 @@ internal fun NonWorldDetailSidePane(
                                             modifier = Modifier.fillMaxSize(),
                                         )
 
-                                        else -> PersistentRadarMapPane(
-                                            host = host,
-                                            paneMode = paneMode,
-                                            onCyclePaneMode = onCyclePaneMode,
-                                            onSelectPaneMode = onSelectPaneMode,
-                                            compactChrome = compactChrome,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
+                                        else -> movablePersistentRadarMapPane(compactChrome)
                                     }
                                 }
                             }
@@ -1404,67 +1396,48 @@ internal fun PersistentRadarMapPane(
                                 modifier = Modifier.fillMaxSize(),
                             ) {
                                 val contentPadding = if (compactChrome) 6.dp else 8.dp
-                                val useScrollableHorizontalMap = maxHeight.value < PERSISTENT_BOTH_VERTICAL_SCROLL_THRESHOLD_DP
-                                if (shouldStackPersistentBothHorizontally(
-                                        availableWidthDp = maxWidth.value,
-                                        availableHeightDp = maxHeight.value,
-                                    )
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxSize(),
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .fillMaxHeight()
-                                                .testTag("persistent_pane_radar_section")
-                                                .padding(contentPadding),
-                                        ) {
-                                            RadarScope(
-                                                host = host,
-                                                selectedAvatarId = selectionState.selectedRadarAvatarId,
-                                                onSelectAvatar = { avatarId -> selectionState.selectRadarAvatar(avatarId) },
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
-                                        }
-                                        ThemedVerticalDivider()
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .fillMaxHeight()
-                                                .testTag("persistent_pane_map_section")
-                                                .then(
-                                                    if (useScrollableHorizontalMap) {
-                                                        Modifier.verticalScroll(rememberScrollState())
-                                                    } else {
-                                                        Modifier
-                                                    },
-                                                )
-                                                .padding(contentPadding),
-                                            contentAlignment = Alignment.TopCenter,
-                                        ) {
-                                            MapMiniReadout(
-                                                host = host,
-                                                modifier = Modifier.fillMaxWidth(),
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    val useScrollableVerticalBoth = maxHeight.value < PERSISTENT_BOTH_VERTICAL_SCROLL_THRESHOLD_DP
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
+                                val bothScrollState = rememberScrollState()
+                                val useScrollableBoth = maxHeight.value < PERSISTENT_BOTH_VERTICAL_SCROLL_THRESHOLD_DP
+                                val stackHorizontally = shouldStackPersistentBothHorizontally(
+                                    availableWidthDp = maxWidth.value,
+                                    availableHeightDp = maxHeight.value,
+                                )
+                                MovableTwoPaneContainer(
+                                    useTwoPane = stackHorizontally,
+                                    twoPaneModifier = Modifier.fillMaxSize(),
+                                    stackedModifier = Modifier
+                                        .fillMaxSize()
+                                        .then(
+                                            if (useScrollableBoth) {
+                                                Modifier.verticalScroll(bothScrollState)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .padding(contentPadding),
+                                    primaryTwoPaneModifier = {
+                                        Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .testTag("persistent_pane_radar_section")
+                                            .padding(contentPadding)
+                                    },
+                                    secondaryTwoPaneModifier = {
+                                        Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .testTag("persistent_pane_map_section")
                                             .then(
-                                                if (useScrollableVerticalBoth) {
-                                                    Modifier.verticalScroll(rememberScrollState())
+                                                if (useScrollableBoth) {
+                                                    Modifier.verticalScroll(bothScrollState)
                                                 } else {
                                                     Modifier
                                                 },
                                             )
-                                            .padding(contentPadding),
-                                        verticalArrangement = Arrangement.spacedBy(contentPadding),
-                                    ) {
-                                        val radarSectionModifier = if (useScrollableVerticalBoth) {
+                                            .padding(contentPadding)
+                                    },
+                                    primaryStackedModifier = {
+                                        if (useScrollableBoth) {
                                             Modifier
                                                 .fillMaxWidth()
                                                 .height(PERSISTENT_BOTH_VERTICAL_RADAR_MIN_HEIGHT_DP.dp)
@@ -1475,9 +1448,16 @@ internal fun PersistentRadarMapPane(
                                                 .fillMaxWidth()
                                                 .testTag("persistent_pane_radar_section")
                                         }
-                                        Box(
-                                            modifier = radarSectionModifier,
-                                        ) {
+                                    },
+                                    secondaryStackedModifier = {
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .testTag("persistent_pane_map_section")
+                                    },
+                                    verticalArrangement = Arrangement.spacedBy(contentPadding),
+                                    divider = { ThemedVerticalDivider() },
+                                    primaryContent = { paneMod ->
+                                        Box(modifier = paneMod) {
                                             RadarScope(
                                                 host = host,
                                                 selectedAvatarId = selectionState.selectedRadarAvatarId,
@@ -1485,18 +1465,19 @@ internal fun PersistentRadarMapPane(
                                                 modifier = Modifier.fillMaxSize(),
                                             )
                                         }
+                                    },
+                                    secondaryContent = { paneMod ->
                                         Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("persistent_pane_map_section"),
+                                            modifier = paneMod,
+                                            contentAlignment = Alignment.TopCenter,
                                         ) {
                                             MapMiniReadout(
                                                 host = host,
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
                                         }
-                                    }
-                                }
+                                    },
+                                )
                             }
                         }
 

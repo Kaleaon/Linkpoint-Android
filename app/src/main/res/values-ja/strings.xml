@@ -382,6 +382,7 @@
     <string name="core_notice_rlva_detach_point_restricted">%1$s からの取り外しは RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_detach_restricted">オブジェクトの取り外しは RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_detach_shared_folder_restricted">共有フォルダ %1$s の取り外しは RLVa 制限によりブロックされています。</string>
+    <string name="core_notice_rlva_edit_restricted">オブジェクトの編集は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_environment_restricted">RLVa 制限が有効です：環境設定を変更できません</string>
     <string name="core_notice_rlva_flying_restricted">RLVa 制限が有効です：飛行は無効になっています</string>
     <string name="core_notice_rlva_ground_sitting_restricted">地面に座る操作は RLVa 制限によりブロックされています。</string>
@@ -406,6 +407,7 @@
     <string name="core_notice_rlva_teleport_lure_restricted">RLVa 制限が有効です：テレポート招待はブロックされています</string>
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa 制限が有効です：座っている間はテレポートできません</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa 制限が有効です：オブジェクトがタッチ可能距離 (%1$s) を超えています</string>
+    <string name="core_notice_rlva_touch_restricted">このオブジェクトへのタッチは RLVa 制限によりブロックされています。</string>
     <string name="core_notice_save_new_shape_failed">新しいシェイプを保存できませんでした。</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="other">アウトフィット %1$s を保存できませんでした: %2$d 件すべてのリンクに失敗しました。</item>
@@ -1700,6 +1702,7 @@
     <string name="notecard_loading">ノートカードを読み込み中…</string>
     <string name="notif_channel_radar_alerts_desc">バックグラウンド中にレーダーが検出したアバターの出入り通知</string>
     <string name="notif_channel_radar_alerts_name">レーダー在席通知</string>
+    <string name="notification_external_web_link">外部ウェブリンク</string>
     <string name="notification_web_link_in_chat">チャット内のウェブリンク</string>
     <string name="offline_grid_account_setup_btn">アカウント設定</string>
     <string name="offline_grid_accounts_empty">ローカル住人アカウントはまだ作成されていません。</string>

@@ -73,6 +73,8 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator
 
 /**
@@ -218,6 +220,7 @@ fun ThemedButton(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val frostedMode = rememberFrostedControlSurfaceMode(look = look, glassEnabled = glassEnabled)
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedShape = shape ?: look.buttonShape
     val isRetroBevel = look.retroControlBevel.enabled
@@ -276,7 +279,7 @@ fun ThemedButton(
             isRetroBevel = isRetroBevel,
             look = look,
             stateTokens = stateTokens,
-            glassEnabled = glassEnabled,
+            glassEnabled = frostedMode == FrostedControlSurfaceMode.STANDALONE_GLASS,
             callerBorder = effectiveCallerBorder,
         )
     } else {
@@ -302,10 +305,12 @@ fun ThemedButton(
     }
     val applySkeuomorphBevel = !applyRetroBevel && isBevelButton
     val applySurfaceTreatment = !applyRetroBevel && variant != ThemedButtonVariant.TEXT && enabled
+    val nestedFrostedOutlined = !applyRetroBevel &&
+        variant == ThemedButtonVariant.OUTLINED &&
+        frostedMode == FrostedControlSurfaceMode.NESTED_INSET
     val frostedOutlinedSurface = if (
         applySurfaceTreatment &&
-        look.surfaceTreatment == SurfaceTreatment.FROSTED &&
-        glassEnabled &&
+        frostedMode == FrostedControlSurfaceMode.STANDALONE_GLASS &&
         variant == ThemedButtonVariant.OUTLINED
     ) {
         resolveFrostedControlSurface(
@@ -396,7 +401,7 @@ fun ThemedButton(
                         rimWidth = outlinedBorderPolicy?.frostedRimBorderWidth ?: look.controlBorderWidth,
                         cornerRadii = buttonCornerRadii,
                     )
-            } else if (glassEnabled) {
+            } else if (glassEnabled && variant != ThemedButtonVariant.OUTLINED) {
                 Modifier
                     .clip(resolvedShape)
                     .drawWithContent {
@@ -483,6 +488,21 @@ fun ThemedButton(
             contentColor = frostedOutlinedSurface.calibrateForeground(resolvedColors.contentColor),
         )
 
+        nestedFrostedOutlined -> {
+            val insetFill = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = lp.isLight)
+            resolvedColors.copy(
+                containerColor = insetFill,
+                contentColor = calibrateNestedFrostedForeground(
+                    rawForeground = resolvedColors.contentColor,
+                    look = look,
+                    colorScheme = cs,
+                    isLight = lp.isLight,
+                    insetColor = insetFill,
+                ),
+                disabledContainerColor = insetFill.copy(alpha = insetFill.alpha * 0.6f),
+            )
+        }
+
         aquaGelStyle != null -> resolvedColors.copy(
             containerColor = Color.Transparent,
             contentColor = aquaGelStyle.contentColor ?: resolvedColors.contentColor,
@@ -537,7 +557,11 @@ fun ThemedButton(
                 enabled = enabled,
                 shape = resolvedShape,
                 colors = effectiveColors,
-                border = outlinedBorderPolicy?.buttonBorder,
+                border = if (nestedFrostedOutlined && effectiveCallerBorder == null && enabled) {
+                    resolveFrostedInsetBorder(look = look, colorScheme = cs)
+                } else {
+                    outlinedBorderPolicy?.buttonBorder
+                },
                 contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
                 content = content,
@@ -869,7 +893,9 @@ fun ThemedFilledTonalIconButton(
         selectedOrChecked = active,
     )
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
-    val useFrostedGlass = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
+    val frostedMode = rememberFrostedControlSurfaceMode(look = look, glassEnabled = glassEnabled)
+    val useFrostedGlass = frostedMode == FrostedControlSurfaceMode.STANDALONE_GLASS
+    val useNestedFrostedInset = frostedMode == FrostedControlSurfaceMode.NESTED_INSET
     val baseContainer = if (enabled) resolvedColors.containerColor else resolvedColors.disabledContainerColor
     val applyAquaGel = !isRetroBevel &&
         enabled &&
@@ -903,7 +929,10 @@ fun ThemedFilledTonalIconButton(
     } else {
         null
     }
-    val frostedCornerRadius = if (shape == RectangleShape) 0.dp else layout.cornerLarge
+    val iconCornerSpec = resolveFrostedControlCornerSpec(
+        shape = shape,
+        defaultCornerRadius = layout.cornerLarge,
+    )
     val frostedButtonSurface = if (useFrostedGlass && baseContainer != Color.Transparent) {
         resolveFrostedControlSurface(
             baseContainer = baseContainer,
@@ -917,21 +946,30 @@ fun ThemedFilledTonalIconButton(
     } else {
         null
     }
-    val frostedModifier = if (frostedButtonSurface != null) {
-        Modifier
-            .clip(shape)
-            .liquidGlassSurface(
-                tint = frostedButtonSurface.effectiveTint,
-                accent = cs.primary,
-                highlight = lp.specularHighlight,
-                cornerRadius = frostedCornerRadius,
-                isLight = frostedButtonSurface.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-                glassEnabled = true,
-                borderColor = frostedButtonSurface.rimBorderColor,
-            )
-    } else {
-        Modifier
+    val nestedFrostedIconButton = useNestedFrostedInset && baseContainer != Color.Transparent
+    val frostedModifier = when {
+        frostedButtonSurface != null ->
+            Modifier
+                .clip(shape)
+                .liquidGlassSurface(
+                    tint = frostedButtonSurface.effectiveTint,
+                    accent = cs.primary,
+                    highlight = lp.specularHighlight,
+                    cornerRadius = iconCornerSpec.cornerRadius,
+                    isLight = frostedButtonSurface.isLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    glassEnabled = true,
+                    borderColor = frostedButtonSurface.rimBorderColor,
+                    bottomCornerRadius = iconCornerSpec.bottomCornerRadius,
+                    cornerRadii = iconCornerSpec.cornerRadii,
+                )
+
+        nestedFrostedIconButton ->
+            Modifier
+                .clip(shape)
+                .border(border = resolveFrostedInsetBorder(look = look, colorScheme = cs), shape = shape)
+
+        else -> Modifier
     }
     val aquaModifier = if (aquaGelStyle != null) {
         Modifier
@@ -965,6 +1003,21 @@ fun ThemedFilledTonalIconButton(
             contentColor = frostedButtonSurface.calibrateForeground(resolvedColors.contentColor),
             disabledContainerColor = Color.Transparent,
         )
+
+        nestedFrostedIconButton -> {
+            val insetFill = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = lp.isLight)
+            resolvedColors.copy(
+                containerColor = insetFill,
+                contentColor = calibrateNestedFrostedForeground(
+                    rawForeground = resolvedColors.contentColor,
+                    look = look,
+                    colorScheme = cs,
+                    isLight = lp.isLight,
+                    insetColor = insetFill,
+                ),
+                disabledContainerColor = insetFill.copy(alpha = insetFill.alpha * 0.6f),
+            )
+        }
 
         applyAeroGloss -> resolvedColors.copy(
             containerColor = Color.Transparent,

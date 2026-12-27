@@ -4929,6 +4929,7 @@
     <string name="world_sound_radar_open_mixer">Open Mixer</string>
     <string name="world_sound_radar_popover_close_cd">Close quick sound controls</string>
     <string name="world_sound_radar_popover_hint">Session audio only · Tap outside to dismiss</string>
+    <string name="world_sound_radar_unknown_speaker">Avatar %1$s</string>
     <string name="world_sound_recent_tracks_clear">Clear History</string>
     <string name="world_sound_recent_tracks_clear_message">This removes all saved song history from this device.</string>
     <string name="world_sound_recent_tracks_clear_title">Clear recent tracks?</string>

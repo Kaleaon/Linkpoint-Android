@@ -4901,6 +4901,7 @@
     <string name="world_sound_radar_open_mixer">Mixer öffnen</string>
     <string name="world_sound_radar_popover_close_cd">Schnellsteuerung für Ton schließen</string>
     <string name="world_sound_radar_popover_hint">Nur Sitzungston · Zum Schließen außen tippen</string>
+    <string name="world_sound_radar_unknown_speaker">Avatar %1$s</string>
     <string name="world_sound_recent_tracks_clear">Verlauf löschen</string>
     <string name="world_sound_recent_tracks_clear_message">Dadurch wird der gesamte gespeicherte Titelverlauf auf diesem Gerät entfernt.</string>
     <string name="world_sound_recent_tracks_clear_title">Titelverlauf löschen?</string>

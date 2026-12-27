@@ -5080,6 +5080,7 @@
     <string name="world_sound_radar_open_mixer">Abrir mixer</string>
     <string name="world_sound_radar_popover_close_cd">Fechar controles rápidos de som</string>
     <string name="world_sound_radar_popover_hint">Somente áudio da sessão · Toque fora para fechar</string>
+    <string name="world_sound_radar_unknown_speaker">Avatar %1$s</string>
     <string name="world_sound_recent_tracks_clear">Limpar histórico</string>
     <string name="world_sound_recent_tracks_clear_message">Isso remove todo o histórico de músicas salvo neste dispositivo.</string>
     <string name="world_sound_recent_tracks_clear_title">Limpar faixas recentes?</string>

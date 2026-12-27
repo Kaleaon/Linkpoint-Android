@@ -4722,6 +4722,7 @@
     <string name="world_sound_radar_open_mixer">打开混音器</string>
     <string name="world_sound_radar_popover_close_cd">关闭快速声音控制</string>
     <string name="world_sound_radar_popover_hint">仅限当前会话音频 · 点按外部关闭</string>
+    <string name="world_sound_radar_unknown_speaker">虚拟化身 %1$s</string>
     <string name="world_sound_recent_tracks_clear">清空历史</string>
     <string name="world_sound_recent_tracks_clear_message">这将清除此设备上保存的所有歌曲历史记录。</string>
     <string name="world_sound_recent_tracks_clear_title">清空最近曲目？</string>
