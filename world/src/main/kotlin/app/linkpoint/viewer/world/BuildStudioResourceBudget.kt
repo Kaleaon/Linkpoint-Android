@@ -137,9 +137,7 @@ internal fun collectActiveBuildStudioTextureIds(
 
 /**
  * Selects up to `DeviceTierDefaults.forTier(deviceTier).maxDrawnObjects` renderable prims for
- * synchronous GPU upload in [OfflineBuildStudioRenderer].
- *
- * Priority order when the scene exceeds the tier cap:
+ * synchronous GPU upload in [OfflineBuildStudioRenderer], always returning them in priority order:
  * 1. Directly selected prims ([selectedLocalIds])
  * 2. Other prims belonging to selected linksets
  * 3. Remaining prims ordered by squared distance from world position to [cameraTarget]
@@ -162,7 +160,7 @@ internal fun selectBuildStudioPrimsForUpload(
             val _ = renderable.add(obj)
         }
     }
-    if (renderable.size <= maxPrims) return renderable
+    if (renderable.isEmpty()) return emptyList()
 
     val selectedSet = HashSet<Long>(selectedLocalIds.size * 2 + 1)
     for (id in selectedLocalIds) {
@@ -206,8 +204,9 @@ internal fun selectBuildStudioPrimsForUpload(
             .thenBy { it.obj.localId },
     )
 
-    val result = ArrayList<SimObject>(maxPrims)
-    for (i in 0 until maxPrims) {
+    val limit = minOf(scored.size, maxPrims)
+    val result = ArrayList<SimObject>(limit)
+    for (i in 0 until limit) {
         val _ = result.add(scored[i].obj)
     }
     return result
@@ -309,22 +308,27 @@ internal class BuildStudioTextureBudgetController<T : Any>(
 
     /**
      * Enforces [deviceTier] texture count and decoded byte caps against currently resident GPU
-     * textures (e.g. after a runtime downgrade in `drainPendingDeviceTier()`), evicting oldest
-     * entries first with flush + unbind-before-destroy. If [flushAndWait] returns `false`,
-     * defers eviction and returns `0` without unbinding or destroying resident textures.
+     * textures (e.g. after a runtime downgrade in `drainPendingDeviceTier()`), with flush +
+     * unbind-before-destroy. When [prioritizedTextureIds] is non-empty, evicts resident textures
+     * absent from [prioritizedTextureIds] first and then lowest-priority entries first (retaining
+     * selected and nearest prim textures); when empty, falls back to oldest-inserted eviction
+     * order. If [flushAndWait] returns `false`, defers eviction and returns `0` without unbinding
+     * or destroying resident textures.
      */
     fun enforceTierCap(
         deviceTier: DeviceTier,
         flushAndWait: () -> Boolean,
         onBeforeDestroyTexture: (T) -> Unit,
         destroyTexture: (T) -> Unit,
+        prioritizedTextureIds: Iterable<UUID> = emptyList(),
     ): Int {
         val maxCount = maxTextureCount(deviceTier)
         val maxBytes = maxDecodedBytes(deviceTier)
         var projectedCount = residentCount
         var projectedBytes = residentBytes
+        val evictionCandidates = buildEvictionOrder(prioritizedTextureIds)
         val toEvict = ArrayList<UUID>()
-        for (id in residentIdsOrder) {
+        for (id in evictionCandidates) {
             if (projectedCount <= maxCount && projectedBytes <= maxBytes) break
             var idSlots = 0
             var idBytes = 0L
@@ -348,6 +352,158 @@ internal class BuildStudioTextureBudgetController<T : Any>(
             )
         }
         return toEvict.size
+    }
+
+    /**
+     * Evicts strictly lower-priority resident GPU textures when higher-priority textures in
+     * [prioritizedTextureIds] are missing one or more required [TextureColorSpace]s and the
+     * [deviceTier] slot cap or decoded byte budget cannot accommodate them.
+     *
+     * Flushes Filament once before unbinding and destroying evicted textures and clears their
+     * metadata and [attemptedTextureIds] entries so they remain reloadable later. Never evicts
+     * a resident texture for a missing texture of equal or lower priority. If [flushAndWait]
+     * returns `false`, defers eviction and returns `0` without unbinding or destroying resident
+     * textures.
+     */
+    fun evictLowerPriorityForMissing(
+        prioritizedTextureIds: Iterable<UUID>,
+        deviceTier: DeviceTier,
+        requiredColorSpaces: Map<UUID, Set<TextureColorSpace>> = emptyMap(),
+        flushAndWait: () -> Boolean,
+        onBeforeDestroyTexture: (T) -> Unit,
+        destroyTexture: (T) -> Unit,
+    ): Int {
+        if (residentIdsOrder.isEmpty()) return 0
+        val maxCount = maxTextureCount(deviceTier)
+        val maxBytes = maxDecodedBytes(deviceTier)
+        if (maxCount <= 0 || maxBytes <= 0L) return 0
+
+        val priorityById = buildPriorityRankMap(prioritizedTextureIds)
+        if (priorityById.isEmpty()) return 0
+
+        class MissingEntry(
+            val priorityRank: Int,
+            val neededSlots: Int,
+        )
+
+        val missingEntries = ArrayList<MissingEntry>()
+        for ((id, rank) in priorityById) {
+            val spaces = requiredColorSpaces[id]?.takeIf { it.isNotEmpty() } ?: DEFAULT_SRGB_COLOR_SPACES
+            if (hasAllColorSpaces(id, spaces)) continue
+            if (id in attemptedIds && id !in residentIdsOrder) continue
+            var neededSlots = 0
+            for (space in spaces) {
+                if (!textureCache.contains(DressingRoomTextureKey(id, space))) {
+                    neededSlots++
+                }
+            }
+            if (neededSlots > 0) {
+                val _ = missingEntries.add(MissingEntry(priorityRank = rank, neededSlots = neededSlots))
+            }
+        }
+        if (missingEntries.isEmpty()) return 0
+
+        class ResidentEntry(
+            val id: UUID,
+            val priorityRank: Int,
+            val insertionIndex: Int,
+            val residentSlots: Int,
+            val residentBytes: Long,
+        )
+
+        val residentByLowestPriority = ArrayList<ResidentEntry>(residentIdsOrder.size)
+        var insertionIndex = 0
+        for (id in residentIdsOrder) {
+            var idSlots = 0
+            var idBytes = 0L
+            for (space in TextureColorSpace.entries) {
+                val bytes = residentBytesByKey[DressingRoomTextureKey(id, space)] ?: continue
+                idSlots++
+                idBytes += bytes
+            }
+            val _ = residentByLowestPriority.add(
+                ResidentEntry(
+                    id = id,
+                    priorityRank = priorityById[id] ?: Int.MAX_VALUE,
+                    insertionIndex = insertionIndex++,
+                    residentSlots = idSlots,
+                    residentBytes = idBytes,
+                ),
+            )
+        }
+        residentByLowestPriority.sortWith(
+            compareByDescending<ResidentEntry> { it.priorityRank }
+                .thenBy { it.insertionIndex },
+        )
+
+        val avgBytesPerSlot = if (residentCount > 0 && residentBytes > 0L) {
+            (residentBytes / residentCount.toLong()).coerceAtLeast(1L)
+        } else {
+            0L
+        }
+
+        var projectedCount = residentCount
+        var projectedBytes = residentBytes
+        var evictionCursor = 0
+        val toEvict = ArrayList<UUID>()
+
+        for (missing in missingEntries) {
+            val estimatedNeededBytes = if (avgBytesPerSlot > 0L) {
+                minOf(avgBytesPerSlot * missing.neededSlots.toLong(), maxBytes)
+            } else {
+                0L
+            }
+            while (
+                evictionCursor < residentByLowestPriority.size &&
+                residentByLowestPriority[evictionCursor].priorityRank > missing.priorityRank &&
+                (projectedCount + missing.neededSlots > maxCount || projectedBytes + estimatedNeededBytes > maxBytes)
+            ) {
+                val victim = residentByLowestPriority[evictionCursor++]
+                val _ = toEvict.add(victim.id)
+                projectedCount = (projectedCount - victim.residentSlots).coerceAtLeast(0)
+                projectedBytes = (projectedBytes - victim.residentBytes).coerceAtLeast(0L)
+            }
+            if (projectedCount + missing.neededSlots <= maxCount && projectedBytes + estimatedNeededBytes <= maxBytes) {
+                projectedCount += missing.neededSlots
+                projectedBytes += estimatedNeededBytes
+            }
+        }
+
+        if (toEvict.isEmpty()) return 0
+        if (!flushAndWait()) return 0
+        for (id in toEvict) {
+            val _ = evictSingleIdLocked(
+                id = id,
+                onBeforeDestroyTexture = onBeforeDestroyTexture,
+                destroyTexture = destroyTexture,
+            )
+        }
+        return toEvict.size
+    }
+
+    private fun buildPriorityRankMap(prioritizedTextureIds: Iterable<UUID>): LinkedHashMap<UUID, Int> {
+        val priorityById = LinkedHashMap<UUID, Int>()
+        var rank = 0
+        for (id in prioritizedTextureIds) {
+            if (id !in priorityById) {
+                priorityById[id] = rank++
+            }
+        }
+        return priorityById
+    }
+
+    private fun buildEvictionOrder(prioritizedTextureIds: Iterable<UUID>): List<UUID> {
+        val priorityById = buildPriorityRankMap(prioritizedTextureIds)
+        if (priorityById.isEmpty()) {
+            return residentIdsOrder.toList()
+        }
+        val indexed = residentIdsOrder.mapIndexed { idx, id -> id to idx }
+        return indexed
+            .sortedWith(
+                compareByDescending<Pair<UUID, Int>> { priorityById[it.first] ?: Int.MAX_VALUE }
+                    .thenBy { it.second },
+            )
+            .map { it.first }
     }
 
     /**
