@@ -51,12 +51,12 @@ import app.linkpoint.viewer.theme.LoginHeaderStyle
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -184,7 +184,7 @@ internal fun LoginOfflineWorldsSelector(
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         for (world in Grid.OFFLINE_PRESETS) {
-            ThemedHudChip(
+            ThemedChip(
                 label = world.label,
                 stateDescription = stringResource(R.string.shell_login_world_seed, world.worldSeed),
                 selected = world.key.equals(grid.key, ignoreCase = true),
@@ -198,7 +198,7 @@ internal fun LoginOfflineWorldsSelector(
         }
         for (world in offlineCustomWorlds) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ThemedHudChip(
+                ThemedChip(
                     label = world.label,
                     stateDescription = stringResource(R.string.shell_login_world_seed, world.worldSeed),
                     selected = world.key.equals(grid.key, ignoreCase = true),

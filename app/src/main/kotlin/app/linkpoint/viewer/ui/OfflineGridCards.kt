@@ -79,6 +79,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -729,41 +732,32 @@ internal fun OfflineGridRecoveryCard(
                 .fillMaxWidth()
                 .testTag("offline_grid_recovery_progress"),
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            ThemedButton(
-                onClick = {
-                    recoveryNotice = context.getString(R.string.offline_grid_recovery_retry_notice)
-                    onRetryNow()
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_grid_recovery_retry_button"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Refresh,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.offline_grid_recovery_retry_btn))
-            }
-            ThemedButton(
-                onClick = {
-                    recoveryNotice = context.getString(R.string.offline_grid_recovery_cancelled_notice)
-                    onCancelRecovery()
-                },
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_grid_recovery_cancel_button"),
-            ) {
-                Text(stringResource(R.string.offline_grid_recovery_cancel_btn))
-            }
-        }
+        AdaptiveCardActionBar(
+            actions = listOf(
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.offline_grid_recovery_retry_btn),
+                    onClick = {
+                        recoveryNotice = context.getString(R.string.offline_grid_recovery_retry_notice)
+                        onRetryNow()
+                    },
+                    icon = LinkpointIcons.Action.Refresh,
+                    testTag = "offline_grid_recovery_retry_button",
+                ),
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.offline_grid_recovery_cancel_btn),
+                    onClick = {
+                        recoveryNotice = context.getString(R.string.offline_grid_recovery_cancelled_notice)
+                        onCancelRecovery()
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    weight = null,
+                    testTag = "offline_grid_recovery_cancel_button",
+                ),
+            ),
+            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+            horizontalSpacing = density.listSpacing,
+            verticalSpacing = density.listSpacing,
+        )
         recoveryNotice?.let { msg ->
             Text(
                 text = msg,

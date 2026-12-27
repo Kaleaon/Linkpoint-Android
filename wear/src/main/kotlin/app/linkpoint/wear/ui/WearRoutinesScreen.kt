@@ -11,15 +11,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.lazy.AutoCenteringParams
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
-import androidx.wear.compose.foundation.lazy.ScalingLazyListState
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TitleCard
+import androidx.wear.compose.material3.lazy.rememberTransformationSpec
+import androidx.wear.compose.material3.lazy.transformedHeight
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearRoutineRunState
 import app.linkpoint.core.wear.WearRoutinesSnapshot
@@ -28,9 +30,9 @@ import app.linkpoint.wear.R
 @Composable
 internal fun WearRoutinesScreen(
     routinesSnapshot: WearRoutinesSnapshot,
-    listState: ScalingLazyListState,
+    listState: TransformingLazyColumnState,
     isSending: Boolean,
-    feedbackBanner: @Composable () -> Unit,
+    feedbackBanner: (@Composable (Modifier, SurfaceTransformation?) -> Unit)?,
     onRunRoutine: (WearCommand.RunQuickRoutine) -> Unit,
     onStopRoutine: () -> Unit,
     onBack: () -> Unit,
@@ -38,18 +40,21 @@ internal fun WearRoutinesScreen(
 ) {
     val norm = routinesSnapshot.normalized()
     val isRunning = norm.runState == WearRoutineRunState.RUNNING
+    val transformationSpec = rememberTransformationSpec()
 
-    ScalingLazyColumn(
+    TransformingLazyColumn(
         modifier = modifier
             .fillMaxSize()
             .testTag(WearCompanionTestTags.ROUTINES_LIST),
         state = listState,
-        autoCentering = AutoCenteringParams(itemIndex = 0),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         item {
-            ListHeader {
+            ListHeader(
+                modifier = Modifier.transformedHeight(this, transformationSpec),
+                transformation = SurfaceTransformation(transformationSpec),
+            ) {
                 Text(
                     text = stringResource(R.string.wear_routines_title),
                     color = WearStatusPalette.TextPrimary,
@@ -59,7 +64,14 @@ internal fun WearRoutinesScreen(
             }
         }
 
-        item { feedbackBanner() }
+        if (feedbackBanner != null) {
+            item {
+                feedbackBanner(
+                    Modifier.transformedHeight(this, transformationSpec),
+                    SurfaceTransformation(transformationSpec),
+                )
+            }
+        }
 
         if (norm.runState != WearRoutineRunState.IDLE) {
             item {
@@ -98,6 +110,7 @@ internal fun WearRoutinesScreen(
                         titleColor = WearStatusPalette.TextPrimary,
                         timeColor = statusColor,
                     ),
+                    transformation = SurfaceTransformation(transformationSpec),
                     title = {
                         Text(
                             text = norm.activeRoutineName ?: stringResource(R.string.wear_routines_title),
@@ -114,6 +127,7 @@ internal fun WearRoutinesScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
                         .testTag(WearCompanionTestTags.ROUTINES_STATUS_CARD),
                 ) {
                     norm.statusMessage?.let { msg ->
@@ -136,6 +150,7 @@ internal fun WearRoutinesScreen(
                         containerColor = WearStatusPalette.Danger,
                         contentColor = WearStatusPalette.TextPrimary,
                     ),
+                    transformation = SurfaceTransformation(transformationSpec),
                     label = {
                         Text(
                             text = stringResource(R.string.wear_action_stop_routine),
@@ -145,6 +160,7 @@ internal fun WearRoutinesScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
                         .testTag(WearCompanionTestTags.ROUTINES_STOP_CHIP),
                 )
             }
@@ -167,6 +183,7 @@ internal fun WearRoutinesScreen(
                     onClick = { onRunRoutine(WearCommand.RunQuickRoutine(routine.id)) },
                     enabled = !isSending && !isRunning,
                     colors = ButtonDefaults.filledTonalButtonColors(),
+                    transformation = SurfaceTransformation(transformationSpec),
                     label = {
                         Text(
                             text = routine.name,
@@ -185,6 +202,7 @@ internal fun WearRoutinesScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
                         .testTag("${WearCompanionTestTags.ROUTINE_ITEM_PREFIX}${routine.id}"),
                 )
             }
@@ -194,6 +212,7 @@ internal fun WearRoutinesScreen(
             WearAudioCompactButton(
                 onClick = onBack,
                 colors = ButtonDefaults.filledTonalButtonColors(),
+                transformation = SurfaceTransformation(transformationSpec),
                 label = {
                     Text(
                         text = stringResource(R.string.wear_action_back),
@@ -203,6 +222,7 @@ internal fun WearRoutinesScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .transformedHeight(this, transformationSpec)
                     .testTag(WearCompanionTestTags.BACK_CHIP),
             )
         }
