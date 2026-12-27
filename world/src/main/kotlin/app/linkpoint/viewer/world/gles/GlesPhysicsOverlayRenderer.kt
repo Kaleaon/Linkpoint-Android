@@ -179,7 +179,12 @@ internal class GlesPhysicsOverlayRenderer(
         if (decoded.isEmpty()) return listOf(fallbackBox)
 
         val uploaded = decoded.flatMap { face ->
-            GlesGeometryBuilder.uploadStaticFaces(face, dynamicUsage = false, isEs3 = isEs3)
+            GlesGeometryBuilder.uploadStaticFaces(
+                face,
+                dynamicUsage = false,
+                isEs3 = isEs3,
+                retainWireframeIndices = true,
+            )
         }
         if (uploaded.isEmpty()) return listOf(fallbackBox)
         meshPhysicsGpuCache[cacheKey] = uploaded
@@ -199,6 +204,7 @@ internal class GlesPhysicsOverlayRenderer(
             WireframeEdgeIndexBuilder.buildUnitBoxFace(),
             dynamicUsage = false,
             isEs3 = isEs3,
+            retainWireframeIndices = true,
         )?.also { unitBoxBuffer = it }
     }
 
