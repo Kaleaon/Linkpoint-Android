@@ -26,7 +26,7 @@
     "components/ThemedDialogsAndMenus.kt"
   ],
   "raw_material3_control_exempt_files": [
-    "components/SkinNativeControls.kt",
+    "components/SkinSliderControl.kt",
     "components/ThemedBottomSheet.kt",
     "components/ThemedControls.kt",
     "components/ThemedDialogsAndMenus.kt",
@@ -38,7 +38,10 @@
     "components/UndoSnackbar.kt"
   ],
   "core_chrome_wrapper_files": [
-    "components/SkinNativeControls.kt",
+    "components/SkinCheckboxControl.kt",
+    "components/SkinRadioControl.kt",
+    "components/SkinSliderControl.kt",
+    "components/SkinSwitchControl.kt",
     "components/ThemedBottomSheet.kt",
     "components/ThemedControlStateTokens.kt",
     "components/ThemedControls.kt",
@@ -52,7 +55,7 @@
   ],
   "raw_font_scale_allowed_files": [
     "VoiceUi.kt",
-    "components/AccessibleControls.kt",
+    "components/AccessibleToggleAndMenuControls.kt",
     "components/ConfirmDestructiveDialog.kt"
   ],
   "docked_sheet_and_canonical_shell_files": [
@@ -95,11 +98,13 @@
     "components/ThemedSegmentedSubViewBar.kt"
   ],
   "raw_disabled_modifier_alpha_exempt_files": [
-    "components/SkinNativeControls.kt",
+    "components/SkinCheckboxControl.kt",
+    "components/SkinRadioControl.kt",
+    "components/SkinSwitchControl.kt",
     "components/ThemedControlStateTokens.kt"
   ],
   "self_tinted_semantic_fill_helper_exempt_files": [
-    "components/AccessibleControls.kt",
+    "components/AccessibleControlDefaults.kt",
     "components/ThemedInlineStatusBanner.kt"
   ],
   "verified_container_alpha_exemption_files": [
@@ -118,7 +123,7 @@
   "decorative_or_glass_gated_surface_fill_counts": {
     "ControllerMappingDiagram.kt": 1,
     "WorldPhototoolsOverlay.kt": 1,
-    "components/SkinNativeControls.kt": 3
+    "components/SkinNativeControlPalettes.kt": 3
   },
   "tracked_live_regression_budgets": {}
 }

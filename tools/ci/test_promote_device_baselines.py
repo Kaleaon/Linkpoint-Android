@@ -2325,5 +2325,376 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
         self.assertIn("::error::Invalid promotion scope 'unknown-scope'.", proc_bad.stdout)
 
 
+def _load_promote_workflow() -> dict:
+    workflow_path = REPO_ROOT / ".github/workflows/promote-device-baselines.yml"
+    proc = subprocess.run(
+        [
+            "ruby",
+            "-ryaml",
+            "-rjson",
+            "-e",
+            (
+                'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), '
+                "permitted_classes: [Symbol], aliases: true); "
+                "puts JSON.generate(wf)"
+            ),
+            str(workflow_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(proc.stdout)
+
+
+class PromoteDeviceBaselinesCredentialPreflightTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.workflow = _load_promote_workflow()
+        cls.steps = cls.workflow["jobs"]["open-promotion-pr"]["steps"]
+
+    def _step_by_id(self, step_id: str) -> dict:
+        matches = [step for step in self.steps if step.get("id") == step_id]
+        self.assertEqual(len(matches), 1, f"Expected exactly one step with id={step_id!r}")
+        return matches[0]
+
+    def _step_by_name(self, name: str) -> dict:
+        matches = [step for step in self.steps if step.get("name") == name]
+        self.assertEqual(len(matches), 1, f"Expected exactly one step named {name!r}")
+        return matches[0]
+
+    def test_app_credential_and_checkout_hardening_contract(self) -> None:
+        app_creds = self._step_by_id("app-creds")
+        self.assertEqual(
+            app_creds["env"]["PR_AUDIT_APP_ID"],
+            "${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}",
+        )
+        self.assertEqual(
+            app_creds["env"]["PR_AUDIT_APP_PRIVATE_KEY"],
+            "${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}",
+        )
+        self.assertIn("Incomplete GitHub App configuration", app_creds["run"])
+
+        app_token = self._step_by_id("app-token")
+        app_uses = str(app_token["uses"]).split("#", 1)[0].strip()
+        self.assertRegex(app_uses, r"^actions/create-github-app-token@[0-9a-f]{40}$")
+        self.assertFalse(
+            app_token.get("continue-on-error", False),
+            "app-token minting must fail closed without continue-on-error: true",
+        )
+        self.assertEqual(app_token["with"]["owner"], "${{ github.repository_owner }}")
+        self.assertEqual(app_token["with"]["repositories"], "${{ github.event.repository.name }}")
+        self.assertEqual(app_token["with"]["permission-contents"], "write")
+        self.assertEqual(app_token["with"]["permission-pull-requests"], "write")
+
+        checkout = self._step_by_name("Check out main")
+        self.assertFalse(checkout["with"]["persist-credentials"])
+
+        push_step = self._step_by_name("Push promotion branch and open or update pull request")
+        push_env = push_step["env"]
+        self.assertNotIn("GH_TOKEN", push_env)
+        self.assertNotIn("HAS_CUSTOM_TOKEN", push_env)
+        self.assertEqual(push_env["DEFAULT_GITHUB_TOKEN"], "${{ github.token }}")
+        self.assertEqual(push_env["APP_CONFIGURED"], "${{ steps.app-creds.outputs.configured }}")
+        self.assertEqual(push_env["APP_PROMOTION_TOKEN"], "${{ steps.app-token.outputs.token }}")
+        self.assertEqual(push_env["SECRET_PR_AUTOMATION_TOKEN"], "${{ secrets.PR_AUTOMATION_TOKEN }}")
+        self.assertIn("--verify-refresh-token", push_step["run"])
+        self.assertIn('ORIGIN_URL="$(git remote get-url origin)"', push_step["run"])
+        self.assertLess(
+            push_step["run"].index("gh pr list"),
+            push_step["run"].index('git push origin "HEAD:refs/heads/${BRANCH}"'),
+            "Pre-push preflight must check for an existing open PR before git push",
+        )
+
+    def test_app_creds_step_fails_closed_on_partial_configuration(self) -> None:
+        script = self._step_by_id("app-creds")["run"]
+        cases = (
+            ("12345", "pem-key", 0, "configured=true"),
+            ("", "", 0, "configured=false"),
+            ("12345", "", 1, ""),
+            ("", "pem-key", 1, ""),
+        )
+        for app_id, private_key, expected_rc, expected_output in cases:
+            with self.subTest(app_id=bool(app_id), private_key=bool(private_key)):
+                with tempfile.TemporaryDirectory() as tmpdir:
+                    output_file = Path(tmpdir) / "github_output"
+                    output_file.write_text("", encoding="utf-8")
+                    env = {
+                        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                        "GITHUB_OUTPUT": str(output_file),
+                        "PR_AUDIT_APP_ID": app_id,
+                        "PR_AUDIT_APP_PRIVATE_KEY": private_key,
+                    }
+                    proc = subprocess.run(
+                        ["bash", "-c", script],
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(proc.returncode, expected_rc, proc.stdout + proc.stderr)
+                    if expected_rc == 0:
+                        self.assertEqual(output_file.read_text(encoding="utf-8").strip(), expected_output)
+                    else:
+                        self.assertIn("Incomplete GitHub App configuration", proc.stdout + proc.stderr)
+                        self.assertEqual(output_file.read_text(encoding="utf-8").strip(), "")
+
+    def _run_push_preflight_scenario(
+        self,
+        *,
+        app_configured: str,
+        app_token: str,
+        pat_token: str,
+        default_token: str = "ghs_default_job_token",
+        existing_pr: str = "",
+        verify_rc: int = 0,
+        scope: str = "opensim-live-latency",
+    ) -> tuple[subprocess.CompletedProcess[str], str, list[str], list[dict], dict | None]:
+        push_script = self._step_by_name("Push promotion branch and open or update pull request")["run"]
+        repo_slug = "Kaleaon/Linkpoint-Android"
+        canonical_origin = f"https://github.com/{repo_slug}.git"
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            bare_remote = tmp / "origin.git"
+            work = tmp / "work"
+            runner_temp = tmp / "runner_temp"
+            fake_bin = tmp / "bin"
+            summary_file = tmp / "summary.md"
+            gh_log = tmp / "gh_calls.jsonl"
+            verify_log = tmp / "verify_call.json"
+
+            bare_remote.mkdir()
+            work.mkdir()
+            (runner_temp / "promotion-candidates").mkdir(parents=True)
+            fake_bin.mkdir()
+            summary_file.write_text("", encoding="utf-8")
+            (runner_temp / "promotion-candidates" / "verified-artifact-identities.txt").write_text(
+                "run_id=52079441135\n",
+                encoding="utf-8",
+            )
+
+            subprocess.run(["git", "init", "--bare", "-q", str(bare_remote)], check=True)
+            subprocess.run(["git", "init", "-q", "-b", "main"], cwd=work, check=True)
+            subprocess.run(["git", "config", "user.name", "Test User"], cwd=work, check=True)
+            subprocess.run(["git", "config", "user.email", "test@example.invalid"], cwd=work, check=True)
+
+            tracked_files = (
+                "tools/ci/benchmark_baseline.json",
+                "tools/ci/macrobenchmark_baseline.json",
+                "tools/ci/macrobenchmark_baseline_physical.json",
+                "tools/ci/pss_soak_baseline.json",
+                "tools/ci/thermal_stability_baseline.json",
+                "tools/ci/opensim_live_latency_baseline.json",
+                "tools/ci/opensim_workload_baseline.json",
+                "tools/ci/device_baseline_ratchet.json",
+                "tools/ci/check_repo_guardrails.sh",
+                "app/src/main/baseline-prof.txt",
+            )
+            for rel in tracked_files:
+                path = work / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("initial\n", encoding="utf-8")
+
+            fake_audit = work / "tools/ci/audit_open_prs.py"
+            fake_audit.write_text(
+                "#!/usr/bin/env python3\n"
+                "import json, os, sys\n"
+                "from pathlib import Path\n"
+                "Path(os.environ['VERIFY_LOG']).write_text(json.dumps({\n"
+                "    'argv': sys.argv[1:],\n"
+                "    'gh_token': os.environ.get('GH_TOKEN', ''),\n"
+                "    'branch_update_token': os.environ.get('BRANCH_UPDATE_TOKEN', ''),\n"
+                "}), encoding='utf-8')\n"
+                "sys.exit(int(os.environ.get('VERIFY_RC', '0')))\n",
+                encoding="utf-8",
+            )
+
+            subprocess.run(["git", "add", "."], cwd=work, check=True)
+            subprocess.run(["git", "commit", "-qm", "initial"], cwd=work, check=True)
+            github_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=work, text=True).strip()
+            subprocess.run(["git", "remote", "add", "origin", canonical_origin], cwd=work, check=True)
+            subprocess.run(
+                [
+                    "git",
+                    "-c",
+                    f"url.file://{bare_remote}.insteadOf={canonical_origin}",
+                    "push",
+                    "-q",
+                    "origin",
+                    "main",
+                ],
+                cwd=work,
+                check=True,
+            )
+
+            # Simulate staged baseline promotion output.
+            (work / "tools/ci/opensim_live_latency_baseline.json").write_text("updated\n", encoding="utf-8")
+            (work / "build/reports").mkdir(parents=True, exist_ok=True)
+            (work / "build/reports/promotion-summary.md").write_text("Promoted baselines.\n", encoding="utf-8")
+
+            real_git = shutil.which("git")
+            assert real_git is not None
+            fake_git = fake_bin / "git"
+            fake_git.write_text(
+                "#!/usr/bin/env python3\n"
+                "import os, sys\n"
+                f"real_git = {real_git!r}\n"
+                "args = sys.argv[1:]\n"
+                "if args and args[0] in ('ls-remote', 'fetch', 'push'):\n"
+                "    os.execv(real_git, [real_git, '-c', f\"url.file://{os.environ['BARE_REMOTE']}.insteadOf={os.environ['CANONICAL_ORIGIN']}\", *args])\n"
+                "os.execv(real_git, [real_git, *args])\n",
+                encoding="utf-8",
+            )
+            fake_git.chmod(fake_git.stat().st_mode | stat.S_IXUSR)
+
+            fake_gh = fake_bin / "gh"
+            fake_gh.write_text(
+                "#!/usr/bin/env python3\n"
+                "import json, os, sys\n"
+                "from pathlib import Path\n"
+                "args = sys.argv[1:]\n"
+                "with Path(os.environ['GH_LOG']).open('a', encoding='utf-8') as handle:\n"
+                "    handle.write(json.dumps({'args': args, 'gh_token': os.environ.get('GH_TOKEN', '')}) + '\\n')\n"
+                "if args[:2] == ['pr', 'list']:\n"
+                "    val = os.environ.get('EXISTING_PR', '')\n"
+                "    if val:\n"
+                "        print(val)\n"
+                "    sys.exit(0)\n"
+                "if args[:2] == ['pr', 'create']:\n"
+                "    print('https://github.com/Kaleaon/Linkpoint-Android/pull/999')\n"
+                "    sys.exit(0)\n"
+                "if args[:2] == ['pr', 'edit']:\n"
+                "    sys.exit(0)\n"
+                "sys.exit(1)\n",
+                encoding="utf-8",
+            )
+            fake_gh.chmod(fake_gh.stat().st_mode | stat.S_IXUSR)
+
+            env = {
+                "PATH": f"{fake_bin}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+                "HOME": str(tmp),
+                "BARE_REMOTE": str(bare_remote),
+                "CANONICAL_ORIGIN": canonical_origin,
+                "RUNNER_TEMP": str(runner_temp),
+                "GITHUB_STEP_SUMMARY": str(summary_file),
+                "GITHUB_REPOSITORY": repo_slug,
+                "GITHUB_SHA": github_sha,
+                "GITHUB_RUN_ID": "52079441135",
+                "REPO": repo_slug,
+                "SCOPE": scope,
+                "DEFAULT_GITHUB_TOKEN": default_token,
+                "APP_CONFIGURED": app_configured,
+                "APP_PROMOTION_TOKEN": app_token,
+                "SECRET_PR_AUTOMATION_TOKEN": pat_token,
+                "EXISTING_PR": existing_pr,
+                "GH_LOG": str(gh_log),
+                "VERIFY_LOG": str(verify_log),
+                "VERIFY_RC": str(verify_rc),
+            }
+
+            proc = subprocess.run(
+                ["bash", "-c", push_script],
+                cwd=work,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            summary_text = summary_file.read_text(encoding="utf-8")
+            remote_heads_out = subprocess.check_output(
+                ["git", "--git-dir", str(bare_remote), "for-each-ref", "--format=%(refname:short)", "refs/heads"],
+                text=True,
+            )
+            remote_heads = [line.strip() for line in remote_heads_out.splitlines() if line.strip()]
+            gh_calls = (
+                [json.loads(line) for line in gh_log.read_text(encoding="utf-8").splitlines() if line.strip()]
+                if gh_log.exists()
+                else []
+            )
+            verify_call = json.loads(verify_log.read_text(encoding="utf-8")) if verify_log.exists() else None
+            return proc, summary_text, remote_heads, gh_calls, verify_call
+
+    def test_preflight_blocks_push_when_no_open_pr_and_no_custom_token(self) -> None:
+        proc, summary, remote_heads, gh_calls, verify_call = self._run_push_preflight_scenario(
+            app_configured="false",
+            app_token="",
+            pat_token="",
+            existing_pr="",
+        )
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("refusing git push to avoid leaving an orphaned remote branch", proc.stdout + proc.stderr)
+        self.assertIn("PR_AUDIT_APP_ID", summary)
+        self.assertIn("PR_AUDIT_APP_PRIVATE_KEY", summary)
+        self.assertIn("PR_AUTOMATION_TOKEN", summary)
+        self.assertEqual(remote_heads, ["main"])
+        self.assertEqual([c["args"][:2] for c in gh_calls], [["pr", "list"]])
+        self.assertIsNone(verify_call)
+
+    def test_preflight_blocks_push_when_configured_app_did_not_mint_token(self) -> None:
+        proc, summary, remote_heads, gh_calls, verify_call = self._run_push_preflight_scenario(
+            app_configured="true",
+            app_token="",
+            pat_token="pat-must-not-be-used",
+            existing_pr="",
+        )
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("Configured GitHub App did not mint a promotion token", proc.stdout + proc.stderr)
+        self.assertNotIn("pat-must-not-be-used", proc.stdout + proc.stderr + summary)
+        self.assertIn("PR_AUDIT_APP_ID", summary)
+        self.assertEqual(remote_heads, ["main"])
+        self.assertEqual(gh_calls, [])
+        self.assertIsNone(verify_call)
+
+    def test_preflight_blocks_push_when_dedicated_token_fails_verification(self) -> None:
+        proc, summary, remote_heads, gh_calls, verify_call = self._run_push_preflight_scenario(
+            app_configured="true",
+            app_token="ghs_invalid_app_token",
+            pat_token="",
+            existing_pr="",
+            verify_rc=1,
+        )
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("could not be verified", proc.stdout + proc.stderr)
+        self.assertIn("failed exact repository/write verification", summary)
+        self.assertEqual(remote_heads, ["main"])
+        self.assertEqual(gh_calls, [])
+        self.assertIsNotNone(verify_call)
+        self.assertEqual(verify_call["branch_update_token"], "ghs_invalid_app_token")
+        self.assertEqual(verify_call["gh_token"], "ghs_default_job_token")
+
+    def test_preflight_allows_updating_existing_open_pr_without_custom_token(self) -> None:
+        proc, summary, remote_heads, gh_calls, verify_call = self._run_push_preflight_scenario(
+            app_configured="false",
+            app_token="",
+            pat_token="",
+            existing_pr="42",
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("chore/promote-device-baselines-opensim-live-latency", remote_heads)
+        self.assertEqual([c["args"][:2] for c in gh_calls], [["pr", "list"], ["pr", "edit"]])
+        self.assertIn("Updated existing promotion PR #42", summary)
+        self.assertIsNone(verify_call)
+
+    def test_preflight_pushes_and_opens_draft_pr_with_verified_app_token(self) -> None:
+        proc, summary, remote_heads, gh_calls, verify_call = self._run_push_preflight_scenario(
+            app_configured="true",
+            app_token="ghs_valid_app_token",
+            pat_token="pat-ignored",
+            existing_pr="",
+            verify_rc=0,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("chore/promote-device-baselines-opensim-live-latency", remote_heads)
+        self.assertEqual([c["args"][:2] for c in gh_calls], [["pr", "list"], ["pr", "create"]])
+        self.assertIn("--draft", gh_calls[1]["args"])
+        self.assertEqual(gh_calls[1]["gh_token"], "ghs_valid_app_token")
+        self.assertIn("Opened promotion PR:", summary)
+        self.assertIsNotNone(verify_call)
+        self.assertEqual(verify_call["branch_update_token"], "ghs_valid_app_token")
+        self.assertIn("--branch-update-token-source", verify_call["argv"])
+        self.assertIn("github-app", verify_call["argv"])
+
+
 if __name__ == "__main__":
     unittest.main()

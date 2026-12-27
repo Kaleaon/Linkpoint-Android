@@ -35,9 +35,11 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.LocalMeshEntry
+import app.linkpoint.core.scene.MeshLodTier
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SafReadGrantOwnership
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CoroutineDispatcher
@@ -284,6 +286,233 @@ class SafUriGrantLifecycleRobolectricTest {
         composeRule.runOnUiThread { showSheet = false }
         composeRule.waitForIdle()
         assertFalse("Sheet disposal must release pending removal M2 grant", hasPersistedReadGrant(uri2))
+    }
+
+    @Test
+    fun highLodReplacementPersistsNewGrantReleasesOldGrantAndRetainsOwnership() {
+        val host = createHost("saf_lod_high_replace_test")
+        val authority = "app.linkpoint.test.mesh.lod.high.replace"
+        val newHighFile = File(app.cacheDir, "lod_high_new.dae").apply {
+            writeBytes(minimalColladaBytes())
+        }
+        val oldHighUri = "content://$authority/old_high.dae".toUri()
+        val newHighUri = "content://$authority/new_high.dae".toUri()
+        registerFileProvider(
+            authority = authority,
+            filesByPath = mapOf("/new_high.dae" to ("lod_high_new.dae" to newHighFile)),
+        )
+        app.contentResolver.takePersistableUriPermission(oldHighUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val entry = host.localMeshController.registerLocalMesh(
+            displayName = "HighLodMesh",
+            sourceBytes = minimalColladaBytes(),
+            sourceFileName = "old_high.dae",
+            sourceUriString = oldHighUri.toString(),
+        )
+        assertTrue("Initial HIGH URI grant should be persisted", hasPersistedReadGrant(oldHighUri))
+
+        val pendingRequestCode = AtomicReference<Int?>(null)
+        val testRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?,
+            ) {
+                pendingRequestCode.set(requestCode)
+            }
+        }
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = testRegistry
+        }
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        LocalMeshManagerSheet(
+                            host = host,
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("local_mesh_lod_${entry.id}_high").performClick()
+            composeRule.waitUntil(5_000L) { pendingRequestCode.get() != null }
+            val reqCode = checkNotNull(pendingRequestCode.getAndSet(null))
+            composeRule.runOnUiThread {
+                val _ = testRegistry.dispatchResult(reqCode, newHighUri)
+            }
+            composeRule.waitUntil(5_000L) {
+                host.session.localMeshes.activeEntries.value.singleOrNull()?.sourceUri == newHighUri.toString() &&
+                    hasPersistedReadGrant(newHighUri) &&
+                    !hasPersistedReadGrant(oldHighUri)
+            }
+
+            assertTrue("Valid HIGH LOD replacement must persist new SAF grant", hasPersistedReadGrant(newHighUri))
+            assertFalse("Valid HIGH LOD replacement must release previous SAF grant", hasPersistedReadGrant(oldHighUri))
+
+            var syntheticGrant: SafReadGrantOwnership.Grant? = null
+            val acquisition = SafReadGrantOwnership.process.ensureLslReadGrant(
+                uri = newHighUri.toString(),
+                inspect = { syntheticGrant },
+                takeRead = {
+                    syntheticGrant = SafReadGrantOwnership.Grant(readable = true, writable = false, persistedTime = 1L)
+                },
+            )
+            assertEquals(
+                "SafReadGrantOwnership must retain new HIGH LOD URI as shared with another consumer",
+                SafReadGrantOwnership.Acquisition.NEW_SHARED,
+                acquisition,
+            )
+        } finally {
+            val _ = newHighFile.delete()
+        }
+    }
+
+    @Test
+    fun rejectedHighLodReplacementPreservesOldGrantWithoutPersistingRejectedUri() {
+        val host = createHost("saf_lod_high_reject_test")
+        val authority = "app.linkpoint.test.mesh.lod.high.reject"
+        val invalidHighFile = File(app.cacheDir, "lod_high_corrupt.dae").apply {
+            writeText("not valid collada xml")
+        }
+        val oldHighUri = "content://$authority/old_high.dae".toUri()
+        val invalidHighUri = "content://$authority/corrupt_high.dae".toUri()
+        registerFileProvider(
+            authority = authority,
+            filesByPath = mapOf("/corrupt_high.dae" to ("lod_high_corrupt.dae" to invalidHighFile)),
+        )
+        app.contentResolver.takePersistableUriPermission(oldHighUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val entry = host.localMeshController.registerLocalMesh(
+            displayName = "HighLodRejectMesh",
+            sourceBytes = minimalColladaBytes(),
+            sourceFileName = "old_high.dae",
+            sourceUriString = oldHighUri.toString(),
+        )
+
+        val pendingRequestCode = AtomicReference<Int?>(null)
+        val testRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?,
+            ) {
+                pendingRequestCode.set(requestCode)
+            }
+        }
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = testRegistry
+        }
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        LocalMeshManagerSheet(
+                            host = host,
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("local_mesh_lod_${entry.id}_high").performClick()
+            composeRule.waitUntil(5_000L) { pendingRequestCode.get() != null }
+            val reqCode = checkNotNull(pendingRequestCode.getAndSet(null))
+            composeRule.runOnUiThread {
+                val _ = testRegistry.dispatchResult(reqCode, invalidHighUri)
+            }
+            composeRule.waitUntil(5_000L) {
+                runCatching {
+                    val _ = composeRule.onNodeWithTag("local_mesh_error_banner").fetchSemanticsNode()
+                    true
+                }.getOrDefault(false)
+            }
+
+            assertTrue("Rejected HIGH LOD replacement must preserve previous SAF grant", hasPersistedReadGrant(oldHighUri))
+            assertFalse("Rejected HIGH LOD replacement must not persist rejected URI grant", hasPersistedReadGrant(invalidHighUri))
+            assertEquals(
+                oldHighUri.toString(),
+                host.session.localMeshes.activeEntries.value.single().sourceUri,
+            )
+        } finally {
+            val _ = invalidHighFile.delete()
+        }
+    }
+
+    @Test
+    fun mediumLodSlotPickDoesNotPersistSafGrant() {
+        val host = createHost("saf_lod_medium_pick_test")
+        val authority = "app.linkpoint.test.mesh.lod.medium"
+        val mediumFile = File(app.cacheDir, "lod_medium.dae").apply {
+            writeBytes(minimalColladaBytes())
+        }
+        val oldHighUri = "content://$authority/old_high.dae".toUri()
+        val mediumUri = "content://$authority/medium.dae".toUri()
+        registerFileProvider(
+            authority = authority,
+            filesByPath = mapOf("/medium.dae" to ("lod_medium.dae" to mediumFile)),
+        )
+        app.contentResolver.takePersistableUriPermission(oldHighUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val entry = host.localMeshController.registerLocalMesh(
+            displayName = "MediumLodMesh",
+            sourceBytes = minimalColladaBytes(),
+            sourceFileName = "old_high.dae",
+            sourceUriString = oldHighUri.toString(),
+        )
+
+        val pendingRequestCode = AtomicReference<Int?>(null)
+        val testRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?,
+            ) {
+                pendingRequestCode.set(requestCode)
+            }
+        }
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = testRegistry
+        }
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        LocalMeshManagerSheet(
+                            host = host,
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("local_mesh_lod_${entry.id}_medium").performClick()
+            composeRule.waitUntil(5_000L) { pendingRequestCode.get() != null }
+            val reqCode = checkNotNull(pendingRequestCode.getAndSet(null))
+            composeRule.runOnUiThread {
+                val _ = testRegistry.dispatchResult(reqCode, mediumUri)
+            }
+            composeRule.waitUntil(5_000L) {
+                val active = host.session.localMeshes.activeEntries.value.singleOrNull()
+                active != null && MeshLodTier.MEDIUM in active.lodCustomFileNames
+            }
+
+            assertFalse("MEDIUM LOD slot pick must not persist a SAF grant", hasPersistedReadGrant(mediumUri))
+            assertTrue("MEDIUM LOD slot pick must preserve existing HIGH SAF grant", hasPersistedReadGrant(oldHighUri))
+            assertEquals(
+                oldHighUri.toString(),
+                host.session.localMeshes.activeEntries.value.single().sourceUri,
+            )
+        } finally {
+            val _ = mediumFile.delete()
+        }
     }
 
     @Test
