@@ -21,6 +21,44 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.util.UUID
 
+/**
+ * A session field resolved to its real owner: decomposition moved fields
+ * (groupNames/payPriceWaits -> socialState, cachedTextureWaits ->
+ * appearanceState, eventQueueRecoveryAttempts -> worldState) behind
+ * extension getters, so they no longer exist as JVM fields on
+ * ViewerSession. Call sites keep passing the session; it is ignored in
+ * favour of the resolved owner.
+ */
+private class ResolvedSessionField(private val owner: Any, private val field: java.lang.reflect.Field) {
+    val type: Class<*> get() = field.type
+    fun get(@Suppress("UNUSED_PARAMETER") session: ViewerSession): Any? {
+        val value = field.get(owner)
+        return if (value is Lazy<*>) value.value else value
+    }
+    fun set(@Suppress("UNUSED_PARAMETER") session: ViewerSession, value: Any?) = field.set(owner, value)
+    fun setInt(@Suppress("UNUSED_PARAMETER") session: ViewerSession, value: Int) = field.setInt(owner, value)
+    fun setBoolean(@Suppress("UNUSED_PARAMETER") session: ViewerSession, value: Boolean) = field.setBoolean(owner, value)
+    fun getInt(@Suppress("UNUSED_PARAMETER") session: ViewerSession): Int = field.getInt(owner)
+    fun getBoolean(@Suppress("UNUSED_PARAMETER") session: ViewerSession): Boolean = field.getBoolean(owner)
+}
+
+private fun resolveSessionField(session: ViewerSession, name: String): ResolvedSessionField {
+    fun find(owner: Any) = runCatching { owner.javaClass.getDeclaredField(name) }.getOrNull()
+        ?: runCatching { owner.javaClass.getDeclaredField(name + '$' + "delegate") }.getOrNull()
+    val owner = if (find(session) != null) {
+        session
+    } else {
+        session.javaClass.declaredFields.filter { it.name.endsWith("State") }
+            .firstNotNullOf { delegateField ->
+                delegateField.isAccessible = true
+                val delegate = delegateField.get(session)
+                if (find(delegate) != null) delegate else null
+            }
+    }
+    val field = find(owner)!!.apply { isAccessible = true }
+    return ResolvedSessionField(owner, field)
+}
+
 /** A ScriptDialogReply the viewer sent, decoded: the object answered, its channel, the button index and the label sent. */
 data class DialogReplySeen(val objectId: UUID, val channel: Int, val buttonIndex: Int, val label: String)
 
@@ -705,7 +743,7 @@ class SessionTest {
 
         val mapPut = MutableMap::class.java.getMethod("put", Any::class.java, Any::class.java)
 
-        fun field(name: String) = ViewerSession::class.java.getDeclaredField(name).apply { isAccessible = true }
+        fun field(name: String) = resolveSessionField(session, name)
 
         @Suppress("UNCHECKED_CAST")
         val _ = (field("groupNames").get(session) as SynchronizedLruMap<UUID, String>).put(UUID.randomUUID(), "Stale Group")
@@ -746,7 +784,7 @@ class SessionTest {
     }
 
     private fun assertSharedSessionStateReset(session: ViewerSession, waiters: SeededResetWaiters) {
-        fun field(name: String) = ViewerSession::class.java.getDeclaredField(name).apply { isAccessible = true }
+        fun field(name: String) = resolveSessionField(session, name)
 
         assertTrue("payPriceWait should be cancelled", waiters.payPriceWait.isCancelled)
         assertTrue("picksWait should be cancelled", waiters.picksWait.isCancelled)
