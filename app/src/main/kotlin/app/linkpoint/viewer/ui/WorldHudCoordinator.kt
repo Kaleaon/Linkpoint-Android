@@ -690,116 +690,6 @@ internal fun computePerfOverlayMaxHeightDp(
 }
 
 /**
- * Returns true when Top Essentials is hidden and row-one horizontal space beside Top-End controls
- * (such as [WorldHudRestoreControls] + [WorldZenToggleButton]) is narrower than
- * [HUD_PERF_OVERLAY_MIN_WIDTH], requiring `PERF_LAG` to shift below row one.
- */
-internal fun shouldOffsetPerfLagBelowTopEnd(
-    showTopEssentialsBar: Boolean,
-    viewportWidthDp: Dp,
-    topStartEndPadding: Dp,
-    startPadding: Dp = 8.dp,
-): Boolean {
-    if (showTopEssentialsBar) return false
-    val rowOneWidth = viewportWidthDp - startPadding - topStartEndPadding
-    return rowOneWidth < HUD_PERF_OVERLAY_MIN_WIDTH
-}
-
-/**
- * Computes the vertical top offset for the `PERF_LAG` cluster. When [showTopEssentialsBar] is
- * false and row-one width is narrower than [HUD_PERF_OVERLAY_MIN_WIDTH], offsets `PERF_LAG` below
- * the measured Top-End controls (at least [HUD_MIN_TOP_BAR_HEIGHT] + [extraHudPadTop]) plus
- * [rowGap] so it never collides with [WorldHudRestoreControls].
- */
-internal fun computePerfLagTopOffsetDp(
-    showTopEssentialsBar: Boolean,
-    measuredTopEssentialsHeightDp: Dp,
-    measuredTopEndHeightDp: Dp,
-    viewportWidthDp: Dp,
-    topStartEndPadding: Dp,
-    startPadding: Dp = 8.dp,
-    extraHudPadTop: Dp = 0.dp,
-    rowGap: Dp = 6.dp,
-): Dp = when {
-    showTopEssentialsBar -> {
-        val topEssentialsBottomDp = if (measuredTopEssentialsHeightDp > 0.dp) {
-            measuredTopEssentialsHeightDp
-        } else {
-            56.dp + extraHudPadTop
-        }
-        topEssentialsBottomDp + rowGap
-    }
-
-    shouldOffsetPerfLagBelowTopEnd(
-        showTopEssentialsBar = false,
-        viewportWidthDp = viewportWidthDp,
-        topStartEndPadding = topStartEndPadding,
-        startPadding = startPadding,
-    ) -> {
-        maxOf(measuredTopEndHeightDp, HUD_MIN_TOP_BAR_HEIGHT + extraHudPadTop) + rowGap
-    }
-
-    else -> 2.dp + extraHudPadTop + rowGap
-}
-
-/** Resolved horizontal width cap and trailing end padding for [WorldTopCenterBannerSlot]. */
-internal data class TopBannerSlotLayout(
-    val maxWidthDp: Dp,
-    val endPaddingDp: Dp,
-)
-
-/**
- * Computes the horizontal clear-span layout (`maxWidthDp` and `endPaddingDp`) for the Top-Center
- * priority banner slot so it centers within the unoccluded horizontal span to the left of the
- * top-right minimap or trailing docked drawer on wide viewports (`>= 600.dp`).
- *
- * When a full-width expanded panel reduces the clear span below [HUD_TOP_BANNER_MIN_CLEAR_SPAN],
- * falls back to symmetric [edgeMargin] padding and [defaultMax] so safety-critical banners
- * (such as `MCP_APPROVAL` and `AUTOPILOT`) remain readable.
- */
-internal fun computeTopBannerSlotLayout(
-    viewportWidthDp: Dp,
-    minimapVisible: Boolean,
-    minimapWidthDp: Dp,
-    edgeMargin: Dp = 12.dp,
-    minimapEndPadding: Dp = 10.dp,
-    gutter: Dp = HUD_SLOT_HORIZONTAL_GUTTER,
-    trailingOcclusionWidthDp: Dp = 0.dp,
-    safePaneWidthDp: Dp = Dp.Unspecified,
-): TopBannerSlotLayout {
-    val effectiveWidthDp = if (safePaneWidthDp != Dp.Unspecified && safePaneWidthDp > 0.dp) {
-        minOf(viewportWidthDp, safePaneWidthDp)
-    } else {
-        viewportWidthDp
-    }
-    val defaultMax = (effectiveWidthDp - edgeMargin * 2).coerceIn(0.dp, 460.dp)
-    val minimapOcclusion = if (minimapVisible && effectiveWidthDp >= HUD_COMPACT_PHONE_MAX_WIDTH) {
-        minimapEndPadding + minimapWidthDp + gutter
-    } else {
-        0.dp
-    }
-    val effectiveTrailingOcclusion = maxOf(minimapOcclusion, trailingOcclusionWidthDp)
-    if (effectiveTrailingOcclusion <= 0.dp || effectiveWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH) {
-        return TopBannerSlotLayout(
-            maxWidthDp = defaultMax,
-            endPaddingDp = edgeMargin,
-        )
-    }
-    val endPaddingDp = maxOf(edgeMargin, effectiveTrailingOcclusion)
-    val clearSpanWidth = (effectiveWidthDp - edgeMargin - endPaddingDp).coerceAtLeast(0.dp)
-    if (clearSpanWidth < HUD_TOP_BANNER_MIN_CLEAR_SPAN) {
-        return TopBannerSlotLayout(
-            maxWidthDp = defaultMax,
-            endPaddingDp = edgeMargin,
-        )
-    }
-    return TopBannerSlotLayout(
-        maxWidthDp = minOf(defaultMax, clearSpanWidth),
-        endPaddingDp = endPaddingDp,
-    )
-}
-
-/**
  * Computes responsive chrome dimensions and header stacking flags for [WorldMinimapOverlay]
  * from [overlayWidthDp], [fontScale], [largeTypeEnabled], [densityTokens], and [isPanned].
  */
@@ -1341,10 +1231,11 @@ internal fun computeTopBannerBounds(
     edgeMargin: Dp = 12.dp,
     minBannerHeight: Dp = HUD_MIN_TOP_BANNER_HEIGHT,
 ): HudRect {
+    val startMargin = maxOf(edgeMargin.value, topBannerLayout.startPaddingDp.value)
     val bannerWidth = topBannerLayout.maxWidthDp.value
-    val clearSpanEnd = (viewportWidthDp.value - topBannerLayout.endPaddingDp.value).coerceAtLeast(edgeMargin.value)
-    val clearSpanWidth = (clearSpanEnd - edgeMargin.value).coerceAtLeast(0f)
-    val bannerLeft = edgeMargin.value + ((clearSpanWidth - bannerWidth).coerceAtLeast(0f) * 0.5f)
+    val clearSpanEnd = (viewportWidthDp.value - topBannerLayout.endPaddingDp.value).coerceAtLeast(startMargin)
+    val clearSpanWidth = (clearSpanEnd - startMargin).coerceAtLeast(0f)
+    val bannerLeft = startMargin + ((clearSpanWidth - bannerWidth).coerceAtLeast(0f) * 0.5f)
     val bannerTop = hudTopClearance.value
     val bannerHeight = maxOf(measuredBannerHeight, minBannerHeight).value
     return HudRect(
@@ -1758,6 +1649,7 @@ internal fun computeMinimapAndBannerClearance(
     fontScale: Float = 1f,
     largeTypeEnabled: Boolean = false,
     densityTokens: ResolvedDensityTokens = LookResolver.densityTokensFor(DensityProfile.STANDARD),
+    leadingOcclusionWidthDp: Dp = 0.dp,
     topStripHeightDp: Dp = 0.dp,
 ): WorldMinimapAndBannerClearance {
     val minimapTopClearance = computeMinimapTopClearance(
@@ -1861,6 +1753,7 @@ internal fun computeMinimapAndBannerClearance(
         minimapWidthDp = minimapBudget.widthDp,
         trailingOcclusionWidthDp = trailingDrawerClearance,
         safePaneWidthDp = topSafePaneWidthDp,
+        leadingOcclusionWidthDp = leadingOcclusionWidthDp,
     )
     return WorldMinimapAndBannerClearance(
         minimapTopClearance = minimapTopClearance,
@@ -2593,6 +2486,8 @@ data class WorldHudTopLayoutGeometry(
     val minimapBounds: HudRect?,
     val minimapCollapsedToPill: Boolean = false,
     val topStartContentWidthDp: Float = topStartBounds?.width ?: 0f,
+    val perfLagBounds: HudRect? = null,
+    val hopItineraryBounds: HudRect? = null,
 )
 
 /** Resolved bottom-region HUD slot bounding boxes for collision verification. */
@@ -2698,7 +2593,8 @@ object WorldHudSlotLayout {
     /**
      * Pure JVM-testable 2D geometry solver for the top HUD region (top-start essentials bar,
      * top-end controls including MCP Kill Switch and Zen toggle, top-center priority banner,
-     * and top-end minimap).
+     * default-slot `HOP_ITINERARY` pill, default-slot `PERF_LAG` telemetry overlay, and top-end
+     * minimap).
      */
     fun solveTopSlots(
         viewportWidthDp: Float,
@@ -2717,6 +2613,11 @@ object WorldHudSlotLayout {
         densityProfile: DensityProfile = DensityProfile.STANDARD,
         fontScale: Float = 1f,
         largeTypeEnabled: Boolean = false,
+        perfLagVisible: Boolean = false,
+        perfLagHeightDp: Float? = null,
+        hopItineraryActive: Boolean = false,
+        hopItineraryHeightDp: Float = HUD_MIN_TOP_BANNER_HEIGHT.value,
+        hopItineraryWidthDp: Float? = null,
     ): WorldHudTopLayoutGeometry {
         val normalizedLayout = layoutSettings.normalized()
         val extraH = normalizedLayout.overlayExtraHorizontalInsetDp.toFloat()
@@ -2814,25 +2715,105 @@ object WorldHudSlotLayout {
             densityTokens = densityTokens,
         )
 
+        val perfLagStartPad = 8f + extraH
+        val perfLagBelowTopEnd = shouldOffsetPerfLagBelowTopEnd(
+            showTopEssentialsBar = !zenMode,
+            viewportWidthDp = viewportWidthDp.dp,
+            topStartEndPadding = topStartEndPadding.dp,
+            startPadding = perfLagStartPad.dp,
+        )
+        val perfLagEndPadding = if (perfLagBelowTopEnd) {
+            maxOf(perfLagStartPad, trailingOcclusionWidthDp)
+        } else {
+            maxOf(topStartEndPadding, trailingOcclusionWidthDp)
+        }
+        val perfLagAvailableWidth = computeTopStartAvailableWidth(
+            viewportWidthDp = viewportWidthDp.dp,
+            topStartEndPadding = perfLagEndPadding.dp,
+            startPadding = perfLagStartPad.dp,
+            perfOverlayScale = normalizedLayout.perfOverlayScale,
+        ).value
+        val perfLagActiveInDefaultSlot = perfLagVisible && !zenMode
+        val hopItineraryActiveInDefaultSlot = hopItineraryActive && !zenMode
+        val leadingOcclusionWidthDp = if (perfLagActiveInDefaultSlot) {
+            (perfLagStartPad + perfLagAvailableWidth + HUD_SLOT_HORIZONTAL_GUTTER.value).dp
+        } else {
+            0.dp
+        }
+        val bannerEdgeMargin = 12f
+        val bannerLayout = computeTopBannerSlotLayout(
+            viewportWidthDp = viewportWidthDp.dp,
+            minimapVisible = minimapVisible && !zenMode,
+            minimapWidthDp = minimapBudgetPreview.widthDp,
+            minimapEndPadding = (10f + extraH).dp,
+            edgeMargin = bannerEdgeMargin.dp,
+            trailingOcclusionWidthDp = trailingOcclusionWidthDp.dp,
+            leadingOcclusionWidthDp = leadingOcclusionWidthDp,
+        )
+
         val bannerBounds = if (bannerActive) {
-            val bannerEdgeMargin = 12f
-            val bannerLayout = computeTopBannerSlotLayout(
-                viewportWidthDp = viewportWidthDp.dp,
-                minimapVisible = minimapVisible && !zenMode,
-                minimapWidthDp = minimapBudgetPreview.widthDp,
-                minimapEndPadding = (10f + extraH).dp,
-                edgeMargin = bannerEdgeMargin.dp,
-                trailingOcclusionWidthDp = trailingOcclusionWidthDp.dp,
-            )
-            val bannerWidth = bannerLayout.maxWidthDp.value
-            val clearSpanEnd = (viewportWidthDp - bannerLayout.endPaddingDp.value).coerceAtLeast(bannerEdgeMargin)
-            val clearSpanWidth = (clearSpanEnd - bannerEdgeMargin).coerceAtLeast(0f)
-            val bannerLeft = bannerEdgeMargin + ((clearSpanWidth - bannerWidth).coerceAtLeast(0f) * 0.5f)
+            val bannerStart = bannerLayout.startPaddingDp.value
+            val clearSpanEnd = (viewportWidthDp - bannerLayout.endPaddingDp.value).coerceAtLeast(bannerStart)
+            val clearSpanWidth = (clearSpanEnd - bannerStart).coerceAtLeast(0f)
+            val bannerWidth = bannerLayout.maxWidthDp.value.coerceIn(0f, clearSpanWidth)
+            val bannerLeft = bannerStart + ((clearSpanWidth - bannerWidth).coerceAtLeast(0f) * 0.5f)
             HudRect(
                 left = bannerLeft,
                 top = hudTopClearance,
                 right = bannerLeft + bannerWidth,
                 bottom = hudTopClearance + bannerHeightDp.coerceAtLeast(HUD_MIN_TOP_BANNER_HEIGHT.value),
+            )
+        } else {
+            null
+        }
+
+        val hopItineraryBounds = if (hopItineraryActiveInDefaultSlot) {
+            solveDefaultHopItineraryBounds(
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                hudTopClearance = hudTopClearance,
+                extraHorizontalInset = extraH,
+                trailingOcclusionWidthDp = trailingOcclusionWidthDp,
+                bannerActive = bannerActive,
+                bannerHeightDp = bannerHeightDp,
+                bannerLayout = bannerLayout,
+                hopItineraryScale = normalizedLayout.hopItineraryScale,
+                hopItineraryWidthDp = hopItineraryWidthDp,
+                hopItineraryHeightDp = hopItineraryHeightDp,
+            )
+        } else {
+            null
+        }
+
+        val resolvedBottomReserved = bottomReservedHeightDp ?: run {
+            val bottom = solveBottomSlots(
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                layoutSettings = normalizedLayout,
+            )
+            val rightBottomTop = minOf(bottom.movementPadBounds.top, bottom.actionClusterBounds.top)
+            (viewportHeightDp - rightBottomTop).coerceAtLeast(0f)
+        }
+
+        val perfLagBounds = if (perfLagActiveInDefaultSlot) {
+            solveDefaultPerfLagBounds(
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                zenMode = zenMode,
+                measuredTopHudHeight = measuredTopHudHeight,
+                topEndBottomDp = topEndBounds.bottom,
+                topStartEndPadding = topStartEndPadding,
+                perfLagStartPad = perfLagStartPad,
+                perfLagAvailableWidth = perfLagAvailableWidth,
+                extraTop = extraTop,
+                hudTopClearance = hudTopClearance,
+                bannerActive = bannerActive,
+                bannerHeightDp = bannerHeightDp,
+                bannerLayout = bannerLayout,
+                hopItineraryActive = hopItineraryActiveInDefaultSlot,
+                hopItineraryHeightDp = hopItineraryHeightDp,
+                resolvedBottomReserved = resolvedBottomReserved,
+                perfLagHeightDp = perfLagHeightDp,
             )
         } else {
             null
@@ -2845,17 +2826,10 @@ object WorldHudSlotLayout {
                 measuredBannerHeight = if (bannerActive) bannerHeightDp.dp else 0.dp,
                 isCompactPhone = isCompactPhone,
                 bannerActive = bannerActive,
+                hopItineraryActive = hopItineraryActiveInDefaultSlot,
+                measuredHopItineraryHeight = if (hopItineraryActiveInDefaultSlot) hopItineraryHeightDp.dp else 0.dp,
             ).value
-            val bottomReserved = bottomReservedHeightDp ?: run {
-                val bottom = solveBottomSlots(
-                    viewportWidthDp = viewportWidthDp,
-                    viewportHeightDp = viewportHeightDp,
-                    layoutSettings = normalizedLayout,
-                )
-                val rightBottomTop = minOf(bottom.movementPadBounds.top, bottom.actionClusterBounds.top)
-                (viewportHeightDp - rightBottomTop).coerceAtLeast(0f)
-            }
-            val availableMinimapHeight = (viewportHeightDp - bottomReserved - HUD_SLOT_VERTICAL_GUTTER.value - minimapTop)
+            val availableMinimapHeight = (viewportHeightDp - resolvedBottomReserved - HUD_SLOT_VERTICAL_GUTTER.value - minimapTop)
                 .coerceAtLeast(0f)
             val budget = computeMinimapBudget(
                 viewportWidthDp = viewportWidthDp.dp,
@@ -2886,6 +2860,8 @@ object WorldHudSlotLayout {
             minimapBounds = minimapBounds,
             minimapCollapsedToPill = minimapCollapsedToPill,
             topStartContentWidthDp = if (zenMode) 0f else computedTopStartWidth,
+            perfLagBounds = perfLagBounds,
+            hopItineraryBounds = hopItineraryBounds,
         )
     }
 
@@ -3685,9 +3661,11 @@ object WorldHudSlotLayout {
                     bannerActive = activeTopBanner,
                     measuredBannerHeight = safeBannerHeight.dp,
                 ).value
-                val startPad = HUD_BOTTOM_CLUSTER_EDGE_PADDING.value + padH
+                val baseStartPad = HUD_BOTTOM_CLUSTER_EDGE_PADDING.value + padH
+                val bannerStartPad = topBannerLayout?.startPaddingDp?.value?.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+                val startPad = maxOf(baseStartPad, bannerStartPad)
                 val bannerEndPad = topBannerLayout?.endPaddingDp?.value?.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
-                val endPad = maxOf(startPad, bannerEndPad, trailingClearance)
+                val endPad = maxOf(baseStartPad, bannerEndPad, trailingClearance)
                 val availW = (safeW - startPad - endPad).coerceAtLeast(0f)
                 val availH = (safeH - hopTopPad - safeBottomClearance).coerceAtLeast(0f)
                 val maxBannerW = topBannerLayout?.maxWidthDp?.value?.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: availW
@@ -3719,10 +3697,11 @@ object WorldHudSlotLayout {
     ): HudRect {
         val safeW = viewportWidthDp.coerceAtLeast(1f)
         val safeH = viewportHeightDp.coerceAtLeast(1f)
-        val clearSpanEnd = (safeW - topBannerLayout.endPaddingDp.value).coerceAtLeast(edgeMarginDp)
-        val clearSpanWidth = (clearSpanEnd - edgeMarginDp).coerceAtLeast(0f)
+        val startMargin = maxOf(edgeMarginDp, topBannerLayout.startPaddingDp.value)
+        val clearSpanEnd = (safeW - topBannerLayout.endPaddingDp.value).coerceAtLeast(startMargin)
+        val clearSpanWidth = (clearSpanEnd - startMargin).coerceAtLeast(0f)
         val bannerWidth = topBannerLayout.maxWidthDp.value.coerceIn(0f, clearSpanWidth)
-        val bannerLeft = edgeMarginDp + ((clearSpanWidth - bannerWidth).coerceAtLeast(0f) * 0.5f)
+        val bannerLeft = startMargin + ((clearSpanWidth - bannerWidth).coerceAtLeast(0f) * 0.5f)
         val bannerTop = hudTopClearanceDp.takeIf { it.isFinite() }?.coerceIn(0f, safeH) ?: 0f
         val bannerHeight = measuredBannerHeightDp
             .takeIf { it.isFinite() }

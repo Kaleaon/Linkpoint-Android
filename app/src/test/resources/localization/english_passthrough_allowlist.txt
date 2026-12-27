@@ -257,6 +257,8 @@ string:performance_deck_linden_amount
 string:performance_deck_supporter_meta
 string:world_build_studio_measure_deltas
 [values-es]
+string:shell_login_proxy
+string:texture_console_priority_avatar
 string:world_sound_radar_unknown_speaker
 string:enum_bom_channel_short_aux1
 string:enum_bom_channel_short_aux2
@@ -412,6 +414,8 @@ string:spatial_pin_drop_chip
 plurals:offline_hub_field_notes_pin_count_format[one]
 string:settings_nav_layout_preset_social
 [values-pt-rBR]
+string:shell_login_proxy
+string:texture_console_priority_avatar
 string:world_sound_radar_unknown_speaker
 string:bom_wardrobe_type_item
 string:enum_bom_channel_short_aux1
@@ -608,6 +612,14 @@ plurals:offline_hub_field_notes_pin_count_format[one]
 plurals:offline_hub_field_notes_pin_count_format[other]
 string:settings_nav_layout_preset_social
 [values-fr]
+string:settings_proxy_other_direct
+string:settings_proxy_port_label
+string:settings_proxy_status_badge_direct
+string:shell_login_proxy
+string:texture_console_priority_avatar
+string:texture_console_priority_distant
+string:texture_console_sort_distance
+string:world_quick_prefs_edit_sections_header
 string:world_sound_radar_unknown_speaker
 string:enum_bom_channel_short_aux1
 string:enum_bom_channel_short_aux2
@@ -924,6 +936,10 @@ string:world_build_default_perms_category_scripts
 string:settings_nav_layout_preset_social
 string:settings_nav_layout_destinations_title
 [values-de]
+string:settings_proxy_host_label
+string:settings_proxy_port_label
+string:shell_login_proxy
+string:texture_console_priority_avatar
 string:world_sound_radar_unknown_speaker
 string:bom_wardrobe_type_mesh
 string:world_parcel_budget_unit_prim
@@ -1356,6 +1372,11 @@ string:world_build_default_perms_category_uploads
 plurals:offline_hub_field_notes_pin_count_format[one]
 plurals:offline_hub_field_notes_pin_count_format[other]
 [values-it]
+string:settings_proxy_host_label
+string:settings_proxy_password_label
+string:shell_login_proxy
+string:texture_console_priority_avatar
+string:world_quick_prefs_section_privacy
 string:world_sound_radar_unknown_speaker
 string:bom_wardrobe_type_mesh
 string:world_parcel_budget_unit_prim

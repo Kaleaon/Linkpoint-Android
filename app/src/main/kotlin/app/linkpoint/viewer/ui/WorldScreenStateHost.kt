@@ -164,6 +164,14 @@ internal fun collectWorldEngineHostState(host: ViewerHost): WorldEngineHostState
     )
 }
 
+internal data class PerfLagClusterLayout(
+    val startPaddingDp: Dp = 8.dp,
+    val topOffsetDp: Dp = 8.dp,
+    val endPaddingDp: Dp = 8.dp,
+    val availableWidthDp: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
+    val maxHeightDp: Dp = HUD_MIN_TOUCH_TARGET,
+)
+
 internal data class WorldHudLayoutMetrics(
     val maxWidth: Dp,
     val maxHeight: Dp,
@@ -217,6 +225,7 @@ internal data class WorldHudLayoutMetrics(
     ),
     val inlineSubViewLayout: WorldInlineSubViewLayout? = null,
     val voiceCaptionsBottomLayout: VoiceCaptionsBottomLayout = VoiceCaptionsBottomLayout(WORLD_CHAT_BAR_SLOT_BOTTOM_PADDING + extraHudPadBottom, VOICE_CAPTIONS_DEFAULT_MAX_WIDTH),
+    val perfLagLayout: PerfLagClusterLayout = PerfLagClusterLayout(),
 ) {
     val isOneHandedActive: Boolean
         get() = effectiveOneHandedMode.isActive
