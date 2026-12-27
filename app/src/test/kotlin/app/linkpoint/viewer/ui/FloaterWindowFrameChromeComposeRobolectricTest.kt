@@ -1329,8 +1329,11 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertTrue(activeShaded.isBevelFrame)
         assertEquals(RectangleShape, activeShaded.shape)
         composeRule.onNodeWithTag("floater_body_win95_radar").assertDoesNotExist()
+        val expectedWin95TitlebarHeight = maxOf(activeShaded.actionButtonSize, activeShaded.titleBarHeight, 48.dp)
+        val _ = composeRule.onNodeWithTag("floater_titlebar_win95_radar")
+            .assertHeightIsEqualTo(expectedWin95TitlebarHeight)
         val _ = composeRule.onNodeWithTag("desktop_floater_win95_radar")
-            .assertHeightIsEqualTo(maxOf(activeShaded.actionButtonSize, activeShaded.titleBarHeight, 48.dp))
+            .assertHeightIsEqualTo(expectedWin95TitlebarHeight + 8.dp)
 
         // State 4: Inactive + Shaded
         composeRule.runOnIdle { isFocused = false }
@@ -3412,6 +3415,415 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("floater_art_deco_frame_pack_iso").assertIsDisplayed()
+    }
+
+    @Test
+    fun resolveFloaterSharpBevelFrameInset_matchesRetroBevelBandForWin95WinampAndZeroOtherwise() {
+        val palette = Palettes.byKey("win95_classic")
+        val cases = listOf(
+            Triple(LayoutPacks.WIN95, true, 4.dp),
+            Triple(LayoutPacks.WINAMP, true, 1.25.dp),
+            Triple(LayoutPacks.SKEUOMORPH, false, 0.dp),
+            Triple(LayoutPacks.MAC_AQUA, false, 0.dp),
+            Triple(LayoutPacks.POLISHED, false, 0.dp),
+        )
+        for ((layout, expectedSharp, expectedInset) in cases) {
+            val look = LookResolver.resolve(
+                layout = layout,
+                colorScheme = buildLinkpointColorScheme(palette, layout),
+                extra = buildLinkpointExtraColors(palette, layout),
+            )
+            val chrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
+            val isSharpBevel = LookResolver.isSharpBevel(layout) || chrome.isBevelFrame
+            assertEquals("${layout.key} isSharpBevel mismatch", expectedSharp, isSharpBevel)
+            assertEquals(
+                "${layout.key} sharp-bevel frame inset mismatch",
+                expectedInset,
+                resolveFloaterSharpBevelFrameInset(
+                    look = look,
+                    layout = layout,
+                    isSharpBevel = isSharpBevel,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun sharpBevelFloatersInsetTitlebarAndBodyWithoutStackedTitlebarBevelAcrossWin95AndWinamp() {
+        val packConfigs = listOf(
+            Triple(LayoutPacks.WIN95, "win95_classic", 4.dp),
+            Triple(LayoutPacks.WINAMP, "ink", 1.25.dp),
+        )
+        var activeLayout by mutableStateOf(packConfigs.first().first)
+        var activePaletteKey by mutableStateOf(packConfigs.first().second)
+        var isFocused by mutableStateOf(true)
+        var isShaded by mutableStateOf(false)
+        var capturedChrome: ResolvedFloaterChrome? = null
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(density = 4f, fontScale = 1f)) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(activePaletteKey),
+                    layout = activeLayout,
+                ) {
+                    capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                        isActive = isFocused,
+                        isShaded = isShaded,
+                    )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "sharp_bevel_inset",
+                            title = "Radar",
+                            rect = LpRect(20, 20, 380, 220),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = isFocused,
+                            shaded = isShaded,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Body", modifier = Modifier.testTag("sharp_bevel_body_text"))
+                        }
+                    }
+                }
+            }
+        }
+
+        val densityScale = 4f
+        for ((layout, paletteKey, expectedInset) in packConfigs) {
+            val insetPx = (expectedInset.value * densityScale).roundToInt()
+            for (focusedState in listOf(true, false)) {
+                for (shadedState in listOf(false, true)) {
+                    composeRule.runOnIdle {
+                        activeLayout = layout
+                        activePaletteKey = paletteKey
+                        isFocused = focusedState
+                        isShaded = shadedState
+                    }
+                    composeRule.waitForIdle()
+
+                    val label = "${layout.key}(focused=$focusedState, shaded=$shadedState)"
+                    val chrome = requireNotNull(capturedChrome)
+                    val outerBounds = composeRule.onNodeWithTag("desktop_floater_sharp_bevel_inset")
+                        .assertIsDisplayed()
+                        .getUnclippedBoundsInRoot()
+                    val titlebarBounds = composeRule.onNodeWithTag("floater_titlebar_sharp_bevel_inset")
+                        .assertIsDisplayed()
+                        .getUnclippedBoundsInRoot()
+
+                    assertEquals("$label titlebar left inset", expectedInset.value, (titlebarBounds.left - outerBounds.left).value, 0.25f)
+                    assertEquals("$label titlebar top inset", expectedInset.value, (titlebarBounds.top - outerBounds.top).value, 0.25f)
+                    assertEquals("$label titlebar right inset", expectedInset.value, (outerBounds.right - titlebarBounds.right).value, 0.25f)
+
+                    for (tag in listOf(
+                        "floater_shade_sharp_bevel_inset",
+                        "floater_minimise_sharp_bevel_inset",
+                        "floater_close_sharp_bevel_inset",
+                    )) {
+                        val _ = composeRule.onNodeWithTag(tag)
+                            .assertIsDisplayed()
+                            .assertWidthIsAtLeast(48.dp)
+                            .assertHeightIsAtLeast(48.dp)
+                    }
+
+                    if (!shadedState) {
+                        val bodyBounds = composeRule.onNodeWithTag("floater_body_sharp_bevel_inset")
+                            .assertIsDisplayed()
+                            .getUnclippedBoundsInRoot()
+                        assertEquals("$label body left inset", expectedInset.value, (bodyBounds.left - outerBounds.left).value, 0.25f)
+                        assertEquals("$label body right inset", expectedInset.value, (outerBounds.right - bodyBounds.right).value, 0.25f)
+                        assertEquals("$label body bottom inset", expectedInset.value, (outerBounds.bottom - bodyBounds.bottom).value, 0.25f)
+                    } else {
+                        composeRule.onNodeWithTag("floater_body_sharp_bevel_inset").assertDoesNotExist()
+                        assertEquals("$label shaded titlebar bottom inset", expectedInset.value, (outerBounds.bottom - titlebarBounds.bottom).value, 0.25f)
+                        val expectedTitlebarHeight = maxOf(chrome.titleBarHeight, 48.dp)
+                        assertEquals("$label shaded titlebar height", expectedTitlebarHeight.value, titlebarBounds.height.value, 0.25f)
+                        assertEquals(
+                            "$label shaded outer height",
+                            (expectedTitlebarHeight + expectedInset * 2).value,
+                            outerBounds.height.value,
+                            0.25f,
+                        )
+                    }
+
+                    val bitmap = captureNodeBitmap(rootView, "desktop_floater_sharp_bevel_inset")
+                    val midX = bitmap.width / 2
+                    val titlebarHeightPx = (titlebarBounds.height.value * densityScale).roundToInt()
+                    val titlebarMidY = insetPx + titlebarHeightPx / 2
+                    val expectedFlatTitlebarArgb = chrome.titleBarBackground.toArgb()
+
+                    // Outer 3D bevel must remain raised: top edge brighter than bottom edge.
+                    val outerTopLum = pixelLuminance(bitmap.getPixel(midX, 1))
+                    val outerBottomLum = pixelLuminance(bitmap.getPixel(midX, bitmap.height - 2))
+                    assertTrue(
+                        "$label outer 3D bevel top edge (lum=$outerTopLum) must be brighter than bottom edge (lum=$outerBottomLum)",
+                        outerTopLum > outerBottomLum,
+                    )
+
+                    // Titlebar interior edges immediately inside the outer bevel band must render flat
+                    // (no inner 1.25dp titlebar bevel stroke along top, left, or bottom edges).
+                    val titlebarTopEdgePx = bitmap.getPixel(midX, insetPx + 1)
+                    val titlebarBottomEdgePx = bitmap.getPixel(midX, insetPx + titlebarHeightPx - 2)
+                    val titlebarLeftEdgePx = bitmap.getPixel(insetPx + 1, titlebarMidY)
+                    assertEquals(
+                        "$label titlebar top edge inside outer bevel must be flat titleBarBackground",
+                        expectedFlatTitlebarArgb,
+                        titlebarTopEdgePx,
+                    )
+                    assertEquals(
+                        "$label titlebar bottom edge must have no embossed inner bevel ridge",
+                        expectedFlatTitlebarArgb,
+                        titlebarBottomEdgePx,
+                    )
+                    assertEquals(
+                        "$label titlebar left edge inside outer bevel must be flat titleBarBackground",
+                        expectedFlatTitlebarArgb,
+                        titlebarLeftEdgePx,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun sharpBevelFloatersPreserveOuter3DBevelDuringMoveAndResizeDragsAcrossWin95AndWinamp() {
+        val packConfigs = listOf(
+            LayoutPacks.WIN95 to "win95_classic",
+            LayoutPacks.WINAMP to "ink",
+        )
+        var activeLayout by mutableStateOf(packConfigs.first().first)
+        var activePaletteKey by mutableStateOf(packConfigs.first().second)
+        var floaterRect by mutableStateOf(LpRect(40, 40, 380, 220))
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(density = 4f, fontScale = 1f)) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(activePaletteKey),
+                    layout = activeLayout,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "sharp_bevel_drag",
+                            title = "Chat",
+                            rect = floaterRect,
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = { updated -> floaterRect = updated },
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Drag Body")
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((layout, paletteKey) in packConfigs) {
+            composeRule.runOnIdle {
+                activeLayout = layout
+                activePaletteKey = paletteKey
+                floaterRect = LpRect(40, 40, 380, 220)
+            }
+            composeRule.waitForIdle()
+
+            // Move drag: hold pointer down on titlebar and move past touch slop without releasing.
+            val _ = composeRule.onNodeWithTag("floater_titlebar_sharp_bevel_drag").performTouchInput {
+                down(center)
+                moveBy(Offset(64f, 0f))
+            }
+            composeRule.waitForIdle()
+
+            val moveDragBitmap = captureNodeBitmap(rootView, "desktop_floater_sharp_bevel_drag")
+            val moveMidX = moveDragBitmap.width / 2
+            val moveMidY = moveDragBitmap.height / 2
+            val moveTopPx = moveDragBitmap.getPixel(moveMidX, 1)
+            val moveBottomPx = moveDragBitmap.getPixel(moveMidX, moveDragBitmap.height - 2)
+            val moveLeftPx = moveDragBitmap.getPixel(1, moveMidY)
+            val moveRightPx = moveDragBitmap.getPixel(moveDragBitmap.width - 2, moveMidY)
+            assertTrue(
+                "${layout.key} move drag must preserve raised 3D top/bottom bevel polarity (top=${pixelLuminance(moveTopPx)}, bottom=${pixelLuminance(moveBottomPx)})",
+                pixelLuminance(moveTopPx) > pixelLuminance(moveBottomPx) + 0.05,
+            )
+            assertTrue(
+                "${layout.key} move drag must preserve raised 3D left/right bevel polarity (left=${pixelLuminance(moveLeftPx)}, right=${pixelLuminance(moveRightPx)})",
+                pixelLuminance(moveLeftPx) > pixelLuminance(moveRightPx) + 0.05,
+            )
+            val _ = composeRule.onNodeWithTag("floater_titlebar_sharp_bevel_drag").performTouchInput { up() }
+            composeRule.waitForIdle()
+
+            // Resize drag: hold pointer down on right perimeter resize handle and drag without releasing.
+            val _ = composeRule.onNodeWithTag("floater_resize_right_sharp_bevel_drag").performTouchInput {
+                down(center)
+                moveBy(Offset(64f, 0f))
+            }
+            composeRule.waitForIdle()
+
+            val resizeDragBitmap = captureNodeBitmap(rootView, "desktop_floater_sharp_bevel_drag")
+            val resizeMidX = resizeDragBitmap.width / 2
+            val resizeMidY = resizeDragBitmap.height / 2
+            val resizeTopPx = resizeDragBitmap.getPixel(resizeMidX, 1)
+            val resizeBottomPx = resizeDragBitmap.getPixel(resizeMidX, resizeDragBitmap.height - 2)
+            val resizeLeftPx = resizeDragBitmap.getPixel(1, resizeMidY)
+            val resizeRightPx = resizeDragBitmap.getPixel(resizeDragBitmap.width - 2, resizeMidY)
+            assertTrue(
+                "${layout.key} resize drag must preserve raised 3D top/bottom bevel polarity (top=${pixelLuminance(resizeTopPx)}, bottom=${pixelLuminance(resizeBottomPx)})",
+                pixelLuminance(resizeTopPx) > pixelLuminance(resizeBottomPx) + 0.05,
+            )
+            assertTrue(
+                "${layout.key} resize drag must preserve raised 3D left/right bevel polarity (left=${pixelLuminance(resizeLeftPx)}, right=${pixelLuminance(resizeRightPx)})",
+                pixelLuminance(resizeLeftPx) > pixelLuminance(resizeRightPx) + 0.05,
+            )
+            val _ = composeRule.onNodeWithTag("floater_resize_right_sharp_bevel_drag").performTouchInput { up() }
+            composeRule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun sharpBevelFloaterAccountsForFrameInsetInCaptionCollapseAndPreservesSkeuomorphRoundedBevel() {
+        val palette = Palettes.byKey("win95_classic")
+        val win95Look = LookResolver.resolve(
+            layout = LayoutPacks.WIN95,
+            colorScheme = buildLinkpointColorScheme(palette, LayoutPacks.WIN95),
+            extra = buildLinkpointExtraColors(palette, LayoutPacks.WIN95),
+        )
+        val win95Chrome = win95Look.resolveFloaterChrome(isActive = true, isShaded = false)
+        // Find the exact narrowest integer width that fits inline without the 8dp frame inset,
+        // and verify Win95 collapses to overflow because 4dp * 2 = 8dp is subtracted.
+        val boundaryWidth = (200..400).first { width ->
+            !shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = width.dp,
+                chrome = win95Chrome,
+                minTouchTarget = win95Look.densityTokens.minTouchTarget,
+                elbowBadgeHorizontalPadding = win95Look.lcars.headerHorizontalPadding,
+                useTrafficLightControls = false,
+                canMinimise = true,
+                canClose = true,
+            )
+        }
+        assertTrue(
+            "Subtracting 8dp sharp-bevel inset from boundary width ${boundaryWidth}dp must collapse caption actions",
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = (boundaryWidth - 8).dp,
+                chrome = win95Chrome,
+                minTouchTarget = win95Look.densityTokens.minTouchTarget,
+                elbowBadgeHorizontalPadding = win95Look.lcars.headerHorizontalPadding,
+                useTrafficLightControls = false,
+                canMinimise = true,
+                canClose = true,
+            ),
+        )
+
+        var activeLayout by mutableStateOf(LayoutPacks.WIN95)
+        var activePaletteKey by mutableStateOf("win95_classic")
+        var floaterWidth by mutableStateOf(boundaryWidth)
+        var isShaded by mutableStateOf(false)
+        var capturedChrome: ResolvedFloaterChrome? = null
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(density = 2f, fontScale = 1f)) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(activePaletteKey),
+                    layout = activeLayout,
+                ) {
+                    capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                        isActive = true,
+                        isShaded = isShaded,
+                    )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "collapse_and_skeuo",
+                            title = "Inventory",
+                            rect = LpRect(20, 20, floaterWidth, 220),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = isShaded,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // At boundaryWidth, Win95 collapses to overflow because of the 8dp frame inset.
+        val _ = composeRule.onNodeWithTag("floater_overflow_collapse_and_skeuo")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("floater_shade_collapse_and_skeuo").assertDoesNotExist()
+
+        // At boundaryWidth + 8dp, Win95 keeps all inline caption controls visible.
+        composeRule.runOnIdle { floaterWidth = boundaryWidth + 8 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_overflow_collapse_and_skeuo").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("floater_shade_collapse_and_skeuo").assertIsDisplayed()
+
+        // SKEUOMORPH keeps 0dp sharp-bevel inset, flush titlebar bounds, and roundedTactileBevel shading.
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.SKEUOMORPH
+            activePaletteKey = "midcentury"
+            floaterWidth = 380
+            isShaded = false
+        }
+        composeRule.waitForIdle()
+        val skeuoOuterBounds = composeRule.onNodeWithTag("desktop_floater_collapse_and_skeuo")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val skeuoTitlebarBounds = composeRule.onNodeWithTag("floater_titlebar_collapse_and_skeuo")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals("SKEUOMORPH titlebar must remain flush on left", 0f, (skeuoTitlebarBounds.left - skeuoOuterBounds.left).value, 0.25f)
+        assertEquals("SKEUOMORPH titlebar must remain flush on top", 0f, (skeuoTitlebarBounds.top - skeuoOuterBounds.top).value, 0.25f)
+        assertEquals("SKEUOMORPH titlebar must remain flush on right", 0f, (skeuoOuterBounds.right - skeuoTitlebarBounds.right).value, 0.25f)
+
+        val skeuoTitlebarBitmap = captureNodeBitmap(rootView, "floater_titlebar_collapse_and_skeuo")
+        val skeuoMidX = skeuoTitlebarBitmap.width / 2
+        val skeuoTopLum = pixelLuminance(skeuoTitlebarBitmap.getPixel(skeuoMidX, 2))
+        val skeuoBottomLum = pixelLuminance(skeuoTitlebarBitmap.getPixel(skeuoMidX, skeuoTitlebarBitmap.height - 3))
+        assertTrue(
+            "SKEUOMORPH roundedTactileBevel titlebar must remain raised (topLum=$skeuoTopLum > bottomLum=$skeuoBottomLum)",
+            skeuoTopLum > skeuoBottomLum,
+        )
+
+        composeRule.runOnIdle { isShaded = true }
+        composeRule.waitForIdle()
+        val skeuoShadedChrome = requireNotNull(capturedChrome)
+        val _ = composeRule.onNodeWithTag("desktop_floater_collapse_and_skeuo")
+            .assertHeightIsEqualTo(maxOf(skeuoShadedChrome.titleBarHeight, 48.dp))
+    }
+
+    private fun pixelLuminance(argb: Int): Double {
+        val r = android.graphics.Color.red(argb) / 255.0
+        val g = android.graphics.Color.green(argb) / 255.0
+        val b = android.graphics.Color.blue(argb) / 255.0
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
     }
 
     private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->
