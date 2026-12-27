@@ -1853,6 +1853,7 @@
     <string name="shell_login_password_not_saved_disclosure">Пароли отправляются только в службу входа грида и не сохраняются на этом устройстве.</string>
     <string name="shell_login_password_optional">Пароль (необязательно)</string>
     <string name="shell_login_password_saved_disclosure">Сохранённые пароли и хэши MFA шифруются в Android Keystore и отправляются только на выбранный грид.</string>
+    <string name="shell_login_proxy">Прокси</string>
     <string name="shell_login_qr_destination_set">Место назначения задано: %1$s</string>
     <string name="shell_login_qr_group_signin_hint">Войдите, чтобы открыть отсканированное приглашение в группу.</string>
     <string name="shell_login_qr_mcp_hint">QR-коды MCP сканируются вашим внешним ИИ-клиентом.</string>

@@ -1731,6 +1731,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_password_not_saved_disclosure">Passwörter werden nur an den Anmeldedienst des Grids gesendet und nicht auf diesem Gerät gespeichert.</string>
     <string name="shell_login_password_optional">Kennwort (fakultativ)</string>
     <string name="shell_login_password_saved_disclosure">Gespeicherte Passwörter und MFA-Hashes werden im Android Keystore verschlüsselt gespeichert und nur an dein gewähltes Grid gesendet.</string>
+    <string name="shell_login_proxy">Proxy</string>
     <string name="shell_login_qr_destination_set">Ziel festgelegt: %1$s</string>
     <string name="shell_login_qr_group_signin_hint">Melde dich an, um die gescannte Gruppeneinladung zu öffnen.</string>
     <string name="shell_login_qr_mcp_hint">MCP-QR-Codes werden von deinem externen KI-Client gescannt.</string>

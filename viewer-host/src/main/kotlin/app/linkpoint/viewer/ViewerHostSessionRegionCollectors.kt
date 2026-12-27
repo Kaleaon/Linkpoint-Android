@@ -66,9 +66,6 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
     }
     val _ = scope.launch {
         session.state.collect { state ->
-            if (state != ConnectionState.CONNECTED) {
-                val _ = liveBuildStudioSwatchRegistry.bind(null)
-            }
             if (state == ConnectionState.CONNECTED) {
                 syncFavoriteLandmarkOrderFromPrefs()
                 syncUserProtectedFoldersFromPrefs()
@@ -661,6 +658,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             }
         }
     }
+    appearanceBomPreview.attachDraftLifecycleObserver(appearanceDraft.state)
     scope.launch {
         var previousSyncState: AppearanceSyncState = session.appearanceSyncState.value
         session.appearanceSyncState.collect { syncState ->
@@ -793,8 +791,9 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                             ?: 0f
                         localHoverHeight.value = if (kotlin.math.abs(serverHover) < 0.004f) 0f else serverHover
                     }
-                    val accountKey = activeAccountKey()
-                    val legacyAccount = legacyActiveAccountKey()
+                    val connectedScope = ensureConnectedPersistenceScope(selfId)
+                    val accountKey = connectedScope.accountKey
+                    val legacyAccount = connectedScope.legacyAccountKey
                     chatDrafts.bindAccount(accountKey)
                     chatSentHistory.bindAccount(accountKey)
                     dismissedImThreads.bindAccount(accountKey)
@@ -839,14 +838,16 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     }
                     if (chatLogsEnabled.value && selfId != null) {
                         launchLocalChatHistoryHydration(
-                            accountKey = accountKey,
-                            legacyAccount = legacyAccount,
+                            persistenceScope = connectedScope,
                             selfId = selfId,
                             includeGroupChat = !groupChatHydratedForSession.get(),
                         )
                     }
                 }
                 if (st == ConnectionState.DISCONNECTED) {
+                    if (session.state.value == ConnectionState.DISCONNECTED) {
+                        invalidateSessionPersistenceScope()
+                    }
                     clearConnectedOutboxUiState()
                     safeArrivalOverrideController.reset()
                     crowdDietController.clear()
