@@ -460,4 +460,64 @@ class MlKitChatTranslationEngineGovernanceTest {
         )
         engine.close()
     }
+
+    @Test
+    fun updateLimitsClosesExcessEldestTranslatorsShrinksCacheAndPreservesDownloadedPacks() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val cache = BoundedTranslationCache(maxEntries = 10)
+        val backend = FakeRemoteModelBackend(initialModels = setOf("en", "es", "fr", "de", "ja"))
+        val created = mutableListOf<FakeTranslatorHandle>()
+        val engine = MlKitChatTranslationEngine(
+            cache = cache,
+            ioDispatcher = dispatcher,
+            maxCachedTranslators = 4,
+            remoteModelBackend = backend,
+            translatorFactory = { src, dst ->
+                FakeTranslatorHandle(src to dst).also { created += it }.translator
+            },
+        )
+
+        val _ = engine.translate(text = "Hola", targetLanguage = "en", sourceLanguageHint = "es")
+        val _ = engine.translate(text = "Bonjour", targetLanguage = "en", sourceLanguageHint = "fr")
+        val _ = engine.translate(text = "Hallo", targetLanguage = "en", sourceLanguageHint = "de")
+        val _ = engine.translate(text = "Konnichiwa", targetLanguage = "en", sourceLanguageHint = "ja")
+        // Touch es->en so LRU order is fr->en, de->en, ja->en, es->en.
+        val _ = engine.translate(text = "Adios", targetLanguage = "en", sourceLanguageHint = "es")
+
+        assertEquals(4, engine.currentMaxCachedTranslators)
+        assertEquals(10, engine.currentMaxCacheEntries)
+        assertEquals(4, engine.cachedTranslatorCount())
+        assertEquals(5, cache.size())
+
+        engine.updateLimits(maxCachedTranslators = 2, maxCacheEntries = 2)
+
+        assertEquals(2, engine.currentMaxCachedTranslators)
+        assertEquals(2, engine.currentMaxCacheEntries)
+        assertEquals(2, engine.cachedTranslatorCount())
+        assertEquals(2, cache.size())
+        assertFalse("MRU translator (es->en) must remain open", created[0].closed)
+        assertTrue("Eldest translator (fr->en) must be closed", created[1].closed)
+        assertTrue("Second-eldest translator (de->en) must be closed", created[2].closed)
+        assertFalse("Second-MRU translator (ja->en) must remain open", created[3].closed)
+        assertEquals(setOf("en", "es", "fr", "de", "ja"), backend.downloaded)
+
+        // Subsequent translations stay bounded by the lowered cap of 2.
+        val _ = engine.translate(text = "Salut", targetLanguage = "en", sourceLanguageHint = "fr")
+        assertEquals(2, engine.cachedTranslatorCount())
+        assertTrue("ja->en must be evicted when new pair exceeds lowered cap", created[3].closed)
+
+        // Upward expansion raises caps without closing open translators or clearing valid cache entries.
+        val cacheSizeBeforeUpgrade = cache.size()
+        engine.updateLimits(maxCachedTranslators = 6, maxCacheEntries = 8)
+        assertEquals(6, engine.currentMaxCachedTranslators)
+        assertEquals(8, engine.currentMaxCacheEntries)
+        assertEquals(2, engine.cachedTranslatorCount())
+        assertEquals(cacheSizeBeforeUpgrade, cache.size())
+        assertFalse(created[0].closed)
+        assertFalse(created.last().closed)
+
+        assertTrue(runCatching { engine.updateLimits(0, 8) }.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(runCatching { engine.updateLimits(2, 0) }.exceptionOrNull() is IllegalArgumentException)
+        engine.close()
+    }
 }

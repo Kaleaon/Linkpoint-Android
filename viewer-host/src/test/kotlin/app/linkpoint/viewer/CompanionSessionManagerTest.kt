@@ -735,6 +735,40 @@ class CompanionSessionManagerTest {
     }
 
     @Test
+    fun enforceSessionLimitDisconnectsExcessNonViewedCompanionsAndDisablesAutoReconnect() = runTest(UnconfinedTestDispatcher()) {
+        val listener = RecordingListener()
+        var dynamicCap = 2
+        val ariaScope = profileAria.normalizedIdentity()
+        val kaiScope = profileKai.normalizedIdentity()
+        val manager = createManager(
+            testScope = this,
+            listener = listener,
+            isAltActivelyViewed = { it == kaiScope },
+            maxCompanionSessionsProvider = { dynamicCap },
+            deviceTierProvider = { DeviceTier.STANDARD },
+        )
+
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        val _ = manager.startCompanion(profileKai, Grid.AGNI, "secret", "", true)
+        assertEquals(2, manager.activeSessionCount())
+
+        // Within cap: enforceSessionLimit is a no-op.
+        manager.enforceSessionLimit()
+        assertEquals(2, manager.activeSessionCount())
+        assertTrue(listener.detachedScopes.isEmpty())
+
+        // Downgrading cap to 1 retains actively viewed Kai and disconnects excess Aria with auto-reconnect cancelled.
+        dynamicCap = 1
+        manager.enforceSessionLimit()
+        assertEquals(1, manager.activeSessionCount())
+        assertEquals(listOf(kaiScope), manager.companionAlts.value.map { it.accountScope })
+        assertEquals(listOf(ariaScope), listener.detachedScopes)
+        assertFalse(manager.hasActiveAutoReconnect())
+
+        manager.disconnectAll()
+    }
+
+    @Test
     fun reconnectCompanionRecoversAfterLoginFailureAndPreservesInbox() = runTest(UnconfinedTestDispatcher()) {
         val sessions = LinkedHashMap<String, ViewerSession>()
         var loginAttempts = 0
