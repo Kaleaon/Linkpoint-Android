@@ -101,6 +101,9 @@ import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
@@ -117,6 +120,7 @@ import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -124,7 +128,6 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
@@ -1436,7 +1439,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
                 )
             },
             actions = {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(
                         if (showTileGrid) R.string.world_places_view_mode_list else R.string.world_places_view_mode_tiles,
                     ),
@@ -1717,7 +1720,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(
                         if (tileView) R.string.world_places_view_mode_list else R.string.world_places_view_mode_tiles,
                     ),
@@ -2291,58 +2294,34 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedButton(
-                    onClick = {
-                        onDismiss()
-                        host.requestAppNavigation(
-                            tab = "MORE",
-                            moreScreen = "GRID_SEARCH",
-                        )
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("places_destinations_empty_open_search"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                    Text(
-                        text = stringResource(R.string.dest_guide_open_grid_search),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = {
-                        val _ = runCatching { slurlFocusRequester.requestFocus() }
-                    },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("places_destinations_empty_focus_slurl"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.World.Compass,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                    Text(
-                        text = stringResource(R.string.dest_guide_open_teleport),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            AdaptiveCardActionBar(
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.dest_guide_open_grid_search),
+                        onClick = {
+                            onDismiss()
+                            host.requestAppNavigation(
+                                tab = "MORE",
+                                moreScreen = "GRID_SEARCH",
+                            )
+                        },
+                        icon = LinkpointIcons.Action.Search,
+                        testTag = "places_destinations_empty_open_search",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.dest_guide_open_teleport),
+                        onClick = {
+                            val _ = runCatching { slurlFocusRequester.requestFocus() }
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        icon = LinkpointIcons.World.Compass,
+                        testTag = "places_destinations_empty_focus_slurl",
+                    ),
+                ),
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            )
         }
     } else {
         val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
@@ -2368,61 +2347,38 @@ private fun ColumnScope.PlacesDestinationsTabContent(
             footerContent = {
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedButton(
-                        onClick = onToggleDestinationsExpanded,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("places_destinations_open_fullscreen"),
-                    ) {
-                        Icon(
-                            imageVector = if (destinationsExpanded) {
-                                Icons.Filled.CloseFullscreen
-                            } else {
-                                Icons.Filled.OpenInFull
-                            },
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(
-                            text = stringResource(
+                AdaptiveCardActionBar(
+                    actions = listOf(
+                        AdaptiveCardButtonAction(
+                            label = stringResource(
                                 if (destinationsExpanded) {
                                     R.string.world_places_destinations_collapse
                                 } else {
                                     R.string.world_places_destinations_expand
                                 },
                             ),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    ThemedButton(
-                        onClick = onReloadDestinations,
-                        variant = ThemedButtonVariant.TEXT,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("places_destinations_reload"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                        Text(
-                            text = stringResource(R.string.world_places_destinations_reload),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                            onClick = onToggleDestinationsExpanded,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            icon = if (destinationsExpanded) {
+                                Icons.Filled.CloseFullscreen
+                            } else {
+                                Icons.Filled.OpenInFull
+                            },
+                            testTag = "places_destinations_open_fullscreen",
+                        ),
+                        AdaptiveCardButtonAction(
+                            label = stringResource(R.string.world_places_destinations_reload),
+                            onClick = onReloadDestinations,
+                            variant = ThemedButtonVariant.TEXT,
+                            icon = LinkpointIcons.Action.Refresh,
+                            weight = null,
+                            testTag = "places_destinations_reload",
+                        ),
+                    ),
+                    strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                )
             },
         )
     }

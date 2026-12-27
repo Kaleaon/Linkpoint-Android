@@ -46,7 +46,7 @@ abstract class CcacheExecutableValueSource : ValueSource<String, CcacheExecutabl
             for (name in candidateNames) {
                 val candidate = File(dir, name)
                 if (candidate.isFile && candidate.canExecute()) {
-                    return candidate.absolutePath
+                    return candidate.name
                 }
             }
         }
