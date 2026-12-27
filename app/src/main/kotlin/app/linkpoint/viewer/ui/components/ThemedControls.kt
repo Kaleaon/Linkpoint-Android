@@ -2332,16 +2332,8 @@ fun ThemedChip(
             interactionSource = resolvedInteractionSource,
             tokens = hairlineTokens,
             minTouchTarget = densityTokens.minTouchTarget,
-            horizontalPadding = if (compactHairline) {
-                densityTokens.hudChipHorizontalPadding
-            } else {
-                densityTokens.menuItemHorizontalPadding
-            },
-            verticalPadding = if (compactHairline) {
-                densityTokens.menuItemVerticalPadding
-            } else {
-                densityTokens.controlVerticalPadding
-            },
+            horizontalPadding = if (compactHairline) densityTokens.hudChipHorizontalPadding else densityTokens.menuItemHorizontalPadding,
+            verticalPadding = if (compactHairline) densityTokens.menuItemVerticalPadding else densityTokens.controlVerticalPadding,
             trailingContent = trailingContent,
             semanticsModifier = resolveThemedChipSemanticsModifier(contentDescription, accessibilityLabel, stateDescription, role, checked, false),
             checked = checked,

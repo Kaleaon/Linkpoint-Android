@@ -4126,12 +4126,7 @@ fun ThemedHudChip(
     } else {
         Modifier
     }
-    val routeToHairlineTab = !resolvedLook.chipsEnabled &&
-        !recessed &&
-        allowHairlineTab &&
-        checked == null &&
-        (role == Role.Tab || role == Role.RadioButton || selected != null)
-    if (routeToHairlineTab) {
+    if (!resolvedLook.chipsEnabled && !recessed && allowHairlineTab && checked == null && (role == Role.Tab || role == Role.RadioButton || selected != null)) {
         val hairlineTokens = resolveHairlineChipTabTokens(
             selected = isActive,
             enabled = enabled,
