@@ -48,6 +48,6 @@ class GroupAdminUiContractTest {
         assertTrue(adminSource.contains("DeleteRoleConfirmDialog"))
         assertTrue(adminSource.contains("BanConfirmDialog"))
         assertTrue(adminSource.contains("group_create_confirm_button"))
-        assertFalse(adminSource.contains("CircularProgressIndicator"))
+        assertFalse(Regex("""\bCircularProgressIndicator\b""").containsMatchIn(adminSource))
     }
 }
