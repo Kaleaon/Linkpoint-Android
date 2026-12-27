@@ -854,6 +854,7 @@ class FontScaleAdaptiveShellTest {
 
         val frostedAndModernShells = listOf(
             rootNav to "internal fun PolishedGlassShell(",
+            rootNav to "internal fun CompactDockShell(",
             rootOrbital to "internal fun OrbitalHudShell(",
             design to "internal fun LiquidGlassShell(",
             design to "internal fun M3ExpressiveShell(",

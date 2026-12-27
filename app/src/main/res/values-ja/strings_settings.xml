@@ -680,6 +680,7 @@
     <string name="settings_auto_replace_new_list">新規リスト</string>
     <string name="settings_auto_replace_new_list_dialog_title">新しい置換リスト</string>
     <string name="settings_auto_replace_no_entries">項目がありません。「項目を追加」をタップして置換ルールを作成してください。</string>
+    <string name="settings_auto_replace_no_entries_title">置換エントリがありません</string>
     <string name="settings_auto_replace_no_lists">置換リストがありません。「新規リスト」または「リストを読み込む」から追加してください。</string>
     <string name="settings_auto_replace_replacement_empty_error">置換後のテキストを入力してください。</string>
     <string name="settings_auto_replace_replacement_label">置換後</string>
@@ -2189,6 +2190,7 @@
     <string name="settings_outfits_appearance_live_shape_subtitle">組み込み型の衝突ボリュームをローカルに更新し、VisualParamsをグリッドに同期</string>
     <string name="settings_outfits_appearance_loading_wearable">ウェアラブルなローディング…</string>
     <string name="settings_outfits_appearance_no_inventory_textures">在庫がまだ積み込まれるテクスチャはありません。 テクスチャフォルダを開き、下にあるテクスチャUUIDを貼り付けます。</string>
+    <string name="settings_outfits_appearance_no_inventory_textures_title">テクスチャが読み込まれていません</string>
     <string name="settings_outfits_appearance_no_modify_hint">変更不可アイテム — 「コピーとして保存」を使用してください</string>
     <string name="settings_outfits_appearance_outfits">アウトフィット</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">腹部の揺れ</string>
@@ -2244,6 +2246,7 @@
     <string name="settings_outfits_appearance_shape_save_failed">体形を保存できませんでした。</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">明確な検索</string>
     <string name="settings_outfits_appearance_shape_search_empty">形状のスライダは「%1$s」と一致しません。</string>
+    <string name="settings_outfits_appearance_shape_search_empty_title">一致するスライダーがありません</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="other">%1$d 形状のスライダを検索…</item>
     </plurals>
@@ -2469,6 +2472,7 @@
     <string name="settings_parcel_admin_media_texture_picker_title">置換テクスチャを選択</string>
     <string name="settings_parcel_admin_media_width">幅 (px)</string>
     <string name="settings_parcel_admin_no_object_owners">この区画にはまだオブジェクトが報告されていません。</string>
+    <string name="settings_parcel_admin_no_object_owners_title">区画にオブジェクトがありません</string>
     <string name="settings_parcel_admin_not_authorized">この小包を編集する許可はありません。</string>
     <string name="settings_parcel_admin_object_owners_title">オブジェクト所有者</string>
     <string name="settings_parcel_admin_objects_section_title">区画オブジェクトと自動返却</string>

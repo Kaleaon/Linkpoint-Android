@@ -31,6 +31,21 @@ var Prefs.maxAvatarComplexity: Int
         .coerceIn(20_000, 350_000)
     set(v) = editPrefs { putInt("max_avatar_complexity", v.coerceIn(20_000, 350_000)) }
 
+/** Max nearby full-detail non-impostor avatars (`-1` = Auto, `0` = Unlimited, `1..65` = numeric cap). */
+var Prefs.maxNonImpostorAvatars: Int
+    get() = app.linkpoint.viewer.world.RenderSettingBounds.clampMaxNonImpostorAvatars(
+        sp.getInt(
+            "max_non_impostor_avatars",
+            app.linkpoint.viewer.world.RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO,
+        ),
+    )
+    set(v) = editPrefs {
+        putInt(
+            "max_non_impostor_avatars",
+            app.linkpoint.viewer.world.RenderSettingBounds.clampMaxNonImpostorAvatars(v),
+        )
+    }
+
 /** Always render friends in full detail even above the global ARC ceiling (off by default). */
 var Prefs.alwaysShowFriends: Boolean
     get() = sp.getBoolean("always_show_friends", false)
@@ -167,6 +182,7 @@ fun Prefs.applyGraphicsSnapshot(snapshot: app.linkpoint.viewer.world.GraphicsQua
         putInt("vram_budget_mb", s.vramBudgetMb)
         putInt("max_texture_dimension", s.maxTextureDimension)
         putInt("max_avatar_complexity", s.maxAvatarComplexity)
+        putInt("max_non_impostor_avatars", s.maxNonImpostorAvatars)
         putString("anti_aliasing_mode", s.antiAliasingMode.key)
         putString("ssao_quality", s.ssaoQuality.key)
         putBoolean("ssr_enabled", s.ssrEnabled)

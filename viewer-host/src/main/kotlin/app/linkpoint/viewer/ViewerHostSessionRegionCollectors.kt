@@ -852,6 +852,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     val accountKey = connectedScope.accountKey
                     val legacyAccount = connectedScope.legacyAccountKey
                     chatDrafts.bindAccount(accountKey)
+                    scriptEditorDrafts.bindAccount(accountKey)
                     chatSentHistory.bindAccount(accountKey)
                     dismissedImThreads.bindAccount(accountKey)
                     chatNavigationState.bindAccount(accountKey)
@@ -902,8 +903,10 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     }
                 }
                 if (st == ConnectionState.DISCONNECTED) {
-                    if (session.state.value == ConnectionState.DISCONNECTED) {
-                        invalidateSessionPersistenceScope()
+                    val closingPersistenceScope = if (session.state.value == ConnectionState.DISCONNECTED) {
+                        captureAndInvalidateSessionPersistenceScope()
+                    } else {
+                        null
                     }
                     clearConnectedOutboxUiState()
                     safeArrivalOverrideController.reset()
@@ -949,8 +952,10 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     )
                     val drainedQueuedIds = if (!willAutoReconnect) {
                         if (seenNonDisconnectedState && !userInitiatedLogout) {
-                            val logoffEpochSec = (System.currentTimeMillis() / 1000L).coerceAtLeast(1L)
-                            prefs.setLastLogoffEpochSec(activeAccountKey(), logoffEpochSec)
+                            closingPersistenceScope?.accountKey?.let { closedAccountKey ->
+                                val logoffEpochSec = (System.currentTimeMillis() / 1000L).coerceAtLeast(1L)
+                                prefs.setLastLogoffEpochSec(closedAccountKey, logoffEpochSec)
+                            }
                         }
                         val drained = if (userInitiatedLogout) {
                             outboundChatQueue.clear()

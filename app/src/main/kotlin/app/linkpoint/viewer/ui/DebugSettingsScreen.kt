@@ -41,6 +41,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -347,8 +349,9 @@ internal fun DebugSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
                         ) {
+                            val changedOnlyLabel = stringResource(R.string.debug_settings_changed_only)
                             Text(
-                                text = stringResource(R.string.debug_settings_changed_only),
+                                text = changedOnlyLabel,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
                                 maxLines = 1,
@@ -358,7 +361,9 @@ internal fun DebugSettingsScreen(
                             ThemedSwitch(
                                 checked = changedOnly,
                                 onCheckedChange = { changedOnly = it },
-                                modifier = Modifier.testTag("debug_settings_changed_only_switch"),
+                                modifier = Modifier
+                                    .testTag("debug_settings_changed_only_switch")
+                                    .semantics { contentDescription = changedOnlyLabel },
                             )
                         }
                     }
