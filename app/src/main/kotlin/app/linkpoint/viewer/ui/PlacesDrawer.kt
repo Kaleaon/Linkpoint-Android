@@ -74,7 +74,6 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import app.linkpoint.core.model.LandmarkDestinationFolder
-import app.linkpoint.core.model.LandmarkFolderNode
 import app.linkpoint.core.model.LandmarkFolderTree
 import app.linkpoint.core.model.PlacesInventorySnapshot
 import app.linkpoint.core.model.RegionInfo
@@ -85,7 +84,6 @@ import app.linkpoint.core.tools.HopTourShareCodec
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.ResolvedLandmark
-import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.HopItineraryController
 import app.linkpoint.viewer.R
@@ -154,54 +152,12 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 import androidx.compose.foundation.lazy.grid.items as gridItems
 
-internal data class QuickTeleportTarget(
-    val region: String,
-    val x: Float,
-    val y: Float,
-    val z: Float,
-)
-
 internal fun shouldUseCompactQuickTeleportIconButton(
     isCompactBar: Boolean,
     fontScale: Float,
     largeTypeEnabled: Boolean = false,
 ): Boolean = isCompactBar &&
     effectiveFontScale(fontScale, largeTypeEnabled) >= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD
-
-internal enum class HistoryDateBucket {
-    TODAY,
-    YESTERDAY,
-    EARLIER,
-}
-
-internal data class HistoryDateSection(
-    val bucket: HistoryDateBucket,
-    val entries: List<TeleportHistoryEntry>,
-)
-
-internal sealed interface LandmarkTreeDisplayRow {
-    val stableKey: String
-
-    data class FolderRow(
-        val node: LandmarkFolderNode,
-        val expanded: Boolean,
-    ) : LandmarkTreeDisplayRow {
-        override val stableKey: String = "folder_${node.folderId ?: "other"}"
-    }
-
-    data class LandmarkItemRow(
-        val item: InventoryItem,
-        val indentLevel: Int,
-        val folderPath: String?,
-    ) : LandmarkTreeDisplayRow {
-        override val stableKey: String = "item_${item.id}"
-    }
-}
-
-internal data class ResolvedLandmarkDestination(
-    val destination: SlurlDestination,
-    val slurl: String,
-)
 
 @Composable
 private fun PlacesDrawerStargateAccent(effectiveTab: PlacesTab) {

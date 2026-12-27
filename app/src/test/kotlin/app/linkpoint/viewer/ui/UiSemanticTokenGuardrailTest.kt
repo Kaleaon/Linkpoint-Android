@@ -3853,7 +3853,7 @@ class UiSemanticTokenGuardrailTest {
     ): List<Pair<Int, String>> {
         if (relPath == "WindowPosture.kt" || lines.isEmpty()) return emptyList()
         val source = lines.joinToString("\n")
-        if (!source.contains("maxHeight")) return emptyList()
+        if (adHocMaxHeightBreakpointRegex.find(source) == null) return emptyList()
         val code = stripCommentsPreservingOffsets(source)
         val lineStartOffsets = computeLineStartOffsets(lines)
         val hits = mutableListOf<Pair<Int, String>>()
@@ -3876,7 +3876,12 @@ class UiSemanticTokenGuardrailTest {
     ): List<Pair<Int, String>> {
         if (relPath in exemptFiles || lines.isEmpty()) return emptyList()
         val source = lines.joinToString("\n")
-        if (!source.contains("LocalWindowInfo") || !source.contains("containerSize")) return emptyList()
+        if (windowContainerSizeVarRegex.find(source) == null &&
+            windowContainerSizeDirectDpCmpRegex.find(source) == null &&
+            Regex("""\bLocalWindowInfo\.current\.containerSize\b""").find(source) == null
+        ) {
+            return emptyList()
+        }
         val code = stripCommentsPreservingOffsets(source)
         val codeLines = code.split("\n")
         val lineStartOffsets = computeLineStartOffsets(lines)
@@ -3926,7 +3931,7 @@ class UiSemanticTokenGuardrailTest {
             val decl = valDeclRegex.find(codeLines[idx]) ?: continue
             val end = minOf(codeLines.size, idx + 4)
             val window = codeLines.subList(idx, end).joinToString("\n")
-            if (toDpRegex.containsMatchIn(window)) {
+            if (toDpRegex.find(window) != null) {
                 dpVars += decl.groupValues[1]
             }
         }

@@ -7,6 +7,8 @@ import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.bugAutoSaveDownloadsEnabled
+import app.linkpoint.viewer.data.bugAutoUploadEnabled
+import app.linkpoint.viewer.data.bugUploadEndpoint
 import app.linkpoint.viewer.data.developerModeEnabled
 import app.linkpoint.viewer.data.exportSettingsBackup
 import app.linkpoint.viewer.data.importSettingsBackup

@@ -47,6 +47,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -300,12 +301,11 @@ internal fun WorldGesturesSheetContent(
         }
 
         // Mode toggle (Soundboard vs List) + Quick Soundboard strip toggle.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("world_gestures_mode_bar"),
-            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-            verticalAlignment = Alignment.CenterVertically,
+        ThemedFlowActionRow(
+            modifier = Modifier.testTag("world_gestures_mode_bar"),
+            horizontalSpacing = density.compactSpacing,
+            verticalSpacing = density.compactSpacing,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedChip(
                 onClick = { viewMode = WorldGesturesViewMode.SOUNDBOARD },
@@ -337,7 +337,6 @@ internal fun WorldGesturesSheetContent(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("world_gestures_mode_list"),
             )
-            Spacer(Modifier.weight(1f))
             ThemedChip(
                 onClick = onToggleQuickStrip,
                 selected = soundboardState.quickStripVisible,

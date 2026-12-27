@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,9 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.filled.People
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +38,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalDensity
@@ -77,8 +73,6 @@ import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 
-internal const val SPLIT_COCKPIT_WORLD_WEIGHT: Float = 0.56f
-internal const val SPLIT_COCKPIT_DOCKED_WEIGHT: Float = 0.44f
 internal val SPLIT_COCKPIT_EXPAND_CHIP_MIN_SIZE: Dp = 48.dp
 internal val SPLIT_COCKPIT_EXPAND_HUD_GAP: Dp = 4.dp
 
@@ -112,20 +106,6 @@ internal fun resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
     }
     val chipHeight = maxOf(SPLIT_COCKPIT_EXPAND_CHIP_MIN_SIZE, measuredExpandChipHeight.coerceAtLeast(0.dp))
     return chipHeight + menuItemVerticalPadding.coerceAtLeast(0.dp) + SPLIT_COCKPIT_EXPAND_HUD_GAP
-}
-
-/** Switchable docked supporting pane tabs for Tablets & Foldables. */
-enum class SplitCockpitPane(@param:StringRes val labelRes: Int, val icon: ImageVector) {
-    CHAT(R.string.tab_chat, LinkpointIcons.Comms.ChatThread),
-    PEOPLE(R.string.tab_people, Icons.Filled.People),
-    INVENTORY(R.string.tab_inventory, LinkpointIcons.Inventory.Object),
-    MAP(R.string.tab_map, LinkpointIcons.Nav.WorldMap),
-    SEARCH(R.string.shell_split_cockpit_pane_search, LinkpointIcons.Action.Search),
-    OUTFITS(R.string.tab_outfits, LinkpointIcons.Avatar.Outfit),
-    VOICE(R.string.shell_split_cockpit_pane_voice, LinkpointIcons.Comms.VoiceSpeaking),
-    OBJECTS(R.string.tab_objects, LinkpointIcons.World.Object3d),
-    PARCEL(R.string.tab_parcel, Icons.Filled.Landscape),
-    SOUND(R.string.shell_split_cockpit_pane_sound, LinkpointIcons.Media.VolumeOn),
 }
 
 /** Cockpit-only tools that do not have dedicated primary entries on the persistent wide rail. */

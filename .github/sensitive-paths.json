@@ -76,6 +76,8 @@
         "viewer-data/build.gradle.kts",
         "media-audio/build.gradle.kts",
         "viewer-host/build.gradle.kts",
+        "viewer-theme/build.gradle.kts",
+        "viewer-ui-state/build.gradle.kts",
         "wear-contract/build.gradle.kts",
         "core/build.gradle.kts",
         "mockgrid/build.gradle.kts",

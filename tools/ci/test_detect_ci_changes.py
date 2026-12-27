@@ -4597,6 +4597,8 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
             cls.REPO_ROOT / "viewer-data/src/main/kotlin",
             cls.REPO_ROOT / "media-audio/src/main/kotlin",
             cls.REPO_ROOT / "viewer-host/src/main/kotlin",
+            cls.REPO_ROOT / "viewer-theme/src/main/kotlin",
+            cls.REPO_ROOT / "viewer-ui-state/src/main/kotlin",
             cls.REPO_ROOT / "wear-contract/src/main/kotlin",
         )
         return cls._index_kotlin_roots(kotlin_roots)

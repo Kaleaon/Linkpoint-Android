@@ -125,19 +125,6 @@ internal fun filterAndSortFriends(
     return queryFiltered.sortedWith(comparator)
 }
 
-internal enum class RadarMarkerKind {
-    FRIEND,
-    BLOCKED,
-    RESIDENT,
-}
-
-internal enum class RadarDistanceBand {
-    WHISPER,
-    CHAT,
-    SHOUT,
-    OUT_OF_RANGE,
-}
-
 @Composable
 fun AutoPilotStatusBanner(
     autoPilot: AutoPilotState,
