@@ -651,6 +651,46 @@ class VerifyApkNativeAlignmentTest(unittest.TestCase):
                     msg=result.errors,
                 )
 
+    def test_fails_when_mlkit_mediapipe_or_crashlytics_ndk_libs_are_packaged(self) -> None:
+        disallowed_libs = (
+            "libxeno_native.so",
+            "libcrashlytics.so",
+            "libcrashlytics-common.so",
+            "libcrashlytics-handler.so",
+            "libcrashlytics-trampoline.so",
+        )
+        for disallowed_lib in disallowed_libs:
+            with self.subTest(disallowed_lib=disallowed_lib):
+                tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+                apk = create_apk(
+                    tmpdir / "app-release.apk",
+                    {
+                        "lib/arm64-v8a/libfilament-jni.so": build_minimal_elf64([0x4000]),
+                        f"lib/arm64-v8a/{disallowed_lib}": build_minimal_elf64([0x4000]),
+                        "lib/armeabi-v7a/libfilament-jni.so": build_minimal_elf32(),
+                        f"lib/armeabi-v7a/{disallowed_lib}": build_minimal_elf32(),
+                    },
+                )
+                fake_zipalign = create_stub_executable(tmpdir / "zipalign")
+                _, fake_runner = self._make_passing_runner()
+
+                result = verifier.verify_apk(
+                    apk,
+                    expected_abis=("arm64-v8a", "armeabi-v7a"),
+                    zipalign_override=fake_zipalign,
+                    runner=fake_runner,  # type: ignore[arg-type]
+                )
+
+                self.assertFalse(result.ok)
+                self.assertTrue(
+                    any(f"lib/arm64-v8a/{disallowed_lib}" in err for err in result.errors),
+                    msg=result.errors,
+                )
+                self.assertTrue(
+                    any(f"lib/armeabi-v7a/{disallowed_lib}" in err for err in result.errors),
+                    msg=result.errors,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -504,7 +504,6 @@ class FollowCamTest {
         rig.toggleMouselook(avatarYaw = 0f)
         assertEquals(CameraMode.ORBIT, rig.mode)
         assertTrue(rig.scriptedCameraSuspended)
-        assertTrue(rig.isFollowCamActive)
         val postMlOrbitPose = rig.resolveMono(avatarPos, 1.62f)
         assertEquals(avatarPos.z + 1.62f, postMlOrbitPose.center.z, 1e-4f)
 
@@ -516,29 +515,30 @@ class FollowCamTest {
         // copyFrom preserves active follow-camera params and damped pose across backend swap
         val copied = CameraRig()
         copied.copyFrom(rig)
-        assertTrue(copied.isFollowCamActive)
-        assertEquals(objId, copied.followCamParams?.sourceObjectId)
-        assertEquals(lockedPos.x, copied.resolveMono(avatarPos, 1.62f).eye.x, 1e-4f)
+        val copiedPose = copied.resolveMono(avatarPos, 1.62f)
+        assertEquals(lockedPos.x, copiedPose.eye.x, 1e-4f)
+        assertEquals(lockedFocus.x, copiedPose.center.x, 1e-4f)
 
         // resetToDefault restores scripted follow-camera instead of clearing it
         copied.orbit(deltaYaw = 0.4f, deltaPitch = 0.1f)
         assertTrue(copied.scriptedCameraSuspended)
-        assertTrue(copied.isFollowCamActive)
         val suspendedPose = copied.resolveMono(avatarPos, 1.62f)
         assertEquals(avatarPos.z + 1.62f, suspendedPose.center.z, 1e-4f)
 
         copied.resetToDefault(avatarYaw = 0f)
         assertFalse(copied.scriptedCameraSuspended)
-        assertTrue(copied.isFollowCamActive)
         val restoredPose = copied.resolveMono(avatarPos, 1.62f)
         assertEquals(lockedPos.x, restoredPose.eye.x, 1e-4f)
         assertEquals(lockedFocus.x, restoredPose.center.x, 1e-4f)
 
         // Simulator teardown via clearFollowCam permanently clears FollowCam
         copied.clearFollowCam()
-        assertFalse(copied.isFollowCamActive)
         val clearedPose = copied.resolveMono(avatarPos, 1.62f)
         assertEquals(avatarPos.z + 1.62f, clearedPose.center.z, 1e-4f)
+        copied.resetToDefault(avatarYaw = 0f)
+        val postClearResetPose = copied.resolveMono(avatarPos, 1.62f)
+        assertEquals(avatarPos.z + 1.62f, postClearResetPose.center.z, 1e-4f)
+        assertTrue(abs(postClearResetPose.eye.x - lockedPos.x) > 1f)
 
         // yawFromRotation helper matches Quat.aroundZ
         val yaw90 = CameraRig.yawFromRotation(Quat.aroundZ((PI / 2.0).toFloat()), 0f)
@@ -579,10 +579,10 @@ class FollowCamTest {
                 it.applyGyroViewfinderDelta(deltaYawRad = 0.25f, deltaPitchRad = 0.1f)
             },
             "focusOn" to { it.focusOn(Vec3(110f, 105f, 22f)) },
-            "enterMovementFollow" to { it.enterMovementFollow(avatarYaw = 0.4f) },
+            "selectMode(ORBIT)" to { it.selectMode(CameraMode.ORBIT, avatarYaw = 0.4f) },
             "enterCameraOnlyOrbit" to { it.enterCameraOnlyOrbit() },
-            "enterCameraOnlyPan" to { it.enterCameraOnlyPan() },
-            "cycleMode" to { it.cycleMode(avatarYaw = 0.3f) },
+            "selectMode(FREE_PAN)" to { it.selectMode(CameraMode.FREE_PAN) },
+            "selectMode(FOCUS)" to { it.selectMode(CameraMode.FOCUS, avatarYaw = 0.3f) },
             "snapToPreset" to { it.snapToPreset(CameraSnapPreset.SHOULDER, avatarYaw = 0.6f) },
             "snapToCustomAngle" to {
                 it.snapToCustomAngle(
@@ -608,7 +608,6 @@ class FollowCamTest {
             val rig = followRig()
             action(rig)
             assertTrue("$label must suspend FollowCam", rig.scriptedCameraSuspended)
-            assertTrue("$label must preserve active FollowCam params", rig.isFollowCamActive)
             // resolveMono must return manual pose rather than locked FollowCam pose
             val manualPose = rig.resolveMono(avatarPos, eyeHeight)
             assertTrue(
@@ -616,16 +615,17 @@ class FollowCamTest {
                 abs(manualPose.eye.x - lockedPos.x) > 1f,
             )
 
-            // copyFrom preserves suspension state
+            // copyFrom preserves suspension state and active FollowCam params
             val copied = CameraRig()
             copied.copyFrom(rig)
             assertTrue("$label copyFrom must preserve scriptedCameraSuspended", copied.scriptedCameraSuspended)
-            assertTrue("$label copyFrom must preserve isFollowCamActive", copied.isFollowCamActive)
+            copied.resetToDefault(avatarYaw = 0f)
+            assertFalse("$label copied resetToDefault must clear scriptedCameraSuspended", copied.scriptedCameraSuspended)
+            assertEquals("$label copied restored eye.x", lockedPos.x, copied.resolveMono(avatarPos, eyeHeight).eye.x, 1e-4f)
 
             // resetToDefault restores FollowCam immediately
             rig.resetToDefault(avatarYaw = 0f)
             assertFalse("$label resetToDefault must clear scriptedCameraSuspended", rig.scriptedCameraSuspended)
-            assertTrue("$label resetToDefault must keep FollowCam active", rig.isFollowCamActive)
             val restored = rig.resolveMono(avatarPos, eyeHeight)
             assertEquals("$label restored eye.x", lockedPos.x, restored.eye.x, 1e-4f)
             assertEquals("$label restored center.x", lockedFocus.x, restored.center.x, 1e-4f)
@@ -677,7 +677,6 @@ class FollowCamTest {
             ),
         )
         assertTrue(dynRig.scriptedCameraSuspended)
-        assertEquals(8f, dynRig.followCamParams?.distance ?: 0f, 1e-4f)
         val manualAfterUpdate = dynRig.resolveMono(movedPos, eyeHeight)
         assertEquals(manualBeforeUpdate.eye.x, manualAfterUpdate.eye.x, 1e-4f)
         assertEquals(manualBeforeUpdate.eye.y, manualAfterUpdate.eye.y, 1e-4f)
@@ -719,7 +718,6 @@ class FollowCamTest {
                 distance = 10f,
             ),
         )
-        assertFalse(dynRig.isFollowCamActive)
         assertTrue(dynRig.scriptedCameraSuspended)
         dynRig.applyFollowCam(
             FollowCamParams(
@@ -747,7 +745,6 @@ class FollowCamTest {
         // applyFollowCam(null) permanently clears FollowCam so resetToDefault does not restore it.
         dynRig.applyDistanceLimits(minMeters = null, maxMeters = null)
         dynRig.applyFollowCam(null)
-        assertFalse(dynRig.isFollowCamActive)
         dynRig.resetToDefault(avatarYaw = 0f)
         val defaultPose = dynRig.resolveMono(movedPos, eyeHeight)
         assertEquals(CameraRig.DEFAULT_DISTANCE, (defaultPose.eye - defaultPose.center).length(), 1e-3f)
@@ -910,7 +907,6 @@ class FollowCamTest {
         newRig.copyFrom(oldRig)
         newRig.applyFollowCam(params.copy())
         assertTrue("Redundant active applyFollowCam must preserve scriptedCameraSuspended", newRig.scriptedCameraSuspended)
-        assertTrue(newRig.isFollowCamActive)
         val manualPose = newRig.resolveMono(avatarPos, eyeHeight)
         assertTrue(
             "Manual camera pose must remain active after redundant applyFollowCam",
@@ -918,9 +914,22 @@ class FollowCamTest {
         )
 
         // A same-source active update updates parameters without clearing suspension.
-        newRig.applyFollowCam(params.copy(distance = 9f))
+        newRig.applyFollowCam(
+            params.copy(
+                distance = 9f,
+                pitchDegrees = 0f,
+                explicitPosition = null,
+                explicitFocus = null,
+                positionLocked = false,
+                focusLocked = false,
+            ),
+        )
         assertTrue(newRig.scriptedCameraSuspended)
-        assertEquals(9f, newRig.followCamParams?.distance ?: 0f, 1e-4f)
+        val updatedCopy = CameraRig()
+        updatedCopy.copyFrom(newRig)
+        updatedCopy.resetToDefault(avatarYaw = 0f)
+        val updatedRestoredPose = updatedCopy.resolveMono(avatarPos, eyeHeight)
+        assertEquals(9f, (updatedRestoredPose.eye - updatedRestoredPose.center).length(), 1e-3f)
 
         // Switching to a new FollowCam source clears suspension and resumes FollowCam.
         newRig.applyFollowCam(params.copy(sourceObjectId = UUID.randomUUID(), distance = 9f))
@@ -931,7 +940,9 @@ class FollowCamTest {
 
         // applyFollowCam(null) still clears the active FollowCam.
         newRig.applyFollowCam(null)
-        assertFalse(newRig.isFollowCamActive)
+        newRig.resetToDefault(avatarYaw = 0f)
+        val clearedPose = newRig.resolveMono(avatarPos, eyeHeight)
+        assertEquals(CameraRig.DEFAULT_DISTANCE, (clearedPose.eye - clearedPose.center).length(), 1e-3f)
     }
 
     @Test
@@ -963,7 +974,6 @@ class FollowCamTest {
         val deltaYaw = (Math.PI / 2.0).toFloat()
         rig.applyLocomotionTurn(deltaYaw)
         assertFalse("Locomotion turn must not suspend FollowCam", rig.scriptedCameraSuspended)
-        assertTrue(rig.isFollowCamActive)
         assertEquals(deltaYaw, rig.yaw, 1e-4f)
 
         rig.stepFollowCam(0.016f, avatarPos, eyeHeight, rig.yaw)
@@ -1038,7 +1048,20 @@ class FollowCamTest {
         rig.lockedYawOffset = 0.1f
         rig.applyLocomotionTurn(deltaYaw = 0.25f)
         assertEquals(0.75f, rig.yaw, 1e-4f)
-        assertEquals(0.65f, rig.avatarHeadingForMovement(currentAvatarYaw = 0f), 1e-4f)
+        val mlStep = CameraRig.resolveMovementStep(
+            mode = rig.mode,
+            cameraYaw = rig.yaw,
+            lockedYawOffset = rig.lockedYawOffset,
+            currentAvatarYaw = 0f,
+            lastDispatchedAvatarYaw = 0f,
+            hasMovementInput = false,
+            explicitTurn = 0,
+            stateChanged = false,
+            moveRefreshDue = false,
+            autoPilotIdle = true,
+            cameraTurnPulseActive = false,
+        )
+        assertEquals(0.65f, mlStep.avatarYaw, 1e-4f)
 
         // Decoupled modes (FOCUS, FREE_PAN) ignore locomotion turns.
         rig.enterCameraOnlyOrbit()
@@ -1046,7 +1069,7 @@ class FollowCamTest {
         rig.applyLocomotionTurn(deltaYaw = 0.4f)
         assertEquals(focusYaw, rig.yaw, 1e-4f)
 
-        rig.enterCameraOnlyPan()
+        rig.selectMode(CameraMode.FREE_PAN)
         val panYaw = rig.yaw
         rig.applyLocomotionTurn(deltaYaw = -0.4f)
         assertEquals(panYaw, rig.yaw, 1e-4f)

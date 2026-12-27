@@ -112,12 +112,12 @@ MANAGED_LABELS: dict[str, dict[str, str]] = {
 
 DEFAULT_SENSITIVE_PATHS = str(_sensitive_paths.DEFAULT_POLICY_REL_PATH)
 
-SENSITIVE_PATH_GATE_CHECK = "Sensitive Path Gate"
+SENSITIVE_PATH_GATE_CHECK = "sensitive-path-gate / Sensitive Path Gate"
 
 DEFAULT_REQUIRED_CHECKS: tuple[str, ...] = (
     SENSITIVE_PATH_GATE_CHECK,
     "verify / Verify Gate",
-    "OpenSim Live Gate",
+    "opensim-live / OpenSim Live Gate",
 )
 
 DEFAULT_MERGE_METHOD = "MERGE"
