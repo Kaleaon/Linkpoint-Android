@@ -9,12 +9,17 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.LocaleList
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.wear.WearDataLayerPaths
+import app.linkpoint.core.wear.WearPresenceKeys
 import app.linkpoint.viewer.BubbleChatActivity
 import app.linkpoint.viewer.LocaleRefreshCoordinator
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.SessionPresenceSnapshot
+import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerService
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
@@ -22,6 +27,10 @@ import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.update.AndroidUpdateNotificationPoster
 import app.linkpoint.viewer.update.ReleaseInfo
 import app.linkpoint.viewer.update.UpdateNotifications
+import app.linkpoint.viewer.wear.WearPresencePublisher
+import app.linkpoint.viewer.wear.WearableAvailabilityChecker
+import app.linkpoint.viewer.wear.WearableDataGateway
+import com.google.android.gms.wearable.DataMap
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -408,5 +417,73 @@ class AppLocaleControllerRobolectricTest {
             AppLocaleController.resolveSystemLocale(app).toLanguageTag(),
             AppLocaleController.resolveEffectiveLanguageTag(app),
         )
+    }
+
+    @Test
+    fun wearPresencePublisherReadsApi33PlatformLocaleInsteadOfStalePreferences() {
+        try {
+            // Stale preference says "ja", while authoritative API 33+ LocaleManager says "fr".
+            prefs.appLanguageTag = "ja"
+            localeManager.applicationLocales = LocaleList.forLanguageTags("fr")
+            assertEquals("fr", WearPresencePublisher.languageTagProvider(app))
+
+            // Overriding and calling resetForTesting must restore the active LocaleManager reader.
+            WearPresencePublisher.languageTagProvider = { "stale-override" }
+            WearPresencePublisher.resetForTesting()
+            SessionPresenceStore.resetForTesting()
+            SessionPresenceStore.widgetRefreshDispatcher = { _, _ -> }
+            SessionPresenceStore.tileRefreshDispatcher = { _, _ -> }
+            SessionPresenceStore.wearSyncDispatcher = { _, _ -> }
+
+            var now = 800_000L
+            val published = mutableListOf<Pair<DataMap, Boolean>>()
+            WearPresencePublisher.clockMs = { now }
+            WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+            WearPresencePublisher.markWatchConnected()
+            WearPresencePublisher.trailingFlushScheduler = { _, _ -> {} }
+            WearPresencePublisher.dataGateway = WearableDataGateway { _, path, map, urgent ->
+                assertEquals(WearDataLayerPaths.PRESENCE_DATA_PATH, path)
+                published += map to urgent
+            }
+
+            ViewerService.isRunning = true
+            val snapshot = SessionPresenceSnapshot(
+                connected = true,
+                regionName = "Ahern",
+                onlineFriendsCount = 3,
+            )
+            val _ = SessionPresenceStore.publish(app, snapshot, forceImmediate = true)
+
+            // publish() must emit active LocaleManager tag ("fr"), not stale Prefs ("ja").
+            assertTrue(WearPresencePublisher.publish(app, snapshot))
+            assertEquals("fr", published.last().first.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG))
+
+            // Defer a non-priority update, reset LocaleManager to System default while Prefs stays stale ("ja"),
+            // and verify flushPending() emits "" to clear the watch override.
+            now += 200L
+            assertFalse(WearPresencePublisher.publish(app, snapshot.copy(onlineFriendsCount = 4)))
+            localeManager.applicationLocales = LocaleList.getEmptyLocaleList()
+            now += WearPresencePublisher.WEAR_MIN_INTERVAL_MS
+            assertTrue(WearPresencePublisher.flushPending(app))
+            assertEquals("", published.last().first.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG))
+
+            // LocaleRefreshCoordinator.refresh() must urgently push updated and cleared LocaleManager tags.
+            now += 100L
+            localeManager.applicationLocales = LocaleList.forLanguageTags("de")
+            LocaleRefreshCoordinator.refresh(app)
+            assertEquals("de", published.last().first.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG))
+            assertTrue(published.last().second)
+
+            now += 100L
+            localeManager.applicationLocales = LocaleList.getEmptyLocaleList()
+            LocaleRefreshCoordinator.refresh(app)
+            assertEquals("", published.last().first.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG))
+            assertTrue(published.last().second)
+        } finally {
+            SessionPresenceStore.resetForTesting()
+            WearPresencePublisher.resetForTesting()
+            ViewerService.isRunning = false
+            ViewerService.activeInstance = null
+        }
     }
 }

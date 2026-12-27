@@ -1110,6 +1110,66 @@ class WearDataLayerBridgeTest {
     }
 
     @Test
+    fun `resetForTesting restores active locale lookup for publish flushPending and refresh`() {
+        var now = 750_000L
+        val published = mutableListOf<Pair<DataMap, Boolean>>()
+
+        WearPresencePublisher.languageTagProvider = { "stale-override" }
+        WearPresencePublisher.resetForTesting()
+
+        ViewerService.isRunning = true
+        val activeSnapshot = SessionPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 1,
+        )
+        val _ = SessionPresenceStore.publish(context, activeSnapshot, forceImmediate = true)
+
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        WearPresencePublisher.trailingFlushScheduler = { _, _ -> {} }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, map, urgent ->
+            assertEquals(WearDataLayerPaths.PRESENCE_DATA_PATH, path)
+            published += map to urgent
+        }
+
+        val _ = AppLocaleController.writeStoredTag(context, "ja")
+        assertTrue(WearPresencePublisher.publish(context, activeSnapshot))
+        assertEquals("ja", published.last().first.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG))
+
+        now += 200L
+        assertFalse(WearPresencePublisher.publish(context, activeSnapshot.copy(onlineFriendsCount = 2)))
+        val _ = AppLocaleController.writeStoredTag(context, "")
+        now += WearPresencePublisher.WEAR_MIN_INTERVAL_MS
+        assertTrue(WearPresencePublisher.flushPending(context))
+        assertEquals("", published.last().first.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG))
+
+        now += 100L
+        val _ = AppLocaleController.writeStoredTag(context, "de")
+        LocaleRefreshCoordinator.refresh(context)
+        assertEquals("de", published.last().first.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG))
+        assertTrue(published.last().second)
+
+        now += 100L
+        val _ = AppLocaleController.writeStoredTag(context, "")
+        LocaleRefreshCoordinator.refresh(context)
+        assertEquals("", published.last().first.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG))
+        assertTrue(published.last().second)
+    }
+
+    @Test
+    fun `default languageTagProvider returns empty string when context preferences throw`() {
+        val throwingContext = object : ContextWrapper(null) {
+            override fun getApplicationContext(): Context = this
+
+            override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences = throw SecurityException("restricted context")
+        }
+
+        assertEquals("", WearPresencePublisher.languageTagProvider(throwingContext))
+    }
+
+    @Test
     fun `snapshot mapper maps all PendingOffer variants and saved outfits accurately`() {
         val lureId = UUID.fromString("11111111-1111-1111-1111-111111111111")
         val invId = UUID.fromString("22222222-2222-2222-2222-222222222222")

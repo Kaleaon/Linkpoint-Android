@@ -248,7 +248,7 @@ object WearPresencePublisher {
         SessionPresenceStore.readEffective(ctx)
     }
     var languageTagProvider: (Context) -> String = { ctx ->
-        AppLocaleController.readStoredTag(ctx)
+        runCatching { AppLocaleController.readActiveTag(ctx) }.getOrDefault("")
     }
     var dataGateway: WearableDataGateway = PlayServicesWearableDataGateway
 
@@ -512,7 +512,9 @@ object WearPresencePublisher {
         nodeProbe = PlayServicesWearableNodeProbe
         powerPolicy = DefaultWearablePowerPolicy
         latestSnapshotProvider = { ctx -> SessionPresenceStore.readEffective(ctx) }
-        languageTagProvider = { ctx -> AppLocaleController.readStoredTag(ctx) }
+        languageTagProvider = { ctx ->
+            runCatching { AppLocaleController.readActiveTag(ctx) }.getOrDefault("")
+        }
         dataGateway = PlayServicesWearableDataGateway
         WearCompanionPublisher.resetForTesting()
     }
