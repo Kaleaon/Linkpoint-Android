@@ -729,9 +729,7 @@ internal fun ToolPanelCloseButton(
             onClose()
         }
     }
-    val tagModifier = Modifier
-        .testTag("tool_panel_close")
-        .then(if (closeTestTag != null) Modifier.testTag(closeTestTag) else Modifier)
+    val tagModifier = Modifier.testTag(closeTestTag ?: "tool_panel_close")
     when (closeStyle) {
         PanelCloseStyle.ICON_BUTTON -> ThemedIconButton(
             onClick = handleClose,
@@ -932,6 +930,7 @@ fun ThemedToolPanel(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    subtitleTestTag: String? = null,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     onClose: (() -> Unit)? = null,
     closeTestTag: String? = null,
@@ -1040,6 +1039,7 @@ fun ThemedToolPanel(
                 ),
                 hasFocusableHeaderPadding = headerFocusRequester != null,
                 subtitle = subtitle,
+                subtitleTestTag = subtitleTestTag,
                 onClose = resolvedOnClose,
                 closeTestTag = closeTestTag,
                 closeContentDescription = resolvedCloseContentDescription,
@@ -1363,6 +1363,7 @@ internal fun PanelChromeHeader(
     titleModifier: Modifier = Modifier,
     hasFocusableHeaderPadding: Boolean = false,
     subtitle: String? = null,
+    subtitleTestTag: String? = null,
     onClose: (() -> Unit)? = null,
     closeTestTag: String? = null,
     closeContentDescription: String = stringResource(R.string.shell_chrome_close_named_cd, title),
@@ -1515,7 +1516,15 @@ internal fun PanelChromeHeader(
                         color = style.headerSubtitleColor,
                         maxLines = if (style.subtitleSingleLine) 1 else Int.MAX_VALUE,
                         overflow = if (style.subtitleSingleLine) TextOverflow.Ellipsis else TextOverflow.Clip,
-                        modifier = if (formattedSubtitle != rawSubtitle) Modifier.semantics { contentDescription = rawSubtitle } else Modifier,
+                        modifier = Modifier
+                            .then(if (subtitleTestTag != null) Modifier.testTag(subtitleTestTag) else Modifier)
+                            .then(
+                                if (formattedSubtitle != rawSubtitle) {
+                                    Modifier.semantics { contentDescription = rawSubtitle }
+                                } else {
+                                    Modifier
+                                },
+                            ),
                     )
                 }
             }
@@ -1603,6 +1612,7 @@ internal fun PanelChromeHeader(
                 color = style.subtitleColor,
                 modifier = Modifier
                     .padding(style.subtitleBelowPadding)
+                    .then(if (subtitleTestTag != null) Modifier.testTag(subtitleTestTag) else Modifier)
                     .then(if (formattedSubtitle != subtitle) Modifier.semantics { contentDescription = subtitle } else Modifier),
             )
         }
