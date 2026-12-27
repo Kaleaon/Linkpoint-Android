@@ -66,8 +66,10 @@ import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.RenderBackendStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -84,6 +86,14 @@ import kotlin.math.roundToInt
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class OrbitalHudShellOverlayComposeRobolectricTest {
+
+    private val managedScopes = ArrayList<CoroutineScope>()
+
+    @After
+    fun tearDownManagedScopes() {
+        managedScopes.forEach { it.cancel() }
+        managedScopes.clear()
+    }
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -221,7 +231,8 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
                 cutoutRightDp = 12f,
             )
         }
-        CoroutineScope(Dispatchers.Main.immediate).launch {
+        val snackbarScope = CoroutineScope(Dispatchers.Main.immediate).also { val _ = managedScopes.add(it) }
+        val _ = snackbarScope.launch {
             val _ = snackbarHostState.showSnackbar("Orbital compact snackbar", duration = SnackbarDuration.Indefinite)
         }
         composeRule.waitForIdle()
@@ -408,7 +419,8 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
                 cutoutRightDp = cutoutRightDp,
             )
         }
-        CoroutineScope(Dispatchers.Main.immediate).launch {
+        val snackbarScope = CoroutineScope(Dispatchers.Main.immediate).also { val _ = managedScopes.add(it) }
+        val _ = snackbarScope.launch {
             val _ = snackbarHostState.showSnackbar("Orbital wide snackbar", duration = SnackbarDuration.Indefinite)
         }
         composeRule.waitForIdle()

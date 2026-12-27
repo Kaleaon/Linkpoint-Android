@@ -17,6 +17,7 @@ import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import app.linkpoint.viewer.world.shared.SharedWornHudTracker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -497,56 +498,61 @@ class MultiHudPersistenceTest {
         val attachId = UUID.randomUUID()
 
         val state = MultiHudState()
-        val controller = MultiHudPersistenceController(
-            multiHudState = state,
-            loadPersisted = { id, scope -> prefs.loadMultiHudState(id, scope) },
-            savePersisted = { id, entries, scope -> prefs.saveMultiHudState(id, entries, scope) },
-            scope = CoroutineScope(dispatcher),
-            debounceMs = 400L,
-        )
-        controller.bindAndHydrate(avatarId, gridScope)
+        val scope = CoroutineScope(dispatcher)
+        try {
+            val controller = MultiHudPersistenceController(
+                multiHudState = state,
+                loadPersisted = { id, grid -> prefs.loadMultiHudState(id, grid) },
+                savePersisted = { id, entries, grid -> prefs.saveMultiHudState(id, entries, grid) },
+                scope = scope,
+                debounceMs = 400L,
+            )
+            controller.bindAndHydrate(avatarId, gridScope)
 
-        val scene = SceneStore()
-        putWornHud(scene, ownLocalId = 1L, localId = 201L, attachItemId = attachId)
-        val coordinator = createCoordinator(scene, state, controller::onMutation)
-        coordinator.updateWornHuds(1L)
-        coordinator.startEditingHud(201L)
+            val scene = SceneStore()
+            putWornHud(scene, ownLocalId = 1L, localId = 201L, attachItemId = attachId)
+            val coordinator = createCoordinator(scene, state, controller::onMutation)
+            coordinator.updateWornHuds(1L)
+            coordinator.startEditingHud(201L)
 
-        // Rapid pinch & pan gesture stream: must NOT write synchronously on every touch event.
-        val commitsBeforeGesture = sp.editCommitCount
-        repeat(10) {
-            coordinator.onHudPinch(1.02f)
-            coordinator.onHudPan(panDx = -5f, panDy = 4f, viewHeight = 1000)
-            advanceTimeBy(50L)
+            // Rapid pinch & pan gesture stream: must NOT write synchronously on every touch event.
+            val commitsBeforeGesture = sp.editCommitCount
+            repeat(10) {
+                coordinator.onHudPinch(1.02f)
+                coordinator.onHudPan(panDx = -5f, panDy = 4f, viewHeight = 1000)
+                advanceTimeBy(50L)
+                runCurrent()
+            }
+            assertEquals("No disk writes during continuous gesture stream", commitsBeforeGesture, sp.editCommitCount)
+
+            // After debounce window settles, exactly one coalesced write occurs.
+            advanceTimeBy(450L)
             runCurrent()
+            assertEquals(commitsBeforeGesture + 1, sp.editCommitCount)
+            val savedAfterGesture = prefs.loadMultiHudState(avatarId, gridScope)
+            assertEquals(1, savedAfterGesture.size)
+            assertEquals(state.transformFor(201L).scaleFactor, savedAfterGesture[0].scaleFactor, 1e-4f)
+
+            // App backgrounding flushes a pending debounced gesture immediately without waiting for timer.
+            coordinator.onHudPan(panDx = -20f, panDy = 10f, viewHeight = 1000)
+            assertEquals(commitsBeforeGesture + 1, sp.editCommitCount)
+            controller.flushPending()
+            assertEquals(commitsBeforeGesture + 2, sp.editCommitCount)
+
+            // Visibility toggle flushes immediately.
+            coordinator.setHudVisible(201L, false)
+            assertEquals(commitsBeforeGesture + 3, sp.editCommitCount)
+            assertTrue(prefs.loadMultiHudState(avatarId, gridScope).single().hidden)
+
+            // Un-hide and reset layout both flush immediately.
+            coordinator.setHudVisible(201L, true)
+            assertEquals(commitsBeforeGesture + 4, sp.editCommitCount)
+            coordinator.resetHudLayout()
+            assertEquals(commitsBeforeGesture + 5, sp.editCommitCount)
+            assertTrue(prefs.loadMultiHudState(avatarId, gridScope).isEmpty())
+        } finally {
+            scope.cancel()
         }
-        assertEquals("No disk writes during continuous gesture stream", commitsBeforeGesture, sp.editCommitCount)
-
-        // After debounce window settles, exactly one coalesced write occurs.
-        advanceTimeBy(450L)
-        runCurrent()
-        assertEquals(commitsBeforeGesture + 1, sp.editCommitCount)
-        val savedAfterGesture = prefs.loadMultiHudState(avatarId, gridScope)
-        assertEquals(1, savedAfterGesture.size)
-        assertEquals(state.transformFor(201L).scaleFactor, savedAfterGesture[0].scaleFactor, 1e-4f)
-
-        // App backgrounding flushes a pending debounced gesture immediately without waiting for timer.
-        coordinator.onHudPan(panDx = -20f, panDy = 10f, viewHeight = 1000)
-        assertEquals(commitsBeforeGesture + 1, sp.editCommitCount)
-        controller.flushPending()
-        assertEquals(commitsBeforeGesture + 2, sp.editCommitCount)
-
-        // Visibility toggle flushes immediately.
-        coordinator.setHudVisible(201L, false)
-        assertEquals(commitsBeforeGesture + 3, sp.editCommitCount)
-        assertTrue(prefs.loadMultiHudState(avatarId, gridScope).single().hidden)
-
-        // Un-hide and reset layout both flush immediately.
-        coordinator.setHudVisible(201L, true)
-        assertEquals(commitsBeforeGesture + 4, sp.editCommitCount)
-        coordinator.resetHudLayout()
-        assertEquals(commitsBeforeGesture + 5, sp.editCommitCount)
-        assertTrue(prefs.loadMultiHudState(avatarId, gridScope).isEmpty())
     }
 
     @Test
@@ -562,67 +568,74 @@ class MultiHudPersistenceTest {
 
         // Session 1: Avatar A scales HUD 1 and hides HUD 2 on Renderer 1 (e.g. Filament).
         val hostState1 = MultiHudState()
-        val controller1 = MultiHudPersistenceController(
-            multiHudState = hostState1,
-            loadPersisted = { id, scope -> prefs.loadMultiHudState(id, scope) },
-            savePersisted = { id, entries, scope -> prefs.saveMultiHudState(id, entries, scope) },
-            scope = CoroutineScope(dispatcher),
-            debounceMs = 200L,
-        )
-        controller1.bindAndHydrate(avatarA, gridScope)
+        val scope1 = CoroutineScope(dispatcher)
+        val relaunchedScope = CoroutineScope(dispatcher)
+        try {
+            val controller1 = MultiHudPersistenceController(
+                multiHudState = hostState1,
+                loadPersisted = { id, grid -> prefs.loadMultiHudState(id, grid) },
+                savePersisted = { id, entries, grid -> prefs.saveMultiHudState(id, entries, grid) },
+                scope = scope1,
+                debounceMs = 200L,
+            )
+            controller1.bindAndHydrate(avatarA, gridScope)
 
-        val scene = SceneStore()
-        putWornHud(scene, ownLocalId = 1L, localId = 301L, attachItemId = hud1Attach)
-        putWornHud(scene, ownLocalId = 1L, localId = 302L, attachItemId = hud2Attach)
+            val scene = SceneStore()
+            putWornHud(scene, ownLocalId = 1L, localId = 301L, attachItemId = hud1Attach)
+            putWornHud(scene, ownLocalId = 1L, localId = 302L, attachItemId = hud2Attach)
 
-        val filamentCoordinator = createCoordinator(scene, hostState1, controller1::onMutation)
-        filamentCoordinator.updateWornHuds(1L)
-        filamentCoordinator.startEditingHud(301L)
-        filamentCoordinator.adjustHudScale(0.35f)
-        filamentCoordinator.nudgeHudOffset(0.12f, -0.07f)
-        filamentCoordinator.setHudVisible(302L, false)
+            val filamentCoordinator = createCoordinator(scene, hostState1, controller1::onMutation)
+            filamentCoordinator.updateWornHuds(1L)
+            filamentCoordinator.startEditingHud(301L)
+            filamentCoordinator.adjustHudScale(0.35f)
+            filamentCoordinator.nudgeHudOffset(0.12f, -0.07f)
+            filamentCoordinator.setHudVisible(302L, false)
 
-        // Backend swap (Filament -> GLES) or parked WorldScreen recreation shares hostState1.
-        val glesCoordinator = createCoordinator(scene, hostState1, controller1::onMutation)
-        glesCoordinator.updateWornHuds(1L)
-        assertEquals(listOf(301L), glesCoordinator.visibleHudIds)
-        assertEquals(1.35f, glesCoordinator.hudTransformFor(301L).scaleFactor, 1e-4f)
-        assertEquals(0.12f, glesCoordinator.hudTransformFor(301L).offsetX, 1e-4f)
-        assertEquals(-0.07f, glesCoordinator.hudTransformFor(301L).offsetY, 1e-4f)
+            // Backend swap (Filament -> GLES) or parked WorldScreen recreation shares hostState1.
+            val glesCoordinator = createCoordinator(scene, hostState1, controller1::onMutation)
+            glesCoordinator.updateWornHuds(1L)
+            assertEquals(listOf(301L), glesCoordinator.visibleHudIds)
+            assertEquals(1.35f, glesCoordinator.hudTransformFor(301L).scaleFactor, 1e-4f)
+            assertEquals(0.12f, glesCoordinator.hudTransformFor(301L).offsetX, 1e-4f)
+            assertEquals(-0.07f, glesCoordinator.hudTransformFor(301L).offsetY, 1e-4f)
 
-        // Logout Avatar A -> flushes pending writes, clears transient memory, preserves disk entries.
-        controller1.onSessionDisconnected(clearOverrides = true)
-        assertTrue(hostState1.visibleHudIds.isEmpty())
-        assertTrue(hostState1.exportPersistedEntries().isEmpty())
-        assertEquals(2, prefs.loadMultiHudState(avatarA, gridScope).size)
+            // Logout Avatar A -> flushes pending writes, clears transient memory, preserves disk entries.
+            controller1.onSessionDisconnected(clearOverrides = true)
+            assertTrue(hostState1.visibleHudIds.isEmpty())
+            assertTrue(hostState1.exportPersistedEntries().isEmpty())
+            assertEquals(2, prefs.loadMultiHudState(avatarA, gridScope).size)
 
-        // Login Avatar B -> loads clean isolated preferences without Avatar A's overrides.
-        controller1.bindAndHydrate(avatarB, gridScope)
-        glesCoordinator.updateWornHuds(1L)
-        assertEquals(listOf(301L, 302L), glesCoordinator.visibleHudIds)
-        assertEquals(HudLayoutTransform(), glesCoordinator.hudTransformFor(301L))
+            // Login Avatar B -> loads clean isolated preferences without Avatar A's overrides.
+            controller1.bindAndHydrate(avatarB, gridScope)
+            glesCoordinator.updateWornHuds(1L)
+            assertEquals(listOf(301L, 302L), glesCoordinator.visibleHudIds)
+            assertEquals(HudLayoutTransform(), glesCoordinator.hudTransformFor(301L))
 
-        // Simulated process kill & relaunch as Avatar A with fresh MultiHudState + new simulator local IDs.
-        val relaunchedState = MultiHudState()
-        val relaunchedController = MultiHudPersistenceController(
-            multiHudState = relaunchedState,
-            loadPersisted = { id, scope -> prefs.loadMultiHudState(id, scope) },
-            savePersisted = { id, entries, scope -> prefs.saveMultiHudState(id, entries, scope) },
-            scope = CoroutineScope(dispatcher),
-            debounceMs = 200L,
-        )
-        relaunchedController.bindAndHydrate(avatarA, gridScope)
+            // Simulated process kill & relaunch as Avatar A with fresh MultiHudState + new simulator local IDs.
+            val relaunchedState = MultiHudState()
+            val relaunchedController = MultiHudPersistenceController(
+                multiHudState = relaunchedState,
+                loadPersisted = { id, grid -> prefs.loadMultiHudState(id, grid) },
+                savePersisted = { id, entries, grid -> prefs.saveMultiHudState(id, entries, grid) },
+                scope = relaunchedScope,
+                debounceMs = 200L,
+            )
+            relaunchedController.bindAndHydrate(avatarA, gridScope)
 
-        val freshScene = SceneStore()
-        putWornHud(freshScene, ownLocalId = 9L, localId = 801L, attachItemId = hud1Attach)
-        putWornHud(freshScene, ownLocalId = 9L, localId = 802L, attachItemId = hud2Attach)
-        val relaunchedCoordinator = createCoordinator(freshScene, relaunchedState, relaunchedController::onMutation)
-        relaunchedCoordinator.updateWornHuds(9L)
+            val freshScene = SceneStore()
+            putWornHud(freshScene, ownLocalId = 9L, localId = 801L, attachItemId = hud1Attach)
+            putWornHud(freshScene, ownLocalId = 9L, localId = 802L, attachItemId = hud2Attach)
+            val relaunchedCoordinator = createCoordinator(freshScene, relaunchedState, relaunchedController::onMutation)
+            relaunchedCoordinator.updateWornHuds(9L)
 
-        assertEquals(listOf(801L), relaunchedCoordinator.visibleHudIds)
-        assertFalse("HUD 2 must remain manually hidden after app restart", 802L in relaunchedCoordinator.visibleHudIds)
-        assertEquals(1.35f, relaunchedCoordinator.hudTransformFor(801L).scaleFactor, 1e-4f)
-        assertEquals(0.12f, relaunchedCoordinator.hudTransformFor(801L).offsetX, 1e-4f)
-        assertEquals(-0.07f, relaunchedCoordinator.hudTransformFor(801L).offsetY, 1e-4f)
+            assertEquals(listOf(801L), relaunchedCoordinator.visibleHudIds)
+            assertFalse("HUD 2 must remain manually hidden after app restart", 802L in relaunchedCoordinator.visibleHudIds)
+            assertEquals(1.35f, relaunchedCoordinator.hudTransformFor(801L).scaleFactor, 1e-4f)
+            assertEquals(0.12f, relaunchedCoordinator.hudTransformFor(801L).offsetX, 1e-4f)
+            assertEquals(-0.07f, relaunchedCoordinator.hudTransformFor(801L).offsetY, 1e-4f)
+        } finally {
+            scope1.cancel()
+            relaunchedScope.cancel()
+        }
     }
 }

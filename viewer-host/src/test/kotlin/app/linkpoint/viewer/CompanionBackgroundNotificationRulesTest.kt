@@ -7,7 +7,6 @@ import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.net.UrlConnectionHttp
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -59,11 +58,11 @@ class CompanionBackgroundNotificationRulesTest {
         val notifyWorldAlerts = MutableStateFlow(false)
         val primarySession = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         val companionSession = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         val scopeAria = "secondlife|aria.trader"
         val nowMs = 1_700_000_000_000L
@@ -192,11 +191,11 @@ class CompanionBackgroundNotificationRulesTest {
         val poster = RecordingPoster()
         val primarySession = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         val companionSession = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         val primaryMutedId = UUID.randomUUID()
         val companionMutedSenderId = UUID.randomUUID()
@@ -321,7 +320,7 @@ class CompanionBackgroundNotificationRulesTest {
         val poster = RecordingPoster()
         val session = ViewerSession(
             http = UrlConnectionHttp(),
-            scope = CoroutineScope(backgroundScope.coroutineContext),
+            scope = backgroundScope,
         )
         val esStrings = BackgroundNotificationStrings(
             fallbackResident = "Residente",

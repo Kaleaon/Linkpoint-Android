@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -278,53 +279,58 @@ class ChatTailScanDeltaTest {
         )
         val conferenceChatFlow = MutableStateFlow<Map<UUID, List<ConferenceChatEntry>>>(emptyMap())
         val controller = QuickReplyToastController()
-        val wiring = QuickReplyToastWiring(
-            scope = CoroutineScope(Dispatchers.Unconfined),
-            controller = controller,
-            chat = chatFlow,
-            groupChat = groupChatFlow,
-            conferenceChat = conferenceChatFlow,
-            connectionState = MutableStateFlow(ConnectionState.CONNECTED),
-            fallbacksProvider = { QuickReplyToastFallbacks("Resident", "Group", "Conference", "Member") },
-            selfIdProvider = { null },
-            appInForeground = { true },
-            doNotDisturb = { false },
-            notificationsEnabled = { true },
-            mutedIds = { emptySet() },
-            isGroupMuted = { false },
-            openConversationKey = { null },
-            openBubbleConversationKeys = { emptySet() },
-            isPrivacyShieldActive = { false },
-            canShowNames = { true },
-            groupNameProvider = { "Builders" },
-            conferenceTitleProvider = { "Call" },
-            clock = { 100_000L },
-        )
-        wiring.start()
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        try {
+            val wiring = QuickReplyToastWiring(
+                scope = scope,
+                controller = controller,
+                chat = chatFlow,
+                groupChat = groupChatFlow,
+                conferenceChat = conferenceChatFlow,
+                connectionState = MutableStateFlow(ConnectionState.CONNECTED),
+                fallbacksProvider = { QuickReplyToastFallbacks("Resident", "Group", "Conference", "Member") },
+                selfIdProvider = { null },
+                appInForeground = { true },
+                doNotDisturb = { false },
+                notificationsEnabled = { true },
+                mutedIds = { emptySet() },
+                isGroupMuted = { false },
+                openConversationKey = { null },
+                openBubbleConversationKeys = { emptySet() },
+                isPrivacyShieldActive = { false },
+                canShowNames = { true },
+                groupNameProvider = { "Builders" },
+                conferenceTitleProvider = { "Call" },
+                clock = { 100_000L },
+            )
+            wiring.start()
 
-        // First emission seeds watermarks without showing toasts.
-        assertTrue(controller.items.value.isEmpty())
+            // First emission seeds watermarks without showing toasts.
+            assertTrue(controller.items.value.isEmpty())
 
-        // Historical-only update does not show toasts.
-        chatFlow.value = listOf(chatEntry(-3L, kind = ChatKind.IM, fromId = peerId), chatEntry(-2L, kind = ChatKind.IM, fromId = peerId))
-        assertTrue(controller.items.value.isEmpty())
+            // Historical-only update does not show toasts.
+            chatFlow.value = listOf(chatEntry(-3L, kind = ChatKind.IM, fromId = peerId), chatEntry(-2L, kind = ChatKind.IM, fromId = peerId))
+            assertTrue(controller.items.value.isEmpty())
 
-        // Empty list resets watermark so a fresh id = 1L triggers a toast.
-        chatFlow.value = emptyList()
-        chatFlow.value = listOf(chatEntry(1L, kind = ChatKind.IM, fromId = peerId, text = "after reset"))
-        assertEquals(1, controller.items.value.size)
+            // Empty list resets watermark so a fresh id = 1L triggers a toast.
+            chatFlow.value = emptyList()
+            chatFlow.value = listOf(chatEntry(1L, kind = ChatKind.IM, fromId = peerId, text = "after reset"))
+            assertEquals(1, controller.items.value.size)
 
-        // Append 500 entries and verify a single new emission visits O(1) elements.
-        val largeHistory = ArrayList<ChatEntry>(501)
-        for (i in 1L..500L) {
-            val _ = largeHistory.add(chatEntry(i, kind = ChatKind.LOCAL))
+            // Append 500 entries and verify a single new emission visits O(1) elements.
+            val largeHistory = ArrayList<ChatEntry>(501)
+            for (i in 1L..500L) {
+                val _ = largeHistory.add(chatEntry(i, kind = ChatKind.LOCAL))
+            }
+            chatFlow.value = CountingList(largeHistory.toList())
+
+            val withOneNew = CountingList(largeHistory + chatEntry(501L, kind = ChatKind.IM, fromId = peerId, text = "tail im"))
+            chatFlow.value = withOneNew
+            assertTrue("Expected O(1) tail visits on 501-entry chat, got ${withOneNew.getCount}", withOneNew.getCount <= 4L)
+            assertTrue(controller.items.value.any { it.latestText.contains("tail im") })
+        } finally {
+            scope.cancel()
         }
-        chatFlow.value = CountingList(largeHistory.toList())
-
-        val withOneNew = CountingList(largeHistory + chatEntry(501L, kind = ChatKind.IM, fromId = peerId, text = "tail im"))
-        chatFlow.value = withOneNew
-        assertTrue("Expected O(1) tail visits on 501-entry chat, got ${withOneNew.getCount}", withOneNew.getCount <= 4L)
-        assertTrue(controller.items.value.any { it.latestText.contains("tail im") })
     }
 
     @Test

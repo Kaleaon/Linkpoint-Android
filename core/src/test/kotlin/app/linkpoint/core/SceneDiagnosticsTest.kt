@@ -34,6 +34,7 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Ray3
 import app.linkpoint.core.scene.StereoConfig
 import app.linkpoint.core.scene.Vec3
+import kotlinx.coroutines.cancel
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.float
@@ -1639,29 +1640,33 @@ class SceneDiagnosticsTest {
 
         // ViewerSession exposes eventQueueLatencyMs as null when unmeasured and non-null once recorded.
         val sessionScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob())
-        val session = createTestViewerSession(
-            http = object : app.linkpoint.core.net.Http {
-                override suspend fun get(
-                    url: String,
-                    headers: Map<String, String>,
-                    timeoutMs: Int,
-                    maxResponseBytes: Int,
-                ): app.linkpoint.core.net.HttpResponse = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+        try {
+            val session = createTestViewerSession(
+                http = object : app.linkpoint.core.net.Http {
+                    override suspend fun get(
+                        url: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): app.linkpoint.core.net.HttpResponse = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
 
-                override suspend fun post(
-                    url: String,
-                    body: ByteArray,
-                    contentType: String,
-                    headers: Map<String, String>,
-                    timeoutMs: Int,
-                    maxResponseBytes: Int,
-                ): app.linkpoint.core.net.HttpResponse = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
-            },
-            scope = sessionScope,
-        )
-        assertNull(session.eventQueueLatencyMs)
-        session.recordEventQueueLatencyForTest(42L)
-        assertEquals(42L, session.eventQueueLatencyMs)
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): app.linkpoint.core.net.HttpResponse = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+                },
+                scope = sessionScope,
+            )
+            assertNull(session.eventQueueLatencyMs)
+            session.recordEventQueueLatencyForTest(42L)
+            assertEquals(42L, session.eventQueueLatencyMs)
+        } finally {
+            sessionScope.cancel()
+        }
     }
 
     @Test

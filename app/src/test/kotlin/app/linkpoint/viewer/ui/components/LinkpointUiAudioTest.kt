@@ -8,7 +8,9 @@ import app.linkpoint.viewer.theme.NavChrome
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -18,6 +20,16 @@ import org.junit.Test
 import kotlin.math.abs
 
 class LinkpointUiAudioTest {
+
+    private val managedScopes = ArrayList<CoroutineScope>()
+
+    @After
+    fun tearDownManagedScopes() {
+        managedScopes.forEach { it.cancel() }
+        managedScopes.clear()
+    }
+
+    private fun newManagedScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { val _ = managedScopes.add(it) }
 
     @Test
     fun all21NavChromePacksMapToExpectedFourTonalProfiles() {
@@ -66,7 +78,7 @@ class LinkpointUiAudioTest {
     fun cachedSynthesisProducesDistinctNonSilentPcmAcrossProfilesAndReusesBuffers() {
         val settings = MutableStateFlow(AudioSettings())
         val sounds = LocalUiSounds(
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            scope = newManagedScope(),
             settings = settings,
             clockMs = { 1000L },
             interactionSink = { _, _ -> },
@@ -119,7 +131,7 @@ class LinkpointUiAudioTest {
         val playedInteractions = mutableListOf<Pair<ShortArray, Float>>()
         val playedEvents = mutableListOf<Pair<UiSoundEffect, Float>>()
         val sounds = LocalUiSounds(
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            scope = newManagedScope(),
             settings = settings,
             clockMs = { now },
             interactionSink = { pcm, vol -> playedInteractions += pcm to vol },
