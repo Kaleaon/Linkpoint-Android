@@ -52,12 +52,6 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
-/** Display candidate for the Build Studio Reference coordinate frame picker. */
-internal data class BuildReferenceCandidate(
-    val localId: Long,
-    val label: String,
-)
-
 /**
  * Compact inline Grid & Frame bar placed at the top of [BuildStudioObjectTab]:
  * - World / Local / Reference coordinate frame chips (equal-width row, >= 48dp tall)

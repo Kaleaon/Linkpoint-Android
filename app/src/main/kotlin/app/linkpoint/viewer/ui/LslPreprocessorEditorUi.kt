@@ -54,11 +54,6 @@ import app.linkpoint.viewer.ui.components.ThemedTabRow
 import java.text.NumberFormat
 import java.util.Locale
 
-internal enum class LslEditorTab {
-    SOURCE,
-    PREPROCESSED,
-}
-
 @Composable
 internal fun LslPreprocessorOptionsControl(
     config: LslPreprocessorConfig,
