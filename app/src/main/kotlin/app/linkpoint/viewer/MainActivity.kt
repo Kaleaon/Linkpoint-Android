@@ -816,6 +816,10 @@ class MainActivity :
             return
         }
         if (intent.action == Intent.ACTION_VIEW) {
+            FlickrOAuthCallbackParser.parse(intent.dataString)?.let { callback ->
+                FlickrOAuthCallbackBus.deliver(callback)
+                return
+            }
             intent.dataString?.let { slurl ->
                 val reminderGridScope = intent.getStringExtra(EventReminderNotification.EXTRA_REMINDER_GRID_SCOPE)
                     ?.trim()
