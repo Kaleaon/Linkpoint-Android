@@ -468,7 +468,48 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 val hudTapMacros by host.hudTapMacros.collectAsStateWithLifecycle()
                 val hudMacroStripVisible by host.hudMacroStripVisible.collectAsStateWithLifecycle()
                 val dockedBottomSheetActive = dockedViewportHostActive && !dockedTrailingDrawerActive
-                val showMacroStrip = shouldShowHudMacroStrip(
+                val active2dOrientation = Hud2dLayoutOrientation.fromViewport(
+                    viewportWidthDp = maxWidth.value,
+                    viewportHeightDp = maxHeight.value,
+                )
+                val effectiveCanShowHuds = SharedHudControlCoordinator.canShowHuds(
+                    rlvaCanShowHud = rlvaCanShowHud,
+                    cameraMode = camMode,
+                    showHudsInMouselook = showHudsInMouselook,
+                )
+                val activeQuotaAlert by host.landWatchdog.activeQuotaAlert.collectAsStateWithLifecycle()
+                val activeTopBanner = if (showArPassthroughHud) {
+                    null
+                } else {
+                    resolveActiveTopBanner(
+                        effectiveCanShowHuds = effectiveCanShowHuds,
+                        activeQuotaAlert = activeQuotaAlert,
+                    )
+                }
+                val activeTopBannerHeightDp = if (activeTopBanner != null && !effectiveOneHandedMode.isActive) {
+                    maxOf(with(density) { topBannerHeightPx.toDp() }, HUD_MIN_TOP_BANNER_HEIGHT)
+                } else {
+                    0.dp
+                }
+                val measuredMacroStripWidthDp = if (macroStripWidthPx > 0) {
+                    with(density) { macroStripWidthPx.toDp() }
+                } else {
+                    Dp.Unspecified
+                }
+                val measuredMacroStripHeightDp = if (macroStripHeightPx > 0) {
+                    with(density) { macroStripHeightPx.toDp() }
+                } else {
+                    Dp.Unspecified
+                }
+                val macroStripFallbackDimensions = resolveHudMacroStripFallbackDimensions(
+                    macroStripScale = hudOverlayLayout.macroStripScale,
+                )
+                val effectiveMacroStripHeightDp = resolveWorldInlineMacroStripHeightDp(
+                    measuredMacroStripHeightDp = measuredMacroStripHeightDp,
+                    macroStripScale = hudOverlayLayout.macroStripScale,
+                )
+                val buildFaceDropperVisible = buildFaceDropperActive && activeTool == ActiveWorldTool.BUILD_STUDIO
+                val showMacroStripCandidate = shouldShowHudMacroStrip(
                     zenMode = zenMode,
                     anyOverlayOpen = anyOverlayOpen,
                     hudLoupeActive = hudLoupeActive,
@@ -481,28 +522,14 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     showArPassthroughHud = showArPassthroughHud,
                     hasSelectedPick = pick != null,
                     dockedBottomSheetActive = dockedBottomSheetActive,
+                    hasQuickTouchBanner = banner != null,
+                    buildFaceDropperActive = buildFaceDropperVisible,
                 )
-                if (!showMacroStrip) {
-                    LaunchedEffect(showMacroStrip) {
-                        macroStripWidthPx = 0
-                        macroStripHeightPx = 0
-                    }
-                }
-                val measuredMacroStripWidthDp = if (macroStripWidthPx > 0) {
-                    with(density) { macroStripWidthPx.toDp() }
-                } else {
-                    Dp.Unspecified
-                }
-                val measuredMacroStripHeightDp = if (macroStripHeightPx > 0) {
-                    with(density) { macroStripHeightPx.toDp() }
-                } else {
-                    Dp.Unspecified
-                }
-                val bottomCenterBandWidth = if (showMacroStrip) {
+                val bottomCenterBandWidth = if (showMacroStripCandidate) {
                     val macroWidth = if (measuredMacroStripWidthDp != Dp.Unspecified) {
                         measuredMacroStripWidthDp
                     } else {
-                        HUD_MACRO_STRIP_MAX_WIDTH
+                        macroStripFallbackDimensions.widthDp
                     }
                     maxOf(HUD_STAND_BUTTON_WIDTH, macroWidth)
                 } else {
@@ -543,32 +570,62 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     isOneHandedActive = effectiveOneHandedMode.isActive,
                     measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
                 )
+                val macroStripBottomPadding = resolveHudMacroStripBottomPadding(
+                    bottomCenterBandBottomPadding = bottomCenterBandBottomPadding,
+                    isSeated = isSeated,
+                )
+                val macroStripTopClearance = if (activeTopBannerHeightDp > 0.dp) {
+                    hudTopClearance + activeTopBannerHeightDp + HUD_SLOT_VERTICAL_GUTTER
+                } else {
+                    hudTopClearance
+                }
+                val hasCustomMacroStripPosition = hudOverlayLayout.clusterPositionFor(
+                    Hud2dClusterId.MACRO_STRIP,
+                    active2dOrientation,
+                ) != null
+                val hasMacroStripVerticalClearance = hasCustomMacroStripPosition ||
+                    hasHudMacroStripVerticalClearance(
+                        viewportHeightDp = maxHeight,
+                        topClearanceDp = macroStripTopClearance,
+                        macroStripBottomPaddingDp = macroStripBottomPadding,
+                        macroStripHeightDp = effectiveMacroStripHeightDp,
+                    )
+                val showMacroStrip = shouldShowHudMacroStrip(
+                    zenMode = zenMode,
+                    anyOverlayOpen = anyOverlayOpen,
+                    hudLoupeActive = hudLoupeActive,
+                    hudMacroStripVisible = hudMacroStripVisible,
+                    hasMacros = hudTapMacros.isNotEmpty(),
+                    recordModeEnabled = hudMacroRecordModeEnabled,
+                    imeVisible = imeVisible,
+                    hud2dEditLayoutMode = hud2dEditLayoutMode,
+                    effectiveOneHandedMode = effectiveOneHandedMode,
+                    showArPassthroughHud = showArPassthroughHud,
+                    hasSelectedPick = pick != null,
+                    dockedBottomSheetActive = dockedBottomSheetActive,
+                    hasQuickTouchBanner = banner != null,
+                    buildFaceDropperActive = buildFaceDropperVisible,
+                    hasVerticalClearance = hasMacroStripVerticalClearance,
+                )
+                if (!showMacroStrip) {
+                    LaunchedEffect(showMacroStrip) {
+                        macroStripWidthPx = 0
+                        macroStripHeightPx = 0
+                    }
+                }
                 val macroStripObstacleBounds = if (showMacroStrip) {
                     computeHudMacroStripBounds(
                         viewportWidthDp = maxWidth,
                         viewportHeightDp = maxHeight,
-                        bottomPaddingDp = bottomCenterBandBottomPadding,
+                        bottomPaddingDp = macroStripBottomPadding,
                         extraHudPadH = extraHudPadH,
                         trailingDrawerClearance = trailingDrawerClearance,
                         measuredWidthDp = measuredMacroStripWidthDp,
                         measuredHeightDp = measuredMacroStripHeightDp,
+                        macroStripScale = hudOverlayLayout.macroStripScale,
                     )
                 } else {
                     null
-                }
-                val effectiveCanShowHuds = SharedHudControlCoordinator.canShowHuds(
-                    rlvaCanShowHud = rlvaCanShowHud,
-                    cameraMode = camMode,
-                    showHudsInMouselook = showHudsInMouselook,
-                )
-                val activeQuotaAlert by host.landWatchdog.activeQuotaAlert.collectAsStateWithLifecycle()
-                val activeTopBanner = if (showArPassthroughHud) {
-                    null
-                } else {
-                    resolveActiveTopBanner(
-                        effectiveCanShowHuds = effectiveCanShowHuds,
-                        activeQuotaAlert = activeQuotaAlert,
-                    )
                 }
                 LaunchedEffect(desktopCameraHudVisible) {
                     if (!desktopCameraHudVisible) {
@@ -624,10 +681,6 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 } else {
                     Hud2dClusterId.MOVEMENT_PAD
                 }
-                val active2dOrientation = Hud2dLayoutOrientation.fromViewport(
-                    viewportWidthDp = maxWidth.value,
-                    viewportHeightDp = maxHeight.value,
-                )
                 val bottomEndClusterAtBottomEnd = isBottomClusterInBottomEndCorner(
                     customPosition = hudOverlayLayout.clusterPositionFor(bottomEndClusterId, active2dOrientation),
                 )
@@ -773,11 +826,6 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 } else {
                     emptyList()
                 }
-                val activeTopBannerHeightDp = if (activeTopBanner != null && !effectiveOneHandedMode.isActive) {
-                    maxOf(with(density) { topBannerHeightPx.toDp() }, HUD_MIN_TOP_BANNER_HEIGHT)
-                } else {
-                    0.dp
-                }
                 val baseInlineBottomPadding = resolveDockedBottomCenterBandBottomPadding(
                     showMovementPad = showMovementPadForMode,
                     showActionCluster = hudVisibility.showActionCluster,
@@ -809,15 +857,11 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
                 )
                 val maxSafeInlineBottomPadding = (maxHeight - 120.dp).coerceAtLeast(0.dp)
-                val effectiveMacroStripHeightDp = resolveWorldInlineMacroStripHeightDp(
-                    measuredMacroStripHeightDp = measuredMacroStripHeightDp,
-                    macroStripScale = hudOverlayLayout.macroStripScale,
-                )
                 val inlineBottomPadding = resolveWorldInlineSubViewBottomPadding(
                     baseBottomCenterPadding = baseInlineBottomPadding,
                     isSeated = isSeated,
                     hudMacroStripVisible = showMacroStrip,
-                    macroStripBottomPadding = bottomCenterBandBottomPadding,
+                    macroStripBottomPadding = macroStripBottomPadding,
                     macroStripHeight = effectiveMacroStripHeightDp,
                 ).coerceAtMost(maxSafeInlineBottomPadding)
                 val effectiveInlineTopClearance = resolveWorldInlineTopClearance(
@@ -1358,7 +1402,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                             Modifier.padding(
                                 start = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH,
                                 end = endPadding,
-                                bottom = bottomCenterBandBottomPadding,
+                                bottom = macroStripBottomPadding,
                             )
                         },
                     ) { _ ->
