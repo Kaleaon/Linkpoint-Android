@@ -2,13 +2,7 @@ package app.linkpoint.viewer
 
 import android.util.Log
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.core.diagnostics.BugReportSeverity
-import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
-import app.linkpoint.core.diagnostics.RenderDebugFilter
-import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
-import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
-import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
-import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
+import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.env.PrecipitationKind
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.login.Grid
@@ -29,6 +23,7 @@ import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.MobileMaterialCompiler
@@ -259,7 +254,7 @@ class McpSessionBridgeImpl(
             "apply_avatar_pose" -> {
                 val presetName = arguments.argLower("preset")
                 if (presetName == "reset" || presetName == "off" || presetName == "clear") {
-                    host.resetAvatarPose()
+                    host.avatarPoser.resetAvatarPose()
                     McpExecutionResult(text = "Avatar Poser reset and disabled.")
                 } else {
                     val preset = AvatarPoser.BUILT_IN_PRESETS.firstOrNull {
@@ -268,7 +263,7 @@ class McpSessionBridgeImpl(
                         isError = true,
                         text = "Unknown pose preset '$presetName'. Try relaxed, wave, heroic, editorial, or reset.",
                     )
-                    host.applyPosePreset(preset)
+                    host.avatarPoser.applyPosePreset(preset)
                     McpExecutionResult(text = "Applied Avatar Poser preset '${preset.name}'.")
                 }
             }
@@ -292,7 +287,7 @@ class McpSessionBridgeImpl(
                 if (intensity != null) {
                     next = next.copy(intensity = intensity.coerceIn(0f, 1f))
                 }
-                host.updateWeatherSettings(next)
+                host.auroraWeather.updateWeatherSettings(next)
                 McpExecutionResult(text = "Dynamic weather set to '${preset.label}' (intensity ${(next.intensity * 100).toInt()}%).")
             }
 
@@ -320,7 +315,7 @@ class McpSessionBridgeImpl(
                 arguments.argFloat("focusDistanceMeters")?.let { focus ->
                     current = current.copy(dofFocusDistanceMeters = focus.coerceIn(0.6f, 64f))
                 }
-                host.updateCinematicLook(current)
+                host.auroraWeather.updateCinematicLook(current)
                 McpExecutionResult(
                     text = "Cinematic look updated: filter=${current.lookFilter.label}, backdrop=${current.studioBackdrop.label}, dof=${current.dofEnabled}.",
                 )
@@ -1476,7 +1471,7 @@ class McpSessionBridgeImpl(
 
         return when (mode) {
             "shared", "region" -> {
-                host.useSharedEnvironment()
+                host.auroraWeather.useSharedEnvironment()
                 McpExecutionResult(text = "Reverted to shared parcel/region EEP environment.")
             }
 
@@ -1498,7 +1493,7 @@ class McpSessionBridgeImpl(
                         text = "EEP settings item '${presetArg.ifEmpty { itemUuidArg }}' not found in loaded inventory.",
                     )
                 }
-                val parsed = runCatching { host.applyInventorySettingsLocally(targetItem) }.getOrNull()
+                val parsed = runCatching { host.auroraWeather.applyInventorySettingsLocally(targetItem) }.getOrNull()
                 if (parsed != null) {
                     McpExecutionResult(text = "Applied inventory EEP environment '${targetItem.name}'.")
                 } else {
@@ -1512,7 +1507,7 @@ class McpSessionBridgeImpl(
             else -> {
                 val skyName = presetArg.ifEmpty { "Midday" }
                 if (skyName.equals("region", ignoreCase = true) || skyName.equals("shared", ignoreCase = true)) {
-                    host.useSharedEnvironment()
+                    host.auroraWeather.useSharedEnvironment()
                     return McpExecutionResult(text = "Reverted to shared parcel/region EEP environment.")
                 }
                 val (azDeg, elDeg) = when (skyName.lowercase()) {
@@ -1522,7 +1517,7 @@ class McpSessionBridgeImpl(
                     "midnight", "night" -> 0f to -30f
                     else -> null to null
                 }
-                host.setPhototoolsSkyPreset(
+                host.auroraWeather.setPhototoolsSkyPreset(
                     preset = skyName,
                     azimuthDeg = azDeg,
                     elevationDeg = elDeg,

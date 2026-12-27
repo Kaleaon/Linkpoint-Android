@@ -61,6 +61,31 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             },
         )
 
+    def test_reusable_opensim_workflow_triggers_opensim_and_ci_helpers_only(self) -> None:
+        flags = detector.classify_changed_files([".github/workflows/reusable-opensim-live.yml"])
+        self.assertEqual(
+            flags,
+            {
+                "code": True,
+                "ci_helpers": True,
+                "firestore_rules": False,
+                "spotless": False,
+                "spotless_full": False,
+                "core": False,
+                "mockgrid": False,
+                "jvm_gradle": False,
+                "jvm_tests": False,
+                "app": False,
+                "wear": False,
+                "filament_matc": False,
+                "app_build": False,
+                "app_instrumentation": False,
+                "import_build": False,
+                "benchmarks": False,
+                "opensim": True,
+            },
+        )
+
     def test_test_vectors_triggers_core_only(self) -> None:
         flags = detector.classify_changed_files(["test-vectors/protocol/master_message_template_vectors.json"])
         self.assertEqual(
@@ -157,6 +182,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "settings.gradle.kts",
             "gradle.properties",
             ".github/workflows/opensim-live.yml",
+            ".github/workflows/reusable-opensim-live.yml",
         ]
         for path in opensim_paths:
             with self.subTest(opensim_path=path):

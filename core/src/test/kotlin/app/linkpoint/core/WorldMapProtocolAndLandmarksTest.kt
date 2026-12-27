@@ -413,8 +413,8 @@ class WorldMapProtocolAndLandmarksTest {
 
                 assertEquals(totalCount, resolvedMap.size)
                 assertTrue(
-                    "Expected bounded parallel HTTP concurrency in 2..${ViewerSession.LANDMARK_FETCH_CONCURRENCY}, got ${peakHttp.get()}",
-                    peakHttp.get() in 2..ViewerSession.LANDMARK_FETCH_CONCURRENCY,
+                    "Expected bounded parallel HTTP concurrency in 2..${LANDMARK_FETCH_CONCURRENCY}, got ${peakHttp.get()}",
+                    peakHttp.get() in 2..LANDMARK_FETCH_CONCURRENCY,
                 )
                 // Serial execution takes >= 18 * 80 ms = 1,440 ms; parallel with concurrency 6 takes ~240 ms.
                 assertTrue(

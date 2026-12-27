@@ -403,6 +403,10 @@ int32_t rasterize_occluders_and_build_hiz(
         0,
         0.0f,
         0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
         hiz_pyramid,
         hiz_capacity);
 }
@@ -417,6 +421,10 @@ int32_t rasterize_terrain_and_occluders_and_build_hiz(
     int32_t terrain_grid_dim,
     float terrain_cell_size,
     float terrain_skirt_depth,
+    float cam_x,
+    float cam_y,
+    float cam_z,
+    float camera_clearance,
     float* hiz_pyramid,
     int32_t hiz_capacity) {
     if (view_proj_col_major == nullptr || hiz_pyramid == nullptr || occluder_count < 0 || terrain_grid_dim < 0) {
@@ -501,33 +509,52 @@ int32_t rasterize_terrain_and_occluders_and_build_hiz(
         return wrote_face;
     };
 
-    // 1. Rasterize conservative terrain heightfield cells (skipping unloaded NaN cells).
+    // 1. Rasterize conservative terrain heightfield cells (skipping unloaded NaN cells and underground cameras).
     if (terrain_grid_dim > 0) {
-        for (int32_t gy = 0; gy < terrain_grid_dim; ++gy) {
-            const float y0 = static_cast<float>(gy) * terrain_cell_size;
-            const float y1 = y0 + terrain_cell_size;
-            const int32_t row_off = gy * terrain_grid_dim;
-            for (int32_t gx = 0; gx < terrain_grid_dim; ++gx) {
-                const float min_h = terrain_min_heights[row_off + gx];
-                if (!std::isfinite(min_h)) continue;
-                const float x0 = static_cast<float>(gx) * terrain_cell_size;
-                const float x1 = x0 + terrain_cell_size;
-                const float z1 = min_h;
-                const float z0 = min_h - terrain_skirt_depth;
-
-                bool any_in_front = false;
-                for (int32_t c = 0; c < 8; ++c) {
-                    const float px = (c & 1) ? x1 : x0;
-                    const float py = (c & 2) ? y1 : y0;
-                    const float pz = (c & 4) ? z1 : z0;
-                    corners[c] = transform_point(view_proj_col_major, px, py, pz);
-                    if (corners[c].w >= kNearClipW) {
-                        any_in_front = true;
+        bool skip_terrain = false;
+        if (std::isfinite(cam_x) && std::isfinite(cam_y) && std::isfinite(cam_z) &&
+            std::isfinite(camera_clearance)) {
+            const float gx_f = std::floor(cam_x / terrain_cell_size);
+            const float gy_f = std::floor(cam_y / terrain_cell_size);
+            const float grid_dim_f = static_cast<float>(terrain_grid_dim);
+            if (gx_f >= 0.0f && gx_f < grid_dim_f && gy_f >= 0.0f && gy_f < grid_dim_f) {
+                const int32_t cam_gx = static_cast<int32_t>(gx_f);
+                const int32_t cam_gy = static_cast<int32_t>(gy_f);
+                if (cam_gx >= 0 && cam_gx < terrain_grid_dim && cam_gy >= 0 && cam_gy < terrain_grid_dim) {
+                    const float cam_min_h = terrain_min_heights[cam_gy * terrain_grid_dim + cam_gx];
+                    if (std::isfinite(cam_min_h) && cam_z <= cam_min_h + camera_clearance) {
+                        skip_terrain = true;
                     }
                 }
-                if (!any_in_front) continue;
-                if (rasterize_corners(true)) {
-                    rasterized++;
+            }
+        }
+        if (!skip_terrain) {
+            for (int32_t gy = 0; gy < terrain_grid_dim; ++gy) {
+                const float y0 = static_cast<float>(gy) * terrain_cell_size;
+                const float y1 = y0 + terrain_cell_size;
+                const int32_t row_off = gy * terrain_grid_dim;
+                for (int32_t gx = 0; gx < terrain_grid_dim; ++gx) {
+                    const float min_h = terrain_min_heights[row_off + gx];
+                    if (!std::isfinite(min_h)) continue;
+                    const float x0 = static_cast<float>(gx) * terrain_cell_size;
+                    const float x1 = x0 + terrain_cell_size;
+                    const float z1 = min_h;
+                    const float z0 = min_h - terrain_skirt_depth;
+
+                    bool any_in_front = false;
+                    for (int32_t c = 0; c < 8; ++c) {
+                        const float px = (c & 1) ? x1 : x0;
+                        const float py = (c & 2) ? y1 : y0;
+                        const float pz = (c & 4) ? z1 : z0;
+                        corners[c] = transform_point(view_proj_col_major, px, py, pz);
+                        if (corners[c].w >= kNearClipW) {
+                            any_in_front = true;
+                        }
+                    }
+                    if (!any_in_front) continue;
+                    if (rasterize_corners(true)) {
+                        rasterized++;
+                    }
                 }
             }
         }

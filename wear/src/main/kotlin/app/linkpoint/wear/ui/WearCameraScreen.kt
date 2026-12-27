@@ -8,7 +8,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -43,12 +45,29 @@ internal fun WearCameraScreen(
 ) {
     val norm = cameraStatus.normalized()
     var localCountdown by remember { mutableIntStateOf(0) }
+    var lastHandledStatus by remember { mutableStateOf(norm) }
+    val currentEmitFeedback by rememberUpdatedState(rememberWearFeedback())
     val transformationSpec = rememberTransformationSpec()
 
     LaunchedEffect(localCountdown) {
         if (localCountdown > 0) {
+            currentEmitFeedback(WearFeedbackCue.COUNTDOWN_TICK)
             delay(1_000L)
             localCountdown -= 1
+        }
+    }
+
+    LaunchedEffect(norm) {
+        if (norm == lastHandledStatus) return@LaunchedEffect
+        lastHandledStatus = norm
+        when (norm.state) {
+            WearCameraCaptureState.SAVED -> currentEmitFeedback(WearFeedbackCue.SUCCESS)
+
+            WearCameraCaptureState.ERROR -> currentEmitFeedback(WearFeedbackCue.ERROR)
+
+            WearCameraCaptureState.IDLE,
+            WearCameraCaptureState.CAPTURING,
+            -> Unit
         }
     }
 
