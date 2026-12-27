@@ -4,9 +4,11 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.pm.ProviderInfo
 import android.database.Cursor
+import android.database.MatrixCursor
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -1427,6 +1429,52 @@ class OfflineBuildStudioComposeRobolectricTest {
         }
     }
 
+    internal class TestPfsDocumentProvider : ContentProvider() {
+        override fun onCreate(): Boolean = true
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?,
+        ): Cursor? {
+            val file = filesByPath[uri.path] ?: return null
+            return MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
+                addRow(arrayOf(file.name, file.length()))
+            }
+        }
+
+        override fun getType(uri: Uri): String = "application/zip"
+
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+
+        override fun update(
+            uri: Uri,
+            values: ContentValues?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+        ): Int = 0
+
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+            val file = requireNotNull(filesByPath[uri.path]) { "No test file registered for $uri" }
+            val pfdMode = if (mode.contains('w')) {
+                ParcelFileDescriptor.MODE_CREATE or
+                    ParcelFileDescriptor.MODE_TRUNCATE or
+                    ParcelFileDescriptor.MODE_WRITE_ONLY
+            } else {
+                ParcelFileDescriptor.MODE_READ_ONLY
+            }
+            return ParcelFileDescriptor.open(file, pfdMode)
+        }
+
+        companion object {
+            val filesByPath = HashMap<String, File>()
+        }
+    }
+
     @Test
     fun pfsOpenBypassesConfirmationWhenEmptyAndCleanAndPromptsWhenSceneHasPrims() {
         val state = OfflineBuildStudioState()
@@ -2035,8 +2083,8 @@ class OfflineBuildStudioComposeRobolectricTest {
             prims = seedState.buildLocalScenePrims(),
             pbrMaterials = mapOf(
                 pbrMatId to GltfMaterial(
-                    baseColorTexture = TextureSlot(assetId = pbrTexId),
                     metallicFactor = 0.65f,
+                    textures = mapOf(TextureSlot.BASE_COLOR to pbrTexId),
                 ),
             ),
             assets = mapOf(
