@@ -991,6 +991,7 @@
     <string name="hop_itinerary_name_label">行程名称</string>
     <string name="hop_itinerary_new_tour">新建行程</string>
     <string name="hop_itinerary_no_stops_hint">可从收藏夹、地标、历史记录、SLURL 输入或日历提醒中添加站点。</string>
+    <string name="hop_itinerary_no_stops_title">暂无站点</string>
     <string name="hop_itinerary_progress_summary">已访问: %1$d/%2$d · 已延后: %3$d</string>
     <string name="hop_itinerary_queued_for_login_status">行程 %1$s 已加入下次登录队列 (站点: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">重命名巡游行程</string>
@@ -1642,6 +1643,9 @@
     <string name="more_profile_subtitle">简介、精选地点、群组与居民详情</string>
     <string name="my_environments_active_badge">当前</string>
     <string name="my_environments_empty">已加载的物品栏文件夹中未找到 EEP 设置资产。</string>
+    <string name="my_environments_empty_filtered">没有符合当前搜索或筛选条件的环境。</string>
+    <string name="my_environments_empty_filtered_title">没有匹配的环境</string>
+    <string name="my_environments_empty_title">未找到环境设置</string>
     <string name="my_environments_error_load_failed">加载设置资源失败</string>
     <string name="my_environments_filter_all">全部</string>
     <string name="my_environments_filter_day_cycle">昼夜循环</string>

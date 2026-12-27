@@ -1041,6 +1041,7 @@
     <string name="hop_itinerary_name_label">Nombre del recorrido</string>
     <string name="hop_itinerary_new_tour">Nuevo recorrido</string>
     <string name="hop_itinerary_no_stops_hint">Añade paradas desde Favoritos, Hitos, Historial, entrada SLURL o recordatorios del Calendario.</string>
+    <string name="hop_itinerary_no_stops_title">Aún no hay paradas</string>
     <string name="hop_itinerary_progress_summary">Visitadas: %1$d/%2$d · Aplazadas: %3$d</string>
     <string name="hop_itinerary_queued_for_login_status">Recorrido %1$s en cola para el próximo inicio de sesión (paradas: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">Renombrar recorrido</string>
@@ -1780,6 +1781,9 @@
     <string name="more_profile_subtitle">Biografía, favoritos, grupos y detalles de residente</string>
     <string name="my_environments_active_badge">Activo</string>
     <string name="my_environments_empty">No se encontraron recursos de entorno EEP en las carpetas cargadas del inventario.</string>
+    <string name="my_environments_empty_filtered">Ningún entorno coincide con tu búsqueda o filtro actual.</string>
+    <string name="my_environments_empty_filtered_title">No hay entornos coincidentes</string>
+    <string name="my_environments_empty_title">No se encontraron entornos</string>
     <string name="my_environments_error_load_failed">No se pudo cargar el recurso de ajustes</string>
     <string name="my_environments_filter_all">Todos</string>
     <string name="my_environments_filter_day_cycle">Ciclo diurno</string>

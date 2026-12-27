@@ -563,6 +563,7 @@
     <string name="land_watchdog_dismiss_cd">Ignora avviso quota terreno</string>
     <string name="land_watchdog_edit_lease_title">Modifica contratto di affitto</string>
     <string name="land_watchdog_empty_state">Nessun affitto monitorato. Paga una cassa d\'affitto, ricevi un IM di scadenza o tocca Aggiungi affitto.</string>
+    <string name="land_watchdog_empty_title">Nessun affitto monitorato</string>
     <string name="land_watchdog_error_expiry_format">Usa YYYY-MM-DD HH:MM per la scadenza.</string>
     <string name="land_watchdog_error_name_required">Inserisci il nome della cassa d\'affitto o della parcella.</string>
     <string name="land_watchdog_field_box_name">Nome cassa d\'affitto</string>
@@ -3199,6 +3200,10 @@
     <string name="world_gestures_deactivate_cd">Disattiva %1$s</string>
     <string name="world_gestures_disabled_banner">I gesti sono disattivati. I comandi in chat e la riproduzione sono in pausa mentre i tuoi gesti attivi restano salvati.</string>
     <string name="world_gestures_done_selecting">Fine</string>
+    <string name="world_gestures_empty_active_title">Nessun gesto attivo</string>
+    <string name="world_gestures_empty_inventory_search_title">Nessuna corrispondenza nell\'inventario</string>
+    <string name="world_gestures_empty_inventory_title">Nessun gesto nell\'inventario</string>
+    <string name="world_gestures_empty_search_title">Nessun gesto corrispondente</string>
     <string name="world_gestures_enable_action">Attiva gesti</string>
     <string name="world_gestures_enabled_label">Gesti attivati</string>
     <string name="world_gestures_fallback_name">Gesto %1$s</string>
@@ -3471,6 +3476,7 @@
     <string name="world_inspect_attachments_creator_profile">Profilo creatore</string>
     <string name="world_inspect_attachments_derender_cd">Nascondi %1$s</string>
     <string name="world_inspect_attachments_derender_temp">Nascondi temporaneamente</string>
+    <string name="world_inspect_attachments_empty_title">Nessun allegato indossato</string>
     <plurals name="world_inspect_attachments_header_summary">
         <item quantity="one">%1$s · %2$s ARC · %3$d allegato</item>
         <item quantity="many">%1$s · %2$s ARC · %3$d allegati</item>
@@ -3481,6 +3487,7 @@
     <string name="world_inspect_attachments_mesh_badge">Maglia</string>
     <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s triangoli</string>
     <string name="world_inspect_attachments_no_matches">Nessun allegato corrispondente.</string>
+    <string name="world_inspect_attachments_no_matches_title">Nessun allegato corrispondente</string>
     <string name="world_inspect_attachments_owner_profile">Profilo proprietario</string>
     <string name="world_inspect_attachments_search_placeholder">Cerca allegati o creatori</string>
     <string name="world_inspect_attachments_sort_attach_point">Punto di attacco</string>
@@ -3943,7 +3950,10 @@
     <string name="world_map_landmark_saved_pinned">Segnaposto salvato e fissato nei Preferiti</string>
     <string name="world_map_landmarks_all">Tutti</string>
     <string name="world_map_landmarks_empty">Nessun segnalibro caricato. Salva il punto attuale o apri i Segnalibri dell\'Inventario.</string>
+    <string name="world_map_landmarks_empty_favorites">Ancora nessun segnaposto preferito.</string>
     <string name="world_map_landmarks_empty_filtered">Nessun segnalibro corrisponde a \"%1$s\".</string>
+    <string name="world_map_landmarks_empty_filtered_title">Nessun segnaposto corrispondente</string>
+    <string name="world_map_landmarks_empty_title">Ancora nessun segnaposto</string>
     <string name="world_map_landmarks_favorites">Preferiti</string>
     <string name="world_map_landmarks_filter">Filtra segnalibri…</string>
     <string name="world_map_landmarks_locate">Localizza</string>

@@ -551,6 +551,7 @@
     <string name="land_watchdog_dismiss_cd">土地クォータ警告を閉じる</string>
     <string name="land_watchdog_edit_lease_title">レンタル契約を編集</string>
     <string name="land_watchdog_empty_state">追跡中のレンタルはまだありません。レンタルボックスに支払うか、期限IMを受信するか、「レンタルを追加」をタップしてください。</string>
+    <string name="land_watchdog_empty_title">追跡中の賃貸契約がありません</string>
     <string name="land_watchdog_error_expiry_format">有効期限には YYYY-MM-DD HH:MM 形式を使用してください。</string>
     <string name="land_watchdog_error_name_required">レンタルボックス名または区画名を入力してください。</string>
     <string name="land_watchdog_field_box_name">レンタルボックス名</string>
@@ -2951,6 +2952,10 @@
     <string name="world_gestures_deactivate_cd">%1$s を無効化</string>
     <string name="world_gestures_disabled_banner">ジェスチャーはミュート中です。有効なジェスチャーは保持されたまま、チャットトリガーと再生が一時停止されています。</string>
     <string name="world_gestures_done_selecting">完了</string>
+    <string name="world_gestures_empty_active_title">有効なジェスチャーがありません</string>
+    <string name="world_gestures_empty_inventory_search_title">インベントリに一致がありません</string>
+    <string name="world_gestures_empty_inventory_title">インベントリにジェスチャーがありません</string>
+    <string name="world_gestures_empty_search_title">一致するジェスチャーがありません</string>
     <string name="world_gestures_enable_action">ジェスチャーを有効にする</string>
     <string name="world_gestures_enabled_label">ジェスチャー有効</string>
     <string name="world_gestures_fallback_name">ジェスチャー %1$s</string>
@@ -3191,6 +3196,7 @@
     <string name="world_inspect_attachments_creator_profile">作成者のプロフィール</string>
     <string name="world_inspect_attachments_derender_cd">%1$s を非表示</string>
     <string name="world_inspect_attachments_derender_temp">一時的に非表示</string>
+    <string name="world_inspect_attachments_empty_title">装着中のアタッチメントがありません</string>
     <plurals name="world_inspect_attachments_header_summary">
         <item quantity="other">%1$s · %2$s ARC · 装着物 %3$d 点</item>
     </plurals>
@@ -3199,6 +3205,7 @@
     <string name="world_inspect_attachments_mesh_badge">メッシュ</string>
     <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s 三角形</string>
     <string name="world_inspect_attachments_no_matches">一致する装着物がありません。</string>
+    <string name="world_inspect_attachments_no_matches_title">一致するアタッチメントがありません</string>
     <string name="world_inspect_attachments_owner_profile">所有者のプロフィール</string>
     <string name="world_inspect_attachments_search_placeholder">装着物または作成者を検索</string>
     <string name="world_inspect_attachments_sort_attach_point">装着ポイント</string>
@@ -3635,7 +3642,10 @@
     <string name="world_map_landmark_saved_pinned">ランドマークを保存してお気に入りに固定しました</string>
     <string name="world_map_landmarks_all">すべて</string>
     <string name="world_map_landmarks_empty">ランドマークはまだ読み込まれていません。現在地をブックマークするか、インベントリのランドマークを開いてください。</string>
+    <string name="world_map_landmarks_empty_favorites">お気に入りのランドマークはまだありません。</string>
     <string name="world_map_landmarks_empty_filtered">「%1$s」に一致するランドマークはありません。</string>
+    <string name="world_map_landmarks_empty_filtered_title">一致するランドマークがありません</string>
+    <string name="world_map_landmarks_empty_title">ランドマークがありません</string>
     <string name="world_map_landmarks_favorites">お気に入り</string>
     <string name="world_map_landmarks_filter">ランドマークを絞り込む…</string>
     <string name="world_map_landmarks_locate">位置を表示</string>

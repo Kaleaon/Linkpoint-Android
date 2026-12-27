@@ -698,6 +698,7 @@
     <string name="settings_auto_replace_new_list">Nova lista</string>
     <string name="settings_auto_replace_new_list_dialog_title">Nova lista de substituição</string>
     <string name="settings_auto_replace_no_entries">Nenhuma entrada ainda. Toque em Adicionar entrada para criar uma substituição.</string>
+    <string name="settings_auto_replace_no_entries_title">Nenhuma entrada de substituição</string>
     <string name="settings_auto_replace_no_lists">Nenhuma lista de substituição configurada. Toque em Nova lista ou Importar lista.</string>
     <string name="settings_auto_replace_replacement_empty_error">O texto de substituição não pode ficar vazio.</string>
     <string name="settings_auto_replace_replacement_label">Substituição</string>
@@ -2285,6 +2286,7 @@
     <string name="settings_outfits_appearance_live_shape_subtitle">Atualizações dos volumes de colisão local e sincroniza VisualParams com a grade.</string>
     <string name="settings_outfits_appearance_loading_wearable">Carregando wearable…</string>
     <string name="settings_outfits_appearance_no_inventory_textures">Nenhuma textura carregada no inventário ainda. Abra sua pasta de Texturas ou cole um UUID de textura abaixo.</string>
+    <string name="settings_outfits_appearance_no_inventory_textures_title">Nenhuma textura carregada</string>
     <string name="settings_outfits_appearance_no_modify_hint">Não modifique o item - use Salvar como cópia</string>
     <string name="settings_outfits_appearance_outfits">Roupas</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">Elasticidade da barriga</string>
@@ -2344,6 +2346,7 @@
     <string name="settings_outfits_appearance_shape_save_failed">Não foi possível salvar a forma do corpo.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Limpar a busca</string>
     <string name="settings_outfits_appearance_shape_search_empty">Nenhuma barra de formato combina com \"%1$s\".</string>
+    <string name="settings_outfits_appearance_shape_search_empty_title">Nenhum controle correspondente</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="one">Pesquisar %1$d controle de forma…</item>
         <item quantity="many">Pesquisar %1$d controles de forma…</item>
@@ -2583,6 +2586,7 @@
     <string name="settings_parcel_admin_media_texture_picker_title">Escolher textura de substituição</string>
     <string name="settings_parcel_admin_media_width">Largura (px)</string>
     <string name="settings_parcel_admin_no_object_owners">Nenhum objeto reportado neste terreno ainda.</string>
+    <string name="settings_parcel_admin_no_object_owners_title">Nenhum objeto no terreno</string>
     <string name="settings_parcel_admin_not_authorized">Você não tem permissão para editar este pacote.</string>
     <string name="settings_parcel_admin_object_owners_title">Proprietários de objetos</string>
     <string name="settings_parcel_admin_objects_section_title">Objetos do terreno e retorno automático</string>

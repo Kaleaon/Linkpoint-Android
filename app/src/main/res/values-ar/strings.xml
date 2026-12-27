@@ -1116,6 +1116,7 @@
     <string name="hop_itinerary_name_label">اسم الجولة</string>
     <string name="hop_itinerary_new_tour">جولة جديدة</string>
     <string name="hop_itinerary_no_stops_hint">أضف محطات من المفضلة أو المعالم أو السجل أو إدخال SLURL أو تذكيرات التقويم.</string>
+    <string name="hop_itinerary_no_stops_title">لا توجد محطات بعد</string>
     <string name="hop_itinerary_progress_summary">المزارة: %1$d/%2$d · المؤجلة: %3$d</string>
     <string name="hop_itinerary_queued_for_login_status">تمت إضافة الجولة %1$s إلى قائمة الانتظار لتسجيل الدخول التالي (المحطات: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">إعادة تسمية الجولة</string>
@@ -1987,6 +1988,9 @@
     <string name="more_profile_subtitle">السيرة الذاتية والمفضلات والمجموعات وتفاصيل المقيم</string>
     <string name="my_environments_active_badge">نشط</string>
     <string name="my_environments_empty">لم يتم العثور على أصول إعدادات EEP في مجلدات المخزون المحمّلة.</string>
+    <string name="my_environments_empty_filtered">لا توجد بيئات تطابق بحثك أو الفلتر الحالي.</string>
+    <string name="my_environments_empty_filtered_title">لا توجد بيئات مطابقة</string>
+    <string name="my_environments_empty_title">لم يتم العثور على بيئات</string>
     <string name="my_environments_error_load_failed">تعذّر تحميل أصل الإعدادات</string>
     <string name="my_environments_filter_all">الكل</string>
     <string name="my_environments_filter_day_cycle">دورة اليوم</string>

@@ -698,6 +698,7 @@
     <string name="settings_auto_replace_new_list">Nueva lista</string>
     <string name="settings_auto_replace_new_list_dialog_title">Nueva lista de reemplazo</string>
     <string name="settings_auto_replace_no_entries">Aún no hay entradas. Toca Añadir entrada para crear un reemplazo.</string>
+    <string name="settings_auto_replace_no_entries_title">Sin entradas de reemplazo</string>
     <string name="settings_auto_replace_no_lists">No hay listas de reemplazo configuradas. Toca Nueva lista o Importar lista para añadir una.</string>
     <string name="settings_auto_replace_replacement_empty_error">El texto de reemplazo no puede estar vacío.</string>
     <string name="settings_auto_replace_replacement_label">Reemplazo</string>
@@ -2285,6 +2286,7 @@
     <string name="settings_outfits_appearance_live_shape_subtitle">Actualiza los volúmenes de colisión de malla ajustada localmente y sincroniza VisualParams con la cuadrícula</string>
     <string name="settings_outfits_appearance_loading_wearable">Carga usable…</string>
     <string name="settings_outfits_appearance_no_inventory_textures">Aún no hay texturas cargadas en inventario. Abre la carpeta Textures o pega una textura UUID a continuación.</string>
+    <string name="settings_outfits_appearance_no_inventory_textures_title">No hay texturas cargadas</string>
     <string name="settings_outfits_appearance_no_modify_hint">No-modificar el artículo — use Guardar como Copiar</string>
     <string name="settings_outfits_appearance_outfits">Atuendos</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">Rebote de abdomen</string>
@@ -2344,6 +2346,7 @@
     <string name="settings_outfits_appearance_shape_save_failed">No se pudo guardar la forma del cuerpo.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Búsqueda clara</string>
     <string name="settings_outfits_appearance_shape_search_empty">No hay forma de deslizadores que coincidan con \"%1$s\".</string>
+    <string name="settings_outfits_appearance_shape_search_empty_title">No hay controles coincidentes</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="one">Búsqueda %1$d forma slider…</item>
         <item quantity="many">Buscar deslizadores de forma %1$d…</item>
@@ -2583,6 +2586,7 @@
     <string name="settings_parcel_admin_media_texture_picker_title">Elegir textura de reemplazo</string>
     <string name="settings_parcel_admin_media_width">Anchura (px)</string>
     <string name="settings_parcel_admin_no_object_owners">Aún no se han reportado objetos en esta parcela.</string>
+    <string name="settings_parcel_admin_no_object_owners_title">Sin objetos en la parcela</string>
     <string name="settings_parcel_admin_not_authorized">Usted no tiene permiso para editar este paquete.</string>
     <string name="settings_parcel_admin_object_owners_title">Propietarios de objetos</string>
     <string name="settings_parcel_admin_objects_section_title">Objetos de parcela y devolución automática</string>

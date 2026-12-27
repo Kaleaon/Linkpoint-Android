@@ -1016,6 +1016,7 @@
     <string name="hop_itinerary_name_label">Tourname</string>
     <string name="hop_itinerary_new_tour">Neue Tour</string>
     <string name="hop_itinerary_no_stops_hint">Füge Stopps aus Favoriten, Landmarken, Verlauf, SLURL-Eingabe oder Kalendererinnerungen hinzu.</string>
+    <string name="hop_itinerary_no_stops_title">Noch keine Stationen</string>
     <string name="hop_itinerary_progress_summary">Besucht: %1$d/%2$d · Zurückgestellt: %3$d</string>
     <string name="hop_itinerary_queued_for_login_status">Tour %1$s für die nächste Anmeldung vorgemerkt (Stopps: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">Hop-Tour umbenennen</string>
@@ -1711,6 +1712,9 @@
     <string name="more_profile_subtitle">Biografie, Empfehlungen, Gruppen und Bewohnerdetails</string>
     <string name="my_environments_active_badge">Aktiv</string>
     <string name="my_environments_empty">Keine EEP-Einstellungs-Assets in den geladenen Inventarordnern gefunden.</string>
+    <string name="my_environments_empty_filtered">Keine Umgebungen entsprechen deiner aktuellen Suche oder deinem Filter.</string>
+    <string name="my_environments_empty_filtered_title">Keine passenden Umgebungen</string>
+    <string name="my_environments_empty_title">Keine Umgebungen gefunden</string>
     <string name="my_environments_error_load_failed">Einstellungs-Asset konnte nicht geladen werden</string>
     <string name="my_environments_filter_all">Alle</string>
     <string name="my_environments_filter_day_cycle">Tageszyklus</string>

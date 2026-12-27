@@ -569,6 +569,7 @@
     <string name="land_watchdog_dismiss_cd">Скрыть предупреждение о квоте земли</string>
     <string name="land_watchdog_edit_lease_title">Редактировать аренду</string>
     <string name="land_watchdog_empty_state">Отслеживаемых аренд пока нет. Оплатите терминал аренды, получите IM об истечении или нажмите «Добавить аренду».</string>
+    <string name="land_watchdog_empty_title">Нет отслеживаемых аренд</string>
     <string name="land_watchdog_error_expiry_format">Используйте формат YYYY-MM-DD HH:MM для срока истечения.</string>
     <string name="land_watchdog_error_name_required">Введите название терминала аренды или участка.</string>
     <string name="land_watchdog_field_box_name">Название терминала аренды</string>
@@ -3323,6 +3324,10 @@
     <string name="world_gestures_deactivate_cd">Деактивировать %1$s</string>
     <string name="world_gestures_disabled_banner">Жесты приостановлены. Триггеры в чате и воспроизведение отключены, но активные жесты сохранены.</string>
     <string name="world_gestures_done_selecting">Готово</string>
+    <string name="world_gestures_empty_active_title">Нет активных жестов</string>
+    <string name="world_gestures_empty_inventory_search_title">Нет совпадений в инвентаре</string>
+    <string name="world_gestures_empty_inventory_title">В инвентаре нет жестов</string>
+    <string name="world_gestures_empty_search_title">Подходящие жесты не найдены</string>
     <string name="world_gestures_enable_action">Включить жесты</string>
     <string name="world_gestures_enabled_label">Жесты включены</string>
     <string name="world_gestures_fallback_name">Жест %1$s</string>
@@ -3611,6 +3616,7 @@
     <string name="world_inspect_attachments_creator_profile">Профиль создателя</string>
     <string name="world_inspect_attachments_derender_cd">Скрыть %1$s</string>
     <string name="world_inspect_attachments_derender_temp">Скрыть временно</string>
+    <string name="world_inspect_attachments_empty_title">Нет надетых вложений</string>
     <plurals name="world_inspect_attachments_header_summary">
         <item quantity="one">%1$s · %2$s ARC · %3$d вложение</item>
         <item quantity="few">%1$s · %2$s ARC · %3$d вложения</item>
@@ -3622,6 +3628,7 @@
     <string name="world_inspect_attachments_mesh_badge">Меш</string>
     <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s треуг.</string>
     <string name="world_inspect_attachments_no_matches">Подходящих вложений нет.</string>
+    <string name="world_inspect_attachments_no_matches_title">Подходящие вложения не найдены</string>
     <string name="world_inspect_attachments_owner_profile">Профиль владельца</string>
     <string name="world_inspect_attachments_search_placeholder">Поиск вложений или создателей</string>
     <string name="world_inspect_attachments_sort_attach_point">Точка крепления</string>
@@ -4097,7 +4104,10 @@
     <string name="world_map_landmark_saved_pinned">Закладка сохранена и закреплена в Избранном</string>
     <string name="world_map_landmarks_all">Все</string>
     <string name="world_map_landmarks_empty">Закладки пока не загружены. Сохраните текущее место или откройте «Закладки» в Инвентаре.</string>
+    <string name="world_map_landmarks_empty_favorites">Избранных закладок пока нет.</string>
     <string name="world_map_landmarks_empty_filtered">Нет закладок, соответствующих «%1$s».</string>
+    <string name="world_map_landmarks_empty_filtered_title">Подходящие закладки не найдены</string>
+    <string name="world_map_landmarks_empty_title">Закладок пока нет</string>
     <string name="world_map_landmarks_favorites">Избранное</string>
     <string name="world_map_landmarks_filter">Фильтр закладок…</string>
     <string name="world_map_landmarks_locate">Показать</string>

@@ -698,6 +698,7 @@
     <string name="settings_auto_replace_new_list">Nouvelle liste</string>
     <string name="settings_auto_replace_new_list_dialog_title">Nouvelle liste de remplacement</string>
     <string name="settings_auto_replace_no_entries">Aucune entrée pour l\'instant. Appuyez sur Ajouter une entrée pour créer un remplacement.</string>
+    <string name="settings_auto_replace_no_entries_title">Aucune entrée de remplacement</string>
     <string name="settings_auto_replace_no_lists">Aucune liste de remplacement configurée. Appuyez sur Nouvelle liste ou Importer une liste.</string>
     <string name="settings_auto_replace_replacement_empty_error">Le texte de remplacement ne peut pas être vide.</string>
     <string name="settings_auto_replace_replacement_label">Remplacement</string>
@@ -2285,6 +2286,7 @@
     <string name="settings_outfits_appearance_live_shape_subtitle">Mettre à jour localement les volumes de collision de mesh et synchroniser VisualParams sur la grille</string>
     <string name="settings_outfits_appearance_loading_wearable">Chargement en cours…</string>
     <string name="settings_outfits_appearance_no_inventory_textures">Aucune texture chargée dans l\'inventaire. Ouvrez votre dossier Textures ou collez une texture UUID ci-dessous.</string>
+    <string name="settings_outfits_appearance_no_inventory_textures_title">Aucune texture chargée</string>
     <string name="settings_outfits_appearance_no_modify_hint">No-modify item — utiliser Enregistrer sous Copie</string>
     <string name="settings_outfits_appearance_outfits">Tenues</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">Rebond du ventre</string>
@@ -2344,6 +2346,7 @@
     <string name="settings_outfits_appearance_shape_save_failed">Impossible d’enregistrer la morphologie.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Effacer la recherche</string>
     <string name="settings_outfits_appearance_shape_search_empty">Aucun curseur de forme ne correspond à \"%1$s\".</string>
+    <string name="settings_outfits_appearance_shape_search_empty_title">Aucun curseur correspondant</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="one">Recherche Slider de forme %1$d…</item>
         <item quantity="many">Rechercher les curseurs de forme %1$d…</item>
@@ -2583,6 +2586,7 @@
     <string name="settings_parcel_admin_media_texture_picker_title">Choisir la texture de remplacement</string>
     <string name="settings_parcel_admin_media_width">Largeur (px)</string>
     <string name="settings_parcel_admin_no_object_owners">Aucun objet signalé sur cette parcelle pour le moment.</string>
+    <string name="settings_parcel_admin_no_object_owners_title">Aucun objet sur la parcelle</string>
     <string name="settings_parcel_admin_not_authorized">Vous n\'avez pas la permission de modifier ce colis.</string>
     <string name="settings_parcel_admin_object_owners_title">Propriétaires d\'objets</string>
     <string name="settings_parcel_admin_objects_section_title">Objets de parcelle et retour automatique</string>

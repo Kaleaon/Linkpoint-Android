@@ -221,6 +221,7 @@
         <item quantity="other">친구 %1$s명</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">사용 가능한 친구가 없습니다</string>
+    <string name="event_ready_kit_friends_empty_title">초대할 친구가 없습니다</string>
     <string name="event_ready_kit_friends_label">초대할 친구</string>
     <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s명 선택됨</string>
     <string name="event_ready_kit_friends_picker_title">초대할 친구 선택</string>
@@ -1563,6 +1564,7 @@
     <string name="shell_help_live_grid_status_title">실시간 그리드 상태</string>
     <string name="shell_help_no_region">지역 없음</string>
     <string name="shell_help_no_support_links">이 그리드는 외부 지원 링크를 제공하지 않습니다.</string>
+    <string name="shell_help_no_support_links_title">지원 링크가 없습니다</string>
     <string name="shell_help_open_diagnostics">진단 및 버그 신고 열기</string>
     <string name="shell_help_support_links_title">지원 및 그리드 링크</string>
     <string name="shell_help_system_info_copied">시스템 정보를 클립보드에 복사했습니다.</string>

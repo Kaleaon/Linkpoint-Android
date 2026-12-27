@@ -1021,6 +1021,7 @@
     <string name="hop_itinerary_name_label">Tour name</string>
     <string name="hop_itinerary_new_tour">New Tour</string>
     <string name="hop_itinerary_no_stops_hint">Add stops from Favorites, Landmarks, History, SLURL input, or Calendar reminders.</string>
+    <string name="hop_itinerary_no_stops_title">No stops yet</string>
     <string name="hop_itinerary_progress_summary">Visited: %1$d/%2$d · Deferred: %3$d</string>
     <string name="hop_itinerary_queued_for_login_status">Tour %1$s queued for next login (stops: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">Rename Hop Tour</string>
@@ -1716,6 +1717,9 @@
     <string name="more_profile_subtitle">Bio, picks, groups, and resident details</string>
     <string name="my_environments_active_badge">Active</string>
     <string name="my_environments_empty">No EEP Settings assets found in loaded inventory folders.</string>
+    <string name="my_environments_empty_filtered">No environments match your current search or filter.</string>
+    <string name="my_environments_empty_filtered_title">No matching environments</string>
+    <string name="my_environments_empty_title">No environments found</string>
     <string name="my_environments_error_load_failed">Failed to load Settings asset</string>
     <string name="my_environments_filter_all">All</string>
     <string name="my_environments_filter_day_cycle">Day Cycle</string>
