@@ -809,6 +809,36 @@ object VisualParams {
     }
 
     /**
+     * Reset all canonical `group="0"` wire byte indices owned by [wearableType] in [base] to
+     * their `avatar_lad.xml` default values once, then replay [layers] in order with
+     * [LLWearable.applyToVisualParams].
+     *
+     * Visual parameter bytes belonging to other wearable slots are left untouched.
+     */
+    fun projectWearableSlot(
+        base: ByteArray,
+        wearableType: WearableType,
+        layers: Iterable<LLWearable>,
+    ): ByteArray {
+        var out = resetWearableSlotToDefaults(base, wearableType)
+        for (layer in layers) {
+            out = layer.applyToVisualParams(out)
+        }
+        return out
+    }
+
+    /**
+     * Reset all canonical `group="0"` wire byte indices owned by [wearableType] in [base] to
+     * their `avatar_lad.xml` default values once, then apply [wearable] with
+     * [LLWearable.applyToVisualParams].
+     */
+    fun projectWearableSlot(
+        base: ByteArray,
+        wearableType: WearableType,
+        wearable: LLWearable,
+    ): ByteArray = projectWearableSlot(base, wearableType, listOf(wearable))
+
+    /**
      * Estimate avatar bounding-box `Size` (width, depth, height in meters) for `AgentSetAppearance`
      * from [IDX_HEIGHT] (0..255 mapped to 1.10m..2.40m, neutral 0.50 -> 1.75m), falling back to
      * [DEFAULT_AVATAR_SIZE] when [IDX_HEIGHT] is absent.

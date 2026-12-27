@@ -86,22 +86,22 @@ class BuyLandAndCommerceUiTest {
 
     @Test
     fun buyLandModalEstateToolsAndBalanceDialogRespectThemeAndSecurityGuardrails() {
-        val buyLandSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val buyLandSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "BuyLandModal")
         assertTrue("BuyLandModal must use ThemedToolPanel", buyLandSrc.contains("ThemedToolPanel"))
         assertTrue("BuyLandModal must use LinkpointLoadingState", buyLandSrc.contains("LinkpointLoadingState"))
-        assertFalse("BuyLandModal must not use CircularProgressIndicator", buyLandSrc.contains("CircularProgressIndicator"))
+        assertFalse("BuyLandModal must not use CircularProgressIndicator", Regex("""\bCircularProgressIndicator\b""").containsMatchIn(buyLandSrc))
         assertFalse("BuyLandModal must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(buyLandSrc))
         assertFalse("BuyLandModal must use toUri() instead of Uri.parse", buyLandSrc.contains("Uri.parse"))
         assertTrue("BuyLandModal must rethrow CancellationException", buyLandSrc.contains("CancellationException"))
 
-        val estateSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val estateSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "EstateToolsSection")
         assertTrue("EstateToolsSection must check ParcelPurchaseValidator.checkAvailability", estateSrc.contains("ParcelPurchaseValidator.checkAvailability"))
         assertTrue("EstateToolsSection must mount BuyLandModal", estateSrc.contains("BuyLandModal("))
         assertTrue("EstateToolsSection must wire parcel_buy_pass_btn", estateSrc.contains("parcel_buy_pass_btn"))
         assertTrue("EstateToolsSection must call buyParcelPass()", estateSrc.contains("buyParcelPass()"))
         assertFalse("EstateToolsSection must not call bare buyCurrentParcel()", estateSrc.contains("buyCurrentParcel()"))
 
-        val balanceSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val balanceSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "BalanceAndPaymentsDialog")
         assertTrue("BalanceAndPaymentsDialog must wire Buy L$ button", balanceSrc.contains("balance_dialog_buy_l_button"))
         assertTrue("BalanceAndPaymentsDialog must wire Transaction History button", balanceSrc.contains("balance_dialog_history_button"))
         assertFalse("LindenPaymentModal must not use Uri.parse", balanceSrc.contains("Uri.parse"))
@@ -111,7 +111,7 @@ class BuyLandAndCommerceUiTest {
     fun buyLandModalDefinesCovenantTimeoutReachableRetryAndInlinePurchaseErrorBanner() {
         assertEquals(8_000L, BuyLandModalDefaults.COVENANT_REPLY_TIMEOUT_MS)
 
-        val buyLandSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val buyLandSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "BuyLandModal")
         assertTrue(
             "BuyLandModal must await COVENANT_REPLY_TIMEOUT_MS via delay",
             buyLandSrc.contains("delay(BuyLandModalDefaults.COVENANT_REPLY_TIMEOUT_MS)"),

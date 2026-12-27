@@ -430,34 +430,53 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         baseline = fixture / "tools/ci/opensim_live_latency_baseline.json"
         data = json.loads(baseline.read_text(encoding="utf-8"))
 
-        # Injecting 0.0 elapsedMs must fail guardrails even without provenance metadata.
-        zero_without_provenance = json.loads(json.dumps(data))
-        zero_without_provenance["metrics"][
+        # Stripping both commit.workflow and commit.runId must fail guardrails by default
+        # without setting OPENSIM_LIVE_LATENCY_STRICT=1.
+        missing_both = json.loads(json.dumps(data))
+        missing_both["commit"].pop("workflow", None)
+        missing_both["commit"].pop("runId", None)
+        baseline.write_text(json.dumps(missing_both, indent=2) + "\n", encoding="utf-8")
+        result_missing_both = self._run_guardrails(fixture)
+        self.assertNotEqual(result_missing_both.returncode, 0)
+        self.assertIn("Latency baseline validation failed", result_missing_both.stderr)
+        self.assertIn("workflow", result_missing_both.stderr)
+
+        # Stripping commit.workflow alone must fail guardrails by default.
+        missing_workflow = json.loads(json.dumps(data))
+        missing_workflow["commit"].pop("workflow", None)
+        baseline.write_text(json.dumps(missing_workflow, indent=2) + "\n", encoding="utf-8")
+        result_missing_workflow = self._run_guardrails(fixture)
+        self.assertNotEqual(result_missing_workflow.returncode, 0)
+        self.assertIn("Latency baseline validation failed", result_missing_workflow.stderr)
+        self.assertIn("workflow", result_missing_workflow.stderr)
+
+        # Stripping commit.runId alone must fail guardrails by default.
+        missing_run_id = json.loads(json.dumps(data))
+        missing_run_id["commit"].pop("runId", None)
+        baseline.write_text(json.dumps(missing_run_id, indent=2) + "\n", encoding="utf-8")
+        result_missing_run_id = self._run_guardrails(fixture)
+        self.assertNotEqual(result_missing_run_id.returncode, 0)
+        self.assertIn("Latency baseline validation failed", result_missing_run_id.stderr)
+        self.assertIn("runId", result_missing_run_id.stderr)
+
+        # Injecting 0.0 elapsedMs must fail guardrails even with valid provenance metadata.
+        zero_with_provenance = json.loads(json.dumps(data))
+        zero_with_provenance["metrics"][
             "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake"
         ]["elapsedMs"] = 0.0
-        baseline.write_text(json.dumps(zero_without_provenance, indent=2) + "\n", encoding="utf-8")
+        baseline.write_text(json.dumps(zero_with_provenance, indent=2) + "\n", encoding="utf-8")
         result_zero_default = self._run_guardrails(fixture)
         self.assertNotEqual(result_zero_default.returncode, 0)
         self.assertIn("Latency baseline validation failed", result_zero_default.stderr)
         self.assertIn("elapsedMs", result_zero_default.stderr)
 
-        # Adding commit.workflow alone activates --require-run-provenance via auto-ratchet,
-        # which rejects missing runId.
-        data["commit"]["workflow"] = "OpenSim Live Latency Baseline Refresh"
-        baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Latency baseline validation failed", result.stderr)
-        self.assertIn("runId", result.stderr)
-
-        # Adding runId with 0.0 elapsedMs still fails even if allowZeroElapsedMs: true is set.
-        data["commit"]["runId"] = "51525520576"
-        data["metrics"]["OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake"] = {
+        # Setting 0.0 elapsedMs still fails even if allowZeroElapsedMs: true is set.
+        zero_allow = json.loads(json.dumps(data))
+        zero_allow["metrics"]["OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake"] = {
             "elapsedMs": 0.0,
             "allowZeroElapsedMs": True,
         }
-        baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        baseline.write_text(json.dumps(zero_allow, indent=2) + "\n", encoding="utf-8")
         result_zero = self._run_guardrails(fixture)
         self.assertNotEqual(result_zero.returncode, 0)
         self.assertIn("Latency baseline validation failed", result_zero.stderr)
@@ -7629,6 +7648,82 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result.returncode,
                 0,
                 msg=f"Pure-JVM module should not trigger Android library guardrails.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+            )
+
+    def test_no_configuration_cache_requires_isolated_projects_false_override(self) -> None:
+        negative_cases = (
+            (
+                "refresh-verification-metadata.yml",
+                "            -Dorg.gradle.unsafe.isolated-projects=false \\\n",
+                "every --write-verification-metadata command must pass -Dorg.gradle.unsafe.isolated-projects=false alongside --no-configuration-cache",
+            ),
+            (
+                "pss-soak-baseline-refresh.yml",
+                "            -Dorg.gradle.unsafe.isolated-projects=false \\\n",
+                "Gradle Managed Device invocation must pass -Dorg.gradle.unsafe.isolated-projects=false alongside --no-configuration-cache",
+            ),
+            (
+                "physical-device-lab.yml",
+                "            -Dorg.gradle.unsafe.isolated-projects=false \\\n",
+                "physical-device-lab.yml (job build-instrumentation-apks): build job must invoke Gradle with -Dorg.gradle.unsafe.isolated-projects=false alongside --no-configuration-cache",
+            ),
+            (
+                "spotless-apply.yml",
+                "            -Dorg.gradle.unsafe.isolated-projects=false \\\n",
+                "passes --no-configuration-cache without -Dorg.gradle.unsafe.isolated-projects=false while gradle.properties enables org.gradle.unsafe.isolated-projects=true",
+            ),
+            (
+                "reusable-verify.yml",
+                "            -Dorg.gradle.unsafe.isolated-projects=false \\\n",
+                "passes --no-configuration-cache without -Dorg.gradle.unsafe.isolated-projects=false while gradle.properties enables org.gradle.unsafe.isolated-projects=true",
+            ),
+            (
+                "dependency-submission.yml",
+                "-Dorg.gradle.unsafe.isolated-projects=false ",
+                "Gradle action gradle/actions/dependency-submission",
+            ),
+        )
+        for wf_name, needle, expected_err in negative_cases:
+            with self.subTest(case="missing-override", workflow=wf_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / ".github/workflows" / wf_name
+                content = wf_path.read_text(encoding="utf-8")
+                self.assertIn(needle, content)
+                wf_path.write_text(content.replace(needle, "", 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_err, result.stderr)
+
+        with self.subTest(case="isolated-projects-disabled-in-gradle-properties"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            props_path = fixture / "gradle.properties"
+            props_content = props_path.read_text(encoding="utf-8")
+            self.assertIn("org.gradle.unsafe.isolated-projects=true", props_content)
+            props_path.write_text(
+                props_content.replace(
+                    "org.gradle.unsafe.isolated-projects=true",
+                    "org.gradle.unsafe.isolated-projects=false",
+                    1,
+                ),
+                encoding="utf-8",
+            )
+            wf_path = fixture / ".github/workflows/spotless-apply.yml"
+            wf_content = wf_path.read_text(encoding="utf-8")
+            wf_path.write_text(
+                wf_content.replace(
+                    "            -Dorg.gradle.unsafe.isolated-projects=false \\\n",
+                    "",
+                    1,
+                ),
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=f"Expected guardrails to pass when isolated-projects=false.\nstderr:\n{result.stderr}",
             )
 
 
