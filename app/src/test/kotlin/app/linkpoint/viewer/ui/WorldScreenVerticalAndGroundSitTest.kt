@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.view.KeyEvent
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
@@ -11,47 +12,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class WorldScreenVerticalAndGroundSitTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/$relPath"),
-            File("app/src/main/kotlin/$relPath"),
-        )
-        val file = candidates.firstOrNull { it.isFile }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldCamFlyActionCluster.kt"),
-                File(file.parentFile, "WorldMovementPadOverlay.kt"),
-                File(file.parentFile, "WorldInputHandlerEffects.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun holdDurationGuardSuppressesPulseAtOrAbove220ms() {
@@ -94,7 +58,7 @@ class WorldScreenVerticalAndGroundSitTest {
 
     @Test
     fun worldScreenVerticalControlsAndGroundSitContracts() {
-        val src = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val src = loadPackage("app", "app.linkpoint.viewer.ui")
 
         // Requirement 1: touchUp must not gate upPressed / downPressed on fly/currentFly.
         assertFalse("touchUp must not gate upPressed on fly", src.contains("fly && upPressed && !downPressed"))
@@ -141,7 +105,7 @@ class WorldScreenVerticalAndGroundSitTest {
         )
         assertTrue("WorldScreen must invoke host.session.sitOnGround()", src.contains("host.session.sitOnGround()"))
 
-        val sheetSrc = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
+        val sheetSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val sheetStandIdx = sheetSrc.indexOf("testTag(\"world_action_stand\")")
         val sheetSitIdx = sheetSrc.indexOf("testTag(\"world_action_sit\")")
         assertTrue("WorldActionSheet must expose both world_action_stand and world_action_sit", sheetStandIdx > 0 && sheetSitIdx > sheetStandIdx)

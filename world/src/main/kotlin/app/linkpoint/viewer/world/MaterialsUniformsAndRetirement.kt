@@ -1938,6 +1938,7 @@ internal fun Materials.destroyImpl() {
     primLitRefract?.let { optionalAndRetired.add(it) }
     avatarSkinSss?.let { optionalAndRetired.add(it) }
     avatarSkinSssMask?.let { optionalAndRetired.add(it) }
+    depthOnlyMaterial?.let { optionalAndRetired.add(it) }
     optionalAndRetired.addAll(instancedTintMaterials.values)
     optionalAndRetired.addAll(lazyProjectorMaterials.values)
     optionalAndRetired.addAll(retiredMaterials)
@@ -1971,4 +1972,6 @@ internal fun Materials.destroyImpl() {
     primLitRefract = null
     avatarSkinSss = null
     avatarSkinSssMask = null
+    depthOnlyMaterial = null
+    depthOnlyLoadFailed = false
 }

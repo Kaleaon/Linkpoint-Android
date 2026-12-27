@@ -90,3 +90,38 @@ internal fun ViewerSession.executeTeleportHome() {
         sendTeleportRequest(Messages.teleportHome(currentAgentId, currentSessionId))
     }
 }
+
+internal fun ViewerSession.rlvaTeleportRetryBlockNotice(destination: String): ViewerNotice.Error? = when {
+    destination.equals("home", ignoreCase = true) -> {
+        if (!rlva.canTeleportLocation() || !rlva.canTeleportLandmark()) {
+            ViewerNotice.Error(
+                "Teleporting home is restricted by RLVa",
+                typedReason = SessionNoticeReason.RlvaTeleportHomeRestricted,
+            )
+        } else {
+            null
+        }
+    }
+
+    preservedFailedTeleportIsLandmark -> {
+        if (!rlva.canTeleportLandmark()) {
+            ViewerNotice.Error(
+                "Teleporting to landmarks is restricted by RLVa",
+                typedReason = SessionNoticeReason.RlvaTeleportLandmarkRestricted,
+            )
+        } else {
+            null
+        }
+    }
+
+    else -> {
+        if (!rlva.canTeleportLocation()) {
+            ViewerNotice.Error(
+                "Teleporting by location is restricted by RLVa",
+                typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted,
+            )
+        } else {
+            null
+        }
+    }
+}

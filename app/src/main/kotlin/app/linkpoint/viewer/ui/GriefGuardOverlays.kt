@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -154,7 +152,7 @@ internal fun GriefGuardHudBanner(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Icon(
-                    imageVector = if (showPanicMode) Icons.Filled.Security else LinkpointIcons.System.PermissionsShield,
+                    imageVector = if (showPanicMode) LinkpointIcons.System.Security else LinkpointIcons.System.PermissionsShield,
                     contentDescription = null,
                     tint = if (showPanicMode) cs.onErrorContainer else cs.onSecondaryContainer,
                     modifier = Modifier.size(18.dp),

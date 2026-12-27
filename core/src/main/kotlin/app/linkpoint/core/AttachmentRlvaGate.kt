@@ -2,6 +2,8 @@ package app.linkpoint.core
 
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.tools.RlvaEngine
@@ -107,6 +109,8 @@ internal class AttachmentRlvaGate(
                             typedReason = SessionNoticeReason.RlvaReplaceLockedAttachmentOnPointRestricted(label),
                         )
                     }
+                    val sharedDetach = canDetachSharedFolderItem(objectIds)
+                    if (!sharedDetach.isAllowed) return sharedDetach
                 }
                 val selfLocalId = selfIdProvider()?.let { scene.findByFullId(it)?.localId }
                 if (selfLocalId != null) {
@@ -122,6 +126,8 @@ internal class AttachmentRlvaGate(
                                 typedReason = SessionNoticeReason.RlvaReplaceLockedAttachmentOnPointRestricted(label),
                             )
                         }
+                        val sharedDetach = canDetachSharedFolderItem(rootIds)
+                        if (!sharedDetach.isAllowed) return sharedDetach
                     }
                 }
             } else {
@@ -165,6 +171,10 @@ internal class AttachmentRlvaGate(
         if (!rlva.enabled) return Decision.Allowed
         val seedIds = listOf(targetId, itemId)
         val itemAliases = collectObjectIdsForItems(seedIds, includeNameFallback = false)
+        val sharedAttachDecision = canAttachSharedFolderItem(itemAliases)
+        if (!sharedAttachDecision.isAllowed) {
+            return sharedAttachDecision
+        }
         val effectiveExclude = if (excludeItemIds.isEmpty()) itemAliases else itemAliases + excludeItemIds
         val currentPt = resolveKnownPointIdForItems(seedIds, itemAliases)
         val basePt = attachmentPt and ATTACHMENT_POINT_MASK
@@ -311,7 +321,7 @@ internal class AttachmentRlvaGate(
                 )
             }
         }
-        return Decision.Allowed
+        return canDetachSharedFolderItem(objectIds)
     }
 
     /**
@@ -366,7 +376,7 @@ internal class AttachmentRlvaGate(
                 )
             }
         }
-        return Decision.Allowed
+        return canDetachSharedFolderItem(objectIds)
     }
 
     /**
@@ -439,6 +449,184 @@ internal class AttachmentRlvaGate(
             rawPointName = "",
             ignoreGlobalRemAttach = true,
         )
+    }
+
+    /**
+     * Evaluate whether attaching/wearing any inventory item in [itemIds] is permitted by `#RLV`
+     * folder attach locks (`@sharedwear`, bare `@attach=n`, exact `@attach` / `@attachover`,
+     * recursive `@attachall` / `@attachallover`). Items outside `#RLV` are unaffected.
+     */
+    fun canAttachSharedFolderItem(itemIds: Collection<UUID>): Decision {
+        if (!rlva.enabled || itemIds.isEmpty()) return Decision.Allowed
+        for (path in resolveSharedFolderPathsForItems(itemIds)) {
+            if (!rlva.canAttachSharedFolder(path)) {
+                val displayPath = if (path.isEmpty()) RlvaEngine.SHARED_ROOT_NAME else "${RlvaEngine.SHARED_ROOT_NAME}/$path"
+                return Decision.Blocked(
+                    reason = "Attaching from $displayPath is restricted by RLVa",
+                    typedReason = SessionNoticeReason.RlvaAttachSharedFolderRestricted(path),
+                )
+            }
+        }
+        return Decision.Allowed
+    }
+
+    /**
+     * Evaluate whether detaching/unwearing any inventory item in [itemIds] is permitted by `#RLV`
+     * folder detach locks (`@sharedunwear`, exact `@detach`, recursive `@detachall`). Items outside
+     * `#RLV` are unaffected.
+     */
+    fun canDetachSharedFolderItem(itemIds: Collection<UUID>): Decision {
+        if (!rlva.enabled || itemIds.isEmpty()) return Decision.Allowed
+        for (path in resolveSharedFolderPathsForItems(itemIds)) {
+            if (!rlva.canDetachSharedFolder(path)) {
+                val displayPath = if (path.isEmpty()) RlvaEngine.SHARED_ROOT_NAME else "${RlvaEngine.SHARED_ROOT_NAME}/$path"
+                return Decision.Blocked(
+                    reason = "Detaching from $displayPath is restricted by RLVa",
+                    typedReason = SessionNoticeReason.RlvaDetachSharedFolderRestricted(path),
+                )
+            }
+        }
+        return Decision.Allowed
+    }
+
+    /**
+     * Evaluate whether manually wearing a wearable in [slot] (with [incomingItemIds] and optional
+     * [replacedItemIds]) is permitted by `@addoutfit`, `@remoutfit`, and `#RLV` folder locks.
+     */
+    fun canWearWearable(
+        slot: WearableType,
+        incomingItemIds: Collection<UUID>,
+        replacedItemIds: Collection<UUID> = emptySet(),
+    ): Decision {
+        if (!rlva.enabled) return Decision.Allowed
+        val layerName = slot.rlvaName
+        if (!rlva.canAddOutfit(layerName) || (replacedItemIds.isNotEmpty() && !rlva.canRemoveOutfit(layerName))) {
+            return Decision.Blocked(
+                reason = "Outfit changes are restricted by RLVa",
+                typedReason = SessionNoticeReason.RlvaOutfitRestricted,
+            )
+        }
+        val attachDecision = canAttachSharedFolderItem(incomingItemIds)
+        if (!attachDecision.isAllowed) return attachDecision
+        if (replacedItemIds.isNotEmpty()) {
+            val detachDecision = canDetachSharedFolderItem(replacedItemIds)
+            if (!detachDecision.isAllowed) return detachDecision
+        }
+        return Decision.Allowed
+    }
+
+    /**
+     * Evaluate whether manually removing a wearable in [slot] identified by [itemIds] is permitted
+     * by `@remoutfit` and `#RLV` folder detach locks.
+     */
+    fun canRemoveWearable(
+        slot: WearableType,
+        itemIds: Collection<UUID>,
+    ): Decision {
+        if (!rlva.enabled) return Decision.Allowed
+        if (!rlva.canRemoveOutfit(slot.rlvaName)) {
+            return Decision.Blocked(
+                reason = "Removing ${slot.label} is restricted by RLVa",
+                typedReason = SessionNoticeReason.RlvaRemoveWearableRestricted(slot),
+            )
+        }
+        return canDetachSharedFolderItem(itemIds)
+    }
+
+    data class WearableDetachPartition(
+        val locked: List<WornWearable>,
+        val removable: List<WornWearable>,
+        val firstBlocked: Decision.Blocked?,
+    )
+
+    /** Partition [layers] into `#RLV`-locked vs detachable wearables in a single pass. */
+    fun partitionDetachableWearables(layers: List<WornWearable>): WearableDetachPartition {
+        if (!rlva.enabled || layers.isEmpty()) {
+            return WearableDetachPartition(emptyList(), layers, null)
+        }
+        val locked = ArrayList<WornWearable>()
+        val removable = ArrayList<WornWearable>(layers.size)
+        var firstBlocked: Decision.Blocked? = null
+        for (worn in layers) {
+            val decision = canDetachSharedFolderItem(listOf(worn.itemId))
+            if (decision is Decision.Blocked) {
+                if (firstBlocked == null) firstBlocked = decision
+                locked += worn
+            } else {
+                removable += worn
+            }
+        }
+        return WearableDetachPartition(locked, removable, firstBlocked)
+    }
+
+    /**
+     * Evaluate whether `@detachme=force` issued by [issuingObjectId] is permitted. Bypasses only
+     * restrictions owned by the issuing object (and its linkset/item aliases) while enforcing
+     * attachment point locks (`@detach:<point>=n` / `@remattach:<point>=n`) and `#RLV` folder
+     * detach locks held by other objects.
+     */
+    fun canForceDetachSelf(
+        issuingObjectId: UUID,
+        sceneObj: SimObject? = null,
+        rootObj: SimObject? = null,
+        itemId: UUID? = null,
+        targetId: UUID? = null,
+    ): Decision {
+        if (!rlva.enabled) return Decision.Allowed
+        val excludedIds = LinkedHashSet<UUID>()
+        excludedIds += issuingObjectId
+        if (sceneObj != null || rootObj != null) {
+            excludedIds.addAll(collectObjectIdsForSceneObject(sceneObj, rootObj))
+        }
+        val invSeedIds = listOfNotNull(targetId, itemId)
+        if (invSeedIds.isNotEmpty()) {
+            excludedIds.addAll(collectObjectIdsForItems(invSeedIds, includeNameFallback = false))
+        }
+        val selfId = selfIdProvider()
+        val resolvedPointId =
+            rootObj?.attachmentPoint?.takeIf { it > 0 }
+                ?: sceneObj?.attachmentPoint?.takeIf { it > 0 }
+                ?: rootObj?.attachItemId?.let { wornAttachmentTracker.resolvePointId(it, scene, selfId) }?.takeIf { it > 0 }
+                ?: sceneObj?.attachItemId?.let { wornAttachmentTracker.resolvePointId(it, scene, selfId) }?.takeIf { it > 0 }
+                ?: resolveKnownPointIdForItems(listOfNotNull(targetId, itemId, issuingObjectId), excludedIds)
+        if (resolvedPointId != null && resolvedPointId > 0) {
+            val canonicalPoint = WornAttachmentTracker.canonicalNameForPointId(resolvedPointId).orEmpty()
+            val candidates = WornAttachmentTracker.rlvaCandidateNames(canonicalPoint, resolvedPointId)
+            if (candidates.any { !rlva.canDetachPointExcluding(it, excludedIds) }) {
+                val normalizedPoint = WornAttachmentTracker.normalizePointName(canonicalPoint)
+                return if (normalizedPoint.isNotEmpty()) {
+                    Decision.Blocked(
+                        reason = "Detaching from $normalizedPoint is restricted by RLVa",
+                        typedReason = SessionNoticeReason.RlvaDetachPointRestricted(normalizedPoint),
+                    )
+                } else {
+                    Decision.Blocked(
+                        reason = "Detaching is restricted by RLVa",
+                        typedReason = SessionNoticeReason.RlvaDetachRestricted,
+                    )
+                }
+            }
+        }
+        for (path in resolveSharedFolderPathsForItems(excludedIds)) {
+            if (!rlva.canDetachSharedFolderExcluding(path, excludedIds)) {
+                val displayPath = if (path.isEmpty()) RlvaEngine.SHARED_ROOT_NAME else "${RlvaEngine.SHARED_ROOT_NAME}/$path"
+                return Decision.Blocked(
+                    reason = "Detaching from $displayPath is restricted by RLVa",
+                    typedReason = SessionNoticeReason.RlvaDetachSharedFolderRestricted(path),
+                )
+            }
+        }
+        return Decision.Allowed
+    }
+
+    private fun resolveSharedFolderPathsForItems(itemIds: Collection<UUID>): List<String> {
+        if (itemIds.isEmpty()) return emptyList()
+        val inv = inventoryProvider()
+        val paths = LinkedHashSet<String>()
+        for (id in itemIds) {
+            rlva.resolveSharedFolderPathForItem(inv, id)?.let { paths += it }
+        }
+        return paths.toList()
     }
 
     /**
@@ -599,6 +787,7 @@ internal class AttachmentRlvaGate(
                 if (rootIds.any { it in excludedIds }) continue
                 root.attachItemId?.let { seenItemIds += it }
                 if (rlva.isAnyObjectDetachLocked(rootIds)) return true
+                if (!canDetachSharedFolderItem(rootIds).isAllowed) return true
                 val pt = root.attachmentPoint
                 if (pt > 0) {
                     val candidates = WornAttachmentTracker.rlvaCandidateNames("", pt)
@@ -614,6 +803,7 @@ internal class AttachmentRlvaGate(
             val ids = collectObjectIdsForItem(attachedId, attachedId, includeNameFallback = false)
             if (ids.any { it in excludedIds }) continue
             if (rlva.isAnyObjectDetachLocked(ids)) return true
+            if (!canDetachSharedFolderItem(ids).isAllowed) return true
             val pt = wornAttachmentTracker.resolvePointId(attachedId, scene, selfId)
             if (pt != null && pt > 0) {
                 val candidates = WornAttachmentTracker.rlvaCandidateNames("", pt)

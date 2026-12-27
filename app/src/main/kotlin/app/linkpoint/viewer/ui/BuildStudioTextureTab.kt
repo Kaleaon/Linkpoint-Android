@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +26,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,8 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.LocalTextureStore
+import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.scene.FaceAppearance
-import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.SculptKind
@@ -51,7 +51,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.input.WorldInput
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -113,15 +113,12 @@ internal fun BuildStudioTextureTab(
     onStartFaceDropper: (() -> Unit)? = null,
     onStatus: (String, Boolean) -> Unit,
     onClose: () -> Unit,
-    host: ViewerHost? = null,
+    materialEnv: BuildMaterialEnvironment = BuildMaterialEnvironment.Offline(),
     colorSampler: BuildStudioColorSamplerState? = null,
-    localTextureStore: LocalTextureStore? = null,
     localTextureEntriesOverride: List<app.linkpoint.core.image.LocalTextureEntry> = emptyList(),
-    onApplyLocalTextureOverride: ((localId: Long, faceIdx: Int, textureId: UUID) -> Boolean)? = null,
-    onClearLocalTextureOverride: ((localId: Long, faceIdx: Int) -> Unit)? = null,
-    offlineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? = null,
     onSceneVersionRefresh: (() -> Unit)? = null,
     swatchSession: BuildStudioMaterialSwatchSession = remember(backend) { BuildStudioMaterialSwatchSession() },
+    onFaceIndexChange: (Int) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
@@ -133,32 +130,21 @@ internal fun BuildStudioTextureTab(
     }
     val showMissingRenderMaterialsBanner = backend.isLiveSession && !hasRenderMaterialsCap
     val canEditLegacyMaterial = canEditTexture && (!backend.isLiveSession || hasRenderMaterialsCap)
-    val resolvedTextureStore = localTextureStore ?: host?.studioLocalAssetStore
+    val resolvedTextureStore = materialEnv.localTextureStore
     val studioLocalEntries = if (resolvedTextureStore != null) {
         resolvedTextureStore.activeEntries.collectAsStateWithLifecycle().value
     } else {
         emptyList()
     }
-    LaunchedEffect(host?.studioLocalAssetStore) {
-        host?.studioLocalAssetStore?.ensureLoadedAsync()
+    LaunchedEffect(resolvedTextureStore) {
+        (resolvedTextureStore as? StudioLocalAssetStore)?.ensureLoadedAsync()
     }
-    val sessionLocalEntries = if (host != null) {
-        host.session.localTextures.activeEntries.collectAsStateWithLifecycle().value
+    val sessionEntriesFlow = materialEnv.sessionLocalTextureEntries
+    val sessionLocalEntries = if (sessionEntriesFlow != null) {
+        sessionEntriesFlow.collectAsStateWithLifecycle().value
     } else {
         emptyList()
     }
-    val resolvedApplyLocalTextureOverride = onApplyLocalTextureOverride
-        ?: host?.let { h ->
-            { id: Long, face: Int, texId: UUID ->
-                h.session.applyLocalTextureOverride(id, face, texId)
-            }
-        }
-    val resolvedClearLocalTextureOverride = onClearLocalTextureOverride
-        ?: host?.let { h ->
-            { id: Long, face: Int ->
-                h.session.clearLocalTextureOverride(id, face)
-            }
-        }
     val localTextureEntries = remember(studioLocalEntries, sessionLocalEntries, localTextureEntriesOverride) {
         val merged = LinkedHashMap<UUID, app.linkpoint.core.image.LocalTextureEntry>(
             studioLocalEntries.size + sessionLocalEntries.size + localTextureEntriesOverride.size,
@@ -191,21 +177,18 @@ internal fun BuildStudioTextureTab(
             liveObject.materialIds,
             liveObject.textures,
             sceneVersion,
+            materialEnv,
         ) {
             val meshFaces =
                 liveObject.sculpt
                     ?.takeIf { it.kind == SculptKind.MESH }
-                    ?.let {
-                        host?.meshes
-                            ?.peek(it.assetId)
-                            ?.faces
-                            ?.size
-                    }
+                    ?.let { materialEnv.peekMeshFaceCount(it.assetId) }
             liveObject.resolvedFaceCount(meshFaces)
         }
     val te = remember(extendedFields.textureSnapshot) {
         extendedFields.textureSnapshot.toTextureEntry()
     }
+    val currentOnFaceIndexChange by rememberUpdatedState(onFaceIndexChange)
     var faceIdx by remember(
         liveObject.localId,
         initialFaceIndex,
@@ -213,6 +196,7 @@ internal fun BuildStudioTextureTab(
     LaunchedEffect(liveObject.localId, faceCount) {
         if (faceIdx >= faceCount) {
             faceIdx = -1
+            currentOnFaceIndexChange(-1)
         }
     }
     var textureMode by remember(liveObject.localId) { mutableStateOf(TextureEditMode.LEGACY) }
@@ -229,19 +213,19 @@ internal fun BuildStudioTextureTab(
             te,
             sceneVersion,
             extendedFields.legacyMaterialSnapshot,
-            host?.legacyMaterials,
+            materialEnv,
         ) {
             BuildStudioTextureLogic.resolveInspectionLegacyMaterial(
                 localMaterials = backend.scene.localLegacyMaterialsFor(liveObject.localId),
                 snapshotFaces = extendedFields.legacyMaterialSnapshot.faces,
                 te = te,
                 faceIdx = faceIdx,
-                fetcher = host?.legacyMaterials,
+                legacyMaterialLookup = materialEnv::peekLegacyMaterial,
             )
         }
-    LaunchedEffect(curFace.materialId, host?.legacyMaterials) {
+    LaunchedEffect(curFace.materialId, materialEnv) {
         val matId = curFace.materialId.takeUnless { it == FaceAppearance.NULL_ID } ?: return@LaunchedEffect
-        host?.legacyMaterials?.request(matId)
+        materialEnv.requestLegacyMaterial(matId)
     }
     var texUuidStr by remember(
         faceIdx,
@@ -420,7 +404,10 @@ internal fun BuildStudioTextureTab(
     BuildStudioTargetFaceSelector(
         faceIdx = faceIdx,
         faceCount = faceCount,
-        onFaceSelect = { faceIdx = it },
+        onFaceSelect = { nextFace ->
+            faceIdx = nextFace
+            onFaceIndexChange(nextFace)
+        },
     )
 
     TextureModeToggle(
@@ -439,7 +426,7 @@ internal fun BuildStudioTextureTab(
             onSaveCurrentFace = {
                 if (backend.isLiveSession &&
                     (
-                        host?.liveBuildStudioSwatches() !== swatchSession ||
+                        !materialEnv.isActiveSwatchSession(swatchSession) ||
                             BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null
                         )
                 ) {
@@ -456,8 +443,8 @@ internal fun BuildStudioTextureTab(
                     faceIndex = sampleFaceIdx,
                     scene = backend.scene,
                     label = label,
-                    baseMaterialLookup = { id -> host?.materials?.peek(id) },
-                    legacyMaterialLookup = { id -> host?.legacyMaterials?.peek(id) },
+                    baseMaterialLookup = materialEnv::peekBaseMaterial,
+                    legacyMaterialLookup = materialEnv::peekLegacyMaterial,
                 )
                 when (val result = swatchSession.add(sampled)) {
                     is SwatchAddResult.Added -> {
@@ -485,7 +472,7 @@ internal fun BuildStudioTextureTab(
             onApplySwatch = { swatch ->
                 if (backend.isLiveSession &&
                     (
-                        host?.liveBuildStudioSwatches() !== swatchSession ||
+                        !materialEnv.isActiveSwatchSession(swatchSession) ||
                             BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null
                         )
                 ) {
@@ -502,7 +489,7 @@ internal fun BuildStudioTextureTab(
                 val prevPbrSnap = BuildPbrMaterialSnapshot.from(
                     obj = liveObject,
                     faceOverrides = backend.scene.overridesFor(liveObject.localId),
-                    baseMaterialLookup = { id -> host?.materials?.peek(id) },
+                    baseMaterialLookup = materialEnv::peekBaseMaterial,
                 )
                 swatchApplyInFlight = true
                 scope.launch {
@@ -699,11 +686,12 @@ internal fun BuildStudioTextureTab(
             when (legacyChannel) {
                 LegacyMaterialChannel.DIFFUSE -> {
                     BuildStudioLegacyTextureCard(
-                        host = host,
+                        worldInput = materialEnv.worldInput,
+                        supportsUploadPromotion = materialEnv.supportsUploadPromotion,
                         enabled = canEditTexture,
                         supportsInventoryBrowse = backend.supportsServerInventory,
-                        canOpenLocalTexturePicker = resolvedTextureStore != null && resolvedApplyLocalTextureOverride != null,
-                        canRevertLocalTexture = resolvedClearLocalTextureOverride != null,
+                        canOpenLocalTexturePicker = resolvedTextureStore != null && materialEnv.canApplyLocalTexture,
+                        canRevertLocalTexture = materialEnv.canRevertLocalTexture,
                         texUuidStr = texUuidStr,
                         pickedLegacyTexName = pickedLegacyTexName,
                         assetDisplayNames = assetDisplayNames,
@@ -728,11 +716,11 @@ internal fun BuildStudioTextureTab(
                         },
                         onOpenLocalTexturePicker = { showLocalTexturePicker = true },
                         onPromoteLocalTexture = { localId ->
-                            host?.promoteLocalTextureToUpload(localId)
+                            materialEnv.promoteLocalTextureToUpload(localId)
                             onClose()
                         },
                         onRevertLocalTexture = {
-                            resolvedClearLocalTextureOverride?.invoke(liveObject.localId, faceIdx)
+                            materialEnv.clearLocalTextureOverride(liveObject.localId, faceIdx)
                             val restoredUuid = backend.getObject(liveObject.localId)
                                 ?.textures
                                 ?.let { entry ->
@@ -775,7 +763,7 @@ internal fun BuildStudioTextureTab(
                                 Modifier
                                     .weight(1f)
                                     .preserveBuildStudioFocus(focusKey = "build_repeat_u")
-                                    .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                                    .then(if (materialEnv.worldInput != null) Modifier.worldTextInputFocus(materialEnv.worldInput!!) else Modifier)
                                     .testTag("build_repeat_u"),
                             )
                             Spacer(Modifier.width(repeatSpacing))
@@ -800,7 +788,7 @@ internal fun BuildStudioTextureTab(
                                 Modifier
                                     .weight(1f)
                                     .preserveBuildStudioFocus(focusKey = "build_repeat_v")
-                                    .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                                    .then(if (materialEnv.worldInput != null) Modifier.worldTextInputFocus(materialEnv.worldInput!!) else Modifier)
                                     .testTag("build_repeat_v"),
                             )
                         },
@@ -930,7 +918,7 @@ internal fun BuildStudioTextureTab(
                     BuildStudioLegacyMapCard(
                         title = stringResource(R.string.world_build_studio_normal_map),
                         tagPrefix = "build_legacy_normal",
-                        host = host,
+                        worldInput = materialEnv.worldInput,
                         enabled = canEditLegacyMaterial,
                         supportsInventoryBrowse = backend.supportsServerInventory,
                         uuidStr = normMapUuidStr,
@@ -963,7 +951,7 @@ internal fun BuildStudioTextureTab(
                     BuildStudioLegacyUvCard(
                         title = stringResource(R.string.world_build_studio_normal_uv),
                         tagPrefix = "build_legacy_normal",
-                        host = host,
+                        worldInput = materialEnv.worldInput,
                         enabled = canEditLegacyMaterial,
                         repU = normRepU,
                         repV = normRepV,
@@ -1009,7 +997,7 @@ internal fun BuildStudioTextureTab(
                     BuildStudioLegacyMapCard(
                         title = stringResource(R.string.world_build_studio_specular_map),
                         tagPrefix = "build_legacy_specular",
-                        host = host,
+                        worldInput = materialEnv.worldInput,
                         enabled = canEditLegacyMaterial,
                         supportsInventoryBrowse = backend.supportsServerInventory,
                         uuidStr = specMapUuidStr,
@@ -1042,7 +1030,7 @@ internal fun BuildStudioTextureTab(
                     BuildStudioLegacyUvCard(
                         title = stringResource(R.string.world_build_studio_specular_uv),
                         tagPrefix = "build_legacy_specular",
-                        host = host,
+                        worldInput = materialEnv.worldInput,
                         enabled = canEditLegacyMaterial,
                         repU = specRepU,
                         repV = specRepV,
@@ -1334,8 +1322,7 @@ internal fun BuildStudioTextureTab(
                     sceneVersion = backend.sceneVersion
                     onSceneVersionRefresh?.invoke()
                 },
-                host = host,
-                offlineBaseMaterialLookup = offlineBaseMaterialLookup,
+                materialEnv = materialEnv,
                 colorSampler = colorSampler,
                 onClose = onClose,
             )
@@ -1362,18 +1349,18 @@ internal fun BuildStudioTextureTab(
                     sceneVersion = backend.sceneVersion
                     onSceneVersionRefresh?.invoke()
                 },
-                host = host,
+                materialEnv = materialEnv,
             )
         }
     }
 
-    if (showLocalTexturePicker && resolvedTextureStore != null && resolvedApplyLocalTextureOverride != null) {
+    if (showLocalTexturePicker && resolvedTextureStore != null && materialEnv.canApplyLocalTexture) {
         BuildStudioLocalTexturePickerHost(
-            host = host,
+            dependencies = materialEnv.localTexturePickerDependencies,
             textureStore = resolvedTextureStore,
             liveObjectLocalId = liveObject.localId,
             faceIdx = faceIdx,
-            onApplyLocalTextureOverride = resolvedApplyLocalTextureOverride,
+            onApplyLocalTextureOverride = materialEnv::applyLocalTextureOverride,
             onApplied = { entry ->
                 texUuidStr = entry.id.toString()
                 pickedLegacyTexName = entry.displayName
@@ -1383,10 +1370,14 @@ internal fun BuildStudioTextureTab(
                 showLocalTexturePicker = false
             },
             onStatus = onStatus,
-            onPromoteToUpload = { localId ->
-                showLocalTexturePicker = false
-                host?.promoteLocalTextureToUpload(localId)
-                onClose()
+            onPromoteToUpload = if (materialEnv.supportsUploadPromotion) {
+                { localId ->
+                    showLocalTexturePicker = false
+                    materialEnv.promoteLocalTextureToUpload(localId)
+                    onClose()
+                }
+            } else {
+                null
             },
             onDismiss = { showLocalTexturePicker = false },
         )
@@ -1514,7 +1505,7 @@ private fun BuildStudioLegacyBumpinessDropdown(
             ) {
                 Text(text = bumpLabel)
                 Icon(
-                    imageVector = Icons.Filled.ArrowDropDown,
+                    imageVector = LinkpointIcons.Nav.ArrowDropDown,
                     contentDescription = null,
                 )
             }
@@ -1539,19 +1530,18 @@ private fun BuildStudioLegacyBumpinessDropdown(
 
 @Composable
 private fun BuildStudioLocalTexturePickerHost(
-    host: ViewerHost?,
+    dependencies: LocalTexturePickerDependencies,
     textureStore: LocalTextureStore,
     liveObjectLocalId: Long,
     faceIdx: Int,
     onApplyLocalTextureOverride: (Long, Int, UUID) -> Boolean,
     onApplied: (app.linkpoint.core.image.LocalTextureEntry) -> Unit,
     onStatus: (String, Boolean) -> Unit,
-    onPromoteToUpload: (UUID) -> Unit,
+    onPromoteToUpload: ((UUID) -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     val resources = LocalContext.current.resources
     LocalTexturePickerSheet(
-        host = host,
         textureStore = textureStore,
         onApplyLocalTexture = { entry ->
             val applied = onApplyLocalTextureOverride(liveObjectLocalId, faceIdx, entry.id)
@@ -1571,12 +1561,16 @@ private fun BuildStudioLocalTexturePickerHost(
         },
         onPromoteToUpload = onPromoteToUpload,
         onDismiss = onDismiss,
+        onRemoveLocalTexture = dependencies.onRemoveLocalTexture ?: { id -> val _ = textureStore.removeTexture(id) },
+        onEvictLocalTextureIds = dependencies.onEvictLocalTextureIds,
+        dependencies = dependencies,
     )
 }
 
 @Composable
 private fun BuildStudioLegacyTextureCard(
-    host: ViewerHost?,
+    worldInput: WorldInput?,
+    supportsUploadPromotion: Boolean,
     enabled: Boolean = true,
     supportsInventoryBrowse: Boolean,
     canOpenLocalTexturePicker: Boolean,
@@ -1729,9 +1723,9 @@ private fun BuildStudioLegacyTextureCard(
                             fontWeight = FontWeight.SemiBold,
                             color = cs.tertiary,
                         )
-                        if (host != null || canRevertLocalTexture) {
+                        if (supportsUploadPromotion || canRevertLocalTexture) {
                             val localTextureActions = buildList {
-                                if (host != null) {
+                                if (supportsUploadPromotion) {
                                     add(
                                         AdaptiveCardButtonAction(
                                             label = stringResource(R.string.world_build_studio_local_texture_upload),
@@ -1782,7 +1776,7 @@ private fun BuildStudioLegacyTextureCard(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                        .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
                         .testTag("build_legacy_tex_uuid"),
                 )
             }

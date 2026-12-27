@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -720,7 +719,7 @@ internal fun MuteEntryCard(
     val cs = MaterialTheme.colorScheme
     val typeIcon = when (entry.type) {
         MuteType.AGENT, MuteType.BY_NAME -> LinkpointIcons.Avatar.ResidentRound
-        MuteType.OBJECT -> Icons.Filled.ViewInAr
+        MuteType.OBJECT -> LinkpointIcons.World.Object3d
         MuteType.GROUP -> LinkpointIcons.Avatar.NearbyGroup
         MuteType.EXTERNAL -> LinkpointIcons.Action.BlockBan
     }
