@@ -1,8 +1,11 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.viewer.world.shared.GpuMemoryBreakdown
 import app.linkpoint.viewer.world.shared.OwnedDrawnGeometryTracker
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
+import app.linkpoint.viewer.world.shared.SharedMorphTargetBufferCache
 
 /**
  * Populates [out] with Filament's full live GPU memory breakdown using the shared
@@ -13,6 +16,7 @@ import app.linkpoint.viewer.world.shared.OwnedDrawnGeometryTracker
  */
 internal fun WorldRenderer.computeGpuMemoryBreakdown(
     out: GpuMemoryBreakdown = gpuMemoryBreakdown,
+    includeShadowAndPassBuffers: Boolean = true,
 ): GpuMemoryBreakdown {
     val tex: GpuTextures? = gpuTextures
     val legacyBumpLazy: Lazy<FilamentLegacyBumpCache>? = legacyBumpCacheLazy
@@ -70,13 +74,15 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
     }
     val hud: HudRenderer? = hudRenderer
     val prefilterPass: CubemapGgxPrefilterPass? = cubemapGgxPrefilterPass
+    val morphTargetCache: SharedMorphTargetBufferCache<*>? = sharedAvatarMorphTargetBufferCache
 
-    val shadowTargetBytes = estimateFilamentShadowTargetBytes()
-    val waterReflectionTargetBytes = estimateFilamentWaterReflectionTargetBytes()
-    val localProbe: LocalProbeCapturePass? = localProbeCapturePass
-    val planarMirrorTargetBytes = estimateFilamentPlanarMirrorTargetBytes()
-    val refractionTargetBytes = estimateFilamentRefractionTargetBytes()
-    val sceneDepth: SceneDepthPass? = sceneDepthPass
+    val shadowTargetBytes = if (includeShadowAndPassBuffers) estimateFilamentShadowTargetBytes() else 0L
+    val waterReflectionTargetBytes = if (includeShadowAndPassBuffers) estimateFilamentWaterReflectionTargetBytes() else 0L
+    val localProbe: LocalProbeCapturePass? = if (includeShadowAndPassBuffers) localProbeCapturePass else null
+    val planarMirrorTargetBytes = if (includeShadowAndPassBuffers) estimateFilamentPlanarMirrorTargetBytes() else 0L
+    val refractionTargetBytes = if (includeShadowAndPassBuffers) estimateFilamentRefractionTargetBytes() else 0L
+    val sceneDepth: SceneDepthPass? = if (includeShadowAndPassBuffers) sceneDepthPass else null
+    val goboAtlas: ProjectorGoboAtlasPass? = if (includeShadowAndPassBuffers) projectorGoboAtlasPass else null
 
     return GpuMemoryBreakdown.populate(
         out = out,
@@ -94,6 +100,7 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
         parcelOverlayGeometryBytes = parcelOverlayBytes,
         hudGeometryBytes = hud?.estimatedGeometryBytes ?: 0L,
         postPassGeometryBytes = prefilterPass?.estimatedGeometryBytes ?: 0L,
+        morphTargetGeometryBytes = morphTargetCache?.estimatedGpuBytes ?: 0L,
         shadowTargetBytes = shadowTargetBytes,
         postTargetBytes = 0L,
         waterReflectionTargetBytes = waterReflectionTargetBytes,
@@ -101,6 +108,7 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
         planarMirrorTargetBytes = planarMirrorTargetBytes,
         refractionTargetBytes = refractionTargetBytes,
         sceneDepthTargetBytes = sceneDepth?.allocatedTargetBytes ?: 0L,
+        projectorGoboAtlasTargetBytes = goboAtlas?.allocatedTargetBytes ?: 0L,
     )
 }
 
@@ -120,26 +128,20 @@ internal fun WorldRenderer.estimateFilamentShadowTargetBytes(): Long {
     var bytes = 0L
     val currentStats: WorldStats? = stats
     if (currentStats?.sunShadowsActive == true) {
-        val baseMapSize = when {
-            shadowDetail >= 3 -> 2048L
-            shadowDetail == 2 -> 1024L
-            else -> 512L
-        }
-        val scaled = (baseMapSize * shadowResolutionScale.coerceIn(0.5f, 1.5f)).toLong().coerceAtLeast(256L)
-        val cascades = if (shadowDetail >= 3) {
-            4L
-        } else if (shadowDetail == 2) {
-            2L
-        } else {
-            1L
-        }
-        bytes += scaled * scaled * 4L * cascades
+        val pacing: SharedFramePacingCoordinator? = framePacing
+        val tier: DeviceTier = if (java.util.Objects.nonNull(deviceTier)) deviceTier else DeviceTier.STANDARD
+        bytes += estimateFilamentSunShadowBufferBytes(
+            sunShadowsActive = true,
+            shadowDetail = effectiveShadowDetail,
+            shadowResolutionScale = shadowResolutionScale,
+            gpuOverloaded = pacing?.isGpuOverloaded == true,
+            batterySaver = pacing?.effectiveBatterySaver == true,
+            sunCascadeReduction = pacing?.currentBudget?.sunCascadeReduction ?: 0,
+            deviceTier = tier,
+        )
     }
     val projPass: ProjectorShadowPass? = projectorShadowPass
-    if (projPass?.isReady == true) {
-        // Ping-pong depth targets (2 x 1024x1024 x 4 bytes).
-        bytes += 2L * 1024L * 1024L * 4L
-    }
+    bytes += projPass?.allocatedTargetBytes ?: 0L
     return bytes
 }
 

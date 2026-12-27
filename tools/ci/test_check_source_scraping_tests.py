@@ -49,6 +49,19 @@ assertTrue(listed)
     def test_non_scraping_tests_are_ignored(self):
         self.assertEqual(self.analyze('assertTrue("hello" in words)'), (False, 0))
 
+    def test_package_source_lookup_calls_remain_tracked_by_ratchet(self):
+        source = (
+            'val ui = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")\n'
+            'assertTrue(ui.contains("AvatarHealthSheet"))\n'
+        )
+        self.assertEqual(self.analyze(source), (True, 2))
+
+        symbol_source = (
+            'val block = KotlinPackageSourceLookup.readDeclarationBlock("app", "app.linkpoint.viewer.ui", "WorldScreen")\n'
+            'assertTrue("AvatarHealthSheet" in block)\n'
+        )
+        self.assertEqual(self.analyze(symbol_source), (True, 2))
+
 
 if __name__ == "__main__":
     unittest.main()

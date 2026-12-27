@@ -2087,6 +2087,7 @@
     <string name="social_rlva_log_status_applied">مُطبّق</string>
     <string name="social_rlva_log_status_blocked_policy">محظور بالسياسة</string>
     <string name="social_rlva_log_status_rejected_owner">مالك مرفوض</string>
+    <string name="social_rlva_log_status_unsupported">غير مدعوم</string>
     <string name="social_rlva_log_trust_owner">الوثوق بالمالك</string>
     <string name="social_rlva_object_fallback">كائن</string>
     <string name="social_rlva_owner_public_furniture">المالك: كائن عام · مسموح بواسطة وضع الأثاث الآمن</string>

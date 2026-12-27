@@ -387,6 +387,7 @@ fun PresetGroupHeaderStrip(
                     text = "::",
                     style = MaterialTheme.typography.labelMedium,
                     color = groupAccent,
+                    modifier = Modifier.clearAndSetSemantics {},
                 )
             }
 

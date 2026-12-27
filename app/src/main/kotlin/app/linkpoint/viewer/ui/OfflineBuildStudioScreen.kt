@@ -47,7 +47,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -95,10 +94,9 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
-import app.linkpoint.core.sim.PfsManifest
-import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.BuildShapeClipboard
+import app.linkpoint.viewer.BuildTransformClipboard
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.OfflineBuildStudioController
@@ -330,6 +328,7 @@ internal fun OfflineBuildStudioScreen(
     colladaAvailableSpaceBytesProvider: ((File) -> Long)? = null,
     outboxStagingFreeSpaceBytesProvider: ((File) -> Long)? = null,
     outboxTierDefaults: DeviceTierDefaults? = null,
+    onRequestExit: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -482,21 +481,24 @@ internal fun OfflineBuildStudioScreen(
         provider
     }
 
-    val resolvedOfflineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? =
-        offlineBaseMaterialLookup ?: remember(controller, host, gridKey, projectBaseMaterialProvider) {
-            val cache = host?.caches
-            val effectiveGrid = GridCacheKey.sanitize(gridKey)
-            val lookup: suspend (UUID) -> GltfMaterial? = { matId: UUID ->
-                projectBaseMaterialProvider(matId)
-                    ?: cache?.let { caches ->
-                        withContext(Dispatchers.IO) {
-                            caches.readCachedBytesForGrid(effectiveGrid, CacheBucket.GLTF_ASSETS, "mat_$matId")
-                                ?.let { runCatching { GltfMaterial.parseAsset(it) }.getOrNull() }
-                        }
-                    }
-            }
-            lookup
-        }
+    val resolvedOfflineBaseMaterialLookup: suspend (UUID) -> GltfMaterial? = rememberOfflineBaseMaterialLookup(
+        explicitLookup = offlineBaseMaterialLookup,
+        controllerKey = controller,
+        host = host,
+        gridKey = gridKey,
+        projectBaseMaterialProvider = projectBaseMaterialProvider,
+    )
+    val offlineMaterialEnv = rememberOfflineBuildMaterialEnvironment(
+        textureStore = effectiveTextureStore,
+        deviceTier = deviceTier,
+        host = host,
+        projectBaseMaterialProvider = projectBaseMaterialProvider,
+        resolvedBaseMaterialPeek = studioAssetResolver::peekBaseMaterial,
+        asyncBaseMaterialLookup = resolvedOfflineBaseMaterialLookup,
+        meshPeek = studioAssetResolver::peekMesh,
+        onApplyLocalTextureOverride = { localId, faceIdx, textureId -> state.updateFaceAppearance(localId, faceIdx) { it.copy(textureId = textureId) } != null },
+        onClearLocalTextureOverride = { localId, faceIdx -> val _ = state.updateFaceAppearance(localId, faceIdx) { it.copy(textureId = FaceAppearance.BLANK_ID) } },
+    )
     var activeAssetPicker by remember { mutableStateOf<OfflineAssetPickerRequest?>(null) }
     val openOfflineAssetPicker: (Int, String, (UUID, String) -> Unit) -> Unit = { assetType, title, onPicked ->
         activeAssetPicker = OfflineAssetPickerRequest(
@@ -548,6 +550,19 @@ internal fun OfflineBuildStudioScreen(
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
     var faceDropperActive by remember(state, accountScope, gridKey) { mutableStateOf(false) }
     var copiedShape by remember { mutableStateOf(BuildShapeClipboard()) }
+    var copiedTransform by remember { mutableStateOf(BuildTransformClipboard()) }
+    val activeTransformClipboard = if (host != null) {
+        host.buildTransformClipboard.collectAsStateWithLifecycle().value
+    } else {
+        copiedTransform
+    }
+    val updateTransformClipboard: (BuildTransformClipboard) -> Unit = { next ->
+        if (host != null) {
+            host.buildTransformClipboard.value = next
+        } else {
+            copiedTransform = next
+        }
+    }
     var pfsWorking by remember { mutableStateOf(false) }
     var pendingPfsOverwriteAction by rememberSaveable { mutableStateOf<PendingPfsOverwriteAction?>(null) }
     var showOutboxQueueDialog by rememberSaveable { mutableStateOf(false) }
@@ -645,6 +660,18 @@ internal fun OfflineBuildStudioScreen(
         val _ = scope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
+                    val fallbackProject = if (controller == null) {
+                        buildFallbackPrimforgeProject(
+                            projectName = OfflineBuildStudioController.DEFAULT_PROJECT_NAME,
+                            state = state,
+                            textureStore = effectiveTextureStore,
+                            retainedPbrMaterials = currentFallbackPbrMaterials,
+                            retainedNonTextureAssets = currentFallbackNonTextureAssets,
+                            baseMaterialLookup = resolvedOfflineBaseMaterialLookup,
+                        )
+                    } else {
+                        null
+                    }
                     SafDocumentWriter.writeStream(
                         context = ctx,
                         uri = uri,
@@ -653,18 +680,8 @@ internal fun OfflineBuildStudioScreen(
                         if (controller != null) {
                             controller.exportPfs(output)
                         } else {
-                            val prims = state.buildLocalScenePrims()
-                            val assets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
-                                prims = prims,
-                                textureStore = effectiveTextureStore,
-                            )
                             PrimforgeProjectCodec.write(
-                                project = PrimforgeProject(
-                                    manifest = PfsManifest(projectName = OfflineBuildStudioController.DEFAULT_PROJECT_NAME),
-                                    regionName = OfflineBuildStudioController.DEFAULT_PROJECT_NAME,
-                                    prims = prims,
-                                    assets = assets,
-                                ),
+                                project = checkNotNull(fallbackProject),
                                 output = output,
                             )
                         }
@@ -708,14 +725,14 @@ internal fun OfflineBuildStudioScreen(
         }
     }
 
-    val launchRecoverPfs: () -> Unit = launchRecover@{
-        val activeController = controller ?: return@launchRecover
+    fun launchRecoverPfs(discardSessionEdits: Boolean = false) {
+        val activeController = controller ?: return
         pfsWorking = true
         statusBanner = null
         val _ = scope.launch {
             try {
                 val result = try {
-                    Result.success(activeController.recoverFromStore())
+                    Result.success(activeController.recoverFromStore(discardSessionEdits = discardSessionEdits))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -800,6 +817,14 @@ internal fun OfflineBuildStudioScreen(
     } else {
         state.gridSettings.decimalPrecision
     }
+    val objectEditGuard = rememberOfflineBuildStudioObjectEditGuard(
+        state = state,
+        selectedPrim = selectedPrim,
+        posSizeDecimals = posSizeDecimals,
+        rotDecimals = rotDecimals,
+        onRequestExit = onRequestExit,
+    )
+    val runGuardedAction = objectEditGuard.runGuardedAction
     val promotedRoots = state.promotedSelectedRoots()
     val anchorRootId = resolveAlignAnchorRootId(promotedRoots, state.primarySelectedId)
     val undoRedoUi = resolveOfflineBuildUndoRedoUiState(
@@ -1043,34 +1068,13 @@ internal fun OfflineBuildStudioScreen(
                                 if (controller != null) {
                                     controller.snapshotProject(request.projectName)
                                 } else {
-                                    val snapshotPrims = state.buildLocalScenePrims()
-                                    val pbrMaterials = LinkedHashMap<UUID, GltfMaterial>(currentFallbackPbrMaterials)
-                                    val materialLookup = resolvedOfflineBaseMaterialLookup
-                                    if (materialLookup != null) {
-                                        for (prim in snapshotPrims) {
-                                            for (matId in prim.materialIds) {
-                                                if (matId != app.linkpoint.core.llsd.Llsd.NIL_UUID && matId !in pbrMaterials) {
-                                                    materialLookup(matId)?.let { pbrMaterials[matId] = it }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    val textureAssets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
-                                        prims = snapshotPrims,
+                                    buildFallbackPrimforgeProject(
+                                        projectName = request.projectName,
+                                        state = state,
                                         textureStore = effectiveTextureStore,
-                                        pbrMaterials = pbrMaterials,
-                                    )
-                                    val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(
-                                        currentFallbackNonTextureAssets.size + textureAssets.size,
-                                    )
-                                    mergedAssets.putAll(currentFallbackNonTextureAssets)
-                                    mergedAssets.putAll(textureAssets)
-                                    PrimforgeProject(
-                                        manifest = PfsManifest(projectName = request.projectName),
-                                        regionName = request.projectName,
-                                        prims = snapshotPrims,
-                                        pbrMaterials = pbrMaterials,
-                                        assets = mergedAssets,
+                                        retainedPbrMaterials = currentFallbackPbrMaterials,
+                                        retainedNonTextureAssets = currentFallbackNonTextureAssets,
+                                        baseMaterialLookup = resolvedOfflineBaseMaterialLookup,
                                     )
                                 }
                             }
@@ -1199,6 +1203,13 @@ internal fun OfflineBuildStudioScreen(
         OfflineLinearArrayDialog(state, onDismiss = { showLinearArray = false })
     }
 
+    if (objectEditGuard.pendingDiscardAction != null) {
+        OfflineBuildStudioDiscardEditsDialog(
+            onConfirm = objectEditGuard.confirmDiscard,
+            onDismiss = objectEditGuard.dismissDiscard,
+        )
+    }
+
     val activeOverwriteAction = pendingPfsOverwriteAction
     if (activeOverwriteAction != null) {
         val isRecover = activeOverwriteAction == PendingPfsOverwriteAction.RECOVER
@@ -1227,7 +1238,7 @@ internal fun OfflineBuildStudioScreen(
                     onClick = {
                         pendingPfsOverwriteAction = null
                         if (isRecover) {
-                            launchRecoverPfs()
+                            launchRecoverPfs(discardSessionEdits = true)
                         } else {
                             launchOpenPfsPicker()
                         }
@@ -1357,16 +1368,11 @@ internal fun OfflineBuildStudioScreen(
         ArSpatialInspectorSheet(
             subject = subject,
             onDismiss = { arInspectorSubject = null },
+            host = host,
             deviceTier = deviceTier,
             memoryBudgetProfile = memoryBudgetProfile,
-            assetCacheManager = host?.caches,
             gridKey = gridKey,
             filamentApiPreference = filamentApiPreference,
-            trimEventFlow = host?.buildStudioTrimEvent,
-            registerAsActiveEngine = registerAsActiveEngine,
-            unregisterAsActiveEngine = unregisterAsActiveEngine,
-            hasRequestedCameraPermission = host?.let { viewerHost -> { viewerHost.hasRequestedCameraPermission() } },
-            markCameraPermissionRequested = host?.let { viewerHost -> { viewerHost.markCameraPermissionRequested() } },
         )
     }
 
@@ -1428,7 +1434,11 @@ internal fun OfflineBuildStudioScreen(
                                 pinMeasurePoint(hit.worldPoint)
                             }
                         } else if (hit == null) {
-                            state.clearSelection()
+                            if (state.selectedLocalIds.isNotEmpty()) {
+                                runGuardedAction { state.clearSelection() }
+                            }
+                        } else if (hit.obj.localId != selectedPrim?.localId) {
+                            runGuardedAction { state.handleViewportPick(hit.obj.localId) }
                         } else {
                             state.handleViewportPick(hit.obj.localId)
                         }
@@ -1898,7 +1908,7 @@ internal fun OfflineBuildStudioScreen(
                         }
 
                         ThemedButton(
-                            onClick = { state.selectAll() },
+                            onClick = { runGuardedAction { state.selectAll() } },
                             enabled = prims.isNotEmpty(),
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
@@ -2209,7 +2219,7 @@ internal fun OfflineBuildStudioScreen(
                         val presetLabel = stringResource(OfflinePrimShapePreset.fromParams(prim.params).labelRes)
                         ThemedChip(
                             selected = isSelected,
-                            onClick = { state.toggleSelectPrim(prim.localId) },
+                            onClick = { runGuardedAction { state.toggleSelectPrim(prim.localId) } },
                             label = {
                                 Text(
                                     text = "#${prim.localId} · $presetLabel",
@@ -2248,7 +2258,7 @@ internal fun OfflineBuildStudioScreen(
                         label = tabLabel,
                         selected = activeTab == tab,
                         role = Role.Tab,
-                        onClick = { activeTab = tab },
+                        onClick = { if (tab != activeTab) runGuardedAction { activeTab = tab } },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("offline_build_tab_${tab.name.lowercase()}"),
@@ -2309,53 +2319,7 @@ internal fun OfflineBuildStudioScreen(
                     onStatus = setStatus,
                 )
 
-                BuildStudioTab.OBJECT -> if (selectedPrim != null) {
-                    val offlineTransformFields = remember(
-                        selectedPrim.localId,
-                        state.revision,
-                        posSizeDecimals,
-                        rotDecimals,
-                    ) {
-                        BuildStudioTransformFields(
-                            initialPosition = selectedPrim.position,
-                            initialScale = selectedPrim.scale,
-                            initialRotation = selectedPrim.rotation.toEulerDegrees(),
-                            posSizeDecimals = posSizeDecimals,
-                            rotDecimals = rotDecimals,
-                        )
-                    }
-                    LaunchedEffect(
-                        state,
-                        selectedPrim.localId,
-                        offlineTransformFields,
-                        posSizeDecimals,
-                        rotDecimals,
-                    ) {
-                        snapshotFlow { state.liveTransformVersion }
-                            .drop(1)
-                            .collect {
-                                val livePrim = state.scene.get(selectedPrim.localId) ?: return@collect
-                                offlineTransformFields.applySnapshot(
-                                    snapshot = BuildObjectSnapshot(
-                                        position = livePrim.position,
-                                        rotationEulerDeg = livePrim.rotation.toEulerDegrees(),
-                                        scale = livePrim.scale,
-                                        params = livePrim.params,
-                                        texture = BuildTextureSnapshot.from(livePrim.textures),
-                                        features = BuildFeaturesSnapshot.from(livePrim),
-                                        flags = BuildObjectFlagsSnapshot.fromUpdateFlags(livePrim.updateFlags),
-                                        sale = BuildSaleSnapshot(
-                                            saleType = 0,
-                                            salePrice = 0,
-                                        ),
-                                        kind = BuildEditKind.TRANSFORM,
-                                        sculpt = livePrim.sculpt,
-                                    ),
-                                    posSizeDecimals = posSizeDecimals,
-                                    rotDecimals = rotDecimals,
-                                )
-                            }
-                    }
+                BuildStudioTab.OBJECT -> if (selectedPrim != null && objectEditGuard.transformFields != null) {
                     val offlineExtendedFields = remember(selectedPrim.localId, state.revision) {
                         createBuildStudioExtendedFields(
                             restoredSnapshot = null,
@@ -2375,15 +2339,18 @@ internal fun OfflineBuildStudioScreen(
                         rotDecimals = rotDecimals,
                         isChildPrim = selectedPrim.parentId != 0L,
                         isObjectLocked = state.isPrimLocked(selectedPrim.localId),
-                        transformFields = offlineTransformFields,
+                        transformFields = objectEditGuard.transformFields,
                         extendedFields = offlineExtendedFields,
-                        onSelectTab = { activeTab = it },
+                        onSelectTab = { tab -> if (tab != activeTab) runGuardedAction { activeTab = tab } },
                         onRecordEditTransition = { _, _, _ -> },
                         onStatus = setStatus,
                         host = null,
                         onUpdateGridSettings = { transform ->
                             state.updateGridSettings(transform(state.gridSettings))
                         },
+                        onBufferedMetadataDirtyChange = objectEditGuard.onBufferedMetadataDirtyChange,
+                        transformClipboard = activeTransformClipboard,
+                        onTransformClipboardChange = updateTransformClipboard,
                     )
                 }
 
@@ -2440,6 +2407,7 @@ internal fun OfflineBuildStudioScreen(
                         effectiveSelectedIds = state.selectedLocalIds.toList(),
                         isTextureTabActive = activeTab == BuildStudioTab.TEXTURE,
                         initialFaceIndex = state.selectedFaceIndex,
+                        onFaceIndexChange = { state.selectFace(it) },
                         extendedFields = offlineExtendedFields,
                         historyRevision = state.revision.toInt(),
                         copiedFace = copiedFace,
@@ -2453,19 +2421,7 @@ internal fun OfflineBuildStudioScreen(
                         onStartFaceDropper = { faceDropperActive = true },
                         onStatus = setStatus,
                         onClose = {},
-                        host = host,
-                        localTextureStore = effectiveTextureStore,
-                        onApplyLocalTextureOverride = { localId, faceIdx, textureId ->
-                            state.updateFaceAppearance(localId, faceIdx) {
-                                it.copy(textureId = textureId)
-                            } != null
-                        },
-                        onClearLocalTextureOverride = { localId, faceIdx ->
-                            val _ = state.updateFaceAppearance(localId, faceIdx) {
-                                it.copy(textureId = FaceAppearance.BLANK_ID)
-                            }
-                        },
-                        offlineBaseMaterialLookup = resolvedOfflineBaseMaterialLookup,
+                        materialEnv = offlineMaterialEnv,
                         onSceneVersionRefresh = { state.notifySceneVersionChanged() },
                     )
                 }
@@ -2692,11 +2648,9 @@ internal fun OfflineBuildStudioScreen(
                 state.notifySceneVersionChanged()
                 true
             },
-            onPromoteToUpload = {
-                setStatus(backend.disconnectedMessage, true)
-            },
+            onPromoteToUpload = null,
             onDismiss = { activeAssetPicker = null },
-            host = host,
+            dependencies = offlineMaterialEnv.localTexturePickerDependencies,
         )
     }
 }
