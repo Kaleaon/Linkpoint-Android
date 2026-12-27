@@ -158,8 +158,6 @@ core/src/test/kotlin/app/linkpoint/core/RlvaStandTeleportTest.kt 15
 core/src/test/kotlin/app/linkpoint/core/RuntimeTierPropagationCoreTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/ScriptCacheAndTaskInventoryRefreshTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/ScriptDialogTest.kt 3
-core/src/test/kotlin/app/linkpoint/core/ScriptPermissionControlTest.kt 1
-core/src/test/kotlin/app/linkpoint/core/ScriptTargetAndSluaProtocolTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/ServerDmHistoryTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/ServerSideAppearanceTest.kt 5
 core/src/test/kotlin/app/linkpoint/core/SessionAlwaysRunSyncTest.kt 15
@@ -172,10 +170,7 @@ core/src/test/kotlin/app/linkpoint/core/ShapeSaveAndBakeStatusTest.kt 24
 core/src/test/kotlin/app/linkpoint/core/ShapeSaveSessionTest.kt 12
 core/src/test/kotlin/app/linkpoint/core/SocialTest.kt 11
 core/src/test/kotlin/app/linkpoint/core/SoundAssetTest.kt 10
-core/src/test/kotlin/app/linkpoint/core/SoundProtocolTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/StackedWearablesTest.kt 8
-core/src/test/kotlin/app/linkpoint/core/TeleportEventQueueRecoveryTest.kt 1
-core/src/test/kotlin/app/linkpoint/core/TeleportFailureClassificationTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/TeleportSessionLifecycleTest.kt 16
 core/src/test/kotlin/app/linkpoint/core/TemporaryAttachmentMetadataTest.kt 4
 core/src/test/kotlin/app/linkpoint/core/TestViewerSessionGuardrailTest.kt 2
@@ -184,17 +179,14 @@ core/src/test/kotlin/app/linkpoint/core/TextureTest.kt 5
 core/src/test/kotlin/app/linkpoint/core/UdpAssetUploadAndWearableSaveTest.kt 11
 core/src/test/kotlin/app/linkpoint/core/UnreadAndPeerNameTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/UrlConnectionHttpDeadlineTest.kt 3
-core/src/test/kotlin/app/linkpoint/core/UrlConnectionHttpDnsRebindingTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/UuidNamesBatchingTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/ViewerParityTest.kt 9
-core/src/test/kotlin/app/linkpoint/core/ViewerSessionOutboundChatPipelineTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/ViewerSessionResetTest.kt 20
 core/src/test/kotlin/app/linkpoint/core/WearableUdpPersistenceTest.kt 18
 core/src/test/kotlin/app/linkpoint/core/WearingLinkResolutionSessionTest.kt 13
 core/src/test/kotlin/app/linkpoint/core/WorldMapProtocolAndLandmarksTest.kt 5
 core/src/test/kotlin/app/linkpoint/core/WorldObjectInteractionTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/WornItemResolutionFailClosedTest.kt 5
-core/src/test/kotlin/app/linkpoint/core/WornWearablesStoreTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/image/LocalTextureRegistryTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/image/LuminanceBumpTextureFetcherTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/image/TextureDimensionCapAndDecodeGateTest.kt 7
