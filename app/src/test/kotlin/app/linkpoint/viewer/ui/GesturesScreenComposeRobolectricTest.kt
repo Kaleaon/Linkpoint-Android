@@ -1,10 +1,13 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -29,10 +32,17 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureStep
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -554,6 +564,66 @@ class GesturesScreenComposeRobolectricTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun bulkActionBarClearsFloatingBottomDockInPolishedGlassShell() {
+        val (active, inv) = sampleData()
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val polishedPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_DOCK }
+        val viewportWidth = 411.dp
+        val viewportHeight = 800.dp
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = ShellChromeState(
+                            title = "Gestures",
+                            subtitle = "Resident · 128,128",
+                            balance = "L$1,250",
+                            isWide = false,
+                            viewportWidthDp = viewportWidth,
+                            snack = snack,
+                            host = host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.MORE,
+                            onSelectDestination = {},
+                            layout = LocalLinkpointLayout.current,
+                            look = LocalLinkpointLook.current,
+                            packGeometry = LpLayoutModel.geometryFor(polishedPack.key),
+                        ),
+                    ) {
+                        GesturesScreenContent(
+                            activeGestures = active,
+                            inventoryGestures = inv,
+                            filterDispatcher = filterDispatcher,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("gestures_select_toggle_button").performClick()
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_polished_dock")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val bulkBarBounds = composeRule.onNodeWithTag("gestures_bulk_action_bar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Gestures bulk action bar bottom (${bulkBarBounds.bottom}) must stay at or above floating dock top (${dockBounds.top})",
+            bulkBarBounds.bottom <= dockBounds.top,
+        )
     }
 
     private fun rectsOverlap(a: DpRect, b: DpRect): Boolean {
