@@ -9,6 +9,7 @@ import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.NetworkTransport
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.terrain.TerrainComposition
@@ -48,6 +49,7 @@ import app.linkpoint.viewer.net.CoilImageHttpGuard
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.OfflineColladaExportHelper
+import app.linkpoint.viewer.ui.applyShapePreviewToSceneStore
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.world.ExternalPresentationPolicy
 import app.linkpoint.viewer.world.ViewportVideoRecorder
@@ -68,6 +70,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.UUID
 
 internal fun ViewerHost.wireSessionAndRegionCollectors() {
     studioLocalAssetStore.setOnDiskEvictedListener { evictedIds ->
@@ -710,6 +713,33 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
         }
     }
     scope.launch {
+        var previousStackableOrders: Map<WearableType, List<UUID>>? = null
+        session.wornWearables.collect { worn ->
+            val currentOrders = stackableWornLayerOrders(worn)
+            val previousOrders = previousStackableOrders
+            previousStackableOrders = currentOrders
+            if (previousOrders == null) {
+                return@collect
+            }
+            val changedOrders = diffStackableLayerOrders(previousOrders, currentOrders)
+            if (changedOrders.isEmpty()) {
+                return@collect
+            }
+            val prevParams = appearanceDraft.state.value.previewParams
+            val nextState = appearanceDraft.onWornLayerOrdersChanged(changedOrders)
+            if (!nextState.previewParams.contentEquals(prevParams)) {
+                applyShapePreviewToSceneStore(
+                    scene = session.scene,
+                    selfId = session.selfId,
+                    nextParams = nextState.previewParams,
+                    activeGridHoverZ = localHoverHeight.value,
+                    authoritative = false,
+                )
+            }
+            appearanceBomPreview.recompositeOwnedPreviewsForWearableTypes(changedOrders.keys)
+        }
+    }
+    scope.launch {
         // Level-triggered, not edge-triggered: re-evaluate the flush on every
         // input that can make a queued entry ready (capabilities settling or
         // arriving, connection state, queue contents, connectivity return).
@@ -822,6 +852,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     val accountKey = connectedScope.accountKey
                     val legacyAccount = connectedScope.legacyAccountKey
                     chatDrafts.bindAccount(accountKey)
+                    scriptEditorDrafts.bindAccount(accountKey)
                     chatSentHistory.bindAccount(accountKey)
                     dismissedImThreads.bindAccount(accountKey)
                     chatNavigationState.bindAccount(accountKey)
@@ -1203,6 +1234,32 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled && !aoRuntime.value.yieldedToHudAo) {
                 evaluateAoNow()
             }
+        }
+    }
+}
+
+internal fun stackableWornLayerOrders(
+    wornWearables: Map<WearableType, List<WornWearable>>,
+): Map<WearableType, List<UUID>> = buildMap {
+    for ((slot, layers) in wornWearables) {
+        if (!slot.allowsMultipleLayers || layers.isEmpty()) continue
+        put(slot, layers.map { it.itemId })
+    }
+}
+
+internal fun diffStackableLayerOrders(
+    previous: Map<WearableType, List<UUID>>,
+    current: Map<WearableType, List<UUID>>,
+): Map<WearableType, List<UUID?>> = buildMap {
+    val allSlots = LinkedHashSet<WearableType>(previous.size + current.size)
+    val _ = allSlots.addAll(previous.keys)
+    val _ = allSlots.addAll(current.keys)
+    for (slot in allSlots) {
+        if (!slot.allowsMultipleLayers) continue
+        val prevOrder = previous[slot].orEmpty()
+        val nextOrder = current[slot].orEmpty()
+        if (prevOrder != nextOrder) {
+            put(slot, nextOrder)
         }
     }
 }
