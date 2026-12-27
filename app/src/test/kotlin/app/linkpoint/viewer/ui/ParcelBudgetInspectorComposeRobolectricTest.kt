@@ -53,8 +53,8 @@ import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import app.linkpoint.viewer.world.shared.WorldLabelProjector
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -71,6 +71,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.Executors
 
 @RunWith(RobolectricTestRunner::class)
 class ParcelBudgetInspectorComposeRobolectricTest {
@@ -782,7 +783,11 @@ class ParcelBudgetInspectorComposeRobolectricTest {
 
         val dir = Files.createTempDirectory("linkpoint-parcel-budget-return-test").toFile()
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        // Executor-backed dispatcher, not a real dispatcher (guardrail).
+        val ioExecutor = Executors.newFixedThreadPool(4) { runnable ->
+            Thread(runnable, "test-parcel-session-io").apply { isDaemon = true }
+        }
+        val scope = CoroutineScope(SupervisorJob() + ioExecutor.asCoroutineDispatcher())
         try {
             val session = ViewerSession(
                 http = http,
@@ -893,6 +898,7 @@ class ParcelBudgetInspectorComposeRobolectricTest {
             }
         } finally {
             scope.cancel()
+            ioExecutor.shutdownNow()
             dir.deleteRecursively()
         }
     }
