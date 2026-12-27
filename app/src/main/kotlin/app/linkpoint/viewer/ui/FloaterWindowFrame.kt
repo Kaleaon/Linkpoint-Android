@@ -519,6 +519,8 @@ internal fun FloaterWindowFrame(
     val tallerLabel = stringResource(R.string.desktop_floater_resize_taller_cd)
     val shorterLabel = stringResource(R.string.desktop_floater_resize_shorter_cd)
 
+    val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
     val moveCustomActions = buildFloaterMoveCustomActions(
         moveLeftLabel = moveLeftLabel,
         moveRightLabel = moveRightLabel,
@@ -530,6 +532,7 @@ internal fun FloaterWindowFrame(
         currentHeaderHeightDp = { currentShadedHeaderHeightDp },
         onFocus = { currentOnFocus() },
         onRectChange = { updated -> currentOnRectChange(updated) },
+        performUiAudio = { currentPerformUiAudio(it) },
     )
     val resizeCustomActions = buildFloaterResizeCustomActions(
         widerLabel = widerLabel,
@@ -542,12 +545,11 @@ internal fun FloaterWindowFrame(
         currentHeaderHeightDp = { currentShadedHeaderHeightDp },
         onFocus = { currentOnFocus() },
         onRectChange = { updated -> currentOnRectChange(updated) },
+        performUiAudio = { currentPerformUiAudio(it) },
     )
 
     val offsetXPx = with(density) { clampedRect.xDp.dp.roundToPx() }
     val offsetYPx = with(density) { clampedRect.yDp.dp.roundToPx() }
-    val performUiAudio = rememberUiAudioPerformer()
-    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
     val focusInteractionSource = remember(panelId) { MutableInteractionSource() }
     var focusedByPointer by remember(panelId) { mutableStateOf(false) }
 
