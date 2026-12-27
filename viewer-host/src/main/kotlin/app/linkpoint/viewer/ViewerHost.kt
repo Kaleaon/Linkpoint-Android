@@ -155,7 +155,6 @@ import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
-import app.linkpoint.core.scene.AvatarNameplateMode
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoseTimelineState
 import app.linkpoint.core.scene.AvatarPoser
@@ -402,8 +401,6 @@ import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.ui.AppearanceBomPreviewCoordinator
 import app.linkpoint.viewer.ui.AppearanceDraftController
-import app.linkpoint.viewer.ui.BuildStudioMaterialSwatchSession
-import app.linkpoint.viewer.ui.BuildStudioSwatchSessionRegistry
 import app.linkpoint.viewer.ui.BuildStudioTab
 import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.InventoryActionLogic
@@ -1512,7 +1509,6 @@ class ViewerHost(
 
     /** Active per-grid cache namespace key (`<cacheRoot>/grids/<key>`). */
     val activeGridCacheKey = MutableStateFlow(caches.activeGridKey())
-    internal val liveBuildStudioSwatchRegistry = BuildStudioSwatchSessionRegistry()
 
     private val _streamingCacheGeneration = MutableStateFlow(0L)
 
@@ -3477,7 +3473,10 @@ class ViewerHost(
     }
     val palette: MutableStateFlow<String> = MutableStateFlow(ViewerHostBridge.resolvePaletteKey(prefs.paletteKey))
     val customTheme: MutableStateFlow<CustomTheme?> = MutableStateFlow(
-        CustomThemeJsonCodec.parsePersistedOrNull(prefs.customThemeJson, localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_NAME_PLACEHOLDER))),
+        CustomThemeJsonCodec.parsePersistedOrNull(
+            prefs.customThemeJson,
+            ViewerHostBridge.getString(LocalizedContextProvider.wrap(app), ViewerHostStringKey.THEME_STUDIO_NAME_PLACEHOLDER),
+        ),
     )
     val layout: MutableStateFlow<String> = MutableStateFlow(ViewerHostBridge.resolveLayoutPackKey(prefs.layoutKey))
     val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
@@ -8810,12 +8809,6 @@ class ViewerHost(
         return ChatSessionScope.ofOrNull(gridKey = activeChatSessionGridKey(), accountId = activeChatSessionAccountId())
     }
 
-    internal fun liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession = liveBuildStudioSwatchRegistry.bind(
-        activeDirectReplySessionScope().takeIf {
-            session.state.value == ConnectionState.CONNECTED && session.selfId != null
-        },
-    )
-
     /**
      * Returns `true` if sending an IM to [targetId] / [targetName] is permitted under the active
      * RLVa `@sendim` rules (respecting `rlvaEnabled` and Linden Lab staff exemptions).
@@ -9626,9 +9619,7 @@ class ViewerHost(
         showHoverText.value = enabled
     }
 
-    fun setShowAvatarNameplates(enabled: Boolean) {
-        setAvatarNameplateMode(if (enabled) AvatarNameplateMode.ON else AvatarNameplateMode.OFF)
-    }
+    fun setShowAvatarNameplates(enabled: Boolean) = setShowAvatarNameplatesEnabled(enabled)
 
     fun setHideLookAtFromOthers(enabled: Boolean) {
         prefs.hideLookAtFromOthers = enabled

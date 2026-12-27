@@ -118,7 +118,6 @@
     <string name="commerce_grid_search_land_type">토지 유형</string>
     <string name="commerce_grid_search_land_type_estate">에스테이트</string>
     <string name="commerce_grid_search_land_type_mainland">메인랜드</string>
-    <string name="commerce_grid_search_linden_price">L$%1$s</string>
     <string name="commerce_grid_search_listing_fee">등록 수수료: %1$s</string>
     <string name="commerce_grid_search_loading">로딩 중</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>

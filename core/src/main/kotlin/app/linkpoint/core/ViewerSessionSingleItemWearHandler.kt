@@ -435,7 +435,12 @@ private fun ViewerSession.wearResolvedItem(
     val slot = resolveWearableType(resolved)
     if (slot == null) {
         return if (resolved.assetType == 6 || resolved.assetType == 49) {
-            attachInventoryItemResultInternal(resolved, attachmentPt = 0, add = !replace)
+            attachInventoryItemResultInternal(
+                resolved,
+                attachmentPt = 0,
+                add = !replace,
+                sourceItemId = sourceItemId ?: resolved.id,
+            )
         } else {
             OutfitActionResult.UnsupportedItem(
                 assetType = resolved.assetType,
@@ -774,10 +779,13 @@ internal fun ViewerSession.takeOffWearableItemResultInternal(itemId: UUID): Outf
         }
         val slot = resolveWearableSlot(cofItem, inv)
         if (slot != null) {
-            if (!rlva.canRemoveOutfit(slot.rlvaName)) {
-                val msg = "Removing ${slot.label} is restricted by RLVa"
-                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaRemoveWearableRestricted(slot)))
-                return OutfitActionResult.BlockedByRlva(msg)
+            val removeDecision = attachmentRlvaGate.canRemoveWearable(
+                slot,
+                listOfNotNull(itemId, unwrappedId, cofItem.id, cofItem.assetId),
+            )
+            if (removeDecision is AttachmentRlvaGate.Decision.Blocked) {
+                _notices.tryEmit(ViewerNotice.Error(removeDecision.reason, typedReason = removeDecision.typedReason))
+                return OutfitActionResult.BlockedByRlva(removeDecision.reason)
             }
             val removedItemIds = if (slot.allowsMultipleLayers) {
                 setOfNotNull(itemId, cofItem.id, cofItem.assetId, unwrappedId)

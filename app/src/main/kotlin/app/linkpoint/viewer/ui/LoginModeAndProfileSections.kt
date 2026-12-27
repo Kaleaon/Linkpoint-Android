@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -48,7 +47,6 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -418,50 +416,32 @@ internal fun LoginBrandLockup(
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    val stackBrandHeader = currentEffectiveFontScale() >= 1.5f
-    val brandTextBlock: @Composable (Modifier) -> Unit = { blockModifier ->
-        Column(blockModifier) {
-            val context = LocalContext.current
-            val appVersion = remember(context) { AppVersion.read(context) }
-            val typography = MaterialTheme.typography
-            val isEditorialHeader = look.loginHeaderStyle == LoginHeaderStyle.EDITORIAL_RULES
-            Text(
-                text = brandHeader,
-                style = if (isEditorialHeader) {
-                    LayoutPacks.editorialMastheadTitleStyle(layout, typography)
-                } else {
-                    typography.headlineMedium
-                },
-                color = cs.primary,
-                modifier = Modifier.linkpointHeading(),
-            )
-            Text(
-                text = "${ViewerIdentity.CHANNEL} ${appVersion.versionName}",
-                style = if (isEditorialHeader) {
-                    LayoutPacks.editorialMastheadSubtitleStyle(layout, typography)
-                } else {
-                    typography.labelMedium
-                },
-                color = cs.onSurfaceVariant,
-            )
-        }
-    }
-    if (stackBrandHeader) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-        ) {
-            LinkpointLogo(modifier = Modifier.size(78.dp))
-            brandTextBlock(Modifier.fillMaxWidth())
-        }
-    } else {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
-        ) {
-            LinkpointLogo(modifier = Modifier.size(78.dp))
-            brandTextBlock(Modifier.weight(1f))
-        }
+    AdaptiveCompactLeadingMediaRow(
+        horizontalSpacing = look.densityTokens.sectionSpacing,
+        leading = { LinkpointLogo(modifier = Modifier.size(78.dp)) },
+    ) {
+        val context = LocalContext.current
+        val appVersion = remember(context) { AppVersion.read(context) }
+        val typography = MaterialTheme.typography
+        val isEditorialHeader = look.loginHeaderStyle == LoginHeaderStyle.EDITORIAL_RULES
+        Text(
+            text = brandHeader,
+            style = if (isEditorialHeader) {
+                LayoutPacks.editorialMastheadTitleStyle(layout, typography)
+            } else {
+                typography.headlineMedium
+            },
+            color = cs.primary,
+            modifier = Modifier.linkpointHeading(),
+        )
+        Text(
+            text = "${ViewerIdentity.CHANNEL} ${appVersion.versionName}",
+            style = if (isEditorialHeader) {
+                LayoutPacks.editorialMastheadSubtitleStyle(layout, typography)
+            } else {
+                typography.labelMedium
+            },
+            color = cs.onSurfaceVariant,
+        )
     }
 }

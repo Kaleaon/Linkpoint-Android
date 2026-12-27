@@ -355,6 +355,21 @@ internal fun ViewerSession.syncAppearanceToGridImpl(forcedRebakeIndices: Set<Int
 }
 
 /** Launch a tracked legacy UDP bake serialized by [legacyBakeMutex] and tracked in [legacyBakeTracker]. */
+internal fun ViewerSession.launchTrackedLegacyBakeContext(
+    forcedRebakeIndices: Set<Int>,
+    visualParamsOverride: ByteArray? = null,
+    parsedWearablesSeed: Map<UUID, LLWearable> = emptyMap(),
+    bakingStage: AppearanceBakeStage = AppearanceBakeStage.REQUESTING_GRID_BAKE,
+    successOutcome: AppearanceSyncSuccessReason = AppearanceSyncSuccessReason.SyncedToGrid,
+    persistedAfterUpload: Boolean = false,
+): LegacyBakeTracker.ActiveBakeContext {
+    val ctx = buildTrackedLegacyBake(forcedRebakeIndices, visualParamsOverride, parsedWearablesSeed, bakingStage, successOutcome, persistedAfterUpload)
+    legacyBakeTracker.installExplicit(ctx)?.cancel()
+    val _ = ctx.job.start()
+    return ctx
+}
+
+/** Launch a tracked legacy UDP bake serialized by [legacyBakeMutex] and tracked in [legacyBakeTracker]. */
 internal fun ViewerSession.launchTrackedLegacyBake(
     forcedRebakeIndices: Set<Int>,
     visualParamsOverride: ByteArray? = null,
@@ -362,12 +377,14 @@ internal fun ViewerSession.launchTrackedLegacyBake(
     bakingStage: AppearanceBakeStage = AppearanceBakeStage.REQUESTING_GRID_BAKE,
     successOutcome: AppearanceSyncSuccessReason = AppearanceSyncSuccessReason.SyncedToGrid,
     persistedAfterUpload: Boolean = false,
-): Job {
-    val ctx = buildTrackedLegacyBake(forcedRebakeIndices, visualParamsOverride, parsedWearablesSeed, bakingStage, successOutcome, persistedAfterUpload)
-    legacyBakeTracker.installExplicit(ctx)?.cancel()
-    val _ = ctx.job.start()
-    return ctx.job
-}
+): Job = launchTrackedLegacyBakeContext(
+    forcedRebakeIndices = forcedRebakeIndices,
+    visualParamsOverride = visualParamsOverride,
+    parsedWearablesSeed = parsedWearablesSeed,
+    bakingStage = bakingStage,
+    successOutcome = successOutcome,
+    persistedAfterUpload = persistedAfterUpload,
+).job
 
 private fun ViewerSession.buildTrackedLegacyBake(
     forcedRebakeIndices: Set<Int>,
@@ -401,17 +418,18 @@ private fun ViewerSession.buildTrackedLegacyBake(
 internal fun ViewerSession.scheduleLegacyBake(isRebake: Boolean, forcedRebakeIndices: Set<Int>) {
     if (_state.value != ConnectionState.CONNECTED) return
     val c = circuit ?: return
-    if (isRebake) c.send(Messages.agentWearablesRequest(agentId, sessionId))
     val hasUploadCap = !_capabilities.value["UploadBakedTexture"].isNullOrBlank() || secureSessionId != Messages.NULL_UUID
     when (val outcome = legacyBakeTracker.scheduleOrDefer(isRebake, forcedRebakeIndices, wornWearables.value.isEmpty(), hasUploadCap) { buildTrackedLegacyBake(it) }) {
         LegacyBakeTracker.ScheduleOutcome.Deferred -> Unit
 
         is LegacyBakeTracker.ScheduleOutcome.EmptyFastPath -> {
+            if (isRebake) c.send(Messages.agentWearablesRequest(agentId, sessionId))
             outcome.previousJob?.cancel()
             sendAgentSetAppearance()
         }
 
         is LegacyBakeTracker.ScheduleOutcome.Start -> {
+            if (isRebake) c.send(Messages.agentWearablesRequest(agentId, sessionId))
             outcome.previousJob?.cancel()
             val _ = outcome.newJob.start()
         }

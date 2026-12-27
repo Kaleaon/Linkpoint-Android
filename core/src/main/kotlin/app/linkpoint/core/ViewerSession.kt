@@ -1328,6 +1328,7 @@ class ViewerSession(
 
     /** True while [teardown] is actively resetting session state before transitioning to [ConnectionState.DISCONNECTED]. */
     val isTearingDown: Boolean get() = teardownDepth.get() > 0
+    val sessionId: UUID get() = checkNotNull(sessionIdBacking) { "sessionId accessed while disconnected" }
 
     internal val gestureHandler = ViewerSessionGestureHandler(this)
     internal val materialHandler = ViewerSessionMaterialHandler(this)
@@ -3787,4 +3788,65 @@ class ViewerSession(
     fun clearHistoricalChat() = clearHistoricalChatImpl()
     fun clearRetainedChat() = clearRetainedChatImpl()
     fun appendSystemMessage(text: String) = appendSystemMessageImpl(text)
+
+    // Reflection-accessible JVM delegators preserved for :core and :app unit tests.
+    @Suppress("unused")
+    @JvmName("scheduleScriptRunningQueries")
+    private fun scheduleScriptRunningQueriesReflect(objectId: UUID, items: List<TaskInventoryItem>) = scheduleScriptRunningQueries(objectId, items)
+
+    @Suppress("unused")
+    @JvmName("resetSessionState")
+    private fun resetSessionStateReflect() = resetSessionState()
+
+    @Suppress("unused")
+    @JvmName("startCaps")
+    private fun startCapsReflect(seed: String, preserveEnvironment: Boolean = false, reuseExistingCaps: Boolean = false) = startCaps(seed, preserveEnvironment, reuseExistingCaps)
+
+    @Suppress("unused")
+    @JvmName("onMessage")
+    private fun onMessageReflect(rx: Received, allowMovementRetry: Boolean = true) = onMessage(rx, allowMovementRetry)
+
+    @Suppress("unused")
+    @JvmName("sendAgentSetAppearance")
+    private fun sendAgentSetAppearanceReflect(visualParams: ByteArray? = null) = sendAgentSetAppearance(visualParams)
+
+    @Suppress("unused")
+    @JvmName("selfAvatarBoundingSize")
+    private fun selfAvatarBoundingSizeReflect(visualParams: ByteArray? = null): app.linkpoint.core.scene.Vec3 = selfAvatarBoundingSize(visualParams)
+
+    @Suppress("unused")
+    @JvmName("resolveWearableTargetFolderId")
+    private fun resolveWearableTargetFolderIdReflect(isBodyPart: Boolean, targetFolderId: UUID? = null): UUID = resolveWearableTargetFolderId(isBodyPart, targetFolderId)
+
+    @Suppress("unused")
+    @JvmName("reconcileAttachmentLifecycle")
+    private fun reconcileAttachmentLifecycleReflect() = reconcileAttachmentLifecycle()
+
+    @Suppress("unused")
+    @JvmName("applyMuteEntries")
+    private fun applyMuteEntriesReflect(entries: List<MuteEntry>, persistToCache: Boolean) = applyMuteEntries(entries, persistToCache)
+
+    @Suppress("unused")
+    @JvmName("sendAgentUpdate")
+    private fun sendAgentUpdateReflect(includeChildrenWhenPaused: Boolean = false) = sendAgentUpdate(includeChildrenWhenPaused)
+
+    @Suppress("unused")
+    @JvmName("fetchEnvironmentOnce")
+    private suspend fun fetchEnvironmentOnceReflect(base: String, parcelLocalId: Int?, generation: Int) = fetchEnvironmentOnce(base, parcelLocalId, generation)
+
+    @Suppress("unused")
+    @JvmName("sendActiveThrottleToAllCircuits")
+    private fun sendActiveThrottleToAllCircuitsReflect() = sendActiveThrottleToAllCircuits()
+
+    @Suppress("unused")
+    @JvmName("uploadLegacyBakedTexture")
+    private suspend fun uploadLegacyBakedTextureReflect(j2kBytes: ByteArray, uploadSemaphore: kotlinx.coroutines.sync.Semaphore): UUID? = uploadLegacyBakedTexture(j2kBytes, uploadSemaphore)
+
+    @Suppress("unused")
+    @JvmName("syncAgentPauseOnConnected")
+    private fun syncAgentPauseOnConnectedReflect() = syncAgentPauseOnConnected()
+
+    @Suppress("unused")
+    @JvmName("syncAgentPauseOnConnected")
+    private fun syncAgentPauseOnConnectedReflect(immediateBackgroundPause: Boolean, syncPresence: Boolean = true) = syncAgentPauseOnConnected(immediateBackgroundPause, syncPresence)
 }

@@ -602,6 +602,7 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
     item: InventoryItem,
     attachmentPt: Int = Messages.ATTACHMENT_ADD_FLAG,
     add: Boolean = (attachmentPt and Messages.ATTACHMENT_ADD_FLAG) != 0,
+    sourceItemId: UUID = item.id,
 ): OutfitActionResult {
     if (!isConnectedForOutfitAction()) {
         _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
@@ -646,6 +647,7 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
                                     item,
                                     attachmentPt = attachmentPt,
                                     add = add,
+                                    sourceItemId = sourceItemId,
                                 )
                             }
 
@@ -680,7 +682,7 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
     }
     val effType = inv.effectiveAssetTypeForResolved(resolved)
     if (effType == 5 || effType == 13) {
-        return wearItemResultInternal(resolved, replace = !add)
+        return wearItemResultInternal(item, replace = !add)
     }
     if (effType != 6 && effType != 49) {
         return OutfitActionResult.UnsupportedItem(
@@ -692,7 +694,7 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
     // Raw attachmentPt (not basePt) so the gate can see the explicit 0x80
     // additive form; it masks the point itself.
     val attachDecision = attachmentRlvaGate.canAttachInventoryItem(
-        itemId = item.id,
+        itemId = sourceItemId,
         targetId = targetId,
         attachmentPt = attachmentPt,
         add = add,
@@ -715,13 +717,13 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
         if (basePt > 0) {
             basePt
         } else {
-            attachmentStateReconciler.resolveKnownPointId(setOf(targetId, item.id), scene, selfId) ?: 0
+            attachmentStateReconciler.resolveKnownPointId(setOf(targetId, item.id, sourceItemId), scene, selfId) ?: 0
         }
     } else {
         0
     }
     val replacedIds = if (!add && effectiveReplacePt > 0) {
-        findDisplacedAttachmentItemIds(effectiveReplacePt, excludeIds = setOf(targetId, item.id))
+        findDisplacedAttachmentItemIds(effectiveReplacePt, excludeIds = setOf(targetId, item.id, sourceItemId))
     } else {
         emptySet()
     }
@@ -733,7 +735,7 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
         ),
     )
     attachmentStateReconciler.recordAttach(
-        itemIds = setOf(targetId, item.id),
+        itemIds = setOf(targetId, item.id, sourceItemId),
         attachmentPt = if (basePt > 0) basePt else effectiveReplacePt,
         replacedIds = replacedIds,
         optimisticCofAddItemId = targetId,
@@ -2232,7 +2234,6 @@ private fun ViewerSession.prepareFolderOutfitItems(
             unsyncedWearablesSkipped = true
             continue
         }
-        val layerName = slot.rlvaName
         val existingList = updatedWearables[slot].orEmpty()
         val resolvedAssetId = item.assetId?.takeUnless { it == Messages.NULL_UUID }
         val matchingExisting = existingList.firstOrNull { it.itemId == item.id }
@@ -2250,7 +2251,7 @@ private fun ViewerSession.prepareFolderOutfitItems(
         )
         if (!slot.allowsMultipleLayers) {
             val replacedInSlot = existingList.map { it.itemId }.filter { it != item.id }
-            if (!rlva.canAddOutfit(layerName) || (replacedInSlot.isNotEmpty() && !rlva.canRemoveOutfit(layerName))) {
+            if (!attachmentRlvaGate.canWearWearable(slot, listOf(rawItem.id, item.id), replacedInSlot).isAllowed) {
                 rlvaBlocked = true
                 continue
             }
@@ -2275,7 +2276,7 @@ private fun ViewerSession.prepareFolderOutfitItems(
             appliedWearableEntries += slot to rawItem
             appliedWearables += item
         } else {
-            if (!rlva.canAddOutfit(layerName)) {
+            if (!attachmentRlvaGate.canWearWearable(slot, listOf(rawItem.id, item.id)).isAllowed) {
                 rlvaBlocked = true
                 continue
             }

@@ -607,8 +607,6 @@ internal val ViewerSession.tearingDown: Boolean get() = teardownDepth.get() > 0
 
 internal val ViewerSession.agentId: UUID get() = checkNotNull(agentIdBacking) { "agentId accessed while disconnected" }
 
-internal val ViewerSession.sessionId: UUID get() = checkNotNull(sessionIdBacking) { "sessionId accessed while disconnected" }
-
 internal val ViewerSession.childCircuitCount: Int get() = children.size
 
 internal val ViewerSession.pendingChildCount: Int get() = pendingChildren.size

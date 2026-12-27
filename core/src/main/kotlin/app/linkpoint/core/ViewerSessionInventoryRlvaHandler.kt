@@ -844,7 +844,14 @@ private suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffect
         } else {
             emptyList()
         }
-        if (!rlva.canAddOutfitLayer(layerName) || (replacedIds.isNotEmpty() && !rlva.canRemoveOutfitLayer(layerName))) {
+        if (!rlva.canAddOutfitLayer(layerName) ||
+            (
+                replacedIds.isNotEmpty() && (
+                    !rlva.canRemoveOutfitLayer(layerName) ||
+                        !attachmentRlvaGate.canDetachSharedFolderItem(replacedIds).isAllowed
+                    )
+                )
+        ) {
             continue
         }
         val alreadyInSlot = existingList.any { it.itemId == targetId }
@@ -1470,10 +1477,25 @@ private suspend fun ViewerSession.dispatchRlvaForceRemoveOutfitLocked(eff: RlvaE
                 }
                 val removed = LinkedHashSet<UUID>()
                 for (slot in slotsToRemove) {
-                    val layers = updatedWearables.remove(slot).orEmpty()
-                    for (wearable in layers) {
+                    val layers = updatedWearables[slot].orEmpty()
+                    val part = attachmentRlvaGate.partitionDetachableWearables(layers)
+                    if (part.removable.isEmpty()) continue
+                    if (part.locked.isEmpty()) {
+                        val _ = updatedWearables.remove(slot)
+                    } else {
+                        updatedWearables[slot] = part.locked.toMutableList()
+                    }
+                    for (wearable in part.removable) {
                         removed += wearable.itemId
                     }
+                }
+                if (removed.isEmpty()) {
+                    return@commitWearableMutation WornWearablesStore.MutationDecision(
+                        nextWearables = current,
+                        result = emptySet(),
+                        commit = false,
+                        transmit = false,
+                    )
                 }
                 val snapshot = updatedWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
                 WornWearablesStore.MutationDecision(

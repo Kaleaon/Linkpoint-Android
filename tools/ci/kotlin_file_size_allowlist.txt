@@ -63,12 +63,12 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/components/LiquidGlassShaders.kt 513
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt 4130
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStateTokens.kt 2114
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt 2139
-core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt 3796
+core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt 3853
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionAutopilotMovementHandler.kt 2318
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionBuildStudioHandler.kt 2376
-core/src/main/kotlin/app/linkpoint/core/ViewerSessionGroupNotecardHandler.kt 2734
+core/src/main/kotlin/app/linkpoint/core/ViewerSessionGroupNotecardHandler.kt 2735
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionInventoryFetchHandler.kt 2440
-core/src/main/kotlin/app/linkpoint/core/ViewerSessionInventoryRlvaHandler.kt 2890
+core/src/main/kotlin/app/linkpoint/core/ViewerSessionInventoryRlvaHandler.kt 2906
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionMapLandmarkHandler.kt 2545
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionMediaVoiceHandler.kt 2494
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionNotificationMuteHandler.kt 2261
