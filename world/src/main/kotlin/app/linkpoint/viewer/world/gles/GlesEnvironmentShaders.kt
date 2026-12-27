@@ -654,66 +654,7 @@ internal object GlesEnvironmentShaders {
         )
     }
 
-    fun godRaysShader(isEs3: Boolean): GlesShaderPair {
-        val d = GlslDialect(isEs3)
-        val linearDecl = if (isEs3) "uniform float uLinearOutput;" else ""
-        val linearHelper = if (isEs3) srgbToLinearSnippet("                ") else ""
-        val rayColorExpr =
-            if (isEs3) {
-                "vec3 rayCol = (uLinearOutput > 0.5) ? srgbToLinear(uRayColor) : uRayColor;"
-            } else {
-                "vec3 rayCol = uRayColor;"
-            }
-        return GlesShaderPair(
-            glslVersionLabel = d.label,
-            vertexSource =
-            """
-                ${d.header}
-                precision highp float;
-                ${d.attr} vec2 aPosition;
-                ${d.attr} vec2 aUv;
-                ${d.vOut} vec2 vUv;
-                void main() {
-                    vUv = aUv;
-                    gl_Position = vec4(aPosition, 0.0, 1.0);
-                }
-            """.trimIndent(),
-            fragmentSource =
-            """
-                ${d.header}
-                ${d.fragPrecisionPreamble("                ")}
-                ${d.vIn} vec2 vUv;
-                uniform vec2 uSunScreenPos;
-                uniform vec3 uRayColor;
-                uniform float uRayStrength;
-                uniform ${d.highp} float uTime;
-                uniform float uAspect;
-                $linearDecl
-                ${d.outDecl}
-                $linearHelper
-                void main() {
-                    vec2 delta = vUv - uSunScreenPos;
-                    vec2 aspectDelta = vec2(delta.x * uAspect, delta.y);
-                    float dist = length(aspectDelta);
-                    float angle = atan(aspectDelta.y, aspectDelta.x);
-                    // Layered crepuscular light shafts rotating gently with atmospheric drift
-                    ${d.highp} float phase1 = angle * 11.0 + uTime * 0.22;
-                    ${d.highp} float phase2 = angle * 23.0 - uTime * 0.15 + 1.3;
-                    ${d.highp} float phase3 = angle * 7.0 + uTime * 0.09;
-                    float shafts1 = sin(phase1) * 0.5 + 0.5;
-                    float shafts2 = sin(phase2) * 0.5 + 0.5;
-                    float shafts3 = cos(phase3) * 0.5 + 0.5;
-                    float rayPattern = pow(shafts1 * 0.45 + shafts2 * 0.35 + shafts3 * 0.20, 2.2);
-                    float radialDecay = exp(-dist * 2.15) * (0.45 + 0.95 * rayPattern);
-                    float coreGlow = exp(-dist * 7.5) * 0.42;
-                    float verticalMask = smoothstep(0.0, 0.28, vUv.y + 0.15);
-                    float intensity = clamp((radialDecay + coreGlow) * verticalMask * uRayStrength * 0.52, 0.0, 0.85);
-                    $rayColorExpr
-                    ${d.outAssign} = vec4(rayCol * intensity, intensity);
-                }
-            """.trimIndent(),
-        )
-    }
+    fun godRaysShader(isEs3: Boolean): GlesShaderPair = buildGlesGodRaysShader(isEs3)
 
     fun weatherPrecipShader(isEs3: Boolean): GlesShaderPair {
         val d = GlslDialect(isEs3)

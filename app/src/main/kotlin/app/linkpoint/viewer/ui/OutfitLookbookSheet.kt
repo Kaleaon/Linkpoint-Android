@@ -279,6 +279,16 @@ fun OutfitLookbookSheet(
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val inventoryLocked = rememberRlvaInventoryLocked(host)
+    if (inventoryLocked) {
+        OutfitsRlvaLockedPlaceholder(
+            host = host,
+            title = stringResource(R.string.settings_outfits_appearance_outfits),
+            testTag = "outfit_lookbook_rlva_locked",
+            modifier = modifier,
+        )
+        return
+    }
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()

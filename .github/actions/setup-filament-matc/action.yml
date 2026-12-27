@@ -27,4 +27,6 @@ runs:
 
     - name: Export MATC to GITHUB_ENV
       shell: bash
-      run: echo "MATC=${{ steps.filament-matc.outputs.dir }}/filament/bin/matc" >> "$GITHUB_ENV"
+      env:
+        MATC_DIR: ${{ steps.filament-matc.outputs.dir }}
+      run: echo "MATC=${MATC_DIR}/filament/bin/matc" >> "$GITHUB_ENV"

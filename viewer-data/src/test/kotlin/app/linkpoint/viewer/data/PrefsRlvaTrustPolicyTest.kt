@@ -109,7 +109,7 @@ class PrefsRlvaTrustPolicyTest {
         val prefs = Prefs(store)
 
         prefs.saveRlvaTrustPolicy(RlvaTrustPolicy.forPreset(RlvaTrustPreset.FURNITURE_SAFE), gridScope = "agni")
-        val agniKey = store.data.keys.single()
+        val agniKey = store.data.keys.single { it.startsWith(Prefs.KEY_RLVA_TRUST_POLICY_V1_PREFIX) }
 
         store.data[agniKey] = "CUSTOM|1|MOVEMENT_AND_SIT,OUTFIT_AND_INVENTORY"
         val loadedCustom = prefs.loadRlvaTrustPolicy("agni")

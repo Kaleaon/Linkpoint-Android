@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -216,12 +217,18 @@ internal fun GridSearchClassifiedDetailDialog(
     onTeleport: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+    val priceTemplate = stringResource(R.string.commerce_grid_search_linden_price)
     ThemedDialog(
         title = detail.name.ifBlank { stringResource(R.string.commerce_grid_search_fallback_classified) },
         subtitle = listOfNotNull(
-            detail.parcelName.takeIf { it.isNotBlank() }?.let { LocaleFormatters.isolateBidi(it) },
-            detail.simName.takeIf { it.isNotBlank() }?.let { LocaleFormatters.isolateBidi(it) },
-            LocaleFormatters.formatLinden(detail.priceForListing, template = "L$%s"),
+            detail.parcelName.takeIf { it.isNotBlank() }?.let { LocaleFormatters.isolateBidi(it, locale = activeLocale) },
+            detail.simName.takeIf { it.isNotBlank() }?.let { LocaleFormatters.isolateBidi(it, locale = activeLocale) },
+            LocaleFormatters.formatLinden(
+                detail.priceForListing,
+                template = priceTemplate,
+                locale = activeLocale,
+            ),
         ).joinToString(" · "),
         onDismissRequest = onDismiss,
         maxWidth = 520.dp,

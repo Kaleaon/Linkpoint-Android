@@ -1,0 +1,231 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
+import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
+import app.linkpoint.core.diagnostics.TextureConsoleEntry
+import app.linkpoint.core.diagnostics.TextureConsoleSnapshot
+import app.linkpoint.core.diagnostics.TextureConsoleStreamState
+import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
+import app.linkpoint.core.scene.PredictivePreloadTelemetry
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.TelemetryVerbosity
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.world.WorldStats
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+class TextureConsoleComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val fullId = UUID.fromString("a4f9c2e1-0000-0000-0000-000000000001")
+    private val previewId = UUID.fromString("7b12d08a-0000-0000-0000-000000000002")
+    private val failedId = UUID.fromString("9f04a311-0000-0000-0000-000000000003")
+    private val liveAddedId = UUID.fromString("deadbeef-0000-0000-0000-000000000004")
+
+    private fun sampleSnapshot(): TextureConsoleSnapshot = TextureConsoleSnapshot(
+        entries = listOf(
+            TextureConsoleEntry(
+                id = fullId,
+                width = 1024,
+                height = 1024,
+                targetMaxDimension = 1024,
+                streamState = TextureConsoleStreamState.POOLED_FULL,
+                priorityTier = TextureConsoleEntry.TIER_SELF_AVATAR,
+                distanceMeters = 1.2f,
+                isPreviewMip = false,
+                residentGpuBytes = 4L * 1024L * 1024L,
+            ),
+            TextureConsoleEntry(
+                id = previewId,
+                width = 512,
+                height = 512,
+                targetMaxDimension = 1024,
+                streamState = TextureConsoleStreamState.POOLED_PREVIEW,
+                priorityTier = TextureConsoleEntry.TIER_WORLD_NEAR,
+                distanceMeters = 6.4f,
+                isPreviewMip = true,
+                residentGpuBytes = 1024L * 1024L,
+            ),
+            TextureConsoleEntry(
+                id = failedId,
+                width = 0,
+                height = 0,
+                targetMaxDimension = 512,
+                streamState = TextureConsoleStreamState.FAILED,
+                priorityTier = TextureConsoleEntry.TIER_WORLD_DISTANT,
+                distanceMeters = 28.0f,
+                isPreviewMip = false,
+                residentGpuBytes = 0L,
+            ),
+        ),
+        totalResidentCount = 2,
+        totalTrackedCount = 3,
+        totalResidentGpuBytes = 5L * 1024L * 1024L,
+        truncated = false,
+    )
+
+    @Test
+    fun sheetRendersSummaryFilterSortSearchFreezeCopyAndEvictWithAccessibleTouchTargets() {
+        var snapshot by mutableStateOf(sampleSnapshot())
+        var isFrozen by mutableStateOf(false)
+        val copiedUuids = mutableListOf<String>()
+        val evictedIds = mutableListOf<UUID>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.Dark) {
+                TextureConsoleSheet(
+                    snapshot = snapshot,
+                    trackedGpuMb = 184,
+                    vramBudgetMb = 256,
+                    assetTelemetry = AssetPipelineTelemetry(
+                        textures = AssetFetcherTelemetry(
+                            ramHits = 82,
+                            diskHits = 14,
+                            misses = 4,
+                        ),
+                    ),
+                    streamerStats = TextureStreamerTelemetry(
+                        queuedCount = 4,
+                        activeCount = 2,
+                    ),
+                    isFrozen = isFrozen,
+                    onToggleFreeze = { isFrozen = !isFrozen },
+                    onEvictTexture = { evictedIds += it },
+                    onDismiss = {},
+                    onCopyText = { copiedUuids += it },
+                )
+            }
+        }
+
+        // Verify Firestorm-style VRAM summary & cache stats
+        composeRule.onNodeWithTag("texture_console_vram_text")
+            .assertIsDisplayed()
+            .assertTextContains("184", substring = true)
+            .assertTextContains("256", substring = true)
+            .assertTextContains("72%", substring = true)
+        composeRule.onNodeWithTag("texture_console_cache_text")
+            .assertIsDisplayed()
+            .assertTextContains("RAM", substring = true)
+            .assertTextContains("Disk", substring = true)
+
+        // Verify >= 48dp touch targets on key interactive controls
+        composeRule.onNodeWithTag("texture_console_freeze_button").assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("texture_console_sort_button").assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("texture_console_filter_ALL").assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("texture_console_copy_$fullId").assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("texture_console_evict_$fullId").assertHeightIsAtLeast(48.dp)
+
+        // Freeze updates and mutate incoming snapshot — frozen view must keep original rows
+        composeRule.onNodeWithTag("texture_console_freeze_button").performClick()
+        assertTrue(isFrozen)
+        snapshot = snapshot.copy(
+            entries = snapshot.entries + TextureConsoleEntry(
+                id = liveAddedId,
+                width = 512,
+                height = 512,
+                targetMaxDimension = 512,
+                streamState = TextureConsoleStreamState.POOLED_FULL,
+                residentGpuBytes = 2L * 1024L * 1024L,
+            ),
+            totalResidentCount = 3,
+            totalTrackedCount = 4,
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("texture_console_row_$liveAddedId").assertDoesNotExist()
+
+        // While frozen, Copy UUID, filter chips, and search stay responsive
+        composeRule.onNodeWithTag("texture_console_copy_$fullId").performClick()
+        assertEquals(listOf(fullId.toString()), copiedUuids)
+
+        composeRule.onNodeWithTag("texture_console_filter_FAILED").performClick()
+        composeRule.onNodeWithTag("texture_console_row_$failedId").assertIsDisplayed()
+        composeRule.onNodeWithTag("texture_console_row_$fullId").assertDoesNotExist()
+
+        // Evict action fires with the row UUID
+        composeRule.onNodeWithTag("texture_console_evict_$failedId").performClick()
+        assertEquals(listOf(failedId), evictedIds)
+
+        // Reset filter to All, test UUID prefix search
+        composeRule.onNodeWithTag("texture_console_filter_ALL").performClick()
+        composeRule.onNodeWithTag("texture_console_search_input").performTextInput("7b12")
+        composeRule.onNodeWithTag("texture_console_row_$previewId").assertIsDisplayed()
+        composeRule.onNodeWithTag("texture_console_row_$fullId").assertDoesNotExist()
+        composeRule.onNodeWithTag("texture_console_clear_search_button").performClick()
+
+        // Resume restores live updates and shows the newly added texture
+        composeRule.onNodeWithTag("texture_console_freeze_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("texture_console_row_$liveAddedId").assertIsDisplayed()
+    }
+
+    @Test
+    fun performanceOverlayAssetSectionExposesQuickOpenTextureConsoleAction() {
+        var opened = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.Dark) {
+                WorldPerformanceMonitorOverlay(
+                    stats = WorldStats(fps = 60, frameTimeMs = 16.6f),
+                    vramBudgetMb = 256,
+                    preloadTelemetry = PredictivePreloadTelemetry(),
+                    diagnosticHudEnabled = true,
+                    onDisableOverlay = {},
+                    telemetryVerbosity = TelemetryVerbosity.ADVANCED,
+                    onOpenTextureConsole = { opened = true },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("world_perf_overlay_asset_toggle").performClick()
+        composeRule.onNodeWithTag("world_perf_overlay_open_texture_console_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(opened)
+    }
+
+    @Test
+    fun developerSettingsPerfPanelLaunchesTextureConsoleSheet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.Dark) {
+                DeveloperSettingsScreen(
+                    host = app.host,
+                    onBack = {},
+                )
+            }
+        }
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("dev_open_texture_console_button"))
+        composeRule.onNodeWithTag("dev_open_texture_console_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        composeRule.onNodeWithTag("texture_console_sheet").assertIsDisplayed()
+    }
+}

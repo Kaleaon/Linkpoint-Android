@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.audio
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.net.Http
@@ -32,15 +33,7 @@ import java.util.concurrent.atomic.AtomicReference
  * and MediaPlayer teardown off the UI thread and outside `synchronized(lock)`.
  */
 class AndroidSoundBackendLockOrderTest {
-    private fun resolveFile(
-        appRel: String,
-        rootRel: String,
-    ): File = listOf(File(appRel), File(rootRel)).first { it.exists() }
-
-    private fun readBackendSource(): String = resolveFile(
-        "src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt",
-        "media-audio/src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt",
-    ).readText()
+    private fun readBackendSource(): String = KotlinPackageSourceLookup.readSymbolSource("media-audio", "app.linkpoint.viewer.audio", "AndroidSoundBackend")
 
     @Test
     fun `AndroidSoundBackend never invokes onFinished while holding its internal lock`() {
@@ -149,11 +142,7 @@ class AndroidSoundBackendLockOrderTest {
 
     @Test
     fun `SoundScene never invokes SoundBackend while holding SoundScene lock`() {
-        val sceneSrc =
-            resolveFile(
-                "../core/src/main/kotlin/app/linkpoint/core/audio/SoundScene.kt",
-                "core/src/main/kotlin/app/linkpoint/core/audio/SoundScene.kt",
-            ).readText()
+        val sceneSrc = KotlinPackageSourceLookup.readSymbolSource("core", "app.linkpoint.core.audio", "SoundScene")
 
         assertTrue(
             "SoundScene should dispatch backend operations outside synchronized(lock)",

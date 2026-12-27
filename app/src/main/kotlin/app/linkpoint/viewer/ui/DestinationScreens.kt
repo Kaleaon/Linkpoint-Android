@@ -2260,19 +2260,25 @@ internal object GridConsoleLogic {
         GridConsoleSeverity.ERROR -> R.string.dest_grid_console_severity_error
     }
 
-    private val displayTimeFormatter: DateTimeFormatter =
-        DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT)
-
     fun formatDisplayTimestamp(
         timestamp: String,
         zoneId: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = LocaleFormatters.defaultLocale(),
     ): String {
         val trimmed = timestamp.trim()
         if (trimmed.isEmpty()) return ""
         val instant = runCatching { Instant.parse(trimmed) }
             .recoverCatching { OffsetDateTime.parse(trimmed).toInstant() }
             .getOrNull()
-        return instant?.atZone(zoneId)?.format(displayTimeFormatter) ?: trimmed
+            ?: return trimmed
+        return LocaleFormatters.isolateLtr(
+            LocaleFormatters.formatLocalizedTime(
+                timestampMs = instant.toEpochMilli(),
+                zoneId = zoneId,
+                locale = locale,
+            ),
+            locale = locale,
+        )
     }
 
     fun formatLogsForExport(logs: List<TelemetryEntry>): String = logs.joinToString("\n") { log ->
@@ -2748,8 +2754,9 @@ fun GridConsoleScreen(
                             GridConsoleSeverity.WARN -> lp.warn
                             GridConsoleSeverity.INFO -> lp.ok
                         }
+                        val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
                         val severityLabel = stringResource(GridConsoleLogic.severityLabelRes(severity))
-                        val formattedTime = GridConsoleLogic.formatDisplayTimestamp(log.timestamp)
+                        val formattedTime = GridConsoleLogic.formatDisplayTimestamp(log.timestamp, locale = activeLocale)
                         val messageBody = "${log.message}${log.details?.let { " $it" } ?: ""}"
                         val monoLabelStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFontFamily)
                         val rowDensity = LocalLinkpointDensity.current

@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.awaitState
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.TranslationResult
@@ -64,7 +65,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
-import java.io.File
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -150,7 +150,7 @@ class MemoryTrimPipelineTest {
             assertTrue(host.sharedRenderPool.textureCount >= 1)
 
             // Verify source wiring for streamingCache, animations, soundController, and navigation caches plus runtime execution.
-            val hostSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+            val hostSource = loadPackage("viewer-host", "app.linkpoint.viewer")
             assertTrue(hostSource.contains("streamingCache.clearMemoryCache()"))
             assertTrue(hostSource.contains("animations.trimMemory()"))
             assertTrue(hostSource.contains("soundController.trimMemory(aggressive)"))
@@ -852,12 +852,7 @@ class MemoryTrimPipelineTest {
         }
     }
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath), File("../viewer-host", relPath), File("viewer-host", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun dummyHttp(): Http = object : Http {
         override suspend fun get(
