@@ -2252,6 +2252,11 @@ internal fun MacAquaShell(
                 val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
                     viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
                 )
+                val dockAvailableWidthDp = rememberFloatingDockAvailableWidthDp(
+                    outerHorizontalMarginDp = panelGap,
+                    bookDockWidthDp = bookLeadingPaneWidthDp,
+                    viewportWidthDp = state.viewportWidthDp,
+                )
                 val aquaDockContent: @Composable () -> Unit = {
                     Box(
                         modifier = Modifier
@@ -2283,6 +2288,7 @@ internal fun MacAquaShell(
                             applySurfaceTreatment = true,
                             verticalArrangement = Arrangement.Center,
                             clampToBookLeadingPane = false,
+                            availableWidthDpOverride = dockAvailableWidthDp,
                             containerModifier = Modifier.testTag("shell_mac_aqua_dock"),
                         ) {
                             AdaptiveCompactNavBar(
