@@ -25,6 +25,7 @@ import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes

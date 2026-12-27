@@ -1257,6 +1257,8 @@ internal fun GlesWorldRenderer.drainPendingGpuCacheFlush() {
 }
 
 internal fun GlesWorldRenderer.evictInactiveCachesOnRegionChange() {
+    cachedHeightmapSnapshot = null
+    cachedHeightmapSnapshotVersion = -1
     runGlesRegionChangeCacheEviction(
         trimAndSweepGeometry = {
             val activeBuffers = collectActiveMeshBuffers()
@@ -1451,6 +1453,8 @@ internal fun GlesWorldRenderer.destroyImpl() {
     }
     predictivePreloadCoordinator.clearWarmQueue()
     categoryBeaconCollector.clear()
+    cachedHeightmapSnapshot = null
+    cachedHeightmapSnapshotVersion = -1
     pickingSupport.clearSculptFaceCache()
     viewportPicker.shutdown()
     bgPrepWorker.shutdown()
