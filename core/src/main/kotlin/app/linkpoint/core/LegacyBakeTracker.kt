@@ -6,8 +6,10 @@ import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AppearanceSyncSuccessReason
 import app.linkpoint.core.scene.LLWearable
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -33,6 +35,7 @@ internal class LegacyBakeTracker {
         val bakingStage: AppearanceBakeStage = AppearanceBakeStage.REQUESTING_GRID_BAKE,
         val successOutcome: AppearanceSyncSuccessReason = AppearanceSyncSuccessReason.SyncedToGrid,
         val persistedAfterUpload: Boolean = false,
+        val terminalState: Deferred<AppearanceSyncState?> = CompletableDeferred(null),
     )
 
     /** Unsolicited legacy sync deferred until an active wearable-save bake completes. */
@@ -81,7 +84,7 @@ internal class LegacyBakeTracker {
         forcedRebakeIndices: Set<Int>,
         allowEmptyFastPath: Boolean,
         hasUploadCap: Boolean,
-        deferDuringWearableSave: Boolean = !isRebake && forcedRebakeIndices.isEmpty(),
+        deferDuringWearableSave: Boolean = true,
         createBake: (effectiveForcedIndices: Set<Int>) -> ActiveBakeContext,
     ): ScheduleOutcome = synchronized(lock) {
         val current = active?.takeIf { !it.job.isCompleted && !it.job.isCancelled }
@@ -142,6 +145,10 @@ internal class LegacyBakeTracker {
             deferredForcedIndices = null
             sync
         } else {
+            if (clearedSelf && wasCancelled) {
+                deferredRebake = false
+                deferredForcedIndices = null
+            }
             null
         }
         CompletionResult(
@@ -182,9 +189,10 @@ internal class LegacyBakeTracker {
         onDeferredSync: (DeferredLegacySync) -> Unit,
     ): ActiveBakeContext {
         val isWearableSave = persistedAfterUpload || visualParamsOverride != null || parsedWearablesSeed.isNotEmpty()
+        val terminalStateDeferred = CompletableDeferred<AppearanceSyncState?>()
         val job = scope.launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
             val selfJob = coroutineContext[Job]
-            var terminalStateEmitted = false
+            var terminalState: AppearanceSyncState? = null
             var wasCancelled = false
             try {
                 legacyBakeMutex.withLock {
@@ -192,34 +200,38 @@ internal class LegacyBakeTracker {
                     onState(AppearanceSyncState.Baking(bakingStage))
                     try {
                         runBake()
-                        terminalStateEmitted = true
-                        onState(AppearanceSyncState.Succeeded(successOutcome))
+                        val succeeded = AppearanceSyncState.Succeeded(successOutcome)
+                        terminalState = succeeded
+                        onState(succeeded)
                     } catch (e: CancellationException) {
                         wasCancelled = true
                         throw e
                     } catch (e: Exception) {
-                        terminalStateEmitted = true
-                        onState(
-                            AppearanceSyncState.Failed(
-                                failureReason = AppearanceSyncFailureReason.LegacyBakeFailed(
-                                    detail = e.message?.takeIf { it.isNotBlank() },
-                                ),
-                                retryable = true,
-                                persisted = persistedAfterUpload,
+                        val failed = AppearanceSyncState.Failed(
+                            failureReason = AppearanceSyncFailureReason.LegacyBakeFailed(
+                                detail = e.message?.takeIf { it.isNotBlank() },
                             ),
+                            retryable = true,
+                            persisted = persistedAfterUpload,
                         )
+                        terminalState = failed
+                        onState(failed)
                     }
                 }
             } catch (e: CancellationException) {
                 wasCancelled = true
                 throw e
             } finally {
+                val _ = terminalStateDeferred.complete(terminalState)
                 val completion = complete(selfJob, wasCancelled)
-                if (!terminalStateEmitted && (completion.clearedSelf || !completion.hasOtherActiveBake) && !hasActiveSaveJob()) {
+                if (terminalState == null && (completion.clearedSelf || !completion.hasOtherActiveBake) && !hasActiveSaveJob()) {
                     onState(AppearanceSyncState.Idle)
                 }
                 completion.deferredSync?.let(onDeferredSync)
             }
+        }
+        val _ = job.invokeOnCompletion {
+            val _ = terminalStateDeferred.complete(null)
         }
         return ActiveBakeContext(
             job = job,
@@ -230,6 +242,7 @@ internal class LegacyBakeTracker {
             bakingStage = bakingStage,
             successOutcome = successOutcome,
             persistedAfterUpload = persistedAfterUpload,
+            terminalState = terminalStateDeferred,
         )
     }
 }

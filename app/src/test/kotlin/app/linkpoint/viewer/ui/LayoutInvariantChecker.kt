@@ -93,6 +93,8 @@ object LayoutInvariantChecker {
     private const val SPLIT_SECONDARY_PANE_TAG = "non_world_split_secondary_pane"
     private const val WORLD_SPLIT_PRIMARY_PANE_TAG = "world_split_primary_pane"
     private const val WORLD_SPLIT_SECONDARY_PANE_TAG = "world_split_secondary_pane"
+    private const val LOGIN_SPLIT_PRIMARY_PANE_TAG = "login_split_primary_pane"
+    private const val LOGIN_SPLIT_SECONDARY_PANE_TAG = "login_split_secondary_pane"
 
     private val HOST_ROOT_TAG_PREFIXES = listOf(
         OverlayRegistry.HOST_ROOT_TAG_PREFIX,
@@ -436,9 +438,19 @@ object LayoutInvariantChecker {
 
         val isWorldSplitHost = config.useSplitHost && entry.id == "world"
         val isNonWorldSplitHost = config.useSplitHost && entry.splitDestination != null
-        val usesSplit = isNonWorldSplitHost || isWorldSplitHost
-        val primaryPaneTag = if (isWorldSplitHost) WORLD_SPLIT_PRIMARY_PANE_TAG else SPLIT_PRIMARY_PANE_TAG
-        val secondaryPaneTag = if (isWorldSplitHost) WORLD_SPLIT_SECONDARY_PANE_TAG else SPLIT_SECONDARY_PANE_TAG
+        val isLoginSplitHost = entry.id == "login" &&
+            (config.postureKind == DevicePostureKind.BOOK || config.postureKind == DevicePostureKind.TABLETOP)
+        val usesSplit = isNonWorldSplitHost || isWorldSplitHost || isLoginSplitHost
+        val primaryPaneTag = when {
+            isWorldSplitHost -> WORLD_SPLIT_PRIMARY_PANE_TAG
+            isLoginSplitHost -> LOGIN_SPLIT_PRIMARY_PANE_TAG
+            else -> SPLIT_PRIMARY_PANE_TAG
+        }
+        val secondaryPaneTag = when {
+            isWorldSplitHost -> WORLD_SPLIT_SECONDARY_PANE_TAG
+            isLoginSplitHost -> LOGIN_SPLIT_SECONDARY_PANE_TAG
+            else -> SPLIT_SECONDARY_PANE_TAG
+        }
         val flatSplitMode = if (usesSplit && config.postureKind == DevicePostureKind.FLAT) {
             resolveNonWorldSplitMode(
                 availWidthDp = config.viewportWidthDp,
@@ -452,21 +464,24 @@ object LayoutInvariantChecker {
             verifyBookHingeInvariants(
                 composeRule = composeRule,
                 viewportWidthDp = config.viewportWidthDp,
-                useShellChrome = config.useShellChrome,
+                useShellChrome = if (isLoginSplitHost) false else config.useShellChrome,
                 primaryPaneTag = primaryPaneTag,
                 secondaryPaneTag = secondaryPaneTag,
                 addViolation = ::addViolation,
             )
         } else if (usesSplit && config.postureKind == DevicePostureKind.TABLETOP) {
             if (!isWorldSplitHost || config.sidePaneVisible) {
+                // LoginScreen swaps panes in tabletop posture (splash panel on top, login form on bottom).
+                val tabletopTopPaneTag = if (isLoginSplitHost) secondaryPaneTag else primaryPaneTag
+                val tabletopBottomPaneTag = if (isLoginSplitHost) primaryPaneTag else secondaryPaneTag
                 verifyTabletopHingeInvariants(
                     composeRule = composeRule,
                     viewportHeightDp = config.viewportHeightDp,
-                    sidePaneVisible = config.sidePaneVisible,
-                    useShellChrome = config.useShellChrome,
-                    primaryPaneTag = primaryPaneTag,
-                    secondaryPaneTag = secondaryPaneTag,
-                    expectToggleBar = !isWorldSplitHost,
+                    sidePaneVisible = if (isLoginSplitHost) true else config.sidePaneVisible,
+                    useShellChrome = if (isLoginSplitHost) false else config.useShellChrome,
+                    primaryPaneTag = tabletopTopPaneTag,
+                    secondaryPaneTag = tabletopBottomPaneTag,
+                    expectToggleBar = !isWorldSplitHost && !isLoginSplitHost,
                     addViolation = ::addViolation,
                 )
             }
@@ -508,6 +523,7 @@ object LayoutInvariantChecker {
             1f
         }
 
+        val visibleHeightDp = (config.viewportHeightDp - config.imeBottomDp).coerceAtLeast(0f)
         val rootScope = TraversalScope(
             cellLabel = cellLabel,
             screenId = entry.id,
@@ -518,7 +534,7 @@ object LayoutInvariantChecker {
             pxPerDp = pxPerDp,
             primaryControlTags = entry.primaryControlTags.toSet(),
             activeHorizontalBoundsDp = FloatRangeDp(0f, config.viewportWidthDp),
-            activeVerticalBoundsDp = FloatRangeDp(0f, config.viewportHeightDp),
+            activeVerticalBoundsDp = FloatRangeDp(0f, visibleHeightDp),
             horizontalScrollViewportDp = null,
             verticalScrollViewportDp = null,
             inHorizontalScroll = false,
@@ -617,6 +633,7 @@ object LayoutInvariantChecker {
             )
         }
 
+        val visibleHeightDp = (config.viewportHeightDp - config.imeBottomDp).coerceAtLeast(0f)
         val rootScope = TraversalScope(
             cellLabel = cellLabel,
             screenId = screenId,
@@ -627,7 +644,7 @@ object LayoutInvariantChecker {
             pxPerDp = pxPerDp,
             primaryControlTags = primaryControlTags.toSet(),
             activeHorizontalBoundsDp = FloatRangeDp(0f, config.viewportWidthDp),
-            activeVerticalBoundsDp = FloatRangeDp(0f, config.viewportHeightDp),
+            activeVerticalBoundsDp = FloatRangeDp(0f, visibleHeightDp),
             horizontalScrollViewportDp = null,
             verticalScrollViewportDp = null,
             inHorizontalScroll = false,
@@ -714,7 +731,9 @@ object LayoutInvariantChecker {
         val isSplitPane = nodeTag == SPLIT_PRIMARY_PANE_TAG ||
             nodeTag == SPLIT_SECONDARY_PANE_TAG ||
             nodeTag == WORLD_SPLIT_PRIMARY_PANE_TAG ||
-            nodeTag == WORLD_SPLIT_SECONDARY_PANE_TAG
+            nodeTag == WORLD_SPLIT_SECONDARY_PANE_TAG ||
+            nodeTag == LOGIN_SPLIT_PRIMARY_PANE_TAG ||
+            nodeTag == LOGIN_SPLIT_SECONDARY_PANE_TAG
         var childHorizontalBounds = currentScope.activeHorizontalBoundsDp
         var childVerticalBounds = currentScope.activeVerticalBoundsDp
         if (isSplitPane) {
@@ -940,7 +959,12 @@ object LayoutInvariantChecker {
         scope: TraversalScope,
         violations: MutableList<LayoutInvariantViolation>,
     ) {
-        if (scope.inPannableViewport || !metrics.isLeafOrContentControl) return
+        if (scope.inPannableViewport ||
+            !metrics.isLeafOrContentControl ||
+            metrics.tag == "posture_hinge_spacer"
+        ) {
+            return
+        }
         val scrollViewport = scope.verticalScrollViewportDp
         if (scrollViewport == null) {
             if (scope.inVerticalScroll) return

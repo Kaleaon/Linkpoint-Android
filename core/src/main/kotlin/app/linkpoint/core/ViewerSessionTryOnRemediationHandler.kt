@@ -664,25 +664,30 @@ internal class ViewerSessionTryOnRemediationHandler(
                             if (curLayers.isNotEmpty()) desiredWearables[slot] = curLayers
                             continue
                         }
-                        val needsRemove = curIds.any { it !in baseIds }
-                        val needsWear = baseIds.any { it !in curIds }
-                        val needsReorderOnly = !needsRemove && !needsWear
-                        val removeBlocked = needsRemove && rlva.enabled && !rlva.canRemoveOutfit(slot.rlvaName)
-                        val wearBlocked = needsWear && rlva.enabled && !rlva.canAddOutfit(slot.rlvaName)
-                        val reorderBlocked = needsReorderOnly && rlva.enabled && (
-                            !rlva.canModifyOutfit() ||
-                                !rlva.canAddOutfit(slot.rlvaName) ||
-                                !rlva.canRemoveOutfit(slot.rlvaName)
-                            )
-                        if (removeBlocked || wearBlocked || reorderBlocked) {
-                            val reason = when {
-                                removeBlocked -> "Removing ${slot.label} is restricted by RLVa"
-                                wearBlocked -> "Wearing ${slot.label} is restricted by RLVa"
-                                else -> "Reordering ${slot.label} is restricted by RLVa"
+                        val removedIds = curIds.filter { it !in baseIds }
+                        val wornIds = baseIds.filter { it !in curIds }
+                        val blockedDecision: AttachmentRlvaGate.Decision.Blocked? = when {
+                            removedIds.isNotEmpty() && wornIds.isNotEmpty() -> {
+                                (attachmentRlvaGate.canRemoveWearable(slot, removedIds) as? AttachmentRlvaGate.Decision.Blocked)
+                                    ?: (attachmentRlvaGate.canWearWearable(slot, wornIds, removedIds) as? AttachmentRlvaGate.Decision.Blocked)
                             }
+
+                            removedIds.isNotEmpty() -> {
+                                attachmentRlvaGate.canRemoveWearable(slot, removedIds) as? AttachmentRlvaGate.Decision.Blocked
+                            }
+
+                            wornIds.isNotEmpty() -> {
+                                attachmentRlvaGate.canWearWearable(slot, wornIds) as? AttachmentRlvaGate.Decision.Blocked
+                            }
+
+                            else -> {
+                                attachmentRlvaGate.canModifyWearable(slot, curIds) as? AttachmentRlvaGate.Decision.Blocked
+                            }
+                        }
+                        if (blockedDecision != null) {
                             blockedSlots += TryOnBlockedSlot(
                                 slotLabel = slot.label,
-                                reason = reason,
+                                reason = blockedDecision.reason,
                                 wearableType = slot,
                             )
                             if (curLayers.isNotEmpty()) desiredWearables[slot] = curLayers
@@ -1216,8 +1221,9 @@ internal class ViewerSessionTryOnRemediationHandler(
             } else {
                 emptySet()
             }
+            val needsCofSync = cofId != null && (allCofRemovalTargets.isNotEmpty() || baseOutfitIdsToUnlink.isNotEmpty())
             var committedStackableOrder = buildStackableOrderBySlot(updatedWearables, modifiedStackableSlots)
-            val _ = runGuardedWearableLayerOrderMutation(
+            val cofSyncOk = runGuardedWearableLayerOrderMutation(
                 stackableOrderBySlot = committedStackableOrder,
                 triggerSync = true,
                 mutateLocalState = {
@@ -1279,7 +1285,7 @@ internal class ViewerSessionTryOnRemediationHandler(
                         deactivateGesturesBatch(gesturesToDeactivate, syncCof = false)
                     }
                 },
-                shouldRunCofSync = { cofId != null && (allCofRemovalTargets.isNotEmpty() || baseOutfitIdsToUnlink.isNotEmpty()) },
+                shouldRunCofSync = { needsCofSync },
                 onSkippedCofSync = {
                     if (wearablesChanged || detachedAttachmentCount > 0) {
                         syncAppearanceToGrid()
@@ -1292,13 +1298,21 @@ internal class ViewerSessionTryOnRemediationHandler(
                     } else {
                         true
                     }
-                    if (baseOutfitIdsToUnlink.isNotEmpty()) {
-                        val _ = cofCoordinator.removeFolderLinksMatching(baseOutfitIdsToUnlink)
+                    val baseUnlinked = if (baseOutfitIdsToUnlink.isNotEmpty()) {
+                        cofCoordinator.removeFolderLinksMatching(baseOutfitIdsToUnlink)
+                    } else {
+                        true
                     }
-                    removed
+                    removed && baseUnlinked
                 },
                 resolveStackableOrderAfterMutation = { committedStackableOrder },
             )
+
+            if (needsCofSync && !cofSyncOk) {
+                val msg = "Failed to sync Current Outfit Folder for \"$folderName\"."
+                system(msg)
+                return OutfitActionResult.Failed(msg).withNoticeAlreadyEmitted()
+            }
 
             val itemWord = if (removedCount == 1) "item" else "items"
             val detail =
@@ -1418,14 +1432,16 @@ internal class ViewerSessionTryOnRemediationHandler(
                             )
                             continue
                         }
-                        val layerName = slot.rlvaName
-                        if (!rlva.canAddOutfit(layerName) || !rlva.canRemoveOutfit(layerName)) {
+                        val replacedIds = listOf(resolved.id, finding.cofEntry.id)
+                        val blocked = (attachmentRlvaGate.canRemoveWearable(slot, replacedIds) as? AttachmentRlvaGate.Decision.Blocked)
+                            ?: (attachmentRlvaGate.canWearWearable(slot, emptyList(), replacedIds) as? AttachmentRlvaGate.Decision.Blocked)
+                        if (blocked != null) {
                             itemResults += HypergridSuitcaseRemediationItemResult(
                                 sourceItemId = resolved.id,
                                 displayName = finding.displayName,
                                 succeeded = false,
                                 skippedByRlva = true,
-                                errorMessage = "Outfit changes are restricted by RLVa",
+                                errorMessage = blocked.reason,
                             )
                             continue
                         }
@@ -1596,15 +1612,16 @@ internal class ViewerSessionTryOnRemediationHandler(
         val existingInSlot = currentLayers.firstOrNull { it.itemId == oldItemId }
 
         if (slot.allowsMultipleLayers && currentLayers.size > 1 && existingInSlot != null) {
-            val layerName = slot.rlvaName
-            if (!rlva.canAddOutfit(layerName) || !rlva.canRemoveOutfit(layerName)) {
+            val blocked = (attachmentRlvaGate.canRemoveWearable(slot, replacedIds) as? AttachmentRlvaGate.Decision.Blocked)
+                ?: (attachmentRlvaGate.canWearWearable(slot, listOf(copiedItem.id), replacedIds) as? AttachmentRlvaGate.Decision.Blocked)
+            if (blocked != null) {
                 return@with HypergridSuitcaseRemediationItemResult(
                     sourceItemId = oldItemId,
                     displayName = finding.displayName,
                     copiedItemId = copiedItem.id,
                     succeeded = false,
                     skippedByRlva = true,
-                    errorMessage = "Outfit changes are restricted by RLVa",
+                    errorMessage = blocked.reason,
                 )
             }
             val effectiveAssetId = copiedItem.assetId?.takeUnless { it == Messages.NULL_UUID }

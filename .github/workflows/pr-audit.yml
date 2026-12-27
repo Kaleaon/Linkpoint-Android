@@ -151,6 +151,19 @@ jobs:
             REQUIRE_BRANCH_UPDATE_TOKEN="false"
           fi
 
+          APP_CREDENTIAL_STATUS="unset"
+          if [ "${APP_CONFIGURED:-false}" = "true" ] || [ -n "${APP_BRANCH_UPDATE_TOKEN:-}" ]; then
+            APP_CREDENTIAL_STATUS="configured"
+          fi
+          BRANCH_UPDATE_TOKEN_SLOT_STATUS="unset"
+          if [ -n "${SECRET_BRANCH_UPDATE_TOKEN:-}" ]; then
+            BRANCH_UPDATE_TOKEN_SLOT_STATUS="configured"
+          fi
+          PR_AUTOMATION_TOKEN_SLOT_STATUS="unset"
+          if [ -n "${SECRET_PR_AUTOMATION_TOKEN:-}" ]; then
+            PR_AUTOMATION_TOKEN_SLOT_STATUS="configured"
+          fi
+
           BRANCH_UPDATE_TOKEN=""
           BRANCH_UPDATE_TOKEN_SOURCE="unset"
           if [ "${APP_CONFIGURED:-false}" = "true" ]; then
@@ -177,6 +190,11 @@ jobs:
                --branch-update-token-source "${BRANCH_UPDATE_TOKEN_SOURCE}" \
                --verify-refresh-token; then
             echo "::warning::Dedicated branch-update credential failed exact repository/write verification; refreshes disabled."
+            case "${BRANCH_UPDATE_TOKEN_SOURCE}" in
+              github-app) APP_CREDENTIAL_STATUS="verification-failed" ;;
+              BRANCH_UPDATE_TOKEN) BRANCH_UPDATE_TOKEN_SLOT_STATUS="verification-failed" ;;
+              PR_AUTOMATION_TOKEN) PR_AUTOMATION_TOKEN_SLOT_STATUS="verification-failed" ;;
+            esac
             BRANCH_UPDATE_TOKEN=""
             BRANCH_UPDATE_TOKEN_SOURCE="unset"
             export BRANCH_UPDATE_TOKEN BRANCH_UPDATE_TOKEN_SOURCE
@@ -200,6 +218,9 @@ jobs:
             --branch-update-cooldown-hours "${BRANCH_UPDATE_COOLDOWN_HOURS}"
             --max-unknown-mergeable-rechecks "${UNKNOWN_MERGEABLE_RECHECK_MAX}"
             --branch-update-token-source "${BRANCH_UPDATE_TOKEN_SOURCE}"
+            --app-credential-status "${APP_CREDENTIAL_STATUS}"
+            --branch-update-token-status "${BRANCH_UPDATE_TOKEN_SLOT_STATUS}"
+            --pr-automation-token-status "${PR_AUTOMATION_TOKEN_SLOT_STATUS}"
           )
           if [ "${GITHUB_EVENT_NAME:-}" = "schedule" ]; then
             ARGS+=(

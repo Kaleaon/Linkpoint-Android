@@ -727,7 +727,7 @@ class ReconnectingSimulatorGateTest {
         )
 
         val viewerHost = loadPackage("viewer-host", "app.linkpoint.viewer")
-        val copyFn = viewerHost.substringAfter("suspend fun copyTaskItemToInventory(").substringBefore("fun recordInventoryDelivery(")
+        val copyFn = viewerHost.substringAfter("internal suspend fun ViewerHost.copyTaskItemToInventoryImpl(").substringBefore("internal fun ViewerHost.recordInventoryDeliveryImpl(")
         assertTrue(
             "ViewerHost.copyTaskItemToInventory must route via session.defaultFolderForAssetType(item.assetType)",
             copyFn.contains("session.defaultFolderForAssetType(item.assetType)"),

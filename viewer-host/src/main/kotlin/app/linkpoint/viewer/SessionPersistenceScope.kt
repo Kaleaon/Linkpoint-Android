@@ -1,7 +1,9 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.viewer.data.ChatLogRecord
@@ -104,6 +106,56 @@ internal class SessionPersistenceScopeTracker {
         val current = activeScope.get() ?: return false
         return current.epoch == captured.epoch
     }
+}
+
+internal fun ViewerHost.beginSessionPersistenceScope(
+    gridKey: String,
+    residentName: String,
+    selfId: UUID?,
+): SessionPersistenceScope {
+    val cleanGrid = gridKey.trim().ifEmpty { Grid.AGNI.key }
+    val cleanName = residentName.trim().ifEmpty { "resident" }
+    return sessionPersistenceScopeTracker.beginSession(
+        gridKey = cleanGrid,
+        residentName = cleanName,
+        accountKey = prefs.canonicalAccountScope(cleanGrid, cleanName),
+        legacyAccountKey = "${cleanGrid}_$cleanName",
+        selfId = selfId,
+    )
+}
+
+internal fun ViewerHost.ensureConnectedPersistenceScope(selfId: UUID?): SessionPersistenceScope {
+    val (grid, name) = activeGridAndResident()
+    return sessionPersistenceScopeTracker.refineOrBeginConnected(
+        gridKey = grid,
+        residentName = name,
+        accountKey = prefs.canonicalAccountScope(grid, name),
+        legacyAccountKey = "${grid}_$name",
+        selfId = selfId,
+    )
+}
+
+internal fun ViewerHost.invalidateSessionPersistenceScope() {
+    sessionPersistenceScopeTracker.invalidate()
+}
+
+/**
+ * Connected-only persistence scope resolver for async session collectors.
+ * Returns `null` whenever disconnected, tearing down, or invalidated instead of falling back
+ * to [Prefs.gridKey].
+ */
+internal fun ViewerHost.connectedPersistenceScope(): SessionPersistenceScope? {
+    if (session.state.value == ConnectionState.DISCONNECTED || session.isTearingDown) {
+        return null
+    }
+    return sessionPersistenceScopeTracker.currentOrNull()
+}
+
+internal fun ViewerHost.isPersistenceScopeActive(captured: SessionPersistenceScope): Boolean {
+    if (session.state.value == ConnectionState.DISCONNECTED || session.isTearingDown) {
+        return false
+    }
+    return sessionPersistenceScopeTracker.isActive(captured)
 }
 
 /**

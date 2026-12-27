@@ -91,6 +91,7 @@ internal fun BuildStudioObjectTab(
     ) -> Unit,
     onStatus: (String, Boolean) -> Unit,
     host: ViewerHost? = null,
+    rlvaAllowsEdit: Boolean = true,
     onUpdateGridSettings: ((BuildGridSettings) -> BuildGridSettings) -> Unit = { transform ->
         host?.updateBuildGridSettings(transform)
     },
@@ -100,7 +101,7 @@ internal fun BuildStudioObjectTab(
 ) {
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
-    val canMutate = backend.canMutate
+    val canMutate = backend.canMutate && rlvaAllowsEdit
     val inspectName = inspectInfo?.name
     val inspectDescription = inspectInfo?.description
     val defaultObjectName = stringResource(R.string.world_object_fallback_name, selectedObject.localId)
@@ -605,6 +606,7 @@ internal fun BuildStudioObjectTab(
         inspectInfo = inspectInfo,
         extendedFields = extendedFields,
         isObjectLocked = isObjectLocked,
+        rlvaAllowsEdit = rlvaAllowsEdit,
         lockedStatusMsg = lockedStatusMsg,
         unlockedStatusMsg = unlockedStatusMsg,
         onRecordEditTransition = onRecordEditTransition,
@@ -682,6 +684,7 @@ private fun BuildStudioPrimFlagsSection(
     inspectInfo: ObjectInspectInfo?,
     extendedFields: BuildStudioExtendedFields,
     isObjectLocked: Boolean,
+    rlvaAllowsEdit: Boolean = true,
     lockedStatusMsg: String,
     unlockedStatusMsg: String,
     onRecordEditTransition: (
@@ -691,7 +694,7 @@ private fun BuildStudioPrimFlagsSection(
     ) -> Unit,
     onStatus: (String, Boolean) -> Unit,
 ) {
-    val canMutate = backend.canMutate
+    val canMutate = backend.canMutate && rlvaAllowsEdit
     ThemedSectionTitle(stringResource(R.string.world_build_section_prim_flags))
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),

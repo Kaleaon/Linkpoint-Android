@@ -855,6 +855,9 @@ class CameraRig {
                 }
                 if (prev == CameraMode.MOUSELOOK) {
                     pitch = (-pitch).coerceIn(-0.45f, 1.42f)
+                    if (target == CameraMode.ORBIT && !scriptedCameraSuspended) {
+                        followCam.resetIntegrator()
+                    }
                 } else if (target == CameraMode.MOUSELOOK) {
                     pitch = (-pitch).coerceIn(-1.2f, 1.2f)
                 }
@@ -1319,6 +1322,10 @@ class CameraRig {
             sitEyeOffset = eyeOffset
             sitAtOffset = atOffset
             sitTargetId = targetId
+            if (scriptedCameraSuspended) {
+                followCam.resetIntegrator()
+            }
+            scriptedCameraSuspended = false
         } else {
             clearSitOffsets()
         }
@@ -1351,12 +1358,6 @@ class CameraRig {
             } else {
                 sitForcedMouselook = false
                 sitPreviousMode = null
-                if (hasSitOffsets) {
-                    if (scriptedCameraSuspended) {
-                        followCam.resetIntegrator()
-                    }
-                    scriptedCameraSuspended = false
-                }
                 reconcileModeWithDistanceLimits()
                 clampDistance()
             }
@@ -1364,10 +1365,6 @@ class CameraRig {
             sitForcedMouselook = false
             sitPreviousMode = null
             if (hasSitOffsets) {
-                if (scriptedCameraSuspended) {
-                    followCam.resetIntegrator()
-                }
-                scriptedCameraSuspended = false
                 mode = CameraMode.ORBIT
                 focusTarget = null
                 freeOffset = Vec3.ZERO
@@ -1615,7 +1612,9 @@ class CameraRig {
 
     fun orbit(deltaYaw: Float, deltaPitch: Float) {
         cancelCameraRail()
-        suspendScriptedCamera()
+        if (mode != CameraMode.MOUSELOOK) {
+            suspendScriptedCamera()
+        }
         yaw = wrapAngle(yaw + deltaYaw)
         val signedPitchDelta = if (mode == CameraMode.MOUSELOOK) deltaPitch else -deltaPitch
         val minPitch = if (mode == CameraMode.MOUSELOOK) -1.42f else -0.45f
@@ -1733,7 +1732,6 @@ class CameraRig {
     fun zoom(deltaMeters: Float) {
         if (!deltaMeters.isFinite()) return
         cancelCameraRail()
-        suspendScriptedCamera()
         val lo = effectiveMinDistance()
         val hi = effectiveMaxDistance()
         if (mode == CameraMode.MOUSELOOK) {
@@ -1754,6 +1752,7 @@ class CameraRig {
             }
             return
         }
+        suspendScriptedCamera()
         distance = (distance + deltaMeters).coerceIn(lo, hi)
         if (isMouselookAllowed() && distance <= MIN_DISTANCE + 0.05f && deltaMeters < 0f && mode == CameraMode.ORBIT) {
             mouselookZoomOutAccum = 0f
@@ -1833,9 +1832,10 @@ class CameraRig {
      * Unified camera mode transition entry point for UI controls.
      *
      * Enforces active RLVa restrictions (`@camdistmax`, `@camdistmin`, `@camunlock`), suspends
-     * scripted FollowCam/sit cameras, clears focus targets and stale offsets, aligns [yaw] to
-     * [avatarYaw] when entering coupled modes, restores a safe orbit distance when leaving
-     * [CameraMode.MOUSELOOK], and preserves gyro viewfinder anchors when active.
+     * scripted FollowCam/sit cameras for manual third-person mode selections while preserving them
+     * across mouselook entry and mouselook-to-orbit exits, clears focus targets and stale offsets,
+     * aligns [yaw] to [avatarYaw] when entering coupled modes, restores a safe orbit distance when
+     * leaving [CameraMode.MOUSELOOK], and preserves gyro viewfinder anchors when active.
      *
      * Re-selecting the currently active mode is idempotent (e.g. re-selecting
      * [CameraMode.MOUSELOOK] stays in Mouselook instead of toggling out).
@@ -1869,7 +1869,6 @@ class CameraRig {
             when (target) {
                 CameraMode.MOUSELOOK -> {
                     mouselookZoomOutAccum = 0f
-                    suspendScriptedCamera()
                     focusTarget = null
                     freeOffset = Vec3.ZERO
                     clearPendingAnchors()
@@ -1886,7 +1885,11 @@ class CameraRig {
             }
         }
 
-        suspendScriptedCamera()
+        val isMouselookTransition = target == CameraMode.MOUSELOOK ||
+            (prev == CameraMode.MOUSELOOK && target == CameraMode.ORBIT)
+        if (!isMouselookTransition) {
+            suspendScriptedCamera()
+        }
         mouselookZoomOutAccum = 0f
         mode = target
         focusTarget = null
@@ -1957,7 +1960,6 @@ class CameraRig {
         mouselookZoomOutAccum = 0f
         if (mode == CameraMode.MOUSELOOK) {
             if (isMouselookForced()) return
-            suspendScriptedCamera()
             mode = CameraMode.ORBIT
             lockedYawOffset = 0f
             focusTarget = null
@@ -1967,7 +1969,6 @@ class CameraRig {
             clampDistance()
         } else {
             if (!isMouselookAllowed()) return
-            suspendScriptedCamera()
             mode = CameraMode.MOUSELOOK
             lockedYawOffset = 0f
             focusTarget = null

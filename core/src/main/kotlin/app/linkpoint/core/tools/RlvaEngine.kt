@@ -921,15 +921,50 @@ class RlvaEngine(
 
     fun canAcceptTeleportLure(senderId: UUID? = null): Boolean = canPerformExceptable("tplure", senderId) ||
         (senderId != null && shouldAutoAcceptTeleportLure(senderId))
-    fun canSendChat(channel: Int = 0): Boolean = if (channel == 0) !isRestricted("sendchat") else true
-    fun canReceiveChat(): Boolean = !isRestricted("recvchat")
+    fun canSendChat(channel: Int = 0): Boolean = if (channel == 0) !isRestricted("sendchat") else canSendChannel(channel)
+    fun canSendChannel(channel: Int): Boolean {
+        if (!enabled || channel == 0) return true
+        if (!isRestricted("sendchannel")) return true
+        val ch = channel.toString()
+        return hasException("sendchannel", ch) ||
+            hasException("sendchannel_except", ch) ||
+            isRestrictedExact("sendchannel_except", ch)
+    }
+
+    fun canShout(): Boolean = !isRestricted("chatshout")
+    fun canNormalChat(): Boolean = !isRestricted("chatnormal")
+    fun canWhisper(): Boolean = !isRestricted("chatwhisper")
+    fun canEmote(): Boolean = !isRestricted("emote")
+    fun canSendGesture(): Boolean = !isRestricted("sendgesture")
+
+    fun redirectChatChannels(): Set<Int> = collectPositiveOptionChannels("redirchat")
+
+    fun redirectEmoteChannels(): Set<Int> = collectPositiveOptionChannels("rediremote")
+
+    private fun collectPositiveOptionChannels(behaviour: String): Set<Int> {
+        if (!enabled || store.isRestrictionsEmpty()) return emptySet()
+        val prefix = "$behaviour:"
+        val result = sortedSetOf<Int>()
+        store.forEachRestrictionKey { key ->
+            if (key.startsWith(prefix)) {
+                val ch = key.substring(prefix.length).toIntOrNull()
+                if (ch != null && ch > 0) result += ch
+            }
+        }
+        return result
+    }
+
+    fun canReceiveChat(senderId: UUID? = null): Boolean = canPerformExceptable("recvchat", senderId)
+
+    fun canReceiveEmote(senderId: UUID? = null): Boolean = canPerformExceptable("recvemote", senderId)
     fun canSendIm(targetId: UUID? = null): Boolean = canPerformExceptable("sendim", targetId)
     fun canReceiveIm(senderId: UUID? = null): Boolean = canPerformExceptable("recvim", senderId)
     fun canFly(): Boolean = !isRestricted("fly")
     fun canOpenInventory(): Boolean = !isRestricted("showinv")
     fun canOpenWorldMap(): Boolean = !isRestricted("showworldmap")
     fun canShowMinimap(): Boolean = !isRestricted("showminimap")
-    fun canShowNames(): Boolean = !isRestricted("shownames") && !isRestricted("shownametags")
+    fun canShowNames(): Boolean = !isRestricted("shownames")
+    fun canShowNametags(): Boolean = !isRestricted("shownames") && !isRestricted("shownametags")
     fun canShowLocation(): Boolean = !isRestricted("showloc")
     fun canSetEnvironment(): Boolean = !isRestricted("setenv")
     fun canUnlockCamera(): Boolean = !isRestricted("camunlock")
@@ -957,16 +992,94 @@ class RlvaEngine(
 
     /**
      * True if the user may touch/interact with the worn HUD identified by [hudObjectId].
-     * Blocked while `@showhud=n` is active, while `@touchhud:<uuid>=n` targets [hudObjectId],
-     * or while `@touchhud=n` / `@touchall=n` is active without a matching `@touchhud:<uuid>=add` exception.
+     * Blocked while `@showhud=n` is active, while `@touchthis:<uuid>=n` or
+     * `@touchhud:<uuid>=n` targets [hudObjectId], or while `@touchhud=n` / `@touchall=n`
+     * is active without a matching `@touchhud:<uuid>=add` exception.
      */
     fun canTouchHud(hudObjectId: UUID? = null): Boolean {
         if (!enabled) return true
         if (!canShowHud()) return false
+        if (!canTouchThis(hudObjectId)) return false
         val hudKey = hudObjectId?.toString()
         if (hudKey != null && isRestrictedExact("touchhud", hudKey)) return false
         if (!isRestricted("touchhud") && !isRestricted("touchall")) return true
         return hudKey != null && hasException("touchhud", hudKey)
+    }
+
+    /**
+     * True if [objectId] is not blocked by a per-object `@touchthis:<uuid>=n` restriction.
+     */
+    fun canTouchThis(objectId: UUID?): Boolean {
+        if (!enabled || objectId == null) return true
+        return !isRestricted("touchthis", objectId.toString())
+    }
+
+    /**
+     * True if the user may touch an in-world (non-attachment) object identified by [objectId].
+     * Enforces `@touchthis:<uuid>=n`, `@touchall=n`, and `@touchworld=n`, honoring explicit
+     * `@touchworld:<uuid>=add` exceptions.
+     */
+    fun canTouchWorld(objectId: UUID? = null): Boolean {
+        if (!enabled) return true
+        if (!canTouchThis(objectId)) return false
+        if (!isRestricted("touchworld") && !isRestricted("touchall")) return true
+        return objectId != null && hasException("touchworld", objectId.toString())
+    }
+
+    /**
+     * True if touching attachments is globally permitted (`@touchattach=n` and `@touchall=n` inactive).
+     */
+    fun canTouchAttach(): Boolean {
+        if (!enabled) return true
+        return !isRestricted("touchattach") && !isRestricted("touchall")
+    }
+
+    /**
+     * True if the user may touch a self-worn (non-HUD) attachment identified by [objectId].
+     * Enforces `@touchthis:<uuid>=n`, `@touchall=n`, `@touchattach=n`, and `@touchattachself=n`,
+     * honoring `@touchattachself:<uuid>=add` and `@touchattach:<uuid>=add` exceptions.
+     */
+    fun canTouchAttachSelf(objectId: UUID? = null): Boolean {
+        if (!enabled) return true
+        if (!canTouchThis(objectId)) return false
+        if (!isRestricted("touchattachself") && !isRestricted("touchattach") && !isRestricted("touchall")) return true
+        return objectId != null && (
+            hasException("touchattachself", objectId.toString()) ||
+                hasException("touchattach", objectId.toString())
+            )
+    }
+
+    /**
+     * True if the user may touch an attachment worn by another avatar identified by [objectId].
+     * Enforces `@touchthis:<uuid>=n`, `@touchall=n`, `@touchattach=n`, and `@touchattachother=n`,
+     * honoring `@touchattachother:<uuid>=add` and `@touchattach:<uuid>=add` exceptions.
+     */
+    fun canTouchAttachOther(objectId: UUID? = null): Boolean {
+        if (!enabled) return true
+        if (!canTouchThis(objectId)) return false
+        if (!isRestricted("touchattachother") && !isRestricted("touchattach") && !isRestricted("touchall")) return true
+        return objectId != null && (
+            hasException("touchattachother", objectId.toString()) ||
+                hasException("touchattach", objectId.toString())
+            )
+    }
+
+    /** True if global object editing is permitted (`@edit=n` inactive). */
+    fun canEdit(): Boolean {
+        if (!enabled) return true
+        return !isRestricted("edit")
+    }
+
+    /**
+     * True if the user may edit the object identified by [objectId].
+     * Enforces per-object `@editobj:<uuid>=n` and global `@edit=n`, honoring explicit
+     * `@edit:<uuid>=add` exceptions.
+     */
+    fun canEditObject(objectId: UUID? = null): Boolean {
+        if (!enabled) return true
+        if (objectId != null && isRestricted("editobj", objectId.toString())) return false
+        if (!isRestricted("edit")) return true
+        return objectId != null && hasException("edit", objectId.toString())
     }
 
     /** True if [objectId] holds a bare `@detach=n` self-lock while RLVa is enabled. */
@@ -1617,6 +1730,8 @@ class RlvaEngine(
 
             "sendchat",
             "recvchat",
+            "emote",
+            "recvemote",
             "sendim",
             "recvim",
             "chatshout",
@@ -1625,6 +1740,7 @@ class RlvaEngine(
             "redirchat",
             "rediremote",
             "sendchannel",
+            "sendchannel_except",
             "sendgesture",
             "shownames",
             "shownametags",

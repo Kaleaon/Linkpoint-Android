@@ -42,22 +42,20 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
-import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableListDetailContainer
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SafeListItem
-import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.TranscriptSearchHeaderButton
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
@@ -124,6 +122,11 @@ internal fun GroupsChat(
 
     val chatAnnounceLabels = chatAnnouncementLabels()
     val residentFallback = stringResource(R.string.social_people_radar_legend_resident)
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowNames()
+    }
 
     val chatNavState by chatNavigationState.state.collectAsStateWithLifecycle()
     val openGroupId = chatNavState.activeGroup?.groupId
@@ -298,8 +301,18 @@ internal fun GroupsChat(
                         val noticeCount = groupNotices.count { it.groupId == g.id }
                         val groupUnread = (unreadGroups[g.id] ?: 0) + (unreadGroupNotices[g.id] ?: 0)
                         val preview = when {
-                            last != null -> "${last.fromName}: ${last.text}"
+                            last != null -> formatRedactedChatPreview(
+                                fromName = last.fromName,
+                                fromId = last.fromId,
+                                outgoing = last.outgoing,
+                                text = last.text,
+                                selfId = host.session.selfId,
+                                hideNames = hideNames,
+                                residentFallback = residentFallback,
+                            )
+
                             isActive -> stringResource(R.string.chat_group_session_active_preview)
+
                             else -> stringResource(R.string.chat_group_tap_to_join_preview)
                         }
                         ThemedCard(
@@ -477,11 +490,13 @@ internal fun GroupsChat(
                 val groupSearchState = rememberPersistedTranscriptSearchState(chatNavigationState, ChatConversationKey.Group(gid))
                 val persistedGroupList = rememberPersistedChatListState(chatNavigationState, ChatConversationKey.Group(gid))
                 val groupListState = persistedGroupList.listState
-                val transcriptMessages = remember(lines, chatAnnounceLabels, residentFallback) {
+                val transcriptMessages = remember(lines, chatAnnounceLabels, residentFallback, hideNames, host.session.selfId) {
                     lines.map {
                         it.toTranscriptMessage(
                             labels = chatAnnounceLabels,
                             residentFallback = residentFallback,
+                            hideNames = hideNames,
+                            selfId = host.session.selfId,
                         )
                     }
                 }
@@ -846,6 +861,7 @@ internal fun GroupsChat(
                             splitSelection = splitSelection,
                             inSplitCockpitPane = inSplitCockpitPane,
                         )
+                        val groupChatDisplay = rememberChatDisplayPrefs(host)
                         val transcriptPane: @Composable (Modifier) -> Unit = { mod ->
                             TranscriptList(
                                 messages = transcriptMessages,
@@ -853,6 +869,9 @@ internal fun GroupsChat(
                                 clipboardLabel = stringResource(R.string.chat_clipboard_label_group_message),
                                 rowTestTagPrefix = "group_message_row_",
                                 modifier = mod,
+                                chatFontSize = groupChatDisplay.chatFontSize,
+                                showChatTimestamps = groupChatDisplay.showChatTimestamps,
+                                showChatTimestampSeconds = groupChatDisplay.showChatTimestampSeconds,
                                 conversationKey = gid,
                                 listState = groupListState,
                                 initialAtBottom = persistedGroupList.initialAtBottom,
@@ -893,7 +912,7 @@ internal fun GroupsChat(
                                 mapServerUrl = mapServerUrl,
                                 mapTileLoader = host.mapTileLoader,
                                 onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
-                                resolveAgentName = { host.session.knownName(it) },
+                                resolveAgentName = { if (hideNames && it != host.session.selfId) null else host.session.knownName(it) },
                                 resolveContactSet = { id, isBlocked -> host.resolveContactSet(id, isBlocked) },
                                 resolveGroupName = { id -> host.session.groups.value.firstOrNull { it.id == id }?.name },
                                 onOpenFullLog = onOpenFullLog,
@@ -909,89 +928,61 @@ internal fun GroupsChat(
                             )
                         }
 
-                        if (isWide && showRoster) {
-                            val rosterPaneWidth = computeAdaptiveSidePaneWidth(
-                                containerWidth = maxWidth,
-                                fraction = GROUP_ROSTER_PANE_WIDTH_FRACTION,
-                                minWidth = GROUP_ROSTER_PANE_MIN_WIDTH,
-                                maxWidth = GROUP_ROSTER_PANE_MAX_WIDTH,
-                                minPrimaryWidth = GROUP_TRANSCRIPT_MIN_PRIMARY_WIDTH,
-                            )
-                            Row(Modifier.fillMaxSize()) {
-                                transcriptPane(Modifier.weight(1f).fillMaxHeight().testTag("group_transcript_pane"))
-                                ThemedVerticalDivider()
-                                Box(
-                                    modifier = Modifier
-                                        .width(rosterPaneWidth)
-                                        .fillMaxHeight()
-                                        .testTag("group_roster_pane")
-                                        .padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
-                                ) {
-                                    LiveGroupRosterPanel(
-                                        host = host,
-                                        groupId = gid,
-                                        groupName = resolvedGroupName,
-                                        lines = lines,
-                                        mutedIds = mutedIds,
-                                        onClose = { showRoster = false },
-                                        onOpenProfile = { pid, pname -> host.openProfile(pid, pname) },
-                                        onToggleBlock = { pid, pname, isBlocked ->
-                                            val _ = runConnectedSessionAction(
-                                                session = host.session,
-                                                disconnectedMessage = disconnectedMsg,
-                                                onDisconnected = { groupError = it },
-                                            ) {
-                                                if (isBlocked) {
-                                                    host.session.unmuteEntity(pid, pname)
-                                                } else {
-                                                    host.session.muteEntity(pid, pname, isObject = false)
-                                                }
+                        val rosterPaneWidth = computeAdaptiveSidePaneWidth(
+                            containerWidth = maxWidth,
+                            fraction = GROUP_ROSTER_PANE_WIDTH_FRACTION,
+                            minWidth = GROUP_ROSTER_PANE_MIN_WIDTH,
+                            maxWidth = GROUP_ROSTER_PANE_MAX_WIDTH,
+                            minPrimaryWidth = GROUP_TRANSCRIPT_MIN_PRIMARY_WIDTH,
+                        )
+                        val density = LocalLinkpointDensity.current
+                        MovableListDetailContainer(
+                            useTwoPane = isWide,
+                            showDetail = showRoster,
+                            onDismissDetail = { showRoster = false },
+                            detailSheetTitle = stringResource(R.string.social_chat_group_roster),
+                            primaryTwoPaneModifier = { Modifier.weight(1f).fillMaxHeight().testTag("group_transcript_pane") },
+                            detailTwoPaneModifier = {
+                                Modifier
+                                    .width(rosterPaneWidth)
+                                    .fillMaxHeight()
+                                    .testTag("group_roster_pane")
+                                    .padding(density.menuItemVerticalPadding)
+                            },
+                            detailSheetContentModifier = Modifier.padding(
+                                horizontal = density.screenPadding,
+                                vertical = density.menuItemVerticalPadding,
+                            ),
+                            primaryContent = transcriptPane,
+                            detailContent = { detailMod ->
+                                LiveGroupRosterPanel(
+                                    host = host,
+                                    groupId = gid,
+                                    groupName = resolvedGroupName,
+                                    lines = lines,
+                                    mutedIds = mutedIds,
+                                    onClose = { showRoster = false },
+                                    onOpenProfile = { pid, pname ->
+                                        if (!isWide) showRoster = false
+                                        host.openProfile(pid, pname)
+                                    },
+                                    onToggleBlock = { pid, pname, isBlocked ->
+                                        val _ = runConnectedSessionAction(
+                                            session = host.session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = { groupError = it },
+                                        ) {
+                                            if (isBlocked) {
+                                                host.session.unmuteEntity(pid, pname)
+                                            } else {
+                                                host.session.muteEntity(pid, pname, isObject = false)
                                             }
-                                        },
-                                    )
-                                }
-                            }
-                        } else {
-                            transcriptPane(Modifier.fillMaxSize())
-                            if (showRoster) {
-                                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                                ThemedBottomSheet(
-                                    onDismissRequest = { showRoster = false },
-                                    paneTitleText = stringResource(R.string.social_chat_group_roster),
-                                    sheetState = sheetState,
-                                    compactHeightScrollAdaptive = false,
-                                    delegateHeaderFocus = true,
-                                    archetype = AdaptiveSheetArchetype.CONTENT_READER,
-                                ) {
-                                    LiveGroupRosterPanel(
-                                        host = host,
-                                        groupId = gid,
-                                        groupName = resolvedGroupName,
-                                        lines = lines,
-                                        mutedIds = mutedIds,
-                                        onClose = { showRoster = false },
-                                        onOpenProfile = { pid, pname ->
-                                            showRoster = false
-                                            host.openProfile(pid, pname)
-                                        },
-                                        onToggleBlock = { pid, pname, isBlocked ->
-                                            val _ = runConnectedSessionAction(
-                                                session = host.session,
-                                                disconnectedMessage = disconnectedMsg,
-                                                onDisconnected = { groupError = it },
-                                            ) {
-                                                if (isBlocked) {
-                                                    host.session.unmuteEntity(pid, pname)
-                                                } else {
-                                                    host.session.muteEntity(pid, pname, isObject = false)
-                                                }
-                                            }
-                                        },
-                                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                                    )
-                                }
-                            }
-                        }
+                                        }
+                                    },
+                                    modifier = detailMod,
+                                )
+                            },
+                        )
                     }
 
                     GroupChatComposerSection(

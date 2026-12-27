@@ -915,7 +915,10 @@ internal fun resolveHingeSafeModalPane(
  *   `resolveMinHingeGapDp(posture) * density`).
  * - In [DevicePostureKind.TABLETOP] posture, selects the upper pane above the horizontal hinge
  *   for [HingeSafeOverlayVerticalAnchor.TOP] overlays and the lower pane below the horizontal
- *   hinge for [HingeSafeOverlayVerticalAnchor.BOTTOM] overlays.
+ *   hinge for [HingeSafeOverlayVerticalAnchor.BOTTOM] overlays unless [imeBottomPx] reduces the
+ *   remaining lower pane height below [minUsableImePaneHeightPx] (or `<= 0f`), in which case
+ *   `BOTTOM` overlays relocate to the upper pane above the hinge with
+ *   [ModalSafePanePx.isRelocatedAboveHinge] set to `true`.
  * - In [DevicePostureKind.FLAT] posture, or whenever [computeHingeSplitGeometry] returns `null`
  *   (out-of-bounds hinge, zero container size, container already clear of the hinge, or
  *   insufficient pane size), returns an unconstrained full-container rectangle with
@@ -933,6 +936,9 @@ internal fun resolveHingeSafeOverlayPane(
     minPaneSizePx: Float = 0f,
     containerOriginX: Float = 0f,
     containerOriginY: Float = 0f,
+    imeBottomPx: Float = 0f,
+    minUsableImePaneHeightPx: Float = minPaneSizePx,
+    imeActive: Boolean = imeBottomPx > 0f,
 ): ModalSafePanePx {
     val safeWidth = containerWidthPx.coerceAtLeast(0f)
     val safeHeight = containerHeightPx.coerceAtLeast(0f)
@@ -943,6 +949,7 @@ internal fun resolveHingeSafeOverlayPane(
         heightPx = safeHeight,
         isConstrained = false,
         postureKind = DevicePostureKind.FLAT,
+        isRelocatedAboveHinge = false,
     )
     if (safeWidth <= 0f || safeHeight <= 0f) return unconstrained
     val bounds = posture.hingeBoundsPx ?: return unconstrained
@@ -983,6 +990,9 @@ internal fun resolveHingeSafeOverlayPane(
         }
 
         posture.isTabletop -> {
+            val safeImeBottom = if (imeBottomPx.isFinite()) imeBottomPx.coerceAtLeast(0f) else 0f
+            val isImeOpen = imeActive || safeImeBottom > 0f
+            val safeMinPane = if (minPaneSizePx.isFinite()) minPaneSizePx.coerceAtLeast(0f) else 0f
             val geometry = computeHingeSplitGeometry(
                 containerOriginPx = containerOriginY,
                 containerSizePx = safeHeight,
@@ -990,7 +1000,27 @@ internal fun resolveHingeSafeOverlayPane(
                 hingeEndPx = bounds.bottom.toFloat(),
                 minHingeGapPx = minHingeGapPx,
                 minPaneSizePx = minPaneSizePx,
-            ) ?: return unconstrained
+            )
+            if (geometry == null) {
+                if (verticalAnchor == HingeSafeOverlayVerticalAnchor.BOTTOM && isImeOpen) {
+                    val upperSpanPx = minOf(
+                        (bounds.top.toFloat() - containerOriginY).coerceAtLeast(0f),
+                        safeHeight,
+                    )
+                    if (upperSpanPx >= safeMinPane && upperSpanPx > 0f) {
+                        return ModalSafePanePx(
+                            leftPx = 0f,
+                            topPx = 0f,
+                            widthPx = safeWidth,
+                            heightPx = upperSpanPx,
+                            isConstrained = true,
+                            postureKind = DevicePostureKind.TABLETOP,
+                            isRelocatedAboveHinge = true,
+                        )
+                    }
+                }
+                return unconstrained
+            }
             when (verticalAnchor) {
                 HingeSafeOverlayVerticalAnchor.TOP -> ModalSafePanePx(
                     leftPx = 0f,
@@ -999,16 +1029,40 @@ internal fun resolveHingeSafeOverlayPane(
                     heightPx = geometry.leadingSizePx,
                     isConstrained = true,
                     postureKind = DevicePostureKind.TABLETOP,
+                    isRelocatedAboveHinge = false,
                 )
 
-                HingeSafeOverlayVerticalAnchor.BOTTOM -> ModalSafePanePx(
-                    leftPx = 0f,
-                    topPx = geometry.leadingSizePx + geometry.hingeGapPx,
-                    widthPx = safeWidth,
-                    heightPx = geometry.trailingSizePx,
-                    isConstrained = true,
-                    postureKind = DevicePostureKind.TABLETOP,
-                )
+                HingeSafeOverlayVerticalAnchor.BOTTOM -> {
+                    val imeUsableThreshold = if (minUsableImePaneHeightPx.isFinite()) {
+                        minUsableImePaneHeightPx.coerceAtLeast(safeMinPane)
+                    } else {
+                        safeMinPane
+                    }
+                    val remainingLowerHeight = geometry.trailingSizePx - safeImeBottom
+                    val relocateAboveHinge = isImeOpen &&
+                        (remainingLowerHeight <= 0f || remainingLowerHeight < imeUsableThreshold)
+                    if (relocateAboveHinge) {
+                        ModalSafePanePx(
+                            leftPx = 0f,
+                            topPx = 0f,
+                            widthPx = safeWidth,
+                            heightPx = geometry.leadingSizePx,
+                            isConstrained = true,
+                            postureKind = DevicePostureKind.TABLETOP,
+                            isRelocatedAboveHinge = true,
+                        )
+                    } else {
+                        ModalSafePanePx(
+                            leftPx = 0f,
+                            topPx = geometry.leadingSizePx + geometry.hingeGapPx,
+                            widthPx = safeWidth,
+                            heightPx = geometry.trailingSizePx,
+                            isConstrained = true,
+                            postureKind = DevicePostureKind.TABLETOP,
+                            isRelocatedAboveHinge = false,
+                        )
+                    }
+                }
             }
         }
 
@@ -1018,11 +1072,12 @@ internal fun resolveHingeSafeOverlayPane(
 
 /**
  * Pure, JVM-testable resolver computing the bottom window inset in pixels already covered below a
- * top-anchored tabletop [HingeSafeOverlayFrame] pane (lower pane + hinge gap + any offset between
- * the host container bottom and the window bottom).
+ * top-anchored or IME-relocated upper-pane tabletop [HingeSafeOverlayFrame] pane (lower pane +
+ * hinge gap + any offset between the host container bottom and the window bottom).
  *
- * Returns `0` for unconstrained panes, `FLAT` or `BOOK` postures, and `BOTTOM`-anchored tabletop
- * panes so child `.imePadding()` continues to lift content in those modes.
+ * Returns `0` for unconstrained panes, `FLAT` or `BOOK` postures, and non-relocated
+ * `BOTTOM`-anchored tabletop panes so child `.imePadding()` continues to lift content in those
+ * modes.
  */
 internal fun resolveHingeSafeOverlayConsumedBottomInsetPx(
     safePanePx: ModalSafePanePx,
@@ -1033,7 +1088,7 @@ internal fun resolveHingeSafeOverlayConsumedBottomInsetPx(
 ): Int {
     if (!safePanePx.isConstrained ||
         safePanePx.postureKind != DevicePostureKind.TABLETOP ||
-        verticalAnchor != HingeSafeOverlayVerticalAnchor.TOP
+        (verticalAnchor != HingeSafeOverlayVerticalAnchor.TOP && !safePanePx.isRelocatedAboveHinge)
     ) {
         return 0
     }

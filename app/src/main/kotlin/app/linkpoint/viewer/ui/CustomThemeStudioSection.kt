@@ -53,6 +53,7 @@ import app.linkpoint.viewer.theme.ThemeValidationError
 import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -347,26 +348,21 @@ internal fun CustomThemeStudioTabContent(
             splitSelection = splitSelection,
             inSplitCockpitPane = inSplitCockpitPane,
         )
-        if (useTwoColumn) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("theme_studio_two_column_layout"),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-                verticalAlignment = Alignment.Top,
-            ) {
-                metadataColumn(Modifier.weight(0.42f))
-                swatchesColumn(Modifier.weight(0.58f))
-            }
-        } else {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-            ) {
-                metadataColumn(Modifier.fillMaxWidth())
-                swatchesColumn(Modifier.fillMaxWidth())
-            }
-        }
+        val sectionSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing
+        MovableTwoPaneContainer(
+            useTwoPane = useTwoColumn,
+            twoPaneModifier = Modifier
+                .fillMaxWidth()
+                .testTag("theme_studio_two_column_layout"),
+            stackedModifier = Modifier.fillMaxWidth(),
+            primaryTwoPaneModifier = { Modifier.weight(0.42f) },
+            secondaryTwoPaneModifier = { Modifier.weight(0.58f) },
+            horizontalArrangement = Arrangement.spacedBy(sectionSpacing),
+            verticalAlignment = Alignment.Top,
+            verticalArrangement = Arrangement.spacedBy(sectionSpacing),
+            primaryContent = metadataColumn,
+            secondaryContent = swatchesColumn,
+        )
     }
 }
 

@@ -1490,7 +1490,7 @@ class UdpAssetUploadAndWearableSaveTest {
                 // Require the live HTTP fetch to be a child of the currently tracked bake, not a stale
                 // startup fetch. The explicit save must join that job before publishing its denial.
                 val legacyBake = activeLegacyFetches.awaitStateValue(what = "current legacy bake fetching worn asset") { fetches ->
-                    session.appearanceBakeJob.get()?.takeIf { bake ->
+                    session.legacyBakeTracker.currentJob()?.takeIf { bake ->
                         bake.isActive && fetches.any { fetch -> fetch.isActive && bake.containsFetch(fetch) }
                     }
                 }

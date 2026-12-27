@@ -195,16 +195,9 @@ internal fun resolveSurfaceAndBorderTokens(
         CardStyle.RULE, CardStyle.QUIET -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
     }
     val panelSurface = if (highContrast) rawPanelSurface.copy(alpha = 1f) else rawPanelSurface
-    val requestedSurfaceTreatment = resolveSurfaceTreatment(layout)
     // The renderer consumes this same treatment token: do not draw gloss or frosted
     // chrome after calculating contrast against their opaque, unglossed surfaces.
-    val surfaceTreatment = if (
-        highContrast && (requestedSurfaceTreatment == SurfaceTreatment.FROSTED || requestedSurfaceTreatment == SurfaceTreatment.GLOSS)
-    ) {
-        SurfaceTreatment.STANDARD
-    } else {
-        requestedSurfaceTreatment
-    }
+    val surfaceTreatment = LookResolver.effectiveSurfaceTreatment(layout, highContrast)
     val chromeProfile = resolveChromeProfile(layout)
     val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
     val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS

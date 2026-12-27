@@ -212,7 +212,9 @@ class FilamentAtmosphereMaterialsTest {
         assertEquals("transparent", water.blending)
         assertTrue(water.depthCulling)
         assertEquals(false, water.depthWrite)
-        assertTrue("Canonical water.mat must include atmosphere.glsl", waterRaw.contains("//!include atmosphere.glsl"))
+        for (includeFile in listOf("atmosphere.glsl", "pbr_aerial_fog_params.glsl", "pbr_aerial_fog.glsl")) {
+            assertTrue("Canonical water.mat must include $includeFile", waterRaw.contains("//!include $includeFile"))
+        }
         assertTrue("water.mat must clamp refraction UVs safely inside viewport", water.fragmentCode.contains("vec2(0.002), vec2(0.998)"))
         assertTrue(
             "water.mat must premultiply RGB by alpha for Filament transparent blending",
@@ -222,8 +224,6 @@ class FilamentAtmosphereMaterialsTest {
             "water.mat must strip the unused Filament fog shader variant because above-water aerial fog uses pbr_aerial_fog.glsl",
             water.variantFilter.any { it.equals("fog", ignoreCase = true) },
         )
-        assertTrue("Canonical water.mat must include pbr_aerial_fog_params.glsl", waterRaw.contains("//!include pbr_aerial_fog_params.glsl"))
-        assertTrue("Canonical water.mat must include pbr_aerial_fog.glsl", waterRaw.contains("//!include pbr_aerial_fog.glsl"))
         assertTrue(
             "water.mat must use Filament per-view getWorldCameraPosition()",
             "getWorldCameraPosition()" in water.fragmentCode,

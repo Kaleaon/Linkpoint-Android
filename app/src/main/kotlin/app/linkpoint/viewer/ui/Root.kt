@@ -289,16 +289,22 @@ fun LinkpointApp(
                             posture = windowPosture,
                             desktopFloatersEnabled = loginDesktopFloatersEnabled,
                         )
+                        val currentLoginHostState = rememberUpdatedState(host)
+                        val loginBody = remember(host) {
+                            movableContentOf {
+                                LoginScreen(currentLoginHostState.value)
+                            }
+                        }
                         NonShellSoftKeyBarHost(isInPip = isInPip) {
                             LiquidGlassBackdropBlurHost(modifier = Modifier.fillMaxSize()) {
                                 if (loginSplitMode == SplitCockpitMode.DESKTOP_FLOATERS) {
                                     DesktopOverlayModalContainer(
                                         paneTitle = stringResource(R.string.desktop_overlay_login_pane_title),
                                     ) {
-                                        LoginScreen(host)
+                                        loginBody()
                                     }
                                 } else {
-                                    LoginScreen(host)
+                                    loginBody()
                                 }
                             }
                         }
@@ -2291,31 +2297,34 @@ internal fun ShellBodyWithOverlayInsets(
                 content()
             }
             if (showParcelAudioBar) {
-                val uncoveredAudioBarSides = buildUncoveredTopHorizontalSides(
-                    startCovered = worldOverlayStart > 0.dp,
-                    topCovered = worldOverlayTop > 0.dp,
-                    endCovered = worldOverlayEnd > 0.dp,
-                )
+                val layout = LocalLinkpointLayout.current
+                val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(rememberWindowWidthDp())
+                val audioBarHorizontalMargin = if (layout.navChrome == NavChrome.LIQUID_GLASS) {
+                    LpLayoutModel.geometryFor(layout.key).panelGapDp.dp
+                } else {
+                    0.dp
+                }
                 Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
+                    modifier = bookLeadingPaneOverlayHost(
+                        bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                        bookAlignment = Alignment.TopStart,
+                        defaultAlignment = Alignment.TopStart,
+                        startOffsetDp = worldOverlayStart,
+                        verticalSafeAreaSide = if (worldOverlayTop <= 0.dp) WindowInsetsSides.Top else null,
+                        applySafeAreaPadding = true,
+                        endEdgeCovered = worldOverlayEnd > 0.dp,
+                        onSizeChanged = { parcelAudioOverlayBottomPx = it.height },
+                    )
                         .fillMaxWidth()
-                        .onSizeChanged { parcelAudioOverlayBottomPx = it.height }
-                        .then(
-                            if (uncoveredAudioBarSides != null) {
-                                Modifier.safeAreaChromePadding(uncoveredAudioBarSides)
-                            } else {
-                                Modifier
-                            },
-                        )
                         .padding(
-                            start = worldOverlayStart,
                             top = worldOverlayTop,
-                            end = worldOverlayEnd,
-                        ),
+                            end = if (bookLeadingPaneWidthDp != null) 0.dp else worldOverlayEnd,
+                        )
+                        .padding(horizontal = audioBarHorizontalMargin),
                 ) {
                     ParcelAudioBar(
                         host = host,
+                        floatingOverlay = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -2325,6 +2334,11 @@ internal fun ShellBodyWithOverlayInsets(
     }
     val nonWorldTopPadding = overlayInsets.calculateTopPadding()
     val nonWorldStartPadding = overlayInsets.calculateStartPadding(layoutDirection)
+    val nonWorldEndPadding = overlayInsets.calculateEndPadding(layoutDirection)
+    val nonWorldBottomPadding = overlayInsets.calculateBottomPadding()
+    val remainingNonWorldOverlayInsets = remember(nonWorldEndPadding, nonWorldBottomPadding) {
+        PaddingValues(end = nonWorldEndPadding, bottom = nonWorldBottomPadding)
+    }
     Column(
         Modifier
             .fillMaxSize()
@@ -2337,24 +2351,11 @@ internal fun ShellBodyWithOverlayInsets(
             )
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            content()
+            CompositionLocalProvider(LocalShellOverlayInsets provides remainingNonWorldOverlayInsets) {
+                content()
+            }
         }
     }
-}
-
-private fun buildUncoveredTopHorizontalSides(
-    startCovered: Boolean,
-    topCovered: Boolean,
-    endCovered: Boolean,
-): WindowInsetsSides? {
-    var sides: WindowInsetsSides? = null
-    fun add(side: WindowInsetsSides) {
-        sides = sides?.plus(side) ?: side
-    }
-    if (!startCovered) add(WindowInsetsSides.Start)
-    if (!topCovered) add(WindowInsetsSides.Top)
-    if (!endCovered) add(WindowInsetsSides.End)
-    return sides
 }
 
 @Composable

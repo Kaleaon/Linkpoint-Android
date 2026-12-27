@@ -578,6 +578,14 @@ android {
             ?.takeIf { it.isNotEmpty() }
             ?: "1536m"
     val configuredAppTestShard = resolveConfiguredTestShard(providers)
+    val appTestShardTimingManifestRegularFile = rootProjectDir.file("tools/ci/app_test_shard_timings.json")
+    val appTestShardTimingManifestFile = appTestShardTimingManifestRegularFile.asFile
+    val appTestShardTimingManifestContent =
+        if (configuredAppTestShard != null) {
+            providers.fileContents(appTestShardTimingManifestRegularFile).asText.orNull
+        } else {
+            null
+        }
     val appRoborazziOnly = resolveConfiguredRoborazziOnly(providers)
     val appExcludeRoborazzi = resolveConfiguredExcludeRoborazzi(providers)
 
@@ -592,7 +600,12 @@ android {
                 roborazziOnly = appRoborazziOnly,
                 excludeRoborazzi = appExcludeRoborazzi,
             )
-            configureTestSharding(test, configuredAppTestShard)
+            configureTestSharding(
+                test = test,
+                shard = configuredAppTestShard,
+                timingManifestFile = appTestShardTimingManifestFile,
+                timingManifestContent = appTestShardTimingManifestContent,
+            )
             test.maxHeapSize = appTestMaxHeapSize
             test.timeout.set(Duration.ofMinutes(appUnitTestTimeoutMinutes))
             configureAdaptiveMaxParallelForks(test, configuredAppTestMaxParallelForks, appTestDefaultMaxForksCap)

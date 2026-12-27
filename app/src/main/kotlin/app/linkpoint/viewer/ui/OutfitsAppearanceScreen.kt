@@ -1282,6 +1282,7 @@ private fun OutfitsWornSubView(
     val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val rlvaAllowsRez = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || host.session.rlva.canRez() }
     val rendererSelfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
@@ -1869,6 +1870,7 @@ private fun OutfitsWornSubView(
             liveLocalId = liveLocalId,
             isConnected = isConnected,
             isOutfitMutationBusy = isOutfitMutationBusy,
+            rlvaAllowsRez = rlvaAllowsRez,
             attachToBlockReason = attachToBlockReason,
             onDismiss = { actionSheetAttachmentKey = null },
             onTouch = { localId ->
@@ -1903,8 +1905,12 @@ private fun OutfitsWornSubView(
     }
 
     pendingDropHudTarget?.let { (hudEntry, hudPointName) ->
+        val pendingHudLiveLocalId = remember(hudEntry, selfAttachmentRevision, meObj) {
+            resolveLiveWornAttachmentLocalId(hudEntry, host.session.scene, meObj?.localId)
+        }
         DropHudConfirmDialog(
             hudName = hudEntry.name,
+            confirmEnabled = isConnected && !isOutfitMutationBusy && rlvaAllowsRez && !hudEntry.isTemporary && pendingHudLiveLocalId != null,
             confirmTestTag = "outfits_drop_hud_confirm",
             cancelTestTag = "outfits_drop_hud_cancel",
             onConfirm = {
