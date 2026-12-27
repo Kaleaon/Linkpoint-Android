@@ -56,7 +56,10 @@ class InventoryFolderReparentPruningTest {
     // extension getters; resolve through *State delegates when the field
     // no longer lives on the session itself (ViewerSessionResetTest pattern).
     private fun <T> getPrivateField(target: Any, name: String): T {
-        val owner = runCatching { target.javaClass.getDeclaredField(name); target }.getOrElse {
+        val owner = runCatching {
+            target.javaClass.getDeclaredField(name)
+            target
+        }.getOrElse {
             target.javaClass.declaredFields.filter { it.name.endsWith("State") }
                 .firstNotNullOf { delegateField ->
                     delegateField.isAccessible = true
