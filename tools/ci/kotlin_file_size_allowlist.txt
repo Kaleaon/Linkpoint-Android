@@ -86,11 +86,8 @@ viewer-host/src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionLogic.kt 4124
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt 7502
 viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudCoordinator.kt 4943
 world/src/main/kotlin/app/linkpoint/viewer/world/ArSpatialInspectorRenderer.kt 2370
-world/src/main/kotlin/app/linkpoint/viewer/world/OfflineBuildStudioRenderer.kt 3551
 world/src/main/kotlin/app/linkpoint/viewer/world/OfflineDressingRoomRenderer.kt 2918
 world/src/main/kotlin/app/linkpoint/viewer/world/SnapshotCapture.kt 2880
-world/src/main/kotlin/app/linkpoint/viewer/world/Terrain.kt 3885
-world/src/main/kotlin/app/linkpoint/viewer/world/ViewportVideoRecorder.kt 4084
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderOptimization.kt 2494
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererFrameLoopDelegate.kt 2493
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesDrawList.kt 2733
