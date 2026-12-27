@@ -31,6 +31,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +57,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import java.util.Locale
 
 @StringRes
@@ -221,6 +224,7 @@ private fun QuickPrefsEditPinnedRow(
             .fillMaxWidth()
             .testTag("quick_prefs_edit_pinned_row_${pinned.prefKey}"),
     ) {
+        val stateTokens = rememberThemedControlStateTokens()
         AdaptiveContentActionRow(
             content = {
                 ThemedIconButton(
@@ -232,7 +236,7 @@ private fun QuickPrefsEditPinnedRow(
                     Icon(
                         imageVector = LinkpointIcons.Nav.ChevronUp,
                         contentDescription = stringResource(R.string.world_quick_prefs_edit_move_up_cd, title),
-                        tint = if (canMoveUp) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.35f),
+                        tint = if (canMoveUp) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                     )
                 }
                 ThemedIconButton(
@@ -244,7 +248,7 @@ private fun QuickPrefsEditPinnedRow(
                     Icon(
                         imageVector = LinkpointIcons.Nav.ChevronDown,
                         contentDescription = stringResource(R.string.world_quick_prefs_edit_move_down_cd, title),
-                        tint = if (canMoveDown) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.35f),
+                        tint = if (canMoveDown) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                     )
                 }
                 Column(
@@ -320,6 +324,7 @@ private fun QuickPrefsEditSectionRow(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val stateTokens = rememberThemedControlStateTokens()
             ThemedIconButton(
                 onClick = onMoveUp,
                 enabled = canMoveUp,
@@ -329,7 +334,7 @@ private fun QuickPrefsEditSectionRow(
                 Icon(
                     imageVector = LinkpointIcons.Nav.ChevronUp,
                     contentDescription = stringResource(R.string.world_quick_prefs_edit_move_up_cd, title),
-                    tint = if (canMoveUp) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.35f),
+                    tint = if (canMoveUp) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                 )
             }
             ThemedIconButton(
@@ -341,7 +346,7 @@ private fun QuickPrefsEditSectionRow(
                 Icon(
                     imageVector = LinkpointIcons.Nav.ChevronDown,
                     contentDescription = stringResource(R.string.world_quick_prefs_edit_move_down_cd, title),
-                    tint = if (canMoveDown) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.35f),
+                    tint = if (canMoveDown) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                 )
             }
             Text(
@@ -741,7 +746,8 @@ internal fun QuickPrefsAddSettingSheet(
                                 },
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("quick_prefs_catalog_pin_${entry.prefKey}"),
+                                    .testTag("quick_prefs_catalog_pin_${entry.prefKey}")
+                                    .semantics { selected = isPinned },
                             ) {
                                 Text(
                                     stringResource(

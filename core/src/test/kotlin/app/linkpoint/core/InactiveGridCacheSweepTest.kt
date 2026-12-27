@@ -10,7 +10,6 @@ import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.login.Grid
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
@@ -523,7 +522,7 @@ class InactiveGridCacheSweepTest {
             initialGridKey = agniKey,
         )
         val mutex = Mutex()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val engine = BackgroundAssetCacheEngine(
             cacheManager = manager,
             scope = scope,

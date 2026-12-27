@@ -50,6 +50,12 @@ _ARRAY_EXPANSION_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\[@\]\}")
 _SPOTLESS_TASK_RE = re.compile(r"(?:^|[\s'\"(=:])spotless(?:Check|Apply)(?=$|[\s'\")])")
 _STOP_FLAG_RE = re.compile(r"(?:^|[\s'\"])--stop(?=$|[\s'\"|;&])")
 _NO_CONFIG_CACHE_RE = re.compile(r"(?:^|[\s'\"])--no-configuration-cache(?=$|[\s'\"|;&])")
+_ISOLATED_PROJECTS_FALSE_RE = re.compile(
+    r"(?:^|[\s'\"])-Dorg\.gradle\.unsafe\.isolated-projects=false(?=$|[\s'\"|;&])"
+)
+_ISOLATED_PROJECTS_PROP_RE = re.compile(
+    r"^\s*org\.gradle\.unsafe\.isolated-projects\s*=\s*true\s*$"
+)
 
 
 def _strip_gh_expr(expr: str) -> str:
@@ -510,6 +516,84 @@ def find_unguarded_opensim_big_oar_saves(workflow_name: str, workflow: dict) -> 
     return errors
 
 
+def _isolated_projects_enabled(gradle_properties_path: Path | None = None) -> bool:
+    props_path = gradle_properties_path or (REPO_ROOT / "gradle.properties")
+    if not props_path.is_file():
+        return False
+    for raw_line in props_path.read_text(encoding="utf-8").splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith(("#", "!")):
+            continue
+        if _ISOLATED_PROJECTS_PROP_RE.match(stripped):
+            return True
+    return False
+
+
+def _array_disables_isolated_projects(run_script: str, array_name: str) -> bool:
+    override_re = re.compile(
+        rf"\b{re.escape(array_name)}\+=\([^)]*-Dorg\.gradle\.unsafe\.isolated-projects=false"
+    )
+    return bool(override_re.search(run_script))
+
+
+def find_unpaired_no_configuration_cache(
+    workflow_name: str,
+    workflow: dict,
+    *,
+    isolated_projects_enabled: bool | None = None,
+) -> list[str]:
+    if isolated_projects_enabled is None:
+        isolated_projects_enabled = _isolated_projects_enabled()
+    if not isolated_projects_enabled:
+        return []
+
+    jobs = workflow.get("jobs")
+    if not isinstance(jobs, dict):
+        return []
+
+    errors: list[str] = []
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        for step in job.get("steps") or []:
+            if not isinstance(step, dict):
+                continue
+            step_name = str(step.get("name") or "<unnamed>")
+            run_script = str(step.get("run") or "")
+            if "./gradlew" in run_script:
+                for invocation in _extract_gradlew_invocations(run_script):
+                    if not _NO_CONFIG_CACHE_RE.search(invocation):
+                        continue
+                    if _ISOLATED_PROJECTS_FALSE_RE.search(invocation):
+                        continue
+                    array_vars = _ARRAY_EXPANSION_RE.findall(invocation)
+                    if any(
+                        _array_disables_isolated_projects(run_script, var)
+                        for var in array_vars
+                    ):
+                        continue
+                    errors.append(
+                        f"{workflow_name} (job '{job_id}', step '{step_name}'): "
+                        f"./gradlew invocation passes --no-configuration-cache without "
+                        f"-Dorg.gradle.unsafe.isolated-projects=false while gradle.properties "
+                        f"enables org.gradle.unsafe.isolated-projects=true: {invocation}"
+                    )
+            uses = str(step.get("uses") or "").strip()
+            if uses.startswith("gradle/actions/"):
+                with_cfg = step.get("with")
+                if isinstance(with_cfg, dict):
+                    for arg_key, raw_val in with_cfg.items():
+                        val = str(raw_val or "")
+                        if _NO_CONFIG_CACHE_RE.search(val) and not _ISOLATED_PROJECTS_FALSE_RE.search(val):
+                            errors.append(
+                                f"{workflow_name} (job '{job_id}', step '{step_name}'): "
+                                f"Gradle action {uses} ({arg_key}) passes --no-configuration-cache "
+                                f"without -Dorg.gradle.unsafe.isolated-projects=false while "
+                                f"gradle.properties enables org.gradle.unsafe.isolated-projects=true"
+                            )
+    return errors
+
+
 def audit_workflow(workflow_name: str, workflow: dict) -> list[str]:
     return (
         find_parallel_cache_save_collisions(workflow_name, workflow)
@@ -517,6 +601,7 @@ def audit_workflow(workflow_name: str, workflow: dict) -> list[str]:
         + find_unguarded_always_ccache_saves(workflow_name, workflow)
         + find_missing_spotless_opt_outs(workflow_name, workflow)
         + find_unguarded_opensim_big_oar_saves(workflow_name, workflow)
+        + find_unpaired_no_configuration_cache(workflow_name, workflow)
     )
 
 
@@ -1253,6 +1338,108 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             },
         ]
         self.assertEqual(find_unguarded_tool_cache_writers("synthetic-safe", safe_steps), [])
+
+    def test_unpaired_no_configuration_cache_fails_and_paired_passes(self) -> None:
+        unpaired_gradlew_wf = {
+            "jobs": {
+                "verify": {
+                    "steps": [
+                        {
+                            "name": "Run GMD",
+                            "run": (
+                                "./gradlew \\\n"
+                                "  :app:pixel6Api34AtdDebugAndroidTest \\\n"
+                                "  --no-configuration-cache \\\n"
+                                "  --no-daemon\n"
+                            ),
+                        }
+                    ]
+                }
+            }
+        }
+        gradlew_errors = find_unpaired_no_configuration_cache(
+            "synthetic-unpaired-gradlew.yml",
+            unpaired_gradlew_wf,
+            isolated_projects_enabled=True,
+        )
+        self.assertEqual(len(gradlew_errors), 1)
+        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", gradlew_errors[0])
+        self.assertIn("--no-configuration-cache", gradlew_errors[0])
+
+        # Also rejected via audit_workflow when gradle.properties enables isolated-projects.
+        self.assertTrue(_isolated_projects_enabled())
+        self.assertEqual(
+            len(audit_workflow("synthetic-unpaired-gradlew.yml", unpaired_gradlew_wf)),
+            1,
+        )
+
+        # Disabled gradle.properties skips the pairing requirement.
+        self.assertEqual(
+            find_unpaired_no_configuration_cache(
+                "synthetic-unpaired-gradlew.yml",
+                unpaired_gradlew_wf,
+                isolated_projects_enabled=False,
+            ),
+            [],
+        )
+
+        unpaired_action_wf = {
+            "jobs": {
+                "dep-graph": {
+                    "steps": [
+                        {
+                            "name": "Submit dependency graph",
+                            "uses": "gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb",
+                            "with": {
+                                "additional-arguments": "--no-configuration-cache -Plinkpoint.enableSpotless=false",
+                            },
+                        }
+                    ]
+                }
+            }
+        }
+        action_errors = find_unpaired_no_configuration_cache(
+            "synthetic-unpaired-action.yml",
+            unpaired_action_wf,
+            isolated_projects_enabled=True,
+        )
+        self.assertEqual(len(action_errors), 1)
+        self.assertIn("gradle/actions/dependency-submission", action_errors[0])
+        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", action_errors[0])
+
+        paired_wf = {
+            "jobs": {
+                "verify": {
+                    "steps": [
+                        {
+                            "name": "Paired gradlew",
+                            "run": (
+                                "./gradlew \\\n"
+                                "  :app:pixel6Api34AtdDebugAndroidTest \\\n"
+                                "  -Dorg.gradle.unsafe.isolated-projects=false \\\n"
+                                "  --no-configuration-cache \\\n"
+                                "  --no-daemon\n"
+                            ),
+                        },
+                        {
+                            "name": "Paired action",
+                            "uses": "gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb",
+                            "with": {
+                                "additional-arguments": "-Dorg.gradle.unsafe.isolated-projects=false --no-configuration-cache",
+                            },
+                        },
+                    ]
+                }
+            }
+        }
+        self.assertEqual(
+            find_unpaired_no_configuration_cache(
+                "synthetic-paired.yml",
+                paired_wf,
+                isolated_projects_enabled=True,
+            ),
+            [],
+        )
 
 
 if __name__ == "__main__":

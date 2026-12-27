@@ -708,6 +708,8 @@ internal class WorldScreenState(
     var currentRegion by mutableStateOf(host.session.region.value)
     var recentTeleports by mutableStateOf(host.recentTeleportLocations.value)
     var hudOverlayLayout by mutableStateOf(host.hudOverlayLayoutSettings.value)
+    var hudToolbarLayout by mutableStateOf(host.hudToolbarLayoutSettings.value)
+    var toolbarButtonsPickerEdge by mutableStateOf<app.linkpoint.viewer.data.HudToolbarDockEdge?>(null)
     var hudVisibility by mutableStateOf(host.hudClusterVisibility.value)
     var localHoverHeight by mutableFloatStateOf(host.localHoverHeight.value)
     var movementControlStyle by mutableStateOf(host.movementControlStyle.value)

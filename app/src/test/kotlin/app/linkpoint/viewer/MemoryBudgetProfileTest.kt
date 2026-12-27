@@ -1019,7 +1019,7 @@ class MemoryBudgetProfileTest {
 
     @Test
     fun `ViewerHost trimMemory wires StreamingCacheController clearMemoryCache and SoundController trimMemory`() {
-        val host = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val host = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer", symbolName = "ViewerHost")
         val trimIdx = host.indexOf("fun trimMemory(tier: MemoryTrimTier)")
         assertTrue("ViewerHost must define trimMemory(tier: MemoryTrimTier)", trimIdx >= 0)
         val trimBody = host.substring(trimIdx, (trimIdx + 1200).coerceAtMost(host.length))

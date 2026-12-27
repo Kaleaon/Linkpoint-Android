@@ -41,6 +41,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 
 internal const val SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY = "settings_avatar_nameplates_panel"
 
@@ -171,10 +172,11 @@ internal fun SettingsAvatarNameplatesPanel(
         }
 
         val controlsEnabled = avatarNameplateMode.isEnabled
+        val stateTokens = rememberThemedControlStateTokens()
         Text(
             text = stringResource(R.string.settings_avatar_nameplates_group_titles_label),
             style = MaterialTheme.typography.labelLarge,
-            color = if (controlsEnabled) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.6f),
+            color = if (controlsEnabled) cs.onSurfaceVariant else stateTokens.buttonTextDisabledContentColor,
         )
         val groupTitleOptions = remember {
             listOf(

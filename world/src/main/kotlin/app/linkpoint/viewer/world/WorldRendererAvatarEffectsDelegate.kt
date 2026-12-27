@@ -281,6 +281,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 val crowdBudget = SharedCrowdBudgetPolicy.resolve(
                     tierPolicy = RenderTierPolicy.forTier(deviceTier),
                     budget = currentBudget,
+                    userMaxNonImpostorAvatars = maxNonImpostorAvatars,
                 )
                 avatarRenderer.updatePoses(
                     scene = session.scene,
