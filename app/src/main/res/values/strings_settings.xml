@@ -1659,6 +1659,17 @@
     <string name="settings_graphics_lod_factor_summary">Matches RenderVolumeLODFactor (0.5x–4.0x). Higher keeps distant mesh detail; lower boosts FPS</string>
     <string name="settings_graphics_max_arc_label">Max Avatar Complexity (ARC)</string>
     <string name="settings_graphics_max_arc_summary">Residents exceeding this score render as tinted JellyDoll silhouettes to protect framerate</string>
+    <string name="settings_graphics_max_non_impostor_avatars_auto">Auto (Device Tier)</string>
+    <plurals name="settings_graphics_max_non_impostor_avatars_count">
+        <item quantity="one">%1$d avatar</item>
+        <item quantity="other">%1$d avatars</item>
+    </plurals>
+    <string name="settings_graphics_max_non_impostor_avatars_label">Max Non-Impostor Avatars</string>
+    <string name="settings_graphics_max_non_impostor_avatars_summary">Caps nearby full-detail avatars before demoting excess residents to JellyDoll silhouettes. Set to 0 for Auto (Device Tier) or max for Unlimited.</string>
+    <string name="settings_graphics_max_non_impostor_avatars_summary_ceiling">Device tier or thermal protection is currently clamping the active full-detail avatar count.</string>
+    <string name="settings_graphics_max_non_impostor_avatars_tick_auto">Auto</string>
+    <string name="settings_graphics_max_non_impostor_avatars_tick_range">1–65</string>
+    <string name="settings_graphics_max_non_impostor_avatars_unlimited">Unlimited</string>
     <string name="settings_graphics_max_objects_label">Max Rendered Objects</string>
     <string name="settings_graphics_max_objects_summary">Caps simultaneous visible objects closest to the camera to prevent CPU/GPU stalls</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / Stereo Dual-Eye Mode</string>
