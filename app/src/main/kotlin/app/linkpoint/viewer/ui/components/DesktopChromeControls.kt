@@ -383,7 +383,7 @@ internal fun DesktopMenuBarTrigger(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     textTransform: DesktopTextTransform = LocalLinkpointLook.current.desktopAdaptation.menuBar.textTransform,
     labelStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelMedium.copy(
-        fontSize = LocalLinkpointLook.current.desktopAdaptation.menuBar.fontSize,
+        fontSize = metadataFontSize(LocalLinkpointLook.current.desktopAdaptation.menuBar.fontSize),
         letterSpacing = LocalLinkpointLook.current.desktopAdaptation.menuBar.letterSpacingEm.em,
     ),
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,

@@ -15,14 +15,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.lazy.AutoCenteringParams
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
-import androidx.wear.compose.foundation.lazy.ScalingLazyListState
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TitleCard
+import androidx.wear.compose.material3.lazy.rememberTransformationSpec
+import androidx.wear.compose.material3.lazy.transformedHeight
 import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
@@ -32,15 +34,16 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun WearCameraScreen(
     cameraStatus: WearCameraStatusSnapshot,
-    listState: ScalingLazyListState,
+    listState: TransformingLazyColumnState,
     isSending: Boolean,
-    feedbackBanner: @Composable () -> Unit,
+    feedbackBanner: (@Composable (Modifier, SurfaceTransformation?) -> Unit)?,
     onCapture: (WearCommand.CaptureSnapshot) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val norm = cameraStatus.normalized()
     var localCountdown by remember { mutableIntStateOf(0) }
+    val transformationSpec = rememberTransformationSpec()
 
     LaunchedEffect(localCountdown) {
         if (localCountdown > 0) {
@@ -51,17 +54,19 @@ internal fun WearCameraScreen(
 
     val isCapturing = norm.state == WearCameraCaptureState.CAPTURING || localCountdown > 0
 
-    ScalingLazyColumn(
+    TransformingLazyColumn(
         modifier = modifier
             .fillMaxSize()
             .testTag(WearCompanionTestTags.CAMERA_LIST),
         state = listState,
-        autoCentering = AutoCenteringParams(itemIndex = 0),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         item {
-            ListHeader {
+            ListHeader(
+                modifier = Modifier.transformedHeight(this, transformationSpec),
+                transformation = SurfaceTransformation(transformationSpec),
+            ) {
                 Text(
                     text = stringResource(R.string.wear_camera_title),
                     color = WearStatusPalette.TextPrimary,
@@ -71,7 +76,14 @@ internal fun WearCameraScreen(
             }
         }
 
-        item { feedbackBanner() }
+        if (feedbackBanner != null) {
+            item {
+                feedbackBanner(
+                    Modifier.transformedHeight(this, transformationSpec),
+                    SurfaceTransformation(transformationSpec),
+                )
+            }
+        }
 
         item {
             val statusText = when {
@@ -106,6 +118,7 @@ internal fun WearCameraScreen(
                     contentColor = statusColor,
                     titleColor = WearStatusPalette.TextPrimary,
                 ),
+                transformation = SurfaceTransformation(transformationSpec),
                 title = {
                     Text(
                         text = stringResource(R.string.wear_camera_title),
@@ -115,6 +128,7 @@ internal fun WearCameraScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .transformedHeight(this, transformationSpec)
                     .testTag(WearCompanionTestTags.CAMERA_STATUS_CARD),
             ) {
                 Text(
@@ -134,6 +148,7 @@ internal fun WearCameraScreen(
                 },
                 enabled = !isSending && !isCapturing,
                 colors = ButtonDefaults.buttonColors(),
+                transformation = SurfaceTransformation(transformationSpec),
                 label = {
                     Text(
                         text = stringResource(R.string.wear_camera_take_snapshot),
@@ -143,6 +158,7 @@ internal fun WearCameraScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .transformedHeight(this, transformationSpec)
                     .testTag(WearCompanionTestTags.CAMERA_SHUTTER_CHIP),
             )
         }
@@ -155,6 +171,7 @@ internal fun WearCameraScreen(
                 },
                 enabled = !isSending && !isCapturing,
                 colors = ButtonDefaults.filledTonalButtonColors(),
+                transformation = SurfaceTransformation(transformationSpec),
                 label = {
                     Text(
                         text = stringResource(R.string.wear_camera_timer_3s),
@@ -164,6 +181,7 @@ internal fun WearCameraScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .transformedHeight(this, transformationSpec)
                     .testTag(WearCompanionTestTags.CAMERA_TIMER_CHIP),
             )
         }
@@ -172,6 +190,7 @@ internal fun WearCameraScreen(
             WearAudioCompactButton(
                 onClick = onBack,
                 colors = ButtonDefaults.filledTonalButtonColors(),
+                transformation = SurfaceTransformation(transformationSpec),
                 label = {
                     Text(
                         text = stringResource(R.string.wear_action_back),
@@ -181,6 +200,7 @@ internal fun WearCameraScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .transformedHeight(this, transformationSpec)
                     .testTag(WearCompanionTestTags.BACK_CHIP),
             )
         }
