@@ -474,15 +474,24 @@ internal fun ViewerSession.dispatchRlvaEffects(effects: List<RlvaEffect>) {
             is RlvaEffect.ReplyOnChannel -> c.send(Messages.chatFromViewer(agentId, sessionId, eff.message, 1, eff.channel))
 
             is RlvaEffect.ForceSit -> {
-                requestSitInternal(eff.targetId, Vec3.ZERO, rlvaForced = true)
+                val blockedByUnsit = synchronized(sitStateLock) {
+                    val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+                    (_isSeated.value || parented || pendingGroundSitAfterStand) &&
+                        !rlva.canForceUnsitBy(eff.sourceObjectId)
+                }
+                if (!blockedByUnsit) {
+                    requestSitInternal(eff.targetId, Vec3.ZERO, rlvaForced = true)
+                }
             }
 
-            RlvaEffect.ForceSitGround -> {
-                val _ = sitOnGroundInternal(rlvaForced = true)
+            is RlvaEffect.ForceSitGround -> {
+                val _ = sitOnGroundInternal(rlvaForced = true, rlvaSourceObjectId = eff.sourceObjectId)
             }
 
-            RlvaEffect.ForceUnsit -> {
-                val _ = standUpInternal()
+            is RlvaEffect.ForceUnsit -> {
+                if (rlva.canForceUnsitBy(eff.sourceObjectId)) {
+                    val _ = standUpInternal()
+                }
             }
 
             is RlvaEffect.ForceYaw -> {
@@ -496,6 +505,7 @@ internal fun ViewerSession.dispatchRlvaEffects(effects: List<RlvaEffect>) {
                     localX = eff.localX,
                     localY = eff.localY,
                     localZ = eff.localZ,
+                    sourceObjectId = eff.sourceObjectId,
                 )
             }
 
@@ -1518,6 +1528,9 @@ private suspend fun ViewerSession.dispatchRlvaForceDetachSelfLocked(eff: RlvaEff
             (rootObj.fullId != null && attachmentStateReconciler.isRecentlyDetached(rootObj.fullId)) ||
                 (rootObj.attachItemId != null && attachmentStateReconciler.isRecentlyDetached(rootObj.attachItemId))
         if (isOptimisticallyDetached) return
+        if (!attachmentRlvaGate.canForceDetachSelf(issuingId, sceneObj = sceneObj, rootObj = rootObj).isAllowed) {
+            return
+        }
         c.send(Messages.objectDetach(agentId, sessionId, listOf(rootObj.localId)))
         detached = true
         rootObj.fullId?.let { nonCofDetachIds += it }
@@ -1538,6 +1551,9 @@ private suspend fun ViewerSession.dispatchRlvaForceDetachSelfLocked(eff: RlvaEff
         val attachedIds = attachmentStateReconciler.snapshotAttachedItemIds()
         val isTrackedAttached = issuingId in attachedIds || targetId in attachedIds
         if ((isInCof || isTrackedAttached) && targetId != Messages.NULL_UUID) {
+            if (!attachmentRlvaGate.canForceDetachSelf(issuingId, itemId = invItem?.id ?: issuingId, targetId = targetId).isAllowed) {
+                return
+            }
             c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
             detached = true
             detachedTargetIds += issuingId
@@ -1939,7 +1955,13 @@ private fun ViewerSession.standUpInternal(
     sendAgentUpdate()
     agentUpdateWake.trySend(Unit)
     if (standTpEffect != null) {
-        dispatchRlvaEffects(listOf(standTpEffect))
+        val _ = forceTeleportByRegionHandle(
+            regionHandle = standTpEffect.regionHandle,
+            localX = standTpEffect.localX,
+            localY = standTpEffect.localY,
+            localZ = standTpEffect.localZ,
+            bypassUnsitCheck = true,
+        )
         return true
     }
     return false
@@ -2088,7 +2110,7 @@ internal fun ViewerSession.isAirborneForGroundSit(): Boolean = run {
     }
 }
 
-internal fun ViewerSession.sitOnGroundInternal(rlvaForced: Boolean): Boolean {
+internal fun ViewerSession.sitOnGroundInternal(rlvaForced: Boolean, rlvaSourceObjectId: UUID? = null): Boolean {
     if (_state.value != ConnectionState.CONNECTED) return false
     if (!rlvaForced && !rlva.canSit()) {
         _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa", typedReason = SessionNoticeReason.RlvaSittingRestricted))
@@ -2103,7 +2125,13 @@ internal fun ViewerSession.sitOnGroundInternal(rlvaForced: Boolean): Boolean {
     var airborne = false
     synchronized(sitStateLock) {
         val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
-        if (!rlvaForced && (_isSeated.value || parented || pendingGroundSitAfterStand) && !rlva.canUnsit()) {
+        val isSeatedNow = _isSeated.value || parented || pendingGroundSitAfterStand
+        val unsitBlocked = isSeatedNow && if (rlvaForced) {
+            !rlva.canForceUnsitBy(rlvaSourceObjectId)
+        } else {
+            !rlva.canUnsit()
+        }
+        if (unsitBlocked) {
             blockedByUnsit = true
             return@synchronized
         }
@@ -2122,7 +2150,9 @@ internal fun ViewerSession.sitOnGroundInternal(rlvaForced: Boolean): Boolean {
         beginGroundSitLatch()
     }
     if (blockedByUnsit) {
-        _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
+        if (!rlvaForced) {
+            _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
+        }
         return false
     }
     if (stoodUpForGroundSit) return true

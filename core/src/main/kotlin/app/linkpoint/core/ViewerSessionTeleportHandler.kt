@@ -641,12 +641,7 @@ internal fun ViewerSession.cancelFullRegionAutoRetryState(clearPreservedRequest:
     }
 }
 
-private fun ViewerSession.isRlvaBlockingAutoRetry(): Boolean {
-    if (preservedFailedTeleportIsLandmark) {
-        return !rlva.canTeleportLandmark()
-    }
-    return !rlva.canTeleportLocation()
-}
+private fun ViewerSession.isRlvaBlockingAutoRetry(destination: String): Boolean = rlvaTeleportRetryBlockNotice(destination) != null
 
 private fun ViewerSession.scheduleFullRegionAutoRetry(
     failedAttemptId: Long,
@@ -657,7 +652,7 @@ private fun ViewerSession.scheduleFullRegionAutoRetry(
     if (schedule.isEmpty()) return
     if (fullRegionRetryAttempt >= schedule.size) return
     if (_state.value != ConnectionState.CONNECTED) return
-    if (teleportCancelled || isRlvaBlockingAutoRetry()) return
+    if (teleportCancelled || isRlvaBlockingAutoRetry(destination)) return
 
     val attemptIndex = fullRegionRetryAttempt
     val attemptNumber = attemptIndex + 1
@@ -674,7 +669,7 @@ private fun ViewerSession.scheduleFullRegionAutoRetry(
             if (
                 teleportCancelled ||
                 _state.value != ConnectionState.CONNECTED ||
-                isRlvaBlockingAutoRetry() ||
+                isRlvaBlockingAutoRetry(destination) ||
                 cur == null ||
                 cur.attemptId != failedAttemptId ||
                 cur.phase != TeleportPhase.FAILED
@@ -704,7 +699,7 @@ private fun ViewerSession.scheduleFullRegionAutoRetry(
         if (
             teleportCancelled ||
             _state.value != ConnectionState.CONNECTED ||
-            isRlvaBlockingAutoRetry() ||
+            isRlvaBlockingAutoRetry(destination) ||
             cur == null ||
             cur.attemptId != failedAttemptId ||
             cur.phase != TeleportPhase.FAILED
@@ -754,8 +749,13 @@ private fun ViewerSession.executeTeleportRetry(
         failTeleportSession("Not connected to Second Life")
         return
     }
-    if (fromAutoRetry && isRlvaBlockingAutoRetry()) {
-        cancelTeleportAutoRetry()
+    val rlvaBlockNotice = rlvaTeleportRetryBlockNotice(destination)
+    if (rlvaBlockNotice != null) {
+        if (fromAutoRetry) {
+            cancelTeleportAutoRetry()
+        } else {
+            _notices.tryEmit(rlvaBlockNotice)
+        }
         return
     }
     if (!fromAutoRetry && !checkManualTeleportAllowedWhileSeated()) return

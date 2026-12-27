@@ -883,10 +883,22 @@ private suspend fun ViewerSession.removeOutfitFolderResultInternal(folderId: UUI
 
     val candidateIds = LinkedHashSet<UUID>()
     val candidateAttachmentTargets = LinkedHashSet<UUID>()
+    val sourceItemIdsByTarget = HashMap<UUID, MutableSet<UUID>>()
     for (item in resolvedContents.allItems) {
         if (item.id != Messages.NULL_UUID) candidateIds += item.id
         val targetId = inv.linkTargetId(item)
-        if (targetId != Messages.NULL_UUID) candidateIds += targetId
+        if (targetId != Messages.NULL_UUID) {
+            candidateIds += targetId
+            sourceItemIdsByTarget.getOrPut(targetId) { LinkedHashSet() } += item.id
+        }
+    }
+    fun sharedDetachCheckIds(vararg ids: UUID): Set<UUID> {
+        val out = LinkedHashSet<UUID>()
+        for (id in ids) {
+            out += id
+            sourceItemIdsByTarget[id]?.let { out.addAll(it) }
+        }
+        return out
     }
     for (item in resolvedContents.attachmentItems) {
         if (item.id != Messages.NULL_UUID) candidateAttachmentTargets += item.id
@@ -924,7 +936,8 @@ private suspend fun ViewerSession.removeOutfitFolderResultInternal(folderId: UUI
                     skippedMandatoryCount++
                 }
 
-                !rlva.canRemoveOutfit(slot.rlvaName) -> {
+                !rlva.canRemoveOutfit(slot.rlvaName) ||
+                    !attachmentRlvaGate.canDetachSharedFolderItem(sharedDetachCheckIds(worn.itemId)).isAllowed -> {
                     kept += worn
                     lockedWearableTargetIds += worn.itemId
                     skippedRlvaCount++
@@ -972,7 +985,10 @@ private suspend fun ViewerSession.removeOutfitFolderResultInternal(folderId: UUI
             skippedMandatoryCount++
             continue
         }
-        if (slot != null && !rlva.canRemoveOutfit(slot.rlvaName)) {
+        if (
+            (slot != null && !rlva.canRemoveOutfit(slot.rlvaName)) ||
+            !attachmentRlvaGate.canDetachSharedFolderItem(sharedDetachCheckIds(item.id, targetId)).isAllowed
+        ) {
             lockedWearableTargetIds += targetId
             skippedRlvaCount++
             continue
@@ -1013,7 +1029,11 @@ private suspend fun ViewerSession.removeOutfitFolderResultInternal(folderId: UUI
                     (resolvedTargetId != null && resolvedTargetId in candidateIds) ||
                     (fullId != null && fullId in candidateIds)
             if (!matches) return
-            if (!attachmentRlvaGate.canDetachSceneObject(obj.localId).isAllowed) {
+            val sceneSharedCheckIds = listOfNotNull(attachItemId, resolvedTargetId, fullId).flatMap { sharedDetachCheckIds(it) }
+            if (
+                !attachmentRlvaGate.canDetachSceneObject(obj.localId).isAllowed ||
+                !attachmentRlvaGate.canDetachSharedFolderItem(sceneSharedCheckIds).isAllowed
+            ) {
                 if (sceneSeenLocalIds.add(obj.localId)) {
                     skippedRlvaCount++
                 }
@@ -1080,7 +1100,10 @@ private suspend fun ViewerSession.removeOutfitFolderResultInternal(folderId: UUI
             continue
         }
         if (item.id in lockedAttachmentIds || targetId in lockedAttachmentIds) continue
-        if (!attachmentRlvaGate.canDetachInventoryItem(item.id, targetId).isAllowed) {
+        if (
+            !attachmentRlvaGate.canDetachInventoryItem(item.id, targetId).isAllowed ||
+            !attachmentRlvaGate.canDetachSharedFolderItem(sharedDetachCheckIds(item.id, targetId)).isAllowed
+        ) {
             skippedRlvaCount++
             lockedAttachmentIds += item.id
             lockedAttachmentIds += targetId
@@ -1101,7 +1124,10 @@ private suspend fun ViewerSession.removeOutfitFolderResultInternal(folderId: UUI
         if (attachedId in tempSceneItemIds || targetId in tempSceneItemIds) continue
         if (attachedId in lockedAttachmentIds || targetId in lockedAttachmentIds) continue
         if (targetId in fallbackSeenTargets) continue
-        if (!attachmentRlvaGate.canDetachInventoryItem(attachedId, targetId).isAllowed) {
+        if (
+            !attachmentRlvaGate.canDetachInventoryItem(attachedId, targetId).isAllowed ||
+            !attachmentRlvaGate.canDetachSharedFolderItem(sharedDetachCheckIds(attachedId, targetId)).isAllowed
+        ) {
             skippedRlvaCount++
             lockedAttachmentIds += attachedId
             lockedAttachmentIds += targetId

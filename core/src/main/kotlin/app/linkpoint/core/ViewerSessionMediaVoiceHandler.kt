@@ -333,6 +333,7 @@ internal fun ViewerSession.createCircuit(circuitScope: CoroutineScope, host: Str
             pingTimeoutMs = pingTimeoutMs,
             maxMissedPings = maxMissedPings,
             endpointPolicy = endpointPolicy,
+            socks5ProxyProvider = socks5ProxyProvider,
         )
         ).also { created ->
         activeCircuitPingSilenceMs()?.let(created::setPingSilenceMs)

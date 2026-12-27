@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
@@ -102,6 +103,60 @@ class LocalGridOarCodecTest {
         // Verify the compressed archive has a complete footer and both TAR end records.
         val tar = GZIPInputStream(ByteArrayInputStream(bytes)).use { it.readBytes() }
         assertTrue(tar.takeLast(1024).all { it.toInt() == 0 })
+    }
+
+    @Test
+    fun oarExportImportRoundTripsPhysicalMaterialMasksHighBitsAndDefaultsMissingToWood() {
+        val out = ByteArrayOutputStream()
+        LocalGridOarCodec.exportOar(
+            regionName = "Material Region",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Rubber Pad",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    physicalMaterial = 0xD0 or PhysicalMaterial.RUBBER,
+                ),
+                LocalScenePrim(
+                    localId = 2L,
+                    name = "Stone Pillar",
+                    x = 130f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 2f,
+                    physicalMaterial = PhysicalMaterial.STONE,
+                ),
+            ),
+            output = out,
+        )
+        val imported = LocalGridOarCodec.importOar(ByteArrayInputStream(out.toByteArray()))
+        val byName = imported.prims.associateBy { it.name }
+        assertEquals(PhysicalMaterial.RUBBER, byName.getValue("Rubber Pad").physicalMaterial)
+        assertEquals(PhysicalMaterial.STONE, byName.getValue("Stone Pillar").physicalMaterial)
+
+        val missingMaterialXml = """
+            <SceneObjectGroup>
+              <RootPart>
+                <SceneObjectPart>
+                  <Name>Legacy Part</Name>
+                  <GroupPosition><X>128</X><Y>128</Y><Z>25</Z></GroupPosition>
+                  <Scale><X>1</X><Y>1</Y><Z>1</Z></Scale>
+                </SceneObjectPart>
+              </RootPart>
+            </SceneObjectGroup>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val legacyOar = buildGzipTar { tar ->
+            writeTarEntry(tar, "objects/legacy_part.xml", missingMaterialXml)
+        }
+        val importedLegacy = LocalGridOarCodec.importOar(ByteArrayInputStream(legacyOar))
+        assertEquals(PhysicalMaterial.WOOD, importedLegacy.prims.single().physicalMaterial)
     }
 
     @Test

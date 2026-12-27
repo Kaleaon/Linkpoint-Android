@@ -6,7 +6,6 @@
 #
 # Format: <repo-relative-path> <max_lines>
 app/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt 7502
-app/src/main/kotlin/app/linkpoint/viewer/theme/LookResolver.kt 5237
 app/src/main/kotlin/app/linkpoint/viewer/theme/Theme.kt 2340
 app/src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt 3346
 app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt 3314
@@ -65,14 +64,14 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt 413
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStateTokens.kt 2114
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt 6285
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt 5326
-core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt 3795
+core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt 3796
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionAutopilotMovementHandler.kt 2318
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionBuildStudioHandler.kt 2376
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionGroupNotecardHandler.kt 2734
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionInventoryFetchHandler.kt 2440
-core/src/main/kotlin/app/linkpoint/core/ViewerSessionInventoryRlvaHandler.kt 2861
-core/src/main/kotlin/app/linkpoint/core/ViewerSessionMapLandmarkHandler.kt 2532
-core/src/main/kotlin/app/linkpoint/core/ViewerSessionMediaVoiceHandler.kt 2493
+core/src/main/kotlin/app/linkpoint/core/ViewerSessionInventoryRlvaHandler.kt 2890
+core/src/main/kotlin/app/linkpoint/core/ViewerSessionMapLandmarkHandler.kt 2545
+core/src/main/kotlin/app/linkpoint/core/ViewerSessionMediaVoiceHandler.kt 2494
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionNotificationMuteHandler.kt 2261
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionProfileLandMapHandler.kt 2578
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionTeleportHandler.kt 3177
