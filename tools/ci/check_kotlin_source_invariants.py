@@ -1602,6 +1602,8 @@ def _body_declares_explicit_vertical_scroll(
     """Return True if a sheet body sets ThemedToolPanel scrollableBody=true (or embeddedInSheet when true), verticalScroll, or weighted LazyColumn."""
     if _VERTICAL_SCROLL_CALL_RE.search(masked_body):
         return True
+    if re.search(r"\b(?:CompactChromeAdaptiveList|CompactChromeAdaptiveGrid)\s*\(", masked_body):
+        return True
     for panel_match in _THEMED_TOOL_PANEL_CALL_RE.finditer(masked_body):
         open_paren = masked_body.find("(", panel_match.start())
         if open_paren < 0:
@@ -1617,7 +1619,8 @@ def _body_declares_explicit_vertical_scroll(
         if open_paren < 0:
             continue
         end_paren = _skip_balanced_parens(masked_body, open_paren)
-        if _WEIGHT_1F_RE.search(masked_body[open_paren:end_paren]):
+        lazy_args = masked_body[open_paren:end_paren]
+        if _WEIGHT_1F_RE.search(lazy_args) or re.search(r"\badaptiveSheetListHeight\s*\(", lazy_args):
             return True
     return False
 

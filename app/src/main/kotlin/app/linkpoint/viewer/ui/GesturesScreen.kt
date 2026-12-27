@@ -35,6 +35,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -337,10 +338,11 @@ internal fun GesturesScreenContent(
             subtitle = pluralStringResource(R.plurals.world_gestures_subtitle, activeGestures.size, activeGestures.size),
             modifier = Modifier.fillMaxSize().testTag("gestures_screen"),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+            Column(modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
                 LazyColumn(
                     modifier = Modifier
-                        .weight(1f)
+                        .then(if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                         .fillMaxWidth()
                         .testTag("gestures_list"),
                     contentPadding = PaddingValues().withShellOverlayBottom(),

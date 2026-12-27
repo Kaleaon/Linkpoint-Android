@@ -41,6 +41,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -354,6 +355,7 @@ internal fun WorldGesturesSheetContent(
             )
         }
 
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         if (viewMode == WorldGesturesViewMode.SOUNDBOARD) {
             WorldGesturesSoundboardView(
                 activeGestures = activeGestures,
@@ -367,7 +369,7 @@ internal fun WorldGesturesSheetContent(
                 onSetTileStyle = onSetTileStyle,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false),
+                    .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false)),
             )
         } else {
             if (activeGestures.isNotEmpty() || inventoryGestures.isNotEmpty() || searchQuery.isNotEmpty()) {
@@ -409,7 +411,11 @@ internal fun WorldGesturesSheetContent(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false),
+                    .adaptiveSheetListHeight(
+                        columnScope = this,
+                        phoneMaxHeight = if (unifiedScroll) 240.dp else 360.dp,
+                        useWeightOnBottomSheet = true,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 item(key = "sec_active") {
