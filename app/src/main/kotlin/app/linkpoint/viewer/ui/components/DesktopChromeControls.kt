@@ -163,6 +163,7 @@ internal fun resolveDesktopSurfaceForegroundColor(
                 overlayColor = paletteOverlayColor,
                 overlayOpacity = paletteOverlayOpacity,
                 overlayBlendMode = paletteOverlayBlendMode,
+                minTextContrast = minRatio,
             )
             pickContrastColorAgainstAll(
                 preferred = preferred,
@@ -232,12 +233,12 @@ internal fun resolveDesktopBarForegroundColors(
     specularHighlight: Color,
     isLight: Boolean,
     glassEnabled: Boolean,
-    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
     frostedAlpha: Float = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
     frostedRefractionStrength: Float = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
     paletteOverlayColor: Color = Color.Unspecified,
     paletteOverlayOpacity: Float = 0f,
     paletteOverlayBlendMode: String? = null,
+    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
 ): DesktopBarForegroundColors {
     val primaryText = resolveDesktopSurfaceForegroundColor(
         surfaceTreatment = surfaceTreatment,
@@ -246,7 +247,7 @@ internal fun resolveDesktopBarForegroundColors(
         specularHighlight = specularHighlight,
         isLight = isLight,
         glassEnabled = glassEnabled,
-        minRatio = minRatio,
+        minRatio = minTextContrast,
         frostedAlpha = frostedAlpha,
         frostedRefractionStrength = frostedRefractionStrength,
         paletteOverlayColor = paletteOverlayColor,
@@ -262,7 +263,7 @@ internal fun resolveDesktopBarForegroundColors(
         specularHighlight = specularHighlight,
         isLight = isLight,
         glassEnabled = glassEnabled,
-        minRatio = minRatio,
+        minRatio = minTextContrast,
         frostedAlpha = frostedAlpha,
         frostedRefractionStrength = frostedRefractionStrength,
         paletteOverlayColor = paletteOverlayColor,
@@ -278,7 +279,7 @@ internal fun resolveDesktopBarForegroundColors(
         specularHighlight = specularHighlight,
         isLight = isLight,
         glassEnabled = glassEnabled,
-        minRatio = minRatio,
+        minRatio = minTextContrast,
         frostedAlpha = frostedAlpha,
         frostedRefractionStrength = frostedRefractionStrength,
         paletteOverlayColor = paletteOverlayColor,
@@ -294,7 +295,7 @@ internal fun resolveDesktopBarForegroundColors(
         specularHighlight = specularHighlight,
         isLight = isLight,
         glassEnabled = glassEnabled,
-        minRatio = minRatio,
+        minRatio = minTextContrast,
         paletteOverlayColor = paletteOverlayColor,
         paletteOverlayOpacity = paletteOverlayOpacity,
         paletteOverlayBlendMode = paletteOverlayBlendMode,
@@ -792,6 +793,13 @@ internal fun DesktopInlineChatInput(
     )
 
     val effectiveHeight = maxOf(height, DESKTOP_MIN_TARGET_SIZE)
+    val density = LocalLinkpointDensity.current
+    val leadingTextPadding = LookResolver.resolveDesktopCapsuleBarHorizontalPadding(
+        layout = layout,
+        basePadding = density.textButtonHorizontalPadding,
+        barHeight = effectiveHeight,
+        verticalPadding = density.microSpacing,
+    )
 
     ThemedSurface(
         modifier = modifier
@@ -837,8 +845,10 @@ internal fun DesktopInlineChatInput(
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = effectiveHeight)
                             .padding(
-                                horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                                vertical = LocalLinkpointDensity.current.microSpacing,
+                                start = leadingTextPadding,
+                                end = density.textButtonHorizontalPadding,
+                                top = density.microSpacing,
+                                bottom = density.microSpacing,
                             ),
                         contentAlignment = Alignment.CenterStart,
                     ) {

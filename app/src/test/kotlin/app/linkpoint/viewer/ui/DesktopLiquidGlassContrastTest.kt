@@ -429,7 +429,7 @@ class DesktopLiquidGlassContrastTest {
                         specularHighlight = extra.specularHighlight,
                         isLight = extra.isLight,
                         glassEnabled = glassEnabled,
-                        minRatio = minRatio,
+                        minTextContrast = minRatio,
                     )
                     val highlight = if (glassEnabled) {
                         extra.specularHighlight

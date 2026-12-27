@@ -486,6 +486,7 @@ private fun WinampTransportTabButton(
             labelMaxLines = if (useRailLabel) 2 else 1,
             labelSoftWrap = true,
             labelOverflow = TextOverflow.Ellipsis,
+            badgedIconStartOffset = 0.dp,
         )
     }
 }

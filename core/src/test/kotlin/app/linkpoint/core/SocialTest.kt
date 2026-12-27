@@ -598,10 +598,10 @@ class MuteListTest {
                 assertEquals(1, s.activeMuteXferCount())
 
                 // Flood more MuteListUpdate packets than MAX_ACTIVE_MUTE_XFERS.
-                val expectedFloodFilenames = (0 until ViewerSession.MAX_ACTIVE_MUTE_XFERS + 4)
+                val expectedFloodFilenames = (0 until MAX_ACTIVE_MUTE_XFERS + 4)
                     .map { i -> "mute_flood_$i.tmp" }
                     .toSet()
-                repeat(ViewerSession.MAX_ACTIVE_MUTE_XFERS + 4) { i ->
+                repeat(MAX_ACTIVE_MUTE_XFERS + 4) { i ->
                     sim.inject(Messages.muteListUpdate(agent, "mute_flood_$i.tmp"))
                 }
                 val _ = sim.signal.awaitValue(what = "flooded mute xfer requests") {
@@ -611,8 +611,8 @@ class MuteListTest {
                     }
                 }
                 assertEquals(
-                    "Active mute xfers must be capped at exactly ${ViewerSession.MAX_ACTIVE_MUTE_XFERS}",
-                    ViewerSession.MAX_ACTIVE_MUTE_XFERS,
+                    "Active mute xfers must be capped at exactly ${MAX_ACTIVE_MUTE_XFERS}",
+                    MAX_ACTIVE_MUTE_XFERS,
                     s.activeMuteXferCount(),
                 )
 
