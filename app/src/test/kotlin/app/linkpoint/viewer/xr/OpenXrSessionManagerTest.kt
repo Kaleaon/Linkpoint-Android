@@ -4,6 +4,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.view.Surface
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
@@ -240,8 +241,8 @@ class OpenXrSessionManagerTest {
 
     @Test
     fun bothRenderersUseStereoFrustumCullerAndHeadTrackedForwardInStereoPreview() {
-        val glesSrc = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val filamentSrc = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val glesSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val filamentSrc = loadPackage("world", "app.linkpoint.viewer.world")
 
         assertTrue(
             "GlesWorldRenderer must build frustumCuller with FrustumCuller.fromStereoEyes",
@@ -263,26 +264,5 @@ class OpenXrSessionManagerTest {
         )
     }
 
-    private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(File(relativePath), File("app", relativePath))
-        val f = candidates.first { it.isFile }
-        val files = when (f.name) {
-            "WorldRenderer.kt" -> f.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(f)
-
-            "GlesWorldRenderer.kt" -> listOf(
-                f,
-                File(f.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(f.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(f.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(f.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(f.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(f.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(f.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(f.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            else -> listOf(f)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 }

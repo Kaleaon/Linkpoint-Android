@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -181,7 +179,7 @@ internal fun DiagnosticPickModeBanner(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Icon(Icons.Filled.TouchApp, contentDescription = null)
+                Icon(LinkpointIcons.Action.TouchInteract, contentDescription = null)
                 Text(
                     text = stringResource(R.string.world_world_tap_any_3d_object_or),
                     style = MaterialTheme.typography.labelLarge,

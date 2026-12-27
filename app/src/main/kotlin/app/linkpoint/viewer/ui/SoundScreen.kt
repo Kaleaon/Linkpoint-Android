@@ -26,10 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -209,7 +207,7 @@ private fun SpatialAndRadarControlsSection(
     ) {
         ThemedChip(
             label = stringResource(R.string.world_sound_stereo_test),
-            icon = Icons.Filled.GraphicEq,
+            icon = LinkpointIcons.Media.AudioEqualizer,
             enabled = cfg.effectiveSoundOn,
             playInteractionSound = false,
             onClick = { host.soundController.playStereoPanTest() },
@@ -2213,7 +2211,7 @@ internal fun SoundExplorerSection(
                 onClick = { onTogglePauseLog(!logPaused) },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.Pause,
+                        imageVector = LinkpointIcons.Media.Pause,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -2371,7 +2369,7 @@ internal fun SoundExplorerSection(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.GraphicEq,
+                                imageVector = LinkpointIcons.Media.AudioEqualizer,
                                 contentDescription = null,
                                 tint = if (entry.active) {
                                     MaterialTheme.colorScheme.primary
@@ -2489,7 +2487,7 @@ internal fun SoundExplorerSection(
                                         .testTag("sound_explorer_look_at_${entry.id}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.CenterFocusStrong,
+                                        imageVector = LinkpointIcons.World.FocusCamera,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -2679,8 +2677,7 @@ private fun SpokenReadoutPanel(host: ViewerHost) {
         } else if (spokenReadoutState.engineStatus == SpokenReadoutEngineStatus.LANGUAGE_MISSING ||
             spokenReadoutState.lastMissingLocaleTag != null
         ) {
-            val missingTag = spokenReadoutState.lastMissingLocaleTag
-                ?: Locale.getDefault().toLanguageTag()
+            val missingTag = spokenReadoutState.lastMissingLocaleTag ?: Locale.getDefault().toLanguageTag()
             ThemedInlineStatusBanner(
                 message = stringResource(R.string.sound_spoken_readout_tts_language_missing_notice, missingTag),
                 tone = StatusBadgeTone.WARNING,
@@ -2697,13 +2694,15 @@ private fun SpokenReadoutPanel(host: ViewerHost) {
             unit = SliderValueUnit.PERCENT,
             sliderModifier = Modifier.testTag("sound_spoken_readout_volume_slider"),
         )
+        val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+        val rateTemplate = stringResource(R.string.settings_controls_unit_multiplier)
         ThemedLabeledSlider(
             label = stringResource(R.string.sound_spoken_readout_rate_label),
             value = cfg.spokenReadoutRate,
             onValueChange = { v -> host.setAudio { it.copy(spokenReadoutRate = v) } },
             valueRange = 0.5f..2.0f,
             enabled = cfg.effectiveSpokenReadoutOn,
-            valueFormatter = { v -> String.format(Locale.getDefault(), "%.2fx", v) },
+            valueFormatter = { v -> LocaleFormatters.formatMultiplier(v, template = rateTemplate, locale = activeLocale) },
             sliderModifier = Modifier.testTag("sound_spoken_readout_rate_slider"),
         )
         ThemedSwitchRow(

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitState
 import app.linkpoint.core.login.Grid
@@ -21,20 +22,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 
 class InteractiveMapSearchTeleportTest {
 
-    private fun readRepoFile(relPath: String): String {
-        val candidates = listOf(
-            File(relPath),
-            File("app", relPath),
-            File("..", relPath),
-        )
-        return candidates.first { it.exists() }.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun worldMapViewportMapsScreenCoordinatesToGridAndBack() {
@@ -215,15 +208,9 @@ class InteractiveMapSearchTeleportTest {
 
     @Test
     fun mapAndRadarNeverHardcodeSecondLifeMapServerHost() {
-        val mapTilesSrc = readRepoFile("core/src/main/kotlin/app/linkpoint/core/tools/MapTiles.kt")
-        val mapScreenSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt")
-        val peopleScreensSrc = listOf(
-            "PeopleScreens.kt",
-            "PeopleFriendsTab.kt",
-            "PeopleRadarTab.kt",
-            "PeopleRadarPlotCanvas.kt",
-            "PeopleRadarListSections.kt",
-        ).joinToString("\n") { readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/$it") }
+        val mapTilesSrc = loadPackage("core", "app.linkpoint.core.tools")
+        val mapScreenSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val peopleScreensSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertFalse("MapTiles.kt must not hardcode map.secondlife.com", mapTilesSrc.contains("map.secondlife.com"))
         assertFalse("MapScreen.kt must not hardcode map.secondlife.com", mapScreenSrc.contains("map.secondlife.com"))
@@ -444,8 +431,8 @@ class InteractiveMapSearchTeleportTest {
         assertTrue(MapScreenAccessibility.shouldShowPortraitBottomChrome(360f))
         assertTrue(MapScreenAccessibility.shouldShowPortraitBottomChrome(640f))
 
-        val mapSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt") +
-            readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorSearchAndSelectionSection.kt")
+        val mapSrc = loadPackage("app", "app.linkpoint.viewer.ui") +
+            loadPackage("app", "app.linkpoint.viewer.ui")
         val portraitBranch = mapSrc.substringAfter("val showPortraitBottomChrome").substringBefore("if (showBookmarkDialog)")
         // Only the bounded teleport-recovery sheet may scroll in portrait;
         // the map canvas container itself must not be wrapped in verticalScroll.
@@ -480,8 +467,8 @@ class InteractiveMapSearchTeleportTest {
 
     @Test
     fun gridSearchResolvesPlacesEventsAndGroupsThroughProtocolInspectors() {
-        val searchSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt") + "\n" +
-            readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/GroupJoinFlow.kt")
+        val searchSrc = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" +
+            loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("Places must resolve ParcelInfoRequest", searchSrc.contains("requestParcelInfo("))
         assertTrue("Events must resolve EventInfoRequest", searchSrc.contains("requestEventInfo("))
         assertTrue("Groups must resolve GroupProfileRequest", searchSrc.contains("requestGroupProfileAsync("))
@@ -492,7 +479,7 @@ class InteractiveMapSearchTeleportTest {
 
     @Test
     fun slashTeleportCoroutineGuardsFailuresWithRunCatchingAndSystemNotice() {
-        val chatBarSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        val chatBarSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("Slash /tp must guard coroutine with runCatching", chatBarSrc.contains("runCatching {"))
         assertTrue("Slash /tp must rethrow CancellationException", chatBarSrc.contains("if (err is CancellationException) throw err"))
         assertTrue("Slash /tp must log failure via appendSystemMessage", chatBarSrc.contains("session.appendSystemMessage("))

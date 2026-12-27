@@ -62,6 +62,9 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -720,43 +723,29 @@ private fun TerrainGroundSurfacesCard(
             }
 
             // Segmented surface mode toggle: Diffuse Textures vs PBR Materials
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                val isDiffuse = surfaceMode == TerrainSurfaceMode.DIFFUSE
-                val isPbr = surfaceMode == TerrainSurfaceMode.PBR
-                ThemedButton(
-                    onClick = { onSurfaceModeChange(TerrainSurfaceMode.DIFFUSE) },
-                    variant = if (isDiffuse) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .semantics { selected = isDiffuse }
-                        .testTag("estate_terrain_mode_diffuse"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_estate_admin_terrain_mode_diffuse),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = { onSurfaceModeChange(TerrainSurfaceMode.PBR) },
-                    variant = if (isPbr) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .semantics { selected = isPbr }
-                        .testTag("estate_terrain_mode_pbr"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_estate_admin_terrain_mode_pbr),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            val isDiffuse = surfaceMode == TerrainSurfaceMode.DIFFUSE
+            val isPbr = surfaceMode == TerrainSurfaceMode.PBR
+            AdaptiveCardActionBar(
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.settings_estate_admin_terrain_mode_diffuse),
+                        onClick = { onSurfaceModeChange(TerrainSurfaceMode.DIFFUSE) },
+                        variant = if (isDiffuse) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier.semantics { selected = isDiffuse },
+                        testTag = "estate_terrain_mode_diffuse",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.settings_estate_admin_terrain_mode_pbr),
+                        onClick = { onSurfaceModeChange(TerrainSurfaceMode.PBR) },
+                        variant = if (isPbr) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier.semantics { selected = isPbr },
+                        testTag = "estate_terrain_mode_pbr",
+                    ),
+                ),
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            )
 
             if (surfaceMode == TerrainSurfaceMode.PBR && !hasModifyRegionCap) {
                 ThemedSurface(
@@ -1107,41 +1096,27 @@ private fun TerrainOperationsCard(
                 Text(stringResource(R.string.settings_estate_admin_terrain_bake))
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedButton(
-                    onClick = onRequestDownloadRaw,
-                    enabled = canEdit && rawTransferProgress == null,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("estate_terrain_download_raw_btn"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_estate_admin_terrain_download_raw),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = onRequestUploadRaw,
-                    enabled = canEdit && rawTransferProgress == null,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("estate_terrain_upload_raw_btn"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_estate_admin_terrain_upload_raw),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            AdaptiveCardActionBar(
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.settings_estate_admin_terrain_download_raw),
+                        onClick = onRequestDownloadRaw,
+                        enabled = canEdit && rawTransferProgress == null,
+                        variant = ThemedButtonVariant.TONAL,
+                        testTag = "estate_terrain_download_raw_btn",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.settings_estate_admin_terrain_upload_raw),
+                        onClick = onRequestUploadRaw,
+                        enabled = canEdit && rawTransferProgress == null,
+                        variant = ThemedButtonVariant.TONAL,
+                        testTag = "estate_terrain_upload_raw_btn",
+                    ),
+                ),
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            )
         }
     }
 }

@@ -28,6 +28,7 @@ data class StudioJournalEntry(
     val editKind: String,
     val beforeJson: String,
     val afterJson: String,
+    val sessionId: String? = null,
 )
 
 /** Result of reading `journal.jsonl`, tolerating a truncated trailing line after a crash. */
@@ -209,6 +210,43 @@ class StudioProjectStore(
             }
             dirLock.knownJournalEntryCount = 0
         }
+    }
+
+    /**
+     * Atomically removes entries from `journal.jsonl` whose [StudioJournalEntry.sessionId] equals
+     * [sessionId], preserving pre-session and legacy (`null` sessionId) entries while never
+     * touching [projectFile]. Returns the number of pruned entries.
+     */
+    fun pruneJournalEntriesForSession(sessionId: String): Int = synchronized(dirLock) {
+        if (!journalFile.isFile) {
+            dirLock.knownJournalEntryCount = 0
+            return@synchronized 0
+        }
+        val bounded = readBoundedJournalLocked()
+        val retained = ArrayList<ByteArray>(bounded.retainedEntries.size)
+        var pruned = 0
+        for (idx in bounded.retainedEntries.indices) {
+            if (bounded.retainedEntries[idx].sessionId == sessionId) {
+                pruned += 1
+            } else {
+                val _ = retained.add(bounded.retainedLines[idx])
+            }
+        }
+        if (pruned > 0 || bounded.exceededCaps) {
+            if (retained.isEmpty()) {
+                val _ = journalFile.delete()
+                if (journalTempFile.exists()) {
+                    val _ = journalTempFile.delete()
+                }
+                dirLock.knownJournalEntryCount = 0
+            } else {
+                writeCompactedJournalLocked(retained)
+                dirLock.knownJournalEntryCount = retained.size
+            }
+        } else {
+            dirLock.knownJournalEntryCount = bounded.retainedEntries.size
+        }
+        pruned
     }
 
     /** Total bytes currently stored under [projectDir] (primary `.pfs`, backups, temps, journal). */

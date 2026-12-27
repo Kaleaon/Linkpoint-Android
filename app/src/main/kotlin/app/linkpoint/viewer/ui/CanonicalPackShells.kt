@@ -1108,7 +1108,6 @@ internal fun CyberpunkShell(
                         barHorizontalPadding = cyberpunkBarHorizontalPadding,
                         interTabSpacing = cyberpunkInterTabSpacing,
                         tabHorizontalPadding = cyberpunkTabHorizontalPadding,
-                        availableWidthDp = state.viewportWidthDp?.takeIf { it > 0.dp } ?: rememberWindowWidthDp(),
                     )
                     AdaptiveCompactNavBar(
                         items = state.navLayout.compactItems,

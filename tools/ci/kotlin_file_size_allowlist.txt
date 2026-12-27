@@ -6,7 +6,6 @@
 #
 # Format: <repo-relative-path> <max_lines>
 app/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt 7502
-app/src/main/kotlin/app/linkpoint/viewer/theme/LookResolver.kt 5237
 app/src/main/kotlin/app/linkpoint/viewer/theme/Theme.kt 2340
 app/src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt 3346
 app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt 3314
@@ -43,7 +42,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt 3281
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt 3076
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt 2611
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProjectedWorldLabelOverlay.kt 2204
-app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt 8430
+app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt 3154
 app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt 3665
 app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt 2502
 app/src/main/kotlin/app/linkpoint/viewer/ui/ShellChromePrimitives.kt 4166
@@ -70,15 +69,11 @@ core/src/main/kotlin/app/linkpoint/core/ViewerSessionAutopilotMovementHandler.kt
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionBuildStudioHandler.kt 2521
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionGroupNotecardHandler.kt 2882
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionInventoryFetchHandler.kt 2495
-core/src/main/kotlin/app/linkpoint/core/ViewerSessionInventoryMutationHandler.kt 4394
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionInventoryRlvaHandler.kt 3222
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionMapLandmarkHandler.kt 2857
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionMediaVoiceHandler.kt 2655
-core/src/main/kotlin/app/linkpoint/core/ViewerSessionMessageSyncHandler.kt 4518
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionNotificationMuteHandler.kt 2427
-core/src/main/kotlin/app/linkpoint/core/ViewerSessionOutfitAppearanceHandler.kt 4917
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionProfileLandMapHandler.kt 2804
-core/src/main/kotlin/app/linkpoint/core/ViewerSessionShapeAppearanceHandler.kt 4869
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionTeleportHandler.kt 3284
 core/src/main/kotlin/app/linkpoint/core/cache/DiskByteCache.kt 2496
 core/src/main/kotlin/app/linkpoint/core/diagnostics/SceneDiagnostics.kt 2473
@@ -90,7 +85,6 @@ core/src/main/kotlin/app/linkpoint/core/scene/PrimToColladaExporter.kt 2477
 core/src/main/kotlin/app/linkpoint/core/scene/SceneStore.kt 2941
 core/src/main/kotlin/app/linkpoint/core/scene/StudioPlanRezzer.kt 3430
 core/src/main/kotlin/app/linkpoint/core/sim/LocalGridServer.kt 3353
-macrobenchmark/src/main/kotlin/app/linkpoint/macrobenchmark/BenchmarkWorkloadServer.kt 2260
 media-audio/src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt 2667
 media-audio/src/main/kotlin/app/linkpoint/viewer/audio/AppAudioFocusCoordinator.kt 2317
 media-audio/src/main/kotlin/app/linkpoint/viewer/audio/LocalUiSounds.kt 2760
