@@ -3407,6 +3407,7 @@
     <string name="world_local_mesh_empty_body">Tap Add Mesh to load a .dae, .gltf, or .glb file for zero-cost local preview.</string>
     <string name="world_local_mesh_empty_title">No Local Meshes loaded</string>
     <string name="world_local_mesh_entry_hint">Preview .dae, .gltf, or .glb meshes locally on this object at zero L$ cost.</string>
+    <string name="world_local_mesh_file_too_large">Mesh file exceeds this device\'s %1$d MB local preview limit.</string>
     <string name="world_local_mesh_load_failed">Could not read the selected mesh file.</string>
     <string name="world_local_mesh_lod_assigned_status">Assigned %1$s LOD: %2$s</string>
     <string name="world_local_mesh_lod_high">High</string>

@@ -15,6 +15,33 @@ import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.viewer.data.autoAcceptFriendTp
+import app.linkpoint.viewer.data.autoAwayOnBackground
+import app.linkpoint.viewer.data.autoAwayTimeoutSeconds
+import app.linkpoint.viewer.data.autoResponseEnabled
+import app.linkpoint.viewer.data.autoResponseMessage
+import app.linkpoint.viewer.data.autoResponseMutedEnabled
+import app.linkpoint.viewer.data.autoResponseMutedMessage
+import app.linkpoint.viewer.data.autoResponseNonFriendsEnabled
+import app.linkpoint.viewer.data.autoResponseNonFriendsMessage
+import app.linkpoint.viewer.data.awayMessage
+import app.linkpoint.viewer.data.busyAutoDeclineInventory
+import app.linkpoint.viewer.data.busyAutoDeclineTp
+import app.linkpoint.viewer.data.busyExemptFriendsFromTpDecline
+import app.linkpoint.viewer.data.busyMessage
+import app.linkpoint.viewer.data.loadAoProfile
+import app.linkpoint.viewer.data.loadAssetBlacklist
+import app.linkpoint.viewer.data.loadContactSets
+import app.linkpoint.viewer.data.loadMediaFilterRules
+import app.linkpoint.viewer.data.loadVipFriendIds
+import app.linkpoint.viewer.data.loadVoiceProcessingSettings
+import app.linkpoint.viewer.data.rlvaEnabled
+import app.linkpoint.viewer.data.rlvaOwnerVerificationMode
+import app.linkpoint.viewer.data.savedPasswordCount
+import app.linkpoint.viewer.data.setLastLogoffEpochSec
+import app.linkpoint.viewer.data.vipFriendsSkipAutoReply
+import app.linkpoint.viewer.data.voicePttEnabled
+import app.linkpoint.viewer.data.voicePttToggleMode
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
 import app.linkpoint.viewer.net.CoilImageHttpGuard
@@ -628,8 +655,8 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
         }
     }
     scope.launch {
-        session.isAgentPaused.collect { paused ->
-            syncPowerWifiLock(agentPaused = paused)
+        session.isAgentPaused.collect {
+            syncPowerWifiLock()
         }
     }
     scope.launch {
@@ -904,7 +931,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                             emptyList()
                         }
                         if (seenNonDisconnectedState || ViewerService.isRunning) {
-                            stopViewerService()
+                            stopSessionForegroundService()
                         }
                         drained
                     } else {

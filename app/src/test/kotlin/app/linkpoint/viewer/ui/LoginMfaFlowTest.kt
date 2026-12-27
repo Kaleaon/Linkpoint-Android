@@ -8,6 +8,7 @@ import app.linkpoint.viewer.LOCAL_GRID_START_TIMEOUT_MS
 import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.clearMfaHash
 import app.linkpoint.viewer.ensureLocalGridReady
 import app.linkpoint.viewer.resolveLocalLoginTarget
 import kotlinx.coroutines.delay
