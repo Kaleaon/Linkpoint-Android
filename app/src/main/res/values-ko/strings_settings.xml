@@ -774,6 +774,7 @@
     <string name="settings_cache_shared_collada_export_stage_label">COLLADA 내보내기 임시 저장소</string>
     <string name="settings_cache_shared_exports_label">공유 내보내기</string>
     <string name="settings_cache_shared_filamat_cache_label">컴파일된 셰이더 머티리얼</string>
+    <string name="settings_cache_shared_gesture_soundboard_label">제스처 사운드보드</string>
     <string name="settings_cache_shared_hop_itineraries_label">홉 일정</string>
     <string name="settings_cache_shared_inbound_shares_label">수신된 공유 이미지</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ 거래 원장</string>
@@ -2176,6 +2177,17 @@
     <string name="settings_outfits_appearance_syncing_outfit_folders">Syncing 복장 폴더 …</string>
     <string name="settings_outfits_appearance_texture_uuid_label">짜임새 UUID</string>
     <string name="settings_outfits_appearance_textures_section">%1$s 텍스처</string>
+    <string name="settings_outfits_appearance_tint_apply">적용</string>
+    <string name="settings_outfits_appearance_tint_hex_invalid">3자리 또는 6자리 16진수 색상을 입력하세요(예: #FF8800)</string>
+    <string name="settings_outfits_appearance_tint_hex_label">16진수 색상</string>
+    <string name="settings_outfits_appearance_tint_pick">색상 선택</string>
+    <string name="settings_outfits_appearance_tint_picker_title">%1$s 색상 틴트</string>
+    <string name="settings_outfits_appearance_tint_reset">초기화</string>
+    <string name="settings_outfits_appearance_tint_reset_status">%1$s 색상 틴트를 초기화했습니다</string>
+    <string name="settings_outfits_appearance_tint_reset_undo">%1$s 색상 틴트를 초기화했습니다</string>
+    <string name="settings_outfits_appearance_tint_restored_status">%1$s 색상 틴트를 복원했습니다</string>
+    <string name="settings_outfits_appearance_tint_section">색상 틴트</string>
+    <string name="settings_outfits_appearance_tint_swatch_cd">색상 틴트 선택, 현재 %1$s</string>
     <string name="settings_outfits_appearance_undid_edit">마지막 체형 편집을 실행 취소했습니다</string>
     <string name="settings_outfits_appearance_undo">실행 취소</string>
     <string name="settings_outfits_appearance_undo_available_state">실행 취소 가능 (%1$d)</string>

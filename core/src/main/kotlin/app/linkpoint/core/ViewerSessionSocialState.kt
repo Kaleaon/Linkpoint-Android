@@ -216,10 +216,6 @@ internal class ViewerSessionSocialState(
     @Volatile var loginTimestampSecBacking: Long? = null
     var gridSearchTimeoutMs: Long = 8_000L
     val touchGrabLock = Any()
-
-    @Volatile var primaryFireHeld = false
-
-    @Volatile var primaryFireMouselook = false
     val _chatHistoryHydrationInvocations = MutableStateFlow(0)
     val _groupChatHistoryHydrationInvocations = MutableStateFlow(0)
     val seenOfflineImKeys = SynchronizedLruSet<String>(session.tierDefaults.seenOfflineImKeysCap)
@@ -470,16 +466,6 @@ internal var ViewerSession.gridSearchTimeoutMs: Long
         socialState.gridSearchTimeoutMs = value
     }
 internal val ViewerSession.touchGrabLock get() = socialState.touchGrabLock
-internal var ViewerSession.primaryFireHeld: Boolean
-    get() = socialState.primaryFireHeld
-    set(value) {
-        socialState.primaryFireHeld = value
-    }
-internal var ViewerSession.primaryFireMouselook: Boolean
-    get() = socialState.primaryFireMouselook
-    set(value) {
-        socialState.primaryFireMouselook = value
-    }
 internal val ViewerSession._chatHistoryHydrationInvocations get() = socialState._chatHistoryHydrationInvocations
 internal val ViewerSession._groupChatHistoryHydrationInvocations get() = socialState._groupChatHistoryHydrationInvocations
 internal val ViewerSession.seenOfflineImKeys get() = socialState.seenOfflineImKeys

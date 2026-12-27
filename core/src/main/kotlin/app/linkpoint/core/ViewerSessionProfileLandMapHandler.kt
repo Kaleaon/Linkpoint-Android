@@ -10,6 +10,7 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import app.linkpoint.core.parcel.ParcelPropertiesRequestIntent
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialUpdate
 import app.linkpoint.core.scene.SceneStore
@@ -1687,16 +1688,14 @@ internal fun ViewerSession.deedCurrentParcelToGroupImpl(groupId: UUID) {
     system("Deeded parcel to group")
 }
 
-/**
- * Request parcel properties for a 4m-aligned region rectangle (`ParcelPropertiesRequest`, Medium 11).
- * Returns `false` when disconnected or when the rectangle is out of range / inverted.
- */
+/** Request parcel properties for a 4m-aligned region rectangle (`ParcelPropertiesRequest`, Medium 11). */
 internal fun ViewerSession.requestParcelPropertiesImpl(
     west: Float,
     south: Float,
     east: Float,
     north: Float,
     snapSelection: Boolean = false,
+    intent: ParcelPropertiesRequestIntent = ParcelPropertiesRequestIntent.INSPECTED_PARCEL_QUERY,
 ): Boolean {
     val activeCircuit = circuit
     if (_state.value != ConnectionState.CONNECTED || activeCircuit == null) return false
@@ -1705,7 +1704,7 @@ internal fun ViewerSession.requestParcelPropertiesImpl(
         Messages.parcelPropertiesRequest(
             agentId = agentId,
             sessionId = sessionId,
-            sequenceId = parcelPropertiesRequestSeq.getAndIncrement(),
+            sequenceId = parcelPropertiesState.allocateSequenceId(intent),
             west = bounds.west,
             south = bounds.south,
             east = bounds.east,
@@ -1751,7 +1750,7 @@ internal fun ViewerSession.divideParcelImpl(
         Messages.parcelPropertiesRequest(
             agentId = agentId,
             sessionId = sessionId,
-            sequenceId = parcelPropertiesRequestSeq.getAndIncrement(),
+            sequenceId = parcelPropertiesState.allocateSequenceId(ParcelPropertiesRequestIntent.INSPECTED_PARCEL_QUERY),
             west = bounds.west,
             south = bounds.south,
             east = bounds.east,
@@ -1801,7 +1800,7 @@ internal fun ViewerSession.joinParcelImpl(
         Messages.parcelPropertiesRequest(
             agentId = agentId,
             sessionId = sessionId,
-            sequenceId = parcelPropertiesRequestSeq.getAndIncrement(),
+            sequenceId = parcelPropertiesState.allocateSequenceId(ParcelPropertiesRequestIntent.INSPECTED_PARCEL_QUERY),
             west = bounds.west,
             south = bounds.south,
             east = bounds.east,

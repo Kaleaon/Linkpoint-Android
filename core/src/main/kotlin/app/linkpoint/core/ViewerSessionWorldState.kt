@@ -10,6 +10,7 @@ import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.net.*
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.parcel.ParcelOverlaySnapshot
+import app.linkpoint.core.parcel.ParcelPropertiesSessionState
 import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.PhysicsLocomotionResolver
 import app.linkpoint.core.scene.Vec3
@@ -117,7 +118,10 @@ internal class ViewerSessionWorldState(
     val _parcel = MutableStateFlow<ParcelInfo?>(null)
     val _parcelPropertiesRevision = MutableStateFlow(0L)
     val _parcelOverlay = MutableStateFlow(ParcelOverlayGrid.EMPTY)
-    val parcelPropertiesRequestSeq = AtomicInteger(1)
+    val parcelPropertiesState = ParcelPropertiesSessionState()
+    val worldInteractionRlvaGate: WorldInteractionRlvaGate by lazy {
+        WorldInteractionRlvaGate(session.rlva, session.scene, session::resolveSelfAvatarAndPosition) { val _ = session._notices.tryEmit(it) }
+    }
     val _parcelOverlayVersion = MutableStateFlow(0)
     val _parcelOverlaySnapshot = MutableStateFlow(ParcelOverlaySnapshot.EMPTY)
     val regionDebugConsoleStore = RegionDebugConsoleStore()
@@ -244,7 +248,7 @@ internal class ViewerSessionWorldState(
     var wasObjectSeated = false
     var lastUnparentedRegionHandle = 0L
 
-    @Volatile var pendingFireUpFlags = 0L
+    val primaryFireState = PrimaryFireControlState()
     val agentUpdateWake = Channel<Unit>(Channel.CONFLATED)
 
     @Volatile var activeEventQueue: EventQueue? = null
@@ -378,7 +382,8 @@ internal val ViewerSession._raw get() = worldState._raw
 internal val ViewerSession.activeSubtreePrefetchPinCounts get() = worldState.activeSubtreePrefetchPinCounts
 internal val ViewerSession.pendingLayerOrderMutations get() = worldState.pendingLayerOrderMutations
 internal val ViewerSession.activeUdpTransfers get() = worldState.activeUdpTransfers
-internal val ViewerSession.parcelPropertiesRequestSeq get() = worldState.parcelPropertiesRequestSeq
+internal val ViewerSession.parcelPropertiesState get() = worldState.parcelPropertiesState
+internal val ViewerSession.worldInteractionRlvaGate get() = worldState.worldInteractionRlvaGate
 internal val ViewerSession._parcelOverlayVersion get() = worldState._parcelOverlayVersion
 internal val ViewerSession._parcelOverlaySnapshot get() = worldState._parcelOverlaySnapshot
 internal val ViewerSession.regionDebugConsoleStore get() = worldState.regionDebugConsoleStore
@@ -581,11 +586,7 @@ internal var ViewerSession.lastUnparentedRegionHandle: Long
     set(value) {
         worldState.lastUnparentedRegionHandle = value
     }
-internal var ViewerSession.pendingFireUpFlags: Long
-    get() = worldState.pendingFireUpFlags
-    set(value) {
-        worldState.pendingFireUpFlags = value
-    }
+internal val ViewerSession.primaryFireState get() = worldState.primaryFireState
 internal val ViewerSession.agentUpdateWake get() = worldState.agentUpdateWake
 internal var ViewerSession.activeEventQueue: EventQueue?
     get() = worldState.activeEventQueue

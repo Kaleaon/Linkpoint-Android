@@ -852,6 +852,10 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.UNPACK_FALLBACK_OBJECT -> R.string.unpack_fallback_object
         ViewerHostStringKey.UNPACK_MOVED_AND_WEARING -> R.string.unpack_moved_and_wearing
         ViewerHostStringKey.UNPACK_SUMMARY_WITH_SKIPPED -> R.string.unpack_summary_with_skipped
+        ViewerHostStringKey.MORE_PROFILE_LABEL -> R.string.more_profile_label
+        ViewerHostStringKey.NOTIFICATION_EXTERNAL_WEB_LINK -> R.string.notification_external_web_link
+        ViewerHostStringKey.SOCIAL_TELEPORT_DEFAULT_OFFER_MESSAGE -> R.string.social_teleport_default_offer_message
+        ViewerHostStringKey.WORLD_SOUND_RADAR_UNKNOWN_SPEAKER -> R.string.world_sound_radar_unknown_speaker
     }
 
     @PluralsRes

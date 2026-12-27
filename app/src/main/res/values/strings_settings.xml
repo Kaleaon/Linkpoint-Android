@@ -834,6 +834,7 @@
     <string name="settings_cache_shared_collada_export_stage_label">COLLADA Export Staging</string>
     <string name="settings_cache_shared_exports_label">Shared Exports</string>
     <string name="settings_cache_shared_filamat_cache_label">Compiled Shader Materials</string>
+    <string name="settings_cache_shared_gesture_soundboard_label">Gesture Soundboard</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop Itineraries</string>
     <string name="settings_cache_shared_inbound_shares_label">Inbound Shared Images</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ Transaction Ledger</string>
@@ -2273,7 +2274,7 @@
     <string name="settings_outfits_appearance_texture_uuid_label">Texture UUID</string>
     <string name="settings_outfits_appearance_textures_section">%1$s Textures</string>
     <string name="settings_outfits_appearance_tint_apply">Apply</string>
-    <string name="settings_outfits_appearance_tint_hex_hint">#FFFFFF</string>
+    <string name="settings_outfits_appearance_tint_hex_hint" translatable="false">#FFFFFF</string>
     <string name="settings_outfits_appearance_tint_hex_invalid">Enter a 3- or 6-digit hex color (e.g. #FF8800)</string>
     <string name="settings_outfits_appearance_tint_hex_label">Hex Color</string>
     <string name="settings_outfits_appearance_tint_pick">Pick Color</string>

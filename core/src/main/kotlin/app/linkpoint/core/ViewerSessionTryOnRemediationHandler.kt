@@ -1191,8 +1191,9 @@ private suspend fun ViewerSession.removeOutfitFolderResultInternal(folderId: UUI
     } else {
         emptySet()
     }
+    val needsCofSync = cofId != null && (allCofRemovalTargets.isNotEmpty() || baseOutfitIdsToUnlink.isNotEmpty())
     var committedStackableOrder = buildStackableOrderBySlot(updatedWearables, modifiedStackableSlots)
-    val _ = runGuardedWearableLayerOrderMutation(
+    val cofSyncOk = runGuardedWearableLayerOrderMutation(
         stackableOrderBySlot = committedStackableOrder,
         triggerSync = true,
         mutateLocalState = {
@@ -1254,7 +1255,7 @@ private suspend fun ViewerSession.removeOutfitFolderResultInternal(folderId: UUI
                 deactivateGesturesBatch(gesturesToDeactivate, syncCof = false)
             }
         },
-        shouldRunCofSync = { cofId != null && (allCofRemovalTargets.isNotEmpty() || baseOutfitIdsToUnlink.isNotEmpty()) },
+        shouldRunCofSync = { needsCofSync },
         onSkippedCofSync = {
             if (wearablesChanged || detachedAttachmentCount > 0) {
                 syncAppearanceToGrid()
@@ -1267,13 +1268,21 @@ private suspend fun ViewerSession.removeOutfitFolderResultInternal(folderId: UUI
             } else {
                 true
             }
-            if (baseOutfitIdsToUnlink.isNotEmpty()) {
-                val _ = cofCoordinator.removeFolderLinksMatching(baseOutfitIdsToUnlink)
+            val baseUnlinked = if (baseOutfitIdsToUnlink.isNotEmpty()) {
+                cofCoordinator.removeFolderLinksMatching(baseOutfitIdsToUnlink)
+            } else {
+                true
             }
-            removed
+            removed && baseUnlinked
         },
         resolveStackableOrderAfterMutation = { committedStackableOrder },
     )
+
+    if (needsCofSync && !cofSyncOk) {
+        val msg = "Failed to sync Current Outfit Folder for \"$folderName\"."
+        system(msg)
+        return OutfitActionResult.Failed(msg).withNoticeAlreadyEmitted()
+    }
 
     val itemWord = if (removedCount == 1) "item" else "items"
     val detail =

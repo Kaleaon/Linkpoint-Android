@@ -814,6 +814,7 @@
     <string name="settings_cache_shared_collada_export_stage_label">Arquivos temporários de exportação COLLADA</string>
     <string name="settings_cache_shared_exports_label">Exportações compartilhadas</string>
     <string name="settings_cache_shared_filamat_cache_label">Materiais de shader compilados</string>
+    <string name="settings_cache_shared_gesture_soundboard_label">Painel de gestos</string>
     <string name="settings_cache_shared_hop_itineraries_label">Itinerários de salto</string>
     <string name="settings_cache_shared_inbound_shares_label">Imagens compartilhadas recebidas</string>
     <string name="settings_cache_shared_linden_ledger_label">Registro de transações L$</string>
@@ -2284,6 +2285,17 @@
     <string name="settings_outfits_appearance_syncing_outfit_folders">Sincronizando pastas de roupas…</string>
     <string name="settings_outfits_appearance_texture_uuid_label">Textura UUID</string>
     <string name="settings_outfits_appearance_textures_section">Texturas de %1$s</string>
+    <string name="settings_outfits_appearance_tint_apply">Aplicar</string>
+    <string name="settings_outfits_appearance_tint_hex_invalid">Insira uma cor hexadecimal de 3 ou 6 dígitos (ex.: #FF8800)</string>
+    <string name="settings_outfits_appearance_tint_hex_label">Cor hexadecimal</string>
+    <string name="settings_outfits_appearance_tint_pick">Escolher cor</string>
+    <string name="settings_outfits_appearance_tint_picker_title">Tonalidade de cor de %1$s</string>
+    <string name="settings_outfits_appearance_tint_reset">Redefinir</string>
+    <string name="settings_outfits_appearance_tint_reset_status">Tonalidade de cor de %1$s redefinida</string>
+    <string name="settings_outfits_appearance_tint_reset_undo">Tonalidade de cor de %1$s redefinida</string>
+    <string name="settings_outfits_appearance_tint_restored_status">Tonalidade de cor de %1$s restaurada</string>
+    <string name="settings_outfits_appearance_tint_section">Tonalidade de cor</string>
+    <string name="settings_outfits_appearance_tint_swatch_cd">Escolher tonalidade de cor, atualmente %1$s</string>
     <string name="settings_outfits_appearance_undid_edit">Última edição de forma desfeita</string>
     <string name="settings_outfits_appearance_undo">Desfazer</string>
     <string name="settings_outfits_appearance_undo_available_state">Desfazer disponível (%1$d)</string>

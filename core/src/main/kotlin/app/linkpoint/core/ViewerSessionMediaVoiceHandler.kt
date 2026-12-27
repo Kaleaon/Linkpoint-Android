@@ -389,8 +389,7 @@ internal fun ViewerSession.postErrorNoticeImpl(
 }
 
 internal fun ViewerSession.clearParcelOverlayState() {
-    val nextVersion = parcelOverlayState.clear()
-    _parcelOverlayVersion.value = nextVersion
+    _parcelOverlayVersion.value = parcelOverlayState.clear()
     _parcelOverlaySnapshot.value = ParcelOverlaySnapshot.EMPTY
 }
 
@@ -1508,6 +1507,7 @@ internal fun ViewerSession.resetSessionState() {
     _regionRestartState.value = null
     _balance.value = null
     _parcel.value = null
+    parcelPropertiesState.clearOnRegionChangeOrDisconnect()
     _parcelOverlay.value = ParcelOverlayGrid.EMPTY
     _estateCovenant.value = null
     _estateAccess.value = EstateAccessState()

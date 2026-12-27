@@ -445,7 +445,7 @@ internal fun ViewerSession.hasActiveAgentUpdateInput(
     flags: Long = controlFlags,
     autoPilotState: AutoPilotState = _autoPilot.value,
 ): Boolean = run {
-    hasActiveControlFlags(flags) || autoPilotState !is AutoPilotState.Idle
+    hasActiveControlFlags(flags) || primaryFireState.isHeld || autoPilotState !is AutoPilotState.Idle
 }
 
 internal fun ViewerSession.wakeAgentUpdateOnIdleToActive(

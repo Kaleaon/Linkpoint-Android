@@ -1178,18 +1178,7 @@ internal fun ViewerSession.haltMovementImpl() {
         val clearPosture = flying || seated || groundSitting
         val f = if (flying) AgentControl.FLY else 0L
         transientRunActive = false
-        if (primaryFireHeld) {
-            val wasMouselook = primaryFireMouselook
-            primaryFireHeld = false
-            primaryFireMouselook = false
-            pendingFireUpFlags = if (connected) {
-                if (wasMouselook) AgentControl.ML_LBUTTON_UP else AgentControl.LBUTTON_UP
-            } else {
-                0L
-            }
-        } else if (!connected) {
-            pendingFireUpFlags = 0L
-        }
+        primaryFireState.release(emitUpPulse = connected)
         controlFlags = f
         _locomotion.update { cur ->
             cur.copy(
@@ -1287,9 +1276,7 @@ internal fun ViewerSession.resetNavigationAndSitState(
         controlFlags = if (!clearFlight && _isFlying.value) AgentControl.FLY else 0L
         transientRunActive = false
         if (clearFlight) {
-            primaryFireHeld = false
-            primaryFireMouselook = false
-            pendingFireUpFlags = 0L
+            primaryFireState.clear()
         }
         _locomotion.update { cur ->
             if (cur.forward == 0 && cur.strafe == 0 && cur.up == 0 && cur.turn == 0 && !cur.isRunning) {
@@ -1641,8 +1628,8 @@ private fun ViewerSession.reconcileFlightAndPostureOnAvatarUpdate(
         }
     }
 
-    // When built-in posture animations are absent (custom HUD AO), keep local posture
-    // reconciled with physics and control inputs during followOwnAvatar ticks.
+    // When built-in locomotion posture animations are absent (custom HUD AO, including
+    // while typing), keep local posture reconciled with physics and control inputs.
     if (self != null && AvatarAnimations.inferPostureState(cachedAnimations) == null) {
         val customTypingAnimId = synchronized(outgoingTypingLock) { activeTypingAnimationId }
             ?.takeIf { it != AvatarAnimations.TYPE_ANIM_ID }
@@ -1787,10 +1774,16 @@ internal fun ViewerSession.reconcileOwnAvatarAnimations(animations: List<UUID>) 
         )
     }
     if (posture == null) {
+        val typingActive = AvatarAnimations.isTypingActive(animations, customTypingAnimId)
         _locomotion.update { cur ->
             val effectiveSwimming = nextSwimming && !cur.isSeated && !cur.isGroundSitting &&
                 !_isSeated.value && !_isGroundSitting.value
-            if (cur.isSwimming == effectiveSwimming) cur else cur.copy(isSwimming = effectiveSwimming)
+            val nextTyping = cur.isTyping || typingActive
+            if (cur.isSwimming == effectiveSwimming && cur.isTyping == nextTyping) {
+                cur
+            } else {
+                cur.copy(isSwimming = effectiveSwimming, isTyping = nextTyping)
+            }
         }
         return
     }
@@ -1873,9 +1866,13 @@ internal fun ViewerSession.setMovementImpl(
     val rlvaCanFly = rlva.canFly()
     val rlvaCanTempRun = rlva.canTempRun()
     val rlvaCanAlwaysRun = rlva.canAlwaysRun()
+    var fireOnlyChanged = false
+    var handledFireOnly = false
     val f = synchronized(autoPilotLock) {
-        if (!fromAutoPilot && _autoPilot.value !is AutoPilotState.Idle && !hasDirectionalInput && !primaryFire) {
-            return
+        if (!fromAutoPilot && _autoPilot.value !is AutoPilotState.Idle && !hasDirectionalInput) {
+            fireOnlyChanged = primaryFireState.update(pressed = primaryFire, mouselook = mouselook)
+            handledFireOnly = true
+            return@synchronized 0L
         }
         val seated = _isSeated.value
         val groundSitting = _isGroundSitting.value
@@ -1936,17 +1933,8 @@ internal fun ViewerSession.setMovementImpl(
             if (effectiveFly && localUp != 0) flags = flags or AgentControl.FAST_UP
         }
 
-        if (primaryFire) {
-            if (!primaryFireHeld) {
-                primaryFireHeld = true
-                primaryFireMouselook = mouselook
-            }
-            pendingFireUpFlags = 0L
-            flags = flags or (if (primaryFireMouselook) AgentControl.ML_LBUTTON_DOWN else AgentControl.LBUTTON_DOWN)
-        } else if (primaryFireHeld) {
-            primaryFireHeld = false
-            pendingFireUpFlags = if (primaryFireMouselook) AgentControl.ML_LBUTTON_UP else AgentControl.LBUTTON_UP
-            primaryFireMouselook = false
+        if (!fromAutoPilot) {
+            val _ = primaryFireState.update(pressed = primaryFire, mouselook = mouselook)
         }
 
         controlFlags = flags
@@ -1980,6 +1968,12 @@ internal fun ViewerSession.setMovementImpl(
         _isFlying.value = effectiveFly
         flags
     }
+    if (handledFireOnly) {
+        if (fireOnlyChanged && _state.value == ConnectionState.CONNECTED) {
+            sendAgentUpdate()
+        }
+        return
+    }
     lslBridge.onFlightStateChanged(
         isFlying = _isFlying.value,
         isSeated = _isSeated.value,
@@ -1995,7 +1989,7 @@ internal fun ViewerSession.setMovementImpl(
     if (_state.value == ConnectionState.CONNECTED) {
         syncSimulatorAlwaysRun()
         sendAgentUpdate()
-        wakeAgentUpdateOnIdleToActive(wasActive = wasActive, isActive = hasActiveControlFlags(f))
+        wakeAgentUpdateOnIdleToActive(wasActive = wasActive, isActive = hasActiveControlFlags(f) || primaryFireState.isHeld)
     }
 }
 
@@ -2009,11 +2003,7 @@ internal fun ViewerSession.effectiveControlFlags(): Long {
     } else if (sitOnGroundUntil != 0L && now < sitOnGroundUntil) {
         effectiveFlags = effectiveFlags or AgentControl.SIT_ON_GROUND
     }
-    val fireUp = pendingFireUpFlags
-    if (fireUp != 0L) {
-        pendingFireUpFlags = 0L
-        effectiveFlags = effectiveFlags or fireUp
-    }
+    effectiveFlags = effectiveFlags or primaryFireState.consumeEffectiveFlags()
     if (_presenceConfig.value.status == PresenceStatus.AWAY) {
         effectiveFlags = effectiveFlags or AgentControl.AWAY
     }

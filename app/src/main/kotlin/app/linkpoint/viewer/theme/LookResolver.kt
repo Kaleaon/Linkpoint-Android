@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.theme
 
+import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
@@ -44,8 +45,32 @@ object LookResolver {
         width: Dp = 1.dp,
     ): BorderStroke = BorderStroke(width, color)
 
-    /** Resolves semantic surface treatment descriptor from [LayoutPack.navChrome] per `skin-contracts.v1.json`. */
-    fun surfaceTreatmentFor(layout: LayoutPack): SurfaceTreatment = resolveSurfaceTreatment(layout)
+    /**
+     * Resolves raw semantic surface treatment descriptor from [LayoutPack.navChrome] per
+     * `skin-contracts.v1.json`. Production UI callers must use [ResolvedLook.surfaceTreatment] or
+     * [effectiveSurfaceTreatment] so High-Contrast downgrades are never bypassed.
+     */
+    @VisibleForTesting
+    internal fun surfaceTreatmentFor(layout: LayoutPack): SurfaceTreatment = resolveSurfaceTreatment(layout)
+
+    /**
+     * Resolves the effective [SurfaceTreatment] for [layout] respecting [highContrast].
+     * When [highContrast] is `true`, translucent/glossed treatments (`FROSTED` and `GLOSS`)
+     * downgrade to [SurfaceTreatment.STANDARD] so surfaces collapse to opaque containers.
+     */
+    fun effectiveSurfaceTreatment(
+        layout: LayoutPack,
+        highContrast: Boolean,
+    ): SurfaceTreatment {
+        val requested = surfaceTreatmentFor(layout)
+        return if (
+            highContrast && (requested == SurfaceTreatment.FROSTED || requested == SurfaceTreatment.GLOSS)
+        ) {
+            SurfaceTreatment.STANDARD
+        } else {
+            requested
+        }
+    }
 
     /** Resolves semantic chrome profile descriptor from [LayoutPack.navChrome] per `skin-contracts.v1.json`. */
     fun chromeProfileFor(layout: LayoutPack): ChromeProfile = resolveChromeProfile(layout)

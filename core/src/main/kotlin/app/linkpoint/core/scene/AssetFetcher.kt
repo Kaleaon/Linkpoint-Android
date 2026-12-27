@@ -251,6 +251,7 @@ class MeshFetcher(
         val faceCount: Int,
         val isHeadRigged: Boolean,
         val isRigged: Boolean,
+        val occluderProxyBox: MeshOccluderProxyBox?,
     )
 
     private val metadataCeiling: Int = maxMetadataEntries.coerceAtLeast(1)
@@ -345,6 +346,18 @@ class MeshFetcher(
      * Never triggers synchronous decoding.
      */
     fun peekIsRigged(id: UUID): Boolean = !isNullUuid(id) && metadata[id]?.isRigged == true
+
+    /**
+     * Non-blocking, allocation-free lookup of the conservative inscribed occluder proxy box for
+     * closed, solid, non-rigged mesh asset [id], or `null` if undecoded, rigged, or non-solid.
+     * Never triggers synchronous decoding or network fetches.
+     */
+    fun peekOccluderProxyBox(id: UUID): MeshOccluderProxyBox? = if (isNullUuid(id)) null else metadata[id]?.occluderProxyBox
+
+    fun recordDecodedMeshForTest(id: UUID, mesh: LlMesh.Decoded) {
+        if (isNullUuid(id)) return
+        recordDecodedMesh(id, mesh, generation.get())
+    }
 
     internal val decodedCacheBytes: Long get() = synchronized(decodedLruLock) { decodedLruBytes }
     internal val decodedCacheEntryCount: Int get() = synchronized(decodedLruLock) { decodedLru.size }
@@ -1061,6 +1074,7 @@ class MeshFetcher(
         val faceCount = faces.size
         val isHeadRigged = mesh.isRiggedHeadRegion
         val isRigged = mesh.skin != null && faces.any { it.isRigged }
+        val computedProxy = if (!isRigged) MeshOccluderProxyBuilder.buildConservativeInscribedBox(mesh) else null
         var updated = false
         synchronized(decodedLruLock) {
             if (generation.get() != reqGen) return
@@ -1069,18 +1083,26 @@ class MeshFetcher(
             val nextFaces = if (prev != null) maxOf(prev.faceCount, faceCount) else faceCount
             val nextHead = (prev?.isHeadRigged == true) || isHeadRigged
             val nextRigged = (prev?.isRigged == true) || isRigged
+            val nextProxy = when {
+                nextRigged -> null
+                prev == null -> computedProxy
+                tris >= prev.triangleCount -> computedProxy
+                else -> prev.occluderProxyBox
+            }
             if (
                 prev == null ||
                 prev.triangleCount != nextTris ||
                 prev.faceCount != nextFaces ||
                 prev.isHeadRigged != nextHead ||
-                prev.isRigged != nextRigged
+                prev.isRigged != nextRigged ||
+                prev.occluderProxyBox != nextProxy
             ) {
                 val next = MeshMetadata(
                     triangleCount = nextTris,
                     faceCount = nextFaces,
                     isHeadRigged = nextHead,
                     isRigged = nextRigged,
+                    occluderProxyBox = nextProxy,
                 )
                 metadataLru[id] = next
                 metadata[id] = next

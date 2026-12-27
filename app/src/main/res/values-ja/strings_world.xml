@@ -477,8 +477,13 @@
     <string name="hud_layout_edit_2d_banner_title">2D HUDレイアウトを編集中</string>
     <string name="hud_layout_edit_2d_button">2D HUDレイアウトを編集</string>
     <string name="hud_layout_edit_2d_handle_cd">%1$s のドラッグハンドル（グリッド列 %2$d、行 %3$d）</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_down">%1$s をこれ以上下に移動できません</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_left">%1$s をこれ以上左に移動できません</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_right">%1$s をこれ以上右に移動できません</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_up">%1$s をこれ以上上に移動できません</string>
     <string name="hud_layout_edit_2d_nudge_down">%1$s をグリッド1マス下に移動</string>
     <string name="hud_layout_edit_2d_nudge_left">%1$s をグリッド1マス左に移動</string>
+    <string name="hud_layout_edit_2d_nudge_moved">%1$s をグリッドの列 %2$d、行 %3$d に移動しました</string>
     <string name="hud_layout_edit_2d_nudge_right">%1$s をグリッド1マス右に移動</string>
     <string name="hud_layout_edit_2d_nudge_up">%1$s をグリッド1マス上に移動</string>
     <string name="hud_layout_edit_2d_reset_button">%1$sの位置をリセット</string>
@@ -4669,6 +4674,7 @@
     <string name="world_sound_radar_open_mixer">ミキサーを開く</string>
     <string name="world_sound_radar_popover_close_cd">クイック音量コントロールを閉じる</string>
     <string name="world_sound_radar_popover_hint">セッション音声のみ · 外側をタップして閉じる</string>
+    <string name="world_sound_radar_unknown_speaker">アバター %1$s</string>
     <string name="world_sound_recent_tracks_clear">履歴を消去</string>
     <string name="world_sound_recent_tracks_clear_message">この端末に保存されている曲履歴がすべて削除されます。</string>
     <string name="world_sound_recent_tracks_clear_title">最近の再生曲を消去しますか？</string>

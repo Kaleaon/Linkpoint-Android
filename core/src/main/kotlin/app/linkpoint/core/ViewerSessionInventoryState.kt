@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Semaphore
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -51,7 +50,7 @@ internal class ViewerSessionInventoryState(
     confirmedMissingInventoryItemIdsCap: Int,
 ) {
     val inventoryCrawlQueueRebuildCount = AtomicInteger(0)
-    val activeCrawlIncludesLibrary = AtomicBoolean(false)
+    val crawlScopeState = InventoryCrawlScopeState()
     val pendingUdpFolderFetches = ConcurrentHashMap<UUID, PendingUdpFolderFetch>()
 
     val _inventoryCrawlProgress = MutableStateFlow(InventoryCrawlProgress())

@@ -774,6 +774,7 @@
     <string name="settings_cache_shared_collada_export_stage_label">COLLADA 导出暂存</string>
     <string name="settings_cache_shared_exports_label">共享导出文件</string>
     <string name="settings_cache_shared_filamat_cache_label">已编译着色器材质</string>
+    <string name="settings_cache_shared_gesture_soundboard_label">手势快捷面板</string>
     <string name="settings_cache_shared_hop_itineraries_label">跳转行程</string>
     <string name="settings_cache_shared_inbound_shares_label">接收的共享图片</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ 交易账本</string>
@@ -2176,6 +2177,17 @@
     <string name="settings_outfits_appearance_syncing_outfit_folders">正在同步装配文件夹…</string>
     <string name="settings_outfits_appearance_texture_uuid_label">纹理 UUID</string>
     <string name="settings_outfits_appearance_textures_section">%1$s 纹理</string>
+    <string name="settings_outfits_appearance_tint_apply">应用</string>
+    <string name="settings_outfits_appearance_tint_hex_invalid">请输入 3 位或 6 位十六进制颜色（例如 #FF8800）</string>
+    <string name="settings_outfits_appearance_tint_hex_label">十六进制颜色</string>
+    <string name="settings_outfits_appearance_tint_pick">选择颜色</string>
+    <string name="settings_outfits_appearance_tint_picker_title">%1$s 颜色色调</string>
+    <string name="settings_outfits_appearance_tint_reset">重置</string>
+    <string name="settings_outfits_appearance_tint_reset_status">已重置 %1$s 颜色色调</string>
+    <string name="settings_outfits_appearance_tint_reset_undo">已重置 %1$s 颜色色调</string>
+    <string name="settings_outfits_appearance_tint_restored_status">已恢复 %1$s 颜色色调</string>
+    <string name="settings_outfits_appearance_tint_section">颜色色调</string>
+    <string name="settings_outfits_appearance_tint_swatch_cd">选择颜色色调，当前为 %1$s</string>
     <string name="settings_outfits_appearance_undid_edit">已撤销上一步体型编辑</string>
     <string name="settings_outfits_appearance_undo">撤销</string>
     <string name="settings_outfits_appearance_undo_available_state">可撤销 (%1$d)</string>

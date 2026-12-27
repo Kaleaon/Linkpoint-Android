@@ -3,6 +3,8 @@ package app.linkpoint.core
 import app.linkpoint.core.ViewerSession.AppearanceSlotInvalidation
 import app.linkpoint.core.ViewerSession.Companion.AT_LINK
 import app.linkpoint.core.appearance.BakedTextureLayer
+import app.linkpoint.core.appearance.ExplicitBakeOutcome
+import app.linkpoint.core.appearance.ExplicitLegacyBakeResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.LLWearable
@@ -700,52 +702,35 @@ internal suspend fun ViewerSession.saveAndSyncShapeImpl(
             persisted = true
             val persistedVisualParams = commitSavedWearableVisualParams(editedShape)
 
-            if (appearanceBakeCoordinator.isSsaEnabled) {
-                _appearanceSyncState.value = AppearanceSyncState.Baking(AppearanceBakeStage.REQUESTING_GRID_BAKE)
-                val baked = requestServerSideBake()
-                clearDirtyAppearanceSlot(WearableType.SHAPE)
-                if (baked) {
-                    markTerminalState()
-                    _appearanceSyncState.value = AppearanceSyncState.Succeeded(
-                        if (!shouldUpdateInPlace) {
-                            AppearanceSyncSuccessReason.SavedNewShapeBaked(targetName)
-                        } else {
-                            AppearanceSyncSuccessReason.SavedAndSyncedShape
-                        },
-                    )
-                    system(if (!shouldUpdateInPlace) "Saved new Shape \"$targetName\" and synced to grid" else "Saved and synced body shape to grid")
-                    true
-                } else {
-                    markTerminalState()
-                    _appearanceSyncState.value = AppearanceSyncState.Failed(
-                        failureReason = AppearanceSyncFailureReason.ShapeUploadedBakeFailed,
-                        retryable = true,
-                        persisted = true,
-                    )
-                    false
-                }
+            if (circuit == null) throw java.io.IOException("Not connected to a grid.")
+            val ssaSuccessOutcome = if (!shouldUpdateInPlace) {
+                AppearanceSyncSuccessReason.SavedNewShapeBaked(targetName)
             } else {
-                if (circuit == null) throw java.io.IOException("Not connected to a grid.")
-                val successOutcome = if (!shouldUpdateInPlace) {
-                    AppearanceSyncSuccessReason.SavedNewShapeSynced(targetName)
-                } else {
-                    AppearanceSyncSuccessReason.SavedAndSyncedShape
-                }
-                syncWearableAppearanceToGrid(
-                    visualParams = persistedVisualParams,
-                    successOutcome = successOutcome,
-                    editedWearableType = WearableType.SHAPE,
-                    parsedWearablesSeed = mapOf(savedAssetId to editedShape),
-                )
+                AppearanceSyncSuccessReason.SavedAndSyncedShape
+            }
+            val legacySuccessOutcome = if (!shouldUpdateInPlace) {
+                AppearanceSyncSuccessReason.SavedNewShapeSynced(targetName)
+            } else {
+                AppearanceSyncSuccessReason.SavedAndSyncedShape
+            }
+            val bakeOutcome = syncWearableAppearanceToGrid(
+                visualParams = persistedVisualParams,
+                successOutcome = ssaSuccessOutcome,
+                legacySuccessOutcome = legacySuccessOutcome,
+                ssaFailureReason = AppearanceSyncFailureReason.ShapeUploadedBakeFailed,
+                editedWearableType = WearableType.SHAPE,
+                parsedWearablesSeed = mapOf(savedAssetId to editedShape),
+            )
+            if (bakeOutcome !is ExplicitBakeOutcome.Cancelled) {
                 markTerminalState()
-                clearDirtyAppearanceSlot(WearableType.SHAPE)
-                val syncState = _appearanceSyncState.value
-                if (syncState is AppearanceSyncState.Succeeded) {
-                    system(if (!shouldUpdateInPlace) "Saved new Shape \"$targetName\" and synced to grid" else "Saved and synced body shape to grid")
-                    true
-                } else {
-                    false
-                }
+            }
+            clearDirtyAppearanceSlot(WearableType.SHAPE)
+            val syncState = _appearanceSyncState.value
+            if (syncState is AppearanceSyncState.Succeeded) {
+                system(if (!shouldUpdateInPlace) "Saved new Shape \"$targetName\" and synced to grid" else "Saved and synced body shape to grid")
+                true
+            } else {
+                false
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -785,74 +770,95 @@ internal fun ViewerSession.syncAvatarAppearanceImpl(visualParams: ByteArray) {
 }
 
 /**
- * Trigger grid appearance sync (SSA rebake or legacy `AgentSetAppearance`) after a wearable has
- * already been uploaded via [saveWearableInPlace] or [saveWearableAsCopy], updating
- * [appearanceSyncState] without re-uploading a Shape asset.
+ * Trigger grid appearance sync (SSA rebake or legacy `AgentSetAppearance`) through
+ * [AppearanceBakeCoordinator.requestExplicitBakeAndAwait] after a wearable or shape has
+ * already been uploaded, updating [appearanceSyncState] without re-uploading a Shape asset.
  */
 private suspend fun ViewerSession.syncWearableAppearanceToGrid(
     visualParams: ByteArray?,
     successOutcome: AppearanceSyncSuccessReason,
+    legacySuccessOutcome: AppearanceSyncSuccessReason = successOutcome,
+    ssaFailureReason: AppearanceSyncFailureReason = AppearanceSyncFailureReason.WearableUploadedBakeFailed,
     editedWearableType: WearableType? = null,
     parsedWearablesSeed: Map<UUID, LLWearable> = emptyMap(),
-) {
-    if (appearanceBakeCoordinator.isSsaEnabled) {
-        val ssaJob = currentCoroutineContext()[Job]
-        var terminalStateEmitted = false
-        _appearanceSyncState.value = AppearanceSyncState.Baking(AppearanceBakeStage.REQUESTING_GRID_BAKE)
-        try {
-            val baked = try {
-                requestServerSideBake()
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                false
-            }
-            terminalStateEmitted = true
-            _appearanceSyncState.value = if (baked) {
-                AppearanceSyncState.Succeeded(successOutcome)
-            } else {
-                AppearanceSyncState.Failed(
-                    failureReason = AppearanceSyncFailureReason.WearableUploadedBakeFailed,
-                    retryable = true,
-                    persisted = true,
+): ExplicitBakeOutcome {
+    val forcedIndices = if (editedWearableType != null) {
+        BakedTextureLayer.entries
+            .filter { editedWearableType in it.contributingWearables }
+            .map { it.bakeIndex }
+            .toSet()
+    } else {
+        emptySet()
+    }
+    val saveJob = currentCoroutineContext()[Job]
+    var terminalStateEmitted = false
+    try {
+        val outcome = appearanceBakeCoordinator.requestExplicitBakeAndAwait(
+            forcedRebakeIndices = forcedIndices,
+            onSsaBakeStarting = {
+                _appearanceSyncState.value = AppearanceSyncState.Baking(AppearanceBakeStage.REQUESTING_GRID_BAKE)
+            },
+            runLegacyBake = {
+                val bakeJob = launchTrackedLegacyBake(
+                    forcedRebakeIndices = forcedIndices,
+                    visualParamsOverride = visualParams,
+                    parsedWearablesSeed = parsedWearablesSeed,
+                    bakingStage = AppearanceBakeStage.BAKING_APPEARANCE,
+                    successOutcome = legacySuccessOutcome,
+                    persistedAfterUpload = true,
                 )
+                try {
+                    bakeJob.join()
+                } catch (e: CancellationException) {
+                    bakeJob.cancel()
+                    throw e
+                }
+                when {
+                    bakeJob.isCancelled -> ExplicitLegacyBakeResult.CANCELLED
+                    _appearanceSyncState.value is AppearanceSyncState.Succeeded -> ExplicitLegacyBakeResult.SUCCEEDED
+                    else -> ExplicitLegacyBakeResult.FAILED
+                }
+            },
+        )
+        when (outcome) {
+            is ExplicitBakeOutcome.Succeeded -> {
+                terminalStateEmitted = true
+                if (outcome.usedSsa) {
+                    _appearanceSyncState.value = AppearanceSyncState.Succeeded(successOutcome)
+                }
             }
-        } finally {
-            if (!terminalStateEmitted) {
+
+            is ExplicitBakeOutcome.Failed -> {
+                terminalStateEmitted = true
+                if (outcome.usedSsa || outcome.deferredOnTimeout || _appearanceSyncState.value !is AppearanceSyncState.Failed) {
+                    _appearanceSyncState.value = AppearanceSyncState.Failed(
+                        failureReason = ssaFailureReason,
+                        retryable = true,
+                        persisted = true,
+                    )
+                }
+            }
+
+            ExplicitBakeOutcome.Cancelled -> {
                 val activeSave = appearanceSaveJob.get()
                 val activeBake = legacyBakeTracker.currentJob()
-                val replacedByNewer = (activeSave != null && activeSave != ssaJob) ||
-                    (activeBake != null && activeBake != ssaJob)
+                val replacedByNewer = (activeSave != null && activeSave != saveJob) ||
+                    (activeBake != null && activeBake != saveJob)
                 if (!replacedByNewer && _appearanceSyncState.value.isActive) {
                     _appearanceSyncState.value = AppearanceSyncState.Idle
                 }
             }
         }
-    } else {
-        val forcedIndices = if (editedWearableType != null) {
-            BakedTextureLayer.entries
-                .filter { editedWearableType in it.contributingWearables }
-                .map { it.bakeIndex }
-                .toSet()
-        } else {
-            emptySet()
-        }
-        val bakeJob = launchTrackedLegacyBake(
-            forcedRebakeIndices = forcedIndices,
-            visualParamsOverride = visualParams,
-            parsedWearablesSeed = parsedWearablesSeed,
-            bakingStage = AppearanceBakeStage.BAKING_APPEARANCE,
-            successOutcome = successOutcome,
-            persistedAfterUpload = true,
-        )
-        try {
-            bakeJob.join()
-            if (bakeJob.isCancelled && legacyBakeTracker.currentJob() == null && _appearanceSyncState.value.isActive) {
+        return outcome
+    } finally {
+        if (!terminalStateEmitted) {
+            val activeSave = appearanceSaveJob.get()
+            val activeBake = legacyBakeTracker.currentJob()
+            val replacedByNewer = (activeSave != null && activeSave != saveJob) ||
+                (activeBake != null && activeBake != saveJob)
+            if (!replacedByNewer && _appearanceSyncState.value.isActive) {
                 _appearanceSyncState.value = AppearanceSyncState.Idle
             }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            bakeJob.cancel()
-            throw e
         }
     }
 }
@@ -1128,13 +1134,15 @@ internal suspend fun ViewerSession.saveWornShapeAsImpl(
                 updatedWearables
             }
             val persistedVisualParams = commitSavedWearableVisualParams(updatedAsset)
-            syncWearableAppearanceToGrid(
+            val bakeOutcome = syncWearableAppearanceToGrid(
                 visualParams = persistedVisualParams,
                 successOutcome = AppearanceSyncSuccessReason.SavedAndEquippedNewShape(cleanName),
                 editedWearableType = WearableType.SHAPE,
                 parsedWearablesSeed = mapOf(newAssetId to updatedAsset),
             )
-            markTerminalState()
+            if (bakeOutcome !is ExplicitBakeOutcome.Cancelled) {
+                markTerminalState()
+            }
             val syncState = _appearanceSyncState.value
             if (syncState is AppearanceSyncState.Succeeded ||
                 (syncState is AppearanceSyncState.Failed && syncState.persisted)
@@ -1321,13 +1329,15 @@ internal suspend fun ViewerSession.saveWearableInPlaceImpl(
             savedWearable = preparedWearable,
             savedItemId = targetItemId,
         )
-        syncWearableAppearanceToGrid(
+        val bakeOutcome = syncWearableAppearanceToGrid(
             visualParams = effectiveVisualParams,
             successOutcome = AppearanceSyncSuccessReason.SavedWearable(wearableType, updatedWorn.name),
             editedWearableType = wearableType,
             parsedWearablesSeed = mapOf(newAssetId to preparedWearable),
         )
-        markTerminalState()
+        if (bakeOutcome !is ExplicitBakeOutcome.Cancelled) {
+            markTerminalState()
+        }
         val syncState = _appearanceSyncState.value
         if (syncState is AppearanceSyncState.Succeeded ||
             (syncState is AppearanceSyncState.Failed && syncState.persisted)
@@ -1471,13 +1481,15 @@ internal suspend fun ViewerSession.saveWearableAsCopyImpl(
             savedWearable = prepared,
             savedItemId = newItem.id,
         )
-        syncWearableAppearanceToGrid(
+        val bakeOutcome = syncWearableAppearanceToGrid(
             visualParams = effectiveVisualParams,
             successOutcome = AppearanceSyncSuccessReason.SavedWearableCopyBaked(cleanName),
             editedWearableType = wearableType,
             parsedWearablesSeed = mapOf(uploadedAssetId to prepared),
         )
-        markTerminalState()
+        if (bakeOutcome !is ExplicitBakeOutcome.Cancelled) {
+            markTerminalState()
+        }
         val syncState = _appearanceSyncState.value
         if (syncState is AppearanceSyncState.Succeeded ||
             (syncState is AppearanceSyncState.Failed && syncState.persisted)

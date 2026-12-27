@@ -382,6 +382,7 @@
     <string name="core_notice_rlva_detach_point_restricted">从 %1$s 卸下已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_detach_restricted">卸下对象已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_detach_shared_folder_restricted">卸下共享文件夹 %1$s 已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_edit_restricted">编辑对象已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_environment_restricted">RLVa 限制生效中：无法更改环境设置</string>
     <string name="core_notice_rlva_flying_restricted">RLVa 限制生效中：飞行已禁用</string>
     <string name="core_notice_rlva_ground_sitting_restricted">坐在地上已被 RLVa 限制阻止。</string>
@@ -406,6 +407,7 @@
     <string name="core_notice_rlva_teleport_lure_restricted">RLVa 限制生效中：传送邀请已被阻止</string>
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa 限制生效中：坐着时无法传送</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa 限制生效中：物体超出了 %1$s 的触碰距离</string>
+    <string name="core_notice_rlva_touch_restricted">触碰此对象已被 RLVa 限制阻止。</string>
     <string name="core_notice_save_new_shape_failed">无法保存新体型。</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="other">无法保存服装 %1$s：全部 %2$d 个链接均失败。</item>
@@ -1700,6 +1702,7 @@
     <string name="notecard_loading">正在加载记事卡…</string>
     <string name="notif_channel_radar_alerts_desc">Linkpoint 在后台运行时雷达检测到的虚拟人物进出提醒</string>
     <string name="notif_channel_radar_alerts_name">雷达出现提醒</string>
+    <string name="notification_external_web_link">外部网页链接</string>
     <string name="notification_web_link_in_chat">聊天中的网页链接</string>
     <string name="offline_grid_account_setup_btn">账号设置</string>
     <string name="offline_grid_accounts_empty">尚未创建本地居民账号。</string>

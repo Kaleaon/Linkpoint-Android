@@ -884,9 +884,7 @@ internal fun ViewerSession.clearScriptControlState() {
         scriptControlTracker.reset()
         _scriptControls.value = ScriptControlState.NONE
     }
-    primaryFireHeld = false
-    primaryFireMouselook = false
-    pendingFireUpFlags = 0L
+    primaryFireState.clear()
 }
 
 internal fun ViewerSession.clearFollowCamState() {

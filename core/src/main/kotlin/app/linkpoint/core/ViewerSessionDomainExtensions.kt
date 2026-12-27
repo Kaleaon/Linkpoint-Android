@@ -1033,3 +1033,46 @@ internal fun ViewerSession.createLandHoldingsController(): LandHoldingsControlle
     },
     scope = scope,
 )
+
+internal fun ViewerSession.sitResponseTargetsPendingRequestLocked(
+    responseTargetId: UUID,
+    pendingRequest: PendingSitRequest,
+): Boolean {
+    if (responseTargetId == pendingRequest.targetId) return true
+    val responseRoot = resolveLinksetRootLocalIdLocked(responseTargetId)
+    val pendingRoot = resolveLinksetRootLocalIdLocked(pendingRequest.targetId)
+    if (responseRoot != null && pendingRoot != null) {
+        return responseRoot == pendingRoot
+    }
+    return pendingRequest.rlvaForced && pendingRoot == null
+}
+
+internal fun ViewerSession.activePendingSitRequestForResponseLocked(
+    responseTargetId: UUID,
+    now: Long,
+): PendingSitRequest? {
+    val req = pendingSitRequest ?: return null
+    if (req.awaitingAutoPilotArrival) return null
+    if (now >= req.deadlineMs) {
+        pendingSitRequest = null
+        return null
+    }
+    if (responseTargetId == Messages.NULL_UUID) {
+        return req
+    }
+    return req.takeIf { sitResponseTargetsPendingRequestLocked(responseTargetId, it) }
+}
+
+internal fun ViewerSession.clearPendingSitForFailureLocked() {
+    pendingSitRequest = null
+    val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+    val stillSeatedOnObject = parented || (_isSeated.value && !_isGroundSitting.value)
+    if (!stillSeatedOnObject) {
+        if (pendingSitTarget == PendingSitTarget.OBJECT) {
+            pendingSitTarget = null
+            pendingSitUntilMs = 0L
+            pendingObjectSit = null
+        }
+        _sitCamera.value = null
+    }
+}

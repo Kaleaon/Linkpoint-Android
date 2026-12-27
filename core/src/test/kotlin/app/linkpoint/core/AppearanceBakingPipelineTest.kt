@@ -6012,7 +6012,7 @@ class AppearanceBakingPipelineTest {
                 // Unlike the 1.2s AgentCachedTexture timeout this fixture gate has no
                 // independent timeout, so packet delivery cannot race a timed fallback.
                 withTimeout(5_000) { fetchStarted.await() }
-                val oldJob = checkNotNull(session.appearanceBakeJob.get())
+                val oldJob = checkNotNull(session.legacyBakeTracker.currentJob())
                 val appearance = WireWriter().uuid(sim.agent)
                     .bool(false).bin2(ByteArray(0)).u8(newer.size)
                 for (b in newer) appearance.u8(b.toInt() and 0xFF)

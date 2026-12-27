@@ -1,21 +1,31 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -39,6 +49,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.WireReader
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -51,10 +62,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -78,6 +92,7 @@ class EstateAdminTabsComposeRobolectricTest {
 
     @After
     fun tearDown() {
+        RuntimeEnvironment.setFontScale(1.0f)
         activeCircuit?.close()
         activeCircuit = null
         receiverSocket?.close()
@@ -1051,5 +1066,117 @@ class EstateAdminTabsComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag(EstateAdminTab.ESTATE.testTag).assertIsSelected()
         val _ = composeRule.onNodeWithTag("estate_setting_apply_btn").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun estateAdminTabsExposePoliteReadOnlyBannerHeadingsAndSelectableGroup() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val _ = configureSession(
+            session = app.host.session,
+            connected = true,
+            region = RegionInfo(
+                name = "Aurelia Private Estate",
+                access = 21,
+                handle = 1L,
+                simOwner = otherId,
+                isEstateManager = false,
+                maxAgents = 40,
+                objectBonusFactor = 1.5f,
+            ),
+            accessState = EstateAccessState(estateId = 42L, loaded = true),
+            settingsState = EstateSettingsState(estateId = 42L, estateName = "Aurelia Private Estate", loaded = true),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EstateToolsSection(
+                        host = app.host,
+                        parcel = sampleParcel(),
+                        onFeedback = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("estate_admin_read_only_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+
+        val _ = composeRule.onNodeWithTag("estate_access_chip_banned")
+            .onParent()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+
+        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_estate_admin_quick_actions))
+            .performScrollTo()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+
+        val _ = composeRule.onNodeWithTag("estate_admin_tab_debug").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_estate_admin_debug_return_title))
+            .performScrollTo()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h800dp")
+    fun regionNumericFieldsStackIntoSingleColumnAt320dpAndLargeFontScale() {
+        RuntimeEnvironment.setFontScale(1.5f)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val _ = configureSession(
+            session = app.host.session,
+            connected = true,
+            region = RegionInfo(
+                name = "Aurelia Private Estate",
+                access = 21,
+                handle = 1L,
+                simOwner = selfId,
+                isEstateManager = true,
+                maxAgents = 40,
+                objectBonusFactor = 1.5f,
+            ),
+            accessState = EstateAccessState(estateId = 42L, loaded = true),
+            settingsState = EstateSettingsState(estateId = 42L, estateName = "Aurelia Private Estate", loaded = true),
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Column(
+                        modifier = Modifier
+                            .width(320.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        EstateAdminTabs(
+                            host = app.host,
+                            isConnected = true,
+                            canManageEstate = true,
+                            disconnectedMsg = "Disconnected",
+                            onStatus = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("estate_admin_tab_region").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val limitBounds = composeRule.onNodeWithTag("estate_region_agent_limit_input")
+            .performScrollTo()
+            .getUnclippedBoundsInRoot()
+        val bonusBounds = composeRule.onNodeWithTag("estate_region_object_bonus_input")
+            .performScrollTo()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected Object Bonus (${bonusBounds.top}) to stack below Agent Limit (${limitBounds.bottom}) at 320dp / 1.5x font scale",
+            bonusBounds.top >= limitBounds.bottom,
+        )
     }
 }

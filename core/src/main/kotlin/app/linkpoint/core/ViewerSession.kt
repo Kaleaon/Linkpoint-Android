@@ -28,7 +28,7 @@ import app.linkpoint.core.lsl.LslPreprocessorConfig
 import app.linkpoint.core.lsl.LslPreprocessorResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
-import app.linkpoint.core.parcel.ParcelOverlaySnapshot
+import app.linkpoint.core.parcel.*
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FollowCamParams
@@ -635,6 +635,8 @@ class ViewerSession(
 
     /** Assembled 64x64 (4m cell) region parcel overlay from inbound `ParcelOverlay` (Low 196) packets. */
     val parcelOverlay: StateFlow<ParcelOverlayGrid> = _parcelOverlay
+    val inspectedParcel: StateFlow<ParcelInfo?> get() = parcelPropertiesState.inspectedParcel
+    val inspectedParcelPropertiesRevision: StateFlow<Long> get() = parcelPropertiesState.inspectedParcelPropertiesRevision
 
     /** 64x64 region parcel boundary, ownership, and restricted-parcel overlay grid (4m x 4m cells) for 3D and minimap rendering. */
     val parcelOverlayState = ParcelOverlayRenderGrid()
@@ -1970,22 +1972,27 @@ class ViewerSession(
 
     suspend fun awaitWearablesSynced(timeoutMs: Long = DEFAULT_WEARABLES_SYNC_TIMEOUT_MS): Boolean = awaitWearablesSyncedImpl(timeoutMs)
 
-    /**
-     * Side-effect-free result of evaluating RLVa touch reachability (`@fartouch`).
-     */
+    /** Side-effect-free result of evaluating RLVa touch eligibility and reachability. */
     data class RlvaTouchReach(
         val allowed: Boolean,
         val maxDistanceMeters: Float? = null,
         val avatarDistanceMeters: Float? = null,
         val exemptAsHudOrSelfAttachment: Boolean = false,
+        val blockReason: RlvaTouchBlockReason = if (allowed) {
+            RlvaTouchBlockReason.NONE
+        } else if (maxDistanceMeters != null) {
+            RlvaTouchBlockReason.DISTANCE_EXCEEDED
+        } else {
+            RlvaTouchBlockReason.TOUCH_RESTRICTED
+        },
     ) {
         val blockedByRlva: Boolean get() = !allowed
     }
 
-    /**
-     * Side-effect-free result of evaluating RLVa sit eligibility and reachability (`@sit=n`, `@sittp`,
-     * and `@unsit=n` while seated).
-     */
+    /** Side-effect-free check for whether RLVa permits editing the target object. */
+    fun canEditObjectByRlva(localId: Long? = null, objectId: UUID? = null, rlvaEnabled: Boolean = rlva.enabled): Boolean = worldInteractionRlvaGate.canEditObject(localId = localId, objectId = objectId, rlvaEnabled = rlvaEnabled).isAllowed
+
+    /** Side-effect-free result of evaluating RLVa sit eligibility and reachability (`@sit=n`, `@sittp`, `@unsit=n`). */
     data class RlvaSitReach(
         val allowed: Boolean,
         val blockedBySitRestriction: Boolean = false,
@@ -2478,24 +2485,10 @@ class ViewerSession(
     /** Detach an attachment back into inventory (or remove a clothing wearable). Respects RLVa `@detach=n` / `@remoutfit=n`. */
     fun detachInventoryItem(itemId: UUID, attachmentPointName: String = ""): Boolean = detachInventoryItemResult(itemId, attachmentPointName).isSuccess
 
-    /**
-     * Detach all currently worn attachments (optionally including HUDs when [includeHuds] is true).
-     *
-     * Scene-resolved attachment roots are batched via [Messages.objectDetach] in chunks of up to
-     * [MAX_OBJECT_DETACH_BATCH] (255) local IDs per packet. Unresolved COF attachment links and
-     * reconciler-tracked attachments fall back to [Messages.detachAttachmentIntoInv]. Respects RLVa
-     * `@detach=n` restrictions and performs a single [CofSyncCoordinator] sync.
-     */
+    /** Detach all currently worn attachments (optionally including HUDs when [includeHuds] is true), respecting RLVa `@detach=n`. */
     fun detachAllAttachmentsResult(includeHuds: Boolean = false): OutfitActionResult = detachAttachmentsBatchResult(includeBody = true, includeHuds = includeHuds)
 
-    /**
-     * Detach all currently worn HUD attachments while keeping body attachments worn.
-     *
-     * Scene-resolved HUD roots are batched via [Messages.objectDetach] in chunks of up to
-     * [MAX_OBJECT_DETACH_BATCH] (255) local IDs per packet. Unresolved COF HUD links and
-     * reconciler-tracked HUDs fall back to [Messages.detachAttachmentIntoInv]. Respects RLVa
-     * `@detach=n` restrictions and performs a single [CofSyncCoordinator] sync.
-     */
+    /** Detach all currently worn HUD attachments while keeping body attachments worn, respecting RLVa `@detach=n`. */
     fun detachAllHudsResult(): OutfitActionResult = detachAttachmentsBatchResult(includeBody = false, includeHuds = true)
 
     fun attachWorldObject(
@@ -3289,7 +3282,8 @@ class ViewerSession(
         east: Float,
         north: Float,
         snapSelection: Boolean = false,
-    ): Boolean = requestParcelPropertiesImpl(west, south, east, north, snapSelection)
+        intent: ParcelPropertiesRequestIntent = ParcelPropertiesRequestIntent.INSPECTED_PARCEL_QUERY,
+    ): Boolean = requestParcelPropertiesImpl(west, south, east, north, snapSelection, intent)
     fun divideParcel(
         west: Float,
         south: Float,
