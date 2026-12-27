@@ -61,6 +61,11 @@ CANONICAL_BUILD_CACHE_WRITERS = {
     ),
 }
 
+DEDICATED_LINT_BUILD_CACHE_WRITERS = {
+    "app-lint-debug": "app-lint-debug",
+    "app-lint-release": "app-lint-release",
+}
+
 EXPECTED_BUILD_CACHE_SPECS = {
     **CANONICAL_BUILD_CACHE_WRITERS,
     "app-checks": (
@@ -596,6 +601,84 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     prune_idx, prune_step = prune_steps[0]
                     self.assertLess(prune_idx, save_idx, f"{job_id}: prune step must precede build-cache save")
                     self.assertEqual(prune_step.get("if"), build_save.get("if"))
+                elif job_id in DEDICATED_LINT_BUILD_CACHE_WRITERS:
+                    lint_prefix = DEDICATED_LINT_BUILD_CACHE_WRITERS[job_id]
+                    expected_lint_key = (
+                        f"gradle-build-cache-v2-${{{{ runner.os }}}}-{lint_prefix}"
+                        "-${{ github.sha }}-${{ github.run_attempt }}"
+                    )
+                    lint_restores = [
+                        (idx, s)
+                        for idx, s in enumerate(steps)
+                        if isinstance(s, dict)
+                        and s.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
+                        and s.get("with", {}).get("path") == "${{ runner.temp }}/lint-build-cache"
+                    ]
+                    self.assertEqual(
+                        len(lint_restores),
+                        1,
+                        f"{job_id}: dedicated lint writer expected 1 dedicated lint build-cache restore step",
+                    )
+                    lint_restore_idx, lint_restore = lint_restores[0]
+                    self.assertEqual(lint_restore.get("id"), "restore-lint-build-cache")
+                    self.assertEqual(lint_restore["with"]["key"], expected_lint_key)
+                    lint_fallbacks = [
+                        line.strip()
+                        for line in lint_restore["with"]["restore-keys"].splitlines()
+                        if line.strip()
+                    ]
+                    self.assertEqual(
+                        lint_fallbacks,
+                        [f"gradle-build-cache-v2-${{{{ runner.os }}}}-{lint_prefix}-"],
+                    )
+
+                    merge_steps = [
+                        (idx, s)
+                        for idx, s in enumerate(steps)
+                        if isinstance(s, dict)
+                        and "${RUNNER_TEMP}/lint-build-cache" in str(s.get("run") or "")
+                        and "${HOME}/.gradle/caches/build-cache-1" in str(s.get("run") or "")
+                    ]
+                    self.assertEqual(
+                        len(merge_steps),
+                        1,
+                        f"{job_id}: dedicated lint writer must merge lint-build-cache into local build-cache-1",
+                    )
+                    merge_idx, _ = merge_steps[0]
+                    self.assertLess(
+                        lint_restore_idx,
+                        merge_idx,
+                        f"{job_id}: dedicated lint cache restore must precede merge step",
+                    )
+
+                    self.assertEqual(
+                        len(build_saves),
+                        1,
+                        f"{job_id}: dedicated lint writer expected 1 build-cache save step",
+                    )
+                    save_idx, build_save = build_saves[0]
+                    self.assertEqual(build_save["with"]["key"], expected_lint_key)
+                    build_save_if = str(build_save.get("if") or "")
+                    self.assertIn("always()", build_save_if)
+                    self.assertIn("!cancelled()", build_save_if)
+                    self.assertIn("github.event_name != 'pull_request'", build_save_if)
+                    self.assertIn("steps.restore-lint-build-cache.outcome == 'success'", build_save_if)
+                    self.assertIn("steps.restore-lint-build-cache.outputs.cache-hit != 'true'", build_save_if)
+
+                    prune_steps = [
+                        (idx, s)
+                        for idx, s in enumerate(steps)
+                        if isinstance(s, dict)
+                        and "tools/ci/prune_gradle_build_cache.py" in str(s.get("run") or "")
+                    ]
+                    self.assertEqual(
+                        len(prune_steps),
+                        1,
+                        f"{job_id}: dedicated lint writer must prune build-cache-1 before save",
+                    )
+                    prune_idx, prune_step = prune_steps[0]
+                    self.assertLess(prune_idx, save_idx, f"{job_id}: prune step must precede build-cache save")
+                    self.assertEqual(prune_step.get("if"), build_save.get("if"))
                 else:
                     self.assertEqual(
                         len(build_saves),
@@ -925,6 +1008,13 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 prune_actions_caches.CANONICAL_BUILD_CACHE_PREFIXES.get(expected_key_prefix),
                 prefix,
                 f"prune_actions_caches.py must register canonical build cache scope {prefix!r}",
+            )
+        for prefix in DEDICATED_LINT_BUILD_CACHE_WRITERS.values():
+            expected_key_prefix = f"gradle-build-cache-v2-Linux-{prefix}-"
+            self.assertEqual(
+                prune_actions_caches.CANONICAL_BUILD_CACHE_PREFIXES.get(expected_key_prefix),
+                prefix,
+                f"prune_actions_caches.py must register dedicated lint build cache scope {prefix!r}",
             )
         self.assertEqual(
             set(prune_actions_caches.CANONICAL_SETUP_GRADLE_JOBS),

@@ -522,6 +522,7 @@ class GlesPostBloomPass(
     private var dofTexA = 0
     private var dofFboB = 0
     private var dofTexB = 0
+    private var dofFboUnsupported = false
     private var ssaoFboA = 0
     private var ssaoTexA = 0
     private var ssaoFboB = 0
@@ -698,7 +699,7 @@ class GlesPostBloomPass(
                 sceneHeight = sceneHeight,
                 wantOffscreenScene = wantOffscreenScene,
                 wantBloom = wantBloom,
-                wantDofDepth = wantDofDepth,
+                wantDofDepth = wantDofDepth && !dofFboUnsupported,
                 depthTexUnsupported = depthTexUnsupported,
                 preferHdrColorTarget = wantHdrColorTarget,
                 wantWaterRefraction = wantWaterRefraction && !refractFboUnsupported,
@@ -757,8 +758,7 @@ class GlesPostBloomPass(
             if (plan.allocateDofFbos && depthTexAllocated && (dofFboA == 0 || dofFboB == 0)) {
                 if (!allocateDofFbos(halfW, halfH)) {
                     destroyDofFbos()
-                    depthTexUnsupported = true
-                    depthTexAllocated = false
+                    dofFboUnsupported = true
                 }
             } else if (!plan.allocateDofFbos && (dofFboA != 0 || dofFboB != 0)) {
                 destroyDofFbos()
@@ -1638,8 +1638,7 @@ class GlesPostBloomPass(
         if (wantDofFbos && depthTexAllocated) {
             if (!allocateDofFbos(halfW, halfH)) {
                 destroyDofFbos()
-                depthTexUnsupported = true
-                depthTexAllocated = false
+                dofFboUnsupported = true
             }
         }
 
@@ -2088,6 +2087,7 @@ class GlesPostBloomPass(
      */
     fun releaseTargets() {
         destroyFbos()
+        dofFboUnsupported = false
     }
 
     private fun destroyFbos() {
@@ -2128,6 +2128,7 @@ class GlesPostBloomPass(
 
     fun destroy() {
         destroyFbos()
+        dofFboUnsupported = false
         if (quadVbo != 0) {
             GLES20.glDeleteBuffers(1, intArrayOf(quadVbo), 0)
             quadVbo = 0

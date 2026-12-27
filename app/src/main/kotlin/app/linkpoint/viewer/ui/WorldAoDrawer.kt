@@ -177,7 +177,7 @@ fun WorldAoDrawer(
     DisposableEffect(host) {
         onDispose {
             host.clearLocalPreviewAnimationForSelf()
-            host.setDanceDeckVisible(false)
+            host.danceDeck.setDanceDeckVisible(false)
         }
     }
 
@@ -232,7 +232,7 @@ fun WorldAoDrawer(
     }
 
     LaunchedEffect(collapsed, selectedTab) {
-        host.setDanceDeckVisible(!collapsed && selectedTab == AoDrawerTab.DANCE_DECK)
+        host.danceDeck.setDanceDeckVisible(!collapsed && selectedTab == AoDrawerTab.DANCE_DECK)
     }
 
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
@@ -291,7 +291,7 @@ fun WorldAoDrawer(
         accentColor = cs.primary,
         onClose = {
             host.clearLocalPreviewAnimationForSelf()
-            host.setDanceDeckVisible(false)
+            host.danceDeck.setDanceDeckVisible(false)
             onClose()
         },
         showBody = !collapsed,
@@ -345,15 +345,15 @@ fun WorldAoDrawer(
                     danceDeck = danceDeck,
                     syncedDance = syncedDance,
                     activePreviewAnimId = activePreviewAnimId,
-                    onTapTempo = host::tapDanceTempo,
-                    onClearManualTempo = host::clearManualDanceTempo,
-                    onSelectBarInterval = host::setDanceBarInterval,
-                    onTogglePlayback = host::toggleDanceDeckPlayback,
-                    onStartSyncedGroup = host::startSyncedGroupDance,
+                    onTapTempo = host.danceDeck::recordTapTempo,
+                    onClearManualTempo = host.danceDeck::clearManualTempo,
+                    onSelectBarInterval = host.danceDeck::setBarInterval,
+                    onTogglePlayback = host.danceDeck::togglePlayback,
+                    onStartSyncedGroup = host.danceDeck::startSyncedGroupDance,
                     onOpenInviteNearby = { showInviteNearbyDialog = true },
-                    onAcceptSyncInvite = host::acceptSyncedDanceInvite,
-                    onDeclineSyncInvite = host::declineSyncedDanceInvite,
-                    onLeaveSyncedGroup = host::leaveSyncedGroupDance,
+                    onAcceptSyncInvite = host.danceDeck::acceptSyncedDanceInvite,
+                    onDeclineSyncInvite = host.danceDeck::declineSyncedDanceInvite,
+                    onLeaveSyncedGroup = host.danceDeck::leaveSyncedGroupDance,
                     onAddDance = {
                         animPickerTarget = AoAnimPickerTarget.DANCE_DECK
                         animSearch = ""
@@ -364,10 +364,10 @@ fun WorldAoDrawer(
                             loadAnimFolder(animFolder.id)
                         }
                     },
-                    onPlayDanceNow = host::playDanceNow,
+                    onPlayDanceNow = host.danceDeck::playDanceNow,
                     onTogglePreviewDance = ::toggleLocalPreview,
-                    onMoveDance = host::moveDanceInDeck,
-                    onRemoveDance = host::removeDanceFromDeck,
+                    onMoveDance = host.danceDeck::moveDance,
+                    onRemoveDance = host.danceDeck::removeDance,
                 )
             } else {
                 AoTransportBar(
@@ -549,7 +549,7 @@ fun WorldAoDrawer(
             nearbyAvatars = nearbyAvatars,
             selfId = host.session.selfId,
             alreadyJoinedIds = syncedDance.participants.map { it.agentId }.toSet(),
-            onInvite = host::inviteNearbyToSyncedDance,
+            onInvite = host.danceDeck::inviteNearbyToSyncedDance,
             onDismiss = { showInviteNearbyDialog = false },
         )
     }
@@ -727,7 +727,7 @@ fun WorldAoDrawer(
                                     .audioClickable(role = Role.Button) {
                                         when (animPickerTarget) {
                                             AoAnimPickerTarget.AO_SLOT -> host.addAnimationToAo(selectedSlot, item)
-                                            AoAnimPickerTarget.DANCE_DECK -> host.addDanceToDeck(item)
+                                            AoAnimPickerTarget.DANCE_DECK -> host.danceDeck.addDance(item)
                                         }
                                         showAnimPicker = false
                                     },
