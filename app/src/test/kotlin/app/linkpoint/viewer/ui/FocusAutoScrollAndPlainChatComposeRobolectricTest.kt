@@ -43,11 +43,14 @@ import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.data.ScriptDialogMacro
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -130,6 +133,62 @@ class FocusAutoScrollAndPlainChatComposeRobolectricTest {
 
         composeRule.waitForIdle()
         assertSame(base, resolved)
+    }
+
+    @Test
+    fun hairlineThemedChipInsideHorizontalScrollStripScrollsOffscreenItemInto320dpViewportOnFocus() {
+        lateinit var scrollState: ScrollState
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.RULE_RAIL,
+            ) {
+                scrollState = rememberScrollState()
+                LinkpointHorizontalScrollStrip(
+                    modifier = Modifier
+                        .width(320.dp)
+                        .testTag("hairline_chip_strip"),
+                    scrollState = scrollState,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    repeat(8) { index ->
+                        ThemedChip(
+                            onClick = {},
+                            selected = index == 0,
+                            label = { Text("Filter $index") },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 96.dp)
+                                .testTag("hairline_chip_$index"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(0, scrollState.value)
+        assertTrue("Hairline chip strip must overflow a 320dp viewport", scrollState.maxValue > 0)
+
+        val lastChip = composeRule.onNodeWithTag("hairline_chip_7")
+        val _ = lastChip.requestFocus()
+        composeRule.waitForIdle()
+
+        val _ = lastChip.assertIsFocused()
+        assertTrue(
+            "Focusing the last off-screen hairline chip must advance ScrollState.value (was ${scrollState.value})",
+            scrollState.value > 0,
+        )
+        val stripBounds = composeRule.onNodeWithTag("hairline_chip_strip").getUnclippedBoundsInRoot()
+        val chipBounds = lastChip.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Focused hairline chip left edge (${chipBounds.left}) should be within strip left edge (${stripBounds.left})",
+            chipBounds.left >= stripBounds.left - 1.dp,
+        )
+        assertTrue(
+            "Focused hairline chip right edge (${chipBounds.right}) should be within strip right edge (${stripBounds.right})",
+            chipBounds.right <= stripBounds.right + 1.dp,
+        )
     }
 
     @Test
