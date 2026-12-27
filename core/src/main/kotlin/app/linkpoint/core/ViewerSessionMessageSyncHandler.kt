@@ -1065,6 +1065,26 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             if (groupIds.isNotEmpty()) requestGroupNames(groupIds)
         }
 
+        is Incoming.ParcelDwellReply -> {
+            if (m.dwell.isFinite() && m.dwell >= 0f) {
+                _parcel.update { cur ->
+                    if (cur == null) {
+                        null
+                    } else {
+                        val localIdMatches = cur.localId == m.localId
+                        val parcelIdMatches = cur.parcelId != null &&
+                            cur.parcelId != Messages.NULL_UUID &&
+                            cur.parcelId == m.parcelId
+                        if (localIdMatches || parcelIdMatches) {
+                            cur.copy(dwell = m.dwell)
+                        } else {
+                            cur
+                        }
+                    }
+                }
+            }
+        }
+
         is Incoming.MuteListUpdate -> onMuteListUpdate(m)
 
         is Incoming.UseCachedMuteList -> onUseCachedMuteList(m)

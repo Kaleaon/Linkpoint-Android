@@ -2895,11 +2895,12 @@ internal suspend fun ViewerSession.onEvent(e: SimEvent) {
                 }
 
                 ParcelPropertiesRoute.ACTIVE_PARCEL -> {
-                    val prevLocalId = _parcel.value?.localId
-                    if (prevLocalId != null && prevLocalId != info.localId) {
+                    val prev = _parcel.value
+                    val sameParcel = prev != null && prev.localId == info.localId
+                    if (prev != null && !sameParcel) {
                         _parcelObjectOwners.value = emptyList()
                     }
-                    _parcel.value = info
+                    _parcel.value = info.copy(dwell = if (sameParcel) prev.dwell else null)
                     _parcelPropertiesRevision.update { it + 1L }
                     val banKind = ParcelPropertiesProtocol.classifyOverlayBanKind(
                         sequenceId = parsed.sequenceId,
@@ -2929,6 +2930,10 @@ internal suspend fun ViewerSession.onEvent(e: SimEvent) {
                     // means a new environment — the viewer's parcel-change
                     // re-request (design §6, W-4).
                     if (info.localId >= 0) {
+                        val isPublicParcel = info.ownerId == null || info.ownerId == Messages.NULL_UUID
+                        if (!isPublicParcel) {
+                            requestParcelDwell()
+                        }
                         requestEnvironment(info.localId, parsed.envVersion)
                         scope.launch {
                             try {

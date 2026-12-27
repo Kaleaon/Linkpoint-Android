@@ -480,6 +480,13 @@ internal fun Messages.parcelObjectOwnersRequestImpl(agentId: UUID, sessionId: UU
     zeroCoded = true,
 )
 
+internal fun Messages.parcelDwellRequestImpl(agentId: UUID, sessionId: UUID, localId: Int, parcelId: UUID) = Outgoing(
+    Msg.ParcelDwellRequest,
+    agentData(agentId, sessionId).s32(localId).uuid(parcelId).toByteArray(),
+    reliable = true,
+    zeroCoded = false,
+)
+
 internal fun Messages.parcelSetOtherCleanTimeImpl(agentId: UUID, sessionId: UUID, localId: Int, otherCleanTime: Int) = Outgoing(
     Msg.ParcelSetOtherCleanTime,
     agentData(agentId, sessionId).s32(localId).s32(otherCleanTime.coerceAtLeast(0)).toByteArray(),

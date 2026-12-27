@@ -1093,6 +1093,9 @@ object Messages {
     /** Request per-owner prim counts for a parcel (`ParcelObjectOwnersRequest`, Low 56). */
     fun parcelObjectOwnersRequest(agentId: UUID, sessionId: UUID, localId: Int) = parcelObjectOwnersRequestImpl(agentId, sessionId, localId)
 
+    /** Request live parcel dwell / traffic score (`ParcelDwellRequest`, Low 218). */
+    fun parcelDwellRequest(agentId: UUID, sessionId: UUID, localId: Int, parcelId: UUID = NULL_UUID) = parcelDwellRequestImpl(agentId, sessionId, localId, parcelId)
+
     /** Set parcel auto-return timer in minutes (`ParcelSetOtherCleanTime`, Low 200; 0 disables). */
     fun parcelSetOtherCleanTime(agentId: UUID, sessionId: UUID, localId: Int, otherCleanTime: Int) = parcelSetOtherCleanTimeImpl(agentId, sessionId, localId, otherCleanTime)
 
