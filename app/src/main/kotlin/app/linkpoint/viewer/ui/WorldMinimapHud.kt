@@ -74,6 +74,7 @@ internal fun BoxScope.WorldMinimapHud(
     val parcelOverlaySnapshot by host.session.parcelOverlaySnapshot.collectAsStateWithLifecycle()
     val showPropertyLines by host.showPropertyLines.collectAsStateWithLifecycle()
     val showLandOwners by host.showLandOwners.collectAsStateWithLifecycle()
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val capabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
     val parcelOverlay by host.session.parcelOverlay.collectAsStateWithLifecycle()
     val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
@@ -206,6 +207,8 @@ internal fun BoxScope.WorldMinimapHud(
         onClose = { host.setMiniMapVisible(false) },
         onSelectPin = onSelectPin,
         onLongPressDropPin = onLongPressDropPin,
+        deviceTier = deviceTier,
+        trimSignalFlow = host.mapTileCacheTrimSignal,
         compact = compact,
         widthOverride = widthOverride,
         canvasSizeOverride = canvasSizeOverride,

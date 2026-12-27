@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.chat.SupportedTranslationLanguages
@@ -589,6 +590,7 @@ fun VoiceLiveCaptionOverlay(
     host: ViewerHost,
     modifier: Modifier = Modifier,
     scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    maxWidth: Dp = Dp.Unspecified,
     positionedSpeakerIds: Set<UUID> = emptySet(),
     onOffsetYPxChanged: ((Int) -> Unit)? = null,
     recessed: Boolean = false,
@@ -662,6 +664,7 @@ fun VoiceLiveCaptionOverlay(
         positionedSpeakerIds = positionedSpeakerIds,
         onOffsetYPxChanged = onOffsetYPxChanged,
         scale = scale,
+        maxWidth = maxWidth,
         recessed = recessed,
         modifier = modifier,
     )
@@ -688,6 +691,7 @@ internal fun VoiceLiveCaptionOverlayContent(
     onHideCaptions: () -> Unit,
     modifier: Modifier = Modifier,
     scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    maxWidth: Dp = Dp.Unspecified,
     feedback: VoiceCaptionFeedback? = null,
     onToggleTranslation: ((Boolean) -> Unit)? = null,
     onSelectSpokenLanguage: ((String?) -> Unit)? = null,
@@ -742,6 +746,12 @@ internal fun VoiceLiveCaptionOverlayContent(
         baseColor = cs.primary,
         surfaceBackground = captionSurfaceColor,
     )
+    val defaultMaxWidth = VOICE_CAPTIONS_DEFAULT_MAX_WIDTH * clampedScale
+    val resolvedMaxWidth = if (maxWidth != Dp.Unspecified) {
+        minOf(defaultMaxWidth, maxWidth.coerceAtLeast(0.dp))
+    } else {
+        defaultMaxWidth
+    }
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         containerColor = captionSurfaceColor,
@@ -749,7 +759,7 @@ internal fun VoiceLiveCaptionOverlayContent(
         shape = MaterialTheme.shapes.small,
         borderColor = captionBorderColor,
         modifier = modifier
-            .widthIn(max = 420.dp * clampedScale)
+            .widthIn(max = resolvedMaxWidth)
             .fillMaxWidth()
             .testTag("voice_live_caption_overlay"),
     ) {

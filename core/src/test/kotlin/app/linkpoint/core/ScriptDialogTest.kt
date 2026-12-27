@@ -380,7 +380,7 @@ class ScriptDialogTest {
             val supersededNotif = s.notifications.value.firstOrNull { it.referenceId == firstHudRef }
             assertNotNull("Superseded dialog notification must remain in history", supersededNotif)
             assertEquals(NotificationStatus.EXPIRED, supersededNotif!!.status)
-            assertEquals(ViewerSession.SCRIPT_DIALOG_SUPERSEDED_SUMMARY, supersededNotif.resolutionSummary)
+            assertEquals(SCRIPT_DIALOG_SUPERSEDED_SUMMARY, supersededNotif.resolutionSummary)
 
             val activeHudNotif = s.notifications.value.firstOrNull { it.referenceId == s.scriptDialogRefId(updatedQueue[0]) }
             assertNotNull("Replacement dialog notification must be recorded", activeHudNotif)
