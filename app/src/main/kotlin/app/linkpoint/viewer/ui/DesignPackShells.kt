@@ -1725,7 +1725,7 @@ internal fun LiquidGlassShell(
     )
     val glassContainerShape = RoundedCornerShape(layout.cornerLarge)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
-    val collapseHeader = compactPolicy.collapseHeaderToSingleLine || state.isUltraCompactWidth
+    val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
     val dockPillRadius = 999.dp
     val dockPillShape = RoundedCornerShape(dockPillRadius)
     val isWorldDestination = state.selectedDestination == NavDestination.WORLD
@@ -2390,9 +2390,7 @@ internal fun M3ExpressiveShell(
                         .background(topBarContainerColor)
                         .testTag("shell_m3_expressive_top_bar"),
                 ) {
-                    val collapseHeader = compactPolicy.collapseHeaderToSingleLine ||
-                        currentEffectiveFontScale() >= 1.5f ||
-                        state.isUltraCompactWidth
+                    val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
                     ShellHeaderRow(
                         state = state,
                         titleStyle = if (collapseHeader) {
