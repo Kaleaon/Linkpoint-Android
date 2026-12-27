@@ -2921,4 +2921,146 @@ class WorldInputTest {
             explicitV4.keyBindings[WorldAction.INTERACT_RETICLE],
         )
     }
+
+    @Test
+    fun switchingGamepadsPreservesHatDpadOnSecondControllerWhileSuppressingFirst() {
+        val orbitPresetConfig = InputConfig.DEFAULT.withGamepadPreset(GamepadPreset.SL_CAMERA_ORBIT).copy(
+            keyboardEnabled = false,
+            gamepadEnabled = true,
+        )
+        val controller = WorldInputController(orbitPresetConfig)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        // Controller A (deviceId = 7) emits digital D-pad left, recording KEYCODE_DPAD_LEFT for device 7.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = true, isGamepad = true, gamepadDeviceId = 7))
+        assertTrue(controller.axes.value.lookYaw < -0.5f)
+        assertEquals(7, controller.activeGamepadDeviceId.value)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = false, isGamepad = true, gamepadDeviceId = 7))
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+
+        // Lingering HAT packet on controller A remains suppressed.
+        assertFalse(controller.dispatchMotionDirect(hatX = -1.0f, gamepadDeviceId = 7))
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+
+        // Switching to controller B (deviceId = 11) with HAT-only D-pad must still drive camera orbit.
+        assertTrue(controller.dispatchMotionDirect(hatX = -1.0f, gamepadDeviceId = 11))
+        assertTrue("Second controller HAT D-pad left must orbit camera left", controller.axes.value.lookYaw < -0.5f)
+        assertEquals(11, controller.activeGamepadDeviceId.value)
+        assertTrue(controller.dispatchMotionDirect(hatX = 0.0f, gamepadDeviceId = 11))
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+
+        // Returning to controller A still preserves its own digital-seen suppression for lingering HAT packets.
+        assertFalse(controller.dispatchMotionDirect(hatX = -1.0f, gamepadDeviceId = 7))
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+
+        // clearHeld() clears per-device seen history so HAT works again on controller A after reset/disconnect.
+        controller.clearHeld()
+        assertTrue(controller.dispatchMotionDirect(hatX = -1.0f, gamepadDeviceId = 7))
+        assertTrue(controller.axes.value.lookYaw < -0.5f)
+    }
+
+    @Test
+    fun switchingGamepadsPreservesAnalogL2R2TriggersOnSecondController() {
+        val triggerActionConfig = InputConfig.DEFAULT
+            .withGamepadButtonMapped(KeyEvent.KEYCODE_BUTTON_L2, WorldAction.SIT_OR_STAND)
+            .withGamepadButtonMapped(KeyEvent.KEYCODE_BUTTON_R2, WorldAction.TOGGLE_FLY)
+        val controller = WorldInputController(triggerActionConfig)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        val emittedActions = ArrayList<WorldAction>()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val actionJob = scope.launch { controller.actions.collect { emittedActions += it } }
+        try {
+            // Controller A (deviceId = 7) emits digital L2 and R2 key events.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = true, isGamepad = true, gamepadDeviceId = 7))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = false, isGamepad = true, gamepadDeviceId = 7))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true, gamepadDeviceId = 7))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = false, isGamepad = true, gamepadDeviceId = 7))
+            assertEquals(listOf(WorldAction.SIT_OR_STAND, WorldAction.TOGGLE_FLY), emittedActions)
+
+            // Lingering analog L2/R2 packets on controller A must not re-fire discrete actions.
+            assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.85f, rawRightTrigger = 0.85f, gamepadDeviceId = 7))
+            assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.0f, rawRightTrigger = 0.0f, gamepadDeviceId = 7))
+            assertEquals(listOf(WorldAction.SIT_OR_STAND, WorldAction.TOGGLE_FLY), emittedActions)
+
+            // Switching to controller B (deviceId = 11) with analog-only triggers must fire both actions.
+            assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.85f, gamepadDeviceId = 11))
+            assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.0f, gamepadDeviceId = 11))
+            assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.85f, gamepadDeviceId = 11))
+            assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.0f, gamepadDeviceId = 11))
+            assertEquals(
+                listOf(
+                    WorldAction.SIT_OR_STAND,
+                    WorldAction.TOGGLE_FLY,
+                    WorldAction.SIT_OR_STAND,
+                    WorldAction.TOGGLE_FLY,
+                ),
+                emittedActions,
+            )
+            assertEquals(11, controller.activeGamepadDeviceId.value)
+        } finally {
+            actionJob.cancel()
+        }
+    }
+
+    @Test
+    fun switchingGamepadsAllowsHatAndTriggerRebindCaptureOnSecondController() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = false
+
+        // Controller A (deviceId = 7) records digital D-pad Up and R2 before rebind capture starts.
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = true, isGamepad = true, gamepadDeviceId = 7))
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = false, isGamepad = true, gamepadDeviceId = 7))
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true, gamepadDeviceId = 7))
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = false, isGamepad = true, gamepadDeviceId = 7))
+
+        val captured = ArrayList<CapturedInput>()
+        controller.captureListener = { captured += it }
+
+        // Controller A's virtual HAT and analog R2 stay suppressed during capture.
+        assertTrue(controller.dispatchMotionDirect(hatY = -1.0f, rawRightTrigger = 0.9f, gamepadDeviceId = 7))
+        assertTrue(captured.isEmpty())
+
+        // Controller B (deviceId = 11) can still capture HAT D-pad Up and analog R2.
+        assertTrue(controller.dispatchMotionDirect(hatY = -1.0f, gamepadDeviceId = 11))
+        assertTrue(controller.dispatchMotionDirect(hatY = 0.0f, gamepadDeviceId = 11))
+        assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.9f, gamepadDeviceId = 11))
+        assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.0f, gamepadDeviceId = 11))
+        assertEquals(
+            listOf(
+                CapturedInput.Gamepad(KeyEvent.KEYCODE_DPAD_UP),
+                CapturedInput.Gamepad(KeyEvent.KEYCODE_BUTTON_R2),
+            ),
+            captured,
+        )
+        assertEquals(11, controller.activeGamepadDeviceId.value)
+    }
+
+    @Test
+    fun nullAndNonPositiveGamepadDeviceIdsShareFallbackSeenBucketWithoutBlockingPhysicalGamepad() {
+        val orbitPresetConfig = InputConfig.DEFAULT.withGamepadPreset(GamepadPreset.SL_CAMERA_ORBIT).copy(
+            keyboardEnabled = false,
+            gamepadEnabled = true,
+        )
+        val controller = WorldInputController(orbitPresetConfig)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        // Synthetic digital D-pad left with null deviceId records into the fallback bucket.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = true, isGamepad = true, gamepadDeviceId = null))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = false, isGamepad = true, gamepadDeviceId = null))
+
+        // Null and non-positive (0, -1) HAT events share that fallback bucket and remain suppressed.
+        assertFalse(controller.dispatchMotionDirect(hatX = -1.0f, gamepadDeviceId = null))
+        assertFalse(controller.dispatchMotionDirect(hatX = -1.0f, gamepadDeviceId = 0))
+        assertFalse(controller.dispatchMotionDirect(hatX = -1.0f, gamepadDeviceId = -1))
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+
+        // A distinct physical gamepad (deviceId = 9) is unaffected by the fallback bucket.
+        assertTrue(controller.dispatchMotionDirect(hatX = -1.0f, gamepadDeviceId = 9))
+        assertTrue(controller.axes.value.lookYaw < -0.5f)
+    }
 }
