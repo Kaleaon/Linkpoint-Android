@@ -386,12 +386,12 @@ class BuildStudioTextureLogicTest {
         ).joinToString("\n") { name ->
             // LiveSessionBuildBackend.kt now lives in viewer-ui-state; the
             // rest of the BuildStudio sources remain in app.
-            val candidates = listOf(
+            (listOf(
                 File(rootDir, "src/main/kotlin/app/linkpoint/viewer/ui/$name"),
                 File(rootDir, "../viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/$name"),
                 File(rootDir, "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/$name"),
-            )
-            (candidates.firstOrNull { it.exists() } ?: candidates.first()).readText()
+            ).firstOrNull { it.exists() }
+                ?: File(rootDir, "src/main/kotlin/app/linkpoint/viewer/ui/$name")).readText()
         }
         val pickerSrc = File(rootDir, "src/main/kotlin/app/linkpoint/viewer/ui/InventoryAssetPickerSheet.kt").readText()
 
