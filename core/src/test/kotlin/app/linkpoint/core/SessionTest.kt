@@ -29,17 +29,17 @@ import java.util.UUID
  * ViewerSession. Call sites keep passing the session; it is ignored in
  * favour of the resolved owner.
  */
-private class ResolvedSessionField(private val owner: Any, private val javaField: java.lang.reflect.Field) {
-    val type: Class<*> get() = javaField.type
+private class ResolvedSessionField(private val owner: Any, private val reflectedField: java.lang.reflect.Field) {
+    val type: Class<*> get() = reflectedField.type
     fun get(@Suppress("UNUSED_PARAMETER") session: ViewerSession): Any? {
-        val value = javaField.get(owner)
+        val value = reflectedField.get(owner)
         return if (value is Lazy<*>) value.value else value
     }
-    fun set(@Suppress("UNUSED_PARAMETER") session: ViewerSession, value: Any?) = javaField.set(owner, value)
-    fun setInt(@Suppress("UNUSED_PARAMETER") session: ViewerSession, value: Int) = javaField.setInt(owner, value)
-    fun setBoolean(@Suppress("UNUSED_PARAMETER") session: ViewerSession, value: Boolean) = javaField.setBoolean(owner, value)
-    fun getInt(@Suppress("UNUSED_PARAMETER") session: ViewerSession): Int = javaField.getInt(owner)
-    fun getBoolean(@Suppress("UNUSED_PARAMETER") session: ViewerSession): Boolean = javaField.getBoolean(owner)
+    fun set(@Suppress("UNUSED_PARAMETER") session: ViewerSession, value: Any?) = reflectedField.set(owner, value)
+    fun setInt(@Suppress("UNUSED_PARAMETER") session: ViewerSession, value: Int) = reflectedField.setInt(owner, value)
+    fun setBoolean(@Suppress("UNUSED_PARAMETER") session: ViewerSession, value: Boolean) = reflectedField.setBoolean(owner, value)
+    fun getInt(@Suppress("UNUSED_PARAMETER") session: ViewerSession): Int = reflectedField.getInt(owner)
+    fun getBoolean(@Suppress("UNUSED_PARAMETER") session: ViewerSession): Boolean = reflectedField.getBoolean(owner)
 }
 
 private fun resolveSessionField(session: ViewerSession, name: String): ResolvedSessionField {

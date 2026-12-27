@@ -28,7 +28,6 @@ import app.linkpoint.core.scene.MeshFetcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
@@ -512,6 +511,7 @@ class PerGridCacheIsolationTest {
             initialGridKey = GridCacheKey.fromGrid(Grid.AGNI),
         )
         val scope = liveIoTestScope()
+        val stressScope = liveIoTestScope()
         val engine = BackgroundAssetCacheEngine(
             cacheManager = manager,
             scope = scope,
@@ -526,7 +526,7 @@ class PerGridCacheIsolationTest {
             val maxObserved = AtomicLong(Long.MIN_VALUE)
             val done = java.util.concurrent.atomic.AtomicBoolean(false)
 
-            val observer = async(Dispatchers.Default) {
+            val observer = stressScope.async {
                 while (!done.get()) {
                     val snapshot = engine.pendingWriteBytesSnapshot()
                     minObserved.accumulateAndGet(snapshot, ::minOf)
@@ -535,29 +535,29 @@ class PerGridCacheIsolationTest {
             }
 
             val workers = listOf(
-                async(Dispatchers.Default) {
+                stressScope.async {
                     repeat(300) { i ->
                         val payload = ByteArray(1024 + (i % 7) * 1024) { (i and 0xFF).toByte() }
                         manager.textures.put("stress_key_${i % 16}", payload)
                     }
                 },
-                async(Dispatchers.Default) {
+                stressScope.async {
                     repeat(300) { i ->
                         val payload = ByteArray(2048 + (i % 5) * 1024) { ((i + 17) and 0xFF).toByte() }
                         manager.textures.put("stress_key_${i % 16}", payload)
                     }
                 },
-                async(Dispatchers.Default) {
+                stressScope.async {
                     repeat(150) {
                         engine.resetPendingWrites()
                     }
                 },
-                async(Dispatchers.Default) {
+                stressScope.async {
                     repeat(150) {
                         engine.trimMemory(aggressive = true)
                     }
                 },
-                async(Dispatchers.Default) {
+                stressScope.async {
                     repeat(200) { i ->
                         val _ = manager.textures.remove("stress_key_${i % 16}")
                     }
@@ -625,6 +625,7 @@ class PerGridCacheIsolationTest {
             allowWriterResume.countDown()
             engine.stop()
             scope.cancel()
+            stressScope.cancel()
         }
     }
 
