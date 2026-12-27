@@ -909,6 +909,8 @@ jobs:
 
       - name: Run Android App unit tests (Shard ${{ matrix.shard_index }}/3)
         id: app-unit-tests
+        env:
+          SHARD_INDEX: ${{ matrix.shard_index }}
         run: |
           set -euo pipefail
           snapshot_config_cache() {
@@ -921,7 +923,7 @@ jobs:
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:testDebugUnitTest \
-            -Plinkpoint.testShardIndex=${{ matrix.shard_index }} \
+            "-Plinkpoint.testShardIndex=${SHARD_INDEX}" \
             -Plinkpoint.testShardCount=3 \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.excludeRoborazzi=true \
@@ -943,9 +945,10 @@ jobs:
         if: ${{ !cancelled() && steps.app-unit-tests.outcome != 'skipped' }}
         env:
           STEP_OUTCOME: ${{ steps.app-unit-tests.outcome }}
+          SHARD_INDEX: ${{ matrix.shard_index }}
         run: |
           python3 tools/ci/report_junit.py \
-            --title "Android App Unit Tests (Shard ${{ matrix.shard_index }}/3)" \
+            --title "Android App Unit Tests (Shard ${SHARD_INDEX}/3)" \
             --results-dir app/build/test-results/testDebugUnitTest \
             --step-outcome "$STEP_OUTCOME"
 
@@ -1939,6 +1942,7 @@ jobs:
         continue-on-error: ${{ inputs.instrumentation_non_blocking }}
         env:
           INSTRUMENTATION_NON_BLOCKING: ${{ inputs.instrumentation_non_blocking }}
+          BENCHMARK_SUITE_TIER: ${{ github.event_name == 'pull_request' && 'pr' || 'full' }}
         run: |
           set -euo pipefail
           GRADLE_ARGS=()
@@ -1958,7 +1962,7 @@ jobs:
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR \
             -Pandroid.testInstrumentationRunnerArguments.notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator \
             -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.iterations=5 \
-            -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.suiteTier=${{ github.event_name == 'pull_request' && 'pr' || 'full' }} \
+            "-Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.suiteTier=${BENCHMARK_SUITE_TIER}" \
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
@@ -1986,6 +1990,7 @@ jobs:
         continue-on-error: ${{ inputs.instrumentation_non_blocking }}
         env:
           STEP_OUTCOME: ${{ steps.app-macrobenchmark-tests.outcome }}
+          BENCHMARK_SUITE_TIER: ${{ github.event_name == 'pull_request' && 'pr' || 'full' }}
         run: |
           set -euo pipefail
           FAIL_ON_NEW_ARGS=()
@@ -1998,7 +2003,7 @@ jobs:
             --title "Android Macrobenchmarks (Pixel 6 API 34 ATD)" \
             --results "macrobenchmark/build/outputs/managed_device_android_test_additional_output/**/*benchmarkData.json" \
             --baseline tools/ci/macrobenchmark_baseline.json \
-            --tier "${{ github.event_name == 'pull_request' && 'pr' || 'full' }}" \
+            --tier "${BENCHMARK_SUITE_TIER}" \
             --step-outcome "$STEP_OUTCOME" \
             "${FAIL_ON_NEW_ARGS[@]}"
 

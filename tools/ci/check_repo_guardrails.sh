@@ -74,6 +74,9 @@
 #  19. Validates tools/ci/benchmark_baseline.json schema, sample-floor invariants, and
 #      default-threshold alignment with .github/workflows/benchmark-baseline-refresh.yml
 #      via tools/ci/report_benchmarks.py --validate-baseline --check-refresh-workflow.
+#  20. Rejects direct ${{ ... }} expression interpolation inside run: shell blocks
+#      across .github/workflows/*.yml and .github/actions/*/action.yml so dynamic
+#      values are passed through step env: bindings or runner environment variables.
 
 set -euo pipefail
 
@@ -3628,6 +3631,37 @@ if cache_shas.empty?
 elsif cache_shas.keys.length > 1
   details = cache_shas.map { |sha, locs| "#{sha} (#{locs.join(", ")})" }.join("; ")
   errors << "actions/cache: all actions/cache* references must pin one uniform commit SHA, found #{cache_shas.keys.length} distinct SHAs: #{details}"
+end
+
+# 8a. Reject direct ${{ ... }} expression interpolation inside run: blocks across workflows and composite actions.
+(workflow_paths + action_paths).each do |file_path|
+  rel_path = file_path.delete_prefix("#{repo_root}/")
+  doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  next unless doc.is_a?(Hash)
+
+  step_groups = []
+  if doc["jobs"].is_a?(Hash)
+    doc["jobs"].each do |job_id, job|
+      next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+      step_groups << ["job #{job_id}", job["steps"]]
+    end
+  end
+  if doc["runs"].is_a?(Hash) && doc["runs"]["steps"].is_a?(Array)
+    step_groups << ["composite", doc["runs"]["steps"]]
+  end
+
+  step_groups.each do |group_label, steps|
+    steps.each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      run_script = step["run"]
+      next unless run_script.is_a?(String) && run_script.include?("${{")
+
+      step_label = step["name"] || "step ##{idx + 1}"
+      errors << "#{rel_path} (#{group_label}, #{step_label.inspect}): run: block must not interpolate ${{ ... }} expressions directly; bind them via step env: and reference quoted shell variables instead"
+    end
+  end
 end
 
 # 8b. Reject unallowlisted duplicate .gradle/configuration-cache scopes or static save keys across distinct workflow jobs.
