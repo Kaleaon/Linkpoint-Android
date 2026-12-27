@@ -2994,12 +2994,31 @@
     <string name="world_grief_guard_action_report_abuse">举报滥用</string>
     <string name="world_grief_guard_action_restore">恢复</string>
     <string name="world_grief_guard_action_turn_off">关闭</string>
+    <string name="world_grief_guard_action_unblock_all">全部解除屏蔽</string>
     <string name="world_grief_guard_action_undo">撤销</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="other">%1$s 个附件</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_chat_flood">
+        <item quantity="other">%1$s 条消息/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_crasher_arc">
         <item quantity="other">ARC %1$s（%2$s 个附件）</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_im_flood">
+        <item quantity="other">%1$s 条私信/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood">
+        <item quantity="other">含 %1$s 个换行</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_chat">
+        <item quantity="other">本地聊天中含 %1$s 个换行</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_newline_flood_im">
+        <item quantity="other">私信中含 %1$s 个换行</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_offer_flood">
+        <item quantity="other">%1$s 次赠送/%2$s</item>
     </plurals>
     <plurals name="world_grief_guard_detail_particle_flood">
         <item quantity="other">%1$s 个粒子精灵</item>
@@ -3007,8 +3026,14 @@
     <plurals name="world_grief_guard_detail_particle_flood_budget">
         <item quantity="other">%1$s 个粒子精灵（占上限 %2$s%%）</item>
     </plurals>
+    <plurals name="world_grief_guard_detail_script_dialog_flood">
+        <item quantity="other">%1$s 个弹窗/%2$s</item>
+    </plurals>
     <plurals name="world_grief_guard_detail_sound_spam">
         <item quantity="other">%1$s 次触发/%2$s</item>
+    </plurals>
+    <plurals name="world_grief_guard_detail_teleport_lure_flood">
+        <item quantity="other">%1$s 次传送邀请/%2$s</item>
     </plurals>
     <string name="world_grief_guard_detail_window_seconds">%1$s秒</string>
     <string name="world_grief_guard_incidents_empty">本次会话暂无自动隔离的来源。</string>
@@ -3019,9 +3044,15 @@
     <string name="world_grief_guard_panic_toggle_title">反骚扰紧急护盾</string>
     <string name="world_grief_guard_quarantine_banner_title">已自动隔离 %1$s</string>
     <string name="world_grief_guard_reason_attachment_burst">附件突发</string>
+    <string name="world_grief_guard_reason_chat_flood">聊天刷屏</string>
     <string name="world_grief_guard_reason_crasher_arc">崩溃虚拟形象 (ARC)</string>
+    <string name="world_grief_guard_reason_im_flood">私信刷屏</string>
+    <string name="world_grief_guard_reason_newline_flood">换行符刷屏</string>
+    <string name="world_grief_guard_reason_offer_flood">物品赠送刷屏</string>
     <string name="world_grief_guard_reason_particle_flood">粒子洪泛</string>
+    <string name="world_grief_guard_reason_script_dialog_flood">脚本弹窗刷屏</string>
     <string name="world_grief_guard_reason_sound_spam">音频刷屏</string>
+    <string name="world_grief_guard_reason_teleport_lure_flood">传送邀请刷屏</string>
     <string name="world_grief_guard_status_permanent">已永久拉黑</string>
     <string name="world_grief_guard_status_restored">已恢复（本次会话豁免）</string>
     <string name="world_grief_guard_status_temporary">临时隔离中</string>

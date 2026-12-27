@@ -20,6 +20,11 @@ import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.TypedPrefValue
 import app.linkpoint.viewer.data.alwaysShowFriends
+import app.linkpoint.viewer.data.antiSpamEnabled
+import app.linkpoint.viewer.data.antiSpamEventThreshold
+import app.linkpoint.viewer.data.antiSpamIncludeOwnObjects
+import app.linkpoint.viewer.data.antiSpamNewlineCap
+import app.linkpoint.viewer.data.antiSpamWindowSeconds
 import app.linkpoint.viewer.data.appUpdatesChannelRevision
 import app.linkpoint.viewer.data.appUpdatesToneUri
 import app.linkpoint.viewer.data.autoAcceptFriendTp
@@ -443,6 +448,12 @@ class ViewerHostSettingsBackupController(
         host.notifyGroupChat.value = prefs.notifyGroupChat
         host.notifyLocalChat.value = prefs.notifyLocalChat
         host.notifyInventoryOffers.value = prefs.notifyInventoryOffers
+        host.antiSpamEnabled.value = prefs.antiSpamEnabled
+        host.antiSpamEventThreshold.value = prefs.antiSpamEventThreshold
+        host.antiSpamWindowSeconds.value = prefs.antiSpamWindowSeconds
+        host.antiSpamNewlineCap.value = prefs.antiSpamNewlineCap
+        host.antiSpamIncludeOwnObjects.value = prefs.antiSpamIncludeOwnObjects
+        host.syncAntiSpamConfigToGriefGuard()
         host.notifyWorldAlerts.value = prefs.notifyWorldAlerts
         host.notifyRadarAlerts.value = prefs.notifyRadarAlerts
         host.notifyMcpApprovals.value = prefs.notifyMcpApprovals

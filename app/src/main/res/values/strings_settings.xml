@@ -569,6 +569,20 @@
         <item quantity="other">RLVa active (%1$d restrictions)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa disabled</string>
+    <string name="settings_anti_spam_enabled_summary_off">Communication flood and newline-bomb protection is paused</string>
+    <string name="settings_anti_spam_enabled_summary_on">Auto-quarantine chat, IM, script dialog, offer, and teleport lure floods</string>
+    <string name="settings_anti_spam_enabled_title">Enable anti-spam protection</string>
+    <string name="settings_anti_spam_event_threshold_label">Burst limit (events)</string>
+    <string name="settings_anti_spam_event_threshold_summary">Quarantine a source after this many messages, dialogs, or offers in one window</string>
+    <string name="settings_anti_spam_newline_cap_label">Max newlines per message</string>
+    <string name="settings_anti_spam_newline_cap_summary">Block chat or IM messages exceeding this many line breaks</string>
+    <string name="settings_anti_spam_own_objects_summary_off">Objects you own are exempt from anti-spam rate limits</string>
+    <string name="settings_anti_spam_own_objects_summary_on">Apply anti-spam rate limits to non-HUD objects you own</string>
+    <string name="settings_anti_spam_own_objects_title">Check own objects</string>
+    <string name="settings_anti_spam_section_title">Anti-Spam Protection</string>
+    <string name="settings_anti_spam_unblock_all_button">Unblock All Spam</string>
+    <string name="settings_anti_spam_window_seconds_label">Detection window (seconds)</string>
+    <string name="settings_anti_spam_window_seconds_summary">Rolling time window used to count rapid communication bursts</string>
     <string name="settings_appearance_badge_crt_off">CRT OFF</string>
     <string name="settings_appearance_badge_crt_on">CRT ON</string>
     <string name="settings_appearance_badge_crt_paused">CRT PAUSED</string>

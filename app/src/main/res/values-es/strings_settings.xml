@@ -575,6 +575,20 @@
         <item quantity="other">RLVa activo (%1$d restricciones)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa desactivado</string>
+    <string name="settings_anti_spam_enabled_summary_off">La protección contra inundaciones y bombas de saltos de línea está pausada</string>
+    <string name="settings_anti_spam_enabled_summary_on">Poner en cuarentena automática inundaciones de chat, MI, diálogos, ofertas y teletransportes</string>
+    <string name="settings_anti_spam_enabled_title">Activar protección antispam</string>
+    <string name="settings_anti_spam_event_threshold_label">Límite de ráfaga (eventos)</string>
+    <string name="settings_anti_spam_event_threshold_summary">Poner en cuarentena una fuente tras tantos mensajes, diálogos u ofertas en una ventana</string>
+    <string name="settings_anti_spam_newline_cap_label">Máx. saltos de línea por mensaje</string>
+    <string name="settings_anti_spam_newline_cap_summary">Bloquear mensajes de chat o MI que superen esta cantidad de saltos de línea</string>
+    <string name="settings_anti_spam_own_objects_summary_off">Tus objetos propios están exentos de los límites antispam</string>
+    <string name="settings_anti_spam_own_objects_summary_on">Aplicar límites antispam a tus objetos que no sean HUD</string>
+    <string name="settings_anti_spam_own_objects_title">Comprobar objetos propios</string>
+    <string name="settings_anti_spam_section_title">Protección antispam</string>
+    <string name="settings_anti_spam_unblock_all_button">Desbloquear todo el spam</string>
+    <string name="settings_anti_spam_window_seconds_label">Ventana de detección (segundos)</string>
+    <string name="settings_anti_spam_window_seconds_summary">Ventana móvil usada para contar ráfagas rápidas de comunicación</string>
     <string name="settings_appearance_badge_crt_off">CRT DESACTIVADO</string>
     <string name="settings_appearance_badge_crt_on">CRT ACTIVADO</string>
     <string name="settings_appearance_badge_crt_paused">CRT PAUSADO</string>
