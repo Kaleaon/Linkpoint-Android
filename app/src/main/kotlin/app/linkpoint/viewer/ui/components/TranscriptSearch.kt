@@ -859,6 +859,7 @@ internal fun ImInboxFilterBar(
     onQueryChange: (String) -> Unit,
     worldInput: WorldInputController,
     modifier: Modifier = Modifier,
+    horizontalPadding: Dp = LocalLinkpointDensity.current.screenPadding,
 ) {
     val filterLabel = stringResource(R.string.chat_im_inbox_filter_placeholder)
     ThemedTextField(
@@ -887,7 +888,7 @@ internal fun ImInboxFilterBar(
         singleLine = true,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
+            .padding(horizontal = horizontalPadding, vertical = 4.dp)
             .worldTextInputFocus(worldInput)
             .testTag("im_inbox_search_input"),
     )
