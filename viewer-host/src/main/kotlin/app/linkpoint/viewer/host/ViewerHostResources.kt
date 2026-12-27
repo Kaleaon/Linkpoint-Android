@@ -851,6 +851,10 @@ enum class ViewerHostStringKey(
     UNPACK_FALLBACK_OBJECT("Unpacked Object"),
     UNPACK_MOVED_AND_WEARING("Moved %1\$s to \"%2\$s\" and wearing %3\$s."),
     UNPACK_SUMMARY_WITH_SKIPPED("%1\$s (%2\$s.)"),
+    MORE_PROFILE_LABEL("My Profile"),
+    NOTIFICATION_EXTERNAL_WEB_LINK("External Web Link"),
+    SOCIAL_TELEPORT_DEFAULT_OFFER_MESSAGE("Join me"),
+    WORLD_SOUND_RADAR_UNKNOWN_SPEAKER("Avatar %1\$s"),
 }
 
 enum class ViewerHostPluralKey(

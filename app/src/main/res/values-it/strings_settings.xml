@@ -814,6 +814,7 @@
     <string name="settings_cache_shared_collada_export_stage_label">Area temporanea di esportazione COLLADA</string>
     <string name="settings_cache_shared_exports_label">Esportazioni condivise</string>
     <string name="settings_cache_shared_filamat_cache_label">Materiali shader compilati</string>
+    <string name="settings_cache_shared_gesture_soundboard_label">Tavola gesti</string>
     <string name="settings_cache_shared_hop_itineraries_label">Itinerari di salto</string>
     <string name="settings_cache_shared_inbound_shares_label">Immagini condivise in ingresso</string>
     <string name="settings_cache_shared_linden_ledger_label">Registro transazioni L$</string>
@@ -2284,6 +2285,17 @@
     <string name="settings_outfits_appearance_syncing_outfit_folders">Sincronizzazione cartelle outfit…</string>
     <string name="settings_outfits_appearance_texture_uuid_label">UUID texture</string>
     <string name="settings_outfits_appearance_textures_section">Texture %1$s</string>
+    <string name="settings_outfits_appearance_tint_apply">Applica</string>
+    <string name="settings_outfits_appearance_tint_hex_invalid">Inserisci un colore esadecimale a 3 o 6 cifre (es. #FF8800)</string>
+    <string name="settings_outfits_appearance_tint_hex_label">Colore esadecimale</string>
+    <string name="settings_outfits_appearance_tint_pick">Scegli colore</string>
+    <string name="settings_outfits_appearance_tint_picker_title">Tinta colore %1$s</string>
+    <string name="settings_outfits_appearance_tint_reset">Ripristina</string>
+    <string name="settings_outfits_appearance_tint_reset_status">Tinta colore di %1$s ripristinata</string>
+    <string name="settings_outfits_appearance_tint_reset_undo">Tinta colore di %1$s ripristinata</string>
+    <string name="settings_outfits_appearance_tint_restored_status">Tinta colore di %1$s recuperata</string>
+    <string name="settings_outfits_appearance_tint_section">Tinta colore</string>
+    <string name="settings_outfits_appearance_tint_swatch_cd">Scegli tinta colore, attualmente %1$s</string>
     <string name="settings_outfits_appearance_undid_edit">Ultima modifica forma annullata</string>
     <string name="settings_outfits_appearance_undo">Annulla</string>
     <string name="settings_outfits_appearance_undo_available_state">Annulla disponibile (%1$d)</string>

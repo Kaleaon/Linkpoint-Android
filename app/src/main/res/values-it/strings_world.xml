@@ -489,8 +489,13 @@
     <string name="hud_layout_edit_2d_banner_title">Modifica layout HUD 2D</string>
     <string name="hud_layout_edit_2d_button">Modifica layout HUD 2D</string>
     <string name="hud_layout_edit_2d_handle_cd">Maniglia di trascinamento di %1$s alla colonna %2$d, riga %3$d della griglia</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_down">Impossibile spostare %1$s più in basso</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_left">Impossibile spostare %1$s più a sinistra</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_right">Impossibile spostare %1$s più a destra</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_up">Impossibile spostare %1$s più in alto</string>
     <string name="hud_layout_edit_2d_nudge_down">Sposta %1$s in basso di una cella della griglia</string>
     <string name="hud_layout_edit_2d_nudge_left">Sposta %1$s a sinistra di una cella della griglia</string>
+    <string name="hud_layout_edit_2d_nudge_moved">%1$s spostato alla colonna %2$d, riga %3$d della griglia</string>
     <string name="hud_layout_edit_2d_nudge_right">Sposta %1$s a destra di una cella della griglia</string>
     <string name="hud_layout_edit_2d_nudge_up">Sposta %1$s in alto di una cella della griglia</string>
     <string name="hud_layout_edit_2d_reset_button">Ripristina posizioni (%1$s)</string>
@@ -5027,6 +5032,7 @@
     <string name="world_sound_radar_open_mixer">Apri mixer</string>
     <string name="world_sound_radar_popover_close_cd">Chiudi controlli rapidi audio</string>
     <string name="world_sound_radar_popover_hint">Solo audio di sessione · Tocca fuori per chiudere</string>
+    <string name="world_sound_radar_unknown_speaker">Avatar %1$s</string>
     <string name="world_sound_recent_tracks_clear">Cancella cronologia</string>
     <string name="world_sound_recent_tracks_clear_message">Questa azione rimuove tutta la cronologia dei brani salvata su questo dispositivo.</string>
     <string name="world_sound_recent_tracks_clear_title">Cancellare i brani recenti?</string>

@@ -629,6 +629,7 @@ internal fun DesktopCameraHudTaskbarToggle(
         contentDescription = toggleCd,
         shape = buttonShape,
         playInteractionSound = false,
+        allowHairlineTab = false,
         modifier = modifier
             .defaultMinSize(minWidth = minWidth, minHeight = minHeight)
             .then(

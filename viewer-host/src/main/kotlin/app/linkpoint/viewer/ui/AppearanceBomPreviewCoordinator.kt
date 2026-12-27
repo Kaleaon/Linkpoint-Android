@@ -43,6 +43,8 @@ import java.util.concurrent.atomic.AtomicLong
  *   the appearance editor session.
  * - Cancels stale composite jobs per baked channel if the user selects another texture before a
  *   prior decode finishes.
+ * - Fails closed without committing a partial composite if any contributing worn wearable or
+ *   required texture fails to fetch or convert.
  */
 class AppearanceBomPreviewCoordinator(
     private val scope: CoroutineScope,
@@ -83,6 +85,11 @@ class AppearanceBomPreviewCoordinator(
         val itemId: UUID?,
         val assetId: UUID?,
     )
+
+    private sealed interface LayerInputCollectionOutcome {
+        data class Ready(val inputs: List<AvatarLayerCompositor.LayerInput>) : LayerInputCollectionOutcome
+        data object Failed : LayerInputCollectionOutcome
+    }
 
     /**
      * Trigger an off-thread BoM composite preview for the baked channel affected by [teIndex]
@@ -265,12 +272,17 @@ class AppearanceBomPreviewCoordinator(
                 val wornSnapshot = wornWearablesProvider()
                 val editorSnapshot = editorStateProvider()
                 val boundedSize = previewSize.coerceIn(16, AvatarLayerCompositor.MAX_BAKE_SIZE)
-                val inputs = collectLayerInputs(
-                    bakedLayer = bakedLayer,
-                    wornWearables = wornSnapshot,
-                    editorState = editorSnapshot,
-                    targetSize = boundedSize,
-                )
+                val inputs = when (
+                    val outcome = collectLayerInputs(
+                        bakedLayer = bakedLayer,
+                        wornWearables = wornSnapshot,
+                        editorState = editorSnapshot,
+                        targetSize = boundedSize,
+                    )
+                ) {
+                    is LayerInputCollectionOutcome.Ready -> outcome.inputs
+                    LayerInputCollectionOutcome.Failed -> return@launch
+                }
                 ensureActive()
 
                 val rgbaTopDown = AvatarLayerCompositor.compositeToRgba(
@@ -318,7 +330,7 @@ class AppearanceBomPreviewCoordinator(
         wornWearables: Map<WearableType, List<WornWearable>>,
         editorState: BodyShapeEditorState,
         targetSize: Int,
-    ): List<AvatarLayerCompositor.LayerInput> {
+    ): LayerInputCollectionOutcome {
         val inputs = ArrayList<AvatarLayerCompositor.LayerInput>()
         for (wearableType in bakedLayer.contributingWearables) {
             val slotsForType = bakedLayer.textureSlotsFor(wearableType)
@@ -328,7 +340,8 @@ class AppearanceBomPreviewCoordinator(
             val resolvedWearables = ArrayList<LLWearable>()
             if (wornList.isNotEmpty()) {
                 for (worn in wornList) {
-                    val wearable = resolveWearable(wearableType, worn, editorState) ?: continue
+                    val wearable = resolveWearable(wearableType, worn, editorState)
+                        ?: return LayerInputCollectionOutcome.Failed
                     val _ = resolvedWearables.add(wearable)
                 }
             } else {
@@ -360,10 +373,11 @@ class AppearanceBomPreviewCoordinator(
                         }
                         continue
                     }
-                    val decoded = awaitTexture(texId, targetSize) ?: continue
+                    val decoded = awaitTexture(texId, targetSize)
+                        ?: return LayerInputCollectionOutcome.Failed
                     val topDownImage = withContext(computeDispatcher) {
                         textureDataToTopDownJ2kImage(decoded, targetSize)
-                    } ?: continue
+                    } ?: return LayerInputCollectionOutcome.Failed
                     val _ = inputs.add(
                         AvatarLayerCompositor.LayerInput(
                             image = topDownImage,
@@ -376,7 +390,7 @@ class AppearanceBomPreviewCoordinator(
                 }
             }
         }
-        return inputs
+        return LayerInputCollectionOutcome.Ready(inputs)
     }
 
     private suspend fun resolveWearable(

@@ -489,8 +489,13 @@
     <string name="hud_layout_edit_2d_banner_title">Editando diseño del HUD 2D</string>
     <string name="hud_layout_edit_2d_button">Editar diseño del HUD 2D</string>
     <string name="hud_layout_edit_2d_handle_cd">Control de arrastre de %1$s en la columna %2$d, fila %3$d de la cuadrícula</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_down">No se puede mover %1$s más abajo</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_left">No se puede mover %1$s más a la izquierda</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_right">No se puede mover %1$s más a la derecha</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_up">No se puede mover %1$s más arriba</string>
     <string name="hud_layout_edit_2d_nudge_down">Mover %1$s una celda de cuadrícula hacia abajo</string>
     <string name="hud_layout_edit_2d_nudge_left">Mover %1$s una celda de cuadrícula hacia la izquierda</string>
+    <string name="hud_layout_edit_2d_nudge_moved">%1$s movido a la columna %2$d, fila %3$d de la cuadrícula</string>
     <string name="hud_layout_edit_2d_nudge_right">Mover %1$s una celda de cuadrícula hacia la derecha</string>
     <string name="hud_layout_edit_2d_nudge_up">Mover %1$s una celda de cuadrícula hacia arriba</string>
     <string name="hud_layout_edit_2d_reset_button">Restablecer posiciones (%1$s)</string>
@@ -5027,6 +5032,7 @@
     <string name="world_sound_radar_open_mixer">Abrir mezclador</string>
     <string name="world_sound_radar_popover_close_cd">Cerrar controles rápidos de sonido</string>
     <string name="world_sound_radar_popover_hint">Solo audio de sesión · Toca fuera para cerrar</string>
+    <string name="world_sound_radar_unknown_speaker">Avatar %1$s</string>
     <string name="world_sound_recent_tracks_clear">Borrar historial</string>
     <string name="world_sound_recent_tracks_clear_message">Esto elimina todo el historial de canciones guardado en este dispositivo.</string>
     <string name="world_sound_recent_tracks_clear_title">¿Borrar canciones recientes?</string>
