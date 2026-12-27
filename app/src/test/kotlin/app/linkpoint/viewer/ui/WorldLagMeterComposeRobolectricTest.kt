@@ -6,9 +6,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -35,9 +39,13 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.compose.ui.zIndex
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
+import app.linkpoint.core.tools.HopItinerary
+import app.linkpoint.core.tools.HopItineraryStop
+import app.linkpoint.core.tools.HopStopStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
@@ -886,5 +894,179 @@ class WorldLagMeterComposeRobolectricTest {
             "Dropping topStartEndPadding on row two lets overlay exceed narrow 148dp floor (${overlayBounds.width})",
             overlayBounds.width <= rowTwoWidth + 0.5.dp,
         )
+    }
+
+    @Test
+    fun perfOverlayHeaderControlsDoNotIntersectTopBannerOrHopItineraryAndRemainClickable() {
+        val latestWorldStatsFlow = MutableStateFlow(sampleWorldStats())
+        val preloadTelemetryFlow = MutableStateFlow(PredictivePreloadTelemetry())
+        val viewportWidth = 360.dp
+        val viewportHeight = 800.dp
+        val hudTopClearance = 66.dp
+        val bannerHeight = 56.dp
+        val hopHeight = 88.dp
+        val perfLagStartPad = 8.dp
+        val topStartEndPadding = 64.dp
+        val perfAvailableWidth = computeTopStartAvailableWidth(
+            viewportWidthDp = viewportWidth,
+            topStartEndPadding = topStartEndPadding,
+            startPadding = perfLagStartPad,
+            perfOverlayScale = 1.0f,
+        )
+        val leadingOcclusion = perfLagStartPad + perfAvailableWidth + HUD_SLOT_HORIZONTAL_GUTTER
+        val topBannerLayout = computeTopBannerSlotLayout(
+            viewportWidthDp = viewportWidth,
+            minimapVisible = false,
+            minimapWidthDp = HUD_MINIMAP_COMPACT_WIDTH,
+            leadingOcclusionWidthDp = leadingOcclusion,
+        )
+        assertFalse(
+            "Compact 360dp viewport must fall back vertically rather than clearing PERF_LAG horizontally",
+            topBannerLayout.leadingClearedHorizontally,
+        )
+        val hopTopPadding = computeHopItineraryTopClearance(
+            hudTopClearance = hudTopClearance,
+            bannerActive = true,
+            measuredBannerHeight = bannerHeight,
+        )
+        val perfLagTopOffset = computePerfLagTopOffsetDp(
+            showTopEssentialsBar = true,
+            measuredTopEssentialsHeightDp = 58.dp,
+            measuredTopEndHeightDp = 58.dp,
+            viewportWidthDp = viewportWidth,
+            topStartEndPadding = topStartEndPadding,
+            startPadding = perfLagStartPad,
+            clearTopCenterStack = !topBannerLayout.leadingClearedHorizontally,
+            hudTopClearanceDp = hudTopClearance,
+            bannerActive = true,
+            measuredBannerHeightDp = bannerHeight,
+            hopItineraryActive = true,
+            measuredHopItineraryHeightDp = hopHeight,
+        )
+        val perfLagMaxHeight = computePerfOverlayMaxHeightDp(
+            viewportHeightDp = viewportHeight,
+            topOffsetDp = perfLagTopOffset,
+            bottomClearanceDp = 70.dp,
+        )
+        val itinerary = HopItinerary(
+            id = "tour-collision-check",
+            name = "Telemetry Check",
+            stops = listOf(
+                HopItineraryStop(id = "s1", title = "Stop One", regionName = "Alpha", status = HopStopStatus.PENDING),
+                HopItineraryStop(id = "s2", title = "Stop Two", regionName = "Beta", status = HopStopStatus.PENDING),
+            ),
+        )
+        var closeClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    // PERF_LAG composed before top-center banner and hop itinerary, matching WorldHudTopOverlay Z-order.
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = perfLagStartPad, top = perfLagTopOffset, end = topStartEndPadding),
+                    ) {
+                        WorldStatsAndPerformanceOverlay(
+                            perfMonitorEnabled = true,
+                            showRenderStats = false,
+                            latestWorldStatsFlow = latestWorldStatsFlow,
+                            preloadTelemetryFlow = preloadTelemetryFlow,
+                            vramBudgetMb = 512,
+                            developerMode = true,
+                            onDisablePerfMonitor = { closeClicks++ },
+                            maxOverlayWidth = perfAvailableWidth,
+                            showLagMeter = false,
+                            perfOverlayScale = 1.0f,
+                            maxOverlayHeight = perfLagMaxHeight,
+                        )
+                    }
+                    // Top-Center banner slot drawn above PERF_LAG with zIndex(1f).
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .padding(
+                                top = hudTopClearance,
+                                start = topBannerLayout.startPaddingDp,
+                                end = topBannerLayout.endPaddingDp,
+                            )
+                            .zIndex(1f),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .widthIn(max = topBannerLayout.maxWidthDp)
+                                .defaultMinSize(minHeight = bannerHeight)
+                                .testTag("world_top_center_banner_slot"),
+                        ) {
+                            Text("Autopilot active")
+                        }
+                    }
+                    // Default-slot HopItineraryHudPill composed after top banner.
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(
+                                top = hopTopPadding,
+                                start = maxOf(HUD_BOTTOM_CLUSTER_EDGE_PADDING, topBannerLayout.startPaddingDp),
+                                end = maxOf(HUD_BOTTOM_CLUSTER_EDGE_PADDING, topBannerLayout.endPaddingDp),
+                            ),
+                    ) {
+                        HopItineraryHudPill(
+                            itinerary = itinerary,
+                            paused = false,
+                            collapsed = true,
+                            onToggleCollapsed = {},
+                            onNextStop = {},
+                            onSkipStop = {},
+                            onTogglePause = {},
+                            onExit = {},
+                            maxWidth = topBannerLayout.maxWidthDp,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val bannerBounds = composeRule.onNodeWithTag("world_top_center_banner_slot")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val hopBounds = composeRule.onNodeWithTag("hop_itinerary_hud_pill")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val headerToggleBounds = composeRule.onNodeWithTag("world_perf_overlay_header_toggle")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val closeButtonBounds = composeRule.onNodeWithTag("world_perf_overlay_close_button")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        fun overlaps(a: androidx.compose.ui.unit.DpRect, b: androidx.compose.ui.unit.DpRect): Boolean = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+
+        assertFalse(
+            "Header toggle ($headerToggleBounds) must not intersect top banner ($bannerBounds)",
+            overlaps(headerToggleBounds, bannerBounds),
+        )
+        assertFalse(
+            "Header toggle ($headerToggleBounds) must not intersect hop itinerary ($hopBounds)",
+            overlaps(headerToggleBounds, hopBounds),
+        )
+        assertFalse(
+            "Close button ($closeButtonBounds) must not intersect top banner ($bannerBounds)",
+            overlaps(closeButtonBounds, bannerBounds),
+        )
+        assertFalse(
+            "Close button ($closeButtonBounds) must not intersect hop itinerary ($hopBounds)",
+            overlaps(closeButtonBounds, hopBounds),
+        )
+
+        // Verify both header toggle and close button remain interactive and unobstructed.
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_header_toggle").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_close_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, closeClicks)
     }
 }
