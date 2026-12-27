@@ -238,10 +238,19 @@ class DestructiveActionGuardsTest {
         )
 
         val session = readCoreSource("src/main/kotlin/app/linkpoint/core/ViewerSession.kt")
+        val updatePropsDelegatePattern =
+            Regex(
+                """fun\s+updateParcelProperties\([\s\S]*?\):\s*Boolean\s*=\s*updateParcelPropertiesInternal\(""",
+            )
+        assertTrue(
+            "ViewerSession.updateParcelProperties must delegate to updateParcelPropertiesInternal",
+            updatePropsDelegatePattern.find(session) != null,
+        )
+        val domainExtensions = readCoreSource("src/main/kotlin/app/linkpoint/core/ViewerSessionDomainExtensions.kt")
         val updatePropsFn =
-            session
-                .substringAfter("fun updateParcelProperties(")
-                .substringBefore("fun updateParcelAccessList(")
+            domainExtensions
+                .substringAfter("fun ViewerSession.updateParcelPropertiesInternal(")
+                .substringBefore("internal suspend fun ViewerSession.prefetchMissingObjectNamesInternal(")
         assertTrue("updateParcelProperties must check canManageParcel", updatePropsFn.contains("canManageParcel("))
         assertFalse(
             "updateParcelProperties must not optimistically mutate _parcel.value",
@@ -249,21 +258,21 @@ class DestructiveActionGuardsTest {
         )
 
         // updateParcelAccessList is a one-line delegate on ViewerSession; the
-        // canManageParcel guard lives in the extracted handler body.
+        // canManageParcel guard lives in the extracted extension body.
         val updateAccessDelegatePattern =
             Regex(
                 """fun\s+updateParcelAccessList\(\s*isBanList:\s*Boolean,\s*entries:\s*List<ParcelAccessEntry>\s*\):\s*Boolean\s*=\s*""" +
-                    """mapLandmarkHandler\.updateParcelAccessList\(\s*isBanList,\s*entries\s*\)""",
+                    """updateParcelAccessListImpl\(\s*isBanList,\s*entries\s*\)""",
             )
         assertTrue(
-            "ViewerSession.updateParcelAccessList must delegate to mapLandmarkHandler",
+            "ViewerSession.updateParcelAccessList must delegate to updateParcelAccessListImpl",
             updateAccessDelegatePattern.find(session) != null,
         )
         val handler = readCoreSource("src/main/kotlin/app/linkpoint/core/ViewerSessionMapLandmarkHandler.kt")
         val updateAccessFn =
             handler
-                .substringAfter("fun updateParcelAccessList(")
-                .substringBefore("fun requestParcelExperienceLists(")
+                .substringAfter("fun ViewerSession.updateParcelAccessListImpl(")
+                .substringBefore("internal fun ViewerSession.requestParcelExperienceListsImpl(")
         assertTrue("updateParcelAccessList must check canManageParcel", updateAccessFn.contains("canManageParcel("))
         assertFalse(
             "updateParcelAccessList must not optimistically mutate _parcelBannedList.value",

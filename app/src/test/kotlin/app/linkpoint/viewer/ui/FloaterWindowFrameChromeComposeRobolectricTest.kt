@@ -28,6 +28,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
@@ -81,6 +83,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
+import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -162,9 +165,11 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomEnd = 14.dp, bottomStart = 14.dp),
             activeExpanded.shape,
         )
-        val _ = composeRule.onNodeWithTag("floater_elbow_badge_chat")
+        val activeExpandedBadge = composeRule.onNodeWithTag("floater_elbow_badge_chat")
             .assertIsDisplayed()
-            .assertTextEquals("LCARS")
+            .fetchSemanticsNode()
+        assertEquals("LCARS", activeExpandedBadge.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(activeExpandedBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
         val _ = composeRule.onNodeWithTag("floater_body_chat").assertIsDisplayed()
         for (tag in listOf("floater_shade_chat", "floater_minimise_chat", "floater_close_chat")) {
             val _ = composeRule.onNodeWithTag(tag)
@@ -177,9 +182,11 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         val inactiveExpanded = requireNotNull(capturedChrome)
         assertEquals("SYS", inactiveExpanded.elbowBadge.label)
-        val _ = composeRule.onNodeWithTag("floater_elbow_badge_chat")
+        val inactiveExpandedBadge = composeRule.onNodeWithTag("floater_elbow_badge_chat")
             .assertIsDisplayed()
-            .assertTextEquals("SYS")
+            .fetchSemanticsNode()
+        assertEquals("SYS", inactiveExpandedBadge.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(inactiveExpandedBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
         val _ = composeRule.onNodeWithTag("floater_body_chat").assertIsDisplayed()
 
         // State 3: Active + Shaded
@@ -191,9 +198,11 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val activeShaded = requireNotNull(capturedChrome)
         assertEquals(RoundedCornerShape(22.dp), activeShaded.shape)
         assertEquals("LCARS", activeShaded.elbowBadge.label)
-        val _ = composeRule.onNodeWithTag("floater_elbow_badge_chat")
+        val activeShadedBadge = composeRule.onNodeWithTag("floater_elbow_badge_chat")
             .assertIsDisplayed()
-            .assertTextEquals("LCARS")
+            .fetchSemanticsNode()
+        assertEquals("LCARS", activeShadedBadge.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(activeShadedBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
         composeRule.onNodeWithTag("floater_body_chat").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_floater_chat")
             .assertHeightIsEqualTo(maxOf(activeShaded.titleBarHeight, 48.dp))
@@ -209,9 +218,11 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val inactiveShaded = requireNotNull(capturedChrome)
         assertEquals(RoundedCornerShape(22.dp), inactiveShaded.shape)
         assertEquals("SYS", inactiveShaded.elbowBadge.label)
-        val _ = composeRule.onNodeWithTag("floater_elbow_badge_chat")
+        val inactiveShadedBadge = composeRule.onNodeWithTag("floater_elbow_badge_chat")
             .assertIsDisplayed()
-            .assertTextEquals("SYS")
+            .fetchSemanticsNode()
+        assertEquals("SYS", inactiveShadedBadge.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(inactiveShadedBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
         composeRule.onNodeWithTag("floater_body_chat").assertDoesNotExist()
 
         // Interactive callbacks remain wired in shaded state
@@ -262,9 +273,11 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         }
 
         // Start in LCARS
-        val _ = composeRule.onNodeWithTag("floater_elbow_badge_radar")
+        val radarBadge = composeRule.onNodeWithTag("floater_elbow_badge_radar")
             .assertIsDisplayed()
-            .assertTextEquals("LCARS")
+            .fetchSemanticsNode()
+        assertEquals("LCARS", radarBadge.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(radarBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
 
         // Switch to Win95 (BEVEL frame & BEVEL 28dp action buttons, no elbow badge)
         composeRule.runOnIdle { activeLayout = LayoutPacks.WIN95 }

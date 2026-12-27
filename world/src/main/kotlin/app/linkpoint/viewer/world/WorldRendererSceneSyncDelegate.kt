@@ -56,7 +56,7 @@ internal class WorldRendererSceneSyncDelegate(
                 pbrAlphaModeForFace = pbrAlphaModeForFace,
                 textureHasAlpha = textureHasAlpha,
                 meshOccluderProxyBox = meshOccluderProxyBox,
-                heightmapSnapshot = heightmapSnapshot,
+                heightmapSnapshot = if (filter.showTerrain) heightmapSnapshot else null,
             )
         }
     }

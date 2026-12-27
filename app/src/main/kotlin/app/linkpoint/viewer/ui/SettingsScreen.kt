@@ -567,7 +567,6 @@ internal fun SettingsScreen(
     val lp = LocalLinkpoint.current
     val activeLayout = LocalLinkpointLayout.current
     val currentPalette by host.palette.collectAsStateWithLifecycle()
-    val currentLayout by host.layout.collectAsStateWithLifecycle()
     val activePalette = Palettes.byKey(currentPalette)
     val activeGroup = activePalette.family()
 
@@ -921,7 +920,6 @@ internal fun SettingsScreen(
                                 val uiEffects by host.uiEffectsState.collectAsStateWithLifecycle()
                                 var showAppearanceStudio by rememberSaveable { mutableStateOf(false) }
                                 AppearanceStudioLauncherCard(
-                                    currentLayoutKey = currentLayout,
                                     currentPaletteKey = currentPalette,
                                     crtEffectsEnabled = uiEffects.crtEffectsEnabled,
                                     crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
