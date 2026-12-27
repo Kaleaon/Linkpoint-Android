@@ -9501,11 +9501,101 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         self.assertNotIn("PR_CREATE_TOKEN", prune_step["env"])
         self.assertIn("--verify-refresh-token", prune_step["run"])
 
+    def test_pr_branch_cleanup_workflow_shares_pinned_github_app_token(self) -> None:
+        cleanup_path = REPO_ROOT / ".github/workflows/pr-branch-cleanup.yml"
+        ruby_extract = subprocess.run(
+            [
+                "ruby",
+                "-ryaml",
+                "-rjson",
+                "-e",
+                (
+                    'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), '
+                    "permitted_classes: [Symbol], aliases: true); "
+                    "puts JSON.generate(wf)"
+                ),
+                str(cleanup_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        wf = json.loads(ruby_extract.stdout)
+        steps = wf["jobs"]["post-merge-push-guard"]["steps"]
+
+        app_creds_steps = [s for s in steps if s.get("id") == "app-creds"]
+        self.assertEqual(len(app_creds_steps), 1)
+        self.assertEqual(
+            app_creds_steps[0]["env"]["PR_AUDIT_APP_ID"],
+            "${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}",
+        )
+        self.assertEqual(
+            app_creds_steps[0]["env"]["PR_AUDIT_APP_PRIVATE_KEY"],
+            "${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}",
+        )
+
+        # Verify app-creds fails closed when only one App credential is configured.
+        app_creds_script = app_creds_steps[0]["run"]
+        for app_id, private_key, expected_rc, expected_out in (
+            ("12345", "pem-key", 0, "configured=true"),
+            ("", "", 0, "configured=false"),
+            ("12345", "", 1, ""),
+            ("", "pem-key", 1, ""),
+        ):
+            with self.subTest(app_id=bool(app_id), private_key=bool(private_key)):
+                with tempfile.TemporaryDirectory() as tmpdir:
+                    out_file = Path(tmpdir) / "github_output"
+                    out_file.write_text("", encoding="utf-8")
+                    proc = subprocess.run(
+                        ["bash", "-c", app_creds_script],
+                        env={
+                            "PATH": audit.os.environ.get("PATH", "/usr/bin:/bin"),
+                            "GITHUB_OUTPUT": str(out_file),
+                            "PR_AUDIT_APP_ID": app_id,
+                            "PR_AUDIT_APP_PRIVATE_KEY": private_key,
+                        },
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(proc.returncode, expected_rc, proc.stdout + proc.stderr)
+                    if expected_rc == 0:
+                        self.assertEqual(out_file.read_text(encoding="utf-8").strip(), expected_out)
+                    else:
+                        self.assertIn("Incomplete GitHub App configuration", proc.stdout + proc.stderr)
+
+        app_token_steps = [
+            s
+            for s in steps
+            if str(s.get("uses") or "").startswith("actions/create-github-app-token@")
+        ]
+        self.assertEqual(len(app_token_steps), 1)
+        app_step = app_token_steps[0]
+        app_uses = str(app_step["uses"]).split("#", 1)[0].strip()
+        self.assertRegex(app_uses, r"^actions/create-github-app-token@[0-9a-f]{40}$")
+        self.assertFalse(app_step.get("continue-on-error", False))
+        self.assertEqual(app_step["with"]["owner"], "${{ github.repository_owner }}")
+        self.assertEqual(app_step["with"]["repositories"], "${{ github.event.repository.name }}")
+        self.assertEqual(app_step["with"]["permission-contents"], "write")
+        self.assertEqual(app_step["with"]["permission-pull-requests"], "write")
+
+        checkout = steps[0]
+        self.assertEqual(checkout["with"]["ref"], "${{ github.event.repository.default_branch }}")
+        self.assertFalse(checkout["with"]["persist-credentials"])
+
+        guard_step = steps[-1]
+        self.assertEqual(guard_step["env"]["APP_CONFIGURED"], "${{ steps.app-creds.outputs.configured }}")
+        self.assertEqual(guard_step["env"]["APP_PR_CREATE_TOKEN"], "${{ steps.app-token.outputs.token }}")
+        self.assertEqual(guard_step["env"]["SECRET_PR_AUTOMATION_TOKEN"], "${{ secrets.PR_AUTOMATION_TOKEN }}")
+        self.assertNotIn("PR_CREATE_TOKEN", guard_step["env"])
+        self.assertIn("--verify-refresh-token", guard_step["run"])
+
 
 class RefreshCredentialVerificationTest(unittest.TestCase):
     def test_configured_app_cannot_silently_fallback_in_either_workflow(self) -> None:
         for workflow, begin, finish, selected, app_var in (
             ("branch-hygiene.yml", 'PR_CREATE_TOKEN=""', "unset APP_PR_CREATE_TOKEN SECRET_PR_AUTOMATION_TOKEN", "PR_CREATE_TOKEN", "APP_PR_CREATE_TOKEN"),
+            ("pr-branch-cleanup.yml", 'PR_CREATE_TOKEN=""', "unset APP_PR_CREATE_TOKEN SECRET_PR_AUTOMATION_TOKEN", "PR_CREATE_TOKEN", "APP_PR_CREATE_TOKEN"),
             ("pr-audit.yml", 'BRANCH_UPDATE_TOKEN=""', "unset APP_BRANCH_UPDATE_TOKEN SECRET_BRANCH_UPDATE_TOKEN SECRET_PR_AUTOMATION_TOKEN", "BRANCH_UPDATE_TOKEN", "APP_BRANCH_UPDATE_TOKEN"),
         ):
             source = (REPO_ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
@@ -9515,19 +9605,21 @@ class RefreshCredentialVerificationTest(unittest.TestCase):
             end = source.index("          " + finish, start) + len("          " + finish)
             selection = "\n".join(line[10:] for line in source[start:end].splitlines())
             script = "set -euo pipefail\n" + selection + f'\nprintf "%s" "${{{selected}}}"\n'
-            for configured, app_token, expected, status in (
-                ("true", "", "", 1),
-                ("true", "dummy-app", "dummy-app", 0),
-                ("false", "", "dummy-pat", 0),
+            for configured, app_token, pat_token, expected, status in (
+                ("true", "", "dummy-pat", "", 1),
+                ("true", "dummy-app", "dummy-pat", "dummy-app", 0),
+                ("false", "", "dummy-pat", "dummy-pat", 0),
+                ("false", "", "", "", 0),
             ):
-                with self.subTest(workflow=workflow, configured=configured, status=status):
+                with self.subTest(workflow=workflow, configured=configured, pat=bool(pat_token), status=status):
                     proc = subprocess.run(
                         ["bash", "-c", script],
                         env={
                             "PATH": audit.os.environ.get("PATH", "/usr/bin:/bin"),
+                            "GH_TOKEN": "default-github-token",
                             "APP_CONFIGURED": configured,
                             app_var: app_token,
-                            "SECRET_PR_AUTOMATION_TOKEN": "dummy-pat",
+                            "SECRET_PR_AUTOMATION_TOKEN": pat_token,
                             "SECRET_BRANCH_UPDATE_TOKEN": "",
                         },
                         capture_output=True, text=True, check=False,
@@ -9535,6 +9627,7 @@ class RefreshCredentialVerificationTest(unittest.TestCase):
                     self.assertEqual(proc.returncode, status, proc.stderr)
                     if status == 0:
                         self.assertEqual(proc.stdout, expected)
+                        self.assertNotEqual(proc.stdout, "default-github-token")
                     else:
                         self.assertNotIn("dummy-pat", proc.stdout + proc.stderr)
 

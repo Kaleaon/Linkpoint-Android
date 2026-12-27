@@ -195,6 +195,7 @@ jobs:
             --export-keys \
             --no-configuration-cache \
             --no-build-cache \
+            -Dorg.gradle.unsafe.isolated-projects=false \
             --no-daemon \
             --stacktrace
 
@@ -231,6 +232,7 @@ jobs:
             --export-keys \
             --no-configuration-cache \
             --no-build-cache \
+            -Dorg.gradle.unsafe.isolated-projects=false \
             --no-daemon \
             --stacktrace
 
@@ -246,6 +248,7 @@ jobs:
             -PspotlessRatchetFrom=HEAD \
             -Plinkpoint.jvmOnly=true \
             --dependency-verification=strict \
+            -Dorg.gradle.unsafe.isolated-projects=false \
             --no-configuration-cache \
             --build-cache \
             --no-daemon \

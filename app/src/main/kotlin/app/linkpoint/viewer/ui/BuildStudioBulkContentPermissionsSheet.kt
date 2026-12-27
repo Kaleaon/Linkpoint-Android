@@ -299,8 +299,9 @@ internal fun BuildStudioBulkContentPermissionsSheet(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Text(
-                            text = stringResource(
-                                R.string.world_build_studio_bulk_content_perms_progress,
+                            text = pluralStringResource(
+                                R.plurals.world_build_studio_bulk_content_perms_progress,
+                                progress.totalMatchingItems,
                                 progress.processedItems,
                                 progress.totalMatchingItems,
                                 progress.skippedItems,
