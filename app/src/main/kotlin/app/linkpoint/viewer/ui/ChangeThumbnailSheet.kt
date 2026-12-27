@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -1117,7 +1117,8 @@ private fun ChangeThumbnailPreviewHeader(
             containerColor = cs.surfaceContainer,
             border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier
-                .width(176.dp)
+                .widthIn(max = 176.dp)
+                .fillMaxWidth()
                 .aspectRatio(4f / 3f)
                 .testTag("change_thumbnail_preview"),
         ) {
@@ -1236,7 +1237,8 @@ private fun ChangeThumbnailFeeConfirmDialog(
                     contentDescription = targetName,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .width(160.dp)
+                        .widthIn(max = 160.dp)
+                        .fillMaxWidth()
                         .aspectRatio(4f / 3f)
                         .clip(MaterialTheme.shapes.medium),
                 )

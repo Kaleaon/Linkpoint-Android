@@ -157,6 +157,56 @@ class WorldMinimapRadarChromeTest {
     }
 
     @Test
+    fun cyberpunkMinimapChromeMeetsWcagAaContrastAcrossAllPalettesAndHighContrast() {
+        for (highContrast in listOf(false, true)) {
+            val minRatio = ColorContrast.chromeFloor(highContrast)
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK)
+                val tokens = resolveMinimapRadarChromeTokens(
+                    navChrome = NavChrome.CYBERPUNK,
+                    colorScheme = cs,
+                    extra = extra,
+                    highContrast = highContrast,
+                )
+
+                val cyberpunkColors = requireNotNull(tokens.cyberpunkRadarColors)
+                val halo = requireNotNull(cyberpunkColors.halo) {
+                    "Expected opaque Cyberpunk minimap halo for ${palette.key} (highContrast=$highContrast)"
+                }
+                assertEquals(
+                    "Cyberpunk minimap halo must be opaque for ${palette.key} (highContrast=$highContrast)",
+                    1f,
+                    halo.alpha,
+                    0.0001f,
+                )
+
+                val crosshairRatio = ColorContrast.contrastRatio(cyberpunkColors.crosshair, halo)
+                val perimeterRatio = ColorContrast.contrastRatio(cyberpunkColors.perimeter, halo)
+                val cardinalTickRatio = ColorContrast.contrastRatio(cyberpunkColors.cardinalTick, halo)
+                val diagonalTickRatio = ColorContrast.contrastRatio(cyberpunkColors.diagonalTick, halo)
+
+                assertTrue(
+                    "Cyberpunk crosshair contrast $crosshairRatio < $minRatio for ${palette.key} (highContrast=$highContrast)",
+                    crosshairRatio >= minRatio,
+                )
+                assertTrue(
+                    "Cyberpunk perimeter contrast $perimeterRatio < $minRatio for ${palette.key} (highContrast=$highContrast)",
+                    perimeterRatio >= minRatio,
+                )
+                assertTrue(
+                    "Cyberpunk cardinal tick contrast $cardinalTickRatio < $minRatio for ${palette.key} (highContrast=$highContrast)",
+                    cardinalTickRatio >= minRatio,
+                )
+                assertTrue(
+                    "Cyberpunk diagonal tick contrast $diagonalTickRatio < $minRatio for ${palette.key} (highContrast=$highContrast)",
+                    diagonalTickRatio >= minRatio,
+                )
+            }
+        }
+    }
+
+    @Test
     fun minimapPerimeterRadiusKeepsTicksInsideCanvasBoundsAtStandardAndCompactSizes() {
         val canvasSizesDp = listOf(160f, 140f, 96f)
         val densities = listOf(1f, 1.5f, 2f, 2.625f, 3f)
@@ -179,7 +229,7 @@ class WorldMinimapRadarChromeTest {
                     artDecoOuterReach < halfSpan,
                 )
 
-                val cyberpunkOuterReach = radius + 4f
+                val cyberpunkOuterReach = radius + 4f + (2.2f + 2f * density) * 0.5f
                 assertTrue(
                     "Cyberpunk tick reach $cyberpunkOuterReach must stay within halfSpan $halfSpan (${sizeDp}dp @ ${density}x)",
                     cyberpunkOuterReach < halfSpan,
@@ -275,6 +325,90 @@ class WorldMinimapRadarChromeTest {
         )
         assertTrue(
             "Stargate minimap canvas must redraw during live yaw/sub-meter updates",
+            probe.radarCanvasDraws > initialRadarDraws,
+        )
+    }
+
+    @Test
+    fun cyberpunkMinimapPreservesZeroRecompositionDrawPhaseContract() {
+        val probe = MinimapPerfProbe()
+        val agentPosFlow = MutableStateFlow<Vec3?>(Vec3(128.0f, 128.0f, 25.0f))
+        val cameraYawFlow = MutableStateFlow(0f)
+        var hostView: View? = null
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val agentPosState = agentPosFlow.collectAsStateWithLifecycle()
+            val selfPosState = remember(agentPosState) {
+                derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
+            }
+            val cameraYawState = cameraYawFlow.collectAsStateWithLifecycle()
+            LinkpointTheme(palette = Palettes.byKey("midnight"), layout = LayoutPacks.CYBERPUNK) {
+                CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
+                    WorldMinimapOverlay(
+                        state = MiniMapState(visible = true, rotateWithCamera = true),
+                        selfPosState = selfPosState,
+                        selfId = null,
+                        cameraYawRadState = cameraYawState,
+                        nearbyAvatars = emptyList(),
+                        rlvaCanShowMinimap = true,
+                        rlvaCanShowLocation = true,
+                        onTapWalk = { _, _ -> },
+                        onLongPressTeleport = { _, _ -> },
+                        onCycleZoom = {},
+                        onToggleRotate = {},
+                        onClose = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("minimap_canvas").assertIsDisplayed()
+        val view = checkNotNull(hostView)
+        val initialBmp = captureViewBitmap(view)
+        initialBmp.recycle()
+
+        val initialOverlayCompositions = probe.overlayCompositions
+        val initialHeaderCompositions = probe.headerCompositions
+        val initialMenuCompositions = probe.menuCompositions
+        val initialBottomChipsCompositions = probe.bottomChipsCompositions
+        val initialRadarDraws = probe.radarCanvasDraws
+        assertTrue("Cyberpunk minimap canvas must draw on mount", initialRadarDraws >= 1)
+
+        for (i in 1..30) {
+            val subMeterOffset = ((i % 20) - 10) * 0.02f
+            composeRule.runOnUiThread {
+                cameraYawFlow.value = i * 0.12f
+                agentPosFlow.value = Vec3(128.0f + subMeterOffset, 128.0f - subMeterOffset, 25.0f)
+            }
+            composeRule.waitForIdle()
+            val frameBmp = captureViewBitmap(view)
+            frameBmp.recycle()
+        }
+
+        assertEquals(
+            "Cyberpunk minimap overlay must not recompose during live yaw/sub-meter updates",
+            0,
+            probe.overlayCompositions - initialOverlayCompositions,
+        )
+        assertEquals(
+            "Cyberpunk minimap header must not recompose during live yaw/sub-meter updates",
+            0,
+            probe.headerCompositions - initialHeaderCompositions,
+        )
+        assertEquals(
+            "Cyberpunk minimap menu must not recompose during live yaw/sub-meter updates",
+            0,
+            probe.menuCompositions - initialMenuCompositions,
+        )
+        assertEquals(
+            "Cyberpunk minimap bottom chips must not recompose during live yaw/sub-meter updates",
+            0,
+            probe.bottomChipsCompositions - initialBottomChipsCompositions,
+        )
+        assertTrue(
+            "Cyberpunk minimap canvas must redraw during live yaw/sub-meter updates",
             probe.radarCanvasDraws > initialRadarDraws,
         )
     }

@@ -1257,6 +1257,7 @@ object SharedSceneCuller {
         // while distant box prims behind closer walls can still be occluded cleanly.
         val testBoxes = scratch.testBoxes
         val testCandIdx = scratch.testCandidateIndices
+        val cullPosBuf = scratch.cullPos
         var testCount = 0
         for (i in 0 until candidates.size) {
             val c = candidates[i]
@@ -1295,28 +1296,53 @@ object SharedSceneCuller {
                     out = testBoxes,
                     offset = boxOff,
                 )
-            } else if (o.isAnimesh || scene.animeshRoot(o) != null) {
-                val r = worldObjectRadius(o)
-                OcclusionViewProj.packAabb(
-                    cx = c.pos.x,
-                    cy = c.pos.y,
-                    cz = c.pos.z,
-                    hx = r,
-                    hy = r,
-                    hz = r,
-                    out = testBoxes,
-                    offset = boxOff,
-                )
             } else {
-                OcclusionViewProj.packObb(
-                    center = c.pos,
-                    rot = c.rot,
-                    hx = maxOf(abs(o.scale.x) * 0.5f, 0.05f),
-                    hy = maxOf(abs(o.scale.y) * 0.5f, 0.05f),
-                    hz = maxOf(abs(o.scale.z) * 0.5f, 0.05f),
-                    out = testBoxes,
-                    offset = boxOff,
-                )
+                val animeshRoot = scene.animeshRoot(o)
+                if (o.isAnimesh || animeshRoot != null) {
+                    val useAnimeshRootBounds =
+                        animeshRoot != null && (animeshRoot.localId == o.localId || o.sculpt?.kind == SculptKind.MESH)
+                    val cx: Float
+                    val cy: Float
+                    val cz: Float
+                    val r: Float
+                    if (useAnimeshRootBounds) {
+                        if (animeshRoot.localId != o.localId && scene.worldPosition(animeshRoot, cullPosBuf, 0)) {
+                            cx = cullPosBuf[0]
+                            cy = cullPosBuf[1]
+                            cz = cullPosBuf[2]
+                        } else {
+                            cx = c.pos.x
+                            cy = c.pos.y
+                            cz = c.pos.z
+                        }
+                        r = scene.spatialBoundingRadius(o, animeshRoot)
+                    } else {
+                        cx = c.pos.x
+                        cy = c.pos.y
+                        cz = c.pos.z
+                        r = worldObjectRadius(o)
+                    }
+                    OcclusionViewProj.packAabb(
+                        cx = cx,
+                        cy = cy,
+                        cz = cz,
+                        hx = r,
+                        hy = r,
+                        hz = r,
+                        out = testBoxes,
+                        offset = boxOff,
+                    )
+                } else {
+                    OcclusionViewProj.packObb(
+                        center = c.pos,
+                        rot = c.rot,
+                        hx = maxOf(abs(o.scale.x) * 0.5f, 0.05f),
+                        hy = maxOf(abs(o.scale.y) * 0.5f, 0.05f),
+                        hz = maxOf(abs(o.scale.z) * 0.5f, 0.05f),
+                        out = testBoxes,
+                        offset = boxOff,
+                    )
+                }
             }
             testCandIdx[testCount] = i
             testCount++

@@ -624,7 +624,14 @@ internal class WorldRendererAvatarEffectsDelegate(
                         activeJointIndices = compacted?.activeJointIndices
                         val remappedBounds = if (compacted != null) decoded.jointBounds?.let { MeshSkinner.remapJointBounds(it, compacted.activeJointIndices) } else decoded.jointBounds
                         jointBounds = remappedBounds
-                        avatarRenderer.buildGpuSkinnedFaces(compacted?.faces ?: decoded.faces, effectiveBoneCount, assetId, lod, meshLevelCompacted = isCompacted)?.also { uploaded ->
+                        avatarRenderer.buildGpuSkinnedFaces(
+                            compacted?.faces ?: decoded.faces,
+                            effectiveBoneCount,
+                            assetId,
+                            lod,
+                            meshLevelCompacted = isCompacted,
+                            retainWireframeIndices = renderDebugFilter.showWireframe,
+                        )?.also { uploaded ->
                             if (uploaded.isNotEmpty()) {
                                 riggedMeshCache[cacheKey] = uploaded
                                 if (compacted != null) {
@@ -637,7 +644,13 @@ internal class WorldRendererAvatarEffectsDelegate(
                 } else {
                     activeJointIndices = null
                     jointBounds = decoded.jointBounds
-                    avatarRenderer.buildRiggedFaces(poseOwnerId, isAnimesh, decoded, fallbackScaleZ)
+                    avatarRenderer.buildRiggedFaces(
+                        poseOwnerId,
+                        isAnimesh,
+                        decoded,
+                        fallbackScaleZ,
+                        retainWireframeIndices = renderDebugFilter.showWireframe,
+                    )
                 } ?: return null
                 val boneCount = if (useGpu) effectiveBoneCount else 0
                 val hasInitialBounds = useGpu &&

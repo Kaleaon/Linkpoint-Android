@@ -45,10 +45,12 @@ configurations.configureEach {
 }
 
 dependencies {
-    api(project(":core"))
-    api(project(":world"))
-    api(project(":viewer-data"))
-    api(project(":media-audio"))
+    // api: ViewerHost exposes domain facade interfaces from :viewer-contracts in its public API.
+    api(project(":viewer-contracts"))
+    implementation(project(":core"))
+    implementation(project(":world"))
+    implementation(project(":viewer-data"))
+    implementation(project(":media-audio"))
     implementation(libs.androidx.core)
     implementation(libs.androidx.tracing)
     implementation(libs.androidx.appsearch)

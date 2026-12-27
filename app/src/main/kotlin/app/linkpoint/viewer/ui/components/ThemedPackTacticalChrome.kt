@@ -631,7 +631,7 @@ internal fun resolveChromeSurfaceFramingSpec(
     strokeWidth: Dp = 1.5.dp,
     showChevronNotches: Boolean = true,
     showTopEdgeTicks: Boolean = showChevronNotches,
-    highContrast: Boolean = false,
+    highContrast: Boolean,
 ): ChromeSurfaceFramingSpec {
     val chrome = LookResolver.toolPanelChromeFor(pack)
     val surfaceCornerFrame = chrome.surfaceCornerFrame
@@ -884,6 +884,7 @@ internal fun resolveStargateChromeFramingSpec(
     chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
     strokeWidth: Dp = 1.5.dp,
     showChevronNotches: Boolean = true,
+    highContrast: Boolean = false,
 ): StargateChromeFramingSpec {
     val spec = resolveChromeSurfaceFramingSpec(
         pack = pack,
@@ -894,6 +895,7 @@ internal fun resolveStargateChromeFramingSpec(
         chamferSize = chamferSize,
         strokeWidth = strokeWidth,
         showChevronNotches = showChevronNotches,
+        highContrast = highContrast,
     )
     return StargateChromeFramingSpec(
         isStargateFrame = spec.surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
