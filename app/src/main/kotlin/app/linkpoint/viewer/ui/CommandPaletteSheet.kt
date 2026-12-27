@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -83,9 +85,11 @@ import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.viewer.QuickRoutineStartResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
@@ -927,6 +931,16 @@ internal fun CommandPaletteSheetContent(
     )
 }
 
+internal fun resolveCommandPaletteSearchBarBorder(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isListening: Boolean,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
+    null
+} else {
+    look.borderStroke(color = if (isListening) colorScheme.primary else colorScheme.outlineVariant)
+}
+
 @Composable
 private fun CommandPaletteSearchBar(
     query: String,
@@ -969,6 +983,7 @@ private fun CommandPaletteSearchBar(
     }
 
     val searchPlaceholder = stringResource(R.string.world_command_palette_search_placeholder)
+    val tonalListening = isListening && look.look.card == CardStyle.TONAL && !look.highContrast
     LinkpointInlineTextField(
         value = query,
         onValueChange = onQueryChange,
@@ -979,8 +994,11 @@ private fun CommandPaletteSearchBar(
         textStyle = MaterialTheme.typography.bodyMedium,
         imeAction = ImeAction.Go,
         onSubmit = onSubmit,
-        border = look.borderStroke(
-            color = if (isListening) cs.primary else cs.outlineVariant,
+        containerColor = if (tonalListening) cs.secondaryContainer else null,
+        border = resolveCommandPaletteSearchBarBorder(
+            look = look,
+            colorScheme = cs,
+            isListening = isListening,
         ),
         contentPadding = PaddingValues(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 4.dp),
         minHeight = 52.dp,

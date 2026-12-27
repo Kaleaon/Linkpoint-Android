@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,7 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,6 +41,8 @@ import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -558,6 +559,7 @@ internal fun QuickPrefsAddSettingSheet(
     onPinSetting: (QuickPrefsCatalogEntry) -> Unit,
     onUnpinSetting: (String) -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -587,12 +589,16 @@ internal fun QuickPrefsAddSettingSheet(
         sheetState = sheetState,
         onClose = onDismiss,
         scrollableBody = false,
-        compactHeightScrollAdaptive = false,
-        modifier = Modifier.testTag("quick_prefs_add_setting_sheet"),
+        compactHeightScrollAdaptive = true,
+        compactBodyHeaderReserve = 124.dp,
+        modifier = modifier.testTag("quick_prefs_add_setting_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (!isUnifiedScroll) Modifier.weight(1f, fill = false) else Modifier),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             ThemedTextField(
@@ -628,20 +634,23 @@ internal fun QuickPrefsAddSettingSheet(
                     .testTag("quick_prefs_catalog_search"),
             )
 
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("quick_prefs_catalog_filter_row"),
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
             ) {
-                ThemedChip(
-                    selected = selectedCategory == null,
-                    onClick = { selectedCategory = null },
-                    label = { Text(stringResource(R.string.world_quick_prefs_catalog_all_categories)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("quick_prefs_catalog_filter_all"),
-                )
-                for (category in SettingsCategory.entries) {
+                item(key = "all") {
+                    ThemedChip(
+                        selected = selectedCategory == null,
+                        onClick = { selectedCategory = null },
+                        label = { Text(stringResource(R.string.world_quick_prefs_catalog_all_categories)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("quick_prefs_catalog_filter_all"),
+                    )
+                }
+                items(SettingsCategory.entries, key = { it.wireKey }) { category ->
                     ThemedChip(
                         selected = selectedCategory == category,
                         onClick = {
@@ -665,73 +674,82 @@ internal fun QuickPrefsAddSettingSheet(
                         .testTag("quick_prefs_catalog_empty"),
                 )
             } else {
-                LazyColumn(
+                CompactChromeAdaptiveList(
+                    items = filteredEntries,
+                    key = { it.prefKey },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 380.dp),
+                        .then(
+                            if (!isUnifiedScroll) {
+                                Modifier
+                                    .weight(1f, fill = false)
+                                    .heightIn(max = 380.dp)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .testTag("quick_prefs_catalog_list"),
                     verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                ) {
-                    items(filteredEntries, key = { it.prefKey }) { entry ->
-                        val isPinned = entry.prefKey in pinnedPrefKeys
-                        val title = stringResource(entry.titleRes)
-                        val typeSummary = QuickPrefsCatalog.controlTypeSummary(entry)
-                        val categoryLabel = stringResource(entry.category.titleRes)
+                ) { entry ->
+                    val isPinned = entry.prefKey in pinnedPrefKeys
+                    val title = stringResource(entry.titleRes)
+                    val typeSummary = QuickPrefsCatalog.controlTypeSummary(entry)
+                    val categoryLabel = stringResource(entry.category.titleRes)
 
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.CARD,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("quick_prefs_catalog_row_${entry.prefKey}"),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("quick_prefs_catalog_row_${entry.prefKey}"),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = cs.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = "$categoryLabel · $typeSummary",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                ThemedButton(
-                                    onClick = {
-                                        if (isPinned) {
-                                            onUnpinSetting(entry.prefKey)
-                                        } else {
-                                            onPinSetting(entry)
-                                        }
-                                    },
-                                    variant = if (isPinned) {
-                                        ThemedButtonVariant.TONAL
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "$categoryLabel · $typeSummary",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            ThemedButton(
+                                onClick = {
+                                    if (isPinned) {
+                                        onUnpinSetting(entry.prefKey)
                                     } else {
-                                        ThemedButtonVariant.PRIMARY
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("quick_prefs_catalog_pin_${entry.prefKey}"),
-                                ) {
-                                    Text(
-                                        stringResource(
-                                            if (isPinned) {
-                                                R.string.world_quick_prefs_catalog_added_badge
-                                            } else {
-                                                R.string.world_quick_prefs_catalog_add_button
-                                            },
-                                        ),
-                                    )
-                                }
+                                        onPinSetting(entry)
+                                    }
+                                },
+                                variant = if (isPinned) {
+                                    ThemedButtonVariant.TONAL
+                                } else {
+                                    ThemedButtonVariant.PRIMARY
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("quick_prefs_catalog_pin_${entry.prefKey}"),
+                            ) {
+                                Text(
+                                    stringResource(
+                                        if (isPinned) {
+                                            R.string.world_quick_prefs_catalog_added_badge
+                                        } else {
+                                            R.string.world_quick_prefs_catalog_add_button
+                                        },
+                                    ),
+                                )
                             }
                         }
                     }
