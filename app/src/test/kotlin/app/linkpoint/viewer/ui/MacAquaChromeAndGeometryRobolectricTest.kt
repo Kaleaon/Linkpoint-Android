@@ -53,6 +53,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
@@ -180,6 +181,8 @@ class MacAquaChromeAndGeometryRobolectricTest {
         for (palette in Palettes.ALL) {
             val cs = buildLinkpointColorScheme(palette, aqua)
             val lp = buildLinkpointExtraColors(palette, aqua)
+            val look = LookResolver.resolve(aqua, cs, lp)
+            val policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = true)
             val railStyle = resolveMacAquaTabGelStyle(
                 layout = aqua,
                 primaryContainer = cs.primaryContainer,
@@ -188,6 +191,7 @@ class MacAquaChromeAndGeometryRobolectricTest {
                 onPrimaryContainer = cs.onPrimaryContainer,
                 onPrimary = cs.onPrimary,
                 scrim = cs.scrim,
+                policy = policy,
             )
             val dockStyle = resolveMacAquaTabGelStyle(
                 layout = aqua,
@@ -197,6 +201,7 @@ class MacAquaChromeAndGeometryRobolectricTest {
                 onPrimaryContainer = cs.onPrimaryContainer,
                 onPrimary = cs.onPrimary,
                 scrim = cs.scrim,
+                policy = policy,
                 baseAlpha = 0.92f,
             )
 
@@ -226,14 +231,14 @@ class MacAquaChromeAndGeometryRobolectricTest {
                 dockDotContrast >= ColorContrast.WCAG_AA_CHROME,
             )
 
-            val sayGel = resolveDesktopChatSayAquaGelStyle(cs, lp.specularHighlight)
+            val sayGel = resolveDesktopChatSayAquaGelStyle(cs, lp.specularHighlight, policy)
             val sayPeak = macAquaGelSpecularPeak(sayGel.base, sayGel.highlight)
             assertTrue(
                 "SAY contentColor (${palette.key}) contrast vs specular peak must be >= ${ColorContrast.WCAG_AA_TEXT}",
                 ColorContrast.contrastRatio(requireNotNull(sayGel.contentColor), sayPeak) >= ColorContrast.WCAG_AA_TEXT,
             )
 
-            val controlGel = resolveMacAquaControlGelColors(cs, lp.specularHighlight)
+            val controlGel = resolveMacAquaControlGelColors(cs, lp.specularHighlight, policy)
             val controlPeak = macAquaGelSpecularPeak(controlGel.base, controlGel.highlight)
             assertTrue(
                 "Taskbar control contentColor (${palette.key}) contrast vs specular peak must be >= ${ColorContrast.WCAG_AA_TEXT}",
@@ -622,11 +627,13 @@ class MacAquaChromeAndGeometryRobolectricTest {
             }
         }
 
+        val policy = MacAquaAccessibilityPolicy.from(highContrast = false, glassEnabled = true)
         val expectedUnpressed = resolveMacAquaButtonGelStyle(
             containerColor = destructiveTint,
             primary = cs.primary,
             scrim = cs.scrim,
             specularHighlight = lp.specularHighlight,
+            policy = policy,
             foreground = Color.White,
             alternateForeground = cs.onSurface,
             pressed = false,
@@ -637,6 +644,7 @@ class MacAquaChromeAndGeometryRobolectricTest {
             primary = cs.primary,
             scrim = cs.scrim,
             specularHighlight = lp.specularHighlight,
+            policy = policy,
             foreground = Color.White,
             alternateForeground = cs.onSurface,
             pressed = true,
@@ -799,11 +807,13 @@ class MacAquaChromeAndGeometryRobolectricTest {
             }
         }
 
+        val policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = true)
         val expectedUnpressed = resolveMacAquaButtonGelStyle(
             containerColor = look.chipActiveContainer,
             primary = cs.primary,
             scrim = cs.scrim,
             specularHighlight = lp.specularHighlight,
+            policy = policy,
             foreground = look.chipActiveContent,
             alternateForeground = cs.onSurface,
             pressed = false,
@@ -814,6 +824,7 @@ class MacAquaChromeAndGeometryRobolectricTest {
             primary = cs.primary,
             scrim = cs.scrim,
             specularHighlight = lp.specularHighlight,
+            policy = policy,
             foreground = look.chipActiveContent,
             alternateForeground = cs.onSurface,
             pressed = true,
@@ -1007,6 +1018,7 @@ class MacAquaChromeAndGeometryRobolectricTest {
         }
 
         val look = LookResolver.resolve(LayoutPacks.MAC_AQUA, cs, lp)
+        val policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = true)
         val tabRowStyle = resolveThemedTabRowStyle(look = look, colorScheme = cs)
         val expectedRadius = LayoutPacks.MAC_AQUA.navIndicatorRadius.topStart
         val expectedUnpressed = resolveMacAquaButtonGelStyle(
@@ -1014,6 +1026,7 @@ class MacAquaChromeAndGeometryRobolectricTest {
             primary = cs.primary,
             scrim = cs.scrim,
             specularHighlight = lp.specularHighlight,
+            policy = policy,
             foreground = tabRowStyle.contentColor,
             alternateForeground = cs.onSurface,
             pressed = false,
@@ -1024,6 +1037,7 @@ class MacAquaChromeAndGeometryRobolectricTest {
             primary = cs.primary,
             scrim = cs.scrim,
             specularHighlight = lp.specularHighlight,
+            policy = policy,
             foreground = tabRowStyle.contentColor,
             alternateForeground = cs.onSurface,
             pressed = true,
@@ -1188,11 +1202,13 @@ class MacAquaChromeAndGeometryRobolectricTest {
             }
         }
 
+        val policy = MacAquaAccessibilityPolicy.from(highContrast = false, glassEnabled = true)
         val expectedUnpressed = resolveMacAquaButtonGelStyle(
             containerColor = cs.secondaryContainer,
             primary = cs.primary,
             scrim = cs.scrim,
             specularHighlight = lp.specularHighlight,
+            policy = policy,
             foreground = cs.onSecondaryContainer,
             alternateForeground = cs.onSurface,
             pressed = false,
@@ -1203,6 +1219,7 @@ class MacAquaChromeAndGeometryRobolectricTest {
             primary = cs.primary,
             scrim = cs.scrim,
             specularHighlight = lp.specularHighlight,
+            policy = policy,
             foreground = cs.onSecondaryContainer,
             alternateForeground = cs.onSurface,
             pressed = true,

@@ -22,6 +22,7 @@ import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.NearbyChatToastBorderPolicy
 import app.linkpoint.viewer.theme.NearbyChatToastChromeStyle
@@ -858,18 +859,26 @@ internal fun resolveNearbyChatToastAquaGelStyle(
     containerColor: Color,
     colorScheme: ColorScheme,
     extra: LinkpointColors,
+    policy: MacAquaAccessibilityPolicy,
     cornerRadius: Dp = 12.dp,
 ): MacAquaGelStyle {
+    val effectiveContainer = if (policy.forceOpaqueContainer && containerColor != Color.Transparent) {
+        containerColor.copy(alpha = 1f)
+    } else {
+        containerColor
+    }
     val initial = resolveMacAquaGelStyle(
-        containerColor = containerColor,
+        containerColor = effectiveContainer,
         primary = colorScheme.primary,
         scrim = colorScheme.scrim,
         specularHighlight = ColorContrast.specularHighlightFor(colorScheme, extra),
+        minContrastRatio = policy.textFloor,
         cornerRadius = cornerRadius,
+        allowSpecular = policy.allowGelSpecular,
     )
     val opaqueBase = initial.base.copy(alpha = 1f)
-    val initialAlpha = initial.base.alpha.coerceIn(0f, 1f)
-    val minRatio = ColorContrast.WCAG_AA_TEXT + 0.05
+    val initialAlpha = if (policy.forceOpaqueContainer) 1f else initial.base.alpha.coerceIn(0f, 1f)
+    val minRatio = policy.textFloor + 0.05
 
     fun baseSurfaces(alpha: Float): List<Color> {
         if (alpha >= 1f) return listOf(opaqueBase)
@@ -899,12 +908,16 @@ internal fun resolveNearbyChatToastAquaGelStyle(
 
     val resolvedBase = if (resolvedAlpha < 1f) opaqueBase.copy(alpha = resolvedAlpha) else opaqueBase
     val opaqueHighlight = initial.highlight.copy(alpha = 1f)
-    val initialHighlightAlpha = initial.highlight.alpha.coerceIn(0f, 1f)
+    val initialHighlightAlpha = if (policy.allowGelSpecular) initial.highlight.alpha.coerceIn(0f, 1f) else 0f
 
     fun fullSurfaces(highlightAlpha: Float): List<Color> {
         val candidateHighlight = initial.highlight.copy(alpha = highlightAlpha)
         val peakAlpha = (0.46f * resolvedAlpha * highlightAlpha).coerceIn(0f, 1f)
-        val peakSurface = macAquaGelSpecularPeak(base = resolvedBase, highlight = candidateHighlight)
+        val peakSurface = macAquaGelSpecularPeak(
+            base = resolvedBase,
+            highlight = candidateHighlight,
+            glassEnabled = policy.allowGelSpecular,
+        )
         return buildList {
             add(opaqueBase)
             add(peakSurface)
@@ -919,7 +932,7 @@ internal fun resolveNearbyChatToastAquaGelStyle(
         }
     }
 
-    val resolvedHighlightAlpha = if (initialHighlightAlpha > 0f && bestAnchorContrast(fullSurfaces(initialHighlightAlpha)) < minRatio) {
+    val resolvedHighlightAlpha = if (policy.allowGelSpecular && initialHighlightAlpha > 0f && bestAnchorContrast(fullSurfaces(initialHighlightAlpha)) < minRatio) {
         var lo = 0f
         var hi = initialHighlightAlpha
         repeat(16) {
@@ -939,6 +952,7 @@ internal fun resolveNearbyChatToastAquaGelStyle(
     val resolvedPeak = macAquaGelSpecularPeak(
         base = resolvedBase,
         highlight = resolvedHighlight,
+        glassEnabled = policy.allowGelSpecular,
     )
     return initial.copy(
         base = resolvedBase,
@@ -956,12 +970,14 @@ internal fun resolveNearbyChatToastAquaGelEnvelope(
     colorScheme: ColorScheme,
     look: ResolvedLook,
     extra: LinkpointColors,
+    policy: MacAquaAccessibilityPolicy = MacAquaAccessibilityPolicy.from(look),
 ): List<Color> = buildList {
     for (alpha in NEARBY_CHAT_TOAST_AQUA_ALPHAS) {
         val gel = resolveNearbyChatToastAquaGelStyle(
             containerColor = look.panelSurface.copy(alpha = alpha),
             colorScheme = colorScheme,
             extra = extra,
+            policy = policy,
         )
         val opaqueBase = gel.base.copy(alpha = 1f)
         val baseAlpha = gel.base.alpha.coerceIn(0f, 1f)
@@ -1000,21 +1016,30 @@ internal fun resolveNearbyChatToastColors(
     glassEnabled: Boolean,
     highContrast: Boolean = false,
 ): NearbyChatToastColors {
-    if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+    if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN ||
+        look.worldChatChrome.toastChromeStyle == NearbyChatToastChromeStyle.MAC_AQUA_GEL
+    ) {
+        val aquaPolicy = MacAquaAccessibilityPolicy.from(
+            highContrast = highContrast || look.highContrast,
+            glassEnabled = glassEnabled,
+            textFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_TEXT else look.textFloor,
+            chromeFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_CHROME else look.chromeFloor,
+        )
         val envelope = resolveNearbyChatToastAquaGelEnvelope(
             colorScheme = colorScheme,
             look = look,
             extra = extra,
+            policy = aquaPolicy,
         )
         val resolvedBody = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.onSurface,
             backgrounds = envelope,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = aquaPolicy.textFloor,
         )
         val resolvedSender = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.secondary,
             backgrounds = envelope,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = aquaPolicy.textFloor,
         )
         return NearbyChatToastColors(
             body = resolvedBody,

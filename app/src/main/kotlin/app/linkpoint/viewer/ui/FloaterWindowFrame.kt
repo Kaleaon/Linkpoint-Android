@@ -101,6 +101,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -1494,6 +1495,16 @@ private fun MacAquaTrafficLightButton(
  * contrast rim, keyboard focus ring, and minimum touch target hit box. Shared between
  * [FloaterWindowFrame] traffic-light controls and [DesktopCameraHud] close chrome.
  */
+internal fun resolveMacAquaTrafficLightRimColor(
+    outline: Color,
+    rimBackground: Color,
+    policy: MacAquaAccessibilityPolicy,
+): Color = ColorContrast.ensureMinContrast(
+    fg = outline,
+    bg = rimBackground,
+    minRatio = policy.chromeFloor,
+)
+
 @Composable
 internal fun MacAquaTrafficLightOrbButton(
     dotColor: Color,
@@ -1513,11 +1524,13 @@ internal fun MacAquaTrafficLightOrbButton(
     val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val aquaPolicy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled)
     val interactionSource = remember { MutableInteractionSource() }
-    val rimColor = ColorContrast.ensureMinContrast(
-        fg = cs.outline,
-        bg = rimBackground,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+    val rimColor = resolveMacAquaTrafficLightRimColor(
+        outline = cs.outline,
+        rimBackground = rimBackground,
+        policy = aquaPolicy,
     )
 
     Box(

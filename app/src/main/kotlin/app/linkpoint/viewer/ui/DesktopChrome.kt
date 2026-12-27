@@ -94,6 +94,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -463,36 +464,41 @@ internal data class MacAquaMenuBarColors(
 
 /**
  * Pure, JVM-testable contrast-verified foreground colors for Mac OS Aqua pinstripe menu bars.
- * Guarantees WCAG 2.2 AA (`>= 4.5:1`) against both the pinstripe base (`surfaceContainerHigh`)
- * and the horizontal pinstripe stripe (`onSurface` at 10% alpha over `surfaceContainerHigh`).
+ * Enforces [MacAquaAccessibilityPolicy.textFloor] (`>= 4.5:1` in standard mode, `>= 7.0:1` in
+ * High-Contrast mode) against the pinstripe base (`surfaceContainerHigh`) and, when
+ * [MacAquaAccessibilityPolicy.allowPinstripe] is `true`, against the horizontal pinstripe stripe
+ * (`onSurface` at 10% alpha over `surfaceContainerHigh`).
  */
-internal fun resolveMacAquaMenuBarColors(colorScheme: ColorScheme): MacAquaMenuBarColors {
-    val pinstripeBase = colorScheme.surfaceContainerHigh
+internal fun resolveMacAquaMenuBarColors(
+    colorScheme: ColorScheme,
+    policy: MacAquaAccessibilityPolicy,
+): MacAquaMenuBarColors {
+    val pinstripeBase = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
     val pinstripeStripe = ColorContrast.compositeOver(
         foreground = colorScheme.onSurface.copy(alpha = 0.10f),
         background = pinstripeBase,
     )
-    fun ensureBoth(preferred: Color, alternate: Color): Color {
+    val textFloor = policy.textFloor
+    fun ensureContrast(preferred: Color, alternate: Color): Color {
         val candidate = ColorContrast.bestOnColor(
             container = pinstripeBase,
             preferred = preferred,
             alternate = alternate,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
-        return if (ColorContrast.contrastRatio(candidate, pinstripeStripe) >= ColorContrast.WCAG_AA_TEXT) {
-            candidate
-        } else {
-            ColorContrast.ensureMinContrastAgainstBoth(
-                fg = candidate,
-                bg1 = pinstripeBase,
-                bg2 = pinstripeStripe,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
-            )
+        if (!policy.allowPinstripe || ColorContrast.contrastRatio(candidate, pinstripeStripe) >= textFloor) {
+            return candidate
         }
+        return ColorContrast.ensureMinContrastAgainstBoth(
+            fg = candidate,
+            bg1 = pinstripeBase,
+            bg2 = pinstripeStripe,
+            minRatio = textFloor,
+        )
     }
-    val contentColor = ensureBoth(colorScheme.onSurface, colorScheme.onBackground)
-    val secondaryContentColor = ensureBoth(colorScheme.onSurfaceVariant, contentColor)
-    val balanceColor = ensureBoth(colorScheme.primary, contentColor)
+    val contentColor = ensureContrast(colorScheme.onSurface, colorScheme.onBackground)
+    val secondaryContentColor = ensureContrast(colorScheme.onSurfaceVariant, contentColor)
+    val balanceColor = ensureContrast(colorScheme.primary, contentColor)
     return MacAquaMenuBarColors(
         contentColor = contentColor,
         secondaryContentColor = secondaryContentColor,
@@ -541,7 +547,10 @@ internal fun DesktopMenuBar(
         null
     }
     val aquaMenuColors = if (isAquaPorcelain) {
-        resolveMacAquaMenuBarColors(cs)
+        resolveMacAquaMenuBarColors(
+            colorScheme = cs,
+            policy = MacAquaAccessibilityPolicy.from(state.look, glassEnabled = glassEnabled),
+        )
     } else {
         null
     }

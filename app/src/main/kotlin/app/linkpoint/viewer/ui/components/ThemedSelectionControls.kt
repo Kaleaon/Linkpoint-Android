@@ -69,6 +69,7 @@ import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -162,6 +163,7 @@ fun ThemedChip(
             primary = cs.primary,
             scrim = cs.scrim,
             specularHighlight = lp.specularHighlight,
+            policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled),
             foreground = look.chipActiveContent,
             alternateForeground = cs.onSurface,
             pressed = isPressed,
@@ -1306,6 +1308,7 @@ fun ThemedTab(
             primary = cs.primary,
             scrim = cs.scrim,
             specularHighlight = lp.specularHighlight,
+            policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = LocalGlassEffectsEnabled.current),
             foreground = selectedContentColor,
             alternateForeground = cs.onSurface,
             pressed = isTabPressed,
