@@ -4,9 +4,6 @@ import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.UrlConnectionHttp
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -23,7 +20,7 @@ class ObjectPropertiesMergeTest {
     private val noopHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
 
     private fun withSession(block: (ViewerSession) -> Unit) {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(http = noopHttp, scope = scope)
             block(session)

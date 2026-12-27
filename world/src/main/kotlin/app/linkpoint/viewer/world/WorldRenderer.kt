@@ -1469,6 +1469,17 @@ class WorldRenderer(
             avatarRenderer.avatarPhysicsDetail = value
         }
 
+    /** User-configured non-impostor avatar cap (`-1` = Auto, `0` = Unlimited, `1..65` = numeric cap). */
+    @Volatile
+    override var maxNonImpostorAvatars: Int = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO
+        set(value) {
+            val clamped = RenderSettingBounds.clampMaxNonImpostorAvatars(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
     // ---- environment (sky, water, light) ------------------------------------------------------
 
     internal var lastEnv = 0L
