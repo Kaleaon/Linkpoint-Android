@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragIndicator
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -387,6 +386,14 @@ fun HudOverlayLayoutControls(
                     )
                 }
             }
+            if (normalized.oneHandedMode.isActive && normalized.clusterPositionsFor(Hud2dLayoutOrientation.PORTRAIT).isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.hud_layout_one_handed_custom_positions_paused),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.secondary,
+                    modifier = Modifier.testTag("${tagPrefix}_one_handed_custom_positions_notice"),
+                )
+            }
         }
 
         ThemedLabeledSlider(
@@ -597,7 +604,7 @@ fun HudOverlayLayoutControls(
                     .testTag("${tagPrefix}_reset_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.RestartAlt,
+                    imageVector = LinkpointIcons.Action.Restart,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -852,6 +859,11 @@ internal fun isPreviewClusterVisible(
  * using [HudOverlayLayoutSettings.clusterPositionsFor], [WorldHudSlotLayout.defaultClusterPosition],
  * [HudClusterVisibilitySettings], [ThumbstickPlacement], and portrait-only one-handed stacking.
  *
+ * When portrait one-handed mode is active, saved portrait custom positions are suspended so the
+ * preview matches the live World HUD: `ACTION_CLUSTER` and `MOVEMENT_PAD` stack on the active
+ * thumb edge, `TOP_ESSENTIALS` relocates inward of the thumb stack as the vertical utility rail,
+ * and remaining clusters fall back to [WorldHudSlotLayout.defaultClusterPosition].
+ *
  * All returned rectangles are clamped inside the padded safe-area guide even at maximum cluster
  * scale and edge padding.
  */
@@ -979,15 +991,16 @@ internal fun computeHudOverlayPreviewBlocks(
         }
     }
 
-    val customPositions = normalized.clusterPositionsFor(orientation)
-    val applyOneHandedStacking = orientation == Hud2dLayoutOrientation.PORTRAIT &&
-        normalized.oneHandedMode.isActive &&
-        customPositions.isEmpty()
+    val applyOneHandedStacking = orientation == Hud2dLayoutOrientation.PORTRAIT && normalized.oneHandedMode.isActive
+    val customPositions = if (applyOneHandedStacking) emptyMap() else normalized.clusterPositionsFor(orientation)
 
     val (_, chatH) = clusterSize(Hud2dClusterId.CHAT_BAR)
     val (moveSize, _) = clusterSize(Hud2dClusterId.MOVEMENT_PAD)
+    val (actionW, _) = clusterSize(Hud2dClusterId.ACTION_CLUSTER)
     val chatVisible = isPreviewClusterVisible(Hud2dClusterId.CHAT_BAR, visibility)
     val moveVisible = isPreviewClusterVisible(Hud2dClusterId.MOVEMENT_PAD, visibility)
+    val actionVisible = isPreviewClusterVisible(Hud2dClusterId.ACTION_CLUSTER, visibility)
+    val outerStackWidth = maxOf(if (moveVisible) moveSize else 0f, if (actionVisible) actionW else 0f)
     val oneHandedBottomAnchor = if (chatVisible) {
         (innerBottom - chatH - innerGap).coerceAtLeast(innerTop)
     } else {
@@ -1014,13 +1027,27 @@ internal fun computeHudOverlayPreviewBlocks(
     val blocks = ArrayList<HudOverlayPreviewBlock>(renderOrder.size)
     for (clusterId in renderOrder) {
         if (!isPreviewClusterVisible(clusterId, visibility)) continue
-        val (w, h) = clusterSize(clusterId)
+        val (rawW, rawH) = clusterSize(clusterId)
+        val (w, h) = if (applyOneHandedStacking && clusterId == Hud2dClusterId.TOP_ESSENTIALS) {
+            val railWMax = maxHalfW.coerceAtMost(innerWidth)
+            val railHMax = (safeHeight * 0.42f).coerceAtMost(innerHeight)
+            val railW = rawH.coerceIn(minOf(5f.dpToPx(), railWMax), railWMax)
+            val railH = rawW.coerceIn(minOf(14f.dpToPx(), railHMax), railHMax)
+            railW to railH
+        } else {
+            rawW to rawH
+        }
         val maxLeft = (innerRight - w).coerceAtLeast(innerLeft)
         val maxTop = (innerBottom - h).coerceAtLeast(innerTop)
-        val (left, top) = if (
-            applyOneHandedStacking &&
-            (clusterId == Hud2dClusterId.MOVEMENT_PAD || clusterId == Hud2dClusterId.ACTION_CLUSTER)
-        ) {
+        val (left, top) = if (applyOneHandedStacking && clusterId == Hud2dClusterId.TOP_ESSENTIALS) {
+            val stackGap = if (outerStackWidth > 0f) innerGap else 0f
+            val railLeft = when (normalized.oneHandedMode) {
+                OneHandedHudMode.RIGHT_THUMB -> (innerRight - outerStackWidth - stackGap - w).coerceIn(innerLeft, maxLeft)
+                OneHandedHudMode.LEFT_THUMB -> (innerLeft + outerStackWidth + stackGap).coerceIn(innerLeft, maxLeft)
+                OneHandedHudMode.OFF -> innerLeft
+            }
+            railLeft to (oneHandedBottomAnchor - h).coerceIn(innerTop, maxTop)
+        } else if (applyOneHandedStacking && (clusterId == Hud2dClusterId.MOVEMENT_PAD || clusterId == Hud2dClusterId.ACTION_CLUSTER)) {
             val stackedLeft = when (normalized.oneHandedMode) {
                 OneHandedHudMode.RIGHT_THUMB -> maxLeft
                 OneHandedHudMode.LEFT_THUMB -> innerLeft
@@ -2325,48 +2352,25 @@ internal fun BoxScope.Hud2dClusterSlotBox(
             val context = LocalContext.current
             var nudgeAnnouncement by remember(clusterId) { mutableStateOf<String?>(null) }
 
-            fun performDirectionalNudge(
-                dxCells: Int,
-                dyCells: Int,
-            ) {
-                val nudgeContext = latestDragPreviewContext ?: WorldHudSlotLayout.Hud2dDragPreviewContext(
-                    viewportWidthDp = viewportWidthDp.value,
-                    viewportHeightDp = viewportHeightDp.value,
-                    safeArea = latestSafeArea,
-                    clusters = emptyList(),
-                    resolvedSiblingBounds = emptyMap(),
-                    layoutSettings = layoutSettings,
-                    thumbstickPlacement = thumbstickPlacement,
-                    protectedTopEndBounds = latestProtectedTopEndBounds,
-                )
-                val result = WorldHudSlotLayout.resolveDirectionalNudge(
-                    clusterId = clusterId,
-                    currentSnappedPosition = latestResolvedSnappedPos,
-                    dxCells = dxCells,
-                    dyCells = dyCells,
-                    clusterWidthDp = latestWidthDp,
-                    clusterHeightDp = latestHeightDp,
-                    context = nudgeContext,
-                )
-                if (result.moved) {
-                    val (nextCol, nextRow) = result.position.cellIndices()
-                    nudgeAnnouncement = context.getString(
-                        R.string.hud_layout_edit_2d_nudge_moved,
-                        clusterLabel,
-                        nextCol,
-                        nextRow,
-                    )
-                    latestOnCommit(clusterId, result.position)
-                } else if (result.hitBlockedBoundary) {
-                    val blockedRes = when {
-                        dxCells < 0 -> R.string.hud_layout_edit_2d_nudge_blocked_left
-                        dxCells > 0 -> R.string.hud_layout_edit_2d_nudge_blocked_right
-                        dyCells < 0 -> R.string.hud_layout_edit_2d_nudge_blocked_up
-                        else -> R.string.hud_layout_edit_2d_nudge_blocked_down
-                    }
-                    nudgeAnnouncement = context.getString(blockedRes, clusterLabel)
-                }
-            }
+            fun performDirectionalNudge(dxCells: Int, dyCells: Int) = dispatchHud2dDirectionalNudge(
+                context = context,
+                clusterId = clusterId,
+                clusterLabel = clusterLabel,
+                currentSnappedPosition = latestResolvedSnappedPos,
+                dxCells = dxCells,
+                dyCells = dyCells,
+                clusterWidthDp = latestWidthDp,
+                clusterHeightDp = latestHeightDp,
+                viewportWidthDp = viewportWidthDp.value,
+                viewportHeightDp = viewportHeightDp.value,
+                safeArea = latestSafeArea,
+                layoutSettings = layoutSettings,
+                thumbstickPlacement = thumbstickPlacement,
+                protectedTopEndBounds = latestProtectedTopEndBounds,
+                dragPreviewContext = latestDragPreviewContext,
+                onCommit = latestOnCommit,
+                onAnnouncement = { nudgeAnnouncement = it },
+            )
 
             nudgeAnnouncement?.let { announcement ->
                 Box(

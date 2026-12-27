@@ -247,8 +247,9 @@ internal fun WorldPerformanceMonitorOverlay(
     val rowSpacing = if (isCompactBudget) 2.dp else (3f * clampedScale).dp
     val headerGap = (6f * clampedScale).dp
     val speedIconSize = (16f * clampedScale).dp
+    val topStripHeight = look.toolPanelChrome.topStripHeight
     val heightCapModifier = if (maxHeight != Dp.Unspecified) {
-        Modifier.heightIn(max = maxHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
+        Modifier.heightIn(max = (maxHeight - topStripHeight).coerceAtLeast(HUD_MIN_TOUCH_TARGET))
     } else {
         Modifier
     }

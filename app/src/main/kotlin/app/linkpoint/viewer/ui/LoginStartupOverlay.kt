@@ -30,84 +30,106 @@ internal fun LoginStartupOverlay(
     onConnectAndTeleport: (OfflineHubAccountOption, OfflineLandmarkItem) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val navigateStartupOverlayBack = onBack
+    var activeDismissGuard by remember { mutableStateOf<(() -> Boolean)?>(null) }
+    val registerDismissGuard: (() -> Boolean) -> () -> Unit = remember {
+        { guard ->
+            activeDismissGuard = guard
+            {
+                if (activeDismissGuard === guard) {
+                    activeDismissGuard = null
+                }
+            }
+        }
+    }
+    val navigateStartupOverlayBack: () -> Unit = {
+        if (activeDismissGuard?.invoke() != false) {
+            onBack()
+        }
+    }
     val overlayTitle = when (startupOverlay) {
         StartupOverlay.SOUND -> stringResource(R.string.shell_login_overlay_sound)
         StartupOverlay.SETTINGS -> stringResource(R.string.shell_login_overlay_settings)
         StartupOverlay.CONTROLS -> stringResource(R.string.shell_login_overlay_controls)
         StartupOverlay.DEVELOPER_SETTINGS -> stringResource(R.string.shell_login_overlay_developer_settings)
+        StartupOverlay.DEBUG_SETTINGS -> stringResource(R.string.debug_settings_title)
         StartupOverlay.DIAGNOSTICS -> stringResource(R.string.shell_login_overlay_diagnostics)
         StartupOverlay.MCP_AGENT -> stringResource(R.string.shell_login_overlay_mcp_agent)
         StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> stringResource(R.string.shell_login_overlay_offline_hub)
         StartupOverlay.NONE -> ""
     }
-    PredictiveBackContentHost(
-        enabled = true,
-        onBack = navigateStartupOverlayBack,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(cs.background)
-                .safeAreaChromePadding(),
+    CompositionLocalProvider(LocalDockedToolDismissGuardRegistrar provides registerDismissGuard) {
+        PredictiveBackContentHost(
+            enabled = true,
+            onBack = navigateStartupOverlayBack,
+            modifier = Modifier.fillMaxSize(),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(cs.background)
+                    .safeAreaChromePadding(),
             ) {
-                ThemedIconButton(
-                    onClick = navigateStartupOverlayBack,
-                    playInteractionSound = false,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("startup_settings_back"),
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(LinkpointIcons.Nav.Back, contentDescription = stringResource(R.string.shell_login_back_cd))
+                    ThemedIconButton(
+                        onClick = navigateStartupOverlayBack,
+                        playInteractionSound = false,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("startup_settings_back"),
+                    ) {
+                        Icon(LinkpointIcons.Nav.Back, contentDescription = stringResource(R.string.shell_login_back_cd))
+                    }
+                    Text(
+                        text = overlayTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.linkpointHeading(),
+                    )
                 }
-                Text(
-                    text = overlayTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.linkpointHeading(),
-                )
-            }
-            ThemedHorizontalDivider()
-            when (startupOverlay) {
-                StartupOverlay.SOUND -> SoundScreen(host)
+                ThemedHorizontalDivider()
+                when (startupOverlay) {
+                    StartupOverlay.SOUND -> SoundScreen(host)
 
-                StartupOverlay.SETTINGS -> SettingsScreen(
-                    host = host,
-                    onOpenControls = { onNavigateOverlay(StartupOverlay.CONTROLS) },
-                    onOpenDeveloperSettings = { onNavigateOverlay(StartupOverlay.DEVELOPER_SETTINGS) },
-                    onOpenSoundMixer = { onNavigateOverlay(StartupOverlay.SOUND) },
-                    onEdit2dHudLayout = null,
-                )
+                    StartupOverlay.SETTINGS -> SettingsScreen(
+                        host = host,
+                        onOpenControls = { onNavigateOverlay(StartupOverlay.CONTROLS) },
+                        onOpenDeveloperSettings = { onNavigateOverlay(StartupOverlay.DEVELOPER_SETTINGS) },
+                        onOpenSoundMixer = { onNavigateOverlay(StartupOverlay.SOUND) },
+                        onEdit2dHudLayout = null,
+                    )
 
-                StartupOverlay.CONTROLS -> ControlsSettingsScreen(host)
+                    StartupOverlay.CONTROLS -> ControlsSettingsScreen(host)
 
-                StartupOverlay.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
-                    host = host,
-                    onOpenBugReports = onOpenDiagnosticsFromDev,
-                    onOpenMcpAgent = onOpenMcpFromDev,
-                )
+                    StartupOverlay.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
+                        host = host,
+                        onOpenBugReports = onOpenDiagnosticsFromDev,
+                        onOpenMcpAgent = onOpenMcpFromDev,
+                        onOpenDebugSettings = { onNavigateOverlay(StartupOverlay.DEBUG_SETTINGS) },
+                    )
 
-                StartupOverlay.DIAGNOSTICS -> DiagnosticsAndBugReportsContent(host)
+                    StartupOverlay.DEBUG_SETTINGS -> DebugSettingsScreen(host)
 
-                StartupOverlay.MCP_AGENT -> McpControlCenterScreen(host)
+                    StartupOverlay.DIAGNOSTICS -> DiagnosticsAndBugReportsContent(host)
 
-                StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> OfflineCompanionHubScreen(
-                    host = host,
-                    currentGridKey = gridKey,
-                    currentResidentName = name,
-                    onConnectAndTeleport = onConnectAndTeleport,
-                    initialTab = if (startupOverlay == StartupOverlay.OFFLINE_BUILD_STUDIO) {
-                        OfflineHubTab.BUILD_STUDIO
-                    } else {
-                        OfflineHubTab.CHAT_LOGS
-                    },
-                )
+                    StartupOverlay.MCP_AGENT -> McpControlCenterScreen(host)
 
-                StartupOverlay.NONE -> Unit
+                    StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> OfflineCompanionHubScreen(
+                        host = host,
+                        currentGridKey = gridKey,
+                        currentResidentName = name,
+                        onConnectAndTeleport = onConnectAndTeleport,
+                        initialTab = if (startupOverlay == StartupOverlay.OFFLINE_BUILD_STUDIO) {
+                            OfflineHubTab.BUILD_STUDIO
+                        } else {
+                            OfflineHubTab.CHAT_LOGS
+                        },
+                        onRequestExit = onBack,
+                    )
+
+                    StartupOverlay.NONE -> Unit
+                }
             }
         }
     }

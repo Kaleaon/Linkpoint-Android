@@ -20,6 +20,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedDensityTokens
 import app.linkpoint.viewer.theme.clampMetadataFontSize
 import app.linkpoint.viewer.theme.clampMetadataLineHeight
+import app.linkpoint.viewer.theme.effectiveFontScale
 import kotlin.math.abs
 import kotlin.math.ceil
 
@@ -49,12 +50,17 @@ internal val HUD_MINIMAP_STANDARD_CANVAS: Dp = 160.dp
 internal val HUD_MINIMAP_MIN_CANVAS: Dp = 88.dp
 internal const val HUD_MINIMAP_LABEL_SMALL_LINE_HEIGHT_DP: Float = 16f
 internal const val HUD_MINIMAP_LARGE_TYPE_LABEL_SMALL_LINE_HEIGHT_DP: Float = 22f
+internal val HUD_MINIMAP_BOTTOM_CHIP_ICON_SIZE_DP: Dp = 16.dp
+internal const val HUD_MINIMAP_BOTTOM_CHIP_SHORT_LABEL_WIDTH_DP: Float = 24f
 internal val HUD_MINIMAP_COLLAPSED_PILL_VERTICAL_PADDING: Dp = 4.dp
 internal val HUD_MINIMAP_COLLAPSED_PILL_HORIZONTAL_PADDING: Dp = 12.dp
 internal val HUD_MINIMAP_COLLAPSED_PILL_HEIGHT: Dp = HUD_MIN_TOUCH_TARGET
 internal val HUD_STAND_BUTTON_WIDTH: Dp = 128.dp
+internal val HUD_STAND_BUTTON_HEIGHT: Dp = HUD_MIN_TOUCH_TARGET
+internal val HUD_SEATED_STAND_BUTTON_CLEARANCE: Dp = HUD_STAND_BUTTON_HEIGHT + HUD_SLOT_VERTICAL_GUTTER
 internal val HUD_MACRO_STRIP_MAX_WIDTH: Dp = 380.dp
 internal val HUD_MACRO_STRIP_FALLBACK_HEIGHT: Dp = 56.dp
+internal val HUD_MACRO_STRIP_VERTICAL_ROW_PADDING: Dp = 8.dp
 internal val HUD_BOTTOM_CLUSTER_EDGE_PADDING: Dp = 12.dp
 internal val HUD_SHORT_JOYSTICK_DIAMETER: Dp = 88.dp
 internal val HUD_COMPACT_JOYSTICK_DIAMETER: Dp = 96.dp
@@ -194,6 +200,7 @@ internal data class WorldMinimapBudget(
 internal data class WorldMinimapChromeMetrics(
     val stackExpandedHeader: Boolean,
     val stackCollapsedHeader: Boolean,
+    val stackBottomControls: Boolean = false,
     val expandedHeaderHeightDp: Dp,
     val expandedChromeWithoutHintDp: Dp,
     val hintLineHeightWithGapDp: Dp,
@@ -774,8 +781,10 @@ internal fun computeMinimapChromeMetrics(
     largeTypeEnabled: Boolean = false,
     densityTokens: ResolvedDensityTokens = LookResolver.densityTokensFor(DensityProfile.STANDARD),
     isPanned: Boolean = false,
+    topStripHeightDp: Dp = 0.dp,
 ): WorldMinimapChromeMetrics {
     val sanitizedFontScale = fontScale.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+    val sanitizedTopStripHeightDp = topStripHeightDp.takeIf { it.isSpecified }?.coerceAtLeast(0.dp) ?: 0.dp
     val baseLabelSmallLineHeightDp = if (largeTypeEnabled) {
         HUD_MINIMAP_LARGE_TYPE_LABEL_SMALL_LINE_HEIGHT_DP
     } else {
@@ -799,17 +808,35 @@ internal fun computeMinimapChromeMetrics(
         maxOf(HUD_MIN_TOUCH_TARGET, labelSmallLineHeightDp)
     }
 
+    val effectiveChipFontScale = effectiveFontScale(sanitizedFontScale, largeTypeEnabled).coerceAtLeast(1f)
+    val sideBySideChipWidthDp = (overlayWidthDp - outerVerticalPaddingDp - gapDp) / 2f
+    val minSideBySideChipWidthDp = maxOf(
+        HUD_MIN_TOUCH_TARGET,
+        densityTokens.hudChipHorizontalPadding * 2 +
+            HUD_MINIMAP_BOTTOM_CHIP_ICON_SIZE_DP +
+            densityTokens.hudChipIconGap +
+            ceil(HUD_MINIMAP_BOTTOM_CHIP_SHORT_LABEL_WIDTH_DP * effectiveChipFontScale).dp,
+    )
+    val stackBottomControls = sideBySideChipWidthDp < minSideBySideChipWidthDp
+
     val bottomChipHeightDp = maxOf(HUD_MIN_TOUCH_TARGET, labelSmallLineHeightDp + outerVerticalPaddingDp)
     val pannedRecenterHeightDp = if (isPanned) {
         bottomChipHeightDp + gapDp
     } else {
         0.dp
     }
-    val expandedChromeWithoutHintDp = outerVerticalPaddingDp +
+    val stackedBottomControlsHeightDp = if (stackBottomControls) {
+        bottomChipHeightDp + gapDp
+    } else {
+        0.dp
+    }
+    val expandedChromeWithoutHintDp = sanitizedTopStripHeightDp +
+        outerVerticalPaddingDp +
         expandedHeaderHeightDp +
         gapDp * 2 +
         pannedRecenterHeightDp +
-        bottomChipHeightDp
+        bottomChipHeightDp +
+        stackedBottomControlsHeightDp
     val hintLineHeightWithGapDp = gapDp + labelSmallLineHeightDp
     val expandedChromeWithHintDp = expandedChromeWithoutHintDp + hintLineHeightWithGapDp
 
@@ -832,6 +859,7 @@ internal fun computeMinimapChromeMetrics(
     return WorldMinimapChromeMetrics(
         stackExpandedHeader = stackExpandedHeader,
         stackCollapsedHeader = stackCollapsedHeader,
+        stackBottomControls = stackBottomControls,
         expandedHeaderHeightDp = expandedHeaderHeightDp,
         expandedChromeWithoutHintDp = expandedChromeWithoutHintDp,
         hintLineHeightWithGapDp = hintLineHeightWithGapDp,
@@ -862,6 +890,7 @@ internal fun computeMinimapBudget(
     fontScale: Float = 1f,
     largeTypeEnabled: Boolean = false,
     densityTokens: ResolvedDensityTokens = LookResolver.densityTokensFor(DensityProfile.STANDARD),
+    topStripHeightDp: Dp = 0.dp,
 ): WorldMinimapBudget {
     val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
     val isCompactMinimap = viewportWidthDp < HUD_COMPACT_MINIMAP_MAX_WIDTH
@@ -882,6 +911,7 @@ internal fun computeMinimapBudget(
         largeTypeEnabled = largeTypeEnabled,
         densityTokens = densityTokens,
         isPanned = isPanned,
+        topStripHeightDp = topStripHeightDp,
     )
     if (availableHeightDp >= targetCanvas + chrome.expandedChromeWithHintDp) {
         return WorldMinimapBudget(
@@ -1688,6 +1718,7 @@ internal fun computeMinimapAndBannerClearance(
     fontScale: Float = 1f,
     largeTypeEnabled: Boolean = false,
     densityTokens: ResolvedDensityTokens = LookResolver.densityTokensFor(DensityProfile.STANDARD),
+    topStripHeightDp: Dp = 0.dp,
 ): WorldMinimapAndBannerClearance {
     val minimapTopClearance = computeMinimapTopClearance(
         hudTopClearance = hudTopClearance,
@@ -1782,6 +1813,7 @@ internal fun computeMinimapAndBannerClearance(
         fontScale = fontScale,
         largeTypeEnabled = largeTypeEnabled,
         densityTokens = densityTokens,
+        topStripHeightDp = topStripHeightDp,
     )
     val topBannerLayout = computeTopBannerSlotLayout(
         viewportWidthDp = viewportWidthDp,
@@ -2184,8 +2216,67 @@ internal fun resolveDockedBottomCenterBandBottomPadding(
 }
 
 /**
+ * Scale-aware unmeasured fallback dimensions for [HudMacroStripOverlay], matching its clamped
+ * `380.dp * scale` max width, `(48.dp * scale).coerceAtLeast(48.dp)` touch-target button height,
+ * and `4.dp * scale` top+bottom row padding (`8.dp * scale`).
+ */
+internal data class HudMacroStripFallbackDimensions(
+    val widthDp: Dp,
+    val heightDp: Dp,
+)
+
+/**
+ * Resolves the scale-aware unmeasured fallback dimensions for [HudMacroStripOverlay].
+ */
+internal fun resolveHudMacroStripFallbackDimensions(
+    macroStripScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+): HudMacroStripFallbackDimensions {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(macroStripScale)
+    val buttonHeight = (HUD_MIN_TOUCH_TARGET * clampedScale).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val verticalPadding = HUD_MACRO_STRIP_VERTICAL_ROW_PADDING * clampedScale
+    return HudMacroStripFallbackDimensions(
+        widthDp = HUD_MACRO_STRIP_MAX_WIDTH * clampedScale,
+        heightDp = buttonHeight + verticalPadding,
+    )
+}
+
+/**
+ * Resolves the bottom padding (in dp) for [HudMacroStripOverlay] in its default bottom-center
+ * slot. When [isSeated] is true, adds [seatedExtraClearance] above [bottomCenterBandBottomPadding]
+ * so the macro strip stacks cleanly above `world_stand_up_button`.
+ */
+internal fun resolveHudMacroStripBottomPadding(
+    bottomCenterBandBottomPadding: Dp,
+    isSeated: Boolean,
+    seatedExtraClearance: Dp = HUD_SEATED_STAND_BUTTON_CLEARANCE,
+): Dp {
+    val safeBase = bottomCenterBandBottomPadding.coerceAtLeast(0.dp)
+    return if (isSeated) {
+        safeBase + seatedExtraClearance.coerceAtLeast(0.dp)
+    } else {
+        safeBase
+    }
+}
+
+/**
+ * Returns true when [viewportHeightDp] has enough remaining vertical clearance between
+ * [topClearanceDp] and [macroStripBottomPaddingDp] to fit [macroStripHeightDp] without
+ * colliding with top chrome.
+ */
+internal fun hasHudMacroStripVerticalClearance(
+    viewportHeightDp: Dp,
+    topClearanceDp: Dp,
+    macroStripBottomPaddingDp: Dp,
+    macroStripHeightDp: Dp,
+): Boolean {
+    val availableHeight = (viewportHeightDp - topClearanceDp - macroStripBottomPaddingDp).coerceAtLeast(0.dp)
+    return availableHeight >= macroStripHeightDp.coerceAtLeast(0.dp)
+}
+
+/**
  * Pure live-content visibility predicate for [HudMacroStripOverlay], aligning its suppression
- * guards with bottom HUD controls (`!imeVisible`, `!effectiveOneHandedMode.isActive`).
+ * guards with bottom HUD controls (`!imeVisible`, `!effectiveOneHandedMode.isActive`) and
+ * transient bottom-center banners/bars (`!hasQuickTouchBanner`, `!buildFaceDropperActive`).
  *
  * Edit-mode placeholder mounting is handled separately by [shouldShowHudMacroStripPlaceholder] so
  * toggling [hudMacroStripVisible] off or having no saved macros still mounts the `MACRO_STRIP`
@@ -2205,6 +2296,9 @@ internal fun shouldShowHudMacroStrip(
     showArPassthroughHud: Boolean = false,
     hasSelectedPick: Boolean = false,
     dockedBottomSheetActive: Boolean = false,
+    hasQuickTouchBanner: Boolean = false,
+    buildFaceDropperActive: Boolean = false,
+    hasVerticalClearance: Boolean = true,
 ): Boolean = !zenMode &&
     !showArPassthroughHud &&
     !anyOverlayOpen &&
@@ -2213,6 +2307,9 @@ internal fun shouldShowHudMacroStrip(
     !effectiveOneHandedMode.isActive &&
     !hasSelectedPick &&
     !dockedBottomSheetActive &&
+    !hasQuickTouchBanner &&
+    !buildFaceDropperActive &&
+    hasVerticalClearance &&
     hudMacroStripVisible &&
     (hasMacros || recordModeEnabled)
 
@@ -2235,7 +2332,7 @@ internal fun shouldShowHudMacroStripPlaceholder(
 /**
  * Computes the viewport-space dp bounding box of [HudMacroStripOverlay] when docked at the bottom
  * of [WorldDockedOverlayBand], using measured dimensions when available and falling back to
- * [HUD_MACRO_STRIP_MAX_WIDTH] x [HUD_MACRO_STRIP_FALLBACK_HEIGHT].
+ * [resolveHudMacroStripFallbackDimensions] for [macroStripScale].
  */
 internal fun computeHudMacroStripBounds(
     viewportWidthDp: Dp,
@@ -2245,22 +2342,24 @@ internal fun computeHudMacroStripBounds(
     trailingDrawerClearance: Dp = 0.dp,
     measuredWidthDp: Dp = Dp.Unspecified,
     measuredHeightDp: Dp = Dp.Unspecified,
+    macroStripScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ): HudRect {
     val safeW = viewportWidthDp.coerceAtLeast(0.dp)
     val safeH = viewportHeightDp.coerceAtLeast(0.dp)
     val startPadding = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH.coerceAtLeast(0.dp)
     val endPadding = maxOf(startPadding, trailingDrawerClearance.coerceAtLeast(0.dp))
     val availableWidth = (safeW - startPadding - endPadding).coerceAtLeast(0.dp)
+    val fallback = resolveHudMacroStripFallbackDimensions(macroStripScale = macroStripScale)
     val rawWidth = if (measuredWidthDp != Dp.Unspecified && measuredWidthDp > 0.dp) {
         measuredWidthDp
     } else {
-        HUD_MACRO_STRIP_MAX_WIDTH
+        fallback.widthDp
     }
     val effectiveWidth = minOf(rawWidth, availableWidth)
     val effectiveHeight = if (measuredHeightDp != Dp.Unspecified && measuredHeightDp > 0.dp) {
         measuredHeightDp
     } else {
-        HUD_MACRO_STRIP_FALLBACK_HEIGHT
+        fallback.heightDp
     }
     val left = startPadding + (availableWidth - effectiveWidth) * 0.5f
     val right = left + effectiveWidth
@@ -4182,26 +4281,10 @@ object WorldHudSlotLayout {
         )
     }
 
-    private fun isHud2dRectBlocked(
-        clusterId: Hud2dClusterId,
-        candidate: HudRect,
-        context: Hud2dDragPreviewContext,
-    ): Boolean {
-        if (context.protectedTopEndBounds?.overlaps(candidate) == true) return true
-        for (i in context.fixedObstacles.indices) {
-            if (context.fixedObstacles[i].overlaps(candidate)) return true
-        }
-        for ((siblingId, siblingBounds) in context.resolvedSiblingBounds) {
-            if (siblingId != clusterId && siblingBounds.overlaps(candidate)) return true
-        }
-        return false
-    }
-
     /**
      * Resolves a TalkBack or D-pad directional grid nudge by scanning cells strictly ahead along
      * the requested axis on the 6x6 safe-area grid, verifying commit-to-recomposition parity, and
-     * falling back to the forward half-plane (preferring minimal perpendicular drift first and
-     * minimal forward distance second) when the entire forward ray on the starting axis is blocked.
+     * falling back to the forward half-plane when the entire forward ray on the starting axis is blocked.
      */
     fun resolveDirectionalNudge(
         clusterId: Hud2dClusterId,
@@ -4211,141 +4294,15 @@ object WorldHudSlotLayout {
         clusterWidthDp: Float,
         clusterHeightDp: Float,
         context: Hud2dDragPreviewContext,
-    ): Hud2dDirectionalNudgeResult {
-        val cols = HudOverlayLayoutSettings.DEFAULT_GRID_COLUMNS
-        val rows = HudOverlayLayoutSettings.DEFAULT_GRID_ROWS
-        val safeArea = context.safeArea
-        val startSnapped = currentSnappedPosition.snapped(cols, rows)
-        val (startCol, startRow) = startSnapped.cellIndices(cols, rows)
-        val startBounds = resolveClusterBounds(
-            position = startSnapped,
-            clusterWidthDp = clusterWidthDp,
-            clusterHeightDp = clusterHeightDp,
-            safeArea = safeArea,
-            protectedTopEndBounds = context.protectedTopEndBounds,
-            gutterDp = context.gutterDp,
-        )
-        val dirX = dxCells.coerceIn(-1, 1)
-        val dirY = dyCells.coerceIn(-1, 1)
-        if (dirX == 0 && dirY == 0) {
-            return Hud2dDirectionalNudgeResult(
-                moved = false,
-                position = startSnapped,
-                hitBlockedBoundary = false,
-                bounds = startBounds,
-            )
-        }
-
-        fun evaluateCandidateCell(col: Int, row: Int): HudRect? {
-            val candidatePos = Hud2dClusterPosition(
-                x = col.toFloat() / cols.toFloat(),
-                y = row.toFloat() / rows.toFloat(),
-            )
-            val rawBounds = resolveClusterBounds(
-                position = candidatePos,
-                clusterWidthDp = clusterWidthDp,
-                clusterHeightDp = clusterHeightDp,
-                safeArea = safeArea,
-                protectedTopEndBounds = null,
-                gutterDp = context.gutterDp,
-            )
-            if (isHud2dRectBlocked(clusterId, rawBounds, context)) return null
-            val committedBounds = resolveClusterBounds(
-                position = candidatePos,
-                clusterWidthDp = clusterWidthDp,
-                clusterHeightDp = clusterHeightDp,
-                safeArea = safeArea,
-                protectedTopEndBounds = context.protectedTopEndBounds,
-                gutterDp = context.gutterDp,
-            )
-            if (
-                kotlin.math.abs(committedBounds.left - rawBounds.left) > 0.5f ||
-                kotlin.math.abs(committedBounds.top - rawBounds.top) > 0.5f ||
-                isHud2dRectBlocked(clusterId, committedBounds, context)
-            ) {
-                return null
-            }
-            val snappedBack = normalizedPositionFromOffset(
-                topLeftXDp = committedBounds.left,
-                topLeftYDp = committedBounds.top,
-                clusterWidthDp = committedBounds.width,
-                clusterHeightDp = committedBounds.height,
-                safeArea = safeArea,
-                snapToGrid = true,
-                gridColumns = cols,
-                gridRows = rows,
-            )
-            if (snappedBack.cellIndices(cols, rows) != (col to row)) return null
-            return committedBounds
-        }
-
-        // Pass 1: Scan strictly ahead along the requested grid axis.
-        var step = 1
-        while (true) {
-            val col = startCol + step * dirX
-            val row = startRow + step * dirY
-            if (col !in 0..cols || row !in 0..rows) break
-            val bounds = evaluateCandidateCell(col, row)
-            if (bounds != null) {
-                return Hud2dDirectionalNudgeResult(
-                    moved = true,
-                    position = Hud2dClusterPosition(
-                        x = col.toFloat() / cols.toFloat(),
-                        y = row.toFloat() / rows.toFloat(),
-                    ),
-                    hitBlockedBoundary = false,
-                    bounds = bounds,
-                )
-            }
-            step++
-        }
-
-        // Pass 2: Forward half-plane fallback preferring minimal perpendicular drift, then minimal forward distance.
-        var bestCol = -1
-        var bestRow = -1
-        var bestBounds: HudRect? = null
-        var bestPerpDrift = Int.MAX_VALUE
-        var bestForwardDist = Int.MAX_VALUE
-        for (row in 0..rows) {
-            val deltaRow = row - startRow
-            for (col in 0..cols) {
-                val deltaCol = col - startCol
-                val forwardDist = deltaCol * dirX + deltaRow * dirY
-                if (forwardDist <= 0) continue
-                val perpDrift = kotlin.math.abs(deltaCol * dirY - deltaRow * dirX)
-                if (perpDrift == 0) continue
-                if (perpDrift > bestPerpDrift || (perpDrift == bestPerpDrift && forwardDist >= bestForwardDist)) {
-                    continue
-                }
-                val bounds = evaluateCandidateCell(col, row)
-                if (bounds != null) {
-                    bestCol = col
-                    bestRow = row
-                    bestBounds = bounds
-                    bestPerpDrift = perpDrift
-                    bestForwardDist = forwardDist
-                }
-            }
-        }
-        if (bestBounds != null) {
-            return Hud2dDirectionalNudgeResult(
-                moved = true,
-                position = Hud2dClusterPosition(
-                    x = bestCol.toFloat() / cols.toFloat(),
-                    y = bestRow.toFloat() / rows.toFloat(),
-                ),
-                hitBlockedBoundary = false,
-                bounds = bestBounds,
-            )
-        }
-
-        return Hud2dDirectionalNudgeResult(
-            moved = false,
-            position = startSnapped,
-            hitBlockedBoundary = true,
-            bounds = startBounds,
-        )
-    }
+    ): Hud2dDirectionalNudgeResult = resolveHud2dDirectionalNudge(
+        clusterId = clusterId,
+        currentSnappedPosition = currentSnappedPosition,
+        dxCells = dxCells,
+        dyCells = dyCells,
+        clusterWidthDp = clusterWidthDp,
+        clusterHeightDp = clusterHeightDp,
+        context = context,
+    )
 }
 
 /**

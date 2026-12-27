@@ -117,6 +117,7 @@ class ViewerSession(
     internal val http: Http,
     internal val scope: CoroutineScope,
     internal val circuitFactory: ((CoroutineScope, String, Int) -> Circuit)? = null,
+    internal val socks5ProxyProvider: () -> app.linkpoint.core.net.Socks5ProxyEndpoint? = { null },
     internal val clock: () -> Long = System::currentTimeMillis,
     internal val handshakeTimeoutMs: Long = 30_000,
     internal val silenceTimeoutMs: Long = 60_000,
@@ -199,7 +200,7 @@ class ViewerSession(
     internal val groupNotecardHandler = ViewerSessionGroupNotecardHandler(this)
     private val inventoryMutationHandler = ViewerSessionInventoryMutationHandler(this)
     private val inventoryRlvaHandler = ViewerSessionInventoryRlvaHandler(this)
-    private val mapLandmarkHandler = ViewerSessionMapLandmarkHandler(this)
+    internal val mapLandmarkHandler = ViewerSessionMapLandmarkHandler(this)
     private val mediaVoiceHandler = ViewerSessionMediaVoiceHandler(this)
     private val messageSyncHandler = ViewerSessionMessageSyncHandler(this)
     private val notificationMuteHandler = ViewerSessionNotificationMuteHandler(this)

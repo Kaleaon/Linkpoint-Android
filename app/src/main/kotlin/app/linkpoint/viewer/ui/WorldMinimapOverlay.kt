@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -113,6 +112,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.MapCartographicPalette
 import app.linkpoint.viewer.theme.RadarPerimeterStyle
@@ -874,6 +874,7 @@ fun WorldMinimapOverlay(
         largeTypeEnabled = largeTypeEnabled,
         densityTokens = look.densityTokens,
         isPanned = state.isPanned,
+        topStripHeightDp = LookResolver.toolPanelChromeTokensFor(LocalLinkpointLayout.current.navChrome).topStripHeight,
     )
     val widthModifier = Modifier.width(overlayWidthDp)
     val heightConstraintModifier = if (maxHeightDp.isSpecified) Modifier.heightIn(max = maxHeightDp) else Modifier
@@ -1753,6 +1754,7 @@ fun WorldMinimapOverlay(
 
                 MinimapBottomControls(
                     state = state,
+                    stackBottomControls = chromeMetrics.stackBottomControls,
                     onRecenter = onRecenter,
                     onCycleZoom = onCycleZoom,
                     onToggleRotate = onToggleRotate,
@@ -1871,6 +1873,7 @@ private fun MinimapExpandedHeader(
                 selfPosState = selfPosState,
                 rlvaCanShowLocation = rlvaCanShowLocation,
                 headerFocusRequester = headerFocusRequester,
+                compactVerticalPadding = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(
@@ -2173,12 +2176,14 @@ private fun MinimapOverflowMenuButton(
 @Composable
 private fun MinimapBottomControls(
     state: MiniMapState,
+    stackBottomControls: Boolean,
     onRecenter: () -> Unit,
     onCycleZoom: () -> Unit,
     onToggleRotate: () -> Unit,
 ) {
     LocalMinimapPerfProbe.current?.let { it.bottomChipsCompositions++ }
     val cs = MaterialTheme.colorScheme
+    val spacing = LocalLinkpointLook.current.densityTokens.compactSpacing
     if (state.isPanned) {
         ThemedHudChip(
             label = stringResource(R.string.world_minimap_recenter),
@@ -2186,46 +2191,38 @@ private fun MinimapBottomControls(
             active = true,
             accent = cs.primary,
             onClick = onRecenter,
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("minimap_recenter_button"),
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("minimap_recenter_button"),
         )
     }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-    ) {
+    val zoomChip: @Composable (Modifier) -> Unit = { chipModifier ->
         ThemedHudChip(
             label = state.zoom.label,
             onClick = onCycleZoom,
             accent = cs.primary,
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("minimap_zoom_button"),
+            modifier = chipModifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("minimap_zoom_button"),
         )
+    }
+    val rotateChip: @Composable (Modifier) -> Unit = { chipModifier ->
         ThemedHudChip(
-            label = if (state.rotateWithCamera) {
-                stringResource(R.string.world_minimap_rotate_cam_short)
-            } else {
-                stringResource(R.string.world_minimap_north_up_short)
-            },
+            label = stringResource(if (state.rotateWithCamera) R.string.world_minimap_rotate_cam_short else R.string.world_minimap_north_up_short),
             icon = LinkpointIcons.World.Compass,
             checked = !state.rotateWithCamera,
-            stateDescription = if (state.rotateWithCamera) {
-                stringResource(R.string.world_minimap_rotate_with_camera)
-            } else {
-                stringResource(R.string.world_minimap_north_up)
-            },
+            stateDescription = stringResource(if (state.rotateWithCamera) R.string.world_minimap_rotate_with_camera else R.string.world_minimap_north_up),
             accent = cs.primary,
             onClick = onToggleRotate,
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("minimap_rotate_button"),
+            modifier = chipModifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("minimap_rotate_button"),
         )
+    }
+    if (stackBottomControls) {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing)) {
+            zoomChip(Modifier.fillMaxWidth())
+            rotateChip(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing)) {
+            zoomChip(Modifier.weight(1f))
+            rotateChip(Modifier.weight(1f))
+        }
     }
 }
 
@@ -2736,7 +2733,7 @@ internal fun MinimapResidentCalloutPill(
             ) {
                 ThemedHudChip(
                     label = lookAtLabel,
-                    icon = Icons.Filled.CenterFocusStrong,
+                    icon = LinkpointIcons.World.FocusCamera,
                     onClick = onFocusAvatar,
                     accent = cs.primary,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(

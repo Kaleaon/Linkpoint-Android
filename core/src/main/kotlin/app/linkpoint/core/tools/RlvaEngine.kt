@@ -215,14 +215,15 @@ data class RlvaVisionSphereState(
 /** Action produced by the RLVa engine when an incoming `@command` requires a viewer response. */
 sealed class RlvaEffect {
     data class ReplyOnChannel(val channel: Int, val message: String) : RlvaEffect()
-    data class ForceSit(val targetId: UUID) : RlvaEffect()
-    data object ForceSitGround : RlvaEffect()
-    data object ForceUnsit : RlvaEffect()
+    data class ForceSit(val targetId: UUID, val sourceObjectId: UUID? = null) : RlvaEffect()
+    data class ForceSitGround(val sourceObjectId: UUID? = null) : RlvaEffect()
+    data class ForceUnsit(val sourceObjectId: UUID? = null) : RlvaEffect()
     data class ForceTeleport(
         val regionHandle: Long,
         val localX: Float,
         val localY: Float,
         val localZ: Float,
+        val sourceObjectId: UUID? = null,
     ) : RlvaEffect()
     data class ForceYaw(val yawRadians: Float) : RlvaEffect()
     data class QuerySharedFolder(val channel: Int, val subPath: String, val includeWornState: Boolean) : RlvaEffect()
@@ -447,7 +448,7 @@ class RlvaEngine(
                 "sit" -> {
                     if (param.equals("force", ignoreCase = true) && option.isNotEmpty()) {
                         runCatching { UUID.fromString(option) }.getOrNull()?.let { target ->
-                            effects += RlvaEffect.ForceSit(target)
+                            effects += RlvaEffect.ForceSit(target, sourceObjectId = objectId)
                         }
                     } else {
                         applyRestriction(objectId, behaviour, option, param)
@@ -456,7 +457,7 @@ class RlvaEngine(
 
                 "sitground" -> {
                     if (param.equals("force", ignoreCase = true)) {
-                        effects += RlvaEffect.ForceSitGround
+                        effects += RlvaEffect.ForceSitGround(sourceObjectId = objectId)
                     } else {
                         applyRestriction(objectId, behaviour, option, param)
                     }
@@ -464,7 +465,7 @@ class RlvaEngine(
 
                 "unsit" -> {
                     if (param.equals("force", ignoreCase = true)) {
-                        effects += RlvaEffect.ForceUnsit
+                        effects += RlvaEffect.ForceUnsit(sourceObjectId = objectId)
                     } else {
                         applyRestriction(objectId, behaviour, option, param)
                     }
@@ -489,7 +490,7 @@ class RlvaEngine(
                                 val localX = (globalX % 256.0).toFloat().coerceIn(0f, 256f)
                                 val localY = (globalY % 256.0).toFloat().coerceIn(0f, 256f)
                                 val localZ = globalZ.toFloat().coerceIn(0f, 4096f)
-                                effects += RlvaEffect.ForceTeleport(regionHandle, localX, localY, localZ)
+                                effects += RlvaEffect.ForceTeleport(regionHandle, localX, localY, localZ, sourceObjectId = objectId)
                             }
                         }
                     }
@@ -528,7 +529,7 @@ class RlvaEngine(
                     if (param.equals("force", ignoreCase = true)) {
                         effects += RlvaEffect.AttachSharedFolder(subPath = option, recursive = false, replaceExisting = false)
                     } else {
-                        applyRestriction(objectId, "attach", option, param)
+                        applyRestriction(objectId, behaviour, option, param)
                     }
                 }
 
@@ -536,7 +537,7 @@ class RlvaEngine(
                     if (param.equals("force", ignoreCase = true)) {
                         effects += RlvaEffect.AttachSharedFolder(subPath = option, recursive = true, replaceExisting = true)
                     } else {
-                        applyRestriction(objectId, "attach", option, param)
+                        applyRestriction(objectId, behaviour, option, param)
                     }
                 }
 
@@ -544,7 +545,7 @@ class RlvaEngine(
                     if (param.equals("force", ignoreCase = true)) {
                         effects += RlvaEffect.AttachSharedFolder(subPath = option, recursive = true, replaceExisting = false)
                     } else {
-                        applyRestriction(objectId, "attach", option, param)
+                        applyRestriction(objectId, behaviour, option, param)
                     }
                 }
 
@@ -570,7 +571,7 @@ class RlvaEngine(
                     if (param.equals("force", ignoreCase = true)) {
                         effects += RlvaEffect.DetachSharedFolder(subPath = option, recursive = true)
                     } else {
-                        applyRestriction(objectId, "detach", option, param)
+                        applyRestriction(objectId, behaviour, option, param)
                     }
                 }
 
@@ -898,12 +899,28 @@ class RlvaEngine(
     fun canSit(): Boolean = !isRestricted("sit")
     fun canSitGround(): Boolean = !isRestricted("sitground")
     fun canUnsit(): Boolean = !isRestricted("unsit")
+
+    /**
+     * True if a force-unsit / force-sit / force-teleport command issued by [issuerObjectId]
+     * is allowed under active `@unsit=n` locks (returns true when RLVa is disabled or when
+     * no object other than [issuerObjectId] holds `"unsit"`).
+     */
+    fun canForceUnsitBy(issuerObjectId: UUID?): Boolean {
+        if (!enabled) return true
+        return store.objectIdsHoldingRestrictionKey("unsit").none { it != issuerObjectId }
+    }
+
     fun requiresStandTeleport(): Boolean = isRestricted("standtp")
     fun canAlwaysRun(): Boolean = !isRestricted("alwaysrun")
     fun canTempRun(): Boolean = !isRestricted("temprun")
     fun canTeleportLandmark(): Boolean = !isRestricted("tplm")
     fun canTeleportLocation(): Boolean = !isRestricted("tploc")
-    fun canAcceptTeleportLure(senderId: UUID? = null): Boolean = canPerformExceptable("tplure", senderId)
+
+    /** True if incoming teleport lures from [senderId] should be auto-accepted via `@accepttp`. */
+    fun shouldAutoAcceptTeleportLure(senderId: UUID): Boolean = enabled && (isRestricted("accepttp") || hasException("accepttp", senderId.toString()))
+
+    fun canAcceptTeleportLure(senderId: UUID? = null): Boolean = canPerformExceptable("tplure", senderId) ||
+        (senderId != null && shouldAutoAcceptTeleportLure(senderId))
     fun canSendChat(channel: Int = 0): Boolean = if (channel == 0) !isRestricted("sendchat") else true
     fun canReceiveChat(): Boolean = !isRestricted("recvchat")
     fun canSendIm(targetId: UUID? = null): Boolean = canPerformExceptable("sendim", targetId)
@@ -1019,10 +1036,22 @@ class RlvaEngine(
     }
 
     /** True if [attachPointName] has no per-point `@remattach:<point>=n` or `@detach:<point>=n` lock. */
-    fun canDetachPoint(attachPointName: String): Boolean {
+    fun canDetachPoint(attachPointName: String): Boolean = canDetachPointExcluding(attachPointName, emptySet())
+
+    /**
+     * True if [attachPointName] has no per-point `@remattach:<point>=n` or `@detach:<point>=n` lock
+     * owned by an object outside [excludedObjectIds]. Used by `@detachme=force` so an issuing object
+     * bypasses only its own restrictions while still respecting locks held by other objects.
+     */
+    fun canDetachPointExcluding(
+        attachPointName: String,
+        excludedObjectIds: Set<UUID>,
+    ): Boolean {
         if (!enabled) return true
-        if (attachPointName.isBlank()) return true
-        return !isRestrictedExact("remattach", attachPointName) && !isRestrictedExact("detach", attachPointName)
+        val normOpt = normalizeOption(attachPointName)
+        if (normOpt.isEmpty()) return true
+        return !isRestrictedKeyExcluding("remattach:$normOpt", excludedObjectIds) &&
+            !isRestrictedKeyExcluding("detach:$normOpt", excludedObjectIds)
     }
 
     /** True if [attachPointName] has no per-point `@addattach:<point>=n` or `@attach:<point>=n` lock. */
@@ -1065,25 +1094,77 @@ class RlvaEngine(
     fun canRemoveOutfit(layerName: String = ""): Boolean = !isRestricted("remoutfit") && (layerName.isEmpty() || !isRestricted("remoutfit", layerName))
     fun canModifyOutfit(): Boolean = canAddOutfit() && canRemoveOutfit()
 
-    /** True if attaching items from `#RLV/<folderPath>` is permitted (respecting folder and ancestor locks). */
+    /**
+     * True if attaching items from `#RLV/<folderPath>` is permitted, evaluating bare `@attach=n` /
+     * `@sharedwear=n`, exact-folder `@attach` and `@attachover`, and recursive `@attachall`,
+     * `@attachallover`, and `@sharedwear` ancestor locks.
+     */
     fun canAttachSharedFolder(folderPath: String): Boolean {
         if (!enabled) return true
-        if (isRestricted("sharedwear")) return false
-        for (prefix in folderPathPrefixes(folderPath)) {
-            if (isRestrictedExact("attach", prefix) || isRestrictedExact("sharedwear", prefix)) {
+        if (
+            isRestricted("sharedwear") ||
+            isRestricted("attach") ||
+            isRestricted("attachover") ||
+            isRestricted("attachall") ||
+            isRestricted("attachallover")
+        ) {
+            return false
+        }
+        val prefixes = folderPathPrefixes(folderPath)
+        if (prefixes.isNotEmpty()) {
+            val exact = prefixes.last()
+            if (isRestrictedExact("attach", exact) || isRestrictedExact("attachover", exact)) {
                 return false
+            }
+            for (prefix in prefixes) {
+                if (
+                    isRestrictedExact("attachall", prefix) ||
+                    isRestrictedExact("attachallover", prefix) ||
+                    isRestrictedExact("sharedwear", prefix)
+                ) {
+                    return false
+                }
             }
         }
         return true
     }
 
-    /** True if detaching items from `#RLV/<folderPath>` is permitted (respecting folder and ancestor locks). */
-    fun canDetachSharedFolder(folderPath: String): Boolean {
+    /**
+     * True if detaching items from `#RLV/<folderPath>` is permitted, evaluating global
+     * `@sharedunwear=n`, bare `@detachall=n`, exact-folder `@detach`, and recursive `@detachall`
+     * and `@sharedunwear` ancestor locks.
+     */
+    fun canDetachSharedFolder(folderPath: String): Boolean = canDetachSharedFolderExcluding(folderPath, emptySet())
+
+    /**
+     * True if detaching items from `#RLV/<folderPath>` is permitted when ignoring restrictions
+     * owned by [excludedObjectIds]. Used by `@detachme=force` so an object bypasses only its own
+     * locks while still respecting `#RLV` folder locks held by other objects.
+     */
+    fun canDetachSharedFolderExcluding(
+        folderPath: String,
+        excludedObjectIds: Set<UUID>,
+    ): Boolean {
         if (!enabled) return true
-        if (isRestricted("sharedunwear")) return false
-        for (prefix in folderPathPrefixes(folderPath)) {
-            if (isRestrictedExact("detach", prefix) || isRestrictedExact("sharedunwear", prefix)) {
+        if (
+            isRestrictedKeyExcluding("sharedunwear", excludedObjectIds) ||
+            isRestrictedKeyExcluding("detachall", excludedObjectIds)
+        ) {
+            return false
+        }
+        val prefixes = folderPathPrefixes(folderPath)
+        if (prefixes.isNotEmpty()) {
+            val exact = prefixes.last()
+            if (isRestrictedKeyExcluding("detach:$exact", excludedObjectIds)) {
                 return false
+            }
+            for (prefix in prefixes) {
+                if (
+                    isRestrictedKeyExcluding("detachall:$prefix", excludedObjectIds) ||
+                    isRestrictedKeyExcluding("sharedunwear:$prefix", excludedObjectIds)
+                ) {
+                    return false
+                }
             }
         }
         return true
@@ -1091,6 +1172,8 @@ class RlvaEngine(
 
     /** True if `#RLV/<folderPath>` has any active attach or detach folder lock. */
     fun isFolderLocked(folderPath: String): Boolean = !canAttachSharedFolder(folderPath) || !canDetachSharedFolder(folderPath)
+
+    private fun isRestrictedKeyExcluding(key: String, excludedObjectIds: Set<UUID>): Boolean = store.hasRestrictionKeyExcluding(key, excludedObjectIds)
 
     private fun isRestrictedExact(behaviour: String, option: String): Boolean = store.hasRestrictionExact(behaviour, normalizeOption(option))
 
@@ -1266,6 +1349,47 @@ class RlvaEngine(
             current = next
         }
         return current
+    }
+
+    /**
+     * Resolve the relative path under `#RLV` for [folderId], or `null` if [folderId] is outside
+     * `#RLV`, resides inside any dot-folder (segment starting with `.`), or encounters a cycle.
+     * Returns `""` when [folderId] is the `#RLV` root folder itself.
+     */
+    fun resolveSharedFolderPathForFolder(inv: InventoryState, folderId: UUID): String? {
+        val rlvRoot = findSharedRootFolder(inv) ?: return null
+        if (folderId == rlvRoot.id) return ""
+        val segments = ArrayList<String>()
+        val visited = HashSet<UUID>()
+        var currentId: UUID? = folderId
+        while (currentId != null) {
+            if (currentId == rlvRoot.id) {
+                segments.reverse()
+                return segments.joinToString("/")
+            }
+            if (!visited.add(currentId)) return null
+            val folder = inv.folders[currentId] ?: return null
+            val name = folder.name.trim()
+            if (name.isEmpty() || name.startsWith(".")) return null
+            segments += name
+            currentId = folder.parentId
+        }
+        return null
+    }
+
+    /**
+     * Resolve the relative path under `#RLV` for inventory [itemId], or `null` if neither the item
+     * nor its link target resides inside a visible (non-dot) `#RLV` folder.
+     */
+    fun resolveSharedFolderPathForItem(inv: InventoryState, itemId: UUID): String? {
+        val item = inv.findItem(itemId) ?: return null
+        resolveSharedFolderPathForFolder(inv, item.parentId)?.let { return it }
+        val targetId = inv.linkTargetId(item)
+        if (targetId != item.id) {
+            val targetItem = inv.findItem(targetId) ?: return null
+            return resolveSharedFolderPathForFolder(inv, targetItem.parentId)
+        }
+        return null
     }
 
     /** Visible (non-dot) direct child folders of [folderId], sorted alphabetically. */

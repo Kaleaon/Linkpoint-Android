@@ -74,6 +74,9 @@
 #  19. Validates tools/ci/benchmark_baseline.json schema, sample-floor invariants, and
 #      default-threshold alignment with .github/workflows/benchmark-baseline-refresh.yml
 #      via tools/ci/report_benchmarks.py --validate-baseline --check-refresh-workflow.
+#  20. Rejects direct ${{ ... }} expression interpolation inside run: shell blocks
+#      across .github/workflows/*.yml and .github/actions/*/action.yml so dynamic
+#      values are passed through step env: bindings or runner environment variables.
 
 set -euo pipefail
 
@@ -798,13 +801,21 @@ def baseline_has_calibrated_metadata(path: str, kind: str) -> bool:
 
 
 repo_root_str = str(repo_root)
+kotlin_file_size_args = ["--repo-root", repo_root_str]
+ratchet_base_sha = (
+    os.environ.get("PR_BASE_SHA", "").strip()
+    or os.environ.get("MERGE_GROUP_BASE_SHA", "").strip()
+)
+if ratchet_base_sha and set(ratchet_base_sha) != {"0"}:
+    kotlin_file_size_args.extend(["--base-ref", ratchet_base_sha])
+
 for script_name, args in (
     ("check_android_string_escapes.py", ["--repo-root", repo_root_str]),
     ("check_android_string_escaping.py", ["--repo-root", repo_root_str]),
     ("check_revyl_config.py", ["--repo-root", repo_root_str]),
     ("check_source_scraping_tests.py", ["--repo-root", repo_root_str]),
     ("check_kotlin_source_invariants.py", ["--repo-root", repo_root_str]),
-    ("check_kotlin_file_size.py", ["--repo-root", repo_root_str]),
+    ("check_kotlin_file_size.py", kotlin_file_size_args),
     ("check_compose_stability_conf.py", ["--repo-root", repo_root_str]),
     ("check_module_abi_guardrails.py", ["--repo-root", repo_root_str]),
     ("check_unused_kotlin_imports.py", ["--repo-root", repo_root_str]),
@@ -1086,6 +1097,70 @@ else:
     )
     print(status_line)
 
+renderer_trace_tokens = (
+    ".rendererFrameDurationMs.",
+    ".rendererRenderDurationMs.",
+    ".rendererGpuSubmitSwapDurationMs.",
+)
+
+
+def baseline_has_renderer_trace_entries(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(payload, dict):
+        return False
+    benchmarks = payload.get("benchmarks")
+    if not isinstance(benchmarks, dict):
+        return False
+    return any(
+        token in key
+        for key in benchmarks
+        for token in renderer_trace_tokens
+    )
+
+
+promotion_warnings: list[tuple[str, str, str]] = []
+for scope_name, rel_baseline, strict_env, refresh_hint in (
+    (
+        "emulator-macrobenchmark",
+        "tools/ci/macrobenchmark_baseline.json",
+        "EMULATOR_MACROBENCHMARK_STRICT",
+        "macrobenchmark-baseline-refresh.yml and promote-device-baselines.yml (scope=emulator-macrobenchmark)",
+    ),
+    (
+        "physical-macrobenchmark",
+        "tools/ci/macrobenchmark_baseline_physical.json",
+        "PHYSICAL_MACROBENCHMARK_STRICT",
+        "physical-device-lab.yml (refresh_baselines=true) and promote-device-baselines.yml (scope=physical-macrobenchmark)",
+    ),
+):
+    strict_enabled = os.environ.get(strict_env, "0").strip().lower() in ("1", "true", "yes")
+    if not strict_enabled and not baseline_has_renderer_trace_entries(repo_root / rel_baseline):
+        promotion_warnings.append((
+            f"Promotion readiness ({scope_name})",
+            f"{rel_baseline} has 0 calibrated 3D renderer trace baseline(s) and {strict_env}=0; "
+            f"run {refresh_hint} to lock renderer trace gating.",
+            f"- Promotion readiness warning (`{scope_name}`): `{rel_baseline}` has 0 calibrated 3D renderer trace baselines (`{strict_env}=0`).",
+        ))
+
+startup_profile_path = repo_root / "app" / "src" / "main" / "startup-prof.txt"
+strict_profile_enabled = os.environ.get("STRICT_BASELINE_PROFILE", "0").strip().lower() in ("1", "true", "yes")
+if not strict_profile_enabled and not startup_profile_path.is_file():
+    promotion_warnings.append((
+        "Promotion readiness (profile)",
+        "app/src/main/startup-prof.txt is missing and STRICT_BASELINE_PROFILE=0; "
+        "run baseline-profile-refresh.yml and promote-device-baselines.yml (scope=profile) "
+        "to lock trace-captured ART profiles.",
+        "- Promotion readiness warning (`profile`): `app/src/main/startup-prof.txt` is missing (`STRICT_BASELINE_PROFILE=0`).",
+    ))
+
+for warn_title, warn_message, _ in promotion_warnings:
+    print(f"::warning title={warn_title}::{warn_message}")
+
 summary_env = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
 if summary_env:
     try:
@@ -1110,6 +1185,8 @@ if summary_env:
                         + ", ".join(f"`{key}`" for key in disabled_fail_on_new)
                         + "\n"
                     )
+                for _, _, summary_bullet in promotion_warnings:
+                    fh.write(summary_bullet + "\n")
     except OSError:
         pass
 PY
@@ -3628,6 +3705,37 @@ if cache_shas.empty?
 elsif cache_shas.keys.length > 1
   details = cache_shas.map { |sha, locs| "#{sha} (#{locs.join(", ")})" }.join("; ")
   errors << "actions/cache: all actions/cache* references must pin one uniform commit SHA, found #{cache_shas.keys.length} distinct SHAs: #{details}"
+end
+
+# 8a. Reject direct ${{ ... }} expression interpolation inside run: blocks across workflows and composite actions.
+(workflow_paths + action_paths).each do |file_path|
+  rel_path = file_path.delete_prefix("#{repo_root}/")
+  doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  next unless doc.is_a?(Hash)
+
+  step_groups = []
+  if doc["jobs"].is_a?(Hash)
+    doc["jobs"].each do |job_id, job|
+      next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+      step_groups << ["job #{job_id}", job["steps"]]
+    end
+  end
+  if doc["runs"].is_a?(Hash) && doc["runs"]["steps"].is_a?(Array)
+    step_groups << ["composite", doc["runs"]["steps"]]
+  end
+
+  step_groups.each do |group_label, steps|
+    steps.each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      run_script = step["run"]
+      next unless run_script.is_a?(String) && run_script.include?("${{")
+
+      step_label = step["name"] || "step ##{idx + 1}"
+      errors << "#{rel_path} (#{group_label}, #{step_label.inspect}): run: block must not interpolate ${{ ... }} expressions directly; bind them via step env: and reference quoted shell variables instead"
+    end
+  end
 end
 
 # 8b. Reject unallowlisted duplicate .gradle/configuration-cache scopes or static save keys across distinct workflow jobs.
