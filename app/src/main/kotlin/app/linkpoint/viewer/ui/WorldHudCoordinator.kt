@@ -3886,6 +3886,16 @@ object WorldHudSlotLayout {
     )
 
     /**
+     * Structured outcome of a directional grid-ray nudge from [resolveDirectionalNudge].
+     */
+    data class Hud2dDirectionalNudgeResult(
+        val moved: Boolean,
+        val position: Hud2dClusterPosition,
+        val hitBlockedBoundary: Boolean,
+        val bounds: HudRect,
+    )
+
+    /**
      * Combined output of solving active 2D HUD cluster placements and snapshotting the matching
      * [Hud2dDragPreviewContext] for zero-allocation drag preview queries.
      */
@@ -4109,16 +4119,11 @@ object WorldHudSlotLayout {
             gutterDp = context.gutterDp,
         )
 
-        fun isBlocked(candidate: HudRect): Boolean {
-            if (context.protectedTopEndBounds?.overlaps(candidate) == true) return true
-            for (i in context.fixedObstacles.indices) {
-                if (context.fixedObstacles[i].overlaps(candidate)) return true
-            }
-            for ((siblingId, siblingBounds) in context.resolvedSiblingBounds) {
-                if (siblingId != clusterId && siblingBounds.overlaps(candidate)) return true
-            }
-            return false
-        }
+        fun isBlocked(candidate: HudRect): Boolean = isHud2dRectBlocked(
+            clusterId = clusterId,
+            candidate = candidate,
+            context = context,
+        )
 
         val effectiveW = rect.width
         val effectiveH = rect.height
@@ -4330,6 +4335,29 @@ object WorldHudSlotLayout {
             context = context,
         )
     }
+
+    /**
+     * Resolves a TalkBack or D-pad directional grid nudge by scanning cells strictly ahead along
+     * the requested axis on the 6x6 safe-area grid, verifying commit-to-recomposition parity, and
+     * falling back to the forward half-plane when the entire forward ray on the starting axis is blocked.
+     */
+    fun resolveDirectionalNudge(
+        clusterId: Hud2dClusterId,
+        currentSnappedPosition: Hud2dClusterPosition,
+        dxCells: Int,
+        dyCells: Int,
+        clusterWidthDp: Float,
+        clusterHeightDp: Float,
+        context: Hud2dDragPreviewContext,
+    ): Hud2dDirectionalNudgeResult = resolveHud2dDirectionalNudge(
+        clusterId = clusterId,
+        currentSnappedPosition = currentSnappedPosition,
+        dxCells = dxCells,
+        dyCells = dyCells,
+        clusterWidthDp = clusterWidthDp,
+        clusterHeightDp = clusterHeightDp,
+        context = context,
+    )
 }
 
 /**

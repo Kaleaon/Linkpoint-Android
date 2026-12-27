@@ -483,8 +483,13 @@
     <string name="hud_layout_edit_2d_banner_title">2D-HUD-Layout bearbeiten</string>
     <string name="hud_layout_edit_2d_button">2D-HUD-Layout bearbeiten</string>
     <string name="hud_layout_edit_2d_handle_cd">Ziehgriff für %1$s in Rasterspalte %2$d, Zeile %3$d</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_down">%1$s kann nicht weiter nach unten verschoben werden</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_left">%1$s kann nicht weiter nach links verschoben werden</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_right">%1$s kann nicht weiter nach rechts verschoben werden</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_up">%1$s kann nicht weiter nach oben verschoben werden</string>
     <string name="hud_layout_edit_2d_nudge_down">%1$s eine Rasterzelle nach unten verschieben</string>
     <string name="hud_layout_edit_2d_nudge_left">%1$s eine Rasterzelle nach links verschieben</string>
+    <string name="hud_layout_edit_2d_nudge_moved">%1$s in Rasterspalte %2$d, Zeile %3$d verschoben</string>
     <string name="hud_layout_edit_2d_nudge_right">%1$s eine Rasterzelle nach rechts verschieben</string>
     <string name="hud_layout_edit_2d_nudge_up">%1$s eine Rasterzelle nach oben verschieben</string>
     <string name="hud_layout_edit_2d_reset_button">%1$s-Positionen zurücksetzen</string>
