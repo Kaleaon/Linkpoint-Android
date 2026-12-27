@@ -5,6 +5,11 @@ import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationOfferSubtype
+import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -591,5 +596,64 @@ class RlvaUiGatesTest {
         val unlockedSit = unlockedSlices.first { it.action == RadialPieAction.SIT }
         assertTrue("RadialPieAction.SIT must be enabled when not blocked", unlockedSit.enabled)
         assertEquals(null, unlockedSit.stateDescription)
+    }
+
+    @Test
+    fun `offer and notification sender redaction masks resident offers preserves task offers and keeps blank fallback`() {
+        val residentId = UUID.randomUUID()
+        val objectId = UUID.randomUUID()
+        val residentOffer = PendingOffer.InventoryOffer(
+            id = UUID.randomUUID(),
+            fromName = "Alice Resident",
+            text = "Gift Box",
+            fromId = residentId,
+            isTaskOffer = false,
+        )
+        val blankResidentOffer = residentOffer.copy(fromName = "   ")
+        val taskOffer = PendingOffer.InventoryOffer(
+            id = UUID.randomUUID(),
+            fromName = "Prize Vendor",
+            text = "Voucher",
+            fromId = objectId,
+            isTaskOffer = true,
+        )
+
+        assertEquals("A resident", resolveOfferDisplaySender(residentOffer, hideNames = true, anonymousResidentLabel = "A resident"))
+        assertEquals("Alice Resident", resolveOfferDisplaySender(residentOffer, hideNames = false, anonymousResidentLabel = "A resident"))
+        assertEquals("—", resolveOfferDisplaySender(blankResidentOffer, hideNames = false, anonymousResidentLabel = "A resident"))
+        assertEquals("Prize Vendor", resolveOfferDisplaySender(taskOffer, hideNames = true, anonymousResidentLabel = "A resident"))
+
+        val baseRecord = NotificationRecord(
+            id = "n1",
+            category = NotificationCategory.ACTIONABLE,
+            kind = NotificationKind.OFFER,
+            title = "Offer",
+            subtitle = "Bob Resident",
+            timestampMs = 1_000L,
+            senderIsObject = false,
+            offerSubtype = NotificationOfferSubtype.INVENTORY,
+        )
+        for (subtype in listOf(
+            NotificationOfferSubtype.INVENTORY,
+            NotificationOfferSubtype.LURE,
+            NotificationOfferSubtype.TELEPORT_REQUEST,
+            NotificationOfferSubtype.FRIEND,
+        )) {
+            val record = baseRecord.copy(offerSubtype = subtype)
+            assertEquals("A resident", resolveNotificationCardSubtitle(record, hideNames = true, anonymousResidentLabel = "A resident"))
+            assertEquals("Bob Resident", resolveNotificationCardSubtitle(record, hideNames = false, anonymousResidentLabel = "A resident"))
+        }
+
+        val taskRecord = baseRecord.copy(subtitle = "Giver Prim", senderIsObject = true)
+        assertEquals("Giver Prim", resolveNotificationCardSubtitle(taskRecord, hideNames = true, anonymousResidentLabel = "A resident"))
+
+        val groupRecord = baseRecord.copy(subtitle = "Builders Guild", offerSubtype = NotificationOfferSubtype.GROUP_INVITATION)
+        assertEquals("Builders Guild", resolveNotificationCardSubtitle(groupRecord, hideNames = true, anonymousResidentLabel = "A resident"))
+
+        val confRecord = baseRecord.copy(subtitle = "Event Sync", offerSubtype = NotificationOfferSubtype.CONFERENCE_INVITATION)
+        assertEquals("Event Sync", resolveNotificationCardSubtitle(confRecord, hideNames = true, anonymousResidentLabel = "A resident"))
+
+        val blankSubtitleRecord = baseRecord.copy(subtitle = "")
+        assertEquals("", resolveNotificationCardSubtitle(blankSubtitleRecord, hideNames = true, anonymousResidentLabel = "A resident"))
     }
 }
