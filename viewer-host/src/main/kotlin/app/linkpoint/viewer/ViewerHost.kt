@@ -2468,6 +2468,7 @@ class ViewerHost(
             )
         },
         companionFilterPolicy = companionAlertFilterPolicy,
+        reconnectRestoreWatermark = session.reconnectRestoreWatermark,
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -7383,7 +7384,7 @@ class ViewerHost(
     internal fun startGroupNoticeChatLoggingBridge() = startGroupNoticeChatLogging()
 
     private fun startGroupNoticeChatLogging() {
-        scope.launch(persistenceIoDispatcher) {
+        val _ = scope.launch(persistenceIoDispatcher) {
             val seenNoticeIds = HashSet<UUID>()
             var firstEmission = true
             session.groupNotices.collect { notices ->
@@ -7396,6 +7397,7 @@ class ViewerHost(
                     isScopeActive = ::isPersistenceScopeActive,
                     chatLogStore = chatLogStore,
                     onIncomingGroupNotice = backgroundNotifications::onIncomingGroupNotice,
+                    restoredNoticeIds = session.reconnectRestoreWatermark.value.restoredNoticeIds,
                 )
             }
         }
