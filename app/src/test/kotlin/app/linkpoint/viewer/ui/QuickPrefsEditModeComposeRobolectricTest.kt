@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.QuickPrefsLayoutSettings
@@ -328,6 +330,44 @@ class QuickPrefsEditModeComposeRobolectricTest {
         // Restore clean state.
         host.setPrivacyShieldEnabled(false)
         host.resetQuickPrefsLayoutSettings()
+    }
+
+    @Test
+    fun lcarsLayoutPackRendersAddSettingSheetWithChromeHeaderAndControls() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rawTitle = app.getString(R.string.world_quick_prefs_catalog_title)
+        val expectedTitle = SettingsThemeStyle.formatTitle(rawTitle, LayoutPacks.LCARS)
+        val closeCd = app.getString(R.string.shell_chrome_close_named_cd, rawTitle)
+        var dismissed = false
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars"),
+                layout = LayoutPacks.LCARS,
+            ) {
+                QuickPrefsAddSettingSheet(
+                    pinnedPrefKeys = emptySet(),
+                    onPinSetting = {},
+                    onUnpinSetting = {},
+                    onDismiss = { dismissed = true },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("quick_prefs_add_setting_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(expectedTitle).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("quick_prefs_catalog_search").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("quick_prefs_catalog_filter_all")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithContentDescription(closeCd)
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertTrue("Expected chrome header close button to invoke onDismiss", dismissed)
     }
 
     @Test

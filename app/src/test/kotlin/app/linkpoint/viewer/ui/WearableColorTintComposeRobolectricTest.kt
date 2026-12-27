@@ -26,6 +26,7 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -275,5 +276,46 @@ class WearableColorTintComposeRobolectricTest {
             host.appearanceDraft.reset(selfId = selfId, appearance = null)
             ShadowLooper.idleMainLooper()
         }
+    }
+
+    @Test
+    fun lcarsLayoutPackRendersWearableColorTintCardWithAccessibleControls() {
+        var pickClicks = 0
+        var resetClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars"),
+                layout = LayoutPacks.LCARS,
+            ) {
+                WearableColorTintCard(
+                    tint = Triple(0x33 / 255f, 0x66 / 255f, 0xCC / 255f),
+                    enabled = true,
+                    canReset = true,
+                    onPickColor = { pickClicks += 1 },
+                    onResetTint = { resetClicks += 1 },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("appearance_tint_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("appearance_tint_hex").assertTextEquals("#3366CC")
+        val _ = composeRule.onNodeWithTag("appearance_tint_swatch")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("appearance_tint_pick_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("appearance_tint_reset_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, pickClicks)
+        assertEquals(1, resetClicks)
     }
 }

@@ -7,14 +7,23 @@ import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.gles.GlesGeometryBuilder
+import app.linkpoint.viewer.world.gles.GlesMeshBuffer
 import app.linkpoint.viewer.world.shared.PhysicsOverlayCollector
 import app.linkpoint.viewer.world.shared.PhysicsShapeOverlayPalette
 import app.linkpoint.viewer.world.shared.WireframeEdgeIndexBuilder
 import app.linkpoint.viewer.world.shared.trimPhysicsOverlayGpuCache
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.UUID
 
 class WireframeAndPhysicsGeometryTest {
@@ -148,5 +157,148 @@ class WireframeAndPhysicsGeometryTest {
         assertEquals(limit, cache.size)
         assertEquals(active, cache.keys)
         assertEquals((0 until limit / 2).toSet(), destroyed)
+    }
+
+    @Test
+    fun wireframeIndexRetentionSkipsExtractionByDefaultAndExtractsWhenOptedIn() {
+        val box = WireframeEdgeIndexBuilder.buildUnitBoxFace()
+        val ushortBuf = ByteBuffer.allocateDirect(box.indices.size * 2).order(ByteOrder.nativeOrder())
+        for (idx in box.indices) {
+            val _ = ushortBuf.putShort(idx.toShort())
+        }
+        val _ = ushortBuf.flip()
+
+        val uintIndices = intArrayOf(0, 1, 70_000, 70_000, 1, 70_001)
+        val uintBuf = ByteBuffer.allocateDirect(uintIndices.size * 4).order(ByteOrder.nativeOrder())
+        for (idx in uintIndices) {
+            val _ = uintBuf.putInt(idx)
+        }
+        val _ = uintBuf.flip()
+
+        // Default (retainWireframeIndices = false) returns null without decoding packed buffers.
+        assertNull(Geometry.resolveRetainedWireframeIndices(false, ushortBuf, box.indices.size, useUintIndices = false))
+        assertNull(Geometry.resolveRetainedWireframeIndices(false, uintBuf, uintIndices.size, useUintIndices = true))
+        assertNull(Geometry.resolveRetainedWireframeIndices(false, box.indices))
+        assertNull(GlesGeometryBuilder.resolveRetainedWireframeIndices(false, ushortBuf, box.indices.size, useUintIndices = false))
+        assertNull(GlesGeometryBuilder.resolveRetainedWireframeIndices(false, uintBuf, uintIndices.size, useUintIndices = true))
+        assertNull(GlesGeometryBuilder.resolveRetainedWireframeIndices(false, box.indices))
+
+        // Opt-in (retainWireframeIndices = true) decodes USHORT and UINT buffers accurately and builds valid LINES.
+        val filamentUshort = Geometry.resolveRetainedWireframeIndices(true, ushortBuf, box.indices.size, useUintIndices = false)
+        val glesUshort = GlesGeometryBuilder.resolveRetainedWireframeIndices(true, ushortBuf, box.indices.size, useUintIndices = false)
+        assertArrayEquals(box.indices, filamentUshort)
+        assertArrayEquals(box.indices, glesUshort)
+        assertTrue(WireframeEdgeIndexBuilder.buildLineIndices(filamentUshort!!, box.vertexCount).isNotEmpty())
+
+        val filamentUint = Geometry.resolveRetainedWireframeIndices(true, uintBuf, uintIndices.size, useUintIndices = true)
+        val glesUint = GlesGeometryBuilder.resolveRetainedWireframeIndices(true, uintBuf, uintIndices.size, useUintIndices = true)
+        assertArrayEquals(uintIndices, filamentUint)
+        assertArrayEquals(uintIndices, glesUint)
+
+        assertArrayEquals(box.indices, Geometry.resolveRetainedWireframeIndices(true, box.indices))
+        assertArrayEquals(box.indices, GlesGeometryBuilder.resolveRetainedWireframeIndices(true, box.indices))
+    }
+
+    @Test
+    fun glesMeshBufferDefaultsWireframeIndicesToNullAndClearsOnEvictOrDestroy() {
+        val defaultBuf = GlesMeshBuffer(
+            vbo = 0,
+            ibo = 0,
+            indexCount = 3,
+            indexType = 0,
+            vertexCount = 3,
+            faceIndex = 0,
+            isRigged = false,
+            boundsCenter = Vec3.ZERO,
+            boundsHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+        )
+        assertNull(defaultBuf.wireframeTriangleIndices)
+
+        val optedInForEvict = GlesMeshBuffer(
+            vbo = 0,
+            ibo = 0,
+            indexCount = 3,
+            indexType = 0,
+            vertexCount = 3,
+            faceIndex = 0,
+            isRigged = false,
+            boundsCenter = Vec3.ZERO,
+            boundsHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+            wireframeTriangleIndices = intArrayOf(0, 1, 2),
+        )
+        assertNotNull(optedInForEvict.wireframeTriangleIndices)
+        optedInForEvict.destroyWireframeBuffers()
+        assertNull(optedInForEvict.wireframeTriangleIndices)
+
+        val optedInForDestroy = GlesMeshBuffer(
+            vbo = 0,
+            ibo = 0,
+            indexCount = 3,
+            indexType = 0,
+            vertexCount = 3,
+            faceIndex = 0,
+            isRigged = false,
+            boundsCenter = Vec3.ZERO,
+            boundsHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+            wireframeTriangleIndices = intArrayOf(0, 1, 2),
+        )
+        assertNotNull(optedInForDestroy.wireframeTriangleIndices)
+        optedInForDestroy.destroy()
+        assertNull(optedInForDestroy.wireframeTriangleIndices)
+    }
+
+    @Test
+    fun boundedGeometryCacheInvalidatesIndexlessEntriesOnWireframeEnableAndClearsAllOnDisableOrTrim() {
+        val evictedKeys = ArrayList<String>()
+        val cache = BoundedGpuGeometryCache<String, GlesMeshBuffer>(
+            maxEntries = 16,
+            maxEstimatedBytes = 1024L * 1024L,
+            onEvictKey = { evictedKeys.add(it) },
+            estimateFaceBytes = GlesMeshBuffer::estimatedGpuBytes,
+        )
+
+        fun makeBuffer(indices: IntArray?): GlesMeshBuffer = GlesMeshBuffer(
+            vbo = 0,
+            ibo = 0,
+            indexCount = 3,
+            indexType = 0,
+            vertexCount = 3,
+            faceIndex = 0,
+            isRigged = false,
+            boundsCenter = Vec3.ZERO,
+            boundsHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+            wireframeTriangleIndices = indices,
+        )
+
+        val normalBuf = makeBuffer(null)
+        val wireframeBuf = makeBuffer(intArrayOf(0, 1, 2))
+        val mixedWithNull = listOf(makeBuffer(intArrayOf(0, 1, 2)), makeBuffer(null))
+        cache["normal"] = listOf(normalBuf)
+        cache["wireframe"] = listOf(wireframeBuf)
+        cache["mixed"] = mixedWithNull
+
+        // Toggling showWireframe false -> true evicts only entries lacking wireframeTriangleIndices.
+        val evictedCount = cache.evictMatchingFaces { faces -> faces.any { it.wireframeTriangleIndices == null } }
+        assertEquals(2, evictedCount)
+        assertEquals(setOf("normal", "mixed"), evictedKeys.toSet())
+        assertNull(cache["normal"])
+        assertNull(cache["mixed"])
+        assertNotNull(cache["wireframe"])
+        assertNotNull(wireframeBuf.wireframeTriangleIndices)
+
+        // Toggling showWireframe true -> false or draining trim collects cached + pending faces and nulls indices.
+        val allFaces: MutableSet<GlesMeshBuffer> = Collections.newSetFromMap(IdentityHashMap())
+        cache.collectAllFaces(allFaces)
+        assertTrue(wireframeBuf in allFaces)
+        assertTrue(mixedWithNull[0] in allFaces)
+        for (buf in allFaces) {
+            buf.destroyWireframeBuffers()
+        }
+        assertNull(wireframeBuf.wireframeTriangleIndices)
+        assertNull(mixedWithNull[0].wireframeTriangleIndices)
+
+        val swept = cache.sweepPending(emptySet()) { it.destroy() }
+        assertEquals(3, swept)
+        assertEquals(0, cache.pendingRetirementCount)
     }
 }

@@ -59,20 +59,24 @@ internal fun resolveLcarsWorldTopBarHeight(
 
 /**
  * Estimates World-mode LCARS compact bottom bar height for [resolveLcarsWorldChromePolicy] using
- * the active [effectiveFontScale], [labelSmallLineHeightSp], tab icon height (`18.dp`), and
- * vertical padding, preserving `52.dp` at `1.0x` font scale while scaling accurately at `2.0x`.
+ * the active [effectiveFontScale], [labelSmallLineHeightSp], tab icon height (`18.dp`),
+ * [activeIndicatorHeight] (`3.dp`), and vertical padding, preserving `52.dp` at `1.0x`–`1.3x`
+ * font scale while scaling accurately at `1.5x` (`53.dp`), `1.75x` (`57.dp`), and `2.0x` (`61.dp`).
  */
 internal fun resolveLcarsWorldBottomBarHeight(
     dockBarHeight: Dp,
     tabVerticalPadding: Dp = 2.dp,
     effectiveFontScale: Float = 1f,
     labelSmallLineHeightSp: Float = LCARS_WORLD_BOTTOM_BAR_DEFAULT_LINE_HEIGHT_SP,
+    activeIndicatorHeight: Dp = 3.dp,
 ): Dp {
     val safeFontScale = effectiveFontScale.coerceAtLeast(1f)
     val safeLabelLineHeight = labelSmallLineHeightSp.takeIf { it.isFinite() && it > 0f }
         ?: LCARS_WORLD_BOTTOM_BAR_DEFAULT_LINE_HEIGHT_SP
+    val safeIndicatorHeight = activeIndicatorHeight.takeIf { it.value.isFinite() }?.coerceAtLeast(0.dp) ?: 0.dp
     val scaledTabContentHeight =
         LCARS_WORLD_BOTTOM_BAR_ICON_HEIGHT_DP.dp +
+            safeIndicatorHeight +
             (safeLabelLineHeight * safeFontScale).dp +
             (tabVerticalPadding * 2)
     val tabHeight = maxOf(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, scaledTabContentHeight)

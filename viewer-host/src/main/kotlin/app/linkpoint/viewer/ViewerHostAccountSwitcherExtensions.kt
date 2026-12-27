@@ -626,6 +626,7 @@ internal fun ViewerHost.switchToSavedAccountImpl(profile: SavedAccountProfile) {
         activeWorldGrid = null
     }
     clearSessionTransientStateBridge(userInitiated = true)
+    invalidateSessionPersistenceScope()
     if (session.state.value == ConnectionState.DISCONNECTED) {
         retainedGrid = null
         prefs.rememberedName = profile.residentName
