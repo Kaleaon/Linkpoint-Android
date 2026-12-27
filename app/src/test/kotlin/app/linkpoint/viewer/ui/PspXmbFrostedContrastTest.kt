@@ -385,4 +385,54 @@ class PspXmbFrostedContrastTest {
 
         assertEquals(auditRegressionPalettes.size, checkedRegressions)
     }
+
+    @Test
+    fun pspXmbOpaqueOverflowChevronTint_meetsWcagAaChromeAgainstSurfaceContainerLowAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val divergingPalettes = setOf("retro_os", "metro_zune", "metro_cyan")
+        var checkedDiverging = 0
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val scheme = buildLinkpointColorScheme(
+                    palette = palette,
+                    layout = LayoutPacks.PSP_XMB,
+                    highContrast = highContrast,
+                )
+                val extra = buildLinkpointExtraColors(
+                    palette = palette,
+                    layout = LayoutPacks.PSP_XMB,
+                    scheme = scheme,
+                )
+                val look = LookResolver.resolve(
+                    layout = LayoutPacks.PSP_XMB,
+                    colorScheme = scheme,
+                    extra = extra,
+                    paletteEffects = palette.effects,
+                )
+                assertEquals(SurfaceTreatment.FROSTED, look.surfaceTreatment)
+
+                val chevronTint = resolveAdaptiveNavOverflowChevronTint(
+                    colorScheme = scheme,
+                    look = look,
+                    surfaceTreatment = look.surfaceTreatment,
+                    fadeColor = scheme.surfaceContainerLow,
+                    glassEnabled = false,
+                )
+                val modeLabel = if (highContrast) "High Contrast" else "standard"
+                assertMinContrast(
+                    "${palette.key} ($modeLabel) PSP_XMB opaque overflow chevron vs surfaceContainerLow",
+                    chevronTint,
+                    scheme.surfaceContainerLow.copy(alpha = 1f),
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+
+            if (palette.key in divergingPalettes) {
+                checkedDiverging++
+            }
+        }
+
+        assertEquals(divergingPalettes.size, checkedDiverging)
+    }
 }

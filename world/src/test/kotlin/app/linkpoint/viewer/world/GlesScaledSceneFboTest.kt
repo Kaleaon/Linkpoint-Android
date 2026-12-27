@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import android.opengl.GLES20
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.scene.CameraPose
@@ -20,7 +21,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import kotlin.math.roundToInt
 
 /**
@@ -30,38 +30,7 @@ import kotlin.math.roundToInt
  * renderer telemetry parity.
  */
 class GlesScaledSceneFboTest {
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file =
-            candidates.firstOrNull { it.exists() }
-                ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun effectiveDrawDistanceAppliesGovernorScaleWith64mFloorWithoutMutatingUserPref() {
@@ -862,8 +831,8 @@ class GlesScaledSceneFboTest {
 
     @Test
     fun glesRendererAndPostPassWireScaledSceneBlitEffectiveDrawDistanceGovernorAndTelemetry() {
-        val rendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val postSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesPostBloomPass.kt")
+        val rendererSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val postSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
 
         // Requirement 1: effectiveDrawDistanceMeters wired across all culling, label, light, particle, and preload paths.
         assertTrue(rendererSrc.contains("WorldRenderOptimization.resolveEffectiveDrawDistanceMeters("))

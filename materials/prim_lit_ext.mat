@@ -10,6 +10,7 @@ material {
     shadingModel : lit,
     reflections : screenspace,
     blending : opaque,
+    instanced : true,
     doubleSided : false,
     postLightingBlending : transparent,
     specularAntiAliasing : true,

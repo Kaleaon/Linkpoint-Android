@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
@@ -11,7 +12,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class ViewportTouchControllerTest {
 
@@ -24,41 +24,7 @@ class ViewportTouchControllerTest {
         }
     }
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun pinchZoomRoutesThroughCameraRigZoomAndClampsToMinAndMaxDistance() {
@@ -200,9 +166,9 @@ class ViewportTouchControllerTest {
 
     @Test
     fun bothRenderersUseSharedViewportTouchControllerWithoutDirectDistanceMutation() {
-        val filament = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val gles = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val surface = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldSurfaceView.kt")
+        val filament = loadPackage("world", "app.linkpoint.viewer.world")
+        val gles = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val surface = loadPackage("world", "app.linkpoint.viewer.world")
 
         assertTrue("WorldRenderer must use shared ViewportTouchController", filament.contains("ViewportTouchController("))
         assertTrue("GlesWorldRenderer must use shared ViewportTouchController", gles.contains("ViewportTouchController("))

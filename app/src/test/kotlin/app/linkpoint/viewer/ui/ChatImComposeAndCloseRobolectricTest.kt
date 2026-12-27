@@ -1067,7 +1067,8 @@ class ChatImComposeAndCloseRobolectricTest {
         val _ = composeRule.onNodeWithTag("im_compose_empty_state").assertIsDisplayed()
         composeRule.onNodeWithTag("im_compose_search_timeout").assertDoesNotExist()
 
-        // Stale timeout from a non-PEOPLE tab (PLACES) is ignored for a >=2-char query.
+        // Stale timeout from a non-PEOPLE tab (PLACES) is ignored for a >=2-char query;
+        // offline and unsearched, the sheet says unavailable, not no-results.
         composeRule.runOnUiThread {
             setSessionFlow(
                 host.session,
@@ -1086,7 +1087,7 @@ class ChatImComposeAndCloseRobolectricTest {
         composeRule.onNodeWithTag("im_compose_search_timeout").assertDoesNotExist()
         composeRule.onNodeWithTag("skeleton_card_list").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("im_compose_search_empty").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.chat_im_compose_empty_search_no_results)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_reconnecting_action_unavailable)).assertIsDisplayed()
 
         // Stale loading from a non-PEOPLE tab (EVENTS) does not render skeleton loading.
         composeRule.runOnUiThread {

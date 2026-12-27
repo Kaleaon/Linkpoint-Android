@@ -273,7 +273,7 @@ class RunHelperTestsTest(unittest.TestCase):
         active_names: set[str] = set()
         recorded_inner: dict[str, int] = {}
 
-        def fake_run_module(mod, *, repo_root, inner_workers, timeout_seconds, python_executable):
+        def fake_run_module(mod, *, repo_root, inner_workers, timeout_seconds, python_executable, verbose=False):
             nonlocal observed_overlap
             with lock:
                 active_names.add(mod.rel_path)
@@ -339,7 +339,7 @@ class RunHelperTestsTest(unittest.TestCase):
         active_slots = 0
         peak_slots = 0
 
-        def fake_run_module(mod, *, repo_root, inner_workers, timeout_seconds, python_executable):
+        def fake_run_module(mod, *, repo_root, inner_workers, timeout_seconds, python_executable, verbose=False):
             nonlocal active_slots, peak_slots
             cost = min(workers, self_parallel_inner) if mod.self_parallel else 1
             with lock:
@@ -390,7 +390,7 @@ class RunHelperTestsTest(unittest.TestCase):
         lock = threading.Lock()
         starts: list[tuple[str, int, float]] = []
 
-        def fake_run_module(mod, *, repo_root, inner_workers, timeout_seconds, python_executable):
+        def fake_run_module(mod, *, repo_root, inner_workers, timeout_seconds, python_executable, verbose=False):
             with lock:
                 starts.append((mod.rel_path, inner_workers, timeout_seconds))
             return run_helper_tests.ModuleResult(
@@ -544,6 +544,41 @@ class RunHelperTestsTest(unittest.TestCase):
         self.assertIn("::notice::self-parallel stdout command", result.stdout)
         self.assertIn("::warning::standard stdout command", result.stdout)
         self.assertIn("::error::self-parallel stderr command", result.stderr)
+
+    def test_verbose_forwards_v_to_unittest_and_prints_pass_timings(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self._write_module(
+            root / "tools/ci/test_verbose_case.py",
+            (
+                "import unittest\n"
+                "class VerboseSampleTest(unittest.TestCase):\n"
+                "    def test_first_case(self):\n"
+                "        self.assertTrue(True)\n"
+                "    def test_second_case(self):\n"
+                "        self.assertEqual(2 + 2, 4)\n"
+            ),
+        )
+
+        verbose_result = self._run_cli(root, "--suite", "tools/ci", "--workers", "1", "--verbose")
+        self.assertEqual(
+            verbose_result.returncode,
+            0,
+            msg=f"stdout:\n{verbose_result.stdout}\nstderr:\n{verbose_result.stderr}",
+        )
+        self.assertIn("[PASS] tools/ci/test_verbose_case.py (2 tests,", verbose_result.stdout)
+        self.assertIn("test_first_case", verbose_result.stderr)
+        self.assertIn("test_second_case", verbose_result.stderr)
+        self.assertIn("... ok", verbose_result.stderr)
+
+        quiet_result = self._run_cli(root, "--suite", "tools/ci", "--workers", "1")
+        self.assertEqual(
+            quiet_result.returncode,
+            0,
+            msg=f"stdout:\n{quiet_result.stdout}\nstderr:\n{quiet_result.stderr}",
+        )
+        self.assertNotIn("[PASS]", quiet_result.stdout)
+        self.assertNotIn("test_first_case", quiet_result.stderr)
+        self.assertNotIn("test_second_case", quiet_result.stderr)
 
 
 if __name__ == "__main__":

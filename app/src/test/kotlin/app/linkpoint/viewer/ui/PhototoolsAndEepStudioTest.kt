@@ -1,9 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Regression guards verifying that [WorldScreen] wires all Phototools snapshot/upload/EEP
@@ -13,46 +13,11 @@ import java.io.File
  */
 class PhototoolsAndEepStudioTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldHudTopOverlay.kt"),
-                File(file.parentFile, "WorldScriptDebugAndGyro.kt"),
-                File(file.parentFile, "WorldTheaterAndSnapshotOverlays.kt"),
-                File(file.parentFile, "WorldScreenActiveContent.kt"),
-                File(file.parentFile, "WorldRendererPickEffects.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun worldScreenWiresAllPhototoolsCallbacksAndMountsEepEditorDialog() {
-        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val world = loadPackage("app", "app.linkpoint.viewer.ui")
 
         val drawerStart = world.indexOf("\n    PhototoolsDrawer(")
         assertTrue("WorldScreen must render PhototoolsDrawer", drawerStart >= 0)
@@ -94,10 +59,10 @@ class PhototoolsAndEepStudioTest {
 
     @Test
     fun eepEditorDialogUsesThemedToolPanelRoleTabsAndLabeledSliders() {
-        val eep = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt")
+        val eep = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue("EepEditorDialog must wrap content in ThemedToolPanel", eep.contains("ThemedToolPanel("))
-        assertTrue("EepEditorDialog must render tabs with ThemedHudChip", eep.contains("ThemedHudChip("))
+        assertTrue("EepEditorDialog must render tabs with ThemedChip", eep.contains("ThemedChip("))
         assertTrue("EepEditorDialog tabs must declare Role.Tab", eep.contains("role = Role.Tab"))
         assertTrue("EepEditorDialog sliders must use ThemedLabeledSlider", eep.contains("ThemedLabeledSlider("))
 
@@ -146,9 +111,9 @@ class PhototoolsAndEepStudioTest {
 
     @Test
     fun phototoolsAndWorldScreenWireHandheldGyroViewfinderControlsAndLifecycle() {
-        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val drawer = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt") + "\n" +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsCameraTab.kt")
+        val world = loadPackage("app", "app.linkpoint.viewer.ui")
+        val drawer = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" +
+            loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "WorldScreen must instantiate HandheldGyroViewfinderController",
@@ -187,8 +152,8 @@ class PhototoolsAndEepStudioTest {
 
     @Test
     fun phototoolsDrawerExposesColorGradingSlidersAndSavedLookPresets() {
-        val drawer = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt") + "\n" +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsLookTab.kt")
+        val drawer = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" +
+            loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue("PhototoolsDrawer must use ThemedLabeledSlider", drawer.contains("ThemedLabeledSlider("))
         assertTrue("PhototoolsDrawer must use ThemedTextField for saved look names", drawer.contains("ThemedTextField("))

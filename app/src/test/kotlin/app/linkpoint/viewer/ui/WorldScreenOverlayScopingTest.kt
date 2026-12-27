@@ -3,18 +3,24 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.AbstractApplier
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Composition
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.runtime.Recomposer
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.world.WorldStats
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,7 +28,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -66,6 +74,15 @@ class WorldScreenOverlayScopingTest {
         }
     }
 
+    private fun startedLifecycleOwner(): LifecycleOwner = object : LifecycleOwner {
+        private val registry = LifecycleRegistry.createUnsafe(this).apply {
+            currentState = Lifecycle.State.STARTED
+        }
+
+        override val lifecycle: Lifecycle
+            get() = registry
+    }
+
     @Composable
     private fun ScopedMinimapGuardHarness(
         miniMapState: MiniMapState,
@@ -73,7 +90,7 @@ class WorldScreenOverlayScopingTest {
         onChildComposed: (Int) -> Unit,
     ) {
         if (!miniMapState.visible) return
-        val nearbyAvatars by nearbyFlow.collectAsState()
+        val nearbyAvatars by nearbyFlow.collectAsStateWithLifecycle()
         onChildComposed(nearbyAvatars.size)
     }
 
@@ -84,7 +101,7 @@ class WorldScreenOverlayScopingTest {
         onChildComposed: (Long) -> Unit,
     ) {
         if (!showLagMeter) return
-        val simTelemetry by simTelemetryFlow.collectAsState()
+        val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()
         onChildComposed(simTelemetry.updatedAtMs)
     }
 
@@ -114,6 +131,8 @@ class WorldScreenOverlayScopingTest {
     @Test
     fun hiddenOverlaysDoNotRecomposeRootScopeOnNearbyOrTelemetryEmissions() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val lifecycleOwner = startedLifecycleOwner()
         val frameContext = dispatcher + ImmediateFrameClock
         val recomposer = Recomposer(frameContext)
         val recomposerJob = launch(frameContext) { recomposer.runRecomposeAndApplyChanges() }
@@ -147,34 +166,36 @@ class WorldScreenOverlayScopingTest {
             advanceUntilIdle()
             Snapshot.sendApplyNotifications()
             composition.setContent {
-                rootRecompositions++
-                WorldStatsAndPerformanceOverlay(
-                    perfMonitorEnabled = perfMonitorEnabled,
-                    showRenderStats = showRenderStats,
-                    latestWorldStatsFlow = latestWorldStatsFlow,
-                    preloadTelemetryFlow = preloadTelemetryFlow,
-                    vramBudgetMb = 256,
-                    developerMode = false,
-                    onDisablePerfMonitor = { perfMonitorEnabled = false },
-                    showLagMeter = showLagMeter,
-                    simTelemetryFlow = simTelemetryFlow,
-                )
-                ScopedMinimapGuardHarness(
-                    miniMapState = miniMapState,
-                    nearbyFlow = nearbyFlow,
-                    onChildComposed = { count ->
-                        minimapChildRecompositions++
-                        lastMinimapAvatarCount = count
-                    },
-                )
-                ScopedLagMeterGuardHarness(
-                    showLagMeter = lagMeterHarnessVisible,
-                    simTelemetryFlow = simTelemetryFlow,
-                    onChildComposed = { updatedAtMs ->
-                        lagMeterChildRecompositions++
-                        lastLagMeterUpdatedAtMs = updatedAtMs
-                    },
-                )
+                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                    rootRecompositions++
+                    WorldStatsAndPerformanceOverlay(
+                        perfMonitorEnabled = perfMonitorEnabled,
+                        showRenderStats = showRenderStats,
+                        latestWorldStatsFlow = latestWorldStatsFlow,
+                        preloadTelemetryFlow = preloadTelemetryFlow,
+                        vramBudgetMb = 256,
+                        developerMode = false,
+                        onDisablePerfMonitor = { perfMonitorEnabled = false },
+                        showLagMeter = showLagMeter,
+                        simTelemetryFlow = simTelemetryFlow,
+                    )
+                    ScopedMinimapGuardHarness(
+                        miniMapState = miniMapState,
+                        nearbyFlow = nearbyFlow,
+                        onChildComposed = { count ->
+                            minimapChildRecompositions++
+                            lastMinimapAvatarCount = count
+                        },
+                    )
+                    ScopedLagMeterGuardHarness(
+                        showLagMeter = lagMeterHarnessVisible,
+                        simTelemetryFlow = simTelemetryFlow,
+                        onChildComposed = { updatedAtMs ->
+                            lagMeterChildRecompositions++
+                            lastLagMeterUpdatedAtMs = updatedAtMs
+                        },
+                    )
+                }
             }
             flushCompose()
 
@@ -301,6 +322,7 @@ class WorldScreenOverlayScopingTest {
             composition.dispose()
             recomposer.cancel()
             recomposerJob.cancel()
+            Dispatchers.resetMain()
         }
     }
 

@@ -34,7 +34,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -241,6 +240,7 @@ fun PoseCaptureDialog(
     val detectionFailedText = stringResource(R.string.world_poser_capture_detection_failed)
     val noPoseText = stringResource(R.string.world_poser_capture_no_pose)
     val noFaceText = stringResource(R.string.world_poser_capture_no_face)
+    val modelMissingText = stringResource(R.string.world_poser_capture_model_missing)
     val photoPickerUnavailableText = stringResource(R.string.picker_photo_unavailable)
     val recordTooShortText = stringResource(R.string.world_poser_capture_record_too_short)
     val recordLimitReachedText = stringResource(R.string.world_poser_capture_record_limit_reached)
@@ -446,7 +446,11 @@ fun PoseCaptureDialog(
                         }
                     },
                     onFailure = { err ->
-                        statusMessage.value = err.message ?: noPoseText
+                        statusMessage.value = if (err.isPoseModelUnavailable()) {
+                            modelMissingText
+                        } else {
+                            err.message?.takeIf { it.isNotBlank() } ?: noPoseText
+                        }
                     },
                 )
             }
@@ -662,7 +666,11 @@ fun PoseCaptureDialog(
                                     liveCameraActive.value = false
                                     mocapRecorder.cancel()
                                     isRecordingState.value = false
-                                    statusMessage.value = err.message?.takeIf { it.isNotBlank() } ?: cameraUnavailableText
+                                    statusMessage.value = if (err.isPoseModelUnavailable()) {
+                                        modelMissingText
+                                    } else {
+                                        err.message?.takeIf { it.isNotBlank() } ?: cameraUnavailableText
+                                    }
                                 },
                                 deviceTier = deviceTier,
                                 modifier = Modifier
@@ -803,7 +811,7 @@ fun PoseCaptureDialog(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("poser_capture_pick_photo_button"),
                 ) {
-                    Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.world_poser_capture_pick_photo))
                 }
@@ -1034,6 +1042,8 @@ private fun PoseCaptureCameraProviderLoader.toCameraXProviderLoader(): CameraXPr
     }
 }
 
+private fun Throwable.isPoseModelUnavailable(): Boolean = this is PoseModelUnavailableException || cause is PoseModelUnavailableException
+
 private fun defaultPoseCaptureFrameAnalyzer(
     context: Context,
     captureMode: PoseCaptureMode,
@@ -1041,20 +1051,22 @@ private fun defaultPoseCaptureFrameAnalyzer(
     onFaceDetected: (FaceCaptureFrame?) -> Unit,
     onDetectionError: (Throwable) -> Unit,
 ): Result<PoseCaptureFrameAnalyzer> = when (captureMode) {
-    PoseCaptureMode.BODY -> runCatching {
-        val bodyDetector = PoseCaptureBridge.createStreamDetector()
+    PoseCaptureMode.BODY -> PoseCaptureBridge.createStreamLandmarker(context = context).map { poseLandmarker ->
+        val frameBuffer = FaceCaptureBridge.ReusableFrameBitmapBuffer()
         object : PoseCaptureFrameAnalyzer {
             override fun analyze(imageProxy: ImageProxy) {
                 PoseCaptureBridge.processImageProxy(
-                    detector = bodyDetector,
+                    landmarker = poseLandmarker,
                     imageProxy = imageProxy,
                     onLandmarks = onLandmarksDetected,
                     onError = onDetectionError,
+                    frameBuffer = frameBuffer,
                 )
             }
 
             override fun close() {
-                bodyDetector.close()
+                frameBuffer.close()
+                poseLandmarker.close()
             }
         }
     }

@@ -144,6 +144,7 @@ import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
 import app.linkpoint.viewer.theme.hudRecessedOverlayColors
 import app.linkpoint.viewer.theme.hudRecessedOverlayContentColor
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.ui.LocalShellOverlayInsets
 
 private fun preferredAccentForeground(
     accent: Color,
@@ -359,8 +360,14 @@ internal fun panelChromeStyle(
             look.card == CardStyle.SOFT ->
             resolved.borderStroke(color = colorScheme.outlineVariant, width = 1.dp)
 
-        chromeProfile == ChromeProfile.TERMINAL_CRT ->
-            resolved.borderStroke(color = accentColor.copy(alpha = 0.78f), width = pack.borderWidth.coerceAtLeast(1.dp))
+        chromeProfile == ChromeProfile.TERMINAL_CRT -> resolved.borderStroke(
+            color = resolveTerminalCrtBorderColor(
+                accentColor = accentColor,
+                panelSurface = if (containerColor.alpha == 0f) resolved.panelSurface else containerColor,
+                chromeFloor = resolved.chromeFloor,
+            ),
+            width = pack.borderWidth.coerceAtLeast(1.dp),
+        )
 
         look.card == CardStyle.CHAMFER -> resolved.borderStroke(
             color = ColorContrast.ensureMinContrast(
@@ -568,7 +575,7 @@ internal fun panelChromeStyle(
         look.card == CardStyle.CAP -> ColorContrast.ensureMinContrast(
             colorScheme.secondary,
             effectivePanelSurface,
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         look.card == CardStyle.FLAT -> ColorContrast.ensureMinContrast(
@@ -595,7 +602,7 @@ internal fun panelChromeStyle(
         look.card == CardStyle.CAP -> ColorContrast.ensureMinContrast(
             headerFg,
             effectiveHeaderBackground,
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         chromeProfile == ChromeProfile.TERMINAL_CRT || look.card == CardStyle.CHAMFER -> ColorContrast.ensureMinContrast(
@@ -1723,6 +1730,7 @@ internal fun Modifier.chromeSurfaceFrame(
             color = resolvePipBoyTacticalAccentColor(
                 accentColor = accentColor,
                 surfaceBackground = containerColor,
+                highContrast = highContrast,
             ),
         )
     } else {
@@ -1766,6 +1774,8 @@ internal fun Modifier.chromeSurfaceFrame(
         val resolvedStyle = artDecoMetallicStyle ?: resolveArtDecoMetallicStyle(
             metallic = null,
             fallbackAccent = accentColor,
+            highContrast = highContrast,
+            surfaceBackground = containerColor,
         )
         artDecoSteppedFrame(
             style = resolvedStyle,
@@ -1843,6 +1853,8 @@ internal fun Modifier.rememberChromeSurfaceFrame(
     val artDecoMetallicStyle = rememberChromeArtDecoMetallicStyle(
         pack = pack,
         accentColor = accentColor,
+        surfaceBackground = containerColor,
+        highContrast = highContrast,
     )
     return chromeSurfaceFrame(
         pack = pack,
@@ -2079,19 +2091,36 @@ data class PipBoyTelemetryColors(
 )
 
 /**
- * Computes WCAG 2.2 AA (`>= 3.0:1` non-text contrast) colors for Pip-Boy CRT borders and
- * segmented phosphor gauges against [surfaceBackground].
+ * Resolves a contrast-verified `TERMINAL_CRT` panel border color starting from
+ * `accentColor.copy(alpha = 0.78f)` and clamping against [panelSurface] to at least [chromeFloor].
+ */
+internal fun resolveTerminalCrtBorderColor(
+    accentColor: Color,
+    panelSurface: Color,
+    chromeFloor: Double,
+): Color = ColorContrast.resolveInteractiveBorderColor(
+    borderColor = accentColor.copy(alpha = 0.78f),
+    backgrounds = listOf(panelSurface.copy(alpha = 1f)),
+    minRatio = chromeFloor,
+    clampOpaque = true,
+)
+
+/**
+ * Computes WCAG 2.2 contrast-verified (`>= 3.0:1` standard, `>= 4.5:1` High Contrast) colors for
+ * Pip-Boy CRT borders and segmented phosphor gauges against [surfaceBackground].
  */
 fun pipBoyTelemetryColors(
     colorScheme: ColorScheme,
     accentColor: Color = colorScheme.primary,
     surfaceBackground: Color = colorScheme.surfaceContainerLow,
+    highContrast: Boolean,
 ): PipBoyTelemetryColors {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val bg = surfaceBackground.copy(alpha = 1f)
     val contrastedAccent = ColorContrast.ensureMinContrast(
         fg = accentColor,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val isLight = ColorContrast.relativeLuminance(bg) > 0.35
     val segmentEmptySeed = ColorContrast.blend(
@@ -2102,7 +2131,7 @@ fun pipBoyTelemetryColors(
     val contrastedEmpty = ColorContrast.ensureMinContrast(
         fg = segmentEmptySeed,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     return PipBoyTelemetryColors(
         border = contrastedAccent,
@@ -2155,11 +2184,13 @@ fun PipBoySegmentedPhosphorGauge(
 ) {
     if (segmentCount <= 0) return
     val cs = MaterialTheme.colorScheme
-    val colors = remember(cs, accentColor, surfaceBackground) {
+    val highContrast = LocalHighContrastEnabled.current
+    val colors = remember(cs, accentColor, surfaceBackground, highContrast) {
         pipBoyTelemetryColors(
             colorScheme = cs,
             accentColor = accentColor,
             surfaceBackground = surfaceBackground,
+            highContrast = highContrast,
         )
     }
     val clampedFilled = filledSegments.coerceIn(0, segmentCount)
@@ -2224,17 +2255,19 @@ fun ThemedTelemetryCard(
 
     val pipBoyBorderColor = if (isPipBoy) {
         val bg = containerColor.copy(alpha = 1f)
+        val highContrast = look.highContrast
         if (borderColor != null) {
             ColorContrast.ensureMinContrast(
                 fg = borderColor,
                 bg = bg,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = ColorContrast.chromeFloor(highContrast),
             )
         } else {
             pipBoyTelemetryColors(
                 colorScheme = cs,
                 accentColor = accentColor,
                 surfaceBackground = bg,
+                highContrast = highContrast,
             ).border
         }
     } else {
@@ -2398,13 +2431,13 @@ internal fun rememberChromeArtDecoMetallicStyle(
     pack: LayoutPack,
     accentColor: Color,
     surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    highContrast: Boolean = rememberHighContrastEnabled(),
 ): ArtDecoMetallicStyle? {
     if (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame != SurfaceCornerFrame.ART_DECO_STEPPED_FRAME) {
         return null
     }
     val metallic = LocalLinkpoint.current.metallic
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
-    val highContrast = rememberHighContrastEnabled()
     return remember(metallic, accentColor, reducedMotion, highContrast, surfaceBackground) {
         resolveArtDecoMetallicStyle(
             metallic = metallic,
@@ -2436,13 +2469,16 @@ internal fun Modifier.rememberThemedChromeSurfaceDecoration(
     glassEnabled: Boolean = true,
     cornerRadii: SurfaceCornerRadii? = null,
     showChevronNotches: Boolean = true,
+    topSurfaceColor: Color? = null,
+    frameContainerColor: Color? = null,
 ): Modifier {
+    val highContrast = LocalLinkpointLook.current.highContrast
     val artDecoMetallicStyle = rememberChromeArtDecoMetallicStyle(
         pack = pack,
         accentColor = accentColor,
         surfaceBackground = containerColorOverride ?: colorScheme.surfaceContainerLow,
+        highContrast = highContrast,
     )
-    val highContrast = LocalLinkpointLook.current.highContrast
     return themedChromeSurfaceDecoration(
         pack = pack,
         accentColor = accentColor,
@@ -2459,6 +2495,8 @@ internal fun Modifier.rememberThemedChromeSurfaceDecoration(
         artDecoMetallicStyle = artDecoMetallicStyle,
         highContrast = highContrast,
         showChevronNotches = showChevronNotches,
+        topSurfaceColor = topSurfaceColor,
+        frameContainerColor = frameContainerColor,
     )
 }
 
@@ -2478,6 +2516,8 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     artDecoMetallicStyle: ArtDecoMetallicStyle? = null,
     highContrast: Boolean = false,
     showChevronNotches: Boolean = true,
+    topSurfaceColor: Color? = null,
+    frameContainerColor: Color? = null,
 ): Modifier {
     val treatmentModifier = when (
         resolveChromeSurfaceDecorationKind(
@@ -2546,10 +2586,11 @@ internal fun Modifier.themedChromeSurfaceDecoration(
 
         SurfaceCornerFrame.STARGATE_TACTICAL_FRAME -> treatmentModifier.stargateTacticalFrameForSurface(
             accentColor = accentColor,
-            containerColor = containerColorOverride ?: colorScheme.surfaceContainerLow,
+            containerColor = frameContainerColor ?: containerColorOverride ?: colorScheme.surfaceContainerLow,
             colorScheme = colorScheme,
             chamferSize = 8.dp,
             showChevronNotches = showChevronNotches,
+            topSurfaceColor = topSurfaceColor,
             cornerRadii = resolveStargateChromeCornerRadii(
                 cornerRadii = cornerRadii,
                 cornerRadius = cornerRadius,
@@ -2578,6 +2619,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
             val resolvedStyle = artDecoMetallicStyle ?: resolveArtDecoMetallicStyle(
                 metallic = null,
                 fallbackAccent = accentColor,
+                highContrast = highContrast,
                 surfaceBackground = containerColorOverride ?: colorScheme.surfaceContainerLow,
             )
             treatmentModifier.artDecoSteppedFrame(
@@ -2873,7 +2915,7 @@ fun ThemedHudSurface(
         val contrastBorderColor = ColorContrast.ensureMinContrast(
             rawBorderColor,
             effectiveContainerColor.copy(alpha = 1f),
-            ColorContrast.WCAG_AA_CHROME,
+            resolvedLook.chromeFloor,
         )
         resolvedLook.borderStroke(
             color = contrastBorderColor,
@@ -3152,6 +3194,8 @@ fun ThemedToolPanel(
         glassAlpha = 0.82f,
         drawRim = effectiveBorder == null,
         glassEnabled = glassEnabled,
+        topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
+        frameContainerColor = resolvedLook.panelSurface,
     )
 
     val panelColumn: @Composable (Modifier) -> Unit = { colModifier ->
@@ -3215,6 +3259,16 @@ fun ThemedToolPanel(
                 val layoutDirection = LocalLayoutDirection.current
                 val effectivePadding = bodyPaddingOverride ?: style.bodyPadding
                 val effectiveSpacing = bodySpacingOverride ?: style.bodySpacing
+                val shellOverlayBottom = if (embeddedInSheet) {
+                    0.dp
+                } else {
+                    LocalShellOverlayInsets.current.calculateBottomPadding()
+                }
+                val innerOverlayInsets = if (embeddedInSheet) {
+                    LocalShellOverlayInsets.current
+                } else {
+                    PaddingValues(0.dp)
+                }
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                     Box(
@@ -3229,11 +3283,14 @@ fun ThemedToolPanel(
                                     start = effectivePadding.calculateStartPadding(layoutDirection),
                                     end = effectivePadding.calculateEndPadding(layoutDirection),
                                     top = effectiveSpacing,
-                                    bottom = effectivePadding.calculateBottomPadding(),
+                                    bottom = effectivePadding.calculateBottomPadding() + shellOverlayBottom,
                                 ),
                             verticalArrangement = Arrangement.spacedBy(effectiveSpacing),
                         ) {
-                            CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
+                            CompositionLocalProvider(
+                                LocalPanelHeaderFocusRequester provides null,
+                                LocalShellOverlayInsets provides innerOverlayInsets,
+                            ) {
                                 footerContent()
                             }
                         }
@@ -3614,21 +3671,25 @@ internal fun PanelChromeHeader(
                 titleModifier
             }
             Column(modifier = Modifier.weight(1f)) {
+                val formattedTitle = style.formatTitle(title)
                 Text(
-                    text = style.formatTitle(title),
+                    text = formattedTitle,
                     style = style.titleStyle,
                     color = style.titleColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = effectiveTitleModifier,
+                    modifier = if (formattedTitle != title) effectiveTitleModifier.semantics { contentDescription = title } else effectiveTitleModifier,
                 )
                 if (showSubtitleInHeader) {
+                    val rawSubtitle = subtitle.orEmpty()
+                    val formattedSubtitle = style.formatSubtitle(rawSubtitle)
                     Text(
-                        text = style.formatSubtitle(subtitle.orEmpty()),
+                        text = formattedSubtitle,
                         style = style.subtitleStyle,
                         color = style.headerSubtitleColor,
                         maxLines = if (style.subtitleSingleLine) 1 else Int.MAX_VALUE,
                         overflow = if (style.subtitleSingleLine) TextOverflow.Ellipsis else TextOverflow.Clip,
+                        modifier = if (formattedSubtitle != rawSubtitle) Modifier.semantics { contentDescription = rawSubtitle } else Modifier,
                     )
                 }
             }
@@ -3713,11 +3774,14 @@ internal fun PanelChromeHeader(
     if (showDividerAndBelowSubtitle) {
         PanelDividerRule(style)
         if (!subtitle.isNullOrBlank() && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER) {
+            val formattedSubtitle = style.formatSubtitle(subtitle)
             Text(
-                text = style.formatSubtitle(subtitle),
+                text = formattedSubtitle,
                 style = style.subtitleStyle,
                 color = style.subtitleColor,
-                modifier = Modifier.padding(style.subtitleBelowPadding),
+                modifier = Modifier
+                    .padding(style.subtitleBelowPadding)
+                    .then(if (formattedSubtitle != subtitle) Modifier.semantics { contentDescription = subtitle } else Modifier),
             )
         }
     }
@@ -4051,7 +4115,9 @@ fun ThemedHudChip(
         pack.uppercaseHeaders -> label.uppercase()
         else -> label
     }
-    val effectiveContentDescription = contentDescription ?: accessibilityLabel?.takeIf { it.isNotBlank() }
+    val effectiveContentDescription = contentDescription
+        ?: accessibilityLabel?.takeIf { it.isNotBlank() }
+        ?: label.takeIf { resolvedLook.isCommandPromptChrome && isActive && it.isNotBlank() }
     val semanticsModifier = if (effectiveContentDescription != null || stateDescription != null) {
         Modifier.semantics(mergeDescendants = true) {
             if (effectiveContentDescription != null) this.contentDescription = effectiveContentDescription
@@ -4094,7 +4160,6 @@ fun ThemedHudChip(
                 )
             },
             modifier = modifier
-                .linkpointBringIntoViewOnFocus(enabled = LocalInsideHorizontalScrollStrip.current)
                 .defaultMinSize(minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                 .themedInteractiveState(
                     interactionSource = interactionSource,

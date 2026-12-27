@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -526,5 +527,147 @@ class BookPostureCompactNavClampingAllShellsRobolectricTest {
         // Start inset (24dp) is applied, but trailing inset (32dp) is NOT applied beside the hinge.
         assertEquals(24f, bookContent.left.value, 1.5f)
         assertEquals(352f, bookContent.right.value, 1.5f)
+    }
+
+    @Test
+    fun shellBottomBarContainer_providesInsetAdjustedWidth_forFlatBookLtrRtlAndDisabledPadding() {
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var applySystemBarPadding by mutableStateOf(true)
+        var observedAvailableWidth by mutableStateOf<Dp?>(null)
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides layoutDirection,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ShellBottomBarContainer(
+                        minHeight = 56.dp,
+                        color = Color.DarkGray,
+                        applySystemBarPadding = applySystemBarPadding,
+                    ) {
+                        observedAvailableWidth = LocalCompactNavBarAvailableWidth.current
+                        Text("Nav")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = composeRule.density.density
+        fun dispatchHorizontalInsets(leftDp: Int, rightDp: Int) {
+            composeRule.runOnUiThread {
+                val insets = WindowInsetsCompat.Builder()
+                    .setInsets(
+                        WindowInsetsCompat.Type.navigationBars(),
+                        Insets.of((leftDp * density).toInt(), 0, (rightDp * density).toInt(), (16 * density).toInt()),
+                    )
+                    .build()
+                val _ = ViewCompat.dispatchApplyWindowInsets(hostView, insets)
+            }
+            composeRule.waitForIdle()
+        }
+
+        // 1. FLAT posture subtracts both left and right insets (720 - 24 - 32 = 664dp).
+        dispatchHorizontalInsets(leftDp = 24, rightDp = 32)
+        assertEquals(664f, requireNotNull(observedAvailableWidth).value, 1.5f)
+
+        // 2. Extreme insets coerce available width to 0dp (never negative).
+        dispatchHorizontalInsets(leftDp = 500, rightDp = 500)
+        assertEquals(0f, requireNotNull(observedAvailableWidth).value, 0.5f)
+
+        // 3. BOOK posture LTR subtracts only the logical start (left) inset (352 - 24 = 328dp).
+        val bookPosture = buildCenteredBookPosture(
+            viewportWidthDp = 720,
+            viewportHeightDp = 900,
+            density = density,
+        )
+        composeRule.runOnUiThread {
+            posture = bookPosture
+            layoutDirection = LayoutDirection.Ltr
+        }
+        composeRule.waitForIdle()
+        dispatchHorizontalInsets(leftDp = 24, rightDp = 32)
+        assertEquals(328f, requireNotNull(observedAvailableWidth).value, 1.5f)
+
+        // 4. BOOK posture RTL subtracts only the logical start (right) inset (352 - 32 = 320dp).
+        composeRule.runOnUiThread {
+            layoutDirection = LayoutDirection.Rtl
+        }
+        composeRule.waitForIdle()
+        assertEquals(320f, requireNotNull(observedAvailableWidth).value, 1.5f)
+
+        // 5. applySystemBarPadding = false subtracts zero insets in BOOK and FLAT postures.
+        composeRule.runOnUiThread {
+            applySystemBarPadding = false
+        }
+        composeRule.waitForIdle()
+        assertEquals(352f, requireNotNull(observedAvailableWidth).value, 1.5f)
+
+        composeRule.runOnUiThread {
+            posture = WindowPostureState.FLAT
+            layoutDirection = LayoutDirection.Ltr
+        }
+        composeRule.waitForIdle()
+        assertEquals(720f, requireNotNull(observedAvailableWidth).value, 1.5f)
+    }
+
+    @Test
+    fun adaptiveCompactNavBar_preservesProvidedInsetAdjustedWidthForChildLabels() {
+        var containerOverloadWidth by mutableStateOf<Dp?>(null)
+        var itemsOverloadWidth by mutableStateOf<Dp?>(null)
+        var containerOverloadLabel by mutableStateOf("")
+        var itemsOverloadLabel by mutableStateOf("")
+        var expectedShortLabel by mutableStateOf("")
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            expectedShortLabel = stringResource(NavDestination.INVENTORY.compactShortLabelRes)
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ShellBottomBarContainer(
+                    minHeight = 56.dp,
+                    color = Color.DarkGray,
+                ) {
+                    AdaptiveCompactNavBar {
+                        containerOverloadWidth = LocalCompactNavBarAvailableWidth.current
+                        containerOverloadLabel = localizedTabLabel(NavDestination.INVENTORY)
+                        Text(containerOverloadLabel)
+                    }
+                    AdaptiveCompactNavBar(
+                        items = listOf(NavDestination.INVENTORY),
+                        selectedItem = NavDestination.INVENTORY,
+                    ) { dest, itemModifier, _ ->
+                        itemsOverloadWidth = LocalCompactNavBarAvailableWidth.current
+                        itemsOverloadLabel = localizedTabLabel(dest)
+                        Box(modifier = itemModifier) {
+                            Text(itemsOverloadLabel)
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 720dp - (170dp + 170dp) = 380dp: non-scrollable (>= 360dp) but narrow (< 400dp -> short label).
+        val density = composeRule.density.density
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(
+                    WindowInsetsCompat.Type.navigationBars(),
+                    Insets.of((170 * density).toInt(), 0, (170 * density).toInt(), 0),
+                )
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(hostView, insets)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(380f, requireNotNull(containerOverloadWidth).value, 1.5f)
+        assertEquals(380f, requireNotNull(itemsOverloadWidth).value, 1.5f)
+        assertEquals(expectedShortLabel, containerOverloadLabel)
+        assertEquals(expectedShortLabel, itemsOverloadLabel)
     }
 }

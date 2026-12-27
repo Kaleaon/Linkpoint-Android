@@ -503,7 +503,7 @@ internal fun ViewportGizmoOverlay(
                 else -> cs.primary
             }
             ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 modifier = Modifier
                     .clampedFloatingBadgeLayout(
                         targetX = terrainBrush.centerScreenX,
