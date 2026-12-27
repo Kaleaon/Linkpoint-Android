@@ -1773,7 +1773,7 @@ class PressQuietReadingScreensTest {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
                 PeopleSearchResultRow(
                     person = person,
-                    relationship = PeopleSearchRelationship.STRANGER,
+                    relationship = PeopleSearchRelationship.NONE,
                     isConnected = true,
                     statusLabel = "Online",
                     friendBadgeLabel = "Friend",
@@ -1816,7 +1816,7 @@ class PressQuietReadingScreensTest {
         var panicActive by mutableStateOf(false)
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
-                GriefGuardQuarantineTray(
+                GriefGuardQuarantineTraySheet(
                     griefGuardState = GriefGuardState(),
                     panicShield = GriefPanicShieldState(active = panicActive),
                     onSetPanicShieldActive = {},
