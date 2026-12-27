@@ -1016,12 +1016,37 @@ class LitMaterialTest {
                 src.contains("vec2 specUv = teUv(rawUv, materialParams.uKhrMrXform.zw, materialParams.uKhrMrXform.xy, materialParams.uKhrMrRotation);"),
             )
             assertTrue(
+                "$name: legacy gloss decoupled from specPeak",
+                src.contains("float gloss = clamp(materialParams.uSpecExp * normalAlpha, 0.0, 1.0);"),
+            )
+            assertFalse(
+                "$name: legacy gloss must not multiply by specPeak",
+                src.contains("materialParams.uSpecExp * normalAlpha * specPeak"),
+            )
+            assertTrue(
                 "$name: legacy roughness clamps at MIN_DIELECTRIC_ROUGHNESS (0.08)",
                 src.contains("material.roughness = clamp((1.0 - gloss) * (1.0 - 0.5 * env), 0.08, 1.0);"),
             )
             assertTrue(
                 "$name: legacy reflectance computed from specPeak and env",
                 src.contains("material.reflectance = clamp(0.5 * specPeak + 0.5 * env, 0.0, 1.0);"),
+            )
+        }
+
+        // Extended Filament PBR materials (pbr_lit_ext_channels.glsl) must also decouple legacy gloss from specPeak.
+        for (extName in listOf("prim_lit_ext.mat", "prim_lit_ext_mask.mat", "prim_lit_ext_blend.mat")) {
+            val extSrc = mat(extName)
+            assertTrue(
+                "$extName: legacy gloss decoupled from specPeak",
+                extSrc.contains("float gloss = clamp(materialParams.uSpecExp * normalAlpha, 0.0, 1.0);"),
+            )
+            assertFalse(
+                "$extName: legacy gloss must not multiply by specPeak",
+                extSrc.contains("materialParams.uSpecExp * normalAlpha * specPeak"),
+            )
+            assertTrue(
+                "$extName: legacy reflectance computed from specPeak and env",
+                extSrc.contains("material.reflectance = clamp(0.5 * specPeak + 0.5 * env, 0.0, 1.0);"),
             )
         }
 

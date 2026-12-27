@@ -379,6 +379,18 @@ class ReflectionProbeRenderingTest {
                 "pbrGtaoMultiBounce(mirrorSpecAo, mirrorF0)" in rawMirrorMat,
         )
         assertTrue(
+            "prim_mirror.mat must decouple legacy gloss from specPeak so dark tints keep crisp mirror LOD",
+            "float gloss = clamp(materialParams.uSpecExp * normalAlpha, 0.0, 1.0);" in rawMirrorMat,
+        )
+        assertFalse(
+            "prim_mirror.mat must not multiply legacy gloss by specPeak",
+            "materialParams.uSpecExp * normalAlpha * specPeak" in rawMirrorMat,
+        )
+        assertTrue(
+            "prim_mirror.mat must keep specPeak in legacy reflectance",
+            "material.reflectance = clamp(0.5 * specPeak + 0.5 * env, 0.0, 1.0);" in rawMirrorMat,
+        )
+        assertTrue(
             "prim_mirror.mat must restore dielectric diffuse IBL via 2-band SH",
             "uIblDiffuseSh0" in rawMirrorMat &&
                 "uIblDiffuseSh3" in rawMirrorMat &&
