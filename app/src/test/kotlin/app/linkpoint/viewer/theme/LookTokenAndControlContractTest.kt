@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import app.linkpoint.viewer.ui.components.resolveParcelAudioBarFrostedSurface
 import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackHeight
+import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackStrokeWidth
 import app.linkpoint.viewer.ui.components.resolveSegmentedBlockCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
@@ -101,6 +102,7 @@ import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
 import app.linkpoint.viewer.ui.resolveNotificationCardSurfaceStyle
 import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
 import app.linkpoint.viewer.ui.resolveRadarCardBorderStyle
+import app.linkpoint.viewer.ui.resolveViewportHoverTooltipFrameStyle
 import app.linkpoint.viewer.ui.shouldEmitFloaterHeaderDivider
 import app.linkpoint.viewer.ui.wireframeOuterCornerRadius
 import app.linkpoint.viewer.ui.worldDockedViewportHostShapeFor
@@ -3357,6 +3359,67 @@ class LookTokenAndControlContractTest {
             assertMinContrast("$tag XMB_RING unselected ring vs surface", radioOff.ringBorder, resolved.cardContrastSurface, ColorContrast.WCAG_AA_CHROME)
             assertMinContrast("$tag XMB_ORB border vs orb fill", orb.border, orb.fill, ColorContrast.WCAG_AA_TEXT)
         }
+    }
+
+    @Test
+    fun compactDockHoverTooltipAndRoundedSliderTrackScaleBordersInHighContrast() {
+        assertEquals(SliderTrackStyle.ROUNDED, LookResolver.sliderTrackStyleFor(LayoutPacks.COMPACT))
+        assertEquals(64, Palettes.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            val tag = "${palette.key} × ${LayoutPacks.COMPACT.key}"
+            val stdScheme = buildLinkpointColorScheme(palette, LayoutPacks.COMPACT, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(palette, LayoutPacks.COMPACT, stdScheme, highContrast = false)
+            val stdLook = LookResolver.resolve(LayoutPacks.COMPACT, stdScheme, stdExtra, highContrast = false)
+
+            val hcScheme = buildLinkpointColorScheme(palette, LayoutPacks.COMPACT, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, LayoutPacks.COMPACT, hcScheme, highContrast = true)
+            val hcLook = LookResolver.resolve(LayoutPacks.COMPACT, hcScheme, hcExtra, highContrast = true)
+
+            val stdTooltip = resolveViewportHoverTooltipFrameStyle(LayoutPacks.COMPACT, stdLook, stdScheme, stdExtra)
+            val hcTooltip = resolveViewportHoverTooltipFrameStyle(LayoutPacks.COMPACT, hcLook, hcScheme, hcExtra)
+            assertEquals("$tag standard-contrast tooltip borderWidthDp must be 1.dp", 1.dp, stdTooltip.borderWidthDp)
+            assertEquals("$tag high-contrast tooltip borderWidthDp must be 2.dp", 2.dp, hcTooltip.borderWidthDp)
+
+            assertEquals("$tag standard-contrast rounded slider stroke must be 1.dp", 1.dp, resolveRoundedSliderTrackStrokeWidth(stdLook))
+            assertEquals("$tag high-contrast rounded slider stroke must be 2.dp", 2.dp, resolveRoundedSliderTrackStrokeWidth(hcLook))
+        }
+
+        // Verify sharp non-tonal (METRO) and tonal (M3_EXPRESSIVE) tooltip branches preserve standard contrast and scale in high contrast
+        val samplePalette = Palettes.ALL.first()
+        val metroStdScheme = buildLinkpointColorScheme(samplePalette, LayoutPacks.METRO, highContrast = false)
+        val metroStdExtra = buildLinkpointExtraColors(samplePalette, LayoutPacks.METRO, metroStdScheme, highContrast = false)
+        val metroStdLook = LookResolver.resolve(LayoutPacks.METRO, metroStdScheme, metroStdExtra, highContrast = false)
+        val metroHcScheme = buildLinkpointColorScheme(samplePalette, LayoutPacks.METRO, highContrast = true)
+        val metroHcExtra = buildLinkpointExtraColors(samplePalette, LayoutPacks.METRO, metroHcScheme, highContrast = true)
+        val metroHcLook = LookResolver.resolve(LayoutPacks.METRO, metroHcScheme, metroHcExtra, highContrast = true)
+        assertEquals(
+            "METRO sharp tooltip standard-contrast borderWidthDp must be 1.dp",
+            1.dp,
+            resolveViewportHoverTooltipFrameStyle(LayoutPacks.METRO, metroStdLook, metroStdScheme, metroStdExtra).borderWidthDp,
+        )
+        assertEquals(
+            "METRO sharp tooltip high-contrast borderWidthDp must match controlBorderWidth",
+            metroHcLook.controlBorderWidth,
+            resolveViewportHoverTooltipFrameStyle(LayoutPacks.METRO, metroHcLook, metroHcScheme, metroHcExtra).borderWidthDp,
+        )
+
+        val m3StdScheme = buildLinkpointColorScheme(samplePalette, LayoutPacks.M3_EXPRESSIVE, highContrast = false)
+        val m3StdExtra = buildLinkpointExtraColors(samplePalette, LayoutPacks.M3_EXPRESSIVE, m3StdScheme, highContrast = false)
+        val m3StdLook = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, m3StdScheme, m3StdExtra, highContrast = false)
+        val m3HcScheme = buildLinkpointColorScheme(samplePalette, LayoutPacks.M3_EXPRESSIVE, highContrast = true)
+        val m3HcExtra = buildLinkpointExtraColors(samplePalette, LayoutPacks.M3_EXPRESSIVE, m3HcScheme, highContrast = true)
+        val m3HcLook = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, m3HcScheme, m3HcExtra, highContrast = true)
+        assertEquals(
+            "M3_EXPRESSIVE tonal tooltip standard-contrast borderWidthDp must be 0.dp",
+            0.dp,
+            resolveViewportHoverTooltipFrameStyle(LayoutPacks.M3_EXPRESSIVE, m3StdLook, m3StdScheme, m3StdExtra).borderWidthDp,
+        )
+        assertEquals(
+            "M3_EXPRESSIVE tonal tooltip high-contrast borderWidthDp must be 2.dp",
+            2.dp,
+            resolveViewportHoverTooltipFrameStyle(LayoutPacks.M3_EXPRESSIVE, m3HcLook, m3HcScheme, m3HcExtra).borderWidthDp,
+        )
     }
 
     @Test
@@ -8713,10 +8776,10 @@ class LookTokenAndControlContractTest {
             val extra = buildLinkpointExtraColors(palette, press, scheme)
 
             val standard = LookResolver.resolve(press, scheme, extra, highContrast = false)
-            assertEquals(SwitchControlStyle.EDITORIAL_RULE, standard.switchStyle)
-            assertEquals(CheckboxControlStyle.EDITORIAL_RULE, standard.checkboxStyle)
-            assertEquals(RadioControlStyle.EDITORIAL_SQUARE, standard.radioStyle)
-            assertEquals(SliderThumbStyle.EDITORIAL_MARKER, standard.sliderThumbStyle)
+            assertEquals(SwitchControlStyle.EDITORIAL_RULE, standard.controlProfile.switchStyle)
+            assertEquals(CheckboxControlStyle.EDITORIAL_RULE, standard.controlProfile.checkboxStyle)
+            assertEquals(RadioControlStyle.EDITORIAL_SQUARE, standard.controlProfile.radioStyle)
+            assertEquals(SliderThumbStyle.EDITORIAL_MARKER, standard.controlProfile.sliderThumbStyle)
             assertEquals("${palette.key} PRESS standard controlBorderWidth must be 1.dp", 1.dp, standard.controlBorderWidth)
             assertEquals(
                 "${palette.key} PRESS standard switch/checkbox border width must stay 1.dp",
@@ -8761,8 +8824,8 @@ class LookTokenAndControlContractTest {
         }
         assertTrue("Expected Press to be included in non-frosted packs", LayoutPacks.PRESS in nonFrostedPacks)
 
-        val lightPalette = Palettes.ALL.first { it.isLight }
-        val darkPalette = Palettes.ALL.first { !it.isLight }
+        val lightPalette = Palettes.ALL.first { it.light }
+        val darkPalette = Palettes.ALL.first { !it.light }
 
         for (pack in nonFrostedPacks) {
             for (highContrast in listOf(false, true)) {

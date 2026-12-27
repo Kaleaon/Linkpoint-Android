@@ -1304,6 +1304,17 @@ fun shouldSuppressFlatSurfaceBorder(
     look.look.card == CardStyle.FLAT &&
     (border == null || border.brush is SolidColor)
 
+fun shouldSuppressTonalSurfaceBorder(
+    look: ResolvedLook,
+    useDefaultBorder: Boolean,
+    border: BorderStroke?,
+    allowRuleBorderRouting: Boolean = true,
+): Boolean = useDefaultBorder &&
+    allowRuleBorderRouting &&
+    look.look.card == CardStyle.TONAL &&
+    !look.highContrast &&
+    (border == null || border.brush is SolidColor)
+
 fun shouldSuppressSharpBevelSurfaceBorder(
     look: ResolvedLook,
     useDefaultBorder: Boolean = true,
@@ -1342,12 +1353,17 @@ fun shouldSuppressSurfaceRoleBorder(
     return when (role) {
         ThemedSurfaceRole.CARD ->
             shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting) ||
-                shouldSuppressFlatSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
+                shouldSuppressFlatSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting) ||
+                shouldSuppressTonalSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
 
         ThemedSurfaceRole.TILE ->
-            shouldSuppressFlatSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
+            shouldSuppressFlatSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting) ||
+                shouldSuppressTonalSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
 
-        ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> false
+        ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL ->
+            shouldSuppressTonalSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
+
+        ThemedSurfaceRole.VIEWPORT_OVERLAY -> false
     }
 }
 
@@ -1429,6 +1445,11 @@ fun resolveThemedCardSurfacePolicy(
         border = border,
         allowRuleBorderRouting = allowRuleBorderRouting,
     ) || shouldSuppressFlatSurfaceBorder(
+        look = look,
+        useDefaultBorder = useDefaultBorder,
+        border = border,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+    ) || shouldSuppressTonalSurfaceBorder(
         look = look,
         useDefaultBorder = useDefaultBorder,
         border = border,

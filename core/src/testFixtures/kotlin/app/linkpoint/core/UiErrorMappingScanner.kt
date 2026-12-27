@@ -96,7 +96,6 @@ object UiErrorMappingScanner {
         "CockpitDragAndDrop.kt" to 1,
         "EepCameraLightingCaptureDialog.kt" to 1,
         "EepEditorDialog.kt" to 3,
-        "ExperiencesScreen.kt" to 2,
         "GestureEditorDialog.kt" to 4,
         "GesturesScreen.kt" to 6,
         "GridSplashPanel.kt" to 2,
