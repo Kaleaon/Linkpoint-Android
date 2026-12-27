@@ -1248,7 +1248,11 @@ object LookResolver {
                 minRatio = chromeFloor,
             ).alpha
         }
-        val statusDotShape = if (layout.cornerProfile == CornerProfile.SHARP) RectangleShape else CircleShape
+        val statusDotShape = when {
+            layout.look.card == CardStyle.CHAMFER -> badgeShapeFor(layout)
+            layout.cornerProfile == CornerProfile.SHARP -> RectangleShape
+            else -> CircleShape
+        }
         val hudStatusIndicatorShape = hudStatusIndicatorShapeFor(layout)
         val swatchShape = swatchShapeFor(layout)
 
