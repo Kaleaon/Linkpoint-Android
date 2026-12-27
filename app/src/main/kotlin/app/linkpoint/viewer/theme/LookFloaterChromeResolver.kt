@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.ceil
+import kotlin.math.sqrt
 
 /**
  * Pure, JVM-testable desktop floater chrome resolver mirroring `floaterWindowChromeStyle()` in
@@ -125,11 +127,13 @@ internal fun resolveFloaterChromeInternal(
         !isMacAquaChrome &&
         (headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment || isFrostedTreatment)
 
+    var roundedTopCornerRadius: Dp = 0.dp
     val shape: Shape = when {
         isBevelFrame || isSharpFlatOverlay || isSwissGrid || isBrutalist -> RectangleShape
 
         isMacAquaChrome -> {
             val radius = if (isShaded) layout.cornerSmall else layout.cornerMedium
+            roundedTopCornerRadius = radius.coerceAtLeast(0.dp)
             if (radius <= 0.dp) RectangleShape else RoundedCornerShape(radius)
         }
 
@@ -143,12 +147,14 @@ internal fun resolveFloaterChromeInternal(
 
         (isGlossTreatment || LookResolver.usesFrostedCapsuleFloaterCorners(layout)) && isGlassChrome -> {
             val radius = if (isShaded) layout.cornerSmall else layout.cornerLarge
+            roundedTopCornerRadius = radius.coerceAtLeast(0.dp)
             if (radius <= 0.dp) RectangleShape else RoundedCornerShape(radius)
         }
 
         isSweepDesk -> {
             val topRadius = wc.panelRadius.coerceAtLeast(0.dp)
             val bottomRadius = (topRadius - LcarsChromeTokens.Default.sweepDeskBottomCornerDelta).coerceAtLeast(0.dp)
+            roundedTopCornerRadius = topRadius
             if (topRadius <= 0.dp) {
                 RectangleShape
             } else if (isShaded) {
@@ -166,6 +172,7 @@ internal fun resolveFloaterChromeInternal(
         cornerStyle == DesktopCornerStyle.PILL -> {
             val topRadius = wc.panelRadius.coerceAtLeast(16.dp)
             val bottomRadius = (topRadius - 8.dp).coerceAtLeast(8.dp)
+            roundedTopCornerRadius = topRadius
             if (isShaded) {
                 RoundedCornerShape(topRadius)
             } else {
@@ -183,17 +190,35 @@ internal fun resolveFloaterChromeInternal(
         }
 
         cornerStyle == DesktopCornerStyle.QUIET -> {
-            val quietRadius = if (isShaded) (wc.panelRadius * 0.75f) else wc.panelRadius
-            if (quietRadius <= 0.dp) RectangleShape else RoundedCornerShape(quietRadius.coerceAtMost(6.dp))
+            val quietRadius = (if (isShaded) (wc.panelRadius * 0.75f) else wc.panelRadius).coerceAtMost(6.dp)
+            roundedTopCornerRadius = quietRadius.coerceAtLeast(0.dp)
+            if (quietRadius <= 0.dp) RectangleShape else RoundedCornerShape(quietRadius)
         }
 
         isGeometricStepped -> RectangleShape
 
         else -> {
             val radius = if (isShaded) (wc.panelRadius * 0.8f) else wc.panelRadius
+            roundedTopCornerRadius = radius.coerceAtLeast(0.dp)
             if (radius <= 0.dp) RectangleShape else RoundedCornerShape(radius)
         }
     }
+    val titleBarFocusShape: Shape = resolveFloaterTitleBarFocusShape(
+        panelShape = shape,
+        isShaded = isShaded,
+        roundedTopCornerRadius = roundedTopCornerRadius,
+        chamferCutSize = when {
+            isBevelFrame || isSharpFlatOverlay || isSwissGrid || isBrutalist || isGeometricStepped -> 0.dp
+
+            isChamferFrame -> if (isShaded) layout.cornerSmall.coerceAtLeast(4.dp) else layout.cornerMedium.coerceAtLeast(6.dp)
+
+            cornerStyle == DesktopCornerStyle.SHARP && !isMacAquaChrome && !isSweepDesk && !(
+                (isGlossTreatment || LookResolver.usesFrostedCapsuleFloaterCorners(layout)) && isGlassChrome
+                ) -> wc.panelRadius.coerceAtLeast(0.dp)
+
+            else -> 0.dp
+        },
+    )
 
     val borderWidth: Dp = when {
         isBevelFrame -> wc.borderWidth.coerceAtLeast(2.dp)
@@ -427,7 +452,7 @@ internal fun resolveFloaterChromeInternal(
 
         headerStyle == DesktopHeaderStyle.EDITORIAL -> PaddingValues(start = 10.dp, top = 0.dp, end = 6.dp, bottom = 0.dp)
 
-        else -> PaddingValues(start = 9.dp, top = 0.dp, end = 5.dp, bottom = 0.dp)
+        else -> resolveRadiusAwareTitleBarPadding(roundedTopCornerRadius)
     }
     val titleLetterSpacingEm = when {
         headerStyle == DesktopHeaderStyle.EDITORIAL -> 0.0f
@@ -531,6 +556,7 @@ internal fun resolveFloaterChromeInternal(
         panelRadius = effectivePanelRadius,
         controlRadius = effectiveControlRadius,
         shape = shape,
+        titleBarFocusShape = titleBarFocusShape,
         border = border,
         borderWidth = borderWidth,
         elevation = elevation,
@@ -670,6 +696,62 @@ private fun resolveBadgeAgainstSeparator(
     } else {
         ColorContrast.BLACK
     }
+}
+
+private const val DEFAULT_TITLE_BAR_START_PADDING_DP = 9f
+private const val DEFAULT_TITLE_BAR_END_PADDING_DP = 5f
+private const val TITLE_2X_TOP_INSET_DP = 4f
+private const val TITLE_CORNER_BREATHING_MARGIN_DP = 2f
+
+private fun resolveFloaterTitleBarFocusShape(
+    panelShape: Shape,
+    isShaded: Boolean,
+    roundedTopCornerRadius: Dp,
+    chamferCutSize: Dp,
+): Shape = when {
+    isShaded -> panelShape
+
+    panelShape == RectangleShape -> RectangleShape
+
+    roundedTopCornerRadius > 0.dp -> RoundedCornerShape(
+        topStart = roundedTopCornerRadius,
+        topEnd = roundedTopCornerRadius,
+        bottomEnd = 0.dp,
+        bottomStart = 0.dp,
+    )
+
+    chamferCutSize > 0.dp -> CutCornerShape(
+        topStart = chamferCutSize,
+        topEnd = chamferCutSize,
+        bottomEnd = 0.dp,
+        bottomStart = 0.dp,
+    )
+
+    else -> RectangleShape
+}
+
+/**
+ * Computes horizontal titlebar padding from [roundedTopCornerRadius] so large-radius rounded
+ * floaters clear `titleSmall` at 2.0x font scale (`y = 4.dp` inside a `48.dp` header) and keep
+ * trailing caption buttons inside the corner arc, while preserving compact padding for small-radius
+ * and non-rounded packs.
+ */
+private fun resolveRadiusAwareTitleBarPadding(roundedTopCornerRadius: Dp): PaddingValues {
+    val radiusDp = roundedTopCornerRadius.value
+    val chordInsetDp = if (radiusDp > TITLE_2X_TOP_INSET_DP) {
+        val radicand = (2f * radiusDp * TITLE_2X_TOP_INSET_DP) - (TITLE_2X_TOP_INSET_DP * TITLE_2X_TOP_INSET_DP)
+        radiusDp - sqrt(radicand)
+    } else {
+        0f
+    }
+    val requiredStartDp = ceil(chordInsetDp + TITLE_CORNER_BREATHING_MARGIN_DP)
+    val extraInsetDp = (requiredStartDp - DEFAULT_TITLE_BAR_START_PADDING_DP).coerceAtLeast(0f)
+    return PaddingValues(
+        start = (DEFAULT_TITLE_BAR_START_PADDING_DP + extraInsetDp).dp,
+        top = 0.dp,
+        end = (DEFAULT_TITLE_BAR_END_PADDING_DP + extraInsetDp).dp,
+        bottom = 0.dp,
+    )
 }
 
 /**

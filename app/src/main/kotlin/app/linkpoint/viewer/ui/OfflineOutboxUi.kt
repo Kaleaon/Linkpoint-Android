@@ -330,7 +330,7 @@ internal fun OfflineOutboxTab(
                             .fillMaxWidth()
                             .weight(1f)
                             .testTag("offline_outbox_list"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                         contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
                     ) {
                         items(items, key = { it.id }) { item ->
@@ -1445,7 +1445,7 @@ internal fun OfflineOutboxReviewSheet(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .testTag("offline_outbox_review_list"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                 contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
             ) {
                 items(items, key = { it.id }) { item ->

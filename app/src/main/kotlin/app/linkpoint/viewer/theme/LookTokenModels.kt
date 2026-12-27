@@ -765,6 +765,7 @@ data class ResolvedFloaterChrome(
     val panelRadius: Dp = 10.dp,
     val controlRadius: Dp = 8.dp,
     val shape: Shape,
+    val titleBarFocusShape: Shape = shape,
     val border: BorderStroke?,
     val borderWidth: Dp,
     val elevation: Dp,
@@ -1028,6 +1029,7 @@ data class ResolvedLook(
     val lcars: LcarsChromeTokens = LcarsChromeTokens(),
     val desktopAdaptation: DesktopAdaptation = DesktopAdaptation.DEFAULT,
     val floaterChromeStates: ResolvedFloaterChromeStates? = null,
+    val frostedCardEnvelope: List<Color> = emptyList(),
 ) {
     /**
      * Alias for [cardShadowElevation] for shell/chrome callers that read drop-shadow elevation.

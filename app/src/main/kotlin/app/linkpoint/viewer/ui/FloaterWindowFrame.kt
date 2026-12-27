@@ -52,7 +52,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -738,7 +737,7 @@ internal fun FloaterWindowFrame(
         ) {
             Column(modifier = containerSizeModifier) {
                 var lastTitlebarTapUptimeMs by remember(panelId) { mutableLongStateOf(0L) }
-                val titlebarFocusShape = if (shaded) chrome.shape else RectangleShape
+                val titlebarFocusShape = chrome.titleBarFocusShape
                 val wc = look.desktopAdaptation.windowChrome
                 val titleBarCornerRadius = if (LookResolver.usesFrostedCapsuleFloaterCorners(layout)) {
                     (if (shaded) layout.cornerSmall else layout.cornerLarge).coerceAtLeast(0.dp)
@@ -866,7 +865,6 @@ internal fun FloaterWindowFrame(
                             dragged = isMoving,
                             drawBorder = false,
                         )
-                        .padding(chrome.titleBarPadding)
                         .linkpointDpadCapture(
                             shape = titlebarFocusShape,
                             onCapturedKeyEvent = { event ->
@@ -958,7 +956,8 @@ internal fun FloaterWindowFrame(
                                 }
                             }
                         }
-                        .testTag("floater_titlebar_$panelId"),
+                        .testTag("floater_titlebar_$panelId")
+                        .padding(chrome.titleBarPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(chrome.titleBarGap),
                 ) {

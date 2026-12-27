@@ -2074,7 +2074,7 @@ class AccessibleControlsTest {
         val buildStudioFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt")
         assertTrue(buildStudioFile.exists())
         val source = buildStudioFile.readText() + "\n" +
-            KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+            KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "ResponsiveAxisTripleRow")
 
         assertTrue(
             "BuildStudioSheet should use a ScrollableTabRow variant or scrollable ThemedSegmentedSubViewBar",

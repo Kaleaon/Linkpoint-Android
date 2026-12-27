@@ -16,6 +16,9 @@ import app.linkpoint.core.net.Received
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SecretStore
+import app.linkpoint.viewer.data.drawDistanceMeters
+import app.linkpoint.viewer.data.savePassword
+import app.linkpoint.viewer.data.savedPasswordCount
 import app.linkpoint.viewer.world.GraphicsPreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelChildren

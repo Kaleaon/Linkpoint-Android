@@ -1962,8 +1962,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         action_path = fixture / ".github/actions/setup-android-sdk/action.yml"
         content = action_path.read_text(encoding="utf-8")
-        target = "uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0"
-        replacement = "uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0"
+        target = "uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0"
+        replacement = "uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0"
         self.assertIn(target, content)
         action_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
 
@@ -2002,10 +2002,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         action_path = fixture / ".github/actions/setup-android-sdk/action.yml"
         content = action_path.read_text(encoding="utf-8")
         slim_step = (
-            "    - name: Cache Android SDK platform 37.0, build-tools 37.0.0, and licenses\n"
-            "      id: cache-android-sdk-slim\n"
+            "    - name: Restore Android SDK platform 37.0, build-tools 37.0.0, and licenses\n"
+            "      id: restore-android-sdk-slim\n"
             "      if: ${{ inputs.include-ndk == 'false' }}\n"
-            "      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n"
+            "      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n"
             "      with:\n"
             "        path: |\n"
             "          ${{ steps.locate-android-sdk.outputs.cache_dir }}/platforms/android-37.0\n"

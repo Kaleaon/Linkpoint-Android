@@ -36,7 +36,7 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.audio.ParcelMediaDisplayMetadata
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
-import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
@@ -464,7 +464,7 @@ open class ViewerService : Service() {
             lastConnectionState != ConnectionState.LOGGING_OUT
         ) || lastCompanionCount > 0
 
-    private fun isAgentPaused(): Boolean = resolveHost()?.session?.isAgentPaused?.value == true
+    private fun isAgentPaused(): Boolean = resolveHost()?.isEffectiveAgentPaused() == true
 
     private fun isVoiceContinuityActive(): Boolean = resolveHost()?.session?.voice?.voiceContinuityActive?.value == true ||
         lastVoiceActive ||
