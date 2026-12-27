@@ -123,6 +123,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                     if (needsAgentUpdate && _state.value == ConnectionState.CONNECTED) {
                         sendAgentUpdate()
                     }
+                    enforceRlvaPendingSitRestrictions()
                     dispatchRlvaEffects(effects)
                     return
                 }

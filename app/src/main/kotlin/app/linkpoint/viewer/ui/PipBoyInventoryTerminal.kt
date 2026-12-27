@@ -322,7 +322,7 @@ internal fun PipBoyInventoryCommandBar(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Row(
@@ -418,7 +418,7 @@ internal fun PipBoyInventoryCommandBar(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
@@ -546,7 +546,7 @@ internal fun PipBoyInventoryCommandBar(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
                     .worldTextInputFocus(host.worldInput)
                     .testTag("inventory_search_input"),
             )
@@ -716,7 +716,7 @@ private fun PipBoyBreadcrumbRow(
     val cs = MaterialTheme.colorScheme
     Row(
         modifier = modifier
-            .padding(start = if (canNavigateBack) 0.dp else 6.dp, end = 2.dp)
+            .padding(start = if (canNavigateBack) 0.dp else LocalLinkpointDensity.current.compactSpacing, end = 2.dp)
             .testTag("inventory_pipboy_breadcrumb")
             .clearAndSetSemantics {
                 liveRegion = LiveRegionMode.Polite
@@ -1114,11 +1114,11 @@ private fun PipBoyCommandButton(
                 hapticEffect = HapticEffect.CHIP_TAP,
                 onClick = onClick,
             )
-            .padding(vertical = 4.dp)
+            .padding(vertical = LocalLinkpointDensity.current.microSpacing)
             .themedEnabledState(enabled),
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
             contentAlignment = Alignment.Center,
         ) {
             PipBoyBracketedLabel(
@@ -1224,7 +1224,7 @@ internal fun PipBoyInventoryInspectorPane(
                     .clearAndSetSemantics {
                         contentDescription = "$toggleCd: $headerTitle"
                     }
-                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
@@ -1399,7 +1399,7 @@ internal fun PipBoyInventoryInspectorPane(
                         .fillMaxWidth()
                         .heightIn(max = compactMaxFieldsHeight)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing)
                 }
 
                 Column(
@@ -1459,7 +1459,7 @@ internal fun PipBoyInventoryInspectorPane(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
                         .testTag("inventory_pipboy_inspector_actions"),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1705,7 +1705,7 @@ internal fun PipBoyInventoryInspectorPane(
                         color = cs.onSurfaceVariant,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = LocalLinkpointDensity.current.listSpacing, end = LocalLinkpointDensity.current.listSpacing, bottom = 6.dp)
+                            .padding(start = LocalLinkpointDensity.current.listSpacing, end = LocalLinkpointDensity.current.listSpacing, bottom = LocalLinkpointDensity.current.compactSpacing)
                             .testTag("inventory_pipboy_mandatory_body_part_notice"),
                     )
                 }
@@ -1773,7 +1773,7 @@ internal fun PipBoyInventoryThumbTabs(
                 .fillMaxWidth()
                 .horizontalScroll(scrollState)
                 .selectableGroup()
-                .padding(horizontal = 6.dp, vertical = 4.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -2747,7 +2747,7 @@ internal fun InventorySearchInputAndUtilityRow(
             singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing)
                 .worldTextInputFocus(host.worldInput)
                 .testTag("inventory_search_input"),
         )

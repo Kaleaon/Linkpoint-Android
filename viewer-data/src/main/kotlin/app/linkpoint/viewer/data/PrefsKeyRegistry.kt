@@ -165,6 +165,7 @@ object PrefsKeyRegistry {
         "bug_last_exit_ts",
         "update_last_check_ms",
         "update_skipped_tag",
+        "update_deferred_install",
         "notification_permission_requested",
         "microphone_permission_requested",
         "camera_permission_requested",
@@ -177,6 +178,7 @@ object PrefsKeyRegistry {
         Prefs.KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE,
         Prefs.KEY_DND_OVERRIDE_LOST_CHANNELS,
         Prefs.KEY_APP_LOCALE_MIGRATED_TO_PLATFORM,
+        KEY_PENDING_GRID_STORAGE_PURGES,
     )
 
     /** Key prefixes that must NEVER be exported, overwritten, or reset. */

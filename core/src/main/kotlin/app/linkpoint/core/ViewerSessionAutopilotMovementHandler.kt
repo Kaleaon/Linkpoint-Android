@@ -189,6 +189,7 @@ private fun ViewerSession.stepAutoPilotAdmission(
     var sitToConfirm: Incoming.AvatarSitResponse? = null
     var sitToReRequest: SitReRequest? = null
     var emitUnableToSitNotice = false
+    var blockedSitReach: ViewerSession.RlvaSitReach? = null
     synchronized(sitStateLock) {
         synchronized(autoPilotLock) {
             if (initialStopDistance != null) {
@@ -226,6 +227,16 @@ private fun ViewerSession.stepAutoPilotAdmission(
                 if (initialState != null) _autoPilot.value = initialState
                 stopAutoPilot()
                 return@synchronized
+            }
+            if (activeSitWalk != null && !activeSitWalk.rlvaForced) {
+                val sitReach = queryRlvaSitReach(activeSitWalk.targetId)
+                if (!sitReach.allowed) {
+                    if (initialState != null) _autoPilot.value = initialState
+                    pendingSitRequest = null
+                    stopAutoPilot()
+                    blockedSitReach = sitReach
+                    return@synchronized
+                }
             }
             val myPos = _agentPosition.value ?: run {
                 if (initialState != null) _autoPilot.value = initialState
@@ -480,6 +491,7 @@ private fun ViewerSession.stepAutoPilotAdmission(
     if (emitUnableToSitNotice) {
         _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object", typedReason = SessionNoticeReason.UnableToSitOnObject))
     }
+    blockedSitReach?.let { emitRlvaSitReachNotice(it) }
     systemMessage?.let { system(it) }
     if (rejectedSeatedStart) {
         _notices.tryEmit(ViewerNotice.Error("Stand up before moving", typedReason = SessionNoticeReason.StandUpBeforeMoving))

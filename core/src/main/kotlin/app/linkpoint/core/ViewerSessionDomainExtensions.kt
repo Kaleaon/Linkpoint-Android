@@ -1063,7 +1063,7 @@ internal fun ViewerSession.activePendingSitRequestForResponseLocked(
 
 internal fun ViewerSession.clearPendingSitForFailureLocked() {
     pendingSitRequest = null
-    val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+    val parented = agentIdBacking?.let { scene.findByFullId(it) }?.let { it.parentId != 0L } == true
     val stillSeatedOnObject = parented || (_isSeated.value && !_isGroundSitting.value)
     if (!stillSeatedOnObject) {
         if (pendingSitTarget == PendingSitTarget.OBJECT) {
