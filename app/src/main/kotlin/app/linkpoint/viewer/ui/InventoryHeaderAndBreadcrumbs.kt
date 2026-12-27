@@ -359,9 +359,10 @@ private fun InventoryHeaderToolbarActions(
 ) {
     val inventoryHostContext = LocalInventoryHostContext.current
     with(uiState) {
-        if (inventoryHostContext.canToggleDualPane && inventoryHostContext.onToggleDualPane != null) {
+        val toggleDualPane = inventoryHostContext.onToggleDualPane
+        if (inventoryHostContext.canToggleDualPane && toggleDualPane != null) {
             ThemedIconButton(
-                onClick = inventoryHostContext.onToggleDualPane,
+                onClick = toggleDualPane,
                 enabled = !mutationBusy,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1181,9 +1182,10 @@ private fun CompactStickyToolbarActions(
 ) {
     val inventoryHostContext = LocalInventoryHostContext.current
     with(uiState) {
-        if (inventoryHostContext.canToggleDualPane && inventoryHostContext.onToggleDualPane != null) {
+        val toggleDualPane = inventoryHostContext.onToggleDualPane
+        if (inventoryHostContext.canToggleDualPane && toggleDualPane != null) {
             ThemedIconButton(
-                onClick = inventoryHostContext.onToggleDualPane,
+                onClick = toggleDualPane,
                 enabled = !mutationBusy,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

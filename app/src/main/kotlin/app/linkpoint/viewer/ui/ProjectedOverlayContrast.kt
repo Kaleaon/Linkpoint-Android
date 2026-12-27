@@ -1,6 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.ParcelBudgetSeverity
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ResolvedLook
 
@@ -8,17 +12,159 @@ import app.linkpoint.viewer.theme.ResolvedLook
  * Resolves surface opacity for projected 3D viewport overlays (`ProjectedLookAtCrosshairOverlay`,
  * `ProjectedWorldLabelOverlay`) from [look] and [glassEnabled].
  *
- * Forces `1f` (fully opaque) whenever [ResolvedLook.highContrast] is enabled or [glassEnabled] is
- * disabled; otherwise preserves [translucentAlpha] clamped to `[0f, 1f]`.
+ * Forces `1f` (fully opaque) whenever [ResolvedLook.highContrast] is enabled, [glassEnabled] is
+ * disabled, or [ResolvedLook.hudOverlaySurfaceAlpha] requires opaque surfaces (such as Brutalist
+ * mode); otherwise preserves [translucentAlpha] clamped to `[0f, 1f]`.
  */
 internal fun resolveProjectedOverlaySurfaceAlpha(
     look: ResolvedLook,
     glassEnabled: Boolean,
     translucentAlpha: Float,
-): Float = if (look.highContrast || !glassEnabled) {
+): Float = if (look.highContrast || !glassEnabled || look.hudOverlaySurfaceAlpha >= 1f) {
     1f
 } else {
     translucentAlpha.coerceIn(0f, 1f)
+}
+
+/**
+ * Resolves the border stroke width for projected spatial pin pills.
+ *
+ * Opaque overlay profiles (`look.hudOverlaySurfaceAlpha >= 1f`, including Brutalist mode) enforce
+ * [ResolvedLook.controlBorderWidth] (`1.dp` in Brutalist); other packs retain `2.dp` (selected)
+ * and `1.25.dp` (unselected).
+ */
+internal fun resolveProjectedSpatialPinBorderWidth(
+    look: ResolvedLook,
+    isSelected: Boolean,
+): Dp = if (look.hudOverlaySurfaceAlpha >= 1f) {
+    look.controlBorderWidth
+} else if (isSelected) {
+    2.dp
+} else {
+    1.25.dp
+}
+
+/**
+ * Resolves the border alpha for projected spatial pin pills.
+ *
+ * Selected pins always render at `1f`. Unselected pins in opaque overlay profiles
+ * (`look.hudOverlaySurfaceAlpha >= 1f`) honor [ResolvedLook.hudOverlayBorderAlpha] (`1f` in
+ * Brutalist); other packs retain `0.85f`.
+ */
+internal fun resolveProjectedSpatialPinBorderAlpha(
+    look: ResolvedLook,
+    isSelected: Boolean,
+): Float = if (isSelected) {
+    1f
+} else if (look.hudOverlaySurfaceAlpha >= 1f) {
+    look.hudOverlayBorderAlpha.coerceIn(0f, 1f)
+} else {
+    0.85f
+}
+
+/**
+ * Resolves the border stroke width for emphasized projected 3D overlays (live voice captions,
+ * X-Ray nameplates, and object budget frames).
+ *
+ * Opaque overlay profiles (`look.hudOverlaySurfaceAlpha >= 1f`, including Brutalist mode) enforce
+ * [ResolvedLook.controlBorderWidth] (`1.dp` in Brutalist); other packs preserve [preferredWidth].
+ */
+internal fun resolveProjectedEmphasisBorderWidth(
+    look: ResolvedLook,
+    preferredWidth: Dp = 1.5.dp,
+): Dp = if (look.hudOverlaySurfaceAlpha >= 1f) {
+    look.controlBorderWidth
+} else {
+    preferredWidth
+}
+
+/**
+ * Resolves a severity-tinted badge container fill for projected 3D overlays.
+ *
+ * Opaque overlay profiles (`look.hudOverlaySurfaceAlpha >= 1f`, [ResolvedLook.highContrast], or
+ * `!glassEnabled`) composite [severityColor] over [surfaceContainer] at alpha `1f`; translucent
+ * profiles preserve [severityColor] at [translucentAlpha].
+ */
+internal fun resolveProjectedSeverityBadgeContainerColor(
+    severityColor: Color,
+    surfaceContainer: Color,
+    look: ResolvedLook,
+    glassEnabled: Boolean = true,
+    translucentAlpha: Float = 0.28f,
+): Color {
+    val clampedAlpha = translucentAlpha.coerceIn(0f, 1f)
+    return if (look.highContrast || !glassEnabled || look.hudOverlaySurfaceAlpha >= 1f) {
+        ColorContrast.blend(
+            a = surfaceContainer,
+            b = severityColor,
+            fraction = clampedAlpha,
+        ).copy(alpha = 1f)
+    } else {
+        severityColor.copy(alpha = clampedAlpha)
+    }
+}
+
+internal data class ProjectedBudgetBadgeColors(
+    val containerColor: Color,
+    val borderColor: Color,
+    val textColor: Color,
+)
+
+internal fun resolveProjectedBudgetBadgeColors(
+    severityColor: Color,
+    surfaceContainer: Color,
+    pillFill: Color,
+    defaultTextColor: Color,
+    look: ResolvedLook,
+    glassEnabled: Boolean = true,
+): ProjectedBudgetBadgeColors {
+    val containerColor = resolveProjectedSeverityBadgeContainerColor(
+        severityColor = severityColor,
+        surfaceContainer = surfaceContainer,
+        look = look,
+        glassEnabled = glassEnabled,
+    )
+    val requiresOpaqueContrast = look.highContrast || look.hudOverlaySurfaceAlpha >= 1f
+    val borderColor = if (requiresOpaqueContrast) {
+        resolveProjectedOverlayBorderColor(
+            rawBorder = severityColor,
+            fillColor = pillFill,
+            minRatio = look.chromeFloor,
+        )
+    } else {
+        severityColor
+    }
+    val textColor = if (requiresOpaqueContrast) {
+        resolveProjectedOverlayTextColor(
+            rawColor = defaultTextColor,
+            fillColor = containerColor,
+            minRatio = look.textFloor,
+        )
+    } else {
+        defaultTextColor
+    }
+    return ProjectedBudgetBadgeColors(
+        containerColor = containerColor,
+        borderColor = borderColor,
+        textColor = textColor,
+    )
+}
+
+internal fun resolveProjectedBudgetBadgeColorMap(
+    colorScheme: ColorScheme,
+    pillFill: Color,
+    defaultTextColor: Color,
+    look: ResolvedLook,
+    glassEnabled: Boolean = true,
+): Map<ParcelBudgetSeverity, ProjectedBudgetBadgeColors> = ParcelBudgetSeverity.entries.associateWith { severity ->
+    resolveProjectedBudgetBadgeColors(
+        severityColor = Color(severity.badgeArgb),
+        surfaceContainer = colorScheme.surfaceContainer,
+        pillFill = pillFill,
+        defaultTextColor = defaultTextColor,
+        look = look,
+        glassEnabled = glassEnabled,
+    )
 }
 
 /**

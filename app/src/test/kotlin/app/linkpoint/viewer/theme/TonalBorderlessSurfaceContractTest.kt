@@ -167,8 +167,8 @@ class TonalBorderlessSurfaceContractTest {
             val expectNullBorder = pack.navChrome == NavChrome.WINAMP_CLASSIC ||
                 pack.navChrome == NavChrome.WIN95_CLASSIC ||
                 LookResolver.toolPanelChromeFor(pack).frameOwnsOuterBorder ||
-                LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED ||
-                LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.GLOSS ||
+                resolved.surfaceTreatment == SurfaceTreatment.FROSTED ||
+                resolved.surfaceTreatment == SurfaceTreatment.GLOSS ||
                 pack.look.card == CardStyle.TONAL
 
             if (expectNullBorder) {

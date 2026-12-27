@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +60,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.evictSingleTexture
 import app.linkpoint.viewer.textureConsoleSnapshot
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -81,6 +83,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import kotlinx.coroutines.delay
 import java.util.UUID
@@ -576,10 +579,22 @@ private fun TextureConsoleSummaryStrip(
     val queuedText = streamerStats?.let { LocaleFormatters.formatInteger(it.queuedCount) } ?: "—"
     val activeText = streamerStats?.let { LocaleFormatters.formatInteger(it.activeCount) } ?: "—"
 
-    val barBrush = when {
-        ratio >= 0.85f -> Brush.horizontalGradient(listOf(lp.warn, cs.error))
-        ratio >= 0.6f -> Brush.horizontalGradient(listOf(lp.ok, lp.warn))
-        else -> Brush.horizontalGradient(listOf(lp.ok, lp.ok))
+    val useFlatWireframeChrome = look.usesFlatWireframeOverflowChrome()
+    val barFillModifier = if (useFlatWireframeChrome) {
+        Modifier.background(
+            resolveTextureConsoleVramSolidColor(
+                ratio = ratio,
+                colorScheme = cs,
+                extra = lp,
+            ),
+        )
+    } else {
+        val barBrush = when {
+            ratio >= 0.85f -> Brush.horizontalGradient(listOf(lp.warn, cs.error))
+            ratio >= 0.6f -> Brush.horizontalGradient(listOf(lp.ok, lp.warn))
+            else -> Brush.horizontalGradient(listOf(lp.ok, lp.ok))
+        }
+        Modifier.background(barBrush)
     }
 
     Column(
@@ -601,6 +616,16 @@ private fun TextureConsoleSummaryStrip(
                 .height(8.dp)
                 .clip(look.progressTrackShape)
                 .background(cs.surfaceContainerHighest)
+                .then(
+                    if (useFlatWireframeChrome) {
+                        Modifier.themedBorder(
+                            border = look.borderStroke(color = cs.outlineVariant),
+                            shape = look.progressTrackShape,
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
                 .testTag("texture_console_vram_bar"),
         ) {
             if (ratio > 0f) {
@@ -609,7 +634,8 @@ private fun TextureConsoleSummaryStrip(
                         .fillMaxWidth(ratio)
                         .height(8.dp)
                         .clip(look.progressTrackShape)
-                        .background(barBrush),
+                        .then(barFillModifier)
+                        .testTag("texture_console_vram_fill"),
                 )
             }
         }
@@ -626,6 +652,16 @@ private fun TextureConsoleSummaryStrip(
             modifier = Modifier.testTag("texture_console_cache_text"),
         )
     }
+}
+
+internal fun resolveTextureConsoleVramSolidColor(
+    ratio: Float,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors,
+): Color = when {
+    ratio >= 0.85f -> colorScheme.error
+    ratio >= 0.6f -> extra.warn
+    else -> extra.ok
 }
 
 internal fun textureConsoleStateBadgeTone(state: TextureConsoleStreamState): StatusBadgeTone = when (state) {

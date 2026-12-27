@@ -235,15 +235,20 @@ fun ProjectedWorldLabelOverlay(
             minRatio = look.textFloor,
         )
     }
-    val xraySeverityColors = remember(cs, lp, nameplateFill) {
+    val xraySeverityColors = remember(cs, lp, nameplateFill, look, glassEnabled) {
         AvatarComplexitySeverity.entries.associateWith { severity ->
             resolveOverlayArcBadgeColors(
                 colorScheme = cs,
                 lpColors = lp,
                 severity = severity,
                 pillFill = nameplateFill,
+                look = look,
+                glassEnabled = glassEnabled,
             )
         }
+    }
+    val budgetSeverityColors = remember(cs, nameplateFill, nameplateTextColor, look, glassEnabled) {
+        resolveProjectedBudgetBadgeColorMap(cs, nameplateFill, nameplateTextColor, look, glassEnabled)
     }
     val framePath = remember { Path() }
     val pointerPath = remember { Path() }
@@ -263,9 +268,12 @@ fun ProjectedWorldLabelOverlay(
             val arcGap = 3.dp.toPx()
             val arcPadH = 6.dp.toPx()
             val arcPadV = 2.dp.toPx()
-            val borderWidth = 1.dp.toPx()
-            val xrayBorderWidth = 1.5.dp.toPx()
+            val borderWidth = resolveProjectedEmphasisBorderWidth(look, 1.dp).toPx()
+            val xrayBorderWidth = resolveProjectedEmphasisBorderWidth(look, 1.5.dp).toPx()
             val labelBorderWidth = frameStyle.borderWidthDp.toPx()
+            val pinSelectedBorderWidthPx = resolveProjectedSpatialPinBorderWidth(look, isSelected = true).toPx()
+            val pinUnselectedBorderWidthPx = resolveProjectedSpatialPinBorderWidth(look, isSelected = false).toPx()
+            val pinUnselectedBorderAlpha = resolveProjectedSpatialPinBorderAlpha(look, isSelected = false)
             val chamferCutPx = frameStyle.chamferCutDp.toPx()
             val edgeInset = 8.dp.toPx()
             val minLeftBound = safeLeftPx + edgeInset
@@ -284,7 +292,7 @@ fun ProjectedWorldLabelOverlay(
             val bubbleNameplateGapPx = 8.dp.toPx()
             val voiceMicSizePx = 14.dp.toPx()
             val voiceMicGapPx = 6.dp.toPx()
-            val voiceBorderWidthPx = 1.5.dp.toPx()
+            val voiceBorderWidthPx = resolveProjectedEmphasisBorderWidth(look, 1.5.dp).toPx()
             val maxBubbleWidthPx = minOf(220.dp.toPx(), safeWidth).coerceAtLeast(48f)
             val maxBubbleTextWidthPx = (maxBubbleWidthPx - bubblePadH * 2f).roundToInt().coerceAtLeast(16)
             val maxVoiceBubbleTextWidthPx = (maxBubbleWidthPx - bubblePadH * 2f - voiceMicSizePx - voiceMicGapPx)
@@ -424,7 +432,7 @@ fun ProjectedWorldLabelOverlay(
                     )
 
                     // Pill frame
-                    val pinBorderWidth = if (isSelected) 2.dp.toPx() else 1.25.dp.toPx()
+                    val pinBorderWidth = if (isSelected) pinSelectedBorderWidthPx else pinUnselectedBorderWidthPx
                     drawProjectedLabelFrame(
                         frameStyle = frameStyle,
                         framePath = framePath,
@@ -435,7 +443,7 @@ fun ProjectedWorldLabelOverlay(
                         chamferCutPx = chamferCutPx,
                         cornerRadiusPx = pillH * 0.5f,
                         fillColor = nameplateFill,
-                        borderColor = accentColor.copy(alpha = if (isSelected) 1f else 0.85f),
+                        borderColor = accentColor.copy(alpha = if (isSelected) 1f else pinUnselectedBorderAlpha),
                         borderWidthPx = pinBorderWidth,
                         useAeroGloss = frameStyle.useAeroGloss,
                         useAquaPorcelain = frameStyle.useAquaPorcelain,
@@ -806,8 +814,10 @@ fun ProjectedWorldLabelOverlay(
                         .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
                     val top = (label.screenY - pillH)
                         .coerceIn(minTopBound, (size.height - safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
-                    val severityColor = Color(severity.badgeArgb)
-                    val badgeContainer = severityColor.copy(alpha = 0.28f)
+                    val budgetColors = budgetSeverityColors[severity]
+                    val severityColor = budgetColors?.borderColor ?: Color(severity.badgeArgb)
+                    val badgeContainer = budgetColors?.containerColor ?: severityColor.copy(alpha = 0.28f)
+                    val badgeTextColor = budgetColors?.textColor ?: nameplateTextColor
                     drawProjectedLabelFrame(
                         frameStyle = frameStyle,
                         framePath = framePath,
@@ -855,7 +865,7 @@ fun ProjectedWorldLabelOverlay(
                     )
                     drawText(
                         textLayoutResult = badgeLayout,
-                        color = nameplateTextColor,
+                        color = badgeTextColor,
                         topLeft = Offset(
                             x = badgeLeft + arcPadH,
                             y = cursorY + arcPadV,
@@ -1381,22 +1391,23 @@ internal fun resolveProjectedWorldLabelFrameStyle(
         layout.collapsesToZeroCornerRadius -> {
             val nameplateFill = colorScheme.surfaceContainer.copy(alpha = nameplateAlpha)
             val hoverFill = colorScheme.surfaceContainer.copy(alpha = hoverAlpha)
-            val borderColor = if (look.highContrast) {
+            val borderAlpha = if (effectiveGlassEnabled) look.hudOverlayBorderAlpha.coerceIn(0f, 1f) else 1f
+            val borderColor = if (look.highContrast || look.hudOverlaySurfaceAlpha >= 1f) {
                 resolveProjectedOverlayBorderColor(
                     rawBorder = extraColors.trackOutline,
                     backgrounds = resolveProjectedOverlayBackdropEnvelope(nameplateFill) +
                         resolveProjectedOverlayBackdropEnvelope(hoverFill),
                     minRatio = look.chromeFloor,
-                )
+                ).copy(alpha = borderAlpha)
             } else {
-                extraColors.trackOutline.copy(alpha = if (effectiveGlassEnabled) 0.90f else 1f)
+                extraColors.trackOutline.copy(alpha = borderAlpha)
             }
             ProjectedWorldLabelFrameStyle(
                 cornerStyle = HudOverlayCornerStyle.SHARP,
                 nameplateFill = nameplateFill,
                 hoverFill = hoverFill,
                 borderColor = borderColor,
-                borderWidthDp = 1.dp,
+                borderWidthDp = look.controlBorderWidth,
                 chamferCutDp = 0.dp,
                 bubbleCornerDp = 0.dp,
                 nameplateCornerDp = 0.dp,
@@ -1747,13 +1758,15 @@ internal fun resolveProjectedBubbleChromeColors(
             minRatio = look.chromeFloor,
         )
 
-        look.highContrast -> resolveProjectedOverlayBorderColor(
+        look.highContrast || look.hudOverlaySurfaceAlpha >= 1f -> resolveProjectedOverlayBorderColor(
             rawBorder = extraColors.trackOutline,
             fillColor = chatBubbleBaseFill,
             minRatio = look.chromeFloor,
-        )
+        ).copy(alpha = if (effectiveGlassEnabled) look.hudOverlayBorderAlpha.coerceIn(0f, 1f) else 1f)
 
-        else -> extraColors.trackOutline.copy(alpha = if (effectiveGlassEnabled) 0.55f else 1f)
+        else -> extraColors.trackOutline.copy(
+            alpha = if (effectiveGlassEnabled) look.hudOverlayBorderAlpha.coerceIn(0f, 1f) else 1f,
+        )
     }
 
     val resolvedChatEnvelope = when {

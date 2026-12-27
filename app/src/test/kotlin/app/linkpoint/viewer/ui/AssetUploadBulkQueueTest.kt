@@ -1056,6 +1056,7 @@ class AssetUploadBulkQueueTest {
         }.exceptionOrNull()
         assertTrue(failure is ArithmeticException)
     }
+
     @Suppress("UNCHECKED_CAST")
     private fun <T> setSessionStateFlow(session: ViewerSession, fieldName: String, value: T) {
         val field = ViewerSession::class.java.getDeclaredField(fieldName)
@@ -1267,6 +1268,7 @@ class AssetUploadBulkQueueTest {
         } finally {
             scope.cancel()
         }
+    }
 
     @Test
     fun localReceiptFailureDoesNotReclassifyPaidUploadAsRetryable() = runTest {

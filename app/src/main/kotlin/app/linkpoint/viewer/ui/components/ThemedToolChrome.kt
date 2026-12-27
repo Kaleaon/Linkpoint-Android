@@ -112,71 +112,6 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.LocalShellOverlayInsets
 
-private fun preferredAccentForeground(
-    accent: Color,
-    colorScheme: ColorScheme,
-    extra: LinkpointColors? = null,
-): Color = when {
-    accent == colorScheme.primary -> colorScheme.onPrimary
-    accent == colorScheme.secondary -> colorScheme.onSecondary
-    accent == colorScheme.tertiary -> colorScheme.onTertiary
-    accent == colorScheme.error -> colorScheme.onError
-    extra != null && accent == extra.ok -> extra.onOk
-    extra != null && accent == extra.warn -> extra.onWarn
-    extra != null && accent == extra.info -> extra.onInfo
-    extra != null && accent == extra.badge -> extra.onBadge
-    else -> colorScheme.onPrimary
-}
-
-/**
- * Computes a WCAG 2.2 AA (>= 4.5:1) foreground color on top of an active [accent] fill
- * (shared by [ThemedHudChip] and [ThemedToolPanel] sweep headers), preferring the matched
- * semantic on-colour for both Material [ColorScheme] and [LinkpointColors] accent slots.
- */
-internal fun activeAccentForeground(
-    accent: Color,
-    colorScheme: ColorScheme,
-    extra: LinkpointColors? = null,
-    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
-): Color = ColorContrast.bestOnColor(
-    container = accent,
-    preferred = preferredAccentForeground(accent, colorScheme, extra),
-    alternate = colorScheme.onSurface,
-    minRatio = minRatio,
-)
-
-/**
- * Computes a WCAG 2.2 AA (>= 4.5:1) foreground color on top of a Frutiger Aero glossed [accent]
- * fill against both the raw [accent] and [ColorContrast.aeroGlossCompositedSurface].
- */
-internal fun activeGlossedAccentForeground(
-    accent: Color,
-    colorScheme: ColorScheme,
-    extra: LinkpointColors? = null,
-    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
-): Color = ColorContrast.bestOnGlossedColor(
-    base = accent,
-    highlight = ColorContrast.specularHighlightFor(colorScheme, extra),
-    preferred = preferredAccentForeground(accent, colorScheme, extra),
-    alternate = colorScheme.onSurface,
-    minRatio = minRatio,
-)
-
-/**
- * Computes the header title/icon foreground and effective header container background for
- * [ThemedToolPanel] across all [NavChrome] layout packs by delegating to [LookResolver.headerColorsFor].
- */
-internal fun panelHeaderColors(
-    navChrome: NavChrome,
-    accentColor: Color,
-    colorScheme: ColorScheme,
-    extra: LinkpointColors? = null,
-    highContrast: Boolean = false,
-): Pair<Color, Color> {
-    val pack = LayoutPacks.ALL.firstOrNull { it.navChrome == navChrome } ?: LayoutPacks.DEFAULT
-    return LookResolver.headerColorsFor(pack, accentColor, colorScheme, extra, highContrast = highContrast)
-}
-
 internal enum class PanelSpineStyle { NONE, LCARS_ELBOW, ART_DECO_RULE }
 
 internal typealias PanelLeadingBadge = ToolPanelLeadingBadge
@@ -784,7 +719,16 @@ internal fun ToolPanelCloseButton(
                         .size(squareSize)
                         .clip(RectangleShape)
                         .themedEnabledState(closeEnabled)
-                        .bevel3DFrame(raised = raised, thickness = bevelThickness)
+                        .then(
+                            if (retroBevel.enabled) {
+                                Modifier.retroBevelChrome(
+                                    look = look,
+                                    polarity = if (raised) RetroBevelPolarity.RAISED else RetroBevelPolarity.PRESSED,
+                                )
+                            } else {
+                                Modifier.bevel3DFrame(raised = raised, thickness = bevelThickness) // guardrail-allow-raw-bevel3d: non-retro BEVELED_SQUARE fallback
+                            },
+                        )
                         .background(cs.surfaceContainer)
                         .testTag("tool_panel_close_bevel_square"),
                     contentAlignment = Alignment.Center,

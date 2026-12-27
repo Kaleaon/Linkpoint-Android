@@ -24,6 +24,7 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.resolveFeedbackCardChrome
 
 /**
  * Shared sizing, accessibility, and message resolution defaults for
@@ -281,11 +282,15 @@ fun LinkpointInlineStatusBanner(
             val containerColor = if (isError) cs.errorContainer else cs.primaryContainer
             val contentColor = if (isError) cs.onErrorContainer else cs.onPrimaryContainer
             val accentColor = if (isError) cs.error else cs.primary
-            val borderStroke = if (look.cardBorder != null) {
-                LocalLinkpointLook.current.borderStroke(color = accentColor.copy(alpha = 0.45f))
-            } else {
-                null
-            }
+            val feedbackChrome = resolveFeedbackCardChrome(
+                look = look,
+                colorScheme = cs,
+                accentColor = accentColor,
+                isActive = true,
+                containerColor = containerColor,
+                nonBrutalistBorderColor = accentColor.copy(alpha = 0.45f),
+            )
+            val borderStroke = feedbackChrome.border
             val resolvedRetry = retryLabel ?: stringResource(R.string.action_retry)
             val resolvedDismiss = dismissLabel ?: stringResource(R.string.social_info_dismiss)
 

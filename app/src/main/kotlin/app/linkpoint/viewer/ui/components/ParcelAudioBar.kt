@@ -455,7 +455,12 @@ fun ParcelAudioBarContent(
     )
     val barShape: Shape = if (barCornerRadius > 0.dp) RoundedCornerShape(barCornerRadius) else RectangleShape
     val surfaceTreatmentModifier = when {
-        isSharpBevel -> Modifier.bevel3DFrame(
+        look.retroControlBevel.enabled -> Modifier.retroBevelChrome(
+            look = look,
+            polarity = RetroBevelPolarity.RAISED,
+        )
+
+        isSharpBevel -> Modifier.bevel3DFrame( // guardrail-allow-raw-bevel3d: non-retro sharp-bevel fallback
             sunken = false,
             doubleBevel = false,
         )
