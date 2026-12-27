@@ -4218,6 +4218,7 @@
     </plurals>
     <string name="world_poser_capture_mode_body">신체</string>
     <string name="world_poser_capture_mode_face">얼굴</string>
+    <string name="world_poser_capture_model_missing">포즈 모델(pose_landmarker.task)이 없습니다. 전신 포즈 캡처를 사용하려면 기기에 다운로드하거나 배치하세요. 수동 본 포징은 계속 사용할 수 있습니다.</string>
     <string name="world_poser_capture_no_face">얼굴 표정이 감지되지 않았습니다. 조명을 밝게 하고 카메라를 정면으로 보세요.</string>
     <string name="world_poser_capture_no_pose">명확한 신체 포즈가 감지되지 않았습니다. 조명을 밝게 하거나 대상이 더 잘 보이게 조정해 보세요.</string>
     <string name="world_poser_capture_paused_low_memory">기기 메모리 부족으로 인해 라이브 카메라 캡처가 일시 중지되었습니다.</string>

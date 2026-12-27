@@ -4725,6 +4725,7 @@
     </plurals>
     <string name="world_poser_capture_mode_body">Тело</string>
     <string name="world_poser_capture_mode_face">Лицо</string>
+    <string name="world_poser_capture_model_missing">Модель позы (pose_landmarker.task) отсутствует. Загрузите или разместите её локально, чтобы включить захват позы тела; ручная настройка костей остаётся доступной.</string>
     <string name="world_poser_capture_no_face">Мимика лица не распознана. Улучшите освещение и смотрите прямо в камеру.</string>
     <string name="world_poser_capture_no_pose">Чёткая поза тела не обнаружена. Попробуйте улучшить освещение или взять более полный ракурс.</string>
     <string name="world_poser_capture_paused_low_memory">Захват с камеры в реальном времени приостановлен из-за нехватки памяти устройства.</string>

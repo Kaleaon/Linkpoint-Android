@@ -4413,6 +4413,7 @@
     </plurals>
     <string name="world_poser_capture_mode_body">Body</string>
     <string name="world_poser_capture_mode_face">Face</string>
+    <string name="world_poser_capture_model_missing">Pose model (pose_landmarker.task) is missing. Download or provision it locally to enable body pose capture; manual bone posing remains available.</string>
     <string name="world_poser_capture_no_face">No facial expression detected. Try better lighting and face the camera directly.</string>
     <string name="world_poser_capture_no_pose">No clear body pose detected. Try better lighting or a fuller view of the subject.</string>
     <string name="world_poser_capture_paused_low_memory">Live camera capture paused due to low device memory.</string>
