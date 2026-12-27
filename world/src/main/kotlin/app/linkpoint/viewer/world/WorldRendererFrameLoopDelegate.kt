@@ -2442,16 +2442,9 @@ internal class WorldRendererFrameLoopDelegate(
         }
     }
 
-    private fun recordSkippedFrameTelemetry(
-        targetFps: Float,
-        skippedWorkNanos: Long,
-    ) {
+    private fun recordSkippedFrameTelemetry(targetFps: Float, skippedWorkNanos: Long) {
         with(host) {
-            PostFrameGovernorReconciliation.recordSkippedTelemetry(
-                frameTelemetry = frameTelemetry,
-                targetFps = targetFps,
-                workNanos = skippedWorkNanos,
-            )
+            PostFrameGovernorReconciliation.recordSkippedTelemetry(frameTelemetry, targetFps, skippedWorkNanos)
         }
     }
 }

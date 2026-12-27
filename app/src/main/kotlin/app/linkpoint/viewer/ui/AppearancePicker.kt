@@ -67,7 +67,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
-import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
+import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -102,6 +102,7 @@ import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
@@ -992,6 +993,9 @@ internal fun AppearanceStudioLauncherCard(
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp)
     val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
     val isPipBoy = activeLayout.navChrome == NavChrome.PIP_BOY
+    val highContrast = LocalHighContrastEnabled.current
+    val reducedMotion = rememberReducedMotionEnabled()
+    val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast && !reducedMotion
     val isEffectiveLight = if (activePalette.isDynamicPalette()) lp.isLight else activePalette.light
     val modeLabel = stringResource(
         if (isEffectiveLight) {
@@ -1004,7 +1008,7 @@ internal fun AppearanceStudioLauncherCard(
         stringResource(
             when {
                 crtPausedByPowerPolicy -> R.string.settings_appearance_badge_crt_paused
-                crtEffectsEnabled -> R.string.settings_appearance_badge_crt_on
+                effectiveCrtEnabled -> R.string.settings_appearance_badge_crt_on
                 else -> R.string.settings_appearance_badge_crt_off
             },
         )
@@ -1060,7 +1064,7 @@ internal fun AppearanceStudioLauncherCard(
                             text = crtLabel,
                             accent = when {
                                 crtPausedByPowerPolicy -> lp.warn
-                                crtEffectsEnabled -> lp.ok
+                                effectiveCrtEnabled -> lp.ok
                                 else -> cs.onSurfaceVariant
                             },
                             modifier = Modifier.testTag("settings_appearance_crt_badge"),
@@ -1265,6 +1269,7 @@ internal fun LiveDesignPreviewCard(
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val highContrast = LocalHighContrastEnabled.current
+    val reducedMotion = rememberReducedMotionEnabled()
     val previewTypography = remember(activeLayout.key, largeTypeEnabled) {
         LayoutPacks.typographyFor(activeLayout, largeTypeEnabled)
     }
@@ -1275,7 +1280,7 @@ internal fun LiveDesignPreviewCard(
     val previewShape = previewLook.cardShape
     val isPipBoy = chrome == NavChrome.PIP_BOY
     val supportsGlass = chrome.supportsGlassEffects()
-    val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast
+    val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast && !reducedMotion
     val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy
 
     val useEditorialInkRules = previewCardUsesEditorialInkRules(previewLook.previewCardChrome, chrome)
@@ -1871,9 +1876,16 @@ private fun AppearanceLayoutPackSection(
 ) {
     val performHaptic = rememberHapticPerformer()
     val performUiAudio = rememberUiAudioPerformer()
+    val highContrast = LocalHighContrastEnabled.current
+    val reducedMotion = rememberReducedMotionEnabled()
     val activeChrome = LayoutPacks.byKey(currentLayoutKey).navChrome
     val isPipBoy = activeChrome == NavChrome.PIP_BOY
     val supportsGlass = activeChrome.supportsGlassEffects()
+    val crtPausedNoteRes = when {
+        crtPausedByPowerPolicy -> R.string.settings_appearance_effects_paused_note
+        crtEffectsEnabled && (highContrast || reducedMotion) -> R.string.settings_appearance_crt_accessibility_paused_note
+        else -> null
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         ThemedSectionTitle(stringResource(R.string.settings_appearance_layout_pack_title, LayoutPacks.ALL.size))
@@ -1907,9 +1919,9 @@ private fun AppearanceLayoutPackSection(
                                 .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
                                 .testTag("appearance_crt_scanlines_switch"),
                         )
-                        if (crtPausedByPowerPolicy) {
+                        if (crtPausedNoteRes != null) {
                             Text(
-                                text = stringResource(R.string.settings_appearance_effects_paused_note),
+                                text = stringResource(crtPausedNoteRes),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
@@ -1970,8 +1982,10 @@ private fun AppearanceLayoutPackSection(
                 .fillMaxWidth()
                 .testTag("appearance_layout_packs_recessed_container"),
         ) {
-            AdaptiveTwoColumnGrid(
+            AdaptiveTileGrid(
                 items = LayoutPacks.ALL,
+                minColumnWidth = 176.dp,
+                maxColumns = 4,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(gridPad)
@@ -2236,7 +2250,12 @@ private fun AppearanceColourPackSection(
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                                for (p in palettesInGroup) {
+                                AdaptiveTileGrid(
+                                    items = palettesInGroup,
+                                    minColumnWidth = 260.dp,
+                                    maxColumns = 3,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { p, itemModifier ->
                                     PaletteRow(
                                         palette = p,
                                         groupAccent = groupAccent,
@@ -2245,6 +2264,7 @@ private fun AppearanceColourPackSection(
                                             performHaptic(HapticEffect.CHIP_TAP)
                                             onSelectPalette(p.key)
                                         },
+                                        modifier = itemModifier,
                                     )
                                 }
                             }
@@ -2487,18 +2507,20 @@ internal fun lcarsWireframeElbowColors(
     colorScheme: ColorScheme,
     selected: Boolean,
     frameBg: Color = colorScheme.scrim,
+    highContrast: Boolean = false,
 ): LcarsWireframeElbowColors {
     val rawTopElbow = if (selected) colorScheme.primary else colorScheme.secondary
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     return LcarsWireframeElbowColors(
         topElbow = ColorContrast.ensureMinContrast(
             rawTopElbow,
             frameBg,
-            ColorContrast.WCAG_AA_CHROME,
+            chromeFloor,
         ),
         lowerElbow = ColorContrast.ensureMinContrast(
             colorScheme.tertiary,
             frameBg,
-            ColorContrast.WCAG_AA_CHROME,
+            chromeFloor,
         ),
     )
 }
@@ -2690,6 +2712,7 @@ internal fun LayoutWireframePreview(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val highContrast = LocalHighContrastEnabled.current
     val frameBg = if (chrome == NavChrome.LCARS_SPLIT_FRAME) cs.scrim else cs.background
     val accent = if (selected) cs.primary else cs.secondary
     val muted = cs.outlineVariant
@@ -2823,6 +2846,7 @@ internal fun LayoutWireframePreview(
                     colorScheme = cs,
                     selected = selected,
                     frameBg = frameBg,
+                    highContrast = highContrast,
                 )
                 val pad = 2f
                 val elbowW = (w - pad * 2f).coerceAtLeast(0f)
@@ -3215,6 +3239,7 @@ private fun PaletteRow(
     groupAccent: Color,
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val activeLayout = LocalLinkpointLayout.current
     val tileLook = LocalLinkpointLook.current
@@ -3223,7 +3248,7 @@ private fun PaletteRow(
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp),
         containerColor = bgColor,

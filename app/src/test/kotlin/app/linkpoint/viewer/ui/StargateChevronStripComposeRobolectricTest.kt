@@ -532,7 +532,7 @@ class StargateChevronStripComposeRobolectricTest {
             fontScale = 1.0f,
         )
         assertEquals(StargateHeaderChevronMode.COMPACT_INLINE, landscape640.mode)
-        assertEquals(76.dp, landscape640.stripWidth)
+        assertEquals(112.dp, landscape640.stripWidth)
         assertEquals(10.dp, landscape640.stripHeight)
 
         val compact480 = resolveStargateHeaderChevronLayout(
@@ -541,7 +541,7 @@ class StargateChevronStripComposeRobolectricTest {
             fontScale = 1.0f,
         )
         assertEquals(StargateHeaderChevronMode.COMPACT_INLINE, compact480.mode)
-        assertEquals(64.dp, compact480.stripWidth)
+        assertEquals(92.dp, compact480.stripWidth)
         assertEquals(10.dp, compact480.stripHeight)
 
         val narrow479 = resolveStargateHeaderChevronLayout(
@@ -550,7 +550,7 @@ class StargateChevronStripComposeRobolectricTest {
             fontScale = 1.0f,
         )
         assertEquals(StargateHeaderChevronMode.COMPACT_HAIRLINE, narrow479.mode)
-        assertEquals(4.dp, narrow479.stripHeight)
+        assertEquals(6.dp, narrow479.stripHeight)
 
         val phone320 = resolveStargateHeaderChevronLayout(
             collapseHeaderToSingleLine = true,
@@ -558,26 +558,84 @@ class StargateChevronStripComposeRobolectricTest {
             fontScale = 1.0f,
         )
         assertEquals(StargateHeaderChevronMode.COMPACT_HAIRLINE, phone320.mode)
-        assertEquals(4.dp, phone320.stripHeight)
+        assertEquals(6.dp, phone320.stripHeight)
 
-        // Elevated fontScale >= 1.5f on 640dp landscape drops inline strip to 4dp hairline so title/actions never crowd.
+        // Elevated fontScale >= 1.5f on 640dp landscape drops inline strip to 6dp hairline so title/actions never crowd.
         val landscape640Font15 = resolveStargateHeaderChevronLayout(
             collapseHeaderToSingleLine = true,
             viewportWidth = 640.dp,
             fontScale = 1.5f,
         )
         assertEquals(StargateHeaderChevronMode.COMPACT_HAIRLINE, landscape640Font15.mode)
-        assertEquals(4.dp, landscape640Font15.stripHeight)
+        assertEquals(6.dp, landscape640Font15.stripHeight)
 
-        // Wider 720dp landscape at 1.5x scales down to compact 64dp inline strip.
+        // Wider 720dp landscape at 1.5x scales down to compact 92dp inline strip.
         val landscape720Font15 = resolveStargateHeaderChevronLayout(
             collapseHeaderToSingleLine = true,
             viewportWidth = 720.dp,
             fontScale = 1.5f,
         )
         assertEquals(StargateHeaderChevronMode.COMPACT_INLINE, landscape720Font15.mode)
-        assertEquals(64.dp, landscape720Font15.stripWidth)
+        assertEquals(92.dp, landscape720Font15.stripWidth)
         assertEquals(10.dp, landscape720Font15.stripHeight)
+    }
+
+    @Test
+    fun resolveStargateChevronPreferredGapAndTip_preserveWideTrapezoidProportionsInCompactInline() {
+        assertEquals(6.dp, resolveStargateChevronPreferredGapDp(140.dp))
+        assertEquals(6.dp, resolveStargateChevronPreferredGapDp(280.dp))
+
+        for (inlineWidth in listOf(92.dp, 112.dp)) {
+            val gapDp = resolveStargateChevronPreferredGapDp(inlineWidth)
+            assertTrue(
+                "Expected narrow gap for $inlineWidth to scale into 2..3dp, got $gapDp",
+                gapDp in 2.dp..3.dp,
+            )
+            val segmentsLtr = resolveStargateChevronSegments(
+                totalWidth = inlineWidth.value,
+                count = StargateChevronSector.CHEVRON_COUNT,
+                preferredGapPx = gapDp.value,
+                isRtl = false,
+            )
+            val segmentsRtl = resolveStargateChevronSegments(
+                totalWidth = inlineWidth.value,
+                count = StargateChevronSector.CHEVRON_COUNT,
+                preferredGapPx = gapDp.value,
+                isRtl = true,
+            )
+            assertEquals(StargateChevronSector.CHEVRON_COUNT, segmentsLtr.size)
+            assertEquals(StargateChevronSector.CHEVRON_COUNT, segmentsRtl.size)
+            for (segment in segmentsLtr) {
+                assertTrue(
+                    "Expected chevron segment width (${segment.width}dp) > 10dp height at $inlineWidth",
+                    segment.width > 10f,
+                )
+                val tip = resolveStargateChevronTipPx(
+                    segmentWidthPx = segment.width,
+                    stripHeightPx = 10f,
+                    maxTipPx = 4f,
+                )
+                val topEdgeWidth = segment.width - tip * 2f
+                assertTrue(
+                    "Expected clear trapezoid top edge ($topEdgeWidth) > 50% of segment width (${segment.width}) at $inlineWidth",
+                    topEdgeWidth > segment.width * 0.5f,
+                )
+            }
+            // Verify RTL mirroring remains symmetric with scaled gap.
+            assertEquals(
+                segmentsLtr.first().left,
+                inlineWidth.value - segmentsRtl.first().right,
+                0.01f,
+            )
+        }
+
+        // Verify hairline height clamps tip proportionally to 0.4 * height.
+        val hairlineTip = resolveStargateChevronTipPx(
+            segmentWidthPx = 36f,
+            stripHeightPx = 6f,
+            maxTipPx = 4f,
+        )
+        assertEquals(2.4f, hairlineTip, 0.01f)
     }
 
     @Test
@@ -628,7 +686,7 @@ class StargateChevronStripComposeRobolectricTest {
             app.getString(NavDestination.MORE.railLabelRes),
         )
 
-        // 1.0x font scale: inline 76dp x 10dp strip inside single-line header <= 48dp, no readout row.
+        // 1.0x font scale: inline 112dp x 10dp strip inside single-line header <= 48dp, no readout row.
         val stripNode = composeRule.onNodeWithTag("stargate_chevron_strip")
         val _ = stripNode.assertIsDisplayed()
         composeRule.onNodeWithTag("stargate_chevron_readout").assertDoesNotExist()
@@ -640,18 +698,41 @@ class StargateChevronStripComposeRobolectricTest {
         val stripBounds = stripNode.getBoundsInRoot()
         val headerBounds = composeRule.onNodeWithTag("shell_stargate_header").getBoundsInRoot()
         val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getBoundsInRoot()
+        val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getBoundsInRoot()
         val bodyBounds = composeRule.onNodeWithTag("stargate_compact_body").getBoundsInRoot()
         assertTrue(
-            "Expected inline stargate_chevron_strip height >= 4.dp on 640x360dp, got $stripBounds",
-            stripBounds.height >= 4.dp,
+            "Expected inline stargate_chevron_strip height ~10.dp on 640x360dp, got $stripBounds",
+            stripBounds.height in 9.5.dp..10.5.dp,
         )
         assertTrue(
-            "Expected inline stargate_chevron_strip width in 64..76dp on 640x360dp, got $stripBounds",
-            stripBounds.width in 63.5.dp..76.5.dp,
+            "Expected inline stargate_chevron_strip width ~112.dp on 640x360dp, got $stripBounds",
+            stripBounds.width in 111.5.dp..112.5.dp,
+        )
+        val renderedGapDp = resolveStargateChevronPreferredGapDp(stripBounds.width)
+        val renderedSegments = resolveStargateChevronSegments(
+            totalWidth = stripBounds.width.value,
+            count = StargateChevronSector.CHEVRON_COUNT,
+            preferredGapPx = renderedGapDp.value,
+            isRtl = false,
+        )
+        assertEquals(StargateChevronSector.CHEVRON_COUNT, renderedSegments.size)
+        assertTrue(
+            "Expected every inline chevron segment to be wider than strip height (${stripBounds.height.value}dp), got ${renderedSegments.first().width}dp",
+            renderedSegments.all { it.width > stripBounds.height.value },
         )
         assertTrue(
             "Expected inline stargate_chevron_strip to sit to the right of title slot without overlap: title=$titleSlotBounds strip=$stripBounds",
             titleSlotBounds.right <= stripBounds.left + 0.5.dp,
+        )
+        assertTrue(
+            "Expected mute button ($muteBounds) to keep >= 48dp touch target without overlapping strip ($stripBounds)",
+            muteBounds.width >= 47.5.dp &&
+                muteBounds.height >= 47.5.dp &&
+                stripBounds.right <= muteBounds.left + 0.5.dp,
+        )
+        assertTrue(
+            "Expected >= 2dp vertical clearance above mute button border at 640x360dp, got top=${muteBounds.top}",
+            muteBounds.top >= 2.dp - 0.5.dp,
         )
         assertTrue(
             "Expected single-line compact Stargate header height (${headerBounds.height}) within $SHELL_COMPACT_HEADER_MIN_HEIGHT..$SHELL_COMPACT_HEADER_MAX_HEIGHT",
@@ -665,7 +746,7 @@ class StargateChevronStripComposeRobolectricTest {
                 headerBounds.bottom <= bodyBounds.top + 0.5.dp,
         )
 
-        // 1.5x font scale: drops to 4dp hairline strip above title row so title keeps full horizontal space.
+        // 1.5x font scale: drops to 6dp padded compact strip above title row so title keeps full horizontal space.
         composeRule.runOnUiThread { activeFontScale = 1.5f }
         composeRule.waitForIdle()
 
@@ -673,12 +754,12 @@ class StargateChevronStripComposeRobolectricTest {
         val scaledTitleBounds = composeRule.onNodeWithTag("shell_header_title_slot").getBoundsInRoot()
         composeRule.onNodeWithTag("stargate_chevron_readout").assertDoesNotExist()
         assertTrue(
-            "Expected 1.5x hairline stargate_chevron_strip height >= 4.dp, got $scaledStripBounds",
-            scaledStripBounds.height >= 3.5.dp,
+            "Expected 1.5x hairline stargate_chevron_strip height ~6.dp, got $scaledStripBounds",
+            scaledStripBounds.height in 5.5.dp..6.5.dp,
         )
         assertTrue(
-            "Expected 1.5x hairline stargate_chevron_strip to sit above title slot: strip=$scaledStripBounds title=$scaledTitleBounds",
-            scaledStripBounds.bottom <= scaledTitleBounds.top + 0.5.dp,
+            "Expected 1.5x hairline stargate_chevron_strip to sit above title slot with >= 2dp clearance: strip=$scaledStripBounds title=$scaledTitleBounds",
+            scaledTitleBounds.top - scaledStripBounds.bottom >= 2.dp - 0.5.dp,
         )
     }
 
@@ -735,17 +816,26 @@ class StargateChevronStripComposeRobolectricTest {
 
         val stripBounds = stripNode.getBoundsInRoot()
         val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getBoundsInRoot()
+        val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getBoundsInRoot()
         assertTrue(
-            "Expected hairline stargate_chevron_strip height >= 4.dp on 320x533dp, got $stripBounds",
-            stripBounds.height >= 3.5.dp && stripBounds.height <= 4.5.dp,
+            "Expected hairline stargate_chevron_strip height ~6.dp on 320x533dp, got $stripBounds",
+            stripBounds.height in 5.5.dp..6.5.dp,
         )
         assertTrue(
             "Expected hairline stargate_chevron_strip to span header width on 320x533dp, got $stripBounds",
             stripBounds.width >= 280.dp,
         )
         assertTrue(
-            "Expected hairline stargate_chevron_strip to sit above title slot without overlap: strip=$stripBounds title=$titleSlotBounds",
-            stripBounds.bottom <= titleSlotBounds.top + 0.5.dp,
+            "Expected >= 2dp vertical separation from top bar edge on 320x533dp, got top=${stripBounds.top}",
+            stripBounds.top >= 2.dp - 0.5.dp,
+        )
+        assertTrue(
+            "Expected >= 2dp vertical separation between hairline strip ($stripBounds) and title slot ($titleSlotBounds)",
+            titleSlotBounds.top - stripBounds.bottom >= 2.dp - 0.5.dp,
+        )
+        assertTrue(
+            "Expected >= 2dp vertical separation between hairline strip ($stripBounds) and mute button ($muteBounds)",
+            muteBounds.top - stripBounds.bottom >= 2.dp - 0.5.dp,
         )
     }
 }

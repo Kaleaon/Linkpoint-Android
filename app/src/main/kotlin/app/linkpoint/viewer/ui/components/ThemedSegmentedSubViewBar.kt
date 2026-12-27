@@ -84,6 +84,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
+import app.linkpoint.viewer.ui.currentLinkpointWindowClass
 import app.linkpoint.viewer.ui.rememberCompactNavBarAvailableWidthDp
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.shouldScrollCompactNavBar
@@ -536,6 +537,7 @@ internal fun resolveSegmentedSelectorVisualTokens(
     glassEnabled: Boolean,
     useHudScrim: Boolean = false,
     inFrostedHost: Boolean = false,
+    compactMetroPivot: Boolean = false,
 ): SegmentedSelectorVisualTokens {
     val segStyle = look.look.seg
     val isPipBoy = look.navChrome == NavChrome.PIP_BOY
@@ -544,7 +546,7 @@ internal fun resolveSegmentedSelectorVisualTokens(
     val nestedInFrostedHost = isFrostedMode && inFrostedHost
     val useFrostedGlass = isFrostedMode && !inFrostedHost
     val isMacAquaFill = !isPipBoy && segStyle == SegStyle.FILL && look.navChrome == NavChrome.MAC_AQUA
-    val isCompactMetroPivot = !isPipBoy && segStyle == SegStyle.PIVOT && look.navChrome == NavChrome.TOP_PIVOT
+    val isCompactMetroPivot = compactMetroPivot && !isPipBoy && segStyle == SegStyle.PIVOT && look.navChrome == NavChrome.TOP_PIVOT
     val segShape = if (isPipBoy) RectangleShape else look.segShape
     val isRetroBevel = !isPipBoy && look.usesRetroBevelChrome()
     val isSkeuomorphBevel = !isPipBoy && look.usesSkeuomorphTactileBevel()
@@ -722,6 +724,7 @@ fun <T> ThemedSegmentedSelector(
     val inFrostedHost = LocalFrostedBackdropHost.current
 
     val segStyle = look.look.seg
+    val compactMetroPivot = compact || !currentLinkpointWindowClass().useWideRail
     val tokens = resolveSegmentedSelectorVisualTokens(
         look = look,
         colorScheme = cs,
@@ -730,6 +733,7 @@ fun <T> ThemedSegmentedSelector(
         glassEnabled = glassEnabled,
         useHudScrim = useHudScrim,
         inFrostedHost = inFrostedHost,
+        compactMetroPivot = compactMetroPivot,
     )
     val isPipBoy = tokens.isPipBoy
     val isFrostedFill = tokens.isFrostedFill
@@ -1605,6 +1609,7 @@ internal fun ThemedHairlineChipTab(
         Box(
             modifier = modifier
                 .then(semanticsModifier)
+                .linkpointBringIntoViewOnFocus(enabled = LocalInsideHorizontalScrollStrip.current)
                 .minimumInteractiveComponentSize()
                 .defaultMinSize(minHeight = minTouchTarget)
                 .linkpointFocusRingIndicator(interactionSource, shape = tokens.shape)

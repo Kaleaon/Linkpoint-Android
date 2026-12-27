@@ -320,13 +320,13 @@ internal fun modalChromeTokens(
         ColorContrast.ensureMinContrastAgainstAll(
             fg = rawBorderColor,
             backgrounds = frostedBodyEnvelope,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = resolved.chromeFloor,
         )
     } else {
         ColorContrast.ensureMinContrast(
             fg = rawBorderColor,
             bg = opaqueSurfaceRef,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = resolved.chromeFloor,
         )
     }
     val borderWidth = when (pack.look.card) {
@@ -359,13 +359,13 @@ internal fun modalChromeTokens(
         ColorContrast.ensureMinContrastAgainstAll(
             fg = rawDragHandleColor,
             backgrounds = frostedBodyEnvelope,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = resolved.chromeFloor,
         )
     } else {
         ColorContrast.ensureMinContrast(
             fg = rawDragHandleColor,
             bg = opaqueSurfaceRef,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = resolved.chromeFloor,
         )
     }
 

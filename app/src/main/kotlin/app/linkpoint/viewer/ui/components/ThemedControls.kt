@@ -3943,6 +3943,8 @@ internal fun FrostedBackdropScope(
         overlayBlendMode = look.paletteOverlayBlendMode,
         alpha = glassAlpha,
         refractionStrength = refractionStrength,
+        minTextContrast = look.textFloor,
+        minChromeContrast = look.chromeFloor,
     )
     FrostedSurfaceContentTheme(frostedSpec = frostedSpec, colorScheme = cs) {
         CompositionLocalProvider(
@@ -4119,6 +4121,8 @@ fun ThemedSurface(
             overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
             overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
             overlayBlendMode = look.paletteOverlayBlendMode,
+            minTextContrast = look.textFloor,
+            minChromeContrast = look.chromeFloor,
         )
     } else {
         null
@@ -4620,6 +4624,8 @@ fun ThemedCard(
             overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
             overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
             overlayBlendMode = look.paletteOverlayBlendMode,
+            minTextContrast = look.textFloor,
+            minChromeContrast = look.chromeFloor,
         )
     } else {
         null
@@ -5187,7 +5193,7 @@ internal fun resolveThemedDropdownContainerStyle(look: ResolvedLook): ThemedDrop
                 val contrastBorderColor = ColorContrast.ensureMinContrast(
                     rawBorderColor,
                     look.viewportOverlaySurface,
-                    ColorContrast.WCAG_AA_CHROME,
+                    look.chromeFloor,
                 )
                 look.borderStroke(color = contrastBorderColor, width = look.lcars.hudSurfaceBorderWidth)
             } else {
@@ -5232,6 +5238,8 @@ internal fun resolveThemedDropdownSurfacePolicy(
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation ?: style.shadowElevation,
         isSharpBevel = LookResolver.isSharpBevel(look),
+        minTextContrast = look.textFloor,
+        minChromeContrast = look.chromeFloor,
     )
     return style to policy
 }
@@ -5896,6 +5904,8 @@ fun ThemedClickableSurface(
             overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
             overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
             overlayBlendMode = look.paletteOverlayBlendMode,
+            minTextContrast = look.textFloor,
+            minChromeContrast = look.chromeFloor,
         )
     } else {
         null
