@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Icon
@@ -63,7 +62,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTab
@@ -201,9 +199,9 @@ fun RlvaAuditSheet(
         modifier = modifier.testTag("rlva_audit_sheet"),
         footer = if (enabled) {
             {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_rlva_emergency_clear_all),
-                    icon = Icons.Filled.LockOpen,
+                    icon = LinkpointIcons.System.Unlocked,
                     active = true,
                     accent = cs.error,
                     onClick = { host.clearAllRlvaRestrictions() },
@@ -213,7 +211,7 @@ fun RlvaAuditSheet(
                         .testTag("rlva_emergency_clear"),
                 )
 
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_rlva_disable),
                     icon = LinkpointIcons.System.PermissionsShield,
                     onClick = {
@@ -651,11 +649,13 @@ private fun LazyListScope.rlvaCommandLogTabItems(
                 RlvaAuditOutcome.APPLIED -> stringResource(R.string.social_rlva_log_status_applied)
                 RlvaAuditOutcome.BLOCKED_BY_POLICY -> stringResource(R.string.social_rlva_log_status_blocked_policy)
                 RlvaAuditOutcome.REJECTED_OWNER -> stringResource(R.string.social_rlva_log_status_rejected_owner)
+                RlvaAuditOutcome.UNSUPPORTED -> stringResource(R.string.social_rlva_log_status_unsupported)
             }
             val statusColor = when (entry.outcome) {
                 RlvaAuditOutcome.APPLIED -> cs.primary
                 RlvaAuditOutcome.BLOCKED_BY_POLICY -> cs.secondary
                 RlvaAuditOutcome.REJECTED_OWNER -> cs.error
+                RlvaAuditOutcome.UNSUPPORTED -> cs.onSurfaceVariant
             }
             val canTrustOwner = entry.outcome == RlvaAuditOutcome.REJECTED_OWNER &&
                 entry.ownerId != RlvaEngine.NULL_UUID
@@ -776,9 +776,9 @@ fun RlvaLockedModalPlaceholder(
                 color = cs.onSurface,
             )
         }
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.social_rlva_emergency_clear_all),
-            icon = Icons.Filled.LockOpen,
+            icon = LinkpointIcons.System.Unlocked,
             active = true,
             accent = cs.error,
             onClick = onEmergencyClear,
@@ -786,7 +786,7 @@ fun RlvaLockedModalPlaceholder(
                 .fillMaxWidth()
                 .testTag("rlva_locked_emergency_clear"),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.social_rlva_disable),
             icon = LinkpointIcons.System.PermissionsShield,
             onClick = onDisableRlva,
@@ -995,7 +995,7 @@ internal fun LovenseControlSheetContent(
         modifier = modifier.testTag("lovense_control_sheet"),
         footer = if (config.enabled) {
             {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.settings_lovense_disable_action),
                     icon = Icons.Filled.Vibration,
                     onClick = onDisable,
@@ -1020,7 +1020,7 @@ internal fun LovenseControlSheetContent(
 
         // Primary 1-tap safety shutoff always pinned at top of sheet.
         val panicStopCd = stringResource(R.string.social_lovense_panic_stop_cd)
-        ThemedHudChip(
+        ThemedChip(
             label = if (status.panicStopped) {
                 stringResource(R.string.settings_lovense_panic_stop_engaged)
             } else {
@@ -1038,7 +1038,7 @@ internal fun LovenseControlSheetContent(
         )
 
         if (status.panicStopped) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.settings_lovense_resume_action),
                 icon = LinkpointIcons.Media.Play,
                 active = true,

@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
@@ -39,7 +40,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Unit tests for the refactored single-skeleton [ThemedToolPanel] token table ([panelChromeStyle])
@@ -47,12 +47,7 @@ import java.io.File
  */
 class ThemedToolPanelStyleTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun panelChromeStyleResolvesExactCloseButtonAndIconDimensionsForAll17Packs() {
@@ -254,7 +249,7 @@ class ThemedToolPanelStyleTest {
 
     @Test
     fun themedToolPanelUsesSingleSkeletonAndSharedHeader() {
-        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
+        val src = loadPackage("app", "app.linkpoint.viewer.ui.components")
         val panelBody = src
             .substringAfter("fun ThemedToolPanel(")
             .substringBefore("internal fun PanelChromeHeader(")
@@ -601,10 +596,20 @@ class ThemedToolPanelStyleTest {
             assertEquals(cs.primary, frostedActiveBg)
 
             // When glassEnabled = false or inFrostedBackdropHost = true, inactive frosted chips
-            // skip the shader backdrop, restore tonal fills with 0.38f disabled dimming, and
-            // preserve modifierBorder instead of delegating to the shader rim.
+            // skip the shader backdrop, restore tonal fills, and preserve modifierBorder
+            // instead of delegating to the shader rim. Disabled chips use the calibrated
+            // opaque hudDisabledContainerColor token (contrast-floored), not an alpha fade.
             val expectedEnabledFallbackBg = look.chipInactiveContainer.copy(alpha = look.hudChipInactiveAlpha)
-            val expectedDisabledFallbackBg = expectedEnabledFallbackBg.copy(alpha = expectedEnabledFallbackBg.alpha * 0.38f)
+            val expectedDisabledFallbackBg = ThemedControlStateTokens.resolve(
+                look = look,
+                colorScheme = cs,
+                highContrast = false,
+            ).hudDisabledContainerColor
+            assertNotEquals(
+                "${frostedPack.key} disabled fallback must differ from enabled fallback",
+                expectedEnabledFallbackBg,
+                expectedDisabledFallbackBg,
+            )
             val testBorder = BorderStroke(1.dp, cs.outlineVariant)
 
             assertFalse(
@@ -625,7 +630,7 @@ class ThemedToolPanelStyleTest {
                 ),
             )
             assertEquals(
-                "${frostedPack.key} disabled inactive chip must apply 0.38f dimming when glassEnabled = false",
+                "${frostedPack.key} disabled inactive chip must use calibrated disabled container when glassEnabled = false",
                 expectedDisabledFallbackBg,
                 hudChipBackgroundColor(
                     pack = frostedPack,
@@ -671,7 +676,7 @@ class ThemedToolPanelStyleTest {
                 ),
             )
             assertEquals(
-                "${frostedPack.key} disabled inactive chip must apply 0.38f dimming inside a frosted backdrop host",
+                "${frostedPack.key} disabled inactive chip must use calibrated disabled container inside a frosted backdrop host",
                 expectedDisabledFallbackBg,
                 hudChipBackgroundColor(
                     pack = frostedPack,

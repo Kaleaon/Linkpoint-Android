@@ -30,11 +30,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1608,7 +1603,7 @@ fun SharedMediaSheet(
                     testTag = "shared_media_back",
                 )
                 TransportCircleButton(
-                    icon = Icons.AutoMirrored.Filled.ArrowForward,
+                    icon = LinkpointIcons.Nav.Forward,
                     contentDescription = stringResource(R.string.world_shared_media_forward_cd),
                     enabled = resolvedPlugin == MediaPlugin.WEB && webCanGoForward,
                     onClick = { webViewRef?.goForward() },
@@ -1690,7 +1685,7 @@ fun SharedMediaSheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = if (isPlaying) Icons.Filled.Pause else LinkpointIcons.Media.Play,
+                        imageVector = if (isPlaying) LinkpointIcons.Media.Pause else LinkpointIcons.Media.Play,
                         contentDescription = stringResource(if (isPlaying) R.string.media_action_pause else R.string.media_action_play),
                     )
                 }
@@ -1769,7 +1764,7 @@ fun SharedMediaSheet(
                 },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.TouchApp,
+                        imageVector = LinkpointIcons.Action.TouchInteract,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -1812,7 +1807,7 @@ fun SharedMediaSheet(
                     onClick = { onFocusCamera(hit.worldPoint) },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Filled.CenterFocusStrong,
+                            imageVector = LinkpointIcons.World.FocusCamera,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

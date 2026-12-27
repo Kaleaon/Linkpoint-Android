@@ -386,6 +386,7 @@
     <string name="core_notice_rlva_environment_restricted">RLVa 限制生效中：无法更改环境设置</string>
     <string name="core_notice_rlva_flying_restricted">RLVa 限制生效中：飞行已禁用</string>
     <string name="core_notice_rlva_ground_sitting_restricted">坐在地上已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_im_restricted">RLVa 限制生效中：即时消息已被阻止</string>
     <string name="core_notice_rlva_outfit_restricted">更换服装已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa 限制生效中：公共聊天已被阻止</string>
     <string name="core_notice_rlva_remove_wearable_restricted">移除 %1$s 已被 RLVa 限制阻止。</string>
@@ -2621,6 +2622,10 @@
     <string name="transactions_receipt_copy">复制收据</string>
     <string name="transactions_receipt_counterparty">对方：%1$s</string>
     <string name="transactions_receipt_details">详情：%1$s</string>
+    <string name="transactions_receipt_label_balance_after">交易后余额</string>
+    <string name="transactions_receipt_label_details">明细</string>
+    <string name="transactions_receipt_label_status">状态</string>
+    <string name="transactions_receipt_label_timestamp">时间戳</string>
     <string name="transactions_receipt_status">状态：%1$s</string>
     <string name="transactions_receipt_timestamp">时间戳：%1$s</string>
     <string name="transactions_receipt_title">交易收据</string>

@@ -446,6 +446,7 @@
     <string name="core_notice_rlva_environment_restricted">قيود RLVa نشطة: لا يمكن تغيير إعدادات البيئة</string>
     <string name="core_notice_rlva_flying_restricted">قيود RLVa نشطة: الطيران معطّل</string>
     <string name="core_notice_rlva_ground_sitting_restricted">الجلوس على الأرض محظور بقيود RLVa.</string>
+    <string name="core_notice_rlva_im_restricted">قيود RLVa نشطة: الرسائل الفورية محظورة</string>
     <string name="core_notice_rlva_outfit_restricted">تغيير الأزياء محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">قيود RLVa نشطة: الدردشة العامة محظورة</string>
     <string name="core_notice_rlva_remove_wearable_restricted">إزالة %1$s محظورة بقيود RLVa.</string>
@@ -3106,6 +3107,10 @@
     <string name="transactions_receipt_copy">نسخ الإيصال</string>
     <string name="transactions_receipt_counterparty">الطرف المقابل: %1$s</string>
     <string name="transactions_receipt_details">التفاصيل: %1$s</string>
+    <string name="transactions_receipt_label_balance_after">الرصيد بعد المعاملة</string>
+    <string name="transactions_receipt_label_details">التفاصيل</string>
+    <string name="transactions_receipt_label_status">الحالة</string>
+    <string name="transactions_receipt_label_timestamp">الطابع الزمني</string>
     <string name="transactions_receipt_status">الحالة: %1$s</string>
     <string name="transactions_receipt_timestamp">الطابع الزمني: %1$s</string>
     <string name="transactions_receipt_title">إيصال المعاملة</string>

@@ -96,6 +96,8 @@ internal fun BuildStudioObjectTab(
         host?.updateBuildGridSettings(transform)
     },
     onBufferedMetadataDirtyChange: (Boolean) -> Unit = {},
+    transformClipboard: BuildTransformClipboard? = null,
+    onTransformClipboardChange: ((BuildTransformClipboard) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
@@ -165,16 +167,16 @@ internal fun BuildStudioObjectTab(
     )
 
     var localClipboard by remember { mutableStateOf(BuildTransformClipboard()) }
-    val transformClipboard = if (host != null) {
-        host.buildTransformClipboard.collectAsStateWithLifecycle().value
-    } else {
-        localClipboard
+    val activeTransformClipboard = when {
+        transformClipboard != null -> transformClipboard
+        host != null -> host.buildTransformClipboard.collectAsStateWithLifecycle().value
+        else -> localClipboard
     }
     val updateClipboard: ((BuildTransformClipboard) -> BuildTransformClipboard) -> Unit = { update ->
-        if (host != null) {
-            host.buildTransformClipboard.value = update(host.buildTransformClipboard.value)
-        } else {
-            localClipboard = update(localClipboard)
+        when {
+            onTransformClipboardChange != null -> onTransformClipboardChange(update(activeTransformClipboard))
+            host != null -> host.buildTransformClipboard.value = update(host.buildTransformClipboard.value)
+            else -> localClipboard = update(localClipboard)
         }
     }
     val copiedPosStatus = stringResource(R.string.world_build_studio_position_copied)
@@ -235,7 +237,7 @@ internal fun BuildStudioObjectTab(
         title = positionSectionTitle,
         copyContentDescription = stringResource(R.string.world_build_studio_copy_position_cd),
         pasteContentDescription = stringResource(R.string.world_build_studio_paste_position_cd),
-        pasteEnabled = !isObjectLocked && transformClipboard.position != null,
+        pasteEnabled = !isObjectLocked && activeTransformClipboard.position != null,
         copyTag = "build_copy_pos",
         pasteTag = "build_paste_pos",
         onCopy = {
@@ -255,7 +257,7 @@ internal fun BuildStudioObjectTab(
             }
         },
         onPaste = {
-            val copied = transformClipboard.position ?: return@TransformSectionHeader
+            val copied = activeTransformClipboard.position ?: return@TransformSectionHeader
             transformFields.px = LocaleFormatters.formatDecimal(copied.x, decimals = posSizeDecimals)
             transformFields.py = LocaleFormatters.formatDecimal(copied.y, decimals = posSizeDecimals)
             transformFields.pz = LocaleFormatters.formatDecimal(copied.z, decimals = posSizeDecimals)
@@ -342,7 +344,7 @@ internal fun BuildStudioObjectTab(
         transformFields = transformFields,
         gridSettings = gridSettings,
         decimals = posSizeDecimals,
-        copiedSize = transformClipboard.size,
+        copiedSize = activeTransformClipboard.size,
         isObjectLocked = isObjectLocked,
         invalidNumberMsg = invalidNumberMsg,
         fixInvalidNumbersStatus = fixInvalidNumbersStatus,
@@ -358,7 +360,7 @@ internal fun BuildStudioObjectTab(
         title = stringResource(R.string.world_build_studio_rotation_section),
         copyContentDescription = stringResource(R.string.world_build_studio_copy_rotation_cd),
         pasteContentDescription = stringResource(R.string.world_build_studio_paste_rotation_cd),
-        pasteEnabled = !isObjectLocked && transformClipboard.rotationDegrees != null,
+        pasteEnabled = !isObjectLocked && activeTransformClipboard.rotationDegrees != null,
         copyTag = "build_copy_rot",
         pasteTag = "build_paste_rot",
         onCopy = {
@@ -378,7 +380,7 @@ internal fun BuildStudioObjectTab(
             }
         },
         onPaste = {
-            val copied = transformClipboard.rotationDegrees ?: return@TransformSectionHeader
+            val copied = activeTransformClipboard.rotationDegrees ?: return@TransformSectionHeader
             transformFields.rx = LocaleFormatters.formatDecimal(copied.x, decimals = rotDecimals)
             transformFields.ry = LocaleFormatters.formatDecimal(copied.y, decimals = rotDecimals)
             transformFields.rz = LocaleFormatters.formatDecimal(copied.z, decimals = rotDecimals)

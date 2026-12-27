@@ -82,8 +82,11 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.metadataFontSize
+import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
+import app.linkpoint.viewer.ui.currentLinkpointWindowClass
 import app.linkpoint.viewer.ui.rememberCompactNavBarAvailableWidthDp
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.shouldScrollCompactNavBar
@@ -140,11 +143,13 @@ internal fun shouldApplySegmentedSubViewBarSurfaceTreatment(
 internal val SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP: Dp = 360.dp
 
 internal val SEGMENTED_OPTION_ICON_SIZE_DP: Dp = 18.dp
+internal val SEGMENTED_OPTION_INDICATOR_SIZE_DP: Dp = 10.dp
 private val SEGMENTED_OPTION_WIDTH_SAFETY_MARGIN_DP: Dp = 1.dp
 
 internal data class SegmentedOptionWidthSpec(
     val textWidthDp: Dp,
     val hasIcon: Boolean = false,
+    val hasLeadingIndicator: Boolean = false,
     val badgeWidthDp: Dp = 0.dp,
 )
 
@@ -166,6 +171,11 @@ internal fun computeSegmentedSelectorWidthBudgetDp(
 ): Dp {
     if (optionSpecs.isEmpty()) return 0.dp
     val maxSegmentWidth = optionSpecs.maxOf { spec ->
+        val indicatorAndGap = if (spec.hasLeadingIndicator) {
+            SEGMENTED_OPTION_INDICATOR_SIZE_DP + compactSpacing
+        } else {
+            0.dp
+        }
         val iconAndGap = if (spec.hasIcon && segStyle != SegStyle.PIVOT) {
             SEGMENTED_OPTION_ICON_SIZE_DP + compactSpacing
         } else {
@@ -178,6 +188,7 @@ internal fun computeSegmentedSelectorWidthBudgetDp(
             0.dp
         }
         horizontalItemPad * 2 +
+            indicatorAndGap +
             iconAndGap +
             promptWidth +
             spec.textWidthDp +
@@ -496,6 +507,8 @@ data class ThemedSegmentedOption<T>(
     val badgeCount: Int = 0,
     val badgeTag: String? = null,
     val icon: ImageVector? = null,
+    val subtitle: String? = null,
+    val leadingIndicatorColor: Color? = null,
 )
 
 internal data class SegmentedSelectorVisualTokens(
@@ -536,6 +549,7 @@ internal fun resolveSegmentedSelectorVisualTokens(
     glassEnabled: Boolean,
     useHudScrim: Boolean = false,
     inFrostedHost: Boolean = false,
+    compactMetroPivot: Boolean = false,
 ): SegmentedSelectorVisualTokens {
     val segStyle = look.look.seg
     val isPipBoy = look.navChrome == NavChrome.PIP_BOY
@@ -544,7 +558,7 @@ internal fun resolveSegmentedSelectorVisualTokens(
     val nestedInFrostedHost = isFrostedMode && inFrostedHost
     val useFrostedGlass = isFrostedMode && !inFrostedHost
     val isMacAquaFill = !isPipBoy && segStyle == SegStyle.FILL && look.navChrome == NavChrome.MAC_AQUA
-    val isCompactMetroPivot = !isPipBoy && segStyle == SegStyle.PIVOT && look.navChrome == NavChrome.TOP_PIVOT
+    val isCompactMetroPivot = compactMetroPivot && !isPipBoy && segStyle == SegStyle.PIVOT && look.navChrome == NavChrome.TOP_PIVOT
     val segShape = if (isPipBoy) RectangleShape else look.segShape
     val isRetroBevel = !isPipBoy && look.usesRetroBevelChrome()
     val isSkeuomorphBevel = !isPipBoy && look.usesSkeuomorphTactileBevel()
@@ -579,6 +593,7 @@ internal fun resolveSegmentedSelectorVisualTokens(
             colorScheme = colorScheme,
             isLight = isLight,
             trackOutline = trackOutline,
+            highContrast = look.highContrast,
         )
     } else {
         null
@@ -722,6 +737,7 @@ fun <T> ThemedSegmentedSelector(
     val inFrostedHost = LocalFrostedBackdropHost.current
 
     val segStyle = look.look.seg
+    val compactMetroPivot = compact || !currentLinkpointWindowClass().useWideRail
     val tokens = resolveSegmentedSelectorVisualTokens(
         look = look,
         colorScheme = cs,
@@ -730,6 +746,7 @@ fun <T> ThemedSegmentedSelector(
         glassEnabled = glassEnabled,
         useHudScrim = useHudScrim,
         inFrostedHost = inFrostedHost,
+        compactMetroPivot = compactMetroPivot,
     )
     val isPipBoy = tokens.isPipBoy
     val isFrostedFill = tokens.isFrostedFill
@@ -874,6 +891,12 @@ fun <T> ThemedSegmentedSelector(
             letterSpacing = textLetterSpacing,
         )
         val badgeTextStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+        val subtitleBaseStyle = MaterialTheme.typography.labelSmall
+        val subtitleTextStyle = subtitleBaseStyle.copy(
+            fontFamily = look.monoFontFamily,
+            fontSize = metadataFontSize(subtitleBaseStyle.fontSize),
+            lineHeight = metadataLineHeight(subtitleBaseStyle.fontSize, subtitleBaseStyle.lineHeight),
+        )
         val transformedLabels = options.map { option ->
             when {
                 isPipBoy -> option.label.uppercase(currentLocale)
@@ -886,6 +909,7 @@ fun <T> ThemedSegmentedSelector(
             options,
             transformedLabels,
             measuredTextStyle,
+            subtitleTextStyle,
             badgeTextStyle,
             segStyle,
             isPipBoy,
@@ -909,7 +933,7 @@ fun <T> ThemedSegmentedSelector(
                 0.dp
             }
             val specs = options.mapIndexed { idx, option ->
-                val textWidthDp = with(density) {
+                val labelWidthDp = with(density) {
                     textMeasurer.measure(
                         text = transformedLabels[idx],
                         style = measuredTextStyle,
@@ -917,6 +941,17 @@ fun <T> ThemedSegmentedSelector(
                         softWrap = false,
                     ).size.width.toDp()
                 }
+                val subtitleWidthDp = option.subtitle?.let { subtitle ->
+                    with(density) {
+                        textMeasurer.measure(
+                            text = subtitle,
+                            style = subtitleTextStyle,
+                            maxLines = 1,
+                            softWrap = false,
+                        ).size.width.toDp()
+                    }
+                } ?: 0.dp
+                val textWidthDp = maxOf(labelWidthDp, subtitleWidthDp)
                 val badgeLabel = formatBadgeCount(option.badgeCount)
                 val badgeWidthDp = if (badgeLabel != null) {
                     val badgeTextWidthDp = with(density) {
@@ -934,6 +969,7 @@ fun <T> ThemedSegmentedSelector(
                 SegmentedOptionWidthSpec(
                     textWidthDp = textWidthDp,
                     hasIcon = option.icon != null,
+                    hasLeadingIndicator = option.leadingIndicatorColor != null,
                     badgeWidthDp = badgeWidthDp,
                 )
             }
@@ -1043,6 +1079,7 @@ fun <T> ThemedSegmentedSelector(
                                 specularHighlight = lp.specularHighlight,
                                 enabled = enabled,
                                 surface = cs.surface,
+                                highContrast = stateTokens.highContrast,
                             )
                         } else {
                             null
@@ -1248,6 +1285,15 @@ fun <T> ThemedSegmentedSelector(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                 ) {
+                                    val indicatorColor = option.leadingIndicatorColor
+                                    if (indicatorColor != null) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(SEGMENTED_OPTION_INDICATOR_SIZE_DP)
+                                                .clip(look.hudStatusIndicatorShape)
+                                                .background(indicatorColor),
+                                        )
+                                    }
                                     val optionIcon = option.icon
                                     if (optionIcon != null && segStyle != SegStyle.PIVOT) {
                                         Icon(
@@ -1257,27 +1303,69 @@ fun <T> ThemedSegmentedSelector(
                                             modifier = Modifier.size(SEGMENTED_OPTION_ICON_SIZE_DP),
                                         )
                                     }
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (isPipBoy && selected) {
-                                            PipBoyTerminalPromptPrefix(
-                                                glyph = "> ",
+                                    val optionSubtitle = option.subtitle
+                                    if (optionSubtitle != null) {
+                                        Column(
+                                            horizontalAlignment = if (isCompactMetroPivot || segStyle == SegStyle.PIVOT) {
+                                                Alignment.Start
+                                            } else {
+                                                Alignment.CenterHorizontally
+                                            },
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                if (isPipBoy && selected) {
+                                                    PipBoyTerminalPromptPrefix(
+                                                        glyph = "> ",
+                                                        style = textStyle,
+                                                        fontWeight = textWeight,
+                                                        letterSpacing = textLetterSpacing,
+                                                        color = segFg,
+                                                        testTagValue = option.testTag?.let { "${it}_pipboy_prompt" },
+                                                    )
+                                                }
+                                                Text(
+                                                    text = baseLabel,
+                                                    style = textStyle,
+                                                    fontWeight = textWeight,
+                                                    letterSpacing = textLetterSpacing,
+                                                    color = segFg,
+                                                    maxLines = 1,
+                                                    softWrap = !useScroll,
+                                                    overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            Text(
+                                                text = optionSubtitle,
+                                                style = subtitleTextStyle,
+                                                color = segFg.copy(alpha = if (selected) 0.85f else 0.78f),
+                                                maxLines = 1,
+                                                softWrap = !useScroll,
+                                                overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    } else {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (isPipBoy && selected) {
+                                                PipBoyTerminalPromptPrefix(
+                                                    glyph = "> ",
+                                                    style = textStyle,
+                                                    fontWeight = textWeight,
+                                                    letterSpacing = textLetterSpacing,
+                                                    color = segFg,
+                                                    testTagValue = option.testTag?.let { "${it}_pipboy_prompt" },
+                                                )
+                                            }
+                                            Text(
+                                                text = baseLabel,
                                                 style = textStyle,
                                                 fontWeight = textWeight,
                                                 letterSpacing = textLetterSpacing,
                                                 color = segFg,
-                                                testTagValue = option.testTag?.let { "${it}_pipboy_prompt" },
+                                                maxLines = 1,
+                                                softWrap = !useScroll,
+                                                overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
                                             )
                                         }
-                                        Text(
-                                            text = baseLabel,
-                                            style = textStyle,
-                                            fontWeight = textWeight,
-                                            letterSpacing = textLetterSpacing,
-                                            color = segFg,
-                                            maxLines = 1,
-                                            softWrap = !useScroll,
-                                            overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
-                                        )
                                     }
                                     if (option.badgeCount > 0) {
                                         LinkpointBadge(count = option.badgeCount, tag = option.badgeTag)
@@ -1453,6 +1541,7 @@ internal fun resolveMacAquaSegmentedTabGel(
     specularHighlight: Color,
     enabled: Boolean = true,
     surface: Color = Color.Unspecified,
+    highContrast: Boolean = false,
 ): MacAquaGelStyle {
     val resolved = resolveMacAquaGelStyle(
         containerColor = containerColor.copy(alpha = 1f),
@@ -1465,6 +1554,16 @@ internal fun resolveMacAquaSegmentedTabGel(
         cornerRadius = 999.dp,
     )
     if (enabled) return resolved
+    val disabledAlpha = if (highContrast) {
+        ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA
+    } else {
+        ThemedControlStateTokens.DISABLED_ALPHA
+    }
+    val disabledFloor = if (highContrast) {
+        ColorContrast.WCAG_AA_TEXT
+    } else {
+        ColorContrast.WCAG_AA_CHROME
+    }
     val blendTarget = if (surface != Color.Unspecified) {
         surface.copy(alpha = 1f)
     } else if (ColorContrast.relativeLuminance(resolved.base) > 0.5) {
@@ -1475,7 +1574,7 @@ internal fun resolveMacAquaSegmentedTabGel(
     val disabledBase = ColorContrast.blend(
         blendTarget,
         resolved.base.copy(alpha = 1f),
-        ThemedControlStateTokens.DISABLED_ALPHA,
+        disabledAlpha,
     )
     return resolveMacAquaGelStyle(
         containerColor = disabledBase,
@@ -1488,7 +1587,7 @@ internal fun resolveMacAquaSegmentedTabGel(
             0.32f,
         ),
         alternateForeground = onSurface,
-        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+        minContrastRatio = disabledFloor,
         cornerRadius = 999.dp,
     )
 }
@@ -1511,6 +1610,7 @@ internal fun resolveHairlineChipTabTokens(
         colorScheme = colorScheme,
         highContrast = highContrast,
     ),
+    accent: Color? = null,
 ): HairlineChipTabTokens {
     val contentColor = when {
         !enabled -> stateTokens.buttonTextDisabledContentColor
@@ -1519,7 +1619,7 @@ internal fun resolveHairlineChipTabTokens(
         else -> look.chipInactiveContent
     }
     val underlineColor = when {
-        selected == true && enabled -> look.chipActiveContainer
+        selected == true && enabled -> accent ?: look.chipActiveContainer
         selected == true && !enabled -> stateTokens.buttonOutlinedDisabledBorderColor
         else -> null
     }
@@ -1549,30 +1649,57 @@ internal fun ThemedHairlineChipTab(
     sound: UiInteractionSound? = if (selected != null) UiInteractionSound.SELECTION_TICK else UiInteractionSound.BUTTON_TAP,
     suppressSoundWhenSelected: Boolean = false,
     semanticsModifier: Modifier = Modifier,
+    checked: Boolean? = null,
+    role: Role? = null,
 ) {
     val indication = LocalIndication.current
-    val interactionModifier = if (selected != null) {
-        Modifier.audioSelectable(
-            selected = selected,
-            interactionSource = interactionSource,
-            indication = indication,
-            enabled = enabled,
-            role = Role.Tab,
-            sound = if (playInteractionSound) sound else null,
-            suppressWhenSelected = suppressSoundWhenSelected,
-            hapticEffect = HapticEffect.SELECTION_TICK,
-            onClick = onClick,
-        )
-    } else {
-        Modifier.audioClickable(
-            interactionSource = interactionSource,
-            indication = indication,
-            enabled = enabled,
-            role = Role.Button,
-            sound = if (playInteractionSound) sound else null,
-            hapticEffect = HapticEffect.CHIP_TAP,
-            onClick = onClick,
-        )
+    val isActive = checked ?: (selected == true)
+    val interactionModifier = when {
+        checked != null -> {
+            val resolvedToggleRole = if (role == null || role == Role.Button) Role.Checkbox else role
+            Modifier.audioToggleable(
+                value = checked,
+                interactionSource = interactionSource,
+                indication = indication,
+                enabled = enabled,
+                role = resolvedToggleRole,
+                sound = if (playInteractionSound) {
+                    { nextValue ->
+                        if (nextValue) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF
+                    }
+                } else {
+                    { null }
+                },
+                hapticEffect = { HapticEffect.SELECTION_TICK },
+                onValueChange = { onClick() },
+            )
+        }
+
+        selected != null || role == Role.Tab || role == Role.RadioButton -> {
+            Modifier.audioSelectable(
+                selected = selected == true,
+                interactionSource = interactionSource,
+                indication = indication,
+                enabled = enabled,
+                role = role ?: Role.Tab,
+                sound = if (playInteractionSound) sound else null,
+                suppressWhenSelected = suppressSoundWhenSelected,
+                hapticEffect = HapticEffect.SELECTION_TICK,
+                onClick = onClick,
+            )
+        }
+
+        else -> {
+            Modifier.audioClickable(
+                interactionSource = interactionSource,
+                indication = indication,
+                enabled = enabled,
+                role = role ?: Role.Button,
+                sound = if (playInteractionSound) sound else null,
+                hapticEffect = HapticEffect.CHIP_TAP,
+                onClick = onClick,
+            )
+        }
     }
     val underlineModifier = tokens.underlineColor?.let { ruleColor ->
         Modifier.drawBehind {
@@ -1586,13 +1713,14 @@ internal fun ThemedHairlineChipTab(
     } ?: Modifier
     val baseStyle = MaterialTheme.typography.labelLarge
     val labelStyle = baseStyle.copy(
-        fontWeight = if (selected == true) FontWeight.Bold else FontWeight.Medium,
+        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
     )
 
     CompositionLocalProvider(LocalFocusRingShape provides tokens.shape) {
         Box(
             modifier = modifier
                 .then(semanticsModifier)
+                .linkpointBringIntoViewOnFocus(enabled = LocalInsideHorizontalScrollStrip.current)
                 .minimumInteractiveComponentSize()
                 .defaultMinSize(minHeight = minTouchTarget)
                 .linkpointFocusRingIndicator(interactionSource, shape = tokens.shape)

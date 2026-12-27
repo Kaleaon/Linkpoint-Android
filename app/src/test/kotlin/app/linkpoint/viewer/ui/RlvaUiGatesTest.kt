@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.SharedPreferences
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
@@ -29,7 +30,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -46,77 +46,25 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class RlvaUiGatesTest {
 
-    private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/$relativePath"),
-            File("app/src/main/kotlin/$relativePath"),
-            File("../world/src/main/kotlin/$relativePath"),
-            File("world/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldViewportLabelsAndReticle.kt"),
-                File(file.parentFile, "WorldRendererPickEffects.kt"),
-                File(file.parentFile, "WorldInputHandlerEffects.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun `screens and drawers enforce rlva gates without hiding emergency release controls`() {
-        val infoScreens = readAppSource("app/linkpoint/viewer/ui/InventoryScreen.kt")
+        val infoScreens = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("InventoryScreen must check canOpenInventory()", infoScreens.contains("canOpenInventory()"))
         assertTrue("InventoryScreen must render RlvaLockedScreenPlaceholder", infoScreens.contains("RlvaLockedScreenPlaceholder"))
         assertTrue("InventoryScreen must expose inventory_rlva_locked tag", infoScreens.contains("inventory_rlva_locked"))
 
-        val systemDialogHost = readAppSource("app/linkpoint/viewer/ui/SystemDialogSheetHost.kt")
+        val systemDialogHost = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("OfferSheetContent must check canAcceptTeleportLure", systemDialogHost.contains("canAcceptTeleportLure("))
         assertTrue("OfferSheetContent must respect canShowNames()", systemDialogHost.contains("canShowNames()"))
 
-        val mapScreen = readAppSource("app/linkpoint/viewer/ui/MapScreen.kt")
+        val mapScreen = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("MapScreen must check canOpenWorldMap()", mapScreen.contains("canOpenWorldMap()"))
         assertTrue("MapScreen must render RlvaLockedScreenPlaceholder", mapScreen.contains("RlvaLockedScreenPlaceholder"))
         assertTrue("MapScreen must check canShowLocation()", mapScreen.contains("canShowLocation()"))
 
-        val worldScreen = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("WorldScreen quick-touch must check queryRlvaTouchReach(", worldScreen.contains("queryRlvaTouchReach("))
         assertTrue("WorldScreen quick-touch must check queryRlvaSitReach(", "queryRlvaSitReach(" in worldScreen)
         assertTrue("WorldScreen must check canAlwaysRun()", worldScreen.contains("canAlwaysRun()"))
@@ -125,24 +73,24 @@ class RlvaUiGatesTest {
         assertTrue("WorldScreen must render rlva_vision_sphere_overlay", worldScreen.contains("rlva_vision_sphere_overlay"))
         assertTrue("WorldScreen must observe rlvaVisionSphere", worldScreen.contains("rlvaVisionSphere"))
 
-        val actionSheet = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
+        val actionSheet = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("WorldActionSheet must check queryRlvaTouchReach(", actionSheet.contains("queryRlvaTouchReach("))
         assertTrue("WorldActionSheet must check queryRlvaSitReach(", actionSheet.contains("queryRlvaSitReach("))
         assertTrue("WorldActionSheet must check canShowNames()", actionSheet.contains("canShowNames()"))
 
-        val phototools = readAppSource("app/linkpoint/viewer/ui/PhototoolsDrawer.kt") + "\n" +
-            readAppSource("app/linkpoint/viewer/ui/PhototoolsEnvironmentTab.kt")
+        val phototools = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" +
+            loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("PhototoolsDrawer must check canSetEnvironment()", phototools.contains("canSetEnvironment()"))
         assertTrue("PhototoolsDrawer must expose phototools_rlva_env_locked tag", phototools.contains("phototools_rlva_env_locked"))
 
-        val peopleScreens = readAppSource("app/linkpoint/viewer/ui/PeopleScreens.kt")
+        val peopleScreens = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("PeopleScreens must check canShowNames()", peopleScreens.contains("canShowNames()"))
         assertTrue("PeopleScreens must check canShowLocation()", peopleScreens.contains("canShowLocation()"))
 
-        val root = readAppSource("app/linkpoint/viewer/ui/Root.kt")
+        val root = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("Root must check canShowLocation()", root.contains("canShowLocation()"))
 
-        val socialRlva = readAppSource("app/linkpoint/viewer/ui/SocialAndRlvaUi.kt")
+        val socialRlva = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("RlvaAuditSheet must surface canAlwaysRun()", socialRlva.contains("canAlwaysRun()"))
         assertTrue("RlvaAuditSheet must surface canTempRun()", socialRlva.contains("canTempRun()"))
         assertTrue("RlvaAuditSheet must surface canSitGround()", socialRlva.contains("canSitGround()"))
@@ -152,18 +100,18 @@ class RlvaUiGatesTest {
         assertTrue("RlvaAuditSheet must always retain emergency clear chip", socialRlva.contains("rlva_emergency_clear"))
         assertTrue("RlvaAuditSheet must always retain disable RLVa chip", socialRlva.contains("rlva_disable_button"))
 
-        val filamentRenderer = readAppSource("app/linkpoint/viewer/world/WorldRenderer.kt")
+        val filamentRenderer = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue("WorldRenderer must apply RLVa min/max distance limits", filamentRenderer.contains("applyDistanceLimits("))
         assertTrue("WorldRenderer must propagate RLVa canUnlockCamera()", "canUnlockCamera()" in filamentRenderer)
 
-        val glesRenderer = readAppSource("app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue("GlesWorldRenderer must apply RLVa min/max distance limits", glesRenderer.contains("applyDistanceLimits("))
         assertTrue("GlesWorldRenderer must propagate RLVa canUnlockCamera()", "canUnlockCamera()" in glesRenderer)
     }
 
     @Test
     fun `more screens exposes rlva owner verification mode and trusted owners controls`() {
-        val moreScreens = readAppSource("app/linkpoint/viewer/ui/SettingsScreen.kt")
+        val moreScreens = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("MoreScreens must expose OWNER_ONLY selector chip", moreScreens.contains("settings_rlva_mode_owner_only"))
         assertTrue("MoreScreens must expose TRUSTED_OWNERS selector chip", moreScreens.contains("settings_rlva_mode_trusted_owners"))
         assertTrue("MoreScreens must expose ALLOW_ALL selector chip", moreScreens.contains("settings_rlva_mode_allow_all"))

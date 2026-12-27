@@ -6,6 +6,11 @@ from pathlib import Path
 import sys
 
 RATCHET_KEYS = {"emulatorMacrobenchmarkFailOnNew", "physicalMacrobenchmarkFailOnNew"}
+RENDERER_TRACE_METRIC_TOKENS = (
+    ".rendererFrameDurationMs.",
+    ".rendererRenderDurationMs.",
+    ".rendererGpuSubmitSwapDurationMs.",
+)
 
 
 def fail_on_new(config: Path, baseline: Path, key: str) -> bool:
@@ -27,7 +32,11 @@ def fail_on_new(config: Path, baseline: Path, key: str) -> bool:
     return (
         ratchet[key]
         or bool(commit.get("benchmarksSha256"))
-        or any(".rendererFrameDurationMs." in name for name in benchmarks)
+        or any(
+            token in name
+            for name in benchmarks
+            for token in RENDERER_TRACE_METRIC_TOKENS
+        )
     )
 
 

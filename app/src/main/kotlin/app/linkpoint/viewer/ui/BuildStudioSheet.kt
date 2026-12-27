@@ -1611,7 +1611,7 @@ fun BuildStudioSheet(
                         onStartFaceDropper = onStartFaceDropper,
                         onStatus = { msg, isError -> setStatus(msg, isError) },
                         onClose = onClose,
-                        host = host,
+                        materialEnv = rememberLiveBuildMaterialEnvironment(host),
                         colorSampler = rememberBuildStudioColorSamplerState(
                             onCaptureViewportBitmap = onCaptureViewportBitmap,
                             onStatus = { msg, isError -> setStatus(msg, isError) },

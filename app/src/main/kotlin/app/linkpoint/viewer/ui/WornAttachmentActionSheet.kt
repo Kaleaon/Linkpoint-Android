@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -93,7 +91,7 @@ internal fun WornAttachmentActionSheet(
                 },
                 leadingContent = {
                     Icon(
-                        imageVector = Icons.Filled.TouchApp,
+                        imageVector = LinkpointIcons.Action.TouchInteract,
                         contentDescription = null,
                         tint = if (canActInScene) cs.primary else cs.onSurfaceVariant,
                     )
@@ -208,7 +206,7 @@ internal fun WornAttachmentActionSheet(
                     },
                     leadingContent = {
                         Icon(
-                            imageVector = Icons.Filled.ArrowDownward,
+                            imageVector = LinkpointIcons.Nav.ArrowDownward,
                             contentDescription = null,
                             tint = if (canActInScene) cs.primary else cs.onSurfaceVariant,
                         )

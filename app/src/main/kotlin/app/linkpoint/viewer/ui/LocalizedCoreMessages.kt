@@ -2,10 +2,8 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.util.Log
-import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.core.AvatarHealthActionResult
 import app.linkpoint.core.AvatarHealthOutcome
@@ -47,8 +45,6 @@ import app.linkpoint.core.net.TerrainRawXferException
 import app.linkpoint.core.net.TerrainRawXferFailure
 import app.linkpoint.core.scene.StudioPlanCompatibilityWarning
 import app.linkpoint.core.scene.StudioPlanCompatibilityWarningKind
-import app.linkpoint.core.scene.StudioPlanParseException
-import app.linkpoint.core.scene.StudioPlanParseFailure
 import app.linkpoint.core.scene.StudioPlanRezFailureReason
 import app.linkpoint.core.scene.StudioPlanRezInterruptionReason
 import app.linkpoint.core.scene.StudioPlanRezOutcome
@@ -68,50 +64,6 @@ import java.net.UnknownHostException
 import java.util.Locale
 import java.util.concurrent.TimeoutException
 import javax.net.ssl.SSLException
-
-internal sealed interface LocalizedMessageSpec
-
-internal data class LocalizedStringSpec(
-    @param:StringRes val resId: Int,
-    val args: List<Any> = emptyList(),
-) : LocalizedMessageSpec
-
-internal data class LocalizedPluralSpec(
-    @param:PluralsRes val resId: Int,
-    val quantity: Int,
-    val args: List<Any> = listOf(quantity),
-) : LocalizedMessageSpec
-
-internal fun LocalizedMessageSpec.resolve(context: Context): String = when (this) {
-    is LocalizedStringSpec ->
-        if (args.isEmpty()) {
-            context.getString(resId)
-        } else {
-            val resolved = args.map { arg -> if (arg is LocalizedMessageSpec) arg.resolve(context) else arg }
-            context.getString(resId, *resolved.toTypedArray())
-        }
-
-    is LocalizedPluralSpec -> {
-        val resolved = args.map { arg -> if (arg is LocalizedMessageSpec) arg.resolve(context) else arg }
-        context.resources.getQuantityString(resId, quantity, *resolved.toTypedArray())
-    }
-}
-
-@Composable
-internal fun LocalizedMessageSpec.resolveComposable(): String = when (this) {
-    is LocalizedStringSpec ->
-        if (args.isEmpty()) {
-            stringResource(resId)
-        } else {
-            val resolved = args.map { arg -> if (arg is LocalizedMessageSpec) arg.resolveComposable() else arg }
-            stringResource(resId, *resolved.toTypedArray())
-        }
-
-    is LocalizedPluralSpec -> {
-        val resolved = args.map { arg -> if (arg is LocalizedMessageSpec) arg.resolveComposable() else arg }
-        pluralStringResource(resId, quantity, *resolved.toTypedArray())
-    }
-}
 
 private fun LocalizedMessageSpec.toUiText(): UiText = when (this) {
     is LocalizedStringSpec -> UiText.StringResource(
@@ -328,6 +280,9 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
 
     SessionNoticeReason.RlvaPublicChatRestricted ->
         LocalizedStringSpec(R.string.core_notice_rlva_public_chat_restricted)
+
+    SessionNoticeReason.RlvaImRestricted ->
+        LocalizedStringSpec(R.string.core_notice_rlva_im_restricted)
 
     SessionNoticeReason.RlvaTeleportLocationRestricted ->
         LocalizedStringSpec(R.string.core_notice_rlva_teleport_location_restricted)
@@ -1827,43 +1782,6 @@ internal fun TerrainRawXferException.formatLocalized(context: Context): String =
 
 @Composable
 internal fun TerrainRawXferException.formatLocalized(): String = failure.formatLocalized()
-
-private fun StudioPlanParseFailure.toSpec(): LocalizedMessageSpec = when (this) {
-    StudioPlanParseFailure.EmptyFile ->
-        LocalizedStringSpec(R.string.world_build_rez_studio_plan_parse_empty_file)
-
-    StudioPlanParseFailure.InvalidJson ->
-        LocalizedStringSpec(R.string.world_build_rez_studio_plan_parse_invalid_json)
-
-    StudioPlanParseFailure.InvalidArchive ->
-        LocalizedStringSpec(R.string.world_build_rez_studio_plan_parse_invalid_archive)
-
-    is StudioPlanParseFailure.UnsupportedSchemaVersion ->
-        LocalizedStringSpec(
-            R.string.world_build_rez_studio_plan_parse_unsupported_version,
-            listOf(version, expectedVersion),
-        )
-
-    is StudioPlanParseFailure.RootIndexOutOfRange ->
-        LocalizedPluralSpec(
-            R.plurals.world_build_rez_studio_plan_parse_root_index_out_of_range,
-            primCount,
-            listOf(rootIndex, primCount),
-        )
-
-    StudioPlanParseFailure.InvalidLocalTextureId ->
-        LocalizedStringSpec(R.string.world_build_rez_studio_plan_parse_invalid_local_texture_id)
-}
-
-internal fun StudioPlanParseFailure.formatLocalized(context: Context): String = toSpec().resolve(context)
-
-@Composable
-internal fun StudioPlanParseFailure.formatLocalized(): String = toSpec().resolveComposable()
-
-internal fun StudioPlanParseException.formatLocalized(context: Context): String = failure.formatLocalized(context)
-
-@Composable
-internal fun StudioPlanParseException.formatLocalized(): String = failure.formatLocalized()
 
 private fun StudioPlanRezInterruptionReason.toSpec(): LocalizedMessageSpec = when (this) {
     is StudioPlanRezInterruptionReason.DisconnectedBeforeTextureUpload ->

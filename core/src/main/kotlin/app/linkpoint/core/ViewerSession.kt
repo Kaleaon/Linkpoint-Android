@@ -117,6 +117,7 @@ class ViewerSession(
     internal val http: Http,
     internal val scope: CoroutineScope,
     internal val circuitFactory: ((CoroutineScope, String, Int) -> Circuit)? = null,
+    internal val socks5ProxyProvider: () -> app.linkpoint.core.net.Socks5ProxyEndpoint? = { null },
     internal val clock: () -> Long = System::currentTimeMillis,
     internal val handshakeTimeoutMs: Long = 30_000,
     internal val silenceTimeoutMs: Long = 60_000,
@@ -199,7 +200,7 @@ class ViewerSession(
     internal val groupNotecardHandler = ViewerSessionGroupNotecardHandler(this)
     private val inventoryMutationHandler = ViewerSessionInventoryMutationHandler(this)
     private val inventoryRlvaHandler = ViewerSessionInventoryRlvaHandler(this)
-    private val mapLandmarkHandler = ViewerSessionMapLandmarkHandler(this)
+    internal val mapLandmarkHandler = ViewerSessionMapLandmarkHandler(this)
     private val mediaVoiceHandler = ViewerSessionMediaVoiceHandler(this)
     private val messageSyncHandler = ViewerSessionMessageSyncHandler(this)
     private val notificationMuteHandler = ViewerSessionNotificationMuteHandler(this)
@@ -4123,12 +4124,8 @@ class ViewerSession(
 
     @Volatile internal var hoverPreferencesJob: Job? = null
 
-    internal data class AgentLanguageRequest(val generation: Long, val capUrl: String, val payload: ByteArray)
-
-    internal val agentLanguageLock = Any()
-    internal var agentLanguagePending: AgentLanguageRequest? = null
-
-    @Volatile internal var agentLanguageJob: Job? = null
+    internal val agentLanguageCoordinator = ViewerSessionAgentLanguageCoordinator(this)
+    internal val agentLanguageJob: Job? get() = agentLanguageCoordinator.activeJob
 
     @JvmName("selfAvatarBoundingSize")
     internal fun selfAvatarBoundingSize(visualParams: ByteArray? = null): app.linkpoint.core.scene.Vec3 = shapeAppearanceHandler.selfAvatarBoundingSize(visualParams)
@@ -4750,12 +4747,7 @@ class ViewerSession(
         payload: ByteArray,
         syncFolder: Boolean = true,
         refreshBalanceAfter: Boolean = true,
-    ): AssetUploadResult = notificationMuteHandler.confirmAssetUpload(
-        quote = quote,
-        payload = payload,
-        syncFolder = syncFolder,
-        refreshBalanceAfter = refreshBalanceAfter,
-    )
+    ): AssetUploadResult = notificationMuteHandler.confirmAssetUpload(quote, payload, syncFolder, refreshBalanceAfter)
     suspend fun completeAssetUpload(
         quote: AssetUploadQuote,
         payload: ByteArray,

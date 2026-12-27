@@ -26,10 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -116,7 +114,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -208,9 +205,9 @@ private fun SpatialAndRadarControlsSection(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.world_sound_stereo_test),
-            icon = Icons.Filled.GraphicEq,
+            icon = LinkpointIcons.Media.AudioEqualizer,
             enabled = cfg.effectiveSoundOn,
             playInteractionSound = false,
             onClick = { host.soundController.playStereoPanTest() },
@@ -621,7 +618,7 @@ fun SoundScreen(host: ViewerHost) {
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.sound_ui_preview_chat),
                             icon = if (chatToneSilent) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.Play,
                             onClick = {
@@ -633,7 +630,7 @@ fun SoundScreen(host: ViewerHost) {
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_chat"),
                         )
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.sound_ui_preview_im),
                             icon = if (imToneSilent) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.Play,
                             onClick = {
@@ -645,7 +642,7 @@ fun SoundScreen(host: ViewerHost) {
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_im"),
                         )
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.sound_ui_preview_offer),
                             icon = if (offerToneSilent) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.Play,
                             onClick = {
@@ -657,7 +654,7 @@ fun SoundScreen(host: ViewerHost) {
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_offer"),
                         )
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.sound_ui_preview_payment),
                             icon = LinkpointIcons.Media.Play,
                             onClick = {
@@ -668,7 +665,7 @@ fun SoundScreen(host: ViewerHost) {
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_payment"),
                         )
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.sound_ui_preview_teleport),
                             icon = LinkpointIcons.Media.Play,
                             onClick = {
@@ -679,7 +676,7 @@ fun SoundScreen(host: ViewerHost) {
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_tp"),
                         )
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.sound_ui_preview_shutter),
                             icon = LinkpointIcons.Media.Play,
                             onClick = {
@@ -690,7 +687,7 @@ fun SoundScreen(host: ViewerHost) {
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_shutter"),
                         )
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.sound_preview_tab_drawer_cue),
                             onClick = {
                                 host.stopNotificationTonePreview()
@@ -704,7 +701,7 @@ fun SoundScreen(host: ViewerHost) {
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_tab_drawer"),
                         )
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.sound_preview_pack_switch_cue),
                             onClick = {
                                 host.stopNotificationTonePreview()
@@ -1406,19 +1403,19 @@ private fun ActiveTrackQuickActions(
 
     ThemedFlowActionRow {
         if (cleanTrack != null) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_sound_track_copy),
                 icon = LinkpointIcons.Action.Copy,
                 onClick = { onCopy(cleanTrack) },
                 modifier = Modifier.testTag("sound_track_copy"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_sound_track_share),
                 icon = LinkpointIcons.Action.Share,
                 onClick = { onShare(cleanTrack, station) },
                 modifier = Modifier.testTag("sound_track_share"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_sound_track_search),
                 icon = LinkpointIcons.Action.Search,
                 onClick = { onSearch(cleanTrack) },
@@ -1426,14 +1423,14 @@ private fun ActiveTrackQuickActions(
             )
         }
         if (playableUrl != null) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_sound_bookmark_stream),
                 icon = LinkpointIcons.World.Bookmark,
                 onClick = { onBookmarkStream(playableUrl) },
                 modifier = Modifier.testTag("sound_track_bookmark_stream"),
             )
         }
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.world_sound_open_performance_deck),
             icon = LinkpointIcons.Media.AudioStream,
             onClick = onOpenPerformanceDeck,
@@ -2214,7 +2211,7 @@ internal fun SoundExplorerSection(
                 onClick = { onTogglePauseLog(!logPaused) },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.Pause,
+                        imageVector = LinkpointIcons.Media.Pause,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -2372,7 +2369,7 @@ internal fun SoundExplorerSection(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.GraphicEq,
+                                imageVector = LinkpointIcons.Media.AudioEqualizer,
                                 contentDescription = null,
                                 tint = if (entry.active) {
                                     MaterialTheme.colorScheme.primary
@@ -2490,7 +2487,7 @@ internal fun SoundExplorerSection(
                                         .testTag("sound_explorer_look_at_${entry.id}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.CenterFocusStrong,
+                                        imageVector = LinkpointIcons.World.FocusCamera,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -2680,8 +2677,7 @@ private fun SpokenReadoutPanel(host: ViewerHost) {
         } else if (spokenReadoutState.engineStatus == SpokenReadoutEngineStatus.LANGUAGE_MISSING ||
             spokenReadoutState.lastMissingLocaleTag != null
         ) {
-            val missingTag = spokenReadoutState.lastMissingLocaleTag
-                ?: Locale.getDefault().toLanguageTag()
+            val missingTag = spokenReadoutState.lastMissingLocaleTag ?: Locale.getDefault().toLanguageTag()
             ThemedInlineStatusBanner(
                 message = stringResource(R.string.sound_spoken_readout_tts_language_missing_notice, missingTag),
                 tone = StatusBadgeTone.WARNING,
@@ -2698,13 +2694,15 @@ private fun SpokenReadoutPanel(host: ViewerHost) {
             unit = SliderValueUnit.PERCENT,
             sliderModifier = Modifier.testTag("sound_spoken_readout_volume_slider"),
         )
+        val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+        val rateTemplate = stringResource(R.string.settings_controls_unit_multiplier)
         ThemedLabeledSlider(
             label = stringResource(R.string.sound_spoken_readout_rate_label),
             value = cfg.spokenReadoutRate,
             onValueChange = { v -> host.setAudio { it.copy(spokenReadoutRate = v) } },
             valueRange = 0.5f..2.0f,
             enabled = cfg.effectiveSpokenReadoutOn,
-            valueFormatter = { v -> String.format(Locale.getDefault(), "%.2fx", v) },
+            valueFormatter = { v -> LocaleFormatters.formatMultiplier(v, template = rateTemplate, locale = activeLocale) },
             sliderModifier = Modifier.testTag("sound_spoken_readout_rate_slider"),
         )
         ThemedSwitchRow(
@@ -2741,13 +2739,13 @@ private fun SpokenReadoutPanel(host: ViewerHost) {
         }
         if (cfg.spokenReadoutEnabled) {
             ThemedFlowActionRow(horizontalSpacing = 6.dp) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.sound_spoken_readout_skip_chip),
                     onClick = { host.spokenReadout.skipCurrent() },
                     enabled = spokenReadoutState.isSpeaking || spokenReadoutState.queueDepth > 0,
                     modifier = Modifier.testTag("sound_spoken_readout_skip"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(
                         if (spokenReadoutState.isMuted) {
                             R.string.sound_spoken_readout_unmute_chip

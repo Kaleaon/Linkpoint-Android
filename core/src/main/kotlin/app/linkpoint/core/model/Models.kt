@@ -458,6 +458,7 @@ sealed interface SessionNoticeReason {
     data object NotConnected : SessionNoticeReason
     data object RlvaEnvironmentRestricted : SessionNoticeReason
     data object RlvaPublicChatRestricted : SessionNoticeReason
+    data object RlvaImRestricted : SessionNoticeReason
     data object RlvaTeleportLocationRestricted : SessionNoticeReason
     data object RlvaTeleportHomeRestricted : SessionNoticeReason
     data object RlvaTeleportLandmarkRestricted : SessionNoticeReason
