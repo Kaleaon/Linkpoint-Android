@@ -556,6 +556,7 @@ internal fun DesktopMenuBar(
         paletteOverlayColor = overlayColor,
         paletteOverlayOpacity = overlayOpacity,
         paletteOverlayBlendMode = overlayBlendMode,
+        minTextContrast = state.look.textFloor,
     )
     val barColors = if (aquaMenuColors != null) {
         baseBarColors.copy(
@@ -1248,6 +1249,7 @@ internal fun DesktopTaskbar(
         paletteOverlayColor = overlayColor,
         paletteOverlayOpacity = overlayOpacity,
         paletteOverlayBlendMode = overlayBlendMode,
+        minTextContrast = state.look.textFloor,
     )
     val barBorder = if (isGloss || useFrostedGlass) {
         null

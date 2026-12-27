@@ -54,7 +54,6 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -402,7 +401,7 @@ internal fun PhototoolsEepActionsSection(
         val matchedSky = matched.buildSky()
         val preservedWater = matched.buildWater()
         host.session.setFixedEnvironment(matchedSky, preservedWater, null)
-        host.setPhototoolsSkyPreset(
+        host.auroraWeather.setPhototoolsSkyPreset(
             preset = "Matched",
             azimuthDeg = matched.sunAzimuth,
             elevationDeg = matched.sunElevation,
@@ -485,7 +484,7 @@ internal fun PhototoolsEepActionsSection(
             icon = LinkpointIcons.Media.PhotoLibrary,
             enabled = !envLockedByRlva && !matchingLighting,
             onClick = {
-                if (envLockedByRlva || matchingLighting) return@ThemedHudChip
+                if (envLockedByRlva || matchingLighting) return@ThemedChip
                 matchError = null
                 val _ = photoMatcherLauncher.safeLaunch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
@@ -502,7 +501,7 @@ internal fun PhototoolsEepActionsSection(
             icon = LinkpointIcons.Media.CameraSnapshot,
             enabled = !envLockedByRlva && !matchingLighting,
             onClick = {
-                if (envLockedByRlva || matchingLighting) return@ThemedHudChip
+                if (envLockedByRlva || matchingLighting) return@ThemedChip
                 matchError = null
                 if (!hasCameraHardware(ctx)) {
                     matchError = ctx.getString(R.string.upload_camera_unavailable)

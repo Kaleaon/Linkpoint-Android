@@ -971,9 +971,7 @@ internal fun GlesWorldRenderer.drainPendingTrim(fromStoppedHandler: Boolean = fa
             riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
             sculptCache.sweepPending(activeBuffers) { it.destroy() }
             if (!renderDebugFilter.showWireframe) {
-                for (buf in activeBuffers) {
-                    buf.destroyWireframeBuffers()
-                }
+                evictWireframeBuffersAndIndices(activeBuffers)
             }
             if (aggressive || !renderDebugFilter.showPhysicsShapes) {
                 physicsOverlayRenderer.clearGpuResources()
@@ -1280,6 +1278,43 @@ internal fun GlesWorldRenderer.evictInactiveCachesOnRegionChange() {
         releaseWeatherBuffers = { envPasses?.releaseWeatherBuffers() },
         releaseGeometryScratchBuffers = { GlesGeometryBuilder.releaseScratchBuffers() },
     )
+}
+
+/**
+ * Evicts cached geometry entries lacking retained [GlesMeshBuffer.wireframeTriangleIndices] when
+ * wireframe mode turns on so visible objects re-upload with triangle indices available.
+ */
+internal fun GlesWorldRenderer.invalidateGeometryCachesMissingWireframeIndices() {
+    val lacksWireframeIndices: (List<GlesMeshBuffer>) -> Boolean = { buffers ->
+        buffers.any { it.wireframeTriangleIndices == null }
+    }
+    val _ = primCache.evictMatchingFaces(lacksWireframeIndices)
+    val _ = foliageCache.evictMatchingFaces(lacksWireframeIndices)
+    val _ = sculptCache.evictMatchingFaces(lacksWireframeIndices)
+    val _ = meshCache.evictMatchingFaces(lacksWireframeIndices)
+    val _ = riggedMeshCache.evictMatchingFaces(lacksWireframeIndices)
+    val activeBuffers = collectActiveMeshBuffers()
+    val _ = primCache.sweepPending(activeBuffers) { it.destroy() }
+    val _ = foliageCache.sweepPending(activeBuffers) { it.destroy() }
+    val _ = sculptCache.sweepPending(activeBuffers) { it.destroy() }
+    val _ = meshCache.sweepPending(activeBuffers) { it.destroy() }
+    val _ = riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
+}
+
+/** Releases lazily-allocated wireframe IBO/VAOs and retained CPU triangle indices across all active and cached mesh buffers. */
+internal fun GlesWorldRenderer.evictWireframeBuffersAndIndices(
+    activeBuffers: Set<GlesMeshBuffer> = collectActiveMeshBuffers(),
+) {
+    val allBuffers: MutableSet<GlesMeshBuffer> = Collections.newSetFromMap(IdentityHashMap())
+    allBuffers.addAll(activeBuffers)
+    primCache.collectAllFaces(allBuffers)
+    foliageCache.collectAllFaces(allBuffers)
+    meshCache.collectAllFaces(allBuffers)
+    riggedMeshCache.collectAllFaces(allBuffers)
+    sculptCache.collectAllFaces(allBuffers)
+    for (buf in allBuffers) {
+        buf.destroyWireframeBuffers()
+    }
 }
 
 internal fun GlesWorldRenderer.collectActiveMeshBuffers(): Set<GlesMeshBuffer> {

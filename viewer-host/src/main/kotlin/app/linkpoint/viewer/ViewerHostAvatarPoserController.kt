@@ -45,14 +45,15 @@ import kotlin.math.abs
  */
 class ViewerHostAvatarPoserController(
     private val poseState: MutableStateFlow<AvatarPoseState>,
-    private val customPosePresets: MutableStateFlow<List<PosePreset>>,
+    override val customPosePresets: MutableStateFlow<List<PosePreset>>,
     private val saveCustomPresetsJson: (String) -> Unit,
     private val timelineStateFlow: MutableStateFlow<AvatarPoseTimelineState> = MutableStateFlow(AvatarPoseTimelineState.EMPTY),
     private val multiPoseState: MutableStateFlow<MultiAvatarPoseState> = MutableStateFlow(MultiAvatarPoseState.EMPTY),
-    private val customGroupPosePresets: MutableStateFlow<List<GroupPosePreset>> = MutableStateFlow(emptyList()),
+    override val customGroupPosePresets: MutableStateFlow<List<GroupPosePreset>> = MutableStateFlow(emptyList()),
     private val saveCustomGroupPresetsJson: (String) -> Unit = {},
     private val selfAvatarIdProvider: () -> UUID? = { null },
-) {
+    private val onPlayPublishedAnimation: (UUID) -> Unit = {},
+) : AvatarPoserFacade {
     constructor(host: ViewerHost) : this(
         poseState = host.avatarPoseState,
         customPosePresets = host.customPosePresets,
@@ -62,6 +63,7 @@ class ViewerHostAvatarPoserController(
         customGroupPosePresets = host.customGroupPosePresets,
         saveCustomGroupPresetsJson = { host.prefs.savedGroupPosePresetsJson = it },
         selfAvatarIdProvider = { host.session.selfId },
+        onPlayPublishedAnimation = { id -> host.session.sendAnimations(listOf(id to true)) },
     )
 
     private data class PoserStudioSnapshot(
@@ -73,13 +75,16 @@ class ViewerHostAvatarPoserController(
     private val history = EditHistoryStack<PoserStudioSnapshot>()
     private var pendingDragBaseline: PoserStudioSnapshot? = null
 
-    val timelineState: StateFlow<AvatarPoseTimelineState> = timelineStateFlow.asStateFlow()
+    override val avatarPoseState: StateFlow<AvatarPoseState> = poseState.asStateFlow()
+    override val avatarPoseTimelineState: StateFlow<AvatarPoseTimelineState> = timelineStateFlow.asStateFlow()
+    override val multiAvatarPoseState: StateFlow<MultiAvatarPoseState> = multiPoseState.asStateFlow()
+    val timelineState: StateFlow<AvatarPoseTimelineState> = avatarPoseTimelineState
 
     private val _canUndo = MutableStateFlow(false)
-    val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
+    override val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
 
     private val _canRedo = MutableStateFlow(false)
-    val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
+    override val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
 
     private fun currentSnapshot(): PoserStudioSnapshot = PoserStudioSnapshot(
         pose = poseState.value,
@@ -124,15 +129,15 @@ class ViewerHostAvatarPoserController(
 
     private fun writeSelfPose(updatedPose: AvatarPoseState) = writePoseForTarget(selfKey(), updatedPose)
 
-    fun selectTargetAvatar(avatarId: UUID?) {
+    override fun selectTargetAvatar(avatarId: UUID?) {
         commitAvatarPoseEdit()
         val normalized = if (isSelfTarget(avatarId)) null else avatarId
         multiPoseState.update { it.copy(activeTargetAvatarId = normalized) }
     }
 
-    fun activeTargetPoseState(): AvatarPoseState = poseForTarget(resolvedTargetId())
+    override fun activeTargetPoseState(): AvatarPoseState = poseForTarget(resolvedTargetId())
 
-    fun activeTargetSpatialOffset(): AvatarSpatialOffset = multiPoseState.value.spatialOffsetFor(resolvedTargetId())
+    override fun activeTargetSpatialOffset(): AvatarSpatialOffset = multiPoseState.value.spatialOffsetFor(resolvedTargetId())
 
     private fun syncHistoryFlags() {
         _canUndo.value = history.canUndo
@@ -155,7 +160,7 @@ class ViewerHostAvatarPoserController(
         }
     }
 
-    fun setAvatarPoserEnabled(enabled: Boolean, avatarId: UUID? = null) {
+    override fun setAvatarPoserEnabled(enabled: Boolean, avatarId: UUID?) {
         val targetId = resolvedTargetId(avatarId)
         val updated = poseForTarget(targetId).copy(enabled = enabled)
         writePoseForTarget(targetId, updated)
@@ -164,13 +169,13 @@ class ViewerHostAvatarPoserController(
         }
     }
 
-    fun setAvatarPoserMirror(mirror: Boolean, avatarId: UUID? = null) {
+    override fun setAvatarPoserMirror(mirror: Boolean, avatarId: UUID?) {
         val targetId = resolvedTargetId(avatarId)
         val updated = poseForTarget(targetId).copy(mirrorSymmetry = mirror)
         writePoseForTarget(targetId, updated)
     }
 
-    fun setAvatarPoseBone(boneName: String, rotation: BoneRotationDeg, avatarId: UUID? = null) {
+    override fun setAvatarPoseBone(boneName: String, rotation: BoneRotationDeg, avatarId: UUID?) {
         if (pendingDragBaseline == null) {
             pendingDragBaseline = currentSnapshot()
         }
@@ -182,7 +187,7 @@ class ViewerHostAvatarPoserController(
         }
     }
 
-    fun setAvatarPoseBonePosition(boneName: String, offset: BonePositionOffset, avatarId: UUID? = null) {
+    override fun setAvatarPoseBonePosition(boneName: String, offset: BonePositionOffset, avatarId: UUID?) {
         if (pendingDragBaseline == null) {
             pendingDragBaseline = currentSnapshot()
         }
@@ -198,7 +203,7 @@ class ViewerHostAvatarPoserController(
      * Set local-only root spatial alignment offset for [avatarId] (or active target when null).
      * Clamped to ±5.0m per axis and [-180°, 180°] yaw.
      */
-    fun setAvatarSpatialOffset(offset: AvatarSpatialOffset, avatarId: UUID? = null) {
+    override fun setAvatarSpatialOffset(offset: AvatarSpatialOffset, avatarId: UUID?) {
         if (pendingDragBaseline == null) {
             pendingDragBaseline = currentSnapshot()
         }
@@ -219,12 +224,12 @@ class ViewerHostAvatarPoserController(
      * Nudge local-only spatial offset for [avatarId] (or active target when null) as a single
      * undoable edit step.
      */
-    fun nudgeAvatarSpatialOffset(
-        deltaX: Float = 0f,
-        deltaY: Float = 0f,
-        deltaZ: Float = 0f,
-        deltaYawDeg: Float = 0f,
-        avatarId: UUID? = null,
+    override fun nudgeAvatarSpatialOffset(
+        deltaX: Float,
+        deltaY: Float,
+        deltaZ: Float,
+        deltaYawDeg: Float,
+        avatarId: UUID?,
     ) {
         val before = pendingDragBaseline ?: currentSnapshot()
         pendingDragBaseline = null
@@ -255,11 +260,11 @@ class ViewerHostAvatarPoserController(
     /**
      * Rotate [avatarId] (or active target) locally in yaw so it faces [targetPos].
      */
-    fun faceTargetAvatar(
+    override fun faceTargetAvatar(
         sourcePos: Vec3,
         sourceBaseRot: Quat,
         targetPos: Vec3,
-        avatarId: UUID? = null,
+        avatarId: UUID?,
     ) {
         val before = pendingDragBaseline ?: currentSnapshot()
         pendingDragBaseline = null
@@ -291,10 +296,10 @@ class ViewerHostAvatarPoserController(
     /**
      * Adjust [avatarId] (or active target)'s local Z offset to match [targetPos]'s height.
      */
-    fun matchTargetHeight(
+    override fun matchTargetHeight(
         sourcePos: Vec3,
         targetPos: Vec3,
-        avatarId: UUID? = null,
+        avatarId: UUID?,
     ) {
         val before = pendingDragBaseline ?: currentSnapshot()
         pendingDragBaseline = null
@@ -322,7 +327,7 @@ class ViewerHostAvatarPoserController(
      * Records a single history entry for the completed bone slider gesture or stepper tap.
      * Intermediate drag frames from [setAvatarPoseBone] are coalesced into one undo step.
      */
-    fun commitAvatarPoseEdit() {
+    override fun commitAvatarPoseEdit() {
         val baseline = pendingDragBaseline ?: return
         pendingDragBaseline = null
         val current = currentSnapshot()
@@ -332,7 +337,7 @@ class ViewerHostAvatarPoserController(
         }
     }
 
-    fun resetAvatarPoseBone(boneName: String, avatarId: UUID? = null) {
+    override fun resetAvatarPoseBone(boneName: String, avatarId: UUID?) {
         val before = pendingDragBaseline ?: currentSnapshot()
         pendingDragBaseline = null
         val targetId = resolvedTargetId(avatarId)
@@ -348,7 +353,7 @@ class ViewerHostAvatarPoserController(
         }
     }
 
-    fun applyPosePreset(preset: PosePreset, avatarId: UUID? = null) {
+    override fun applyPosePreset(preset: PosePreset, avatarId: UUID?) {
         val before = pendingDragBaseline ?: currentSnapshot()
         pendingDragBaseline = null
         val targetId = resolvedTargetId(avatarId)
@@ -371,7 +376,7 @@ class ViewerHostAvatarPoserController(
     }
 
     /** Reset bone pose and spatial offset for only [avatarId] (or the currently active target). */
-    fun resetTargetAvatar(avatarId: UUID? = null) {
+    override fun resetTargetAvatar(avatarId: UUID?) {
         val before = pendingDragBaseline ?: currentSnapshot()
         pendingDragBaseline = null
         val targetId = resolvedTargetId(avatarId)
@@ -393,7 +398,7 @@ class ViewerHostAvatarPoserController(
     }
 
     /** Reset all staged avatars (self and all nearby avatars) and clear spatial offsets. */
-    fun resetAllAvatars() {
+    override fun resetAllAvatars() {
         val before = pendingDragBaseline ?: currentSnapshot()
         pendingDragBaseline = null
         poseState.value = AvatarPoseState.INACTIVE
@@ -406,11 +411,11 @@ class ViewerHostAvatarPoserController(
         }
     }
 
-    fun resetAvatarPose() {
+    override fun resetAvatarPose() {
         resetAllAvatars()
     }
 
-    fun restoreAvatarPose(state: AvatarPoseState) {
+    override fun restoreAvatarPose(state: AvatarPoseState) {
         val before = pendingDragBaseline ?: currentSnapshot()
         pendingDragBaseline = null
         writePoseForTarget(selfKey(), state)
@@ -422,9 +427,9 @@ class ViewerHostAvatarPoserController(
         }
     }
 
-    fun restoreMultiAvatarPoseState(
+    override fun restoreMultiAvatarPoseState(
         multiState: MultiAvatarPoseState,
-        selfPose: AvatarPoseState = multiState.poseFor(selfKey()),
+        selfPose: AvatarPoseState,
     ) {
         val before = pendingDragBaseline ?: currentSnapshot()
         pendingDragBaseline = null
@@ -437,7 +442,7 @@ class ViewerHostAvatarPoserController(
         }
     }
 
-    fun undoAvatarPose(): Boolean {
+    override fun undoAvatarPose(): Boolean {
         pendingDragBaseline = null
         val restored = history.undo() ?: return false
         poseState.value = restored.pose
@@ -447,7 +452,7 @@ class ViewerHostAvatarPoserController(
         return true
     }
 
-    fun redoAvatarPose(): Boolean {
+    override fun redoAvatarPose(): Boolean {
         pendingDragBaseline = null
         val restored = history.redo() ?: return false
         poseState.value = restored.pose
@@ -458,9 +463,9 @@ class ViewerHostAvatarPoserController(
     }
 
     /** Save all currently staged avatars as a reusable role-based [GroupPosePreset]. */
-    fun saveCurrentGroupPosePreset(
+    override fun saveCurrentGroupPosePreset(
         name: String,
-        participantOrder: List<UUID>? = null,
+        participantOrder: List<UUID>?,
     ): GroupPosePreset? {
         val clean = name.trim().take(32)
         if (clean.isEmpty()) return null
@@ -523,7 +528,7 @@ class ViewerHostAvatarPoserController(
      * Apply a role-based [GroupPosePreset] to [slotAssignments] (ordered avatar UUIDs for Slot 1..N)
      * as a single undoable edit.
      */
-    fun applyGroupPosePreset(
+    override fun applyGroupPosePreset(
         preset: GroupPosePreset,
         slotAssignments: List<UUID>,
     ) {
@@ -570,7 +575,7 @@ class ViewerHostAvatarPoserController(
         }
     }
 
-    fun deleteCustomGroupPosePreset(id: String) {
+    override fun deleteCustomGroupPosePreset(id: String) {
         val updated = customGroupPosePresets.value.filterNot { it.id == id }
         customGroupPosePresets.value = updated
         saveCustomGroupPresetsJson(AvatarPoser.serializeGroupPresets(updated))
@@ -597,9 +602,9 @@ class ViewerHostAvatarPoserController(
      * Add the current [AvatarPoseState] as a timestamped keyframe on the timeline.
      * Enforces Second Life's 60.0-second limit and records one clean undo step.
      */
-    fun addTimelineKeyframe(
-        timeSec: Float? = null,
-        label: String? = null,
+    override fun addTimelineKeyframe(
+        timeSec: Float?,
+        label: String?,
     ): PoseTimelineKeyframe {
         val before = pendingDragBaseline ?: currentSnapshot()
         pendingDragBaseline = null
@@ -644,8 +649,8 @@ class ViewerHostAvatarPoserController(
     }
 
     /** Duplicate the currently selected (or last) keyframe at `timeSec + offsetSec` (clamped to 60s). */
-    fun duplicateSelectedTimelineKeyframe(
-        offsetSec: Float = AvatarPoseTimelineState.DEFAULT_KEYFRAME_STEP_SEC,
+    override fun duplicateSelectedTimelineKeyframe(
+        offsetSec: Float,
     ): PoseTimelineKeyframe? {
         val currentTimeline = timelineStateFlow.value
         val source = currentTimeline.selectedKeyframe ?: currentTimeline.keyframes.lastOrNull() ?: return null
@@ -682,7 +687,7 @@ class ViewerHostAvatarPoserController(
     }
 
     /** Move keyframe [keyframeId] to [newTimeSec] (clamped to `[0, 60]`) as one undoable edit. */
-    fun moveTimelineKeyframe(keyframeId: String, newTimeSec: Float) {
+    override fun moveTimelineKeyframe(keyframeId: String, newTimeSec: Float) {
         val currentTimeline = timelineStateFlow.value
         if (currentTimeline.keyframes.none { it.id == keyframeId }) return
         val before = pendingDragBaseline ?: currentSnapshot()
@@ -710,7 +715,7 @@ class ViewerHostAvatarPoserController(
     }
 
     /** Delete keyframe [keyframeId] from the timeline and select the nearest remaining keyframe. */
-    fun deleteTimelineKeyframe(keyframeId: String) {
+    override fun deleteTimelineKeyframe(keyframeId: String) {
         val currentTimeline = timelineStateFlow.value
         val removedIdx = currentTimeline.keyframes.indexOfFirst { it.id == keyframeId }
         if (removedIdx < 0) return
@@ -746,7 +751,7 @@ class ViewerHostAvatarPoserController(
     }
 
     /** Select keyframe [keyframeId], move playhead to it, and load its pose for live editing. */
-    fun selectTimelineKeyframe(keyframeId: String) {
+    override fun selectTimelineKeyframe(keyframeId: String) {
         val kf = timelineStateFlow.value.keyframes.firstOrNull { it.id == keyframeId } ?: return
         timelineStateFlow.update {
             it.copy(
@@ -764,7 +769,7 @@ class ViewerHostAvatarPoserController(
     }
 
     /** Scrub the timeline playhead to [timeSec] and preview the SLERP-interpolated pose live. */
-    fun scrubTimeline(timeSec: Float) {
+    override fun scrubTimeline(timeSec: Float) {
         val currentTimeline = timelineStateFlow.value
         if (currentTimeline.keyframes.isEmpty()) return
         val clamped = timeSec.coerceIn(0f, currentTimeline.durationSec)
@@ -787,7 +792,7 @@ class ViewerHostAvatarPoserController(
     }
 
     /** Start or pause live timeline playback on the local avatar. */
-    fun setTimelinePlaying(playing: Boolean) {
+    override fun setTimelinePlaying(playing: Boolean) {
         val currentTimeline = timelineStateFlow.value
         if (!currentTimeline.hasMultiKeyframeTrack || currentTimeline.durationSec <= 1e-4f) {
             timelineStateFlow.update { it.copy(isPlaying = false) }
@@ -814,7 +819,7 @@ class ViewerHostAvatarPoserController(
     }
 
     /** Advance active timeline playback by [deltaSec] and update the live avatar pose via SLERP. */
-    fun stepTimelinePlayback(deltaSec: Float) {
+    override fun stepTimelinePlayback(deltaSec: Float) {
         val currentTimeline = timelineStateFlow.value
         if (!currentTimeline.isPlaying || !currentTimeline.hasMultiKeyframeTrack) return
         val (nextTime, stillPlaying) = AvatarPoseTimelineEvaluator.advancePlayhead(currentTimeline, deltaSec)
@@ -833,7 +838,7 @@ class ViewerHostAvatarPoserController(
         )
     }
 
-    fun setTimelineLoopEnabled(enabled: Boolean) {
+    override fun setTimelineLoopEnabled(enabled: Boolean) {
         val before = pendingDragBaseline ?: currentSnapshot()
         pendingDragBaseline = null
         timelineStateFlow.update { it.copy(loopEnabled = enabled).normalized() }
@@ -844,7 +849,7 @@ class ViewerHostAvatarPoserController(
         }
     }
 
-    fun setTimelineSeamlessLoopBlend(enabled: Boolean) {
+    override fun setTimelineSeamlessLoopBlend(enabled: Boolean) {
         val before = pendingDragBaseline ?: currentSnapshot()
         pendingDragBaseline = null
         val updated = timelineStateFlow.value.copy(seamlessLoopBlend = enabled).normalized()
@@ -866,7 +871,7 @@ class ViewerHostAvatarPoserController(
         }
     }
 
-    fun setTimelineLoopBounds(loopInSec: Float, loopOutSec: Float) {
+    override fun setTimelineLoopBounds(loopInSec: Float, loopOutSec: Float) {
         val currentTimeline = timelineStateFlow.value
         if (!currentTimeline.hasMultiKeyframeTrack) return
         val before = pendingDragBaseline ?: currentSnapshot()
@@ -885,7 +890,7 @@ class ViewerHostAvatarPoserController(
         }
     }
 
-    fun clearTimeline() {
+    override fun clearTimeline() {
         if (timelineStateFlow.value.keyframes.isEmpty()) return
         val before = pendingDragBaseline ?: currentSnapshot()
         pendingDragBaseline = null
@@ -913,7 +918,7 @@ class ViewerHostAvatarPoserController(
      * Populate the timeline from a pre-processed [MocapProcessResult] (from `PoseCaptureDialog`)
      * as a single clean undoable/redoable history entry.
      */
-    fun applyProcessedMocapClip(result: MocapProcessResult) {
+    override fun applyProcessedMocapClip(result: MocapProcessResult) {
         if (result.keyframes.isEmpty()) return
         val before = pendingDragBaseline ?: currentSnapshot()
         pendingDragBaseline = null
@@ -943,7 +948,7 @@ class ViewerHostAvatarPoserController(
         }
     }
 
-    fun saveCurrentPosePreset(name: String) {
+    override fun saveCurrentPosePreset(name: String) {
         val clean = name.trim().take(32)
         val current = activeTargetPoseState()
         if (clean.isEmpty() || current.activeBoneCount == 0) return
@@ -961,7 +966,7 @@ class ViewerHostAvatarPoserController(
         saveCustomPresetsJson(AvatarPoser.serializePresets(updated))
     }
 
-    fun deleteCustomPosePreset(id: String) {
+    override fun deleteCustomPosePreset(id: String) {
         val updated = customPosePresets.value.filterNot { it.id == id }
         customPosePresets.value = updated
         saveCustomPresetsJson(AvatarPoser.serializePresets(updated))
@@ -972,8 +977,8 @@ class ViewerHostAvatarPoserController(
      * [AvatarPoseState] when 0 or 1 keyframes exist, into validated Second Life binary `.anim`
      * v1.0 bytes ready for grid upload or local SAF export.
      */
-    fun compileCurrentPoseAnim(
-        options: PoseAnimExportOptions = PoseAnimExportOptions(),
+    override fun compileCurrentPoseAnim(
+        options: PoseAnimExportOptions,
     ): CompiledPoseAnim {
         val timeline = timelineStateFlow.value
         if (!timeline.hasMultiKeyframeTrack) {
@@ -992,9 +997,9 @@ class ViewerHostAvatarPoserController(
      * Retarget on-device 3D body landmarks onto [AvatarPoseState] while keeping existing rotations
      * for low-confidence/occluded joints, recording the entire capture as a single undoable step.
      */
-    fun applyCapturedPoseLandmarks(
+    override fun applyCapturedPoseLandmarks(
         landmarks: Map<BodyLandmarkType, BodyLandmark3D>,
-        options: PoseRetargetOptions = PoseRetargetOptions(),
+        options: PoseRetargetOptions,
     ): PoseRetargetResult {
         val before = pendingDragBaseline ?: currentSnapshot()
         pendingDragBaseline = null
@@ -1025,9 +1030,9 @@ class ViewerHostAvatarPoserController(
      * joints while preserving existing non-facial body joints, recording the capture as a single
      * undoable/redoable history entry.
      */
-    fun applyCapturedFaceFrame(
+    override fun applyCapturedFaceFrame(
         frame: FaceCaptureFrame,
-        options: FaceRetargetOptions = FaceRetargetOptions(),
+        options: FaceRetargetOptions,
     ): FaceRetargetResult {
         val before = pendingDragBaseline ?: currentSnapshot()
         pendingDragBaseline = null
@@ -1060,6 +1065,14 @@ class ViewerHostAvatarPoserController(
      * disables local `selfPoserOverrides` first to prevent double-applied joint rotations, then
      * invokes [onPlayAnimation] with the uploaded [assetId].
      */
+    override fun finishPublishedPoseUpload(assetId: UUID, playInWorld: Boolean) {
+        completePublishedPoseUpload(
+            assetId = assetId,
+            playInWorld = playInWorld,
+            onPlayAnimation = onPlayPublishedAnimation,
+        )
+    }
+
     fun completePublishedPoseUpload(
         assetId: UUID,
         playInWorld: Boolean,
