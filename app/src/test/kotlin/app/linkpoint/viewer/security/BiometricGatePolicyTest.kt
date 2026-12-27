@@ -3,15 +3,13 @@ package app.linkpoint.viewer.security
 import android.os.Build
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class BiometricGatePolicyTest {
-
-    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     @Test
     fun paymentGateRespectsOptInFlagAndThresholdBoundaries() {
@@ -260,10 +258,10 @@ class BiometricGatePolicyTest {
 
     @Test
     fun biometricGateIsWiredAcrossActivityPaymentsLoginAltSwitcherAndSettings() {
-        val mainActivitySrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/MainActivity.kt").readText()
+        val mainActivitySrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer")
         assertTrue("MainActivity must extend FragmentActivity for BiometricPrompt", mainActivitySrc.contains("FragmentActivity()"))
 
-        val paymentModalSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt").readText()
+        val paymentModalSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "LindenPaymentModal must evaluate BiometricGatePolicy.evaluatePaymentGate",
             paymentModalSrc.contains("BiometricGatePolicy.evaluatePaymentGate("),
@@ -273,10 +271,7 @@ class BiometricGatePolicyTest {
             paymentModalSrc.contains("BiometricGate.authenticate("),
         )
 
-        val loginSrc = listOf(
-            "LoginScreen.kt",
-            "LoginAuthAndLayoutHelpers.kt",
-        ).joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
+        val loginSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "LoginScreen must evaluate BiometricGatePolicy.evaluateSavedAccountGate",
             loginSrc.contains("BiometricGatePolicy.evaluateSavedAccountGate("),
@@ -286,14 +281,14 @@ class BiometricGatePolicyTest {
             loginSrc.contains("BiometricGate.authenticate("),
         )
 
-        val presenceSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PresenceAndLogsUi.kt").readText()
+        val presenceSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "PresenceAndLogsUi must gate alt-account switch behind BiometricGate",
             presenceSrc.contains("BiometricGatePolicy.evaluateSavedAccountGate(") &&
                 presenceSrc.contains("BiometricGate.authenticate("),
         )
 
-        val settingsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt").readText()
+        val settingsSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "SettingsScreen must mount SecurityBiometricSettingsPanel",
             settingsSrc.contains("SecurityBiometricSettingsPanel("),

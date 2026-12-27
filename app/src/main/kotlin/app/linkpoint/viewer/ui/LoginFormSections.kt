@@ -6,7 +6,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -58,12 +57,12 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -122,7 +121,7 @@ internal fun ColumnScope.LoginGridSelectorField(
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             for (g in presetGrids) {
-                ThemedHudChip(
+                ThemedChip(
                     label = g.label,
                     selected = g.key.equals(grid.key, ignoreCase = true),
                     role = Role.Tab,
@@ -137,7 +136,7 @@ internal fun ColumnScope.LoginGridSelectorField(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = g.label,
                         selected = g.key.equals(grid.key, ignoreCase = true),
                         role = Role.Tab,
@@ -173,7 +172,7 @@ internal fun ColumnScope.LoginGridSelectorField(
                     }
                 }
             }
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.shell_login_add_custom_tile),
                 contentDescription = stringResource(R.string.shell_login_add_custom_grid),
                 icon = LinkpointIcons.Action.Add,
@@ -850,7 +849,7 @@ internal fun ColumnScope.LoginStartLocationSection(
                 .testTag("login_scan_qr_button"),
         ) {
             Icon(
-                imageVector = Icons.Filled.QrCodeScanner,
+                imageVector = LinkpointIcons.Action.QrScan,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )

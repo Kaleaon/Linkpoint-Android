@@ -69,6 +69,7 @@ class UpdateControllerTest {
         prefs = Prefs(app)
         prefs.updateLastCheckMs = 0L
         prefs.updateSkippedTag = ""
+        prefs.updateDeferredInstall = ""
         val _ = File(app.cacheDir, "updates").deleteRecursively()
     }
 
@@ -280,7 +281,7 @@ class UpdateControllerTest {
     }
 
     @Test
-    fun `checkAuto preserves APK held by ReadyToInstall while dismiss deletes it and cancels notification`() {
+    fun `checkAuto preserves APK held by ReadyToInstall while dismiss defers it and cancels notification`() {
         val foreground = MutableStateFlow(false)
         val poster = RecordingNotificationPoster()
         val controller = buildController(appInForeground = foreground, poster = poster)
@@ -300,8 +301,77 @@ class UpdateControllerTest {
         val cancelsBeforeDismiss = poster.cancelCount
         controller.dismiss()
         assertEquals(UpdateUiState.Idle, controller.state.value)
-        assertFalse("APK must be deleted on dismiss", apk.exists())
+        assertTrue("Verified APK must be kept on dismiss (deferred install)", apk.isFile)
+        assertTrue("Deferral must be persisted", prefs.updateDeferredInstall.contains(release.tag))
         assertTrue("Notification must be cancelled on dismiss", poster.cancelCount > cancelsBeforeDismiss)
+
+        // Next launch (fresh controller, same prefs): the deferred APK re-surfaces
+        // as ReadyToInstall without any re-download.
+        val relaunched = buildController(appInForeground = MutableStateFlow(true))
+        relaunched.checkAuto(nowMs = UpdateController.AUTO_CHECK_INTERVAL_MS * 2)
+        val restored = relaunched.state.value
+        assertTrue("Expected restored ReadyToInstall but was $restored", restored is UpdateUiState.ReadyToInstall)
+        assertEquals(release, (restored as UpdateUiState.ReadyToInstall).release)
+        assertEquals(apk, restored.apk)
+    }
+
+    @Test
+    fun `deferred install with signer mismatch on restore deletes APK and fails`() {
+        val controller = buildController(appInForeground = MutableStateFlow(false))
+        val release = sampleRelease("v2.0.0.252")
+        controller.downloadAndInstall(release)
+        val apk = (controller.state.value as UpdateUiState.ReadyToInstall).apk
+        controller.dismiss()
+        assertTrue(apk.isFile)
+
+        val relaunched = buildController(
+            appInForeground = MutableStateFlow(true),
+            signerValid = false,
+        )
+        relaunched.checkAuto(nowMs = UpdateController.AUTO_CHECK_INTERVAL_MS * 2)
+        assertTrue(relaunched.state.value is UpdateUiState.Failed)
+        assertFalse("Signer-mismatched deferred APK must be deleted", apk.exists())
+        assertEquals("", prefs.updateDeferredInstall)
+    }
+
+    @Test
+    fun `deferred tag is readable after dismiss and installDeferred launches after restart`() {
+        val controller = buildController(appInForeground = MutableStateFlow(false))
+        val release = sampleRelease("v2.0.0.254")
+        controller.downloadAndInstall(release)
+        val apk = (controller.state.value as UpdateUiState.ReadyToInstall).apk
+        controller.dismiss()
+        assertEquals(release.tag, controller.deferredInstallTag())
+
+        // Process restart: fresh controller, same prefs; the login row tap
+        // restores (signer re-verified) and launches without re-download.
+        val launched = mutableListOf<File>()
+        val relaunched = buildController(
+            appInForeground = MutableStateFlow(true),
+            launchedApks = launched,
+        )
+        assertEquals(release.tag, relaunched.deferredInstallTag())
+        relaunched.installDeferred()
+        assertEquals(listOf(apk), launched)
+        assertEquals(UpdateUiState.Idle, relaunched.state.value)
+        assertEquals("", prefs.updateDeferredInstall)
+        assertNull(relaunched.deferredInstallTag())
+    }
+
+    @Test
+    fun `deferred install for a skipped tag clears itself and its APK on restore`() {
+        val controller = buildController(appInForeground = MutableStateFlow(false))
+        val release = sampleRelease("v2.0.0.253")
+        controller.downloadAndInstall(release)
+        val apk = (controller.state.value as UpdateUiState.ReadyToInstall).apk
+        controller.dismiss()
+        prefs.updateSkippedTag = release.tag
+
+        val relaunched = buildController(appInForeground = MutableStateFlow(true))
+        relaunched.checkAuto(nowMs = UpdateController.AUTO_CHECK_INTERVAL_MS * 2)
+        assertFalse(relaunched.state.value is UpdateUiState.ReadyToInstall)
+        assertFalse("Stale deferred APK must be deleted", apk.exists())
+        assertEquals("", prefs.updateDeferredInstall)
     }
 
     @Test

@@ -373,10 +373,31 @@ def _build_valid_opensim_workload_candidate(
             "median": 142.3,
             "p95": 175.8,
         },
+        "crowded-avatars::bomBakeDurationMs": {
+            "suite": "crowded-avatars",
+            "metric": "bomBakeDurationMs",
+            "unit": "ms",
+            "direction": "lower_is_better",
+            "sampleCount": 5,
+            "median": 42.1,
+            "p95": 68.4,
+        },
+        "teleport-churn::teleportAvgDurationMs": {
+            "suite": "teleport-churn",
+            "metric": "teleportAvgDurationMs",
+            "unit": "ms",
+            "direction": "lower_is_better",
+            "sampleCount": 5,
+            "median": 410.0,
+            "p95": 520.0,
+        },
     }
     digest = report_benchmarks.compute_benchmarks_digest(benchmarks)
     return {
         "schemaVersion": 1,
+        "workloadContract": report_benchmarks.build_canonical_workload_contract(
+            REPO_ROOT / "tools" / "ci" / "canonical_workloads.json"
+        ),
         "defaults": {
             "softThresholdPct": 35.0,
             "hardThresholdPct": 75.0,
@@ -421,6 +442,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             ".github/workflows/opensim-workload-baseline-refresh.yml",
             ".github/workflows/reusable-verify.yml",
             "tools/ci/check_repo_guardrails.sh",
+            "tools/ci/canonical_workloads.json",
             "tools/ci/device_baseline_ratchet.json",
             "tools/ci/benchmark_baseline.json",
             "tools/ci/macrobenchmark_baseline.json",
@@ -858,6 +880,92 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
                 tampered_path, repo_root=self.root
             )
         self.assertIn("benchmarksSha256", str(ctx.exception))
+
+    def test_rejects_opensim_workload_missing_canonical_suite_or_invalid_workload_contract(self) -> None:
+        # Missing crowded-avatars suite fails closed.
+        missing_suite = _build_valid_opensim_workload_candidate()
+        del missing_suite["benchmarks"]["crowded-avatars::bomBakeDurationMs"]
+        missing_suite["commit"]["benchmarksSha256"] = report_benchmarks.compute_benchmarks_digest(
+            missing_suite["benchmarks"]
+        )
+        missing_suite_path = self._write_candidate(
+            "bad-workload-missing-crowded",
+            "opensim_workload_baseline_candidate.json",
+            missing_suite,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_opensim_workload_candidate(
+                missing_suite_path, repo_root=self.root
+            )
+        self.assertIn("crowded-avatars", str(ctx.exception))
+
+        # Missing workloadContract fails closed.
+        missing_contract = _build_valid_opensim_workload_candidate()
+        del missing_contract["workloadContract"]
+        missing_contract_path = self._write_candidate(
+            "bad-workload-missing-contract",
+            "opensim_workload_baseline_candidate.json",
+            missing_contract,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_opensim_workload_candidate(
+                missing_contract_path, repo_root=self.root
+            )
+        self.assertIn("workloadContract", str(ctx.exception))
+
+        # Drifted workloadContract manifestSha256 fails closed.
+        drifted_contract = _build_valid_opensim_workload_candidate()
+        drifted_contract["workloadContract"]["manifestSha256"] = "0" * 64
+        drifted_contract_path = self._write_candidate(
+            "bad-workload-drifted-contract",
+            "opensim_workload_baseline_candidate.json",
+            drifted_contract,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_opensim_workload_candidate(
+                drifted_contract_path, repo_root=self.root
+            )
+        self.assertIn("manifestSha256", str(ctx.exception))
+
+        # workloadContract carrying pendingCalibration fails closed.
+        pending_contract = _build_valid_opensim_workload_candidate()
+        pending_contract["workloadContract"]["pendingCalibration"] = {
+            "targetManifestSha256": pending_contract["workloadContract"]["manifestSha256"],
+            "targetTierFingerprints": dict(pending_contract["workloadContract"]["tierFingerprints"]),
+            "reason": "Pending recalibration.",
+        }
+        pending_contract_path = self._write_candidate(
+            "bad-workload-pending-calibration",
+            "opensim_workload_baseline_candidate.json",
+            pending_contract,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_opensim_workload_candidate(
+                pending_contract_path, repo_root=self.root
+            )
+        self.assertIn("pendingCalibration", str(ctx.exception))
+
+    def test_rejects_opensim_live_latency_hardcoded_2500ms_login_placeholder_cluster(self) -> None:
+        candidate = _build_valid_opensim_live_latency_candidate()
+        candidate["metrics"]["OpenSimLiveSessionTest.ownChatIsEchoedAndInventoryLoads::login"] = {
+            "elapsedMs": 2500.0
+        }
+        candidate["metrics"]["OpenSimLiveSessionTest.canLogOutAndInAgain::relogin"] = {
+            "elapsedMs": 2500.0
+        }
+        candidate["metrics"]["OpenSimLiveSocialTest.instantMessagesTravelBothWays::social_pair_login"] = {
+            "elapsedMs": 2500.0
+        }
+        path = self._write_candidate(
+            "bad-opensim-placeholder-cluster",
+            "opensim_live_latency_baseline_candidate.json",
+            candidate,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_opensim_live_latency_candidate(
+                path, repo_root=self.root
+            )
+        self.assertIn("2500.0 ms placeholder cluster", str(ctx.exception))
 
     def test_jvm_scope_promotes_baseline_and_activates_jvm_ratchet(self) -> None:
         self._populate_all_valid_candidates()
@@ -1709,13 +1817,87 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         self.assertIn('tools/ci/device_baseline_ratchet.json', reusable)
         self.assertIn('emulatorMacrobenchmarkFailOnNew', reusable)
         self.assertIn('benchmarksSha256', reusable)
+        self.assertIn('FAIL_ON_NEW_ARGS+=(--fail-on-new-renderer-traces)', reusable)
         self.assertNotIn("EMULATOR_MACROBENCHMARK_FAIL_ON_NEW: '0'", reusable)
 
         pdl = (REPO_ROOT / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8")
         self.assertIn('tools/ci/device_baseline_ratchet.json', pdl)
         self.assertIn('physicalMacrobenchmarkFailOnNew', pdl)
         self.assertIn('benchmarksSha256', pdl)
+        self.assertIn('BENCHMARK_ARGS+=(--fail-on-new-renderer-traces)', pdl)
         self.assertNotIn("PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW: '0'", pdl)
+
+    def test_decoupled_staged_promotion_locks_emulator_and_profile_before_physical(self) -> None:
+        ratchet_script = REPO_ROOT / "tools/ci/device_baseline_ratchet.py"
+        ratchet_json = self.root / "tools/ci/device_baseline_ratchet.json"
+        emu_baseline = self.root / "tools/ci/macrobenchmark_baseline.json"
+        phys_baseline = self.root / "tools/ci/macrobenchmark_baseline_physical.json"
+
+        # Before promotion, both lanes return 0 from device_baseline_ratchet.py.
+        for baseline_file, key in (
+            (emu_baseline, "emulatorMacrobenchmarkFailOnNew"),
+            (phys_baseline, "physicalMacrobenchmarkFailOnNew"),
+        ):
+            proc = subprocess.run(
+                [sys.executable, str(ratchet_script), str(ratchet_json), str(baseline_file), key],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(proc.stdout.strip(), "0")
+
+        # Stage 1: Promote emulator-macrobenchmark and profile independently of physical lab.
+        self._write_candidate(
+            "macrobenchmark",
+            "macrobenchmark_baseline_candidate.json",
+            _build_valid_macrobenchmark_candidate(physical=False),
+        )
+        self._write_candidate("profile", "baseline-prof.txt", _build_valid_baseline_profile_text())
+        self._write_candidate("profile", "startup-prof.txt", _build_valid_startup_profile_text())
+
+        promote_device_baselines.promote_baselines(
+            repo_root=self.root,
+            scope="emulator-macrobenchmark",
+            artifacts_dir=self.artifacts_dir,
+        )
+        promote_device_baselines.promote_baselines(
+            repo_root=self.root,
+            scope="profile",
+            artifacts_dir=self.artifacts_dir,
+        )
+
+        emu_after_stage1 = subprocess.run(
+            [sys.executable, str(ratchet_script), str(ratchet_json), str(emu_baseline), "emulatorMacrobenchmarkFailOnNew"],
+            capture_output=True, text=True, check=True,
+        )
+        phys_after_stage1 = subprocess.run(
+            [sys.executable, str(ratchet_script), str(ratchet_json), str(phys_baseline), "physicalMacrobenchmarkFailOnNew"],
+            capture_output=True, text=True, check=True,
+        )
+        self.assertEqual(emu_after_stage1.stdout.strip(), "1")
+        self.assertEqual(phys_after_stage1.stdout.strip(), "0")
+
+        guardrails_stage1 = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+        self.assertIn('EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-1}"', guardrails_stage1)
+        self.assertIn('STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-1}"', guardrails_stage1)
+        self.assertIn('PHYSICAL_MACROBENCHMARK_STRICT="${PHYSICAL_MACROBENCHMARK_STRICT:-0}"', guardrails_stage1)
+
+        # Stage 2: Promote physical-macrobenchmark independently; now physical lane locks to 1 as well.
+        self._write_candidate(
+            "physical-macrobenchmark",
+            "macrobenchmark_baseline_physical_candidate.json",
+            _build_valid_macrobenchmark_candidate(physical=True),
+        )
+        promote_device_baselines.promote_baselines(
+            repo_root=self.root,
+            scope="physical-macrobenchmark",
+            artifacts_dir=self.artifacts_dir,
+        )
+        phys_after_stage2 = subprocess.run(
+            [sys.executable, str(ratchet_script), str(ratchet_json), str(phys_baseline), "physicalMacrobenchmarkFailOnNew"],
+            capture_output=True, text=True, check=True,
+        )
+        self.assertEqual(phys_after_stage2.stdout.strip(), "1")
+        guardrails_stage2 = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+        self.assertIn('PHYSICAL_MACROBENCHMARK_STRICT="${PHYSICAL_MACROBENCHMARK_STRICT:-1}"', guardrails_stage2)
 
     def test_cli_returns_nonzero_when_candidate_missing(self) -> None:
         rc = promote_device_baselines.main(

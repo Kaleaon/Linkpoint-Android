@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DocumentScanner
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,6 +62,7 @@ import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
@@ -424,6 +424,7 @@ fun VisualLensCropOverlay(
             modifier = Modifier.fillMaxSize(),
         ) {
             ThemedSurface(
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.cardShape,
                 containerColor = cs.hudOverlaySurface(look),
                 modifier = Modifier
@@ -462,6 +463,7 @@ fun VisualLensCropOverlay(
             modifier = Modifier.fillMaxSize(),
         ) {
             ThemedSurface(
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.cardShape,
                 containerColor = cs.hudOverlaySurface(look),
                 modifier = Modifier
@@ -552,7 +554,7 @@ fun VisualLensCropOverlay(
                         )
                         ThemedHudChip(
                             label = resetLabel,
-                            icon = Icons.Filled.RestartAlt,
+                            icon = LinkpointIcons.Action.Restart,
                             onClick = { updateCrop(NormalizedCropRect.DEFAULT) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)

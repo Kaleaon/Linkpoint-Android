@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.ThermalPressure
@@ -12,33 +13,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class SharedEffectsBudgetResolverTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldRenderer.kt" -> file.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(file)
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     private fun governorSnapshotFor(tier: AdaptiveFrameGovernor.BudgetTier): AdaptiveFrameGovernor.BudgetSnapshot {
         val gov = AdaptiveFrameGovernor(stepDownThresholdFrames = 2, stepUpThresholdFrames = 4)
@@ -258,18 +236,18 @@ class SharedEffectsBudgetResolverTest {
         assertEquals(1024, resolveActiveWeatherDropCount(2048, 1024))
 
         // Verify WeatherRenderer adjusts geometry index count via setGeometryAt without reallocating buffers.
-        val weatherRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WeatherRenderer.kt")
+        val weatherRendererSrc = loadPackage("world", "app.linkpoint.viewer.world", "WeatherRenderer")
         assertTrue(weatherRendererSrc.contains("rm.setGeometryAt("))
         assertTrue(weatherRendererSrc.contains("effectiveDropCount * 6"))
         assertEquals(1, Regex("""VertexBuffer\.Builder\(""").findAll(weatherRendererSrc).count())
         assertEquals(1, Regex("""IndexBuffer\.Builder\(""").findAll(weatherRendererSrc).count())
 
         // Verify GlesEnvironmentPasses scales glDrawElements index count without reallocating buffers.
-        val glesEnvSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt")
+        val glesEnvSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(glesEnvSrc.contains("GLES20.glDrawElements(GLES20.GL_TRIANGLES, activeDropCount * 6"))
 
         // Verify both renderers wire SharedEffectsBudgetResolver for lights, particles, projector prefetch, and weather.
-        val filamentSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val filamentSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(filamentSrc.contains("SharedEffectsBudgetResolver.resolve("))
         assertTrue(filamentSrc.contains("effectsBudget.maxFilamentLocalLights"))
         assertTrue(filamentSrc.contains("effectsBudget.allowProjectorPrefetch"))
@@ -277,7 +255,7 @@ class SharedEffectsBudgetResolverTest {
         assertTrue(filamentSrc.contains("effectsBudget.weatherShelterCheckIntervalNs"))
         assertTrue(filamentSrc.contains("maxDropCount = effectsBudget.maxWeatherDrops"))
 
-        val glesSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val glesSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(glesSrc.contains("SharedEffectsBudgetResolver.resolve("))
         assertTrue(glesSrc.contains("effectsBudget.maxGlesLocalLights"))
         assertTrue(glesSrc.contains("effectsBudget.allowWeatherShelterQuery"))

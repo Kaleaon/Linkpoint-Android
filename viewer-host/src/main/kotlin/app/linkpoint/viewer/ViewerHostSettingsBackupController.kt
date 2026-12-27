@@ -9,15 +9,26 @@ import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.data.DebugSettingEntry
+import app.linkpoint.viewer.data.DebugSettingResetResult
+import app.linkpoint.viewer.data.DebugSettingRollback
+import app.linkpoint.viewer.data.DebugSettingWriteResult
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
+import app.linkpoint.viewer.data.TypedPrefValue
 import app.linkpoint.viewer.data.compactGroupsSlot
+import app.linkpoint.viewer.data.inspectDebugSetting
+import app.linkpoint.viewer.data.inspectDebugSettings
 import app.linkpoint.viewer.data.musicBeatHapticsEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsIntensity
 import app.linkpoint.viewer.data.navigationLayoutSettings
+import app.linkpoint.viewer.data.quickPrefsLayoutSettings
+import app.linkpoint.viewer.data.resetDebugSetting
+import app.linkpoint.viewer.data.restoreDebugSettingRollback
+import app.linkpoint.viewer.data.writeDebugSetting
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.locale.AppLocaleController
@@ -201,6 +212,7 @@ class ViewerHostSettingsBackupController(
         val reloadedHudLayout = prefs.hudOverlayLayoutSettings
         host.hudOverlayLayoutSettings.value = reloadedHudLayout
         host.navigationLayoutSettings.value = prefs.navigationLayoutSettings
+        host.quickPrefsLayoutSettings.value = prefs.quickPrefsLayoutSettings
         val _ = host.multiHudState.setGlobalLayout(
             globalScale = reloadedHudLayout.globalScale,
             paddingH = reloadedHudLayout.horizontalPadding,
@@ -714,4 +726,84 @@ class ViewerHostSettingsBackupController(
             "Undid settings change across ${snapshot.categories.size} categories",
         )
     }
+
+    fun inspectDebugSettings(): List<DebugSettingEntry> = host.prefs.inspectDebugSettings()
+
+    fun inspectDebugSetting(key: String): DebugSettingEntry? = host.prefs.inspectDebugSetting(key)
+
+    fun writeDebugSetting(
+        key: String,
+        value: TypedPrefValue,
+    ): DebugSettingWriteResult {
+        host.advanceAllToneRequestSeqs()
+        val result = host.prefs.writeDebugSetting(
+            key = key,
+            value = value,
+            syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
+        )
+        if (result is DebugSettingWriteResult.Success) {
+            reloadPreferencesFromStore(
+                syncActiveGrid = result.category == SettingsCategory.GRIDS_NAVIGATION && result.key == "grid",
+            )
+            host.bugReporter.recordBreadcrumb(
+                "debug_settings",
+                "Edited debug setting ${result.key} (${result.valueType.wireName})",
+            )
+        }
+        return result
+    }
+
+    fun resetDebugSetting(key: String): DebugSettingResetResult {
+        host.advanceAllToneRequestSeqs()
+        val result = host.prefs.resetDebugSetting(
+            key = key,
+            syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
+        )
+        if (result is DebugSettingResetResult.Success) {
+            reloadPreferencesFromStore(
+                syncActiveGrid = result.category == SettingsCategory.GRIDS_NAVIGATION && result.key == "grid",
+            )
+            host.bugReporter.recordBreadcrumb(
+                "debug_settings",
+                "Reset debug setting ${result.key} to default",
+            )
+        }
+        return result
+    }
+
+    fun restoreDebugSettingRollback(rollback: DebugSettingRollback): Boolean {
+        host.advanceAllToneRequestSeqs()
+        val restored = host.prefs.restoreDebugSettingRollback(
+            rollback = rollback,
+            syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
+        )
+        if (restored) {
+            reloadPreferencesFromStore(
+                syncActiveGrid = rollback.category == SettingsCategory.GRIDS_NAVIGATION && rollback.key == "grid",
+            )
+            host.bugReporter.recordBreadcrumb(
+                "debug_settings",
+                "Undid debug setting change for ${rollback.key}",
+            )
+        }
+        return restored
+    }
 }
+
+/** Lists all allowlisted fixed and stored dynamic keys for the Debug Settings screen. */
+fun ViewerHost.inspectDebugSettings(): List<DebugSettingEntry> = settingsBackupController.inspectDebugSettings()
+
+/** Inspects a single allowlisted preference [key], or returns `null` if excluded/unknown. */
+fun ViewerHost.inspectDebugSetting(key: String): DebugSettingEntry? = settingsBackupController.inspectDebugSetting(key)
+
+/** Writes a single allowlisted preference [key], resyncs live flows, and records a breadcrumb. */
+fun ViewerHost.writeDebugSetting(
+    key: String,
+    value: TypedPrefValue,
+): DebugSettingWriteResult = settingsBackupController.writeDebugSetting(key, value)
+
+/** Resets a single allowlisted preference [key] to default, resyncs live flows, and records a breadcrumb. */
+fun ViewerHost.resetDebugSetting(key: String): DebugSettingResetResult = settingsBackupController.resetDebugSetting(key)
+
+/** Reverts a single-key Debug Settings edit or reset using [rollback] and resyncs live flows. */
+fun ViewerHost.restoreDebugSettingRollback(rollback: DebugSettingRollback): Boolean = settingsBackupController.restoreDebugSettingRollback(rollback)

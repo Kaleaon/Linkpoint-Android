@@ -78,6 +78,10 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -266,7 +270,10 @@ internal fun applyLocalGridServiceToggle(
 
 internal val OFFLINE_GRID_HERO_ACTION_STACK_BREAKPOINT: Dp = 300.dp
 
-internal fun shouldStackOfflineGridHeroActions(maxWidth: Dp): Boolean = maxWidth < OFFLINE_GRID_HERO_ACTION_STACK_BREAKPOINT
+internal fun shouldStackOfflineGridHeroActions(
+    maxWidth: Dp,
+    fontScale: Float = 1f,
+): Boolean = maxWidth < OFFLINE_GRID_HERO_ACTION_STACK_BREAKPOINT || fontScale >= 1.5f
 
 /**
  * Dedicated Local Server Hero Card for `OfflineGridScreen`'s `status` sub-view.
@@ -372,7 +379,10 @@ internal fun OfflineGridServerHeroCard(
         }
 
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val stackActionsVertically = shouldStackOfflineGridHeroActions(maxWidth)
+            val stackActionsVertically = shouldStackOfflineGridHeroActions(
+                maxWidth = maxWidth,
+                fontScale = currentEffectiveFontScale(),
+            )
             val renderToggleButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                 ThemedButton(
                     onClick = {
@@ -722,41 +732,32 @@ internal fun OfflineGridRecoveryCard(
                 .fillMaxWidth()
                 .testTag("offline_grid_recovery_progress"),
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            ThemedButton(
-                onClick = {
-                    recoveryNotice = context.getString(R.string.offline_grid_recovery_retry_notice)
-                    onRetryNow()
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_grid_recovery_retry_button"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Refresh,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.offline_grid_recovery_retry_btn))
-            }
-            ThemedButton(
-                onClick = {
-                    recoveryNotice = context.getString(R.string.offline_grid_recovery_cancelled_notice)
-                    onCancelRecovery()
-                },
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_grid_recovery_cancel_button"),
-            ) {
-                Text(stringResource(R.string.offline_grid_recovery_cancel_btn))
-            }
-        }
+        AdaptiveCardActionBar(
+            actions = listOf(
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.offline_grid_recovery_retry_btn),
+                    onClick = {
+                        recoveryNotice = context.getString(R.string.offline_grid_recovery_retry_notice)
+                        onRetryNow()
+                    },
+                    icon = LinkpointIcons.Action.Refresh,
+                    testTag = "offline_grid_recovery_retry_button",
+                ),
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.offline_grid_recovery_cancel_btn),
+                    onClick = {
+                        recoveryNotice = context.getString(R.string.offline_grid_recovery_cancelled_notice)
+                        onCancelRecovery()
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    weight = null,
+                    testTag = "offline_grid_recovery_cancel_button",
+                ),
+            ),
+            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+            horizontalSpacing = density.listSpacing,
+            verticalSpacing = density.listSpacing,
+        )
         recoveryNotice?.let { msg ->
             Text(
                 text = msg,
