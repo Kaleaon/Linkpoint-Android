@@ -1,10 +1,13 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.ui.components.hudChipBackgroundColor
+import app.linkpoint.viewer.ui.resolveLcarsChromeColors
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -267,5 +270,182 @@ class LcarsChromeTokensTest {
         assertEquals(0.8.sp, standard.labelLetterSpacing)
         assertEquals(1.2.sp, standard.headerTitleLetterSpacing)
         assertEquals(1.6.sp, standard.sweepTitleLetterSpacing)
+    }
+
+    @Test
+    fun lcarsActiveSubViewBadgeMeetsHostContrastAndTextFloorsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            val textFloor = ColorContrast.textFloor(highContrast)
+            val mode = if (highContrast) "hc" else "normal"
+
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = highContrast)
+                val lcars = resolveLcarsChromeColors(cs, highContrast = highContrast)
+                val activeSub = lcars.activeSubViewBlock
+
+                val badgeVsHost = ColorContrast.contrastRatio(activeSub.badgeBackground, activeSub.background)
+                if (badgeVsHost < chromeFloor) {
+                    failures += "${palette.key}($mode): activeSubBadgeBg vs activeSubBg = ${"%.2f".format(badgeVsHost)}:1 < $chromeFloor"
+                }
+                val fgVsBadge = ColorContrast.contrastRatio(activeSub.badgeForeground, activeSub.badgeBackground)
+                if (fgVsBadge < textFloor) {
+                    failures += "${palette.key}($mode): activeSubBadgeFg vs activeSubBadgeBg = ${"%.2f".format(fgVsBadge)}:1 < $textFloor"
+                }
+            }
+        }
+
+        assertTrue(
+            "LCARS active sub-view badge contrast failures (${failures.size}):\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lcarsActivePrimaryDualRingBorderMeetsContrastFloorsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            val textFloor = ColorContrast.textFloor(highContrast)
+            val mode = if (highContrast) "hc" else "normal"
+
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = highContrast)
+                val lcars = resolveLcarsChromeColors(cs, highContrast = highContrast)
+                val active = lcars.activePrimaryBlock
+                val backdrops = listOf(cs.background.copy(alpha = 1f), cs.surface.copy(alpha = 1f))
+
+                val fgRatio = ColorContrast.contrastRatio(active.foreground, active.background)
+                if (fgRatio < textFloor) {
+                    failures += "${palette.key}($mode): activePrimaryFg vs activePrimaryBg = ${"%.2f".format(fgRatio)}:1 < $textFloor"
+                }
+
+                if (highContrast) {
+                    assertNotEquals(
+                        "${palette.key}(hc): active primary borderSeparatorColor must be specified",
+                        Color.Unspecified,
+                        active.borderSeparatorColor,
+                    )
+                }
+
+                if (active.borderSeparatorColor != Color.Unspecified) {
+                    val sepVsFill = ColorContrast.contrastRatio(active.borderSeparatorColor, active.background)
+                    if (sepVsFill < chromeFloor) {
+                        failures += "${palette.key}($mode): borderSeparatorColor vs activePrimaryBg = ${"%.2f".format(sepVsFill)}:1 < $chromeFloor"
+                    }
+                    val outerVsSep = ColorContrast.contrastRatio(active.borderColor, active.borderSeparatorColor)
+                    if (outerVsSep < chromeFloor) {
+                        failures += "${palette.key}($mode): borderColor vs borderSeparatorColor = ${"%.2f".format(outerVsSep)}:1 < $chromeFloor"
+                    }
+                    backdrops.forEachIndexed { idx, backdrop ->
+                        val outerVsBackdrop = ColorContrast.contrastRatio(active.borderColor, backdrop)
+                        if (outerVsBackdrop < chromeFloor) {
+                            failures += "${palette.key}($mode): borderColor vs backdrop[$idx] = ${"%.2f".format(outerVsBackdrop)}:1 < $chromeFloor"
+                        }
+                    }
+                } else {
+                    (backdrops + active.background).forEachIndexed { idx, surface ->
+                        val borderRatio = ColorContrast.contrastRatio(active.borderColor, surface)
+                        if (borderRatio < chromeFloor) {
+                            failures += "${palette.key}($mode): single-band borderColor vs surface[$idx] = ${"%.2f".format(borderRatio)}:1 < $chromeFloor"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "LCARS active primary border contrast failures (${failures.size}):\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lcarsFloaterElbowSeparatorMeetsContrastFloorsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            val textFloor = ColorContrast.textFloor(highContrast)
+            val mode = if (highContrast) "hc" else "normal"
+
+            for (isActive in listOf(true, false)) {
+                val state = if (isActive) "active" else "inactive"
+                for (palette in Palettes.ALL) {
+                    val cs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = highContrast)
+                    val chrome = resolveFloaterChromeInternal(
+                        layout = LayoutPacks.LCARS,
+                        colorScheme = cs,
+                        isActive = isActive,
+                        isShaded = false,
+                        highContrast = highContrast,
+                    )
+                    val badge = chrome.elbowBadge
+                    val opaqueTitleBar = ColorContrast.compositeOver(chrome.titleBarBackground, chrome.windowSurface)
+
+                    if (!badge.visible) {
+                        failures += "${palette.key}($mode/$state): expected LCARS elbowBadge.visible == true"
+                        continue
+                    }
+                    if (badge.separatorColor == Color.Unspecified) {
+                        failures += "${palette.key}($mode/$state): expected elbowBadge.separatorColor != Color.Unspecified"
+                        continue
+                    }
+                    if (badge.separatorWidth < 2.dp || badge.separatorWidth > 3.dp) {
+                        failures += "${palette.key}($mode/$state): separatorWidth=${badge.separatorWidth} outside 2.dp..3.dp"
+                    }
+
+                    val sepVsBadge = ColorContrast.contrastRatio(badge.separatorColor, badge.background)
+                    if (sepVsBadge < chromeFloor) {
+                        failures += "${palette.key}($mode/$state): separator vs elbowBadge.bg = ${"%.2f".format(sepVsBadge)}:1 < $chromeFloor"
+                    }
+                    val sepVsTitleBar = ColorContrast.contrastRatio(badge.separatorColor, opaqueTitleBar)
+                    if (sepVsTitleBar < chromeFloor) {
+                        failures += "${palette.key}($mode/$state): separator vs titleBarBg = ${"%.2f".format(sepVsTitleBar)}:1 < $chromeFloor"
+                    }
+                    val badgeFgRatio = ColorContrast.contrastRatio(badge.foreground, badge.background)
+                    if (badgeFgRatio < textFloor) {
+                        failures += "${palette.key}($mode/$state): elbowBadge.fg vs bg = ${"%.2f".format(badgeFgRatio)}:1 < $textFloor"
+                    }
+                    val titleFgRatio = ColorContrast.contrastRatio(chrome.titleBarForeground, opaqueTitleBar)
+                    if (titleFgRatio < textFloor) {
+                        failures += "${palette.key}($mode/$state): titleBarForeground vs titleBarBg = ${"%.2f".format(titleFgRatio)}:1 < $textFloor"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "LCARS floater elbow separator contrast failures (${failures.size}):\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
+
+        // Non-LCARS layouts must remain unaffected.
+        val samplePalette = Palettes.ALL.first()
+        for (layout in LayoutPacks.ALL.filter { it.navChrome != NavChrome.LCARS_SPLIT_FRAME }) {
+            val cs = buildLinkpointColorScheme(samplePalette, layout)
+            val chrome = resolveFloaterChromeInternal(
+                layout = layout,
+                colorScheme = cs,
+                isActive = true,
+                isShaded = false,
+            )
+            assertEquals(
+                "${layout.key} non-LCARS layout must leave elbowBadge.separatorColor Unspecified",
+                Color.Unspecified,
+                chrome.elbowBadge.separatorColor,
+            )
+            assertEquals(
+                "${layout.key} non-LCARS layout must leave elbowBadge.separatorWidth == 0.dp",
+                0.dp,
+                chrome.elbowBadge.separatorWidth,
+            )
+        }
     }
 }

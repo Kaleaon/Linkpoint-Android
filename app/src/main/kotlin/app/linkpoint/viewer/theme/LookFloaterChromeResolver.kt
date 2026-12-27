@@ -436,7 +436,7 @@ internal fun resolveFloaterChromeInternal(
         else -> (layout.headerLetterSpacing / 10f).coerceAtMost(0.14f)
     }
 
-    val elbowBadgeBackground = when (sweep.accentBand) {
+    val rawElbowBadgeBackground = when (sweep.accentBand) {
         DesktopAccentBand.PRIMARY -> if (isActive) colorScheme.secondary else colorScheme.tertiary
         DesktopAccentBand.SECONDARY -> if (isActive) colorScheme.tertiary else colorScheme.secondary
     }
@@ -444,15 +444,26 @@ internal fun resolveFloaterChromeInternal(
         DesktopAccentBand.PRIMARY -> if (isActive) colorScheme.onSecondary else colorScheme.onTertiary
         DesktopAccentBand.SECONDARY -> if (isActive) colorScheme.onTertiary else colorScheme.onSecondary
     }
+    val capRadius = effectiveTitleCapRadius.coerceAtMost(24.dp)
+    val showElbowBar = isSweepDesk && sweep.showElbowBar
+    val elbowBadgeVisible = isSweepDesk && sweep.showElbowBar
+    val (elbowBadgeBackground, elbowBadgeSeparatorColor) = if (elbowBadgeVisible) {
+        resolveLcarsElbowBadgeAndSeparator(
+            rawBadgeBackground = rawElbowBadgeBackground,
+            opaqueTitleBarBackground = opaqueTitleBarBackground,
+            channelSeed = colorScheme.background,
+            chromeFloor = chromeFloor,
+            textFloor = textFloor,
+        )
+    } else {
+        rawElbowBadgeBackground to Color.Unspecified
+    }
     val elbowBadgeForeground = ColorContrast.bestOnColor(
         container = elbowBadgeBackground,
         preferred = elbowBadgePreferredFg,
         alternate = colorScheme.onSurface,
         minRatio = textFloor,
     )
-    val capRadius = effectiveTitleCapRadius.coerceAtMost(24.dp)
-    val showElbowBar = isSweepDesk && sweep.showElbowBar
-    val elbowBadgeVisible = isSweepDesk && sweep.showElbowBar
     val elbowBadge = FloaterElbowBadgeTokens(
         visible = elbowBadgeVisible,
         label = if (isActive) "LCARS" else "SYS",
@@ -472,6 +483,8 @@ internal fun resolveFloaterChromeInternal(
         elbowWidth = sweep.elbowWidth,
         titleCapRadius = effectiveTitleCapRadius,
         accentBand = sweep.accentBand,
+        separatorColor = elbowBadgeSeparatorColor,
+        separatorWidth = if (elbowBadgeVisible) LCARS_ELBOW_SEPARATOR_WIDTH else 0.dp,
     )
 
     val isBevelActionButton = isTitlebarChrome || isBevelFrame
@@ -559,6 +572,115 @@ internal fun resolveFloaterChromeInternal(
 }
 
 internal const val HIGH_CONTRAST_CHROME_FLOOR = ColorContrast.WCAG_HIGH_CONTRAST_CHROME
+private val LCARS_ELBOW_SEPARATOR_WIDTH: Dp = 2.dp
+
+/**
+ * Resolves the LCARS floater elbow badge background and its vertical dark-channel separator color
+ * such that the separator achieves at least [chromeFloor] against BOTH the elbow badge background
+ * and [opaqueTitleBarBackground], while keeping the elbow badge background capable of supporting
+ * [textFloor] text contrast.
+ */
+private fun resolveLcarsElbowBadgeAndSeparator(
+    rawBadgeBackground: Color,
+    opaqueTitleBarBackground: Color,
+    channelSeed: Color,
+    chromeFloor: Double,
+    textFloor: Double,
+): Pair<Color, Color> {
+    val badge = rawBadgeBackground.copy(alpha = 1f)
+    val titleBar = opaqueTitleBarBackground.copy(alpha = 1f)
+    val seed = channelSeed.copy(alpha = 1f)
+    fun supportsText(color: Color): Boolean = maxOf(
+        ColorContrast.contrastRatio(ColorContrast.WHITE, color),
+        ColorContrast.contrastRatio(ColorContrast.BLACK, color),
+    ) >= textFloor
+    fun separatesBoth(separator: Color, candidateBadge: Color): Boolean = ColorContrast.contrastRatio(separator, titleBar) >= chromeFloor &&
+        ColorContrast.contrastRatio(separator, candidateBadge) >= chromeFloor
+
+    // 1. Prefer the canonical dark LCARS channel when the raw badge already supports textFloor.
+    if (supportsText(badge)) {
+        if (separatesBoth(seed, badge)) return badge to seed
+        for (target in listOf(ColorContrast.BLACK, ColorContrast.WHITE)) {
+            for (step in 1..64) {
+                val candidateSep = ColorContrast.blend(seed, target, step / 64f)
+                if (separatesBoth(candidateSep, badge)) return badge to candidateSep
+            }
+        }
+    }
+
+    // 2. Choose a dark-preferred separator that clears chromeFloor against opaqueTitleBarBackground.
+    val separator = resolveChannelAgainstSurface(
+        seed = seed,
+        surface = titleBar,
+        chromeFloor = chromeFloor,
+    )
+
+    // 3. Minimally adjust the elbow badge background so it clears chromeFloor against separator
+    //    and supports textFloor for its label foreground.
+    val adjustedBadge = resolveBadgeAgainstSeparator(
+        candidate = badge,
+        separator = separator,
+        chromeFloor = chromeFloor,
+        textFloor = textFloor,
+    )
+    return adjustedBadge to separator
+}
+
+private fun resolveChannelAgainstSurface(
+    seed: Color,
+    surface: Color,
+    chromeFloor: Double,
+): Color {
+    if (ColorContrast.contrastRatio(seed, surface) >= chromeFloor) return seed
+    for (target in listOf(ColorContrast.BLACK, ColorContrast.WHITE)) {
+        for (step in 1..64) {
+            val candidate = ColorContrast.blend(seed, target, step / 64f)
+            if (ColorContrast.contrastRatio(candidate, surface) >= chromeFloor) return candidate
+        }
+    }
+    return if (ColorContrast.contrastRatio(ColorContrast.BLACK, surface) >=
+        ColorContrast.contrastRatio(ColorContrast.WHITE, surface)
+    ) {
+        ColorContrast.BLACK
+    } else {
+        ColorContrast.WHITE
+    }
+}
+
+private fun resolveBadgeAgainstSeparator(
+    candidate: Color,
+    separator: Color,
+    chromeFloor: Double,
+    textFloor: Double,
+): Color {
+    fun supportsText(color: Color): Boolean = maxOf(
+        ColorContrast.contrastRatio(ColorContrast.WHITE, color),
+        ColorContrast.contrastRatio(ColorContrast.BLACK, color),
+    ) >= textFloor
+    fun passes(color: Color): Boolean = supportsText(color) &&
+        ColorContrast.contrastRatio(color, separator) >= chromeFloor
+
+    if (passes(candidate)) return candidate
+    val sepLum = ColorContrast.relativeLuminance(separator)
+    val targets = if (sepLum < 0.35) {
+        listOf(ColorContrast.WHITE, ColorContrast.BLACK)
+    } else {
+        listOf(ColorContrast.BLACK, ColorContrast.WHITE)
+    }
+    for (target in targets) {
+        for (step in 1..64) {
+            val blended = ColorContrast.blend(candidate, target, step / 64f)
+            if (passes(blended)) return blended
+        }
+    }
+    return if (ColorContrast.contrastRatio(ColorContrast.WHITE, separator) >=
+        ColorContrast.contrastRatio(ColorContrast.BLACK, separator)
+    ) {
+        ColorContrast.WHITE
+    } else {
+        ColorContrast.BLACK
+    }
+}
 
 /**
  * Resolves the minimum alpha in `[preferredAlpha, 1f]` for translucent floater titlebar action

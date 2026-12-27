@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -65,6 +66,7 @@ import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LcarsCodeBadge
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
@@ -389,7 +391,6 @@ internal fun LcarsSplitFrameShell(
                                                 alternate = cs.scrim,
                                                 minRatio = look.textFloor,
                                             )
-                                        val hasActiveBorder = active && blockColors.borderColor != Color.Unspecified && blockColors.borderColor.alpha > 0f
                                         Column(
                                             modifier =
                                             itemModifier
@@ -397,7 +398,14 @@ internal fun LcarsSplitFrameShell(
                                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                 .clip(navShape)
                                                 .background(pillBg)
-                                                .then(if (hasActiveBorder) Modifier.themedBorder(border = look.borderStroke(color = blockColors.borderColor, width = look.emphasisBorderWidth(), enforceContrast = false), shape = navShape, enforceContrast = false) else Modifier)
+                                                .then(
+                                                    lcarsActivePrimaryBorderModifier(
+                                                        look = look,
+                                                        blockColors = blockColors,
+                                                        active = active,
+                                                        shape = navShape,
+                                                    ),
+                                                )
                                                 .shellTabSelectable(
                                                     selected = active,
                                                     shape = navShape,
@@ -815,7 +823,6 @@ internal fun LcarsSplitFrameShell(
                                         resolvedPrimaryHeight < 54.dp -> 2.dp
                                         else -> 5.dp
                                     }
-                                    val hasActiveBorder = active && blockColors.borderColor != Color.Unspecified && blockColors.borderColor.alpha > 0f
                                     Row(
                                         modifier =
                                         Modifier
@@ -829,7 +836,14 @@ internal fun LcarsSplitFrameShell(
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .clip(navShape)
                                             .background(bg)
-                                            .then(if (hasActiveBorder) Modifier.themedBorder(border = look.borderStroke(color = blockColors.borderColor, width = look.emphasisBorderWidth(), enforceContrast = false), shape = navShape, enforceContrast = false) else Modifier)
+                                            .then(
+                                                lcarsActivePrimaryBorderModifier(
+                                                    look = look,
+                                                    blockColors = blockColors,
+                                                    active = active,
+                                                    shape = navShape,
+                                                ),
+                                            )
                                             .shellTabSelectable(
                                                 selected = active,
                                                 shape = navShape,
@@ -1124,5 +1138,56 @@ internal fun LcarsSplitFrameShell(
                 }
             }
         }
+    }
+}
+
+private val LCARS_DUAL_RING_SEPARATOR_WIDTH = 1.5.dp
+
+@Composable
+private fun lcarsActivePrimaryBorderModifier(
+    look: ResolvedLook,
+    blockColors: LcarsRailBlockColors,
+    active: Boolean,
+    shape: Shape,
+): Modifier {
+    val hasActiveBorder = active &&
+        blockColors.borderColor != Color.Unspecified &&
+        blockColors.borderColor.alpha > 0f
+    if (!hasActiveBorder) return Modifier
+    val outerWidth = look.emphasisBorderWidth()
+    val hasSeparator = blockColors.borderSeparatorColor != Color.Unspecified &&
+        blockColors.borderSeparatorColor.alpha > 0f
+    // Modifier.border draws after drawContent(), so the outer stroke comes first in the chain
+    // and paints over the outer half of the wider inner separator stroke.
+    return if (hasSeparator) {
+        Modifier
+            .themedBorder(
+                border = look.borderStroke(
+                    color = blockColors.borderColor,
+                    width = outerWidth,
+                    enforceContrast = false,
+                ),
+                shape = shape,
+                enforceContrast = false,
+            )
+            .themedBorder(
+                border = look.borderStroke(
+                    color = blockColors.borderSeparatorColor,
+                    width = outerWidth + LCARS_DUAL_RING_SEPARATOR_WIDTH,
+                    enforceContrast = false,
+                ),
+                shape = shape,
+                enforceContrast = false,
+            )
+    } else {
+        Modifier.themedBorder(
+            border = look.borderStroke(
+                color = blockColors.borderColor,
+                width = outerWidth,
+                enforceContrast = false,
+            ),
+            shape = shape,
+            enforceContrast = false,
+        )
     }
 }
