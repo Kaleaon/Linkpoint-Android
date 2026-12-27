@@ -806,6 +806,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                                 run_script,
                                 f"{job_id}: GMD Gradle invocation must pass --no-configuration-cache",
                             )
+                            self.assertIn(
+                                "-Dorg.gradle.unsafe.isolated-projects=false",
+                                run_script,
+                                f"{job_id}: GMD Gradle invocation must pass -Dorg.gradle.unsafe.isolated-projects=false alongside --no-configuration-cache",
+                            )
                             self.assertIn("--dependency-verification=strict", run_script)
                             self.assertIn("--build-cache", run_script)
                     continue
@@ -1245,6 +1250,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             self.assertNotIn("snapshot_config_cache()", primary_gradle_run)
             self.assertNotIn("save_config_cache=", primary_gradle_run)
             self.assertIn("--no-configuration-cache", primary_gradle_run)
+            self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", primary_gradle_run)
             self.assertIn("--dependency-verification=strict", primary_gradle_run)
             self.assertIn("--build-cache", primary_gradle_run)
             for gradle_idx in gradle_indices:
@@ -2615,6 +2621,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         instr_tests_run = str(instr_tests_step.get("run") or "")
         self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", instr_tests_run)
         self.assertIn("--no-configuration-cache", instr_tests_run)
+        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", instr_tests_run)
         self.assertNotIn(":macrobenchmark:", instr_tests_run)
 
         self.assertIn("app-macrobenchmark", self._jobs)
@@ -2679,6 +2686,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator", tests_run)
         self.assertIn("--dependency-verification=strict", tests_run)
         self.assertIn("--no-configuration-cache", tests_run)
+        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", tests_run)
 
         report_run = str(report_step.get("run") or "")
         self.assertIn("tools/ci/report_benchmarks.py", report_run)
@@ -3721,6 +3729,7 @@ fi
         self.assertIn("-Plinkpoint.enableSpotless=false", gradle_run)
         self.assertIn("--dependency-verification=strict", gradle_run)
         self.assertIn("--no-configuration-cache", gradle_run)
+        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", gradle_run)
 
         report_run = next(
             str(s.get("run") or "")
@@ -3825,6 +3834,7 @@ fi
         self.assertIn("-Plinkpoint.enableSpotless=false", gradle_run)
         self.assertIn("--dependency-verification=strict", gradle_run)
         self.assertIn("--no-configuration-cache", gradle_run)
+        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", gradle_run)
 
         report_run = next(
             str(s.get("run") or "")
@@ -3955,6 +3965,7 @@ fi
         self.assertIn("linkpoint.benchmark.suiteTier=full", runs)
         self.assertIn("--dependency-verification=strict", runs)
         self.assertIn("--no-configuration-cache", runs)
+        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", runs)
         self.assertIn("--tier full", runs)
         self.assertIn("--write-baseline build/reports/macrobenchmark_baseline_candidate.json", runs)
         self.assertIn("--validate-baseline build/reports/macrobenchmark_baseline_candidate.json", runs)
@@ -4033,6 +4044,7 @@ fi
         self.assertIn("class=app.linkpoint.macrobenchmark.BaselineProfileGenerator", runs)
         self.assertIn("--dependency-verification=strict", runs)
         self.assertIn("--no-configuration-cache", runs)
+        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", runs)
         self.assertIn('if [ "${RULE_COUNT}" -lt 10 ]; then', runs)
         self.assertIn("*generateBaselineProfile*baseline-prof.txt", runs)
         self.assertIn("*generateStartupProfile*startup-prof.txt", runs)
@@ -4850,6 +4862,7 @@ fi
             ":macrobenchmark:assembleBenchmark",
             "-Plinkpoint.benchmarkAbis=arm64-v8a",
             "--dependency-verification=strict",
+            "-Dorg.gradle.unsafe.isolated-projects=false",
             "--no-configuration-cache",
             "--dry-run",
         ):

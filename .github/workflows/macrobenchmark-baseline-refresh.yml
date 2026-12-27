@@ -121,6 +121,7 @@ jobs:
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
+            -Dorg.gradle.unsafe.isolated-projects=false \
             --no-configuration-cache \
             --no-daemon \
             --stacktrace 2>&1 | tee build/reports/macrobenchmark-gradle.log
