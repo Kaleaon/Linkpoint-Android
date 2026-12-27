@@ -5993,11 +5993,7 @@ class ViewerSession(
     internal var lastUnparentedRegionHandle = 0L
     internal var lastUnparentedPosition: Vec3? = null
 
-    @Volatile internal var primaryFireHeld = false
-
-    @Volatile internal var primaryFireMouselook = false
-
-    @Volatile internal var pendingFireUpFlags = 0L
+    internal val primaryFireState = PrimaryFireControlState()
 
     @Volatile internal var pendingSitRequest: PendingSitRequest? = null
 
