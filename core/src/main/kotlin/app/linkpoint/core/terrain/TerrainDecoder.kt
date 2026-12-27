@@ -512,5 +512,8 @@ class HeightmapSnapshot(
 
         /** Vertical skirt depth (meters) extending each terrain column downward to seal steep hills. */
         const val OCCLUSION_SKIRT_DEPTH_M: Float = 64.0f
+
+        /** Camera clearance margin (meters) above terrain surface/cell minimum covering the 0.5m safety margin and near-plane clearance. */
+        const val OCCLUSION_CAMERA_MARGIN_M: Float = 1.0f
     }
 }

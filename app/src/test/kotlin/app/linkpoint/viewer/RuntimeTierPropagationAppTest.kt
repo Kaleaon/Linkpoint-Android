@@ -25,6 +25,7 @@ import app.linkpoint.viewer.data.FakeWebViewProfileBackend
 import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.StreamingCacheController
+import app.linkpoint.viewer.data.vramBudgetMb
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderMemoryTrimmable

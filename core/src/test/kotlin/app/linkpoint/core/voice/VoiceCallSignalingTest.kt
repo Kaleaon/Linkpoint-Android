@@ -4,6 +4,8 @@ import app.linkpoint.core.FakeHttp
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.parseChatSessionResponse
+import app.linkpoint.core.postChatSessionRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

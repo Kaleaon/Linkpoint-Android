@@ -129,8 +129,8 @@ fun PoserDrawer(
     val selfPoseState by host.avatarPoseState.collectAsStateWithLifecycle()
     val multiPoseState by host.multiAvatarPoseState.collectAsStateWithLifecycle()
     val timelineState by host.avatarPoseTimelineState.collectAsStateWithLifecycle()
-    val canUndoPose by host.canUndoAvatarPose.collectAsStateWithLifecycle()
-    val canRedoPose by host.canRedoAvatarPose.collectAsStateWithLifecycle()
+    val canUndoPose by host.avatarPoser.canUndo.collectAsStateWithLifecycle()
+    val canRedoPose by host.avatarPoser.canRedo.collectAsStateWithLifecycle()
     val customPresets by host.customPosePresets.collectAsStateWithLifecycle()
     val customGroupPresets by host.customGroupPosePresets.collectAsStateWithLifecycle()
     val liveNearbyAvatars by host.session.nearby.collectAsStateWithLifecycle()
@@ -164,7 +164,7 @@ fun PoserDrawer(
             withFrameNanos { frameNs ->
                 if (lastFrameNs != 0L) {
                     val deltaSec = ((frameNs - lastFrameNs) / 1_000_000_000f).coerceIn(0f, 0.1f)
-                    host.stepTimelinePlayback(deltaSec)
+                    host.avatarPoser.stepTimelinePlayback(deltaSec)
                 }
                 lastFrameNs = frameNs
             }
@@ -217,8 +217,8 @@ fun PoserDrawer(
             ThemedUndoRedoHeaderActions(
                 canUndo = canUndoPose,
                 canRedo = canRedoPose,
-                onUndo = { val _ = host.undoAvatarPose() },
-                onRedo = { val _ = host.redoAvatarPose() },
+                onUndo = { val _ = host.avatarPoser.undoAvatarPose() },
+                onRedo = { val _ = host.avatarPoser.redoAvatarPose() },
                 undoTestTag = "poser_undo_button",
                 redoTestTag = "poser_redo_button",
             )
@@ -242,7 +242,7 @@ fun PoserDrawer(
                 nearbyAvatars = nearbyAvatars,
                 complexityByAvatar = complexityByAvatar,
                 selectedTargetIsJellyDoll = selectedTargetIsJellyDoll,
-                onSelectTarget = { host.selectPoserTargetAvatar(it) },
+                onSelectTarget = { host.avatarPoser.selectTargetAvatar(it) },
             )
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -257,7 +257,7 @@ fun PoserDrawer(
                     stringResource(R.string.world_poser_override_joints_summary)
                 },
                 checked = poseState.enabled,
-                onCheckedChange = { host.setAvatarPoserEnabled(it) },
+                onCheckedChange = { host.avatarPoser.setAvatarPoserEnabled(it) },
                 modifier = Modifier.testTag("poser_enable_switch"),
             )
 
@@ -265,7 +265,7 @@ fun PoserDrawer(
                 title = stringResource(R.string.world_poser_mirror_lr_title),
                 summary = stringResource(R.string.world_poser_mirror_lr_summary),
                 checked = poseState.mirrorSymmetry,
-                onCheckedChange = { host.setAvatarPoserMirror(it) },
+                onCheckedChange = { host.avatarPoser.setAvatarPoserMirror(it) },
                 modifier = Modifier.testTag("poser_mirror_switch"),
             )
 
@@ -310,7 +310,7 @@ fun PoserDrawer(
                 entries = builtInPresetEntries,
                 selectedId = selectedBuiltInPresetId,
                 onSelect = { id ->
-                    AvatarPoser.BUILT_IN_PRESETS.firstOrNull { it.id == id }?.let { host.applyPosePreset(it) }
+                    AvatarPoser.BUILT_IN_PRESETS.firstOrNull { it.id == id }?.let { host.avatarPoser.applyPosePreset(it) }
                 },
                 compact = true,
                 hideOnLcars = false,
@@ -331,7 +331,7 @@ fun PoserDrawer(
                     entries = customPresetEntries,
                     selectedId = selectedCustomPresetId,
                     onSelect = { id ->
-                        customPresets.firstOrNull { it.id == id }?.let { host.applyPosePreset(it) }
+                        customPresets.firstOrNull { it.id == id }?.let { host.avatarPoser.applyPosePreset(it) }
                     },
                     compact = true,
                     hideOnLcars = false,
@@ -368,7 +368,7 @@ fun PoserDrawer(
                 hasReferenceAvatar = nearbyAvatars.isNotEmpty(),
                 hasAnyStagedState = stagedAvatarCount > 0 || !activeSpatialOffset.isZero || poseState.activeBoneCount > 0,
                 onNudge = { dx, dy, dz, dyaw ->
-                    host.nudgeAvatarSpatialOffset(deltaX = dx, deltaY = dy, deltaZ = dz, deltaYawDeg = dyaw)
+                    host.avatarPoser.nudgeAvatarSpatialOffset(deltaX = dx, deltaY = dy, deltaZ = dz, deltaYawDeg = dyaw)
                 },
                 onFaceTarget = {
                     val (sourcePos, sourceRot, targetPos) = resolveAlignmentReferenceTransforms(
@@ -377,7 +377,7 @@ fun PoserDrawer(
                         activeTargetId = activeTargetId,
                         nearbyAvatars = nearbyAvatars,
                     )
-                    host.facePoserTargetAvatar(
+                    host.avatarPoser.faceTargetAvatar(
                         sourcePos = sourcePos,
                         sourceBaseRot = sourceRot,
                         targetPos = targetPos,
@@ -390,22 +390,22 @@ fun PoserDrawer(
                         activeTargetId = activeTargetId,
                         nearbyAvatars = nearbyAvatars,
                     )
-                    host.matchPoserTargetHeight(
+                    host.avatarPoser.matchTargetHeight(
                         sourcePos = sourcePos,
                         targetPos = targetPos,
                     )
                 },
-                onResetTarget = { host.resetPoserTargetAvatar() },
+                onResetTarget = { host.avatarPoser.resetTargetAvatar() },
                 onResetAllAvatars = {
                     val previousMulti = multiPoseState
                     val previousSelf = selfPoseState
-                    host.resetAllPoserAvatars()
+                    host.avatarPoser.resetAllAvatars()
                     if (snack != null && (previousMulti.stagedAvatarCount > 0 || previousSelf.activeBoneCount > 0)) {
                         val msg = ctx.getString(R.string.world_poser_reset_all_avatars_undo)
                         val undoLabel = ctx.getString(R.string.shell_undo_action)
                         scope.launch {
                             showUndoSnackbar(snack, msg, undoLabel) {
-                                host.restoreMultiAvatarPoseState(previousMulti, previousSelf)
+                                host.avatarPoser.restoreMultiAvatarPoseState(previousMulti, previousSelf)
                             }
                         }
                     }
@@ -469,8 +469,8 @@ fun PoserDrawer(
             ThemedLabeledSlider(
                 label = stringResource(R.string.world_poser_joint_pitch, activeJointLabel),
                 value = currentRot.pitchDeg,
-                onValueChange = { host.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(pitchDeg = it)) },
-                onValueChangeFinished = { host.commitAvatarPoseEdit() },
+                onValueChange = { host.avatarPoser.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(pitchDeg = it)) },
+                onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
                 valueRange = -120f..120f,
                 unit = SliderValueUnit.DEGREES,
                 precisionStep = 1f,
@@ -483,8 +483,8 @@ fun PoserDrawer(
             ThemedLabeledSlider(
                 label = stringResource(R.string.world_poser_joint_yaw, activeJointLabel),
                 value = currentRot.yawDeg,
-                onValueChange = { host.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(yawDeg = it)) },
-                onValueChangeFinished = { host.commitAvatarPoseEdit() },
+                onValueChange = { host.avatarPoser.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(yawDeg = it)) },
+                onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
                 valueRange = -120f..120f,
                 unit = SliderValueUnit.DEGREES,
                 precisionStep = 1f,
@@ -497,8 +497,8 @@ fun PoserDrawer(
             ThemedLabeledSlider(
                 label = stringResource(R.string.world_poser_joint_roll, activeJointLabel),
                 value = currentRot.rollDeg,
-                onValueChange = { host.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(rollDeg = it)) },
-                onValueChangeFinished = { host.commitAvatarPoseEdit() },
+                onValueChange = { host.avatarPoser.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(rollDeg = it)) },
+                onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
                 valueRange = -120f..120f,
                 unit = SliderValueUnit.DEGREES,
                 precisionStep = 1f,
@@ -516,7 +516,7 @@ fun PoserDrawer(
                 ThemedChip(
                     label = stringResource(R.string.world_poser_reset_joint_chip),
                     icon = LinkpointIcons.Action.Restart,
-                    onClick = { host.resetAvatarPoseBone(activeJoint.boneName) },
+                    onClick = { host.avatarPoser.resetAvatarPoseBone(activeJoint.boneName) },
                     modifier = Modifier.testTag("poser_reset_joint_button"),
                 )
                 ThemedChip(
@@ -524,13 +524,13 @@ fun PoserDrawer(
                     icon = LinkpointIcons.Action.Restart,
                     onClick = {
                         val previousPose = poseState
-                        host.resetAvatarPose()
+                        host.avatarPoser.resetAvatarPose()
                         if (snack != null && previousPose.activeBoneCount > 0) {
                             val msg = ctx.getString(R.string.world_poser_reset_all_undo)
                             val undoLabel = ctx.getString(R.string.shell_undo_action)
                             scope.launch {
                                 showUndoSnackbar(snack, msg, undoLabel) {
-                                    host.restoreAvatarPose(previousPose)
+                                    host.avatarPoser.restoreAvatarPose(previousPose)
                                 }
                             }
                         }
@@ -551,14 +551,14 @@ fun PoserDrawer(
                         add(selfAvatarId ?: AvatarPoser.LOCAL_SELF_PLACEHOLDER_ID)
                         nearbyAvatars.forEach { add(it.id) }
                     }
-                    host.applyGroupPosePreset(preset, slotAssignments)
+                    host.avatarPoser.applyGroupPosePreset(preset, slotAssignments)
                 },
                 onSaveGroupPreset = {
                     val participantOrder = buildList {
                         add(selfAvatarId ?: AvatarPoser.LOCAL_SELF_PLACEHOLDER_ID)
                         nearbyAvatars.forEach { add(it.id) }
                     }
-                    val _ = host.saveCurrentGroupPosePreset(groupSaveName, participantOrder)
+                    val _ = host.avatarPoser.saveCurrentGroupPosePreset(groupSaveName, participantOrder)
                     groupSaveName = ""
                 },
                 onRequestDeleteGroupPreset = { pendingDeleteGroupPreset = it },
@@ -583,7 +583,7 @@ fun PoserDrawer(
                 )
                 ThemedButton(
                     onClick = {
-                        host.saveCurrentPosePreset(saveName)
+                        host.avatarPoser.saveCurrentPosePreset(saveName)
                         saveName = ""
                     },
                     enabled = saveName.isNotBlank() && poseState.activeBoneCount > 0,
@@ -608,7 +608,7 @@ fun PoserDrawer(
             confirmLabel = stringResource(R.string.world_confirm_delete_action),
             onConfirm = {
                 pendingDeletePreset = null
-                host.deleteCustomPosePreset(preset.id)
+                host.avatarPoser.deleteCustomPosePreset(preset.id)
             },
             onDismiss = { pendingDeletePreset = null },
             confirmTestTag = "poser_delete_preset_confirm",
@@ -622,7 +622,7 @@ fun PoserDrawer(
             confirmLabel = stringResource(R.string.world_confirm_delete_action),
             onConfirm = {
                 pendingDeleteGroupPreset = null
-                host.deleteCustomGroupPosePreset(preset.id)
+                host.avatarPoser.deleteCustomGroupPosePreset(preset.id)
             },
             onDismiss = { pendingDeleteGroupPreset = null },
             confirmTestTag = "poser_delete_group_preset_confirm",
@@ -1008,7 +1008,7 @@ private fun PoserPublishAndCaptureSection(
 
     val publishActions = publishActionsOverride ?: remember(host) {
         object : PoserPublishActions {
-            override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim = host.compileCurrentPoseAnim(options)
+            override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim = host.avatarPoser.compileCurrentPoseAnim(options)
 
             override suspend fun requestAnimationUploadQuote(
                 name: String,
@@ -1023,7 +1023,7 @@ private fun PoserPublishAndCaptureSection(
             ): UploadedAssetResult = host.uploadPoseAnimationAsset(name, animBytes, description, quote)
 
             override fun finishPublish(assetId: UUID, playInWorld: Boolean) {
-                host.finishPublishedPoseUpload(assetId, playInWorld)
+                host.avatarPoser.finishPublishedPoseUpload(assetId, playInWorld)
             }
         }
     }
@@ -1058,7 +1058,7 @@ private fun PoserPublishAndCaptureSection(
         ThemedButton(
             onClick = {
                 val compiled = runCatching {
-                    host.compileCurrentPoseAnim(PoseAnimExportOptions())
+                    host.avatarPoser.compileCurrentPoseAnim(PoseAnimExportOptions())
                 }.getOrElse { err ->
                     if (snack != null) {
                         scope.launch {
@@ -1122,7 +1122,7 @@ private fun PoserPublishAndCaptureSection(
     if (showCaptureDialog.value) {
         PoseCaptureDialog(
             onLandmarksCaptured = { landmarks, mirrorCamera ->
-                val result = host.applyCapturedPoseLandmarks(
+                val result = host.avatarPoser.applyCapturedPoseLandmarks(
                     landmarks = landmarks,
                     options = PoseRetargetOptions(mirrorCamera = mirrorCamera),
                 )
@@ -1137,7 +1137,7 @@ private fun PoserPublishAndCaptureSection(
                 }
             },
             onFaceCaptured = { frame, mirrorCamera ->
-                val result = host.applyCapturedFaceFrame(
+                val result = host.avatarPoser.applyCapturedFaceFrame(
                     frame = frame,
                     options = FaceRetargetOptions(mirrorCamera = mirrorCamera),
                 )
@@ -1152,7 +1152,7 @@ private fun PoserPublishAndCaptureSection(
                 }
             },
             onMocapClipCaptured = { clipResult ->
-                host.applyProcessedMocapClip(clipResult)
+                host.avatarPoser.applyProcessedMocapClip(clipResult)
                 showCaptureDialog.value = false
                 if (snack != null) {
                     val durText = LocaleFormatters.formatDecimal(clipResult.durationSec, decimals = 1)
@@ -1221,7 +1221,7 @@ private fun PoserTimelineSection(
 
         ThemedFlowActionRow(horizontalSpacing = 6.dp) {
             ThemedButton(
-                onClick = { host.setTimelinePlaying(!timelineState.isPlaying) },
+                onClick = { host.avatarPoser.setTimelinePlaying(!timelineState.isPlaying) },
                 enabled = timelineState.hasMultiKeyframeTrack && durationSec > 1e-4f,
                 variant = if (timelineState.isPlaying) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
                 checked = timelineState.isPlaying,
@@ -1246,7 +1246,7 @@ private fun PoserTimelineSection(
                 )
             }
             ThemedButton(
-                onClick = { val _ = host.addTimelineKeyframe() },
+                onClick = { val _ = host.avatarPoser.addTimelineKeyframe() },
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -1257,7 +1257,7 @@ private fun PoserTimelineSection(
                 Text(stringResource(R.string.world_poser_timeline_add_keyframe))
             }
             ThemedButton(
-                onClick = { val _ = host.duplicateSelectedTimelineKeyframe() },
+                onClick = { val _ = host.avatarPoser.duplicateSelectedTimelineKeyframe() },
                 enabled = keyframes.isNotEmpty(),
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
@@ -1270,7 +1270,7 @@ private fun PoserTimelineSection(
             }
             if (selectedKf != null) {
                 ThemedButton(
-                    onClick = { host.deleteTimelineKeyframe(selectedKf.id) },
+                    onClick = { host.avatarPoser.deleteTimelineKeyframe(selectedKf.id) },
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -1301,7 +1301,7 @@ private fun PoserTimelineSection(
                     LocaleFormatters.formatDecimal(durationSec, decimals = 2),
                 ),
                 value = timelineState.playheadSec.coerceIn(0f, durationSec),
-                onValueChange = { host.scrubTimeline(it) },
+                onValueChange = { host.avatarPoser.scrubTimeline(it) },
                 valueRange = 0f..durationSec,
                 valueFormatter = { "${LocaleFormatters.formatDecimal(it, decimals = 2)}s" },
                 precisionStep = 0.05f,
@@ -1318,7 +1318,7 @@ private fun PoserTimelineSection(
             keyframes.forEachIndexed { idx, kf ->
                 ThemedChip(
                     selected = timelineState.selectedKeyframeId == kf.id,
-                    onClick = { host.selectTimelineKeyframe(kf.id) },
+                    onClick = { host.avatarPoser.selectTimelineKeyframe(kf.id) },
                     label = {
                         Text(
                             stringResource(
@@ -1354,7 +1354,7 @@ private fun PoserTimelineSection(
                 )
                 ThemedButton(
                     onClick = {
-                        host.moveTimelineKeyframe(
+                        host.avatarPoser.moveTimelineKeyframe(
                             selectedKf.id,
                             (selectedKf.timeSec - 0.1f).coerceAtLeast(0f),
                         )
@@ -1369,7 +1369,7 @@ private fun PoserTimelineSection(
                 }
                 ThemedButton(
                     onClick = {
-                        host.moveTimelineKeyframe(
+                        host.avatarPoser.moveTimelineKeyframe(
                             selectedKf.id,
                             (selectedKf.timeSec + 0.1f).coerceAtMost(BvhToAnimEncoder.SL_MAX_ANIMATION_DURATION_SEC),
                         )
@@ -1390,7 +1390,7 @@ private fun PoserTimelineSection(
                 title = stringResource(R.string.world_poser_timeline_loop_title),
                 summary = stringResource(R.string.world_poser_timeline_loop_summary),
                 checked = timelineState.loopEnabled,
-                onCheckedChange = { host.setTimelineLoopEnabled(it) },
+                onCheckedChange = { host.avatarPoser.setTimelineLoopEnabled(it) },
                 modifier = Modifier.testTag("poser_timeline_loop_switch"),
             )
             if (timelineState.loopEnabled) {
@@ -1398,14 +1398,14 @@ private fun PoserTimelineSection(
                     title = stringResource(R.string.world_poser_timeline_seamless_loop_title),
                     summary = stringResource(R.string.world_poser_timeline_seamless_loop_summary),
                     checked = timelineState.seamlessLoopBlend,
-                    onCheckedChange = { host.setTimelineSeamlessLoopBlend(it) },
+                    onCheckedChange = { host.avatarPoser.setTimelineSeamlessLoopBlend(it) },
                     modifier = Modifier.testTag("poser_timeline_seamless_loop_switch"),
                 )
                 ThemedLabeledSlider(
                     label = stringResource(R.string.world_poser_timeline_loop_in_label),
                     value = timelineState.loopInSec.coerceIn(0f, durationSec),
                     onValueChange = { nextIn ->
-                        host.setTimelineLoopBounds(
+                        host.avatarPoser.setTimelineLoopBounds(
                             loopInSec = nextIn,
                             loopOutSec = timelineState.loopOutSec.coerceAtLeast(nextIn),
                         )
@@ -1421,7 +1421,7 @@ private fun PoserTimelineSection(
                     label = stringResource(R.string.world_poser_timeline_loop_out_label),
                     value = timelineState.loopOutSec.coerceIn(0f, durationSec),
                     onValueChange = { nextOut ->
-                        host.setTimelineLoopBounds(
+                        host.avatarPoser.setTimelineLoopBounds(
                             loopInSec = timelineState.loopInSec.coerceAtMost(nextOut),
                             loopOutSec = nextOut,
                         )

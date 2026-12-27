@@ -1,12 +1,27 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Typography
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.hudChipBackgroundColor
+import app.linkpoint.viewer.ui.components.hudChipBorderColor
+import app.linkpoint.viewer.ui.components.hudChipColors
+import app.linkpoint.viewer.ui.components.hudSurfaceColors
+import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolveHudSurfaceTopStripColor
+import app.linkpoint.viewer.ui.components.resolvePanelHeaderContainerContrastColor
+import app.linkpoint.viewer.ui.components.resolveThemedContainerOutlinedButtonBorder
+import app.linkpoint.viewer.ui.components.resolveThemedContainerPrimaryButtonColors
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.sqrt
 
 /**
  * Pure-JVM unit tests verifying [LcarsChromeTokens] attachment on [ResolvedLook],
@@ -268,5 +283,336 @@ class LcarsChromeTokensTest {
         assertEquals(0.8.sp, standard.labelLetterSpacing)
         assertEquals(1.2.sp, standard.headerTitleLetterSpacing)
         assertEquals(1.6.sp, standard.sweepTitleLetterSpacing)
+    }
+
+    @Test
+    fun hudChipBackgroundColorClampsCapInactiveAlphaToOpaqueInHighContrastMode() {
+        val lcarsLayout = LayoutPacks.LCARS
+        assertEquals(CardStyle.CAP, lcarsLayout.look.card)
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, lcarsLayout)
+            val extra = buildLinkpointExtraColors(palette, lcarsLayout)
+            val normalLook = LookResolver.resolve(lcarsLayout, scheme, extra, highContrast = false)
+            val hcLook = LookResolver.resolve(lcarsLayout, scheme, extra, highContrast = true)
+
+            val normalBg = hudChipBackgroundColor(
+                pack = lcarsLayout,
+                isActive = false,
+                enabled = true,
+                activeBaseBg = scheme.primary,
+                resolvedLook = normalLook,
+                colorScheme = scheme,
+                highContrast = false,
+            )
+            val hcBg = hudChipBackgroundColor(
+                pack = lcarsLayout,
+                isActive = false,
+                enabled = true,
+                activeBaseBg = scheme.primary,
+                resolvedLook = hcLook,
+                colorScheme = scheme,
+                highContrast = true,
+            )
+
+            assertEquals(
+                "${palette.key} normal-mode inactive LCARS chip must keep 0.85f alpha",
+                0.85f,
+                normalBg.alpha,
+                0.005f,
+            )
+            assertEquals(
+                "${palette.key} high-contrast inactive LCARS chip must clamp to 1.0f alpha",
+                1.0f,
+                hcBg.alpha,
+                0.001f,
+            )
+        }
+    }
+
+    @Test
+    fun hudChipBorderColorAccentAlwaysMeetsDualBackgroundContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val lcarsLayout = LayoutPacks.LCARS
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            val mode = if (highContrast) "hc" else "normal"
+            val chromeFloor = if (highContrast) {
+                ThemedControlStateTokens.HIGH_CONTRAST_CHROME_FLOOR
+            } else {
+                ColorContrast.WCAG_AA_CHROME
+            }
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, lcarsLayout, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, lcarsLayout, highContrast = highContrast)
+                val (_, activeRefBg) = hudChipColors(
+                    active = true,
+                    accent = cs.primary,
+                    navChrome = lcarsLayout.navChrome,
+                    colorScheme = cs,
+                    extra = extra,
+                    highContrast = highContrast,
+                )
+                val activeBorder = hudChipBorderColor(
+                    active = true,
+                    accent = cs.primary,
+                    navChrome = lcarsLayout.navChrome,
+                    colorScheme = cs,
+                    extra = extra,
+                    highContrast = highContrast,
+                )
+                val expectedActiveBorder = ColorContrast.ensureMinContrastAgainstBoth(
+                    fg = cs.primary,
+                    bg1 = activeRefBg,
+                    bg2 = cs.background,
+                    minRatio = chromeFloor,
+                )
+                assertEquals(
+                    "${palette.key}($mode) ACCENT_ALWAYS active border must use dual-background calibration",
+                    expectedActiveBorder,
+                    activeBorder,
+                )
+                val vsActiveBg = ColorContrast.contrastRatio(activeBorder, activeRefBg)
+                val vsBackdrop = ColorContrast.contrastRatio(activeBorder, cs.background)
+                if (vsBackdrop < chromeFloor) {
+                    failures += "${palette.key}($mode) active border vs background ${"%.2f".format(vsBackdrop)}:1 < $chromeFloor"
+                }
+                if (vsActiveBg <= 1.05) {
+                    failures += "${palette.key}($mode) active border vs activeRefBg collapsed to ${"%.2f".format(vsActiveBg)}:1"
+                }
+                val lRef = ColorContrast.relativeLuminance(activeRefBg)
+                val lBg = ColorContrast.relativeLuminance(cs.background)
+                val hi = maxOf(lRef, lBg)
+                val lo = minOf(lRef, lBg)
+                val maxDualPossible = maxOf(
+                    1.05 / (hi + 0.05),
+                    (lo + 0.05) / 0.05,
+                    sqrt((hi + 0.05) / (lo + 0.05)),
+                )
+                if (maxDualPossible >= chromeFloor + 0.25 && vsActiveBg < chromeFloor) {
+                    failures += "${palette.key}($mode) feasible active border vs activeRefBg ${"%.2f".format(vsActiveBg)}:1 < $chromeFloor"
+                }
+
+                val inactiveBorder = hudChipBorderColor(
+                    active = false,
+                    accent = cs.primary,
+                    navChrome = lcarsLayout.navChrome,
+                    colorScheme = cs,
+                    extra = extra,
+                    highContrast = highContrast,
+                )
+                val vsInactiveBg = ColorContrast.contrastRatio(inactiveBorder, cs.background)
+                if (vsInactiveBg < chromeFloor) {
+                    failures += "${palette.key}($mode) inactive border vs background ${"%.2f".format(vsInactiveBg)}:1 < $chromeFloor"
+                }
+            }
+        }
+
+        assertTrue(
+            "LCARS ACCENT_ALWAYS hudChipBorderColor contrast failures:\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun hudSurfaceColorsAndTopStripEnforceHighContrastFloorsAcrossSurfaceTreatments() {
+        val typo = Typography()
+        val samplePacks = listOf(
+            LayoutPacks.LCARS, // solid
+            LayoutPacks.ORBITAL_HUD, // frosted
+            LayoutPacks.FRUTIGER_AERO, // gloss
+            LayoutPacks.METRO, // solid with topStripHeight > 0
+            LayoutPacks.PIP_BOY, // solid with topStripHeight > 0
+        )
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (pack in samplePacks) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+                val extra = buildLinkpointExtraColors(palette, pack, highContrast = true)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = true)
+
+                val (fg, refBg) = hudSurfaceColors(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typo,
+                    extra = extra,
+                    resolvedLook = look,
+                    glassEnabled = true,
+                )
+                val textRatio = ColorContrast.contrastRatio(fg, refBg)
+                if (textRatio < look.textFloor) {
+                    failures += "${palette.key}×${pack.key} hudSurfaceColors HC ${"%.2f".format(textRatio)}:1 < ${look.textFloor}"
+                }
+
+                val topStripHc = resolveHudSurfaceTopStripColor(
+                    accentColor = cs.primary,
+                    surfaceBackground = refBg,
+                    chromeFloor = look.chromeFloor,
+                )
+                val stripHcRatio = ColorContrast.contrastRatio(topStripHc, refBg)
+                if (stripHcRatio < look.chromeFloor) {
+                    failures += "${palette.key}×${pack.key} topStrip HC ${"%.2f".format(stripHcRatio)}:1 < ${look.chromeFloor}"
+                }
+
+                val topStripDefault = resolveHudSurfaceTopStripColor(
+                    accentColor = cs.primary,
+                    surfaceBackground = refBg,
+                )
+                val stripDefaultRatio = ColorContrast.contrastRatio(topStripDefault, refBg)
+                if (stripDefaultRatio < ColorContrast.WCAG_AA_CHROME) {
+                    failures += "${palette.key}×${pack.key} topStrip default ${"%.2f".format(stripDefaultRatio)}:1 < ${ColorContrast.WCAG_AA_CHROME}"
+                }
+            }
+        }
+
+        assertTrue(
+            "HUD surface high-contrast floor failures:\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun sweepHeaderPropagatesContainerContrastAndAdaptsPrimaryAndOutlinedButtonsAcrossAll64Palettes() {
+        val typo = Typography()
+        val lcarsLayout = LayoutPacks.LCARS
+        val standardLayout = LayoutPacks.DEFAULT
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            val mode = if (highContrast) "hc" else "normal"
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, lcarsLayout, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, lcarsLayout, highContrast = highContrast)
+                val look = LookResolver.resolve(lcarsLayout, cs, extra, highContrast = highContrast)
+                val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = highContrast)
+                val style = panelChromeStyle(
+                    pack = lcarsLayout,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typo,
+                    extra = extra,
+                    resolvedLook = look,
+                )
+
+                val contrastColor = resolvePanelHeaderContainerContrastColor(style)
+                assertNotNull("${palette.key}($mode) LCARS SWEEP header must propagate container contrast", contrastColor)
+                val headerBg = style.headerBackground
+
+                // OUTLINED ("Reset") button contrast against sweep header background
+                val outlinedTextRatio = ColorContrast.contrastRatio(contrastColor!!, headerBg)
+                if (outlinedTextRatio < look.textFloor) {
+                    failures += "${palette.key}($mode) SWEEP OUTLINED text ${"%.2f".format(outlinedTextRatio)}:1 < ${look.textFloor}"
+                }
+                val outlinedBorder = resolveThemedContainerOutlinedButtonBorder(
+                    borderColor = contrastColor,
+                    enabled = true,
+                    isRetroBevel = false,
+                    look = look,
+                    stateTokens = stateTokens,
+                )
+                assertNotNull(outlinedBorder)
+                val outlinedBorderRatio = ColorContrast.contrastRatio((outlinedBorder!!.brush as SolidColor).value, headerBg)
+                if (outlinedBorderRatio < look.chromeFloor) {
+                    failures += "${palette.key}($mode) SWEEP OUTLINED border ${"%.2f".format(outlinedBorderRatio)}:1 < ${look.chromeFloor}"
+                }
+
+                // PRIMARY ("Done") button adaptation against colliding sweep header background
+                val adaptedPrimary = resolveThemedContainerPrimaryButtonColors(
+                    containerContrastColor = contrastColor,
+                    containerBackgroundColor = headerBg,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = stateTokens,
+                )
+                assertNotNull("${palette.key}($mode) SWEEP PRIMARY button must adapt on cs.primary header", adaptedPrimary)
+                val (primaryFill, primaryText) = adaptedPrimary!!
+                val primaryFillRatio = ColorContrast.contrastRatio(primaryFill, headerBg)
+                val primaryTextRatio = ColorContrast.contrastRatio(primaryText, primaryFill)
+                if (primaryFillRatio < look.chromeFloor) {
+                    failures += "${palette.key}($mode) SWEEP PRIMARY fill vs header ${"%.2f".format(primaryFillRatio)}:1 < ${look.chromeFloor}"
+                }
+                if (primaryTextRatio < look.textFloor) {
+                    failures += "${palette.key}($mode) SWEEP PRIMARY text vs fill ${"%.2f".format(primaryTextRatio)}:1 < ${look.textFloor}"
+                }
+
+                // Standard transparent panel header must reset container contrast to null
+                val stdCs = buildLinkpointColorScheme(palette, standardLayout, highContrast = highContrast)
+                val stdExtra = buildLinkpointExtraColors(palette, standardLayout, highContrast = highContrast)
+                val stdLook = LookResolver.resolve(standardLayout, stdCs, stdExtra, highContrast = highContrast)
+                val stdStyle = panelChromeStyle(
+                    pack = standardLayout,
+                    accentColor = stdCs.primary,
+                    colorScheme = stdCs,
+                    typography = typo,
+                    extra = stdExtra,
+                    resolvedLook = stdLook,
+                )
+                assertNull(
+                    "${palette.key}($mode) transparent standard header must reset container contrast to null",
+                    resolvePanelHeaderContainerContrastColor(stdStyle),
+                )
+
+                // PRIMARY button must remain unchanged when host surface already passes chromeFloor
+                if (ColorContrast.contrastRatio(stdLook.primaryButtonContainer, stdCs.primaryContainer) >= stdLook.chromeFloor) {
+                    assertNull(
+                        "${palette.key}($mode) PRIMARY button must not override non-colliding primaryContainer",
+                        resolveThemedContainerPrimaryButtonColors(
+                            containerContrastColor = stdCs.onPrimaryContainer,
+                            containerBackgroundColor = stdCs.primaryContainer,
+                            look = stdLook,
+                            colorScheme = stdCs,
+                            stateTokens = ThemedControlStateTokens.resolve(stdLook, stdCs, highContrast = highContrast),
+                        ),
+                    )
+                }
+            }
+        }
+
+        assertTrue(
+            "LCARS SWEEP header button contrast failures:\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun canonicalLcarsShapeAndFloaterTokensPreserveGeometry() {
+        val lcars = LayoutPacks.LCARS
+        val defaults = LcarsChromeTokens.Default
+
+        assertEquals(
+            RoundedCornerShape(topStart = 24.dp, topEnd = 10.dp, bottomStart = 24.dp, bottomEnd = 10.dp),
+            LookResolver.panelShapeFor(lcars),
+        )
+        assertEquals(defaults.panelShape, LookResolver.panelShapeFor(lcars))
+        assertEquals(
+            RoundedCornerShape(topStart = 24.dp, topEnd = 10.dp, bottomStart = 0.dp, bottomEnd = 0.dp),
+            LookResolver.sheetTopShapeFor(lcars),
+        )
+        assertEquals(defaults.sheetTopShape, LookResolver.sheetTopShapeFor(lcars))
+        assertEquals(
+            RoundedCornerShape(topStart = 24.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 10.dp),
+            LookResolver.sheetLeadingEdgeShapeFor(lcars),
+        )
+        assertEquals(defaults.sheetLeadingEdgeShape, LookResolver.sheetLeadingEdgeShapeFor(lcars))
+        assertEquals(
+            RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 999.dp, bottomEnd = 999.dp),
+            LookResolver.inputShapeFor(lcars),
+        )
+        assertEquals(defaults.inputShape, LookResolver.inputShapeFor(lcars))
+
+        assertEquals(8.dp, defaults.sweepDeskBottomCornerDelta)
+        assertEquals(24.dp, defaults.floaterElbowBadgeMaxCapRadius)
+        assertEquals(RectangleShape, defaults.floaterElbowBadgeShape(0.dp))
+        assertEquals(
+            RoundedCornerShape(topStart = 16.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+            defaults.floaterElbowBadgeShape(16.dp),
+        )
+        assertEquals(
+            RoundedCornerShape(topStart = 24.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+            defaults.floaterElbowBadgeShape(32.dp),
+        )
     }
 }

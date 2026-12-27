@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
@@ -621,6 +622,8 @@ data class LcarsChromeTokens(
     val dialogSweepBodyVerticalPadding: Dp = 16.dp,
     val cardAccentBarWidth: Dp = 10.dp,
     val sweepDeskTitleBarEndPadding: Dp = 5.dp,
+    val sweepDeskBottomCornerDelta: Dp = 8.dp,
+    val floaterElbowBadgeMaxCapRadius: Dp = 24.dp,
     val toolHeaderHorizontalPadding: Dp = 12.dp,
     val toolHeaderVerticalPadding: Dp = 6.dp,
     val hudSurfaceBorderWidth: Dp = 1.5.dp,
@@ -648,6 +651,30 @@ data class LcarsChromeTokens(
         topEnd = 5.dp,
         bottomEnd = 5.dp,
     ),
+    val panelShape: Shape = RoundedCornerShape(
+        topStart = 24.dp,
+        topEnd = 10.dp,
+        bottomStart = 24.dp,
+        bottomEnd = 10.dp,
+    ),
+    val sheetTopShape: Shape = RoundedCornerShape(
+        topStart = 24.dp,
+        topEnd = 10.dp,
+        bottomStart = 0.dp,
+        bottomEnd = 0.dp,
+    ),
+    val sheetLeadingEdgeShape: Shape = RoundedCornerShape(
+        topStart = 24.dp,
+        topEnd = 0.dp,
+        bottomEnd = 0.dp,
+        bottomStart = 10.dp,
+    ),
+    val inputShape: Shape = RoundedCornerShape(
+        topStart = 6.dp,
+        bottomStart = 6.dp,
+        topEnd = 999.dp,
+        bottomEnd = 999.dp,
+    ),
 ) {
     /**
      * Total horizontal width required by `LcarsPanelSpine`, combining the vertical spine
@@ -655,6 +682,28 @@ data class LcarsChromeTokens(
      */
     val panelSpineTotalWidth: Dp
         get() = wideSpineWidth + panelSpineSweepBarHeight
+
+    /**
+     * Resolves the LCARS floater elbow badge shape for [capRadius], clamping to
+     * [floaterElbowBadgeMaxCapRadius] and falling back to [RectangleShape] when non-positive.
+     */
+    fun floaterElbowBadgeShape(capRadius: Dp): Shape {
+        val clampedRadius = capRadius.coerceAtMost(floaterElbowBadgeMaxCapRadius)
+        return if (clampedRadius <= 0.dp) {
+            RectangleShape
+        } else {
+            RoundedCornerShape(
+                topStart = clampedRadius,
+                topEnd = 0.dp,
+                bottomEnd = 0.dp,
+                bottomStart = 0.dp,
+            )
+        }
+    }
+
+    companion object {
+        val Default: LcarsChromeTokens = LcarsChromeTokens()
+    }
 }
 
 /**
@@ -714,6 +763,7 @@ data class ResolvedFloaterChrome(
     val panelRadius: Dp = 10.dp,
     val controlRadius: Dp = 8.dp,
     val shape: Shape,
+    val titleBarFocusShape: Shape = shape,
     val border: BorderStroke?,
     val borderWidth: Dp,
     val elevation: Dp,
@@ -977,6 +1027,7 @@ data class ResolvedLook(
     val lcars: LcarsChromeTokens = LcarsChromeTokens(),
     val desktopAdaptation: DesktopAdaptation = DesktopAdaptation.DEFAULT,
     val floaterChromeStates: ResolvedFloaterChromeStates? = null,
+    val frostedCardEnvelope: List<Color> = emptyList(),
 ) {
     /**
      * Alias for [cardShadowElevation] for shell/chrome callers that read drop-shadow elevation.

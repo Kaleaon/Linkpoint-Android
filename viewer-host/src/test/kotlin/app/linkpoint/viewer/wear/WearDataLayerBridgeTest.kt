@@ -32,8 +32,10 @@ import app.linkpoint.viewer.LocaleRefreshCoordinator
 import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.ViewerService
+import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.locale.AppLocaleController
 import com.google.android.gms.wearable.DataMap
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1641,5 +1643,100 @@ class WearDataLayerBridgeTest {
         assertFalse(canSendWearImReply(privacyShieldActive = false, rlvaEnabled = true, canSendIm = false))
         assertFalse(canSendWearImReply(privacyShieldActive = true, rlvaEnabled = false, canSendIm = true))
         assertFalse(canSendWearImReply(privacyShieldActive = true, rlvaEnabled = true, canSendIm = true))
+    }
+
+    @Test
+    fun `remote snapshot capture plays SNAPSHOT_SHUTTER on capture success and skips when viewport is inactive`() = runTest {
+        val playedSounds = mutableListOf<Pair<UiSoundEffect, Boolean>>()
+        val statuses = mutableListOf<WearCameraStatusSnapshot>()
+
+        executeRemoteSnapshotCapture(
+            countdownSeconds = 0,
+            viewportInactiveError = "Viewport inactive",
+            snapshotSaveFailedError = "Save failed",
+            hasActiveWorldViewport = { true },
+            captureJpegBytes = { byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte()) },
+            onPlayUiSound = { effect, respectDnd -> playedSounds += effect to respectDnd },
+            saveJpegBytes = { "Linkpoint_01.jpg" },
+            publishCameraStatus = { statuses += it },
+        )
+
+        assertEquals(listOf(UiSoundEffect.SNAPSHOT_SHUTTER to false), playedSounds)
+        assertEquals(
+            listOf(
+                WearCameraCaptureState.CAPTURING,
+                WearCameraCaptureState.SAVED,
+            ),
+            statuses.map { it.state },
+        )
+        assertEquals("Linkpoint_01.jpg", statuses.last().fileName)
+
+        // Inactive viewport initially skips capture and shutter sound.
+        playedSounds.clear()
+        statuses.clear()
+        var captureCalled = false
+        executeRemoteSnapshotCapture(
+            countdownSeconds = 0,
+            viewportInactiveError = "Viewport inactive",
+            snapshotSaveFailedError = "Save failed",
+            hasActiveWorldViewport = { false },
+            captureJpegBytes = {
+                captureCalled = true
+                byteArrayOf(1, 2, 3)
+            },
+            onPlayUiSound = { effect, respectDnd -> playedSounds += effect to respectDnd },
+            saveJpegBytes = { "unused.jpg" },
+            publishCameraStatus = { statuses += it },
+        )
+
+        assertFalse(captureCalled)
+        assertTrue(playedSounds.isEmpty())
+        assertEquals(listOf(WearCameraCaptureState.ERROR), statuses.map { it.state })
+        assertEquals("Viewport inactive", statuses.single().errorMessage)
+
+        // Viewport becoming inactive after countdown skips capture and shutter sound.
+        playedSounds.clear()
+        statuses.clear()
+        var viewportChecks = 0
+        executeRemoteSnapshotCapture(
+            countdownSeconds = 3,
+            viewportInactiveError = "Viewport inactive",
+            snapshotSaveFailedError = "Save failed",
+            hasActiveWorldViewport = { ++viewportChecks == 1 },
+            captureJpegBytes = {
+                captureCalled = true
+                byteArrayOf(1, 2, 3)
+            },
+            onPlayUiSound = { effect, respectDnd -> playedSounds += effect to respectDnd },
+            saveJpegBytes = { "unused.jpg" },
+            publishCameraStatus = { statuses += it },
+        )
+
+        assertFalse(captureCalled)
+        assertTrue(playedSounds.isEmpty())
+        assertEquals(
+            listOf(WearCameraCaptureState.CAPTURING, WearCameraCaptureState.ERROR),
+            statuses.map { it.state },
+        )
+
+        // Empty JPEG bytes skips shutter sound and publishes ERROR.
+        playedSounds.clear()
+        statuses.clear()
+        executeRemoteSnapshotCapture(
+            countdownSeconds = 0,
+            viewportInactiveError = "Viewport inactive",
+            snapshotSaveFailedError = "Save failed",
+            hasActiveWorldViewport = { true },
+            captureJpegBytes = { ByteArray(0) },
+            onPlayUiSound = { effect, respectDnd -> playedSounds += effect to respectDnd },
+            saveJpegBytes = { "unused.jpg" },
+            publishCameraStatus = { statuses += it },
+        )
+
+        assertTrue(playedSounds.isEmpty())
+        assertEquals(
+            listOf(WearCameraCaptureState.CAPTURING, WearCameraCaptureState.ERROR),
+            statuses.map { it.state },
+        )
     }
 }

@@ -183,7 +183,7 @@ internal fun resolveOrbitalRadioColors(
         ColorContrast.ensureMinContrastAgainstAll(
             fg = resolved.controlTrackOn,
             backgrounds = compositedRingBackgrounds,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = resolved.chromeFloor,
         )
     } else {
         Color.Transparent
@@ -966,7 +966,7 @@ private fun SkinSwitchIndicatorContent(
                     .size(width = 48.dp, height = 24.dp)
                     .clip(resolved.controlTrackShape)
                     .background(switchColors.track)
-                    .border(1.25.dp, switchColors.border, resolved.controlTrackShape)
+                    .border(switchColors.borderWidth, switchColors.border, resolved.controlTrackShape)
                     .padding(3.dp)
                     .testTag("skin_switch_cyberpunk"),
             ) {
@@ -1015,7 +1015,7 @@ private fun SkinSwitchIndicatorContent(
                     .size(width = 46.dp, height = 24.dp)
                     .clip(resolved.controlTrackShape)
                     .background(trackBg)
-                    .border(1.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
+                    .border(resolveEditorialControlBorderWidth(resolved), if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
                     .padding(3.dp)
                     .testTag("skin_switch_editorial"),
             ) {
@@ -1885,21 +1885,6 @@ internal fun resolveMacAquaSliderOrbColors(
     )
 }
 
-internal data class CyberpunkSwitchColors(
-    val track: Color,
-    val thumb: Color,
-    val border: Color,
-)
-
-internal fun resolveCyberpunkSwitchColors(
-    resolved: ResolvedLook,
-    checked: Boolean,
-): CyberpunkSwitchColors = CyberpunkSwitchColors(
-    track = if (checked) resolved.controlTrackOn else resolved.controlTrackOff,
-    thumb = if (checked) resolved.controlThumbOn else resolved.controlThumbOff,
-    border = if (checked) resolved.controlTrackOn else resolved.controlBorder,
-)
-
 internal data class ArtDecoCheckboxColors(
     val boxFill: Color,
     val border: Color,
@@ -2350,13 +2335,14 @@ private fun SkinCheckboxIndicatorContent(
         CheckboxControlStyle.CYBERPUNK_HUD -> {
             // Chamfered HUD frame with high-contrast telemetry border
             val hudShape = resolved.checkboxShape
+            val checkboxColors = resolveCyberpunkCheckboxColors(resolved, cs, checked)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(hudShape)
-                    .background(if (checked) resolved.controlTrackOn else cs.surfaceContainerLowest)
-                    .border(1.5.dp, if (checked) cs.primary else resolved.controlBorder, hudShape)
+                    .background(checkboxColors.boxFill)
+                    .border(checkboxColors.borderWidth, checkboxColors.border, hudShape)
                     .testTag("skin_checkbox_cyberpunk"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -2364,7 +2350,7 @@ private fun SkinCheckboxIndicatorContent(
                     Icon(
                         LinkpointIcons.Status.Confirm,
                         contentDescription = null,
-                        tint = resolved.controlThumbOn,
+                        tint = checkboxColors.checkTint,
                         modifier = Modifier.size(13.dp),
                     )
                 }
@@ -2379,7 +2365,7 @@ private fun SkinCheckboxIndicatorContent(
                     .size(20.dp)
                     .clip(boxShape)
                     .background(if (checked) resolved.controlTrackOn else Color.Transparent)
-                    .border(1.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, boxShape)
+                    .border(resolveEditorialControlBorderWidth(resolved), if (checked) resolved.controlTrackOn else resolved.controlBorder, boxShape)
                     .testTag("skin_checkbox_editorial"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -2876,13 +2862,14 @@ private fun SkinRadioIndicatorContent(
         RadioControlStyle.CYBERPUNK_HUD -> {
             // Chamfered HUD radio frame with matching chamfered inner pip
             val hudShape = resolved.radioShape
+            val radioColors = resolveCyberpunkRadioColors(resolved, cs, selected)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(hudShape)
-                    .background(cs.surfaceContainerLowest)
-                    .border(1.5.dp, if (selected) cs.primary else resolved.controlBorder, hudShape)
+                    .background(radioColors.ringFill)
+                    .border(radioColors.borderWidth, radioColors.border, hudShape)
                     .testTag("skin_radio_cyberpunk"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -2891,7 +2878,7 @@ private fun SkinRadioIndicatorContent(
                         modifier = Modifier
                             .size(10.dp)
                             .clip(resolved.controlThumbShape)
-                            .background(resolved.controlTrackOn),
+                            .background(radioColors.pipFill),
                     )
                 }
             }
@@ -2905,7 +2892,7 @@ private fun SkinRadioIndicatorContent(
                     .size(20.dp)
                     .clip(ringShape)
                     .border(
-                        width = if (selected) 1.5.dp else 1.dp,
+                        width = resolveEditorialRadioBorderWidth(resolved, selected = selected),
                         color = if (selected) resolved.controlTrackOn else resolved.controlBorder,
                         shape = ringShape,
                     )
@@ -2929,6 +2916,7 @@ private fun SkinRadioIndicatorContent(
                 resolved = resolved,
                 activeSurface = resolved.cardContrastSurface,
                 selected = selected,
+                surfaceEnvelope = if (glassEnabled) resolved.frostedCardEnvelope else emptyList(),
             )
             Box(
                 modifier = modifier
@@ -3358,13 +3346,14 @@ fun SkinSlider(
                         }
 
                         SliderThumbStyle.CYBERPUNK_HUD -> {
+                            val thumbColors = resolveCyberpunkSliderThumbColors(resolved)
                             Box(
                                 modifier = Modifier
                                     .size(width = 14.dp, height = 20.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                     .clip(resolved.controlThumbShape)
-                                    .background(resolved.controlTrackOn)
-                                    .border(1.dp, resolved.controlThumbOn, resolved.controlThumbShape)
+                                    .background(thumbColors.fill)
+                                    .border(thumbColors.borderWidth, thumbColors.border, resolved.controlThumbShape)
                                     .testTag("skin_slider_thumb_cyberpunk"),
                             )
                         }
@@ -3822,6 +3811,10 @@ internal data class HairlineSliderTrackColors(
 )
 
 internal fun resolveBrutalistControlBorderWidth(resolved: ResolvedLook): Dp = resolved.controlBorderWidth
+
+internal fun resolveEditorialControlBorderWidth(resolved: ResolvedLook): Dp = resolved.controlBorderWidth
+
+internal fun resolveEditorialRadioBorderWidth(resolved: ResolvedLook, selected: Boolean): Dp = if (selected) resolved.controlBorderWidth.coerceAtLeast(1.5.dp) else resolved.controlBorderWidth
 
 internal fun resolveSegmentedBlockCornerRadius(resolved: ResolvedLook): Dp = if (resolved.navChrome == NavChrome.BOTTOM_TERMINAL) 4.dp else 0.dp
 

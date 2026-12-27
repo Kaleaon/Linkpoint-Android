@@ -796,7 +796,7 @@ class TeleportSessionLifecycleTest {
             // 3. Pending override expires after grace window so server update (+0.15m) is not shadowed forever.
             session.setLocalHoverHeight(1.20f, syncToGrid = false)
             assertTrue(session.hasPendingHoverHeightOverride)
-            fakeClockMs += ViewerSession.HOVER_OVERRIDE_GRACE_MS + 100L
+            fakeClockMs += HOVER_OVERRIDE_GRACE_MS + 100L
             sim.inject(buildAvatarAppearancePacket(sim.agent, cofVersion = 5, hoverZ = 0.15f))
             val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "cofVersion >= 5") { s ->
                 s.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 5 }
@@ -937,7 +937,7 @@ class TeleportSessionLifecycleTest {
             // A pending hover override must remain active when AppearanceHover is omitted, even past the grace window.
             session.setLocalHoverHeight(0.75f, syncToGrid = false)
             assertTrue(session.hasPendingHoverHeightOverride)
-            fakeClockMs += ViewerSession.HOVER_OVERRIDE_GRACE_MS + 500L
+            fakeClockMs += HOVER_OVERRIDE_GRACE_MS + 500L
             sim.inject(buildPacket(sim.agent, cofVersion = 3, hoverZ = null, attachments = null))
             val selfAfterOverrideOmitted = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "self cofVersion >= 3") { s ->
                 s.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 3 }
@@ -1236,7 +1236,7 @@ class TeleportSessionLifecycleTest {
                     val _ = session.capabilities.awaitStateValue(timeoutMs = 5_000, what = "dest EventQueueGet") {
                         it["EventQueueGet"]?.takeIf { eq -> eq == "https://caps.test/dest/eq" }
                     }
-                    assertEquals(ViewerSession.TeleportProtocolStage.IDLE, session.currentTeleportProtocolStage)
+                    assertEquals(TeleportProtocolStage.IDLE, session.currentTeleportProtocolStage)
                     val destCircuit = session.currentCircuit
 
                     // Populate scene and heightmap in Destination, then deliver late duplicates on both transports.
@@ -1262,7 +1262,7 @@ class TeleportSessionLifecycleTest {
                     assertEquals(destCircuit, session.currentCircuit)
                     assertEquals(
                         "late duplicate TeleportFinish must keep teleportProtocolStage at IDLE",
-                        ViewerSession.TeleportProtocolStage.IDLE,
+                        TeleportProtocolStage.IDLE,
                         session.currentTeleportProtocolStage,
                     )
                     assertNotNull("scene must not be cleared by duplicate TeleportFinish", session.scene.findByFullId(markerId))

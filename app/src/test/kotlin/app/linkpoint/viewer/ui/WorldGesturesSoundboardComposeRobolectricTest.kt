@@ -39,6 +39,8 @@ import app.linkpoint.viewer.data.GestureTileIcon
 import app.linkpoint.viewer.data.GestureTileStyle
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -142,6 +144,63 @@ class WorldGesturesSoundboardComposeRobolectricTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         assertEquals(waveId, toggledFavoriteId)
+    }
+
+    @Test
+    fun soundboardTileDispatchesButtonTapAudioForTapLongPressAndEnabledCustomAction() {
+        val (active, inv) = sampleGestures()
+        val waveId = active[0].itemId
+        val recordedSounds = mutableListOf<UiInteractionSound>()
+        var playedId: UUID? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { recordedSounds += it }) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    WorldGesturesSheetContent(
+                        activeGestures = active,
+                        inventoryGestures = inv,
+                        initialMode = WorldGesturesViewMode.SOUNDBOARD,
+                        soundboardState = GestureSoundboardState(
+                            favoriteIds = listOf(waveId),
+                        ),
+                        onPlayActive = { playedId = it.itemId },
+                        embeddedInSheet = true,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val waveTile = composeRule.onNodeWithTag("world_gesture_soundboard_tile_$waveId")
+
+        // Single tap dispatches BUTTON_TAP and plays the gesture.
+        val _ = waveTile.performClick()
+        composeRule.waitForIdle()
+        assertEquals(waveId, playedId)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), recordedSounds)
+
+        // Long-press dispatches BUTTON_TAP and opens customization.
+        recordedSounds.clear()
+        val _ = waveTile.performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        assertEquals(UiInteractionSound.BUTTON_TAP, recordedSounds.firstOrNull())
+        assertEquals(1, recordedSounds.count { it == UiInteractionSound.BUTTON_TAP })
+        val _ = composeRule.onNodeWithTag("world_gesture_customize_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_gesture_customize_done").performClick()
+        composeRule.waitForIdle()
+
+        // Enabled tile exposes a single audio-aware CustomAccessibilityAction.
+        recordedSounds.clear()
+        val customActions = waveTile.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        val matchingCustomizeActions = customActions.filter { it.label == "Customize Dance Wave" }
+        assertEquals(1, matchingCustomizeActions.size)
+        composeRule.runOnIdle {
+            assertTrue(matchingCustomizeActions.single().action())
+        }
+        composeRule.waitForIdle()
+        assertEquals(UiInteractionSound.BUTTON_TAP, recordedSounds.firstOrNull())
+        assertEquals(1, recordedSounds.count { it == UiInteractionSound.BUTTON_TAP })
+        val _ = composeRule.onNodeWithTag("world_gesture_customize_dialog").assertIsDisplayed()
     }
 
     @Test
@@ -294,21 +353,24 @@ class WorldGesturesSoundboardComposeRobolectricTest {
         val (active, inv) = sampleGestures()
         val waveId = active[0].itemId
         val danceId = active[1].itemId
+        val recordedSounds = mutableListOf<UiInteractionSound>()
         var playedId: UUID? = null
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                WorldGesturesSheetContent(
-                    activeGestures = active,
-                    inventoryGestures = inv,
-                    gesturesEnabled = false,
-                    initialMode = WorldGesturesViewMode.SOUNDBOARD,
-                    soundboardState = GestureSoundboardState(
-                        favoriteIds = listOf(waveId),
-                    ),
-                    onPlayActive = { playedId = it.itemId },
-                    embeddedInSheet = true,
-                )
+            CompositionLocalProvider(LocalUiAudioFeedback provides { recordedSounds += it }) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    WorldGesturesSheetContent(
+                        activeGestures = active,
+                        inventoryGestures = inv,
+                        gesturesEnabled = false,
+                        initialMode = WorldGesturesViewMode.SOUNDBOARD,
+                        soundboardState = GestureSoundboardState(
+                            favoriteIds = listOf(waveId),
+                        ),
+                        onPlayActive = { playedId = it.itemId },
+                        embeddedInSheet = true,
+                    )
+                }
             }
         }
         composeRule.waitForIdle()
@@ -329,10 +391,11 @@ class WorldGesturesSoundboardComposeRobolectricTest {
             .fetchSemanticsNode()
         assertFalse(SemanticsProperties.StateDescription in danceTileNode.config)
 
-        // When gesturesEnabled = false, tapping the play surface must not invoke onPlayActive.
+        // When gesturesEnabled = false, tapping the play surface must not invoke onPlayActive or audio.
         val _ = waveTile.performClick()
         composeRule.waitForIdle()
         assertNull(playedId)
+        assertTrue("Disabled tile tap must not emit audio, got $recordedSounds", recordedSounds.isEmpty())
 
         // Dedicated 48dp customize button still opens customization when gesturesEnabled = false.
         val _ = composeRule.onNodeWithTag("world_gesture_soundboard_customize_$waveId")
@@ -345,7 +408,8 @@ class WorldGesturesSoundboardComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_gesture_customize_done").performClick()
         composeRule.waitForIdle()
 
-        // TalkBack CustomAccessibilityAction on the tile also opens customization when gesturesEnabled = false.
+        // TalkBack CustomAccessibilityAction on the tile also opens customization and emits BUTTON_TAP when gesturesEnabled = false.
+        recordedSounds.clear()
         val customActions = waveTile.fetchSemanticsNode().config[SemanticsActions.CustomActions]
         val customizeAction = customActions.firstOrNull { it.label == "Customize Dance Wave" }
         assertNotNull("Expected 'Customize Dance Wave' CustomAccessibilityAction", customizeAction)
@@ -353,6 +417,8 @@ class WorldGesturesSoundboardComposeRobolectricTest {
             assertTrue(customizeAction!!.action())
         }
         composeRule.waitForIdle()
+        assertEquals(UiInteractionSound.BUTTON_TAP, recordedSounds.firstOrNull())
+        assertEquals(1, recordedSounds.count { it == UiInteractionSound.BUTTON_TAP })
         val _ = composeRule.onNodeWithTag("world_gesture_customize_dialog").assertIsDisplayed()
     }
 

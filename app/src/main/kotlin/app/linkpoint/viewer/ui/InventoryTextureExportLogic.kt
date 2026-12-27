@@ -1,9 +1,18 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TgaImageEncoder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.OutputStream
+import kotlin.math.max
 
 /** Export file format supported by `InventoryTexturePreviewDialog`. */
 enum class TextureExportFormat(
@@ -92,5 +101,77 @@ object InventoryTextureExportLogic {
             }
         }
         return name
+    }
+}
+
+/**
+ * Returns the maximum preview bitmap dimension (in pixels) for [InventoryTexturePreviewDialog]
+ * on [deviceTier].
+ */
+internal fun texturePreviewMaxDimensionPx(deviceTier: DeviceTier): Int = when (deviceTier) {
+    DeviceTier.CONSTRAINED -> 512
+    DeviceTier.STANDARD, DeviceTier.HIGH_END -> 1024
+}
+
+/**
+ * Converts an RGBA8 [TextureData] mip level 0 (bottom-up or [TextureData.isTopDown]) into an
+ * upright full-resolution Android `ARGB_8888` [Bitmap] via [TextureData.toUiBitmap] without
+ * allocating an intermediate `IntArray`.
+ */
+internal fun textureDataToAndroidBitmap(data: TextureData): Bitmap? {
+    val maxDim = max(data.width, data.height)
+    if (maxDim <= 0) return null
+    return data.toUiBitmap(maxDimensionPx = maxDim)
+}
+
+/**
+ * Fetches full-resolution [TextureData] on demand, encodes it to PNG or TGA via [writeOutput],
+ * and recycles any temporary PNG [Bitmap] in a `finally` block.
+ */
+internal suspend fun exportFullResolutionTexture(
+    format: TextureExportFormat,
+    loadFullResTexture: suspend () -> TextureData?,
+    writeOutput: suspend ((OutputStream) -> Unit) -> Result<Unit>,
+    downloadFailedMessage: String,
+    bufferEmptyMessage: String,
+    encodeFailedMessage: String,
+    decodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    onTempPngBitmapAllocated: ((Bitmap) -> Unit)? = null,
+): Result<Unit> {
+    val fullResTexture = loadFullResTexture()
+        ?: return Result.failure(IllegalStateException(downloadFailedMessage))
+    var tempPngBitmap: Bitmap? = null
+    return try {
+        if (format == TextureExportFormat.PNG) {
+            tempPngBitmap = withContext(decodeDispatcher) {
+                textureDataToAndroidBitmap(fullResTexture)
+            }
+            val pngBitmap = tempPngBitmap
+                ?: return Result.failure(IllegalStateException(bufferEmptyMessage))
+            onTempPngBitmapAllocated?.invoke(pngBitmap)
+        }
+        withContext(ioDispatcher) {
+            writeOutput { out ->
+                when (format) {
+                    TextureExportFormat.PNG -> {
+                        val compressed = tempPngBitmap!!.compress(Bitmap.CompressFormat.PNG, 100, out)
+                        if (!compressed) {
+                            error(encodeFailedMessage)
+                        }
+                    }
+
+                    TextureExportFormat.TGA -> {
+                        TgaImageEncoder.encode(fullResTexture, out)
+                    }
+                }
+            }
+        }
+    } finally {
+        val bmp = tempPngBitmap
+        tempPngBitmap = null
+        if (bmp != null && !bmp.isRecycled) {
+            bmp.recycle()
+        }
     }
 }
