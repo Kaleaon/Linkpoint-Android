@@ -1250,7 +1250,7 @@ class AutoPilotStepTest {
                 assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
 
                 // No vertical progress across vertical stall window -> completes on horizontal arrival.
-                nowMs.addAndGet(ViewerSession.AUTOPILOT_VERTICAL_STALL_TIMEOUT_MS)
+                nowMs.addAndGet(AUTOPILOT_VERTICAL_STALL_TIMEOUT_MS)
                 s.stepAutoPilot()
                 assertEquals(
                     "Blocked altitude within horizontal stop distance must complete cleanly",
@@ -1262,7 +1262,7 @@ class AutoPilotStepTest {
                 s.setAgentPositionForTest(Vec3(100f, 100f, 25f))
                 assertTrue(s.startAutoPilotTo(160f, 100f, z = null, label = "Blocked Wall"))
                 assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
-                nowMs.addAndGet(ViewerSession.AUTOPILOT_STALL_TIMEOUT_MS)
+                nowMs.addAndGet(AUTOPILOT_STALL_TIMEOUT_MS)
                 s.stepAutoPilot()
                 assertEquals(AutoPilotState.Idle, s.autoPilot.value)
                 assertTrue(
@@ -1284,7 +1284,7 @@ class AutoPilotStepTest {
                 )
                 assertTrue(s.startFollowAvatar(friendId, "Stationary Friend"))
                 assertTrue(s.autoPilot.value is AutoPilotState.Following)
-                nowMs.addAndGet(ViewerSession.AUTOPILOT_STALL_TIMEOUT_MS * 3)
+                nowMs.addAndGet(AUTOPILOT_STALL_TIMEOUT_MS * 3)
                 s.stepAutoPilot()
                 assertTrue("Following must not abort due to stall timeout", s.autoPilot.value is AutoPilotState.Following)
                 s.stopAutoPilot()
@@ -1453,7 +1453,7 @@ class AutoPilotStepTest {
                 val _ = s.scene.awaitSceneValue(what = "simulator ground sit animation") {
                     it.avatarAppearance(sim.agent)?.animations?.takeIf(AvatarAnimations::isGroundSitting)
                 }
-                nowMs.addAndGet(ViewerSession.SIT_TRANSITION_GRACE_MS + 1L)
+                nowMs.addAndGet(SIT_TRANSITION_GRACE_MS + 1L)
                 val previousWakeGen = s._agentUpdateCycleProgress.value.requestedWakeGen
                 s.onBackgroundHeartbeatAndFlush()
                 val _ = s._agentUpdateCycleProgress.awaitState(what = "seated idle AgentUpdate cycle") {
@@ -1591,7 +1591,7 @@ class AutoPilotStepTest {
                 )
 
                 // While friend remains stationary at the same airborne coordinates, do not re-engage FLY.
-                nowMs.addAndGet(ViewerSession.AUTOPILOT_FLIGHT_SUPPRESSION_COOLDOWN_MS)
+                nowMs.addAndGet(AUTOPILOT_FLIGHT_SUPPRESSION_COOLDOWN_MS)
                 s.stepAutoPilot()
                 assertFalse("Static airborne friend must stay suppressed after forced landing", s.isFlying.value)
                 assertFalse(s.flightStateSnapshotForTest().third)
@@ -1639,7 +1639,7 @@ class AutoPilotStepTest {
                 assertTrue("Initial follow toward airborne friend should engage flight", s.isFlying.value)
 
                 // Stall vertically for 2500 ms -> flight suppression latches.
-                nowMs.addAndGet(ViewerSession.AUTOPILOT_VERTICAL_STALL_TIMEOUT_MS)
+                nowMs.addAndGet(AUTOPILOT_VERTICAL_STALL_TIMEOUT_MS)
                 s.stepAutoPilot()
                 assertTrue(s.autoPilot.value is AutoPilotState.Following)
                 assertEquals(
@@ -1660,7 +1660,7 @@ class AutoPilotStepTest {
                 )
 
                 // Once cooldown elapses, the prior shift from suppressed target clears suppression and resumes flight.
-                nowMs.addAndGet(ViewerSession.AUTOPILOT_FLIGHT_SUPPRESSION_COOLDOWN_MS)
+                nowMs.addAndGet(AUTOPILOT_FLIGHT_SUPPRESSION_COOLDOWN_MS)
                 s.stepAutoPilot()
                 assertNull("Suppression must clear after cooldown when target shifted", s.autoPilotFlightSuppression)
                 assertTrue("Follower must resume flight once target shifted into open air", s.isFlying.value)

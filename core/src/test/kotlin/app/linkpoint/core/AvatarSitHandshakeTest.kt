@@ -3196,7 +3196,7 @@ class AvatarSitHandshakeTest {
                 }
 
                 assertTrue(session.sitOn(distantId))
-                repeat(ViewerSession.MAX_SIT_AUTOPILOT_RE_REQUESTS) { attempt ->
+                repeat(MAX_SIT_AUTOPILOT_RE_REQUESTS) { attempt ->
                     val expectedCount = attempt + 1
                     grid.awaitCondition(what = "AgentRequestSit #$expectedCount sent") {
                         it.sitRequestsReceived.count { req -> req.first == distantId } == expectedCount
@@ -3220,7 +3220,7 @@ class AvatarSitHandshakeTest {
                 assertEquals(SessionNoticeReason.UnableToSitOnObject, notice.typedReason)
                 assertEquals(
                     "Re-request loop must be capped at MAX_SIT_AUTOPILOT_RE_REQUESTS retries",
-                    ViewerSession.MAX_SIT_AUTOPILOT_RE_REQUESTS + 1,
+                    MAX_SIT_AUTOPILOT_RE_REQUESTS + 1,
                     grid.sitRequestsReceived.count { it.first == distantId },
                 )
                 assertEquals(AutoPilotState.Idle, session.autoPilot.value)
