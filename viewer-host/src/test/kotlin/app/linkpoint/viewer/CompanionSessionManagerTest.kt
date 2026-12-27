@@ -178,6 +178,9 @@ class CompanionSessionManagerTest {
         probeAfterHandoverAction: suspend (ViewerSession) -> Unit = { session ->
             session.probeOrReconnectAfterHandover()
         },
+        rebindActiveTransportAction: suspend (ViewerSession) -> Boolean = { session ->
+            session.rebindActiveTransport()
+        },
         networkMonitor: NetworkMonitor = BasicNetworkMonitor(initialOnline = true),
         autoReconnectEnabledProvider: () -> Boolean = { true },
         credentialsProvider: (SavedAccountProfile) -> CompanionReconnectCredentials? = { null },
@@ -222,6 +225,7 @@ class CompanionSessionManagerTest {
         heartbeatAction = heartbeatAction,
         completePendingPauseAction = completePendingPauseAction,
         probeAfterHandoverAction = probeAfterHandoverAction,
+        rebindActiveTransportAction = rebindActiveTransportAction,
         networkMonitor = networkMonitor,
         autoReconnectEnabledProvider = autoReconnectEnabledProvider,
         credentialsProvider = credentialsProvider,
@@ -1073,6 +1077,71 @@ class CompanionSessionManagerTest {
         manager.probeOrReconnectAfterHandover()
         assertTrue(heartbeatCalls.isEmpty())
         assertTrue(probeCalls.isEmpty())
+    }
+
+    @Test
+    fun rebindActiveTransportFansOutToActiveCompanionsAndReportsFailures() = runTest(UnconfinedTestDispatcher()) {
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        val rebindCalls = mutableListOf<ViewerSession>()
+        var failAria = false
+        var throwAria = false
+
+        val manager = createManager(
+            testScope = this,
+            createdSessions = sessions,
+            rebindActiveTransportAction = { session ->
+                val _ = rebindCalls.add(session)
+                val isAria = session === sessions[profileAria.normalizedIdentity()]
+                if (isAria && throwAria) {
+                    throw IllegalStateException("simulated rebind exception")
+                }
+                !(isAria && failAria)
+            },
+        )
+
+        // No active companions -> no-op returns true.
+        assertFalse(manager.hasActiveTransportSessions())
+        assertTrue(manager.rebindActiveTransport())
+        assertTrue(rebindCalls.isEmpty())
+
+        val ariaScope = profileAria.normalizedIdentity()
+        val kaiScope = profileKai.normalizedIdentity()
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        val _ = manager.startCompanion(profileKai, Grid.AGNI, "secret", "", true)
+
+        val ariaSession = requireNotNull(sessions[ariaScope])
+        val kaiSession = requireNotNull(sessions[kaiScope])
+
+        setSessionFlow(ariaSession, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(kaiSession, "_state", ConnectionState.RECONNECTING)
+        assertTrue(manager.hasActiveTransportSessions())
+
+        // Both CONNECTED and RECONNECTING companions rebind successfully.
+        assertTrue(manager.rebindActiveTransport())
+        assertEquals(setOf(ariaSession, kaiSession), rebindCalls.toSet())
+
+        // Returning false from one companion still rebinds siblings and returns false overall.
+        rebindCalls.clear()
+        failAria = true
+        assertFalse(manager.rebindActiveTransport())
+        assertEquals(setOf(ariaSession, kaiSession), rebindCalls.toSet())
+
+        // Throwing from one companion is isolated and returns false overall.
+        rebindCalls.clear()
+        failAria = false
+        throwAria = true
+        assertFalse(manager.rebindActiveTransport())
+        assertEquals(setOf(ariaSession, kaiSession), rebindCalls.toSet())
+
+        // Disconnected companions are skipped.
+        rebindCalls.clear()
+        throwAria = false
+        manager.disconnectCompanion(ariaScope)
+        setSessionFlow(kaiSession, "_state", ConnectionState.DISCONNECTED)
+        manager.disconnectCompanion(kaiScope)
+        assertFalse(manager.hasActiveTransportSessions())
+        assertTrue(manager.rebindActiveTransport())
+        assertTrue(rebindCalls.isEmpty())
     }
 
     @Test
