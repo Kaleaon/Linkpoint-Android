@@ -2944,4 +2944,3 @@ internal suspend fun ViewerSession.buyObjectAsyncImpl(
     }
     return dispatchObjectPurchase(prepared, saleType, salePrice, destFolderId)
 }
-
