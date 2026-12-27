@@ -19,8 +19,6 @@ import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -169,7 +167,7 @@ class RlvaTeleportAndForceSitLockTest {
     fun crossObjectUnsitLockBlocksForceUnsitSitSitGroundAndTptoWhileSameObjectSucceeds() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -261,7 +259,7 @@ class RlvaTeleportAndForceSitLockTest {
     @Test
     fun acceptTpAutoAcceptsLureWhileBusyAndFallsThroughWithoutToastWhenSeatedUnderUnsit() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob())
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
                 scope = scope,

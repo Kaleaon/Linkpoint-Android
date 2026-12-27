@@ -18,8 +18,6 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireWriter
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -106,7 +104,7 @@ class ExperienceScriptBindingProtocolTest {
         val metadataRequests = CopyOnWriteArrayList<Map<String, Any?>>()
 
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob())
+            val sc = liveIoTestScope()
             val http = object : Http {
                 override suspend fun get(
                     url: String,
@@ -210,7 +208,7 @@ class ExperienceScriptBindingProtocolTest {
         val callCount = AtomicInteger(0)
 
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob())
+            val sc = liveIoTestScope()
             val http = object : Http {
                 override suspend fun get(
                     url: String,
@@ -275,7 +273,7 @@ class ExperienceScriptBindingProtocolTest {
         val agentPayloads = CopyOnWriteArrayList<Map<String, Any?>>()
 
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob())
+            val sc = liveIoTestScope()
             val http = object : Http {
                 override suspend fun get(
                     url: String,
@@ -442,7 +440,7 @@ class ExperienceScriptBindingProtocolTest {
         val uploadedExperienceByItem = linkedMapOf<UUID, UUID?>()
 
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob())
+            val sc = liveIoTestScope()
             val http = object : Http {
                 override suspend fun get(
                     url: String,
