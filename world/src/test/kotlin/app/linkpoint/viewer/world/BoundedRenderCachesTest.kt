@@ -926,7 +926,7 @@ class BoundedRenderCachesTest {
         assertTrue("ViewerHost forwards trimMemory to active engine", host.contains("activeRenderEngineRegistry.dispatchTrimMemory(tier)"))
         assertTrue(
             "ViewerHost flushes live GPU textures, geometry, and media on full cache clears and grid switches",
-            host.contains("flushTextures = true,\n            flushGeometry = true,\n            flushMedia = true,"),
+            Regex("""flushTextures = true,\s+flushGeometry = true,\s+flushMedia = true,""").containsMatchIn(host),
         )
         assertTrue(
             "ViewerHost flushes live GPU textures and media on TEXTURES bucket clear",
