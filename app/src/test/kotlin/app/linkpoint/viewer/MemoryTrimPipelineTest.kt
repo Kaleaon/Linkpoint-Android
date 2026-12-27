@@ -27,6 +27,7 @@ import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.maxTextureDimension
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.DeferredTextureDestroyQueue
 import app.linkpoint.viewer.world.FakeWorldRenderEngine

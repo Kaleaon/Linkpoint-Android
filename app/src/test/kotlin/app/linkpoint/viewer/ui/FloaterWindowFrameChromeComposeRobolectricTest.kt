@@ -28,6 +28,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
@@ -81,6 +83,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
+import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -162,9 +165,11 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomEnd = 14.dp, bottomStart = 14.dp),
             activeExpanded.shape,
         )
-        val _ = composeRule.onNodeWithTag("floater_elbow_badge_chat")
+        val activeExpandedBadge = composeRule.onNodeWithTag("floater_elbow_badge_chat")
             .assertIsDisplayed()
-            .assertTextEquals("LCARS")
+            .fetchSemanticsNode()
+        assertEquals("LCARS", activeExpandedBadge.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(activeExpandedBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
         val _ = composeRule.onNodeWithTag("floater_body_chat").assertIsDisplayed()
         for (tag in listOf("floater_shade_chat", "floater_minimise_chat", "floater_close_chat")) {
             val _ = composeRule.onNodeWithTag(tag)
@@ -177,9 +182,11 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         val inactiveExpanded = requireNotNull(capturedChrome)
         assertEquals("SYS", inactiveExpanded.elbowBadge.label)
-        val _ = composeRule.onNodeWithTag("floater_elbow_badge_chat")
+        val inactiveExpandedBadge = composeRule.onNodeWithTag("floater_elbow_badge_chat")
             .assertIsDisplayed()
-            .assertTextEquals("SYS")
+            .fetchSemanticsNode()
+        assertEquals("SYS", inactiveExpandedBadge.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(inactiveExpandedBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
         val _ = composeRule.onNodeWithTag("floater_body_chat").assertIsDisplayed()
 
         // State 3: Active + Shaded
@@ -191,9 +198,11 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val activeShaded = requireNotNull(capturedChrome)
         assertEquals(RoundedCornerShape(22.dp), activeShaded.shape)
         assertEquals("LCARS", activeShaded.elbowBadge.label)
-        val _ = composeRule.onNodeWithTag("floater_elbow_badge_chat")
+        val activeShadedBadge = composeRule.onNodeWithTag("floater_elbow_badge_chat")
             .assertIsDisplayed()
-            .assertTextEquals("LCARS")
+            .fetchSemanticsNode()
+        assertEquals("LCARS", activeShadedBadge.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(activeShadedBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
         composeRule.onNodeWithTag("floater_body_chat").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_floater_chat")
             .assertHeightIsEqualTo(maxOf(activeShaded.titleBarHeight, 48.dp))
@@ -209,9 +218,11 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val inactiveShaded = requireNotNull(capturedChrome)
         assertEquals(RoundedCornerShape(22.dp), inactiveShaded.shape)
         assertEquals("SYS", inactiveShaded.elbowBadge.label)
-        val _ = composeRule.onNodeWithTag("floater_elbow_badge_chat")
+        val inactiveShadedBadge = composeRule.onNodeWithTag("floater_elbow_badge_chat")
             .assertIsDisplayed()
-            .assertTextEquals("SYS")
+            .fetchSemanticsNode()
+        assertEquals("SYS", inactiveShadedBadge.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(inactiveShadedBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
         composeRule.onNodeWithTag("floater_body_chat").assertDoesNotExist()
 
         // Interactive callbacks remain wired in shaded state
@@ -262,9 +273,11 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         }
 
         // Start in LCARS
-        val _ = composeRule.onNodeWithTag("floater_elbow_badge_radar")
+        val radarBadge = composeRule.onNodeWithTag("floater_elbow_badge_radar")
             .assertIsDisplayed()
-            .assertTextEquals("LCARS")
+            .fetchSemanticsNode()
+        assertEquals("LCARS", radarBadge.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(radarBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
 
         // Switch to Win95 (BEVEL frame & BEVEL 28dp action buttons, no elbow badge)
         composeRule.runOnIdle { activeLayout = LayoutPacks.WIN95 }
@@ -3399,6 +3412,134 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("floater_art_deco_frame_pack_iso").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun orbitalHudExpandedClears26dpCornerArcAt2xFontScaleAndAlignsTopRoundedFocusRing() {
+        var capturedExpandedChrome: ResolvedFloaterChrome? = null
+        var capturedShadedChrome: ResolvedFloaterChrome? = null
+        var shaded by mutableStateOf(false)
+        var rootView: View? = null
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.ORBITAL,
+                ) {
+                    rootView = LocalView.current
+                    val look = LocalLinkpointLook.current
+                    capturedExpandedChrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
+                    capturedShadedChrome = look.resolveFloaterChrome(isActive = true, isShaded = true)
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "orbital_corner_clearance",
+                            title = "Orbital Navigation",
+                            rect = LpRect(40, 40, 380, 300),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = shaded,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = { shaded = !shaded },
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Orbital Body", modifier = Modifier.testTag("orbital_corner_body"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expandedChrome = requireNotNull(capturedExpandedChrome)
+        val shadedChrome = requireNotNull(capturedShadedChrome)
+        assertEquals(RoundedCornerShape(26.dp), expandedChrome.shape)
+        assertEquals(RoundedCornerShape(14.dp), shadedChrome.shape)
+        assertEquals(
+            RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+            expandedChrome.titleBarFocusShape,
+        )
+        assertEquals(RoundedCornerShape(14.dp), shadedChrome.titleBarFocusShape)
+
+        val floaterBounds = composeRule.onNodeWithTag("desktop_floater_orbital_corner_clearance")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val titlebarBounds = composeRule.onNodeWithTag("floater_titlebar_orbital_corner_clearance")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val titleBounds = composeRule.onNodeWithTag("floater_title_orbital_corner_clearance")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val closeBounds = composeRule.onNodeWithTag("floater_close_orbital_corner_clearance")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+
+        // Titlebar outer contour (where linkpointDpadCapture draws) matches the full floater width before inner padding.
+        assertEquals(
+            "Titlebar focus contour left edge must align with floater outer edge",
+            floaterBounds.left.value,
+            titlebarBounds.left.value,
+            1.0f,
+        )
+        assertEquals(
+            "Titlebar focus contour right edge must align with floater outer edge",
+            floaterBounds.right.value,
+            titlebarBounds.right.value,
+            1.0f,
+        )
+
+        // At 2.0x font scale, titleSmall starts near y=4dp where the 26dp top-left arc chord inset is 12.14dp.
+        val titleStartInsetDp = (titleBounds.left - floaterBounds.left).value
+        assertTrue(
+            "Orbital HUD 2.0x title start inset (${titleStartInsetDp}dp) must clear 26dp corner chord (12.14dp) with >= 14dp padding",
+            titleStartInsetDp >= 14.0f,
+        )
+        val trailingEndInsetDp = (floaterBounds.right - closeBounds.right).value
+        assertTrue(
+            "Orbital HUD trailing caption button inset (${trailingEndInsetDp}dp) must exceed legacy 5dp padding",
+            trailingEndInsetDp >= 10.0f,
+        )
+
+        // Focus and capture the titlebar with Enter to verify the top-rounded focus/capture ring renders cleanly.
+        val unfocusedBitmap = captureNodeBitmap(requireNotNull(rootView), "floater_titlebar_orbital_corner_clearance")
+        val _ = composeRule.onNodeWithTag("floater_titlebar_orbital_corner_clearance")
+            .requestFocus()
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitForIdle()
+        val capturedBitmap = captureNodeBitmap(requireNotNull(rootView), "floater_titlebar_orbital_corner_clearance")
+        var diffPixels = 0
+        val w = minOf(unfocusedBitmap.width, capturedBitmap.width)
+        val h = minOf(unfocusedBitmap.height, capturedBitmap.height)
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                if (unfocusedBitmap.getPixel(x, y) != capturedBitmap.getPixel(x, y)) {
+                    diffPixels++
+                }
+            }
+        }
+        assertTrue(
+            "Expected visible top-rounded D-pad capture ring pixels on Orbital HUD titlebar, got $diffPixels",
+            diffPixels > 20,
+        )
+
+        // Transition to shaded state and verify 14dp capsule corners and 48dp minimum height remain intact.
+        composeRule.runOnIdle { shaded = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_floater_orbital_corner_clearance")
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("floater_body_orbital_corner_clearance").assertDoesNotExist()
     }
 
     private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->

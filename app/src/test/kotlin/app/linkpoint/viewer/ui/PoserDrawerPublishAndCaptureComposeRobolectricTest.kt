@@ -108,7 +108,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
     fun poserDrawerDisplaysPublishExportCaptureAndGatesOnActiveBones() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.resetAvatarPose()
+        host.avatarPoser.resetAvatarPose()
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -147,7 +147,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
     fun publishFlowShowsFeeQuoteConfirmationBeforeUploadAndPlaysInWorld() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.resetAvatarPose()
+        host.avatarPoser.resetAvatarPose()
 
         val animationsFolderId = UUID.randomUUID()
         val uploadedAssetId = UUID.randomUUID()
@@ -157,7 +157,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         val playedIds = ArrayList<UUID>()
 
         val fakeActions = object : PoserPublishActions {
-            override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim = host.compileCurrentPoseAnim(options)
+            override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim = host.avatarPoser.compileCurrentPoseAnim(options)
 
             override suspend fun requestAnimationUploadQuote(
                 name: String,
@@ -195,7 +195,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
 
             override fun finishPublish(assetId: UUID, playInWorld: Boolean) {
                 if (playInWorld) {
-                    host.setAvatarPoserEnabled(false)
+                    host.avatarPoser.setAvatarPoserEnabled(false)
                     playedIds += assetId
                 }
             }
@@ -251,7 +251,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
     fun decliningCameraOrMissingHardwareKeepsPickPhotoAndPoserWorking() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.resetAvatarPose()
+        host.avatarPoser.resetAvatarPose()
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -294,7 +294,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
     fun faceCaptureModeDefaultsToFrontCameraMirrorsExpressionAndSupportsUndoRedo() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.resetAvatarPose()
+        host.avatarPoser.resetAvatarPose()
 
         var observedMode: PoseCaptureMode? = null
         var observedFrontCamera: Boolean? = null
@@ -391,13 +391,13 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
     fun publishDialogEmoteFallbackSelectorCompilesIntoAnimHeader() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.resetAvatarPose()
+        host.avatarPoser.resetAvatarPose()
 
         var capturedEmote = ""
         val fakeActions = object : PoserPublishActions {
             override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim {
                 capturedEmote = options.emoteName
-                return host.compileCurrentPoseAnim(options)
+                return host.avatarPoser.compileCurrentPoseAnim(options)
             }
 
             override suspend fun requestAnimationUploadQuote(name: String, description: String): AssetUploadQuote = AssetUploadQuote(
@@ -456,7 +456,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
     fun publishDialogPreservesFormFieldsAndConfirmFeeQuoteAcrossStateRestoration() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.resetAvatarPose()
+        host.avatarPoser.resetAvatarPose()
 
         val animationsFolderId = UUID.randomUUID()
         val uploadedAssetId = UUID.randomUUID()
@@ -466,7 +466,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         val fakeActions = object : PoserPublishActions {
             override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim {
                 compiledOptionsHistory += options
-                return host.compileCurrentPoseAnim(options)
+                return host.avatarPoser.compileCurrentPoseAnim(options)
             }
 
             override suspend fun requestAnimationUploadQuote(
@@ -586,13 +586,13 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
     fun publishDialogFallsBackToConfigureWithoutChargingWhenInterruptedDuringQuoting() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.resetAvatarPose()
+        host.avatarPoser.resetAvatarPose()
 
         val pendingQuote = CompletableDeferred<AssetUploadQuote>()
         var uploadCalls = 0
 
         val fakeActions = object : PoserPublishActions {
-            override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim = host.compileCurrentPoseAnim(options)
+            override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim = host.avatarPoser.compileCurrentPoseAnim(options)
 
             override suspend fun requestAnimationUploadQuote(
                 name: String,
@@ -680,7 +680,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
     fun captureDialogPreservesLiveCameraFrontToggleAndStatusAcrossRestorationAndMirrorsBodyCapture() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.resetAvatarPose()
+        host.avatarPoser.resetAvatarPose()
 
         var observedFrontCamera: Boolean? = null
         var onLandmarksCallback: ((Map<BodyLandmarkType, BodyLandmark3D>) -> Unit)? = null
@@ -1325,14 +1325,14 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
     fun timelineControlsManageKeyframesAndPublishMultiKeyframeAnim() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.resetAvatarPose()
+        host.avatarPoser.resetAvatarPose()
 
         var uploadedBytes: ByteArray? = null
         val animationsFolderId = UUID.randomUUID()
         val uploadedAssetId = UUID.randomUUID()
 
         val fakeActions = object : PoserPublishActions {
-            override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim = host.compileCurrentPoseAnim(options)
+            override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim = host.avatarPoser.compileCurrentPoseAnim(options)
 
             override suspend fun requestAnimationUploadQuote(name: String, description: String): AssetUploadQuote = AssetUploadQuote(
                 assetType = "animation",
@@ -1363,7 +1363,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
 
             override fun finishPublish(assetId: UUID, playInWorld: Boolean) {
                 if (playInWorld) {
-                    host.setAvatarPoserEnabled(false)
+                    host.avatarPoser.setAvatarPoserEnabled(false)
                 }
             }
         }

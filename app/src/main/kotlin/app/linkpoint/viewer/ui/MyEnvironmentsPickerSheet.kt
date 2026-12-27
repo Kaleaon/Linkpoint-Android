@@ -43,6 +43,7 @@ import app.linkpoint.core.env.EnvironmentSettingsKind
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -375,7 +376,7 @@ fun MyEnvironmentsPickerSheet(
                                         if (onSelectItem != null) {
                                             onSelectItem(resolved)
                                         } else {
-                                            val _ = host.applyInventorySettingsLocally(item)
+                                            val _ = host.auroraWeather.applyInventorySettingsLocally(item)
                                         }
                                     } catch (e: CancellationException) {
                                         throw e
@@ -421,7 +422,7 @@ fun MyEnvironmentsPickerSheet(
                     onClick = {
                         if (envLockedByRlva) return@ThemedButton
                         errorText = null
-                        host.useSharedEnvironment()
+                        host.auroraWeather.useSharedEnvironment()
                     },
                     enabled = !envLockedByRlva && loadingItemId == null,
                     variant = ThemedButtonVariant.OUTLINED,

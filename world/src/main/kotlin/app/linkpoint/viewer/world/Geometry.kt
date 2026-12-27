@@ -104,7 +104,7 @@ class GpuFace(
     val indexOffset: Int = 0,
     val useUintIndices: Boolean = vertexCount > 65535,
     internal val sharedBufferHandle: SharedGpuBufferHandle? = null,
-    internal val wireframeTriangleIndices: IntArray? = null,
+    internal var wireframeTriangleIndices: IntArray? = null,
     internal val wireframeBaseVertex: Int = 0,
     val vertexLayout: FilamentVertexLayout = FilamentVertexLayout.FLOAT,
 ) {
@@ -147,8 +147,9 @@ class GpuFace(
         return ib
     }
 
-    /** Releases the lazily-allocated wireframe [IndexBuffer] when wireframe mode turns off or memory is trimmed. */
+    /** Releases the lazily-allocated wireframe [IndexBuffer] and retained CPU triangle indices when wireframe mode turns off or memory is trimmed. */
     fun destroyWireframeIndexBuffer(engine: Engine) {
+        wireframeTriangleIndices = null
         val wib = wireframeIb ?: return
         wireframeIb = null
         wireframeIndexCount = 0
@@ -736,8 +737,9 @@ object Geometry {
         bitangentScratch: FloatArray? = null,
         vertexLayout: FilamentVertexLayout? = null,
         optimizeCache: Boolean = true,
+        remapVertexFetch: Boolean = true,
     ): PackedFilamentMeshFace {
-        val effectiveFace = if (optimizeCache) VertexCacheOptimizer.optimizeFace(f, remapVertexFetch = true) else f
+        val effectiveFace = if (optimizeCache) VertexCacheOptimizer.optimizeFace(f, remapVertexFetch = remapVertexFetch) else f
         val n = effectiveFace.vertexCount
         val resolvedLayout = vertexLayout ?: selectVertexLayout(effectiveFace)
         val (data, c, h) = packVertices(effectiveFace, resolvedLayout, tangentScratch, bitangentScratch)
@@ -966,7 +968,11 @@ object Geometry {
     }
 
     /** Upload a pre-packed [PackedFilamentMeshFace] directly into Filament GPU buffers. */
-    fun uploadPacked(engine: Engine, packed: PackedFilamentMeshFace): GpuFace = withMeshGpuBuffers(
+    fun uploadPacked(
+        engine: Engine,
+        packed: PackedFilamentMeshFace,
+        retainWireframeIndices: Boolean = false,
+    ): GpuFace = withMeshGpuBuffers(
         buildVertexBuffer = { buildVertexBuffer(engine, packed.vertexCount, packed.isGpuSkinned, packed.vertexLayout) },
         uploadVertexStreams = { vb ->
             val vertexBytes = packed.vertexCount * packed.vertexLayout.strideBytes
@@ -1005,7 +1011,12 @@ object Geometry {
                 isGpuSkinned = packed.isGpuSkinned,
                 indexOffset = 0,
                 useUintIndices = packed.useUintIndices,
-                wireframeTriangleIndices = extractIndicesFromPackedBuffer(packed.indexBuffer, packed.indexCount, packed.useUintIndices),
+                wireframeTriangleIndices = resolveRetainedWireframeIndices(
+                    retainWireframeIndices = retainWireframeIndices,
+                    indexBuffer = packed.indexBuffer,
+                    indexCount = packed.indexCount,
+                    useUintIndices = packed.useUintIndices,
+                ),
                 wireframeBaseVertex = 0,
                 vertexLayout = packed.vertexLayout,
             )
@@ -1025,9 +1036,12 @@ object Geometry {
         engine: Engine,
         packedFaces: List<PackedFilamentMeshFace>,
         stagingPool: NativeBufferPool? = null,
+        retainWireframeIndices: Boolean = false,
     ): List<GpuFace> {
         if (packedFaces.isEmpty()) return emptyList()
-        if (packedFaces.size == 1) return listOf(uploadPacked(engine, packedFaces[0]))
+        if (packedFaces.size == 1) {
+            return listOf(uploadPacked(engine, packedFaces[0], retainWireframeIndices = retainWireframeIndices))
+        }
 
         val plan = computeConsolidatedLayout(
             vertexCounts = IntArray(packedFaces.size) { packedFaces[it].vertexCount },
@@ -1102,7 +1116,12 @@ object Geometry {
                         indexOffset = plan.faceIndexOffsets[i],
                         useUintIndices = plan.useUintIndices,
                         sharedBufferHandle = handle,
-                        wireframeTriangleIndices = extractIndicesFromPackedBuffer(p.indexBuffer, p.indexCount, p.useUintIndices),
+                        wireframeTriangleIndices = resolveRetainedWireframeIndices(
+                            retainWireframeIndices = retainWireframeIndices,
+                            indexBuffer = p.indexBuffer,
+                            indexCount = p.indexCount,
+                            useUintIndices = p.useUintIndices,
+                        ),
                         wireframeBaseVertex = plan.faceBaseVertices[i],
                         vertexLayout = consolidatedLayout,
                     )
@@ -1118,10 +1137,12 @@ object Geometry {
         maxBoneIndex: Int,
         stagingPool: NativeBufferPool,
         optimizeCache: Boolean = false,
+        remapVertexFetch: Boolean = true,
+        retainWireframeIndices: Boolean = false,
     ): List<GpuFace> {
         if (faces.isEmpty()) return emptyList()
         val effectiveFaces = if (optimizeCache) {
-            faces.map { VertexCacheOptimizer.optimizeFace(it, remapVertexFetch = true) }
+            faces.map { VertexCacheOptimizer.optimizeFace(it, remapVertexFetch = remapVertexFetch) }
         } else {
             faces
         }
@@ -1202,7 +1223,7 @@ object Geometry {
                         indexOffset = plan.faceIndexOffsets[i],
                         useUintIndices = plan.useUintIndices,
                         sharedBufferHandle = handle,
-                        wireframeTriangleIndices = f.indices,
+                        wireframeTriangleIndices = resolveRetainedWireframeIndices(retainWireframeIndices, f.indices),
                         wireframeBaseVertex = plan.faceBaseVertices[i],
                         vertexLayout = consolidatedLayout,
                     )
@@ -1210,6 +1231,22 @@ object Geometry {
             },
         )
     }
+
+    internal fun resolveRetainedWireframeIndices(
+        retainWireframeIndices: Boolean,
+        indexBuffer: ByteBuffer,
+        indexCount: Int,
+        useUintIndices: Boolean,
+    ): IntArray? = if (retainWireframeIndices) {
+        extractIndicesFromPackedBuffer(indexBuffer, indexCount, useUintIndices)
+    } else {
+        null
+    }
+
+    internal fun resolveRetainedWireframeIndices(
+        retainWireframeIndices: Boolean,
+        indices: IntArray,
+    ): IntArray? = if (retainWireframeIndices) indices else null
 
     private fun extractIndicesFromPackedBuffer(
         indexBuffer: ByteBuffer,
@@ -1239,12 +1276,14 @@ object Geometry {
         engine: Engine,
         faces: List<MeshFace>,
         stagingPool: NativeBufferPool = defaultScratchPool,
+        retainWireframeIndices: Boolean = false,
     ): List<GpuFace> = uploadConsolidated(
         engine = engine,
         faces = faces,
         isGpuSkinned = false,
         maxBoneIndex = 0,
         stagingPool = stagingPool,
+        retainWireframeIndices = retainWireframeIndices,
     )
 
     /**
@@ -1258,6 +1297,8 @@ object Geometry {
         maxBoneIndex: Int,
         stagingPool: NativeBufferPool = defaultScratchPool,
         optimizeCache: Boolean = true,
+        remapVertexFetch: Boolean = true,
+        retainWireframeIndices: Boolean = false,
     ): List<GpuFace> = uploadConsolidated(
         engine = engine,
         faces = faces,
@@ -1265,6 +1306,8 @@ object Geometry {
         maxBoneIndex = maxBoneIndex,
         stagingPool = stagingPool,
         optimizeCache = optimizeCache,
+        remapVertexFetch = remapVertexFetch,
+        retainWireframeIndices = retainWireframeIndices,
     )
 
     /** Upload a face with an interleaved vertex layout of position, tangent-frame quaternion and FLOAT2 UV. */
@@ -1272,8 +1315,14 @@ object Geometry {
         engine: Engine,
         f: MeshFace,
         scratchPool: NativeBufferPool = defaultScratchPool,
-    ): GpuFace = uploadConsolidatedStatic(engine, listOf(f), scratchPool).firstOrNull()
-        ?: uploadPacked(engine, packStaticFace(f, scratchPool))
+        retainWireframeIndices: Boolean = false,
+    ): GpuFace = uploadConsolidatedStatic(
+        engine = engine,
+        faces = listOf(f),
+        stagingPool = scratchPool,
+        retainWireframeIndices = retainWireframeIndices,
+    ).firstOrNull()
+        ?: uploadPacked(engine, packStaticFace(f, scratchPool), retainWireframeIndices = retainWireframeIndices)
 
     /**
      * Upload a static bind-pose rigged face with GPU `BONE_INDICES` (`UBYTE4`) and normalized
@@ -1285,8 +1334,15 @@ object Geometry {
         f: MeshFace,
         maxBoneIndex: Int,
         scratchPool: NativeBufferPool = defaultScratchPool,
-    ): GpuFace = uploadConsolidatedRigged(engine, listOf(f), maxBoneIndex, scratchPool).firstOrNull()
-        ?: uploadPacked(engine, packRiggedFace(f, maxBoneIndex, scratchPool))
+        retainWireframeIndices: Boolean = false,
+    ): GpuFace = uploadConsolidatedRigged(
+        engine = engine,
+        faces = listOf(f),
+        maxBoneIndex = maxBoneIndex,
+        stagingPool = scratchPool,
+        retainWireframeIndices = retainWireframeIndices,
+    ).firstOrNull()
+        ?: uploadPacked(engine, packRiggedFace(f, maxBoneIndex, scratchPool), retainWireframeIndices = retainWireframeIndices)
 
     /**
      * Encode a unit surface normal `(nx, ny, nz)` into a Filament-compatible right-handed TBN

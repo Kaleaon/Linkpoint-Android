@@ -1787,7 +1787,7 @@ class NotecardSafetyAndInventoryActionsTest {
             )
             assertNull(
                 "Disk cache must not store unified nil script key",
-                diskCache.get("${ViewerSession.LSL_SCRIPT_CACHE_KEY_PREFIX}${Messages.NULL_UUID}"),
+                diskCache.get("${LSL_SCRIPT_CACHE_KEY_PREFIX}${Messages.NULL_UUID}"),
             )
 
             val beforeNote = session.inventory.value.findItem(notecardItemId)!!
@@ -1816,15 +1816,15 @@ class NotecardSafetyAndInventoryActionsTest {
         val assetId = UUID.fromString("00000000-0000-4000-8000-0000000000aa")
         assertEquals(
             "https://sim.test/asset?lsltext_id=$assetId",
-            ViewerSession.viewerAssetUrl("https://sim.test/asset", "lsltext_id", assetId),
+            viewerAssetUrl("https://sim.test/asset", "lsltext_id", assetId),
         )
         assertEquals(
             "https://sim.test/asset?session=abc&lsltext_id=$assetId",
-            ViewerSession.viewerAssetUrl("https://sim.test/asset?session=abc", "lsltext_id", assetId),
+            viewerAssetUrl("https://sim.test/asset?session=abc", "lsltext_id", assetId),
         )
         assertEquals(
             "https://sim.test/asset?session=abc&notecard_id=$assetId",
-            ViewerSession.viewerAssetUrl(
+            viewerAssetUrl(
                 "https://sim.test/asset?notecard_id=stale&session=abc",
                 "notecard_id",
                 assetId,
@@ -1832,7 +1832,7 @@ class NotecardSafetyAndInventoryActionsTest {
         )
         assertEquals(
             "https://sim.test/asset?lsltext_id=$assetId#frag",
-            ViewerSession.viewerAssetUrl("https://sim.test/asset?lsltext_id=stale#frag", "lsltext_id", assetId),
+            viewerAssetUrl("https://sim.test/asset?lsltext_id=stale#frag", "lsltext_id", assetId),
         )
     }
 
@@ -1849,7 +1849,7 @@ class NotecardSafetyAndInventoryActionsTest {
             NotecardParser.encodeLindenNotecard("Poisoned cached notecard", null),
         )
         diskCache.put(
-            "${ViewerSession.LSL_SCRIPT_CACHE_KEY_PREFIX}${Messages.NULL_UUID}",
+            "${LSL_SCRIPT_CACHE_KEY_PREFIX}${Messages.NULL_UUID}",
             "Poisoned cached script".toByteArray(),
         )
 
@@ -1948,7 +1948,7 @@ class NotecardSafetyAndInventoryActionsTest {
             diskCache.put("tex_$sentinel", poison)
             diskCache.put("sound_id_$sentinel", poison)
             diskCache.put("notecard_id_$sentinel", poison)
-            diskCache.put("${ViewerSession.LSL_SCRIPT_CACHE_KEY_PREFIX}$sentinel", poison)
+            diskCache.put("${LSL_SCRIPT_CACHE_KEY_PREFIX}$sentinel", poison)
             diskCache.put("animatn_id_$sentinel", poison)
             diskCache.put("material_id_$sentinel", poison)
         }

@@ -307,33 +307,6 @@ internal fun isDesktopHudViewport(
 ): Boolean = viewportWidthDp >= HUD_DESKTOP_MIN_WIDTH && viewportHeightDp >= HUD_SHORT_VIEWPORT_MAX_HEIGHT
 
 /**
- * Returns true when a short landscape viewport (`0 < viewportHeightDp < HUD_SHORT_VIEWPORT_MAX_HEIGHT`)
- * has enough horizontal room to place the centered bottom chat bar inline between the left and right
- * bottom clusters with at least [horizontalGutter] (`8.dp`) clearance on both sides.
- */
-internal fun canPlaceBottomClustersInlineWithChatBar(
-    viewportWidthDp: Dp,
-    viewportHeightDp: Dp,
-    chatBarVisible: Boolean,
-    chatBarWidthDp: Dp,
-    leftClusterWidthDp: Dp,
-    rightClusterWidthDp: Dp,
-    startEdgePaddingDp: Dp,
-    endEdgePaddingDp: Dp,
-    horizontalGutter: Dp = HUD_SLOT_HORIZONTAL_GUTTER,
-): Boolean {
-    if (!chatBarVisible) return false
-    if (viewportHeightDp <= 0.dp || viewportHeightDp >= HUD_SHORT_VIEWPORT_MAX_HEIGHT) return false
-    if (chatBarWidthDp <= 0.dp) return false
-    val chatLeft = ((viewportWidthDp - chatBarWidthDp) * 0.5f).coerceAtLeast(0.dp)
-    val chatRight = (chatLeft + chatBarWidthDp).coerceAtMost(viewportWidthDp)
-    val leftClusterRight = startEdgePaddingDp + leftClusterWidthDp
-    val rightClusterLeft = viewportWidthDp - endEdgePaddingDp - rightClusterWidthDp
-    return (chatLeft - leftClusterRight) >= horizontalGutter &&
-        (rightClusterLeft - chatRight) >= horizontalGutter
-}
-
-/**
  * Resolved hinge-safe top and bottom overlay pane metrics for World HUD slots, computed once from
  * [WindowPostureState] via [resolveHingeSafeOverlayPane] and [computeHingeSplitGeometry].
  *
@@ -3540,6 +3513,7 @@ object WorldHudSlotLayout {
         activeTopBanner: Boolean = false,
         measuredBannerHeightDp: Float = 0f,
         topBannerLayout: TopBannerSlotLayout? = null,
+        voiceCaptionsBottomLayout: VoiceCaptionsBottomLayout? = null,
     ): HudRect {
         val safeW = viewportWidthDp.coerceAtLeast(1f)
         val safeH = viewportHeightDp.coerceAtLeast(1f)
@@ -3668,13 +3642,15 @@ object WorldHudSlotLayout {
                 alignBottom = true,
             )
 
-            Hud2dClusterId.VOICE_CAPTIONS -> alignedRect(
-                startPad = 8f + padH,
-                topPad = safeMinimapTop,
-                endPad = maxOf(8f + padH, trailingClearance),
-                bottomPad = safeBottomClearance + HUD_SLOT_VERTICAL_GUTTER.value,
-                horizontalMode = 1,
-                alignBottom = true,
+            Hud2dClusterId.VOICE_CAPTIONS -> computeDefaultVoiceCaptionsClusterBounds(
+                safeW,
+                safeH,
+                safeMinimapTop,
+                padH,
+                padBottom,
+                clusterWidthDp,
+                clusterHeightDp,
+                voiceCaptionsBottomLayout,
             )
 
             Hud2dClusterId.HOP_ITINERARY -> {

@@ -46,6 +46,8 @@ data class MemoryBudgetProfile(
     val meshRawCacheBytes: Long,
     val meshDecodedCacheBytes: Long,
     val meshDecodedCacheEntries: Int,
+    val meshPhysicsCacheBytes: Long = MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_CACHE_BYTES,
+    val meshPhysicsCacheEntries: Int = MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_ENTRIES,
     val materialCacheBytes: Long,
     val sculptCacheBytes: Long,
     val animCacheBytes: Long,
@@ -101,7 +103,7 @@ data class MemoryBudgetProfile(
         get() = legacyMaterialCacheEntries.toLong() * ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES
 
     /**
-     * Sum of all 19 independent JVM-heap-resident caches.
+     * Sum of all 20 independent JVM-heap-resident caches.
      *
      * Note: [sharedRiggedGeometryPoolBytes] is a sub-cap enforced within [sharedGeometryPoolBytes]
      * (`SharedRenderResourcePool.geometryLru`), so it is not double-counted.
@@ -112,6 +114,7 @@ data class MemoryBudgetProfile(
             textureStagedRawBytes +
             meshRawCacheBytes +
             meshDecodedCacheBytes +
+            meshPhysicsCacheBytes +
             materialCacheBytes +
             sculptCacheBytes +
             animCacheBytes +
@@ -242,6 +245,8 @@ data class MemoryBudgetProfile(
                     meshRawCacheBytes = MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES,
                     meshDecodedCacheBytes = MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES,
                     meshDecodedCacheEntries = MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES,
+                    meshPhysicsCacheBytes = MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_CACHE_BYTES,
+                    meshPhysicsCacheEntries = MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_ENTRIES,
                     materialCacheBytes = MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES,
                     sculptCacheBytes = SculptFetcher.DEFAULT_MAX_SCULPT_CACHE_BYTES,
                     animCacheBytes = AnimFetcher.DEFAULT_MAX_ANIM_CACHE_BYTES,
@@ -326,10 +331,14 @@ data class MemoryBudgetProfile(
             val textureMip = heapShare(3L, TextureFetcher.DEFAULT_MAX_MIP_CACHE_BYTES)
             val textureStagedRaw = heapShare(3L, TextureFetcher.DEFAULT_MAX_STAGED_RAW_BYTES)
             val meshRaw = heapShare(5L, MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES)
-            val meshDecoded = heapShare(10L, MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES)
+            val meshDecoded = heapShare(9L, MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES)
             val meshDecodedEntries = (MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES * heapRatio)
                 .toInt()
                 .coerceIn(24, MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES)
+            val meshPhysics = heapShare(1L, MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_CACHE_BYTES)
+            val meshPhysicsEntries = (MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_ENTRIES * heapRatio)
+                .toInt()
+                .coerceIn(8, MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_ENTRIES)
             val material = heapShare(2L, MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES)
             val sculpt = heapShare(2L, SculptFetcher.DEFAULT_MAX_SCULPT_CACHE_BYTES)
             val anim = heapShare(4L, AnimFetcher.DEFAULT_MAX_ANIM_CACHE_BYTES)
@@ -473,6 +482,8 @@ data class MemoryBudgetProfile(
                 meshRawCacheBytes = meshRaw,
                 meshDecodedCacheBytes = meshDecoded,
                 meshDecodedCacheEntries = meshDecodedEntries,
+                meshPhysicsCacheBytes = meshPhysics,
+                meshPhysicsCacheEntries = meshPhysicsEntries,
                 materialCacheBytes = material,
                 sculptCacheBytes = sculpt,
                 animCacheBytes = anim,
