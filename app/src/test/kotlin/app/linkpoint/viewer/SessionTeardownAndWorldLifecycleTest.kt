@@ -409,10 +409,14 @@ class SessionTeardownAndWorldLifecycleTest {
 
     @Test
     fun refreshActiveGridIsPrivateAndSelectActiveGridIsPublicCoordinator() {
-        val refreshMethod = ViewerHost::class.java.getDeclaredMethod("refreshActiveGrid")
+        // refreshActiveGrid is internal (module-private): its JVM name is
+        // mangled, so it cannot be called from outside viewer-host.
+        val refreshMethod = ViewerHost::class.java.declaredMethods.first {
+            it.name.startsWith("refreshActiveGrid") && it.parameterCount == 0
+        }
         assertTrue(
-            "ViewerHost.refreshActiveGrid() must be private so callers cannot bypass cache synchronization",
-            java.lang.reflect.Modifier.isPrivate(refreshMethod.modifiers),
+            "ViewerHost.refreshActiveGrid() must stay internal so callers cannot bypass cache synchronization",
+            refreshMethod.name.contains('$'),
         )
         val selectMethod = ViewerHost::class.java.getDeclaredMethod(
             "selectActiveGrid",

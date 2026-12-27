@@ -76,6 +76,7 @@ object LayoutPackVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "rule_rail",
         "terminal",
         "compact",
+        "mac_aqua",
     )
 
     val REPRESENTATIVE_STRESS_BUCKETS: List<String> = listOf(

@@ -242,50 +242,38 @@ class ViewerSessionResetTest {
         assertTrue(getPrivateField<ConcurrentHashMap<*, *>>(session, "meanCollisionCooldowns").isEmpty())
     }
 
+    // Decomposition moved fields (profileWaits -> socialState,
+    // landmarkAssetCache -> inventoryState); resolve through *State
+    // delegates when the field no longer lives on the session itself.
+    private fun resolveFieldOwner(target: Any, name: String): Any =
+        runCatching {
+            target.javaClass.getDeclaredField(name)
+            target
+        }.getOrElse {
+            target.javaClass.declaredFields
+                .filter { it.name.endsWith("State") }
+                .firstNotNullOf { delegateField ->
+                    delegateField.isAccessible = true
+                    val delegate = delegateField.get(target)
+                    runCatching { delegate.javaClass.getDeclaredField(name) }
+                        .map { delegate }
+                        .getOrNull()
+                }
+        }
+
     @Suppress("UNCHECKED_CAST")
     private fun <T> getPrivateField(target: Any, name: String): T {
-        val candidates = if (target is ViewerSession) {
-            listOf(
-                target,
-                target.teleportState,
-                target.mediaState,
-                target.worldState,
-                target.inventoryState,
-                target.appearanceState,
-                target.socialState,
-            )
-        } else {
-            listOf(target)
-        }
-        for (candidate in candidates) {
-            val field = runCatching { candidate.javaClass.getDeclaredField(name) }.getOrNull() ?: continue
-            field.isAccessible = true
-            return field.get(candidate) as T
-        }
-        throw NoSuchFieldException(name)
+        val owner = resolveFieldOwner(target, name)
+        val field = owner.javaClass.getDeclaredField(name)
+        field.isAccessible = true
+        return field.get(owner) as T
     }
 
     private fun setPrivateField(target: Any, name: String, value: Any?) {
-        val candidates = if (target is ViewerSession) {
-            listOf(
-                target,
-                target.teleportState,
-                target.mediaState,
-                target.worldState,
-                target.inventoryState,
-                target.appearanceState,
-                target.socialState,
-            )
-        } else {
-            listOf(target)
-        }
-        for (candidate in candidates) {
-            val field = runCatching { candidate.javaClass.getDeclaredField(name) }.getOrNull() ?: continue
-            field.isAccessible = true
-            field.set(candidate, value)
-            return
-        }
-        throw NoSuchFieldException(name)
+        val owner = resolveFieldOwner(target, name)
+        val field = owner.javaClass.getDeclaredField(name)
+        field.isAccessible = true
+        field.set(owner, value)
     }
 
     @Test

@@ -40,9 +40,23 @@ class RlvaChatAndNameVisibilityRobolectricTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> setSessionFlow(session: ViewerSession, fieldName: String, value: T) {
-        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        val (owner, field) = try {
+            session to ViewerSession::class.java.getDeclaredField(fieldName)
+        } catch (_: NoSuchFieldException) {
+            // Decomposed session state lives on *State delegates.
+            ViewerSession::class.java.declaredFields.filter { it.name.endsWith("State") }
+                .firstNotNullOf { delegateField ->
+                    delegateField.isAccessible = true
+                    val delegate = delegateField.get(session) ?: return@firstNotNullOf null
+                    try {
+                        delegate to delegate.javaClass.getDeclaredField(fieldName)
+                    } catch (_: NoSuchFieldException) {
+                        null
+                    }
+                }
+        }
         field.isAccessible = true
-        val flow = field.get(session) as MutableStateFlow<T>
+        val flow = field.get(owner) as MutableStateFlow<T>
         flow.value = value
     }
 
@@ -221,9 +235,8 @@ class RlvaChatAndNameVisibilityRobolectricTest {
         setSessionSelfId(host.session, selfId)
         setSessionFlow(
             host.session,
-            "_ims",
-            mapOf(
-                sessionKey to listOf(
+            "_chat",
+            listOf(
                     ChatEntry(
                         id = 30L,
                         kind = ChatKind.IM,
@@ -236,7 +249,6 @@ class RlvaChatAndNameVisibilityRobolectricTest {
                         timestampMs = 4_000L,
                         peerName = "Dana Mentor",
                     ),
-                ),
             ),
         )
         setSessionFlow(host.session, "_typingPeers", setOf(peerId))

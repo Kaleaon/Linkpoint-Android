@@ -334,7 +334,7 @@ class ModalTransitionAudioScopeComposeTest {
         showModalDialog = true
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("test_themed_dialog_close").performClick()
         composeRule.waitForIdle()
         assertTrue(showModalDialog)
         assertEquals(1, blockedCount)
@@ -343,7 +343,7 @@ class ModalTransitionAudioScopeComposeTest {
         // Enabling canDismiss emits DRAWER_CLOSE once with zero BUTTON_TAP.
         canDismiss = true
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("test_themed_dialog_close").performClick()
         composeRule.waitForIdle()
         assertFalse(showModalDialog)
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
@@ -727,7 +727,7 @@ class ModalTransitionAudioScopeComposeTest {
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
 
         // Clicking header close when canDismiss = false blocks dismissal, emits zero DRAWER_CLOSE/BUTTON_TAP, and invokes onDismissBlocked.
-        val _ = composeRule.onNodeWithTag("tool_panel_close")
+        val _ = composeRule.onNodeWithTag("guarded_header_sheet_close")
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertTrue(sheetOpen)
@@ -737,7 +737,7 @@ class ModalTransitionAudioScopeComposeTest {
         // Once canDismiss becomes true, clicking header close emits DRAWER_CLOSE once with zero BUTTON_TAP.
         canDismiss = true
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("tool_panel_close")
+        val _ = composeRule.onNodeWithTag("guarded_header_sheet_close")
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertFalse(sheetOpen)
@@ -911,7 +911,7 @@ class ModalTransitionAudioScopeComposeTest {
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
 
-        val _ = composeRule.onNodeWithTag("tool_panel_close")
+        val _ = composeRule.onNodeWithTag("world_hud_panel_close")
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertFalse(sheetOpen)
@@ -976,7 +976,7 @@ class ModalTransitionAudioScopeComposeTest {
 
         // Collapsing emits DRAWER_CLOSE once with zero BUTTON_TAP.
         captured.clear()
-        val _ = composeRule.onNodeWithTag("tool_panel_close")
+        val _ = composeRule.onNodeWithTag("split_cockpit_collapse")
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertFalse(expanded)
@@ -1129,7 +1129,7 @@ class ModalTransitionAudioScopeComposeTest {
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
 
-        val _ = composeRule.onNodeWithTag("tool_panel_close")
+        val _ = composeRule.onNodeWithTag("world_tools_close_button")
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertFalse(toolsOpen)
@@ -1164,7 +1164,7 @@ class ModalTransitionAudioScopeComposeTest {
         playTransitionSound = true
         sheetOpen = true
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("tool_panel_close")
+        val _ = composeRule.onNodeWithTag("world_tools_close_button")
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertFalse(sheetOpen)
@@ -1175,7 +1175,7 @@ class ModalTransitionAudioScopeComposeTest {
         playTransitionSound = false
         sheetOpen = true
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("tool_panel_close")
+        val _ = composeRule.onNodeWithTag("world_tools_close_button")
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertFalse(sheetOpen)
