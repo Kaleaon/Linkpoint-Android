@@ -498,6 +498,7 @@
     <string name="hud_layout_edit_2d_reset_undo">Posiciones del HUD 2D (%1$s) restablecidas a valores predeterminados</string>
     <string name="hud_layout_global_scale_label">Escala global de HUD</string>
     <string name="hud_layout_global_scale_summary">Se aplica a todas las superposiciones HUD puestas junto con cualquier escala por pellizco individual.</string>
+    <string name="hud_layout_one_handed_custom_positions_paused">Las posiciones personalizadas guardadas en vertical quedan en pausa mientras el modo a una mano esté activo y se restauran al desactivarlo.</string>
     <string name="hud_layout_one_handed_label">Arco de pulgar con una mano</string>
     <string name="hud_layout_one_handed_left">Pulgar izquierdo</string>
     <string name="hud_layout_one_handed_off">Desactivado</string>

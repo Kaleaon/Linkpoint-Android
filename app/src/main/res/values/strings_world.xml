@@ -491,6 +491,7 @@
     <string name="hud_layout_edit_2d_reset_undo">Reset %1$s 2D HUD positions to defaults</string>
     <string name="hud_layout_global_scale_label">Global HUD Scale</string>
     <string name="hud_layout_global_scale_summary">Applies across all worn HUD overlays alongside any per-HUD pinch scaling.</string>
+    <string name="hud_layout_one_handed_custom_positions_paused">Saved portrait custom positions are paused while one-handed mode is active and restore when turned off.</string>
     <string name="hud_layout_one_handed_label">One-Handed Thumb Arc</string>
     <string name="hud_layout_one_handed_left">Left Thumb</string>
     <string name="hud_layout_one_handed_off">Off</string>
