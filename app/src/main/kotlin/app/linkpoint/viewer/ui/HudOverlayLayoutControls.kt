@@ -58,6 +58,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -2321,6 +2322,60 @@ internal fun BoxScope.Hud2dClusterSlotBox(
             val nudgeUpLabel = stringResource(R.string.hud_layout_edit_2d_nudge_up, clusterLabel)
             val nudgeDownLabel = stringResource(R.string.hud_layout_edit_2d_nudge_down, clusterLabel)
             val resetClusterLabel = stringResource(R.string.hud_layout_edit_2d_reset_cluster, clusterLabel)
+            val context = LocalContext.current
+            var nudgeAnnouncement by remember(clusterId) { mutableStateOf<String?>(null) }
+
+            fun performDirectionalNudge(
+                dxCells: Int,
+                dyCells: Int,
+            ) {
+                val nudgeContext = latestDragPreviewContext ?: WorldHudSlotLayout.Hud2dDragPreviewContext(
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
+                    safeArea = latestSafeArea,
+                    clusters = emptyList(),
+                    resolvedSiblingBounds = emptyMap(),
+                    layoutSettings = layoutSettings,
+                    thumbstickPlacement = thumbstickPlacement,
+                    protectedTopEndBounds = latestProtectedTopEndBounds,
+                )
+                val result = WorldHudSlotLayout.resolveDirectionalNudge(
+                    clusterId = clusterId,
+                    currentSnappedPosition = latestResolvedSnappedPos,
+                    dxCells = dxCells,
+                    dyCells = dyCells,
+                    clusterWidthDp = latestWidthDp,
+                    clusterHeightDp = latestHeightDp,
+                    context = nudgeContext,
+                )
+                if (result.moved) {
+                    val (nextCol, nextRow) = result.position.cellIndices()
+                    nudgeAnnouncement = context.getString(
+                        R.string.hud_layout_edit_2d_nudge_moved,
+                        clusterLabel,
+                        nextCol,
+                        nextRow,
+                    )
+                    latestOnCommit(clusterId, result.position)
+                } else if (result.hitBlockedBoundary) {
+                    val blockedRes = when {
+                        dxCells < 0 -> R.string.hud_layout_edit_2d_nudge_blocked_left
+                        dxCells > 0 -> R.string.hud_layout_edit_2d_nudge_blocked_right
+                        dyCells < 0 -> R.string.hud_layout_edit_2d_nudge_blocked_up
+                        else -> R.string.hud_layout_edit_2d_nudge_blocked_down
+                    }
+                    nudgeAnnouncement = context.getString(blockedRes, clusterLabel)
+                }
+            }
+
+            nudgeAnnouncement?.let { announcement ->
+                Box(
+                    modifier = Modifier
+                        .size(0.dp)
+                        .linkpointPoliteStatus(announcement)
+                        .testTag("world_hud_2d_nudge_status_${clusterId.key}"),
+                )
+            }
 
             Box(
                 modifier = Modifier.matchParentSize(),
@@ -2336,43 +2391,19 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                             contentDescription = handleCd
                             customActions = listOf(
                                 CustomAccessibilityAction(nudgeLeftLabel) {
-                                    val candidate = latestResolvedSnappedPos.nudged(dxCells = -1, dyCells = 0)
-                                    val resolved = if (latestDragPreviewContext != null) {
-                                        resolveCandidatePreview(candidate).placement.snappedPosition
-                                    } else {
-                                        candidate
-                                    }
-                                    latestOnCommit(clusterId, resolved)
+                                    performDirectionalNudge(dxCells = -1, dyCells = 0)
                                     true
                                 },
                                 CustomAccessibilityAction(nudgeRightLabel) {
-                                    val candidate = latestResolvedSnappedPos.nudged(dxCells = 1, dyCells = 0)
-                                    val resolved = if (latestDragPreviewContext != null) {
-                                        resolveCandidatePreview(candidate).placement.snappedPosition
-                                    } else {
-                                        candidate
-                                    }
-                                    latestOnCommit(clusterId, resolved)
+                                    performDirectionalNudge(dxCells = 1, dyCells = 0)
                                     true
                                 },
                                 CustomAccessibilityAction(nudgeUpLabel) {
-                                    val candidate = latestResolvedSnappedPos.nudged(dxCells = 0, dyCells = -1)
-                                    val resolved = if (latestDragPreviewContext != null) {
-                                        resolveCandidatePreview(candidate).placement.snappedPosition
-                                    } else {
-                                        candidate
-                                    }
-                                    latestOnCommit(clusterId, resolved)
+                                    performDirectionalNudge(dxCells = 0, dyCells = -1)
                                     true
                                 },
                                 CustomAccessibilityAction(nudgeDownLabel) {
-                                    val candidate = latestResolvedSnappedPos.nudged(dxCells = 0, dyCells = 1)
-                                    val resolved = if (latestDragPreviewContext != null) {
-                                        resolveCandidatePreview(candidate).placement.snappedPosition
-                                    } else {
-                                        candidate
-                                    }
-                                    latestOnCommit(clusterId, resolved)
+                                    performDirectionalNudge(dxCells = 0, dyCells = 1)
                                     true
                                 },
                                 CustomAccessibilityAction(resetClusterLabel) {
@@ -2394,16 +2425,10 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                                         else -> null
                                     }
                                     if (nudgeDelta != null) {
-                                        val candidate = latestResolvedSnappedPos.nudged(
+                                        performDirectionalNudge(
                                             dxCells = nudgeDelta.first,
                                             dyCells = nudgeDelta.second,
                                         )
-                                        val resolved = if (latestDragPreviewContext != null) {
-                                            resolveCandidatePreview(candidate).placement.snappedPosition
-                                        } else {
-                                            candidate
-                                        }
-                                        latestOnCommit(clusterId, resolved)
                                         true
                                     } else {
                                         false

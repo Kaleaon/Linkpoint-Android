@@ -3732,6 +3732,16 @@ object WorldHudSlotLayout {
     )
 
     /**
+     * Structured outcome of a directional grid-ray nudge from [resolveDirectionalNudge].
+     */
+    data class Hud2dDirectionalNudgeResult(
+        val moved: Boolean,
+        val position: Hud2dClusterPosition,
+        val hitBlockedBoundary: Boolean,
+        val bounds: HudRect,
+    )
+
+    /**
      * Combined output of solving active 2D HUD cluster placements and snapshotting the matching
      * [Hud2dDragPreviewContext] for zero-allocation drag preview queries.
      */
@@ -3955,16 +3965,11 @@ object WorldHudSlotLayout {
             gutterDp = context.gutterDp,
         )
 
-        fun isBlocked(candidate: HudRect): Boolean {
-            if (context.protectedTopEndBounds?.overlaps(candidate) == true) return true
-            for (i in context.fixedObstacles.indices) {
-                if (context.fixedObstacles[i].overlaps(candidate)) return true
-            }
-            for ((siblingId, siblingBounds) in context.resolvedSiblingBounds) {
-                if (siblingId != clusterId && siblingBounds.overlaps(candidate)) return true
-            }
-            return false
-        }
+        fun isBlocked(candidate: HudRect): Boolean = isHud2dRectBlocked(
+            clusterId = clusterId,
+            candidate = candidate,
+            context = context,
+        )
 
         val effectiveW = rect.width
         val effectiveH = rect.height
@@ -4174,6 +4179,171 @@ object WorldHudSlotLayout {
             clusterWidthDp = clusterWidthDp,
             clusterHeightDp = clusterHeightDp,
             context = context,
+        )
+    }
+
+    private fun isHud2dRectBlocked(
+        clusterId: Hud2dClusterId,
+        candidate: HudRect,
+        context: Hud2dDragPreviewContext,
+    ): Boolean {
+        if (context.protectedTopEndBounds?.overlaps(candidate) == true) return true
+        for (i in context.fixedObstacles.indices) {
+            if (context.fixedObstacles[i].overlaps(candidate)) return true
+        }
+        for ((siblingId, siblingBounds) in context.resolvedSiblingBounds) {
+            if (siblingId != clusterId && siblingBounds.overlaps(candidate)) return true
+        }
+        return false
+    }
+
+    /**
+     * Resolves a TalkBack or D-pad directional grid nudge by scanning cells strictly ahead along
+     * the requested axis on the 6x6 safe-area grid, verifying commit-to-recomposition parity, and
+     * falling back to the forward half-plane (preferring minimal perpendicular drift first and
+     * minimal forward distance second) when the entire forward ray on the starting axis is blocked.
+     */
+    fun resolveDirectionalNudge(
+        clusterId: Hud2dClusterId,
+        currentSnappedPosition: Hud2dClusterPosition,
+        dxCells: Int,
+        dyCells: Int,
+        clusterWidthDp: Float,
+        clusterHeightDp: Float,
+        context: Hud2dDragPreviewContext,
+    ): Hud2dDirectionalNudgeResult {
+        val cols = HudOverlayLayoutSettings.DEFAULT_GRID_COLUMNS
+        val rows = HudOverlayLayoutSettings.DEFAULT_GRID_ROWS
+        val safeArea = context.safeArea
+        val startSnapped = currentSnappedPosition.snapped(cols, rows)
+        val (startCol, startRow) = startSnapped.cellIndices(cols, rows)
+        val startBounds = resolveClusterBounds(
+            position = startSnapped,
+            clusterWidthDp = clusterWidthDp,
+            clusterHeightDp = clusterHeightDp,
+            safeArea = safeArea,
+            protectedTopEndBounds = context.protectedTopEndBounds,
+            gutterDp = context.gutterDp,
+        )
+        val dirX = dxCells.coerceIn(-1, 1)
+        val dirY = dyCells.coerceIn(-1, 1)
+        if (dirX == 0 && dirY == 0) {
+            return Hud2dDirectionalNudgeResult(
+                moved = false,
+                position = startSnapped,
+                hitBlockedBoundary = false,
+                bounds = startBounds,
+            )
+        }
+
+        fun evaluateCandidateCell(col: Int, row: Int): HudRect? {
+            val candidatePos = Hud2dClusterPosition(
+                x = col.toFloat() / cols.toFloat(),
+                y = row.toFloat() / rows.toFloat(),
+            )
+            val rawBounds = resolveClusterBounds(
+                position = candidatePos,
+                clusterWidthDp = clusterWidthDp,
+                clusterHeightDp = clusterHeightDp,
+                safeArea = safeArea,
+                protectedTopEndBounds = null,
+                gutterDp = context.gutterDp,
+            )
+            if (isHud2dRectBlocked(clusterId, rawBounds, context)) return null
+            val committedBounds = resolveClusterBounds(
+                position = candidatePos,
+                clusterWidthDp = clusterWidthDp,
+                clusterHeightDp = clusterHeightDp,
+                safeArea = safeArea,
+                protectedTopEndBounds = context.protectedTopEndBounds,
+                gutterDp = context.gutterDp,
+            )
+            if (
+                kotlin.math.abs(committedBounds.left - rawBounds.left) > 0.5f ||
+                kotlin.math.abs(committedBounds.top - rawBounds.top) > 0.5f ||
+                isHud2dRectBlocked(clusterId, committedBounds, context)
+            ) {
+                return null
+            }
+            val snappedBack = normalizedPositionFromOffset(
+                topLeftXDp = committedBounds.left,
+                topLeftYDp = committedBounds.top,
+                clusterWidthDp = committedBounds.width,
+                clusterHeightDp = committedBounds.height,
+                safeArea = safeArea,
+                snapToGrid = true,
+                gridColumns = cols,
+                gridRows = rows,
+            )
+            if (snappedBack.cellIndices(cols, rows) != (col to row)) return null
+            return committedBounds
+        }
+
+        // Pass 1: Scan strictly ahead along the requested grid axis.
+        var step = 1
+        while (true) {
+            val col = startCol + step * dirX
+            val row = startRow + step * dirY
+            if (col !in 0..cols || row !in 0..rows) break
+            val bounds = evaluateCandidateCell(col, row)
+            if (bounds != null) {
+                return Hud2dDirectionalNudgeResult(
+                    moved = true,
+                    position = Hud2dClusterPosition(
+                        x = col.toFloat() / cols.toFloat(),
+                        y = row.toFloat() / rows.toFloat(),
+                    ),
+                    hitBlockedBoundary = false,
+                    bounds = bounds,
+                )
+            }
+            step++
+        }
+
+        // Pass 2: Forward half-plane fallback preferring minimal perpendicular drift, then minimal forward distance.
+        var bestCol = -1
+        var bestRow = -1
+        var bestBounds: HudRect? = null
+        var bestPerpDrift = Int.MAX_VALUE
+        var bestForwardDist = Int.MAX_VALUE
+        for (row in 0..rows) {
+            val deltaRow = row - startRow
+            for (col in 0..cols) {
+                val deltaCol = col - startCol
+                val forwardDist = deltaCol * dirX + deltaRow * dirY
+                if (forwardDist <= 0) continue
+                val perpDrift = kotlin.math.abs(deltaCol * dirY - deltaRow * dirX)
+                if (perpDrift == 0) continue
+                if (perpDrift > bestPerpDrift || (perpDrift == bestPerpDrift && forwardDist >= bestForwardDist)) {
+                    continue
+                }
+                val bounds = evaluateCandidateCell(col, row)
+                if (bounds != null) {
+                    bestCol = col
+                    bestRow = row
+                    bestBounds = bounds
+                    bestPerpDrift = perpDrift
+                    bestForwardDist = forwardDist
+                }
+            }
+        }
+        if (bestBounds != null) {
+            return Hud2dDirectionalNudgeResult(
+                moved = true,
+                position = Hud2dClusterPosition(
+                    x = bestCol.toFloat() / cols.toFloat(),
+                    y = bestRow.toFloat() / rows.toFloat(),
+                ),
+                hitBlockedBoundary = false,
+                bounds = bestBounds,
+            )
+        }
+
+        return Hud2dDirectionalNudgeResult(
+            moved = false,
+            position = startSnapped,
+            hitBlockedBoundary = true,
+            bounds = startBounds,
         )
     }
 }
