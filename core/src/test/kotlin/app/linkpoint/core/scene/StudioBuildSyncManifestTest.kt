@@ -126,9 +126,21 @@ class StudioBuildSyncManifestTest {
         val baseProps = ObjectPropertiesInfo(objectId = fullId, name = "Live", description = "v1")
         val baseHash = computeLiveObjectHash(baseObj, scene, baseProps)
 
+        // Name drift (v3| hashes both name and description; legacy v2| ignores name).
+        val renamedProps = baseProps.copy(name = "Live Renamed")
+        assertNotEquals(baseHash, computeLiveObjectHash(baseObj, scene, renamedProps))
+        assertEquals(
+            computeLiveObjectHashV2(baseObj, scene, baseProps),
+            computeLiveObjectHashV2(baseObj, scene, renamedProps),
+        )
+
         // Description drift.
         val changedProps = baseProps.copy(description = "v2")
         assertNotEquals(baseHash, computeLiveObjectHash(baseObj, scene, changedProps))
+        assertNotEquals(
+            computeLiveObjectHashV2(baseObj, scene, baseProps),
+            computeLiveObjectHashV2(baseObj, scene, changedProps),
+        )
 
         // Media drift.
         val mediaObj = baseObj.copy(

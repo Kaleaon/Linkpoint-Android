@@ -984,6 +984,43 @@ class OfflineOutboxUiAndHostTest {
         assertEquals(1, host.offlineOutboxStore.loadItems(aliceScope).size)
     }
 
+    @Test
+    fun outboxItemCardRendersBuildLinksetWarningError() {
+        val linksetWarningItem = OfflineOutboxItem(
+            id = "build-linkset-1",
+            accountScope = "agni_builder",
+            createdAtMs = 1_700_000_000_000L,
+            updatedAtMs = 1_700_000_000_000L,
+            status = OfflineOutboxItemStatus.FAILED,
+            lastErrorCode = OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNING,
+            payload = OfflineOutboxPayload.DeferredStudioBuildSync(
+                projectId = "p-link",
+                projectName = "Suspension Bridge",
+                pfsFilePath = "/tmp/bridge.pfs",
+                targetRegionName = "Ahern",
+            ),
+        )
+        val palette = Palettes.byKey(host.palette.value)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette) {
+                OfflineOutboxItemCard(
+                    item = linksetWarningItem,
+                    selectable = false,
+                    selected = false,
+                    enabled = true,
+                    onToggleSelected = null,
+                    onEdit = {},
+                    onDiscard = {},
+                    onRetry = null,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_outbox_error_build-linkset-1")
+            .assertIsDisplayed()
+            .assertTextEquals(app.getString(R.string.offline_outbox_sync_error_build_linkset_warning))
+    }
+
     private fun awaitComposeCondition(
         timeoutMs: Long = 5_000L,
         condition: () -> Boolean,

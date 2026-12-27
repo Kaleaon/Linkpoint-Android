@@ -1,16 +1,22 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
+import java.net.DatagramSocket
+import java.net.InetSocketAddress
 import java.util.UUID
 
 /**
@@ -303,5 +309,83 @@ class ObjectPropertiesMergeTest {
             ),
         )
         assertEquals(updatedCreationUs, session.objectProperties.value[objectId]?.creationDate)
+    }
+
+    @Test
+    fun renameObjectSeedsBaselineObjectPropertiesAndPreservesSimulatorFieldsOnArrival() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sinkSocket = DatagramSocket(0)
+        var circuit: Circuit? = null
+        try {
+            val session = createTestViewerSession(http = noopHttp, scope = scope)
+            circuit = Circuit(
+                scope = scope,
+                remote = InetSocketAddress("127.0.0.1", sinkSocket.localPort),
+                resendIntervalMs = 60_000L,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            ).also { it.start() }
+            session.circuit = circuit
+            session.agentIdBacking = UUID(0x10L, 1L)
+            session.sessionIdBacking = UUID(0x20L, 1L)
+            session._state.value = ConnectionState.CONNECTED
+
+            val localId = 4242L
+            val fullId = UUID(0x9000L, 4242L)
+            session.scene.putForTest(
+                SimObject(
+                    localId = localId,
+                    fullId = fullId,
+                ),
+            )
+            assertNull(session.objectProperties.value[fullId])
+
+            // Renaming a newly rezzed prim before ObjectProperties arrives seeds a baseline entry.
+            session.renameObject(localId, "Studio Pillar", "North arch support")
+            val seeded = session.objectProperties.value[fullId]
+            assertNotNull(seeded)
+            assertEquals("Studio Pillar", seeded!!.name)
+            assertEquals("North arch support", seeded.description)
+            assertNull(seeded.ownerId)
+            assertEquals(0L, seeded.ownerMask)
+
+            // Subsequent simulator ObjectProperties fills in authoritative ownership/permission fields.
+            val ownerId = UUID(0x7000L, 1L)
+            val creatorId = UUID(0x7000L, 2L)
+            session.handleObjectProperties(
+                Incoming.ObjectProperties(
+                    listOf(
+                        ObjectInspectInfo(
+                            objectId = fullId,
+                            creatorId = creatorId,
+                            ownerId = ownerId,
+                            baseMask = 0x7FFFFFFFL,
+                            ownerMask = 0x7FFFFFFFL,
+                            name = "Studio Pillar",
+                            description = "North arch support",
+                            creationDate = 1_700_000_000_000_000L,
+                        ),
+                    ),
+                ),
+            )
+            val afterSim = session.objectProperties.value[fullId]!!
+            assertEquals(ownerId, afterSim.ownerId)
+            assertEquals(creatorId, afterSim.creatorId)
+            assertEquals(0x7FFFFFFFL, afterSim.ownerMask)
+            assertEquals(1_700_000_000_000_000L, afterSim.creationDate)
+
+            // A subsequent rename updates name/description while preserving unrelated simulator fields.
+            session.renameObject(localId, "Studio Pillar B", "South arch support")
+            val afterSecondRename = session.objectProperties.value[fullId]!!
+            assertEquals("Studio Pillar B", afterSecondRename.name)
+            assertEquals("South arch support", afterSecondRename.description)
+            assertEquals(ownerId, afterSecondRename.ownerId)
+            assertEquals(creatorId, afterSecondRename.creatorId)
+            assertEquals(0x7FFFFFFFL, afterSecondRename.ownerMask)
+            assertEquals(1_700_000_000_000_000L, afterSecondRename.creationDate)
+        } finally {
+            circuit?.close()
+            sinkSocket.close()
+            scope.cancel()
+        }
     }
 }

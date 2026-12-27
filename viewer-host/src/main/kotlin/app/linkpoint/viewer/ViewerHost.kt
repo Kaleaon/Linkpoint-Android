@@ -20054,30 +20054,15 @@ class ViewerHost(
             } else {
                 null
             }
-            return when (
+            return mapStudioPlanRezOutcomeToGatewayResult(
                 coordinator.rezOrReconcileProject(
                     project = project,
                     uploadBundledAssets = payload.uploadBundledAssets,
                     prequotedTextureUploads = quoteSummary?.quotesByLocalId.orEmpty(),
                     prequotedMaterialUploads = quoteSummary?.materialQuotesByLocalId.orEmpty(),
                     conflictResolution = payload.conflictResolution,
-                )
-            ) {
-                is StudioPlanRezOutcome.Completed -> StudioBuildSyncGatewayResult.Completed
-
-                is StudioPlanRezOutcome.Blocked ->
-                    StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED)
-
-                is StudioPlanRezOutcome.ConflictDetected ->
-                    StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_CONFLICT_DETECTED)
-
-                is StudioPlanRezOutcome.Interrupted,
-                is StudioPlanRezOutcome.Cancelled,
-                -> StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_SYNC_INTERRUPTED)
-
-                is StudioPlanRezOutcome.Failed ->
-                    StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.SYNC_FAILED)
-            }
+                ),
+            )
         }
     }
 

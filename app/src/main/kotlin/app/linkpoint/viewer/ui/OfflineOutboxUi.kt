@@ -187,6 +187,9 @@ internal fun formatOfflineOutboxSyncFailure(
     OfflineOutboxSyncFailureCode.BUILD_SYNC_INTERRUPTED ->
         context.getString(R.string.offline_outbox_sync_error_build_interrupted)
 
+    OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNING ->
+        context.getString(R.string.offline_outbox_sync_error_build_linkset_warning)
+
     OfflineOutboxSyncFailureCode.SYNC_FAILED ->
         context.getString(R.string.offline_outbox_sync_error_generic)
 }

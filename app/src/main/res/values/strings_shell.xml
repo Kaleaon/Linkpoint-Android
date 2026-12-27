@@ -796,6 +796,7 @@
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Upload fees (L$%1$d) exceed your approved L$ cap. Edit the queued item to approve.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">The queued .pfs build file could not be read.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Build sync was interrupted. Retry to resume without duplicating prims.</string>
+    <string name="offline_outbox_sync_error_build_linkset_warning">Some linksets or delinks failed to confirm in-world. Review the build or retry.</string>
     <string name="offline_outbox_sync_error_build_parcel_mismatch">You are not on the target parcel for this queued build.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Parcel permissions, land impact, or RLVa blocked this build.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">You are not in the target region for this queued build.</string>

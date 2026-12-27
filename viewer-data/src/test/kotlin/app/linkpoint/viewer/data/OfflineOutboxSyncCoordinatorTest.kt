@@ -483,4 +483,42 @@ class OfflineOutboxSyncCoordinatorTest {
         assertEquals(1, report.skippedCount)
         assertTrue(store.loadItems(scope).isEmpty())
     }
+
+    @Test
+    fun studioBuildLinksetWarningKeepsOutboxItemInFailedStatus() = runTest {
+        val key = newAesKey()
+        val store = OfflineOutboxStore(File(tempFolder.root, "linkset_warning_failed"), keyProvider = { key })
+        val scope = "agni_builder"
+        val staged = store.stageStudioBuild(scope, "proj-linkset") { it.write(byteArrayOf(1, 2, 3)) }
+        val item = (
+            store.enqueueStudioBuildSync(
+                accountScope = scope,
+                projectId = "proj-linkset",
+                projectName = "Bridge",
+                pfsFilePath = staged.absolutePath,
+            ) as OfflineOutboxResult.Ok
+            ).value
+
+        val gateway = object : OfflineOutboxSyncGateway {
+            override fun isConnected() = true
+            override fun currentAccountScope() = scope
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String) = Unit
+            override suspend fun createNotecard(title: String, description: String, bodyText: String) = Unit
+            override suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean) = OutfitActionResult.Success()
+            override suspend fun syncStudioBuild(
+                payload: OfflineOutboxPayload.DeferredStudioBuildSync,
+            ): StudioBuildSyncGatewayResult = StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNING)
+        }
+
+        val report = OfflineOutboxSyncCoordinator(store, gateway).syncApproved(scope, setOf(item.id))
+        assertEquals(0, report.succeededCount)
+        assertEquals(1, report.failedCount)
+        assertEquals(listOf(OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNING), report.failureCodes)
+
+        val remaining = store.loadItems(scope).single()
+        assertEquals(item.id, remaining.id)
+        assertEquals(OfflineOutboxItemStatus.FAILED, remaining.status)
+        assertEquals(OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNING, remaining.lastErrorCode)
+        assertTrue(staged.isFile)
+    }
 }

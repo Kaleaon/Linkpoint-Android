@@ -759,6 +759,33 @@ internal fun computeLiveObjectHash(
     scene: SceneStore? = null,
     objectProperties: ObjectPropertiesInfo? = null,
 ): String {
+    val sb = StringBuilder(768)
+    sb.append("v3|name=").append(objectProperties?.name?.take(63).orEmpty())
+    sb.append("|desc=").append(objectProperties?.description?.take(127).orEmpty())
+    appendLiveObjectV2Body(sb, obj, scene)
+    return sha256Hex(sb.toString().toByteArray(Charsets.UTF_8))
+}
+
+/**
+ * Legacy `v2|` live object hash retained so persisted `v2|` manifests on disk do not trigger
+ * false remote-drift conflicts after upgrading to `v3|` (which also hashes `objectProperties.name`).
+ */
+internal fun computeLiveObjectHashV2(
+    obj: SimObject,
+    scene: SceneStore? = null,
+    objectProperties: ObjectPropertiesInfo? = null,
+): String {
+    val sb = StringBuilder(768)
+    sb.append("v2|desc=").append(objectProperties?.description?.take(127).orEmpty())
+    appendLiveObjectV2Body(sb, obj, scene)
+    return sha256Hex(sb.toString().toByteArray(Charsets.UTF_8))
+}
+
+private fun appendLiveObjectV2Body(
+    sb: StringBuilder,
+    obj: SimObject,
+    scene: SceneStore?,
+) {
     val worldTransform = if (obj.parentId != 0L && scene != null) {
         scene.worldTransform(obj)
     } else {
@@ -766,8 +793,6 @@ internal fun computeLiveObjectHash(
     }
     val worldPos = worldTransform?.first ?: obj.position
     val worldRot = (worldTransform?.second ?: obj.rotation).normalized()
-    val sb = StringBuilder(768)
-    sb.append("v2|desc=").append(objectProperties?.description?.take(127).orEmpty())
     sb.append("|pos=").append(formatVec3(worldPos))
     sb.append("|rot=").append(formatQuat(worldRot))
     sb.append("|scale=").append(formatVec3(obj.scale))
@@ -785,7 +810,25 @@ internal fun computeLiveObjectHash(
     appendMaterialOverrides(sb, scene?.overridesFor(obj.localId).orEmpty(), emptyMap())
     appendLegacyMaterials(sb, scene?.localLegacyMaterialsFor(obj.localId).orEmpty(), emptyMap())
     appendMediaEntries(sb, obj.mediaEntries)
-    return sha256Hex(sb.toString().toByteArray(Charsets.UTF_8))
+}
+
+/**
+ * Returns [cached] when available, otherwise falls back to a baseline [ObjectPropertiesInfo]
+ * seeded with the exact wire-applied name and description of [prim] so `lastLivePropertyHash`
+ * does not hash empty metadata before simulator `ObjectProperties` arrives.
+ */
+internal fun resolveAppliedObjectProperties(
+    fullId: UUID?,
+    cached: ObjectPropertiesInfo?,
+    prim: LocalScenePrim,
+): ObjectPropertiesInfo? {
+    if (cached != null) return cached
+    if (fullId == null) return null
+    return ObjectPropertiesInfo(
+        objectId = fullId,
+        name = prim.name.take(63).trim(),
+        description = prim.inspectInfo?.description?.take(127).orEmpty().trim(),
+    )
 }
 
 /**

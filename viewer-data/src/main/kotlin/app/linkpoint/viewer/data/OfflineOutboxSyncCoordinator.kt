@@ -25,6 +25,7 @@ enum class OfflineOutboxSyncFailureCode {
     BUILD_REGION_MISMATCH,
     BUILD_PARCEL_MISMATCH,
     BUILD_SYNC_INTERRUPTED,
+    BUILD_LINKSET_WARNING,
     SYNC_FAILED,
 }
 

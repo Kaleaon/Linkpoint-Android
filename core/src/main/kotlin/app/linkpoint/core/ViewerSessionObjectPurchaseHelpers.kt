@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.model.InventoryMutationOp
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Messages
@@ -57,13 +58,16 @@ internal fun renameSceneObjectMetadata(
             knownNamesDirty.set(false)
             _knownNames.value = names.toMap()
         }
-        val updated = objectPropertiesBacking.computeIfPresent(oid) { _, cur ->
-            cur.copy(name = cleanName.ifEmpty { cur.name }, description = cleanDesc)
+        val _ = objectPropertiesBacking.compute(oid) { _, cur ->
+            cur?.copy(name = cleanName.ifEmpty { cur.name }, description = cleanDesc)
+                ?: ObjectPropertiesInfo(
+                    objectId = oid,
+                    name = cleanName,
+                    description = cleanDesc,
+                )
         }
-        if (updated != null) {
-            objectPropertiesDirty.set(false)
-            _objectProperties.value = objectPropertiesBacking.toMap()
-        }
+        objectPropertiesDirty.set(false)
+        _objectProperties.value = objectPropertiesBacking.toMap()
     }
     system("Updated object metadata")
 }

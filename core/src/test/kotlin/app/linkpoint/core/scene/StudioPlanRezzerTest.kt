@@ -4300,7 +4300,11 @@ class StudioPlanRezzerTest {
             updatedManifest.copy(
                 prims = updatedManifest.prims + (
                     1L to updatedManifest.prims[1L]!!.copy(
-                        lastLivePropertyHash = computeLiveObjectHash(liveObjAfterTe, session.scene),
+                        lastLivePropertyHash = computeLiveObjectHash(
+                            liveObjAfterTe,
+                            session.scene,
+                            liveObjAfterTe.fullId?.let { session.objectProperties.value[it] },
+                        ),
                     )
                     ),
             ),
@@ -5394,6 +5398,271 @@ class StudioPlanRezzerTest {
         assertNull("Unpromoted bundled legacy map must not reach the simulator", legacy.normMap)
         assertEquals(genuine, legacy.specMap)
         assertEquals(70, legacy.specExp)
+    }
+
+    @Test
+    fun rezzingPrimWithDescriptionAndEmptyObjectPropertiesRecordsV3BaselineAndSkipsUnchangedOnResync() = runTest {
+        val delegate = FakeStudioPlanRezSession()
+        // Simulate a session where ObjectProperties has not arrived yet and renameObject did not populate it.
+        val session = object : StudioPlanRezSession by delegate {
+            override fun renameObject(localId: Long, name: String, description: String) {
+                delegate.callLog += "rename:$localId:$name"
+                delegate.sentRenames += Triple(localId, name, description)
+            }
+        }
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_empty_props",
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-desc-baseline", projectName = "Described Build"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Arch Column",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 2f,
+                    inspectInfo = ObjectPropertiesInfo(
+                        objectId = UUID(0L, 1L),
+                        name = "Arch Column",
+                        description = "Carved limestone support",
+                    ),
+                ),
+            ),
+        )
+
+        val firstOutcome = coordinator.rezOrReconcileProject(project = project)
+        assertTrue(firstOutcome is StudioPlanRezOutcome.Completed)
+        assertTrue(delegate.objectProperties.value.isEmpty())
+
+        val savedRecord = requireNotNull(coordinator.loadManifest(project)?.prims?.get(1L))
+        val liveLocalId = requireNotNull(savedRecord.lastGridLocalId)
+        val liveObj = requireNotNull(delegate.scene.get(liveLocalId))
+        val fullId = requireNotNull(liveObj.fullId)
+
+        // Simulator later delivers authoritative ObjectProperties with the applied name & description.
+        val simulatorProps = ObjectPropertiesInfo(
+            objectId = fullId,
+            ownerId = SELF_ID,
+            name = "Arch Column",
+            description = "Carved limestone support",
+        )
+        delegate.objectProperties.value = mapOf(fullId to simulatorProps)
+
+        assertEquals(
+            computeLiveObjectHash(liveObj, delegate.scene, simulatorProps),
+            savedRecord.lastLivePropertyHash,
+        )
+        val plan = requireNotNull(coordinator.planReconciliation(project))
+        assertEquals(listOf(StudioBuildReconcileActionKind.SKIP_UNCHANGED), plan.items.map { it.kind })
+    }
+
+    @Test
+    fun remoteLiveNameChangeOnlyTriggersConflictRemoteDrift() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_name_drift",
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-name-drift", projectName = "Rename Drift"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Original Name",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    inspectInfo = ObjectPropertiesInfo(
+                        objectId = UUID(0L, 1L),
+                        name = "Original Name",
+                        description = "Unchanged description",
+                    ),
+                ),
+            ),
+        )
+
+        val firstOutcome = coordinator.rezOrReconcileProject(project = project)
+        assertTrue(firstOutcome is StudioPlanRezOutcome.Completed)
+        val fullId = requireNotNull(coordinator.loadManifest(project)?.prims?.get(1L)?.gridFullUuidOrNull())
+
+        // Remote resident changes ONLY the live object name.
+        val existingProps = requireNotNull(session.objectProperties.value[fullId])
+        session.objectProperties.value = session.objectProperties.value + (
+            fullId to existingProps.copy(name = "Remotely Renamed")
+            )
+
+        val plan = requireNotNull(coordinator.planReconciliation(project))
+        assertEquals(listOf(StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT), plan.items.map { it.kind })
+    }
+
+    @Test
+    fun legacyV2ManifestStillClassifiesUnchangedLivePrimAsSkipUnchanged() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_v2_compat",
+        )
+        val existingFullId = UUID.fromString("45555555-5555-4555-8555-555555555555")
+        val existingLocalId = 888L
+        val anchor = Vec3(128f, 128f, 25f)
+        session.emitSimObject(localId = existingLocalId, fullId = existingFullId, position = anchor)
+        val liveProps = ObjectPropertiesInfo(
+            objectId = existingFullId,
+            name = "LegacyV2Prim",
+            description = "Existing v2 description",
+        )
+        session.objectProperties.value = mapOf(existingFullId to liveProps)
+        val liveObj = requireNotNull(session.scene.get(existingLocalId))
+
+        val prim = LocalScenePrim(
+            localId = 1L,
+            name = "LegacyV2Prim",
+            x = 0f,
+            y = 0f,
+            z = 0f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            inspectInfo = liveProps,
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-v2-compat", projectName = "V2 Compat"),
+            prims = listOf(prim),
+        )
+        manifestStore.save(
+            StudioBuildSyncManifest(
+                accountScope = "agni_v2_compat",
+                projectId = project.manifest.projectId,
+                projectName = project.manifest.projectName,
+                regionId = canonicalRegionIdentity(session.region.value),
+                anchorPosition = listOf(anchor.x, anchor.y, anchor.z),
+                prims = mapOf(
+                    1L to StudioBuildSyncPrimRecord(
+                        localPrimId = 1L,
+                        gridFullId = existingFullId.toString(),
+                        lastGridLocalId = existingLocalId,
+                        lastSyncedPropertyHash = computeProjectPrimHash(prim, anchor),
+                        lastLivePropertyHash = computeLiveObjectHashV2(liveObj, session.scene, liveProps),
+                        isLinksetRoot = true,
+                    ),
+                ),
+            ),
+        )
+
+        val plan = requireNotNull(coordinator.planReconciliation(project))
+        assertEquals(listOf(StudioBuildReconcileActionKind.SKIP_UNCHANGED), plan.items.map { it.kind })
+    }
+
+    @Test
+    fun livePrimEditDuringAssetUploadPausesPhase3AndPreservesPromotedAssets() = runTest {
+        val delegate = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val initialCoordinator = StudioPlanRezCoordinator(
+            session = delegate,
+            manifestStore = manifestStore,
+            accountScope = "agni_post_upload_conflict",
+        )
+        val initialPrim = LocalScenePrim(
+            localId = 1L,
+            name = "Painted Wall",
+            x = 0f,
+            y = 0f,
+            z = 0f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+        )
+        val initialProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-upload-drift", projectName = "Upload Drift"),
+            prims = listOf(initialPrim),
+        )
+        assertTrue(initialCoordinator.rezOrReconcileProject(project = initialProject) is StudioPlanRezOutcome.Completed)
+        val liveLocalId = requireNotNull(initialCoordinator.loadManifest(initialProject)?.prims?.get(1L)?.lastGridLocalId)
+
+        // Local edit adds a bundled texture to upload in Phase 1.
+        val bundledTexId = UUID.fromString("77777777-0000-4000-8000-000000000001")
+        val editedProject = initialProject.copy(
+            prims = listOf(
+                initialPrim.copy(
+                    textures = TextureEntry(
+                        default = FaceAppearance(
+                            textureId = bundledTexId,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                        ),
+                        faces = emptyMap(),
+                    ),
+                ),
+            ),
+            assets = mapOf(
+                bundledTexId to PfsBundledAsset(
+                    id = bundledTexId,
+                    extension = "png",
+                    bytes = byteArrayOf(1, 2, 3, 4),
+                    kind = PfsAssetKind.TEXTURE,
+                ),
+            ),
+        )
+
+        delegate.callLog.clear()
+        delegate.sentTransforms.clear()
+        delegate.sentRenames.clear()
+
+        // Mutate the live prim in-world while Phase 1 texture upload is in flight.
+        val driftSession = object : StudioPlanRezSession by delegate {
+            override suspend fun uploadTexture(
+                name: String,
+                imageBytes: ByteArray,
+                description: String,
+                quote: AssetUploadQuote?,
+            ): UploadedAssetResult {
+                val uploaded = delegate.uploadTexture(name, imageBytes, description, quote)
+                delegate.scene.updateObjectLocal(liveLocalId) { obj ->
+                    obj.copy(position = obj.position.copy(z = obj.position.z + 2.5f))
+                }
+                return uploaded
+            }
+        }
+        val driftCoordinator = StudioPlanRezCoordinator(
+            session = driftSession,
+            manifestStore = manifestStore,
+            accountScope = "agni_post_upload_conflict",
+        )
+
+        val outcome = driftCoordinator.rezOrReconcileProject(
+            project = editedProject,
+            uploadBundledAssets = true,
+            conflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+        )
+
+        assertTrue("Expected ConflictDetected after upload drift, got $outcome", outcome is StudioPlanRezOutcome.ConflictDetected)
+        val conflict = outcome as StudioPlanRezOutcome.ConflictDetected
+        assertEquals(1, conflict.conflicts.size)
+        // Zero Phase 3 mutations occurred.
+        assertTrue(delegate.sentTransforms.isEmpty())
+        assertTrue(delegate.sentRenames.isEmpty())
+        // Promoted texture UUID mapping was persisted so retry will not re-charge upload fee.
+        val persistedManifest = requireNotNull(driftCoordinator.loadManifest(editedProject))
+        assertTrue(
+            "Expected promoted texture mapping to be persisted",
+            persistedManifest.promotedTextureUuids().containsKey(bundledTexId),
+        )
     }
 
     private fun assertVec3Equals(expected: Vec3, actual: Vec3, eps: Float) {

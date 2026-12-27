@@ -1,8 +1,39 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.scene.StudioPlanRezOutcome
 import app.linkpoint.viewer.data.OfflineOutboxPayload
 import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
+import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
+
+/**
+ * Maps a [StudioPlanRezOutcome] to a [StudioBuildSyncGatewayResult], failing closed with
+ * [OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNING] when a completed sync reports unconfirmed
+ * or skipped linkset/delink warnings so the queued outbox item is not silently deleted.
+ */
+fun mapStudioPlanRezOutcomeToGatewayResult(
+    outcome: StudioPlanRezOutcome,
+): StudioBuildSyncGatewayResult = when (outcome) {
+    is StudioPlanRezOutcome.Completed ->
+        if (outcome.hasLinksetWarnings) {
+            StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNING)
+        } else {
+            StudioBuildSyncGatewayResult.Completed
+        }
+
+    is StudioPlanRezOutcome.Blocked ->
+        StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED)
+
+    is StudioPlanRezOutcome.ConflictDetected ->
+        StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_CONFLICT_DETECTED)
+
+    is StudioPlanRezOutcome.Interrupted,
+    is StudioPlanRezOutcome.Cancelled,
+    -> StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_SYNC_INTERRUPTED)
+
+    is StudioPlanRezOutcome.Failed ->
+        StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.SYNC_FAILED)
+}
 
 /**
  * Validates that the current connected region and parcel match a queued
