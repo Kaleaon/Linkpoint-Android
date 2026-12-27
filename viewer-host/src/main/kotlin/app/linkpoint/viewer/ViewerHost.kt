@@ -419,6 +419,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import okhttp3.ConnectionPool
 import java.io.File
+import java.io.FileOutputStream
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -14847,6 +14848,36 @@ class ViewerHost(
         manifestProvenanceToken = manifestProvenanceToken,
         allowInPlaceUpdates = allowInPlaceUpdates,
         replaceExistingItemId = replaceExistingItemId,
+    )
+
+    fun queueOfflineStudioBuildSync(
+        projectId: String,
+        projectName: String,
+        enqueueId: String = UUID.randomUUID().toString(),
+        targetRegionName: String? = null,
+        targetRegionHandle: Long? = null,
+        targetParcelName: String? = null,
+        uploadBundledAssets: Boolean = true,
+        approvedUploadFeeLinden: Int? = null,
+        conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+        manifestProvenanceToken: String? = null,
+        allowInPlaceUpdates: Boolean = false,
+        replaceExistingItemId: String? = null,
+        writeArchive: (FileOutputStream) -> Unit,
+    ): OfflineOutboxResult<OfflineOutboxItem> = queueOfflineStudioBuildSyncImpl(
+        projectId = projectId,
+        projectName = projectName,
+        enqueueId = enqueueId,
+        targetRegionName = targetRegionName,
+        targetRegionHandle = targetRegionHandle,
+        targetParcelName = targetParcelName,
+        uploadBundledAssets = uploadBundledAssets,
+        approvedUploadFeeLinden = approvedUploadFeeLinden,
+        conflictResolution = conflictResolution,
+        manifestProvenanceToken = manifestProvenanceToken,
+        allowInPlaceUpdates = allowInPlaceUpdates,
+        replaceExistingItemId = replaceExistingItemId,
+        writeArchive = writeArchive,
     )
 
     fun updatePendingOutboxStudioBuild(
