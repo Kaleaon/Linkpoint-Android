@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -669,12 +671,14 @@ fun VirtualTouchJoystick(
             )
         val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
         val aquaPorcelainHighlight = if (lp.isLight) cs.surfaceContainerLowest else lp.specularHighlight
+        val opaqueHudSurface = look.hudOverlaySurfaceAlpha >= 1f
         val contrastColors = resolveJoystickContrastColors(
             colorScheme = cs,
             extra = lp,
             isPressed = isPressed,
             isRunDetent = isRunDetent,
-            opaqueBaseFill = (look.surfaceTreatment == SurfaceTreatment.FROSTED || isAeroGloss || isAquaPorcelain) && !glassEnabled,
+            opaqueBaseFill = opaqueHudSurface ||
+                ((look.surfaceTreatment == SurfaceTreatment.FROSTED || isAeroGloss || isAquaPorcelain) && !glassEnabled),
             look = look,
             recessed = recessed,
         )
@@ -906,9 +910,14 @@ fun VirtualTouchJoystick(
             // Thumbstick knob
             val knobBaseColor = when {
                 isRunDetent -> cs.tertiaryContainer
+
                 isPressed -> cs.primaryContainer
-                (isAeroGloss || isAquaPorcelain) && !glassEnabled -> cs.surfaceContainerHigh.copy(alpha = 1f)
-                else -> cs.surfaceContainerHigh.copy(alpha = JOYSTICK_IDLE_KNOB_FILL_ALPHA)
+
+                else -> resolveJoystickIdleKnobFillColor(
+                    colorScheme = cs,
+                    look = look,
+                    opaqueFallback = (isAeroGloss || isAquaPorcelain) && !glassEnabled,
+                )
             }
             val knobBorderColor = when {
                 isRunDetent -> cs.tertiary
@@ -977,14 +986,33 @@ fun VirtualTouchJoystick(
 internal const val JOYSTICK_BASE_FILL_IDLE_ALPHA: Float = 0.80f
 
 /**
- * Resolves the focus/D-pad capture ring shape for [VirtualTouchJoystick]: chamfered
- * [ResolvedLook.buttonShape] under [RadialHudStyle.CYBERPUNK_OCTAGON], and [CircleShape] for all
- * other layout packs.
+ * Resolves the focus/D-pad capture ring shape for [VirtualTouchJoystick]: [ResolvedLook.buttonShape]
+ * under [RadialHudStyle.CYBERPUNK_OCTAGON] and Brutalist chrome ([NavChrome.BRUTALIST] or
+ * [ChromeProfile.BRUTALIST]), and [CircleShape] for all other layout packs.
  */
-internal fun resolveJoystickCaptureShape(look: ResolvedLook): Shape = if (look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON) {
+internal fun resolveJoystickCaptureShape(look: ResolvedLook): Shape = if (
+    look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON ||
+    look.navChrome == NavChrome.BRUTALIST ||
+    look.chromeProfile == ChromeProfile.BRUTALIST
+) {
     look.buttonShape
 } else {
     CircleShape
+}
+
+/**
+ * Resolves the idle thumbstick knob fill color for [VirtualTouchJoystick], enforcing opaque `1.0f`
+ * alpha whenever [ResolvedLook.hudOverlaySurfaceAlpha] is opaque (`>= 1.0f`) or [opaqueFallback]
+ * is enabled (e.g. reduced-effects Aero/Aqua).
+ */
+internal fun resolveJoystickIdleKnobFillColor(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    opaqueFallback: Boolean = false,
+): Color = if (look.hudOverlaySurfaceAlpha >= 1f || opaqueFallback) {
+    colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+} else {
+    colorScheme.surfaceContainerHigh.copy(alpha = JOYSTICK_IDLE_KNOB_FILL_ALPHA)
 }
 internal const val JOYSTICK_BASE_FILL_PRESSED_ALPHA: Float = 0.88f
 internal const val JOYSTICK_FROSTED_BASE_ALPHA: Float = 0.72f
@@ -1027,7 +1055,7 @@ internal fun resolveJoystickContrastColors(
     } else {
         colorScheme.surface.copy(
             alpha = when {
-                opaqueBaseFill -> 1f
+                opaqueBaseFill || (look != null && look.hudOverlaySurfaceAlpha >= 1f) -> 1f
                 isPressed -> JOYSTICK_BASE_FILL_PRESSED_ALPHA
                 else -> JOYSTICK_BASE_FILL_IDLE_ALPHA
             },
