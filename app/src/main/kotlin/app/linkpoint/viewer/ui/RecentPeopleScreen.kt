@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
@@ -26,7 +27,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,14 +64,12 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
-import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.MovableListDetailContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
-import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -310,6 +308,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
             inSplitCockpitPane = inSplitCockpitPane,
         )
         val cs = MaterialTheme.colorScheme
+        val recentListState = rememberLazyListState()
 
         val listContent: @Composable (Modifier) -> Unit = { listMod ->
             Column(listMod) {
@@ -361,6 +360,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                     }
                 } else {
                     LazyColumn(
+                        state = recentListState,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
@@ -402,77 +402,55 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
             }
         }
 
-        if (isExpanded) {
-            val activePerson = selectedPerson
-            if (activePerson != null) {
-                Row(Modifier.fillMaxSize()) {
-                    listContent(Modifier.weight(1f).fillMaxHeight())
-                    Box(
-                        modifier = Modifier
-                            .weight(0.95f)
-                            .fillMaxHeight()
-                            .padding(LocalLinkpointDensity.current.listSpacing),
-                    ) {
-                        RecentPersonDetailPanel(
-                            host = host,
-                            person = activePerson,
-                            rawName = RecentPeopleFilterSortLogic.resolveRawName(activePerson, knownNames),
-                            contactSetState = contactSetState,
-                            isFriend = activePerson.id in friendIds,
-                            isNearby = activePerson.id in nearbyIds,
-                            isBlocked = activePerson.id in mutedIds,
-                            isSavedContact = activePerson.id.toString() in savedContactIds,
-                            isConnected = isConnected,
-                            nowMs = nowMs,
-                            onClose = { selectedPersonId = null },
-                            onOpenProfile = { id, name -> host.openProfile(id, name) },
-                        )
-                    }
-                }
-            } else {
-                ResponsiveScreenContainer(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: listContent applies densityTokens screen padding
-                ) {
-                    listContent(Modifier.fillMaxSize())
-                }
-            }
-        } else {
-            listContent(Modifier.fillMaxSize())
-            selectedPerson?.let { activePerson ->
-                val rawName = RecentPeopleFilterSortLogic.resolveRawName(activePerson, knownNames)
-                val paneTitle = ContactSets.resolve(
-                    state = contactSetState,
-                    residentId = activePerson.id,
-                    isBlocked = activePerson.id in mutedIds,
-                ).displayName(rawName)
-                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                ThemedBottomSheet(
-                    onDismissRequest = { selectedPersonId = null },
-                    paneTitleText = paneTitle,
-                    sheetState = sheetState,
-                    delegateHeaderFocus = true,
-                    compactHeightScrollAdaptive = false,
-                    archetype = AdaptiveSheetArchetype.CONTENT_READER,
-                ) {
+        val activePerson = selectedPerson
+        val detailSheetTitle = activePerson?.let { person ->
+            val rawName = RecentPeopleFilterSortLogic.resolveRawName(person, knownNames)
+            ContactSets.resolve(
+                state = contactSetState,
+                residentId = person.id,
+                isBlocked = person.id in mutedIds,
+            ).displayName(rawName)
+        }.orEmpty()
+        val density = LocalLinkpointDensity.current
+        MovableListDetailContainer(
+            useTwoPane = isExpanded,
+            showDetail = activePerson != null,
+            onDismissDetail = { selectedPersonId = null },
+            detailSheetTitle = detailSheetTitle,
+            primaryTwoPaneModifier = { Modifier.weight(1f).fillMaxHeight() },
+            detailTwoPaneModifier = {
+                Modifier
+                    .weight(0.95f)
+                    .fillMaxHeight()
+                    .padding(density.listSpacing)
+            },
+            detailSheetContentModifier = Modifier.padding(
+                horizontal = density.screenPadding,
+                vertical = density.menuItemVerticalPadding,
+            ),
+            showVerticalDivider = false,
+            wrapExpandedEmptyListInResponsiveContainer = true,
+            primaryContent = listContent,
+            detailContent = { detailMod ->
+                selectedPerson?.let { person ->
                     RecentPersonDetailPanel(
                         host = host,
-                        person = activePerson,
-                        rawName = rawName,
+                        person = person,
+                        rawName = RecentPeopleFilterSortLogic.resolveRawName(person, knownNames),
                         contactSetState = contactSetState,
-                        isFriend = activePerson.id in friendIds,
-                        isNearby = activePerson.id in nearbyIds,
-                        isBlocked = activePerson.id in mutedIds,
-                        isSavedContact = activePerson.id.toString() in savedContactIds,
+                        isFriend = person.id in friendIds,
+                        isNearby = person.id in nearbyIds,
+                        isBlocked = person.id in mutedIds,
+                        isSavedContact = person.id.toString() in savedContactIds,
                         isConnected = isConnected,
                         nowMs = nowMs,
                         onClose = { selectedPersonId = null },
                         onOpenProfile = { id, name -> host.openProfile(id, name) },
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                        modifier = detailMod,
                     )
                 }
-            }
-        }
+            },
+        )
     }
 }
 
