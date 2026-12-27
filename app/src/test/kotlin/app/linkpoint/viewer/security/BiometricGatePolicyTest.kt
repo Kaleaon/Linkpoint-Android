@@ -273,7 +273,10 @@ class BiometricGatePolicyTest {
             paymentModalSrc.contains("BiometricGate.authenticate("),
         )
 
-        val loginSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
+        val loginSrc = listOf(
+            "LoginScreen.kt",
+            "LoginAuthAndLayoutHelpers.kt",
+        ).joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         assertTrue(
             "LoginScreen must evaluate BiometricGatePolicy.evaluateSavedAccountGate",
             loginSrc.contains("BiometricGatePolicy.evaluateSavedAccountGate("),

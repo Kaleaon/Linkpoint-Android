@@ -99,7 +99,6 @@ import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -888,32 +887,29 @@ fun MoreScreen(
     ) {
         Column(Modifier.fillMaxSize()) {
             if (!hostSubscreenHeaderInShell) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ThemedIconButton(
-                        onClick = navigateBack,
-                        modifier =
-                        Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("more_back_button"),
-                    ) { Icon(LinkpointIcons.Nav.Back, stringResource(R.string.shell_more_back_cd)) }
-                    Text(stringResource(s.labelRes), style = MaterialTheme.typography.titleMedium)
-                    if (returnDestination != null && routeStack.size == 1) {
-                        Spacer(Modifier.weight(1f))
-                        ThemedChip(
-                            onClick = navigateBack,
-                            label = {
-                                Text(
-                                    stringResource(R.string.shell_more_return_to_tab, stringResource(returnDestination.labelRes)),
-                                )
-                            },
-                            respectLookChips = true,
-                            modifier =
-                            Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("more_return_tab_chip"),
-                        )
-                    }
-                }
+                MoreSubscreenInlineHeader(
+                    title = stringResource(s.labelRes),
+                    onBack = navigateBack,
+                    trailingContent = if (returnDestination != null && routeStack.size == 1) {
+                        {
+                            ThemedChip(
+                                onClick = navigateBack,
+                                label = {
+                                    Text(
+                                        stringResource(R.string.shell_more_return_to_tab, stringResource(returnDestination.labelRes)),
+                                    )
+                                },
+                                respectLookChips = true,
+                                modifier =
+                                Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("more_return_tab_chip"),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                )
                 ThemedHorizontalDivider()
             }
             MoreSubscreenContent(

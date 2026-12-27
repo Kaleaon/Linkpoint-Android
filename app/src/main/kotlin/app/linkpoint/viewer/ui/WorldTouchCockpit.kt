@@ -246,6 +246,7 @@ fun WorldTouchCockpit(
         resolvePipBoyTacticalAccentColor(
             accentColor = cs.primary,
             surfaceBackground = cs.background,
+            highContrast = look.highContrast,
         )
     } else {
         null
@@ -275,6 +276,8 @@ fun WorldTouchCockpit(
         }
     }
 
+    val rootFrameStyle = resolveWorldTouchCockpitRootFrameStyle(isStargate = stargateColors != null)
+
     ThemedSurface(
         modifier = modifier
             .fillMaxSize()
@@ -283,6 +286,8 @@ fun WorldTouchCockpit(
                     stargateColors != null -> Modifier.stargateTacticalFrame(
                         borderColor = stargateColors.border,
                         chevronColor = stargateColors.chevronActive,
+                        chamferSize = rootFrameStyle.chamferSize,
+                        showChevronNotches = rootFrameStyle.showChevronNotches,
                     )
 
                     pipBoyAccent != null -> Modifier.pipBoyTacticalPanelFrame(
@@ -305,7 +310,7 @@ fun WorldTouchCockpit(
             )
             .testTag("world_touch_cockpit"),
         role = ThemedSurfaceRole.PANEL,
-        shape = RectangleShape,
+        shape = rootFrameStyle.shape,
         containerColor = cs.background,
         contentColor = cs.onBackground,
         useDefaultBorder = false,
@@ -583,6 +588,28 @@ private fun TouchCockpitContextualActionsBanner(
     }
 }
 
+internal data class WorldTouchCockpitRootFrameStyle(
+    val shape: Shape,
+    val chamferSize: Dp,
+    val showChevronNotches: Boolean,
+)
+
+internal fun resolveWorldTouchCockpitRootFrameStyle(
+    isStargate: Boolean,
+): WorldTouchCockpitRootFrameStyle = if (isStargate) {
+    WorldTouchCockpitRootFrameStyle(
+        shape = CutCornerShape(6.dp),
+        chamferSize = 6.dp,
+        showChevronNotches = false,
+    )
+} else {
+    WorldTouchCockpitRootFrameStyle(
+        shape = RectangleShape,
+        chamferSize = 0.dp,
+        showChevronNotches = false,
+    )
+}
+
 internal data class TouchCockpitHeaderFrameStyle(
     val shape: Shape,
     val border: BorderStroke?,
@@ -595,9 +622,9 @@ internal fun resolveTouchCockpitHeaderFrameStyle(
     isArtDeco: Boolean = false,
 ): TouchCockpitHeaderFrameStyle = when {
     isStargate -> TouchCockpitHeaderFrameStyle(
-        shape = CutCornerShape(6.dp),
+        shape = RectangleShape,
         border = null,
-        chamferSize = 6.dp,
+        chamferSize = 0.dp,
     )
 
     isArtDeco -> TouchCockpitHeaderFrameStyle(
@@ -627,19 +654,11 @@ private fun TouchCockpitHeader(
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
     val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
-    val stargateColors = if (isStargate) {
-        stargateTacticalColors(
-            colorScheme = cs,
-            accentColor = cs.primary,
-            surfaceBackground = look.viewportOverlaySurface,
-        )
-    } else {
-        null
-    }
     val pipBoyAccent = if (isPipBoy) {
         resolvePipBoyTacticalAccentColor(
             accentColor = cs.primary,
             surfaceBackground = look.viewportOverlaySurface,
+            highContrast = look.highContrast,
         )
     } else {
         null
@@ -664,7 +683,7 @@ private fun TouchCockpitHeader(
 
     val density = look.densityTokens
     val headerFrameStyle = resolveTouchCockpitHeaderFrameStyle(
-        isStargate = stargateColors != null,
+        isStargate = isStargate,
         fallbackBorder = look.viewportOverlayBorder,
         isArtDeco = isArtDeco,
     )
@@ -680,12 +699,6 @@ private fun TouchCockpitHeader(
             .fillMaxWidth()
             .then(
                 when {
-                    stargateColors != null -> Modifier.stargateTacticalFrame(
-                        borderColor = stargateColors.border,
-                        chevronColor = stargateColors.chevronActive,
-                        chamferSize = headerFrameStyle.chamferSize,
-                    )
-
                     pipBoyAccent != null -> Modifier.pipBoyTacticalPanelFrame(
                         enabled = true,
                         color = pipBoyAccent,
@@ -907,6 +920,7 @@ private fun CameraTrackpadPane(
         resolvePipBoyTacticalAccentColor(
             accentColor = cs.primary,
             surfaceBackground = cs.surfaceContainerLow,
+            highContrast = look.highContrast,
         )
     } else {
         cs.primary
