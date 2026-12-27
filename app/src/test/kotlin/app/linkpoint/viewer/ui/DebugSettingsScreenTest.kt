@@ -1,19 +1,31 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.DebugSettingEntry
 import app.linkpoint.viewer.data.PrefValueType
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.TypedPrefValue
 import app.linkpoint.viewer.inspectDebugSetting
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -144,5 +156,101 @@ class DebugSettingsScreenTest {
         composeRule.waitForIdle()
 
         assertTrue("Expected tapping Debug Settings button to invoke onOpenDebugSettings", opened)
+    }
+
+    @Test
+    fun debugSettingRowTapDispatchesButtonTapAudio() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val recordedSounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { recordedSounds += it }) {
+                LinkpointTheme {
+                    DebugSettingsScreen(host = app.host)
+                }
+            }
+        }
+
+        val searchInput = composeRule.onNodeWithTag("debug_settings_search_input")
+        searchInput.performTextInput("draw_distance_meters")
+        composeRule.waitForIdle()
+        recordedSounds.clear()
+
+        val row = composeRule.onNodeWithTag("debug_setting_row_draw_distance_meters")
+        val _ = row.assertIsDisplayed()
+        val _ = row.performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Expected tapping DebugSettingRow to dispatch BUTTON_TAP, got $recordedSounds",
+            recordedSounds.contains(UiInteractionSound.BUTTON_TAP),
+        )
+        val _ = composeRule.onNodeWithTag("debug_settings_editor_sheet").assertIsDisplayed()
+    }
+
+    @Test
+    fun debugSettingRowEnforcesHighContrastTwoDpBorderFloorUnderCyberpunk() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var observedLook: ResolvedLook? = null
+        var observedColorScheme: ColorScheme? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.Dark,
+                layout = LayoutPacks.CYBERPUNK,
+                highContrastOverride = true,
+            ) {
+                observedLook = LocalLinkpointLook.current
+                observedColorScheme = MaterialTheme.colorScheme
+                DebugSettingsScreen(host = app.host)
+            }
+        }
+
+        val searchInput = composeRule.onNodeWithTag("debug_settings_search_input")
+        searchInput.performTextInput("draw_distance_meters")
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("debug_setting_row_draw_distance_meters").assertIsDisplayed()
+
+        val look = requireNotNull(observedLook)
+        val cs = requireNotNull(observedColorScheme)
+        assertTrue(look.highContrast)
+        assertEquals(2.dp, look.controlBorderWidth)
+        assertEquals(2.dp, look.borderStroke(color = cs.outlineVariant).width)
+        assertEquals(2.dp, look.borderStroke(color = cs.primary).width)
+    }
+
+    @Test
+    fun lcarsLayoutPackFormatsHeaderTitleAndRendersRowsAndStatusBanner() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val expectedTitle = SettingsThemeStyle.formatTitle(
+            app.getString(R.string.debug_settings_title),
+            LayoutPacks.LCARS,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars"),
+                layout = LayoutPacks.LCARS,
+            ) {
+                DebugSettingsScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("debug_settings_screen").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(expectedTitle).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("debug_settings_search_input").performTextInput("draw_distance_meters")
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("debug_setting_row_draw_distance_meters")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("debug_settings_editor_copy_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("debug_settings_status_banner").assertIsDisplayed()
     }
 }

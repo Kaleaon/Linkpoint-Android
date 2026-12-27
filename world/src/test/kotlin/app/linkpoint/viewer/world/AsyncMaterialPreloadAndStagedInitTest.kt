@@ -16,6 +16,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,6 +34,11 @@ import java.util.concurrent.atomic.AtomicInteger
  * staged OpenGL ES shader compilation.
  */
 class AsyncMaterialPreloadAndStagedInitTest {
+
+    @After
+    fun tearDown() {
+        MobileMaterialCompiler.resetForTests()
+    }
 
     private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 

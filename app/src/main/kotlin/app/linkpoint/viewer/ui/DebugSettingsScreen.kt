@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UNDO_SNACKBAR_TIMEOUT_MS
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
 import app.linkpoint.viewer.writeDebugSetting
@@ -195,7 +195,7 @@ internal fun DebugSettingsScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(R.string.debug_settings_title),
+                    text = SettingsThemeStyle.formatTitle(stringResource(R.string.debug_settings_title), layout),
                     style = MaterialTheme.typography.titleMedium,
                     color = cs.onSurface,
                 )
@@ -343,7 +343,7 @@ internal fun DebugSettingsScreen(
                 ThemedSurface(
                     containerColor = bannerColors.container,
                     contentColor = bannerColors.content,
-                    shape = MaterialTheme.shapes.medium,
+                    shape = look.cardShape,
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(activeUndo.message)
@@ -390,7 +390,7 @@ internal fun DebugSettingsScreen(
                 ThemedSurface(
                     containerColor = infoColors.container,
                     contentColor = infoColors.content,
-                    shape = MaterialTheme.shapes.small,
+                    shape = look.cardShape,
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(statusMessage.orEmpty())
@@ -518,12 +518,12 @@ private fun DebugSettingRow(
     ThemedSurface(
         containerColor = cs.surfaceContainer,
         contentColor = cs.onSurface,
-        border = look.borderStroke(color = borderColor, width = 1.dp, enforceMinWidth = false),
-        shape = MaterialTheme.shapes.medium,
+        border = look.borderStroke(color = borderColor),
+        shape = look.cardShape,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
-            .clickable(role = Role.Button, onClick = onClick)
+            .audioClickable(role = Role.Button, onClick = onClick)
             .testTag("debug_setting_row_${entry.key}"),
     ) {
         Row(

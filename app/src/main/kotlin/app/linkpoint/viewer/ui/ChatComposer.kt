@@ -238,6 +238,7 @@ internal fun Composer(
         containerColor = composerContainerColor,
         border = if (isPipBoy && pipBoyTokens != null) look.borderStroke(color = pipBoyTokens.composerBorder) else null,
         chamferSize = pack.cornerSmall.coerceAtLeast(4.dp),
+        highContrast = look.highContrast,
     )
     val composerBarModifier = Modifier
         .fillMaxWidth()

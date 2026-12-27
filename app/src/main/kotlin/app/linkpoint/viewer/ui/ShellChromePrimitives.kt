@@ -2081,6 +2081,11 @@ internal fun ShellTabBadge(
 private val SHELL_TAB_BADGE_MIN_HEIGHT: Dp = 16.dp
 private val SHELL_TAB_BADGE_BASE_TOP_CLEARANCE: Dp = 5.dp
 private val SHELL_TAB_BADGE_END_CLEARANCE: Dp = 8.dp
+private val SHELL_TAB_BADGE_COMPACT_ICON_THRESHOLD: Dp = 16.dp
+private val SHELL_TAB_BADGE_COMPACT_BASE_END_CLEARANCE: Dp = 16.dp
+private val SHELL_TAB_BADGE_COMPACT_TWO_DIGIT_EXTRA: Dp = 5.dp
+private val SHELL_TAB_BADGE_COMPACT_THREE_CHAR_EXTRA: Dp = 10.dp
+private val SHELL_TAB_BADGE_COMPACT_MAX_END_CLEARANCE: Dp = 32.dp
 
 /**
  * Reserved clearance inside [ShellBadgedTabIcon] so [ShellTabBadge] stays within the icon container
@@ -2095,15 +2100,36 @@ internal data class ShellTabBadgeClearance(
 /**
  * Computes reserved top and end clearance for [ShellTabBadge], scaling top clearance with effective
  * [fontScale] as the badge grows taller than its `16.dp` minimum height.
+ *
+ * Compact icons (`<= 16.dp`) reserve at least `16.dp` of end clearance—growing for multi-digit
+ * badges and enlarged font scales while staying capped for narrow tab keys—so the badge clears the
+ * icon horizontally without exceeding compact vertical height budgets.
  */
 internal fun resolveShellTabBadgeClearance(
     fontScale: Float = 1f,
+    iconSize: Dp = 20.dp,
+    badgeCount: Int = 0,
 ): ShellTabBadgeClearance {
     val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
     val badgeHeightGrowth = (SHELL_TAB_BADGE_MIN_HEIGHT * (safeFontScale - 1f)).coerceAtLeast(0.dp)
+    val endClearance = if (iconSize <= SHELL_TAB_BADGE_COMPACT_ICON_THRESHOLD) {
+        val digitExtra = when {
+            badgeCount >= 100 -> SHELL_TAB_BADGE_COMPACT_THREE_CHAR_EXTRA
+            badgeCount >= 10 -> SHELL_TAB_BADGE_COMPACT_TWO_DIGIT_EXTRA
+            else -> 0.dp
+        }
+        val baseCompactEnd = SHELL_TAB_BADGE_COMPACT_BASE_END_CLEARANCE + digitExtra
+        val scaledCompactEnd = baseCompactEnd + baseCompactEnd * ((safeFontScale - 1f) * 0.4f)
+        scaledCompactEnd.coerceIn(
+            SHELL_TAB_BADGE_COMPACT_BASE_END_CLEARANCE,
+            SHELL_TAB_BADGE_COMPACT_MAX_END_CLEARANCE,
+        )
+    } else {
+        SHELL_TAB_BADGE_END_CLEARANCE
+    }
     return ShellTabBadgeClearance(
         top = SHELL_TAB_BADGE_BASE_TOP_CLEARANCE + badgeHeightGrowth * 0.5f,
-        end = SHELL_TAB_BADGE_END_CLEARANCE,
+        end = endClearance,
     )
 }
 
@@ -2125,7 +2151,11 @@ internal fun ShellBadgedTabIcon(
 ) {
     val showBadge = badgeCount > 0
     val clearance = if (showBadge) {
-        resolveShellTabBadgeClearance(currentEffectiveFontScale())
+        resolveShellTabBadgeClearance(
+            fontScale = currentEffectiveFontScale(),
+            iconSize = iconSize,
+            badgeCount = badgeCount,
+        )
     } else {
         null
     }
@@ -2145,7 +2175,8 @@ internal fun ShellBadgedTabIcon(
                         Modifier
                     },
                 )
-                .size(iconSize),
+                .size(iconSize)
+                .testTag("nav_tab_icon_glyph_${destination.testTagKey}"),
         )
         if (showBadge) {
             ShellTabBadge(
@@ -3249,6 +3280,7 @@ internal fun ShellVerticalRailItemContent(
         Arrangement.Center
     },
     useRowWhenCompressed: Boolean = false,
+    badgedIconStartOffset: Dp = 17.dp,
 ) {
     if (isCompressed && useRowWhenCompressed) {
         Row(
@@ -3299,10 +3331,16 @@ internal fun ShellVerticalRailItemContent(
                 destination = destination,
                 badgeCount = badgeCount,
                 tint = iconTint,
-                // Badge sits at the icon's top-end; shift badged icons start-ward so
-                // the badge clears the centered label below at enlarged font scales.
-                modifier = if (badgeCount > 0) {
-                    iconModifier.offset(x = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 17.dp else (-17).dp)
+                // Badge sits at the icon's top-end; shift badged icons start-ward when configured
+                // so the badge clears the centered label below at enlarged font scales.
+                modifier = if (badgeCount > 0 && badgedIconStartOffset != 0.dp) {
+                    iconModifier.offset(
+                        x = if (LocalLayoutDirection.current == LayoutDirection.Rtl) {
+                            badgedIconStartOffset
+                        } else {
+                            -badgedIconStartOffset
+                        },
+                    )
                 } else {
                     iconModifier
                 },

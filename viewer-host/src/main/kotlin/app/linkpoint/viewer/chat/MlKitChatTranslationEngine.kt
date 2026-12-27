@@ -89,7 +89,7 @@ class MlKitChatTranslationEngine internal constructor(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val confidenceThreshold: Float = DEFAULT_CONFIDENCE_THRESHOLD,
     private val governance: TranslationModelGovernance? = null,
-    private val maxCachedTranslators: Int = DEFAULT_MAX_CACHED_TRANSLATORS,
+    maxCachedTranslators: Int = DEFAULT_MAX_CACHED_TRANSLATORS,
     private val remoteModelBackend: RemoteModelBackend = AndroidMlKitRemoteModelBackend(),
     private val translatorFactory: (sourceMlKit: String, targetMlKit: String) -> Translator = ::createDefaultTranslator,
     private val errorMessageProvider: (ChatTranslationError) -> String = { it.defaultMessage },
@@ -128,8 +128,15 @@ class MlKitChatTranslationEngine internal constructor(
 
     private val lock = Any()
     private val cacheLock = Any()
+    private var maxCachedTranslatorsLimit: Int = maxCachedTranslators
     private var cacheGeneration = 0L
     private var languageIdentifier: LanguageIdentifier? = null
+
+    val currentMaxCachedTranslators: Int
+        get() = synchronized(lock) { maxCachedTranslatorsLimit }
+
+    val currentMaxCacheEntries: Int
+        get() = cache.maxEntries
 
     private fun getOrCreateLanguageIdentifier(): LanguageIdentifier = synchronized(lock) {
         languageIdentifier ?: languageIdentifierFactory().also {
@@ -142,7 +149,7 @@ class MlKitChatTranslationEngine internal constructor(
         true,
     ) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<String, String>, Translator>?): Boolean {
-            if (size > maxCachedTranslators) {
+            if (size > maxCachedTranslatorsLimit) {
                 val _ = runCatching { eldest?.value?.close() }
                 return true
             }
@@ -407,6 +414,24 @@ class MlKitChatTranslationEngine internal constructor(
     override fun releaseTranslators() {
         clearCache()
         closeAllTranslatorsLocked()
+    }
+
+    override fun updateLimits(
+        maxCachedTranslators: Int,
+        maxCacheEntries: Int,
+    ) {
+        require(maxCachedTranslators > 0) { "maxCachedTranslators must be positive" }
+        require(maxCacheEntries > 0) { "maxCacheEntries must be positive" }
+        synchronized(lock) {
+            maxCachedTranslatorsLimit = maxCachedTranslators
+            val iterator = translators.entries.iterator()
+            while (translators.size > maxCachedTranslatorsLimit && iterator.hasNext()) {
+                val entry = iterator.next()
+                val _ = runCatching { entry.value.close() }
+                iterator.remove()
+            }
+        }
+        cache.updateLimits(maxCacheEntries)
     }
 
     override fun close() {

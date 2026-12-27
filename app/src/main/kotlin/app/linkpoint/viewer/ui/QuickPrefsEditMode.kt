@@ -32,7 +32,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,7 +40,6 @@ import app.linkpoint.viewer.data.QuickPrefsLayoutSettings
 import app.linkpoint.viewer.data.QuickPrefsPinnedControl
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
@@ -563,7 +561,7 @@ internal fun QuickPrefsAddSettingSheet(
 ) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointDensity.current
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<SettingsCategory?>(null) }
@@ -584,31 +582,19 @@ internal fun QuickPrefsAddSettingSheet(
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        title = stringResource(R.string.world_quick_prefs_catalog_title),
+        subtitle = stringResource(R.string.world_quick_prefs_catalog_subtitle),
         sheetState = sheetState,
-        paneTitleText = stringResource(R.string.world_quick_prefs_catalog_title),
+        onClose = onDismiss,
+        scrollableBody = false,
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("quick_prefs_add_setting_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = density.sectionSpacing)
-                .padding(bottom = density.controlHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
-                Text(
-                    text = stringResource(R.string.world_quick_prefs_catalog_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = stringResource(R.string.world_quick_prefs_catalog_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
-
             ThemedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -642,7 +628,6 @@ internal fun QuickPrefsAddSettingSheet(
                     .testTag("quick_prefs_catalog_search"),
             )
 
-            val densityTokens = LocalLinkpointLook.current.densityTokens
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),

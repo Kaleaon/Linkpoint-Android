@@ -145,11 +145,12 @@ internal fun ResidentPickerDialog(
 
     val query = searchQuery.trim()
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
-    val defaultLocale = Locale.getDefault()
+    val activeLocale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
     val friendOnlineLabel = stringResource(R.string.inventory_share_friend_status_online)
     val friendOfflineLabel = stringResource(R.string.inventory_share_friend_status_offline)
     val friendOptions =
-        remember(friends, knownNames, query, host.session.selfId, activeLocaleTags, defaultLocale, friendOnlineLabel, friendOfflineLabel) {
+        remember(friends, knownNames, query, host.session.selfId, activeLocaleTags, activeLocale, friendOnlineLabel, friendOfflineLabel) {
             friends
                 .filter { it.id != host.session.selfId }
                 .map { f ->
@@ -165,23 +166,23 @@ internal fun ResidentPickerDialog(
                     query.isEmpty() || it.displayName.contains(query, ignoreCase = true)
                 }.sortedWith(
                     compareByDescending<ShareRecipientOption> { it.subtitle == friendOnlineLabel }
-                        .thenBy(LocaleFormatters.stringComparator(locale = defaultLocale)) { it.displayName }
+                        .thenBy(LocaleFormatters.stringComparator(locale = activeLocale)) { it.displayName }
                         .thenBy { it.id },
                 )
         }
 
     val nearbyOptions =
-        remember(nearby, knownNames, query, host.session.selfId, activeLocaleTags, defaultLocale) {
+        remember(nearby, knownNames, query, host.session.selfId, activeLocaleTags, activeLocale) {
             nearby
                 .filter { it.id != host.session.selfId }
                 .map { n ->
                     val name = n.name?.takeIf { it.isNotBlank() } ?: knownNames[n.id] ?: "—"
-                    val dist = n.distance?.let { LocaleFormatters.formatDecimal(it, decimals = 0, template = "%s m") } ?: "—"
+                    val dist = n.distance?.let { LocaleFormatters.formatDecimal(it, decimals = 0, template = "%s m", locale = activeLocale) } ?: "—"
                     ShareRecipientOption(id = n.id, displayName = name, subtitle = dist)
                 }.filter {
                     query.isEmpty() || it.displayName.contains(query, ignoreCase = true)
                 }.sortedWith(
-                    compareBy<ShareRecipientOption, String>(LocaleFormatters.stringComparator(locale = defaultLocale)) { it.displayName }
+                    compareBy<ShareRecipientOption, String>(LocaleFormatters.stringComparator(locale = activeLocale)) { it.displayName }
                         .thenBy { it.id },
                 )
         }
@@ -692,6 +693,8 @@ internal fun InventoryPropertiesSheet(
     onCopiedUuid: (String) -> Unit = {},
     readOnly: Boolean = false,
 ) {
+    val activeLocale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
     val context = LocalContext.current
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val creatorUuidDisplay = item.creatorId.takeUnless { it == Messages.NULL_UUID }?.toString() ?: "—"
@@ -784,13 +787,13 @@ internal fun InventoryPropertiesSheet(
             knownNames[item.ownerId] ?: "—"
         }
     val acquiredLabel =
-        remember(item.creationDate) {
+        remember(item.creationDate, activeLocale) {
             if (item.creationDate <= 0) {
                 "—"
             } else {
                 Instant.ofEpochSecond(item.creationDate.toLong())
                     .atZone(ZoneId.systemDefault())
-                    .format(inventoryCreationDateFmt.withLocale(Locale.getDefault()))
+                    .format(inventoryCreationDateFmt.withLocale(activeLocale))
             }
         }
 

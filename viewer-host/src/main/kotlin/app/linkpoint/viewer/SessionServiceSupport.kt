@@ -801,6 +801,23 @@ fun shouldStartForegroundServiceInSync(
     foregroundEligible: Boolean,
 ): Boolean = !serviceRunning && foregroundEligible
 
+/**
+ * Returns `true` when [ViewerService] and its shared background resources
+ * (`backgroundKeepaliveScheduler`, `connectivityObserver`, and `powerAndWifiLocks`) must be
+ * retained because any primary or companion session is active, logging in, or auto-reconnecting.
+ */
+fun shouldRetainSessionForegroundService(
+    primaryConnectionState: ConnectionState,
+    primaryLoginInProgress: Boolean = false,
+    primaryAutoReconnectActive: Boolean = false,
+    hasActiveCompanionSessions: Boolean = false,
+    hasCompanionAutoReconnect: Boolean = false,
+): Boolean = primaryConnectionState != ConnectionState.DISCONNECTED ||
+    primaryLoginInProgress ||
+    primaryAutoReconnectActive ||
+    hasActiveCompanionSessions ||
+    hasCompanionAutoReconnect
+
 const val BACKGROUND_KEEPALIVE_WAKE_LOCK_REASON = "background_keepalive"
 const val BACKGROUND_KEEPALIVE_WAKE_LOCK_TIMEOUT_MS = PowerAndWifiLockManager.MIN_WAKE_LOCK_TIMEOUT_MS
 const val BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS = 3_500L

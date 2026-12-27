@@ -54,6 +54,19 @@ import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.QuickPrefsLayoutSettings
 import app.linkpoint.viewer.data.QuickPrefsPinnedControl
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.data.alwaysShowFriends
+import app.linkpoint.viewer.data.autoResponseEnabled
+import app.linkpoint.viewer.data.batterySaverEnabled
+import app.linkpoint.viewer.data.disableCameraConstraints
+import app.linkpoint.viewer.data.drawDistanceMeters
+import app.linkpoint.viewer.data.handheldGyroEnabled
+import app.linkpoint.viewer.data.masterMuted
+import app.linkpoint.viewer.data.maxAvatarComplexity
+import app.linkpoint.viewer.data.rlvaEnabled
+import app.linkpoint.viewer.data.soundRadarMode
+import app.linkpoint.viewer.data.spokenReadoutEnabled
+import app.linkpoint.viewer.data.uiInteractionSoundsOn
+import app.linkpoint.viewer.data.uiSoundsOn
 import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.resetQuickPrefsLayoutSettings
 import app.linkpoint.viewer.setAvatarGroupTitleMode
@@ -1109,12 +1122,12 @@ private fun QuickPrefsLookAtPrivacySection(host: ViewerHost) {
 private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
     when (preset) {
         "Region" -> {
-            host.setPhototoolsSkyPreset("Region")
+            host.auroraWeather.setPhototoolsSkyPreset("Region")
             host.session.clearFixedEnvironment()
         }
 
         "Midday" -> {
-            host.setPhototoolsSkyPreset("Midday", azimuthDeg = 20f, elevationDeg = 76f)
+            host.auroraWeather.setPhototoolsSkyPreset("Midday", azimuthDeg = 20f, elevationDeg = 76f)
             host.session.setFixedEnvironment(
                 buildPhototoolsSky(
                     base = Env.DEFAULT_SKY,
@@ -1132,7 +1145,7 @@ private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
         }
 
         "Golden Hour" -> {
-            host.setPhototoolsSkyPreset("Golden Hour", azimuthDeg = 245f, elevationDeg = 18f)
+            host.auroraWeather.setPhototoolsSkyPreset("Golden Hour", azimuthDeg = 245f, elevationDeg = 18f)
             host.session.setFixedEnvironment(
                 buildPhototoolsSky(
                     base = Env.DEFAULT_SKY,
@@ -1150,7 +1163,7 @@ private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
         }
 
         "Portrait" -> {
-            host.setPhototoolsSkyPreset("Portrait", azimuthDeg = 42f, elevationDeg = 52f)
+            host.auroraWeather.setPhototoolsSkyPreset("Portrait", azimuthDeg = 42f, elevationDeg = 52f)
             host.session.setFixedEnvironment(
                 buildPortraitCalWlSky(),
                 Env.DEFAULT_WATER,
@@ -1158,7 +1171,7 @@ private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
         }
 
         "Sunset" -> {
-            host.setPhototoolsSkyPreset("Sunset", azimuthDeg = 265f, elevationDeg = 6f)
+            host.auroraWeather.setPhototoolsSkyPreset("Sunset", azimuthDeg = 265f, elevationDeg = 6f)
             host.session.setFixedEnvironment(
                 buildPhototoolsSky(
                     base = Env.DEFAULT_SKY,
@@ -1176,7 +1189,7 @@ private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
         }
 
         "Midnight" -> {
-            host.setPhototoolsSkyPreset("Midnight", azimuthDeg = 180f, elevationDeg = -28f)
+            host.auroraWeather.setPhototoolsSkyPreset("Midnight", azimuthDeg = 180f, elevationDeg = -28f)
             host.session.setFixedEnvironment(
                 buildPhototoolsSky(
                     base = Env.DEFAULT_SKY,
