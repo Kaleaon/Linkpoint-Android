@@ -240,7 +240,7 @@ class WorldTargetPickerSheetTest {
         val _ = composeRule.onNodeWithTag("world_target_picker_filter_all").assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("world_target_picker_filter_avatars").assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("world_target_picker_filter_objects").assertHeightIsAtLeast(48.dp)
-        val _ = composeRule.onNodeWithTag("tool_panel_close").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_target_picker_close_button").assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("world_target_picker_area_search_button").assertHeightIsAtLeast(48.dp)
 
         val avatarRow = composeRule.onNodeWithTag("world_target_picker_row_101")
@@ -258,7 +258,7 @@ class WorldTargetPickerSheetTest {
 
         // Footer Area Search and Close controls
         val _ = composeRule.onNodeWithTag("world_target_picker_area_search_button").performClick()
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("world_target_picker_close_button").performClick()
         composeRule.waitForIdle()
         assertEquals(1, areaSearchClicks)
         assertEquals(1, closeClicks)
