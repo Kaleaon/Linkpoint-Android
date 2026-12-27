@@ -996,12 +996,16 @@ class ArSpatialInspectorSheetRobolectricTest {
         val retryBtn = composeRule.onNodeWithTag("ar_spatial_inspector_retry_camera_btn")
         val _ = retryBtn.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
 
-        // 2. Permanent denial (already requested, rationale = false): tapping retry opens RuntimePermissionRecoveryDialog.
+        // 2. Permanent denial (OS callback returns denied with rationale = false): tapping retry launches OS prompt first, then opens RuntimePermissionRecoveryDialog.
         shouldShowRationale = false
         val _ = retryBtn.performClick()
         composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            pendingRuntimeResult!!.invoke(false)
+        }
+        composeRule.waitForIdle()
 
-        assertEquals(1, runtimeLaunchCount)
+        assertEquals(2, runtimeLaunchCount)
         val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
         val _ = composeRule.onNodeWithText(
             app.getString(R.string.camera_permission_recovery_ar_inspector_title),
@@ -1025,9 +1029,14 @@ class ArSpatialInspectorSheetRobolectricTest {
         val _ = composeRule.onNodeWithTag("ar_spatial_inspector_fallback_badge").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("ar_spatial_inspector_retry_camera_btn").assertIsDisplayed()
 
-        // 4. Tap retry -> Open Settings -> grant CAMERA -> ON_RESUME restores AR mode.
+        // 4. Tap retry -> OS callback returns denied without rationale -> Open Settings -> grant CAMERA -> ON_RESUME restores AR mode.
         val _ = composeRule.onNodeWithTag("ar_spatial_inspector_retry_camera_btn").performClick()
         composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            pendingRuntimeResult!!.invoke(false)
+        }
+        composeRule.waitForIdle()
+        assertEquals(3, runtimeLaunchCount)
         val _ = composeRule.onNodeWithTag("camera_permission_open_settings_button").performClick()
         composeRule.waitForIdle()
         assertEquals(2, settingsOpened)

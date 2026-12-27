@@ -559,7 +559,7 @@ internal fun BackgroundNotificationManager.onCompanionPaymentNoticeImpl(
     companionResidentName: String,
     notice: PaymentNotice,
 ) {
-    val classification = AlertEventClassifier.classifyPaymentNotice(notice) ?: return
+    val classification = AlertEventClassifier.classifyPaymentNotice(notice, moneyChangeThreshold = 0) ?: return
     val alertKey = "companion:$accountScope:payment:${notice.id}"
     val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
     if (!newlySeen) return
