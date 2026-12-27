@@ -10,7 +10,9 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -221,10 +223,14 @@ class GridSearchCardBadgesAndActionsComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("grid_search_event_maturity_badge_101").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("grid_search_event_timing_badge_101").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("grid_search_results_list")
+            .performScrollToNode(hasTestTag("grid_search_event_maturity_badge_102"))
         val _ = composeRule.onNodeWithTag("grid_search_event_maturity_badge_102").assertIsDisplayed()
         composeRule.onNodeWithTag("grid_search_event_timing_badge_102").assertDoesNotExist()
         composeRule.onNodeWithTag("grid_search_event_row_host_profile_102").assertDoesNotExist()
 
+        val _ = composeRule.onNodeWithTag("grid_search_results_list")
+            .performScrollToNode(hasTestTag("grid_search_event_row_host_profile_101"))
         val hostProfileBtn = composeRule.onNodeWithTag("grid_search_event_row_host_profile_101")
         val _ = hostProfileBtn.assertIsDisplayed()
         val _ = hostProfileBtn.assertHeightIsAtLeast(48.dp)

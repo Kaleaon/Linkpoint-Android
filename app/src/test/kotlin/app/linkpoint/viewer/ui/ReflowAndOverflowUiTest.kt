@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import org.junit.Assert.assertEquals
@@ -87,7 +88,7 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun sharedOverflowMenuAndFlowActionRowAreDefinedInAccessibleControls() {
-        val src = uiFile("components/AccessibleControls.kt")
+        val src = uiFile("components/AccessibleToggleAndMenuControls.kt")
         assertTrue(src.contains("fun ThemedOverflowActionMenu("))
         assertTrue(src.contains("fun ThemedFlowActionRow("))
         assertTrue(src.contains("minimumInteractiveComponentSize()"))
@@ -175,13 +176,13 @@ class ReflowAndOverflowUiTest {
             teleportSrc.contains("10.sp"),
         )
 
-        val mapSrc = uiFile("MapScreen.kt")
+        val mapSrc = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "MapDestinationBar")
         assertTrue(mapSrc.contains("ThemedFlowActionRow("))
     }
 
     @Test
     fun horizontalScrollIsRestrictedToDocumentedNonChipAllowlistAcrossUiTree() {
-        // Explicit allowlist of the 16 verified raw horizontalScroll sites under
+        // Explicit allowlist of the 15 verified raw horizontalScroll sites under
         // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
         // Compact focusable strips must use LinkpointHorizontalScrollStrip (or ThemedFlowActionRow).
         val allowlist: Map<String, Int> = linkedMapOf(
@@ -189,8 +190,8 @@ class ReflowAndOverflowUiTest {
             "BuildStudioFeaturesTab.kt" to 1,
             // 1: Classic app shell navigation strip
             "ClassicAppShells.kt" to 1,
-            // 3: Desktop chrome menu/toolbar/status strips
-            "DesktopChrome.kt" to 3,
+            // 2: Desktop chrome menu/dock strips
+            "DesktopChrome.kt" to 2,
             // 1: Monospace LSL script source code editor (lsl_source_input)
             "LslScriptEditorDialog.kt" to 1,
             // 2: Offline hub inventory filter strip & folder breadcrumb trail
@@ -200,7 +201,7 @@ class ReflowAndOverflowUiTest {
             // 3: Shared adaptive compact nav bar primitives
             "ShellChromePrimitives.kt" to 3,
             // 1: Shared focus-safe horizontal scroll strip primitive (LinkpointHorizontalScrollStrip)
-            "components/AccessibleControls.kt" to 1,
+            "components/AccessibleFocusAndTextField.kt" to 1,
             // 1: Shared ThemedSegmentedSubViewBar scroll-mode primitive
             "components/ThemedSegmentedSubViewBar.kt" to 1,
         )
@@ -219,7 +220,7 @@ class ReflowAndOverflowUiTest {
             }
 
         assertEquals(
-            "Only the 16 documented raw horizontalScroll sites are permitted under ui/. " +
+            "Only the 15 documented raw horizontalScroll sites are permitted under ui/. " +
                 "Migrate focusable strips to LinkpointHorizontalScrollStrip or ThemedFlowActionRow.",
             allowlist,
             actualCounts,
@@ -260,10 +261,9 @@ class ReflowAndOverflowUiTest {
         // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
         // New 3+ button action bars (including conditional if branches) must use
         // ThemedFlowActionRow or AdaptiveCardActionBar instead of Row.
-        val allowlist: Map<String, Int> = linkedMapOf(
-            // 1: 3-key numeric keypad bottom row (Clear / 0 / Backspace)
-            "components/BlockKeypad.kt" to 1,
-        )
+        // Ratchet reached zero: the keypad bottom row migrated off ThemedButton
+        // (custom key composables), so no fixed 3+ button Row is allowlisted.
+        val allowlist: Map<String, Int> = emptyMap()
 
         val root = uiRootDir()
         val actualCounts = linkedMapOf<String, Int>()

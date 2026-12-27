@@ -214,8 +214,8 @@ class CatalogVisualSnapshotCompletenessTest {
         val snapshotsDir = resolveSnapshotsDirectory()
         val registeredIds = CatalogScreenRegistry.CATALOG_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 45 catalog screens (23 canonical + 22 extended) in CatalogScreenRegistry.CATALOG_ENTRIES",
-            45,
+            "Expected 46 catalog screens (23 canonical + 23 extended) in CatalogScreenRegistry.CATALOG_ENTRIES",
+            46,
             registeredIds.size,
         )
 
@@ -238,8 +238,8 @@ class CatalogVisualSnapshotCompletenessTest {
         val snapshotsDir = resolveSnapshotsDirectory()
         val registeredIds = CatalogScreenRegistry.CATALOG_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 45 catalog screens (23 canonical + 22 extended) in CatalogScreenRegistry.CATALOG_ENTRIES",
-            45,
+            "Expected 46 catalog screens (23 canonical + 23 extended) in CatalogScreenRegistry.CATALOG_ENTRIES",
+            46,
             registeredIds.size,
         )
         assertTrue(
@@ -475,8 +475,8 @@ class CatalogVisualSnapshotCompletenessTest {
         val snapshotsDir = resolveSnapshotsDirectory()
         val registeredIds = CatalogScreenRegistry.CATALOG_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 45 catalog screens (23 canonical + 22 extended) in CatalogScreenRegistry.CATALOG_ENTRIES",
-            45,
+            "Expected 46 catalog screens (23 canonical + 23 extended) in CatalogScreenRegistry.CATALOG_ENTRIES",
+            46,
             registeredIds.size,
         )
 
@@ -711,9 +711,14 @@ class CatalogVisualSnapshotCompletenessTest {
                     PhoneCatalogVisualSnapshotSpec.snapshotFileName(bucket = bucket, screenId = screenId)
             }
         }
-        val navChromeFiles = LayoutPacks.ALL.map { pack ->
-            "pack=${pack.key} (${pack.navChrome})" to
-                PhoneCatalogVisualSnapshotSpec.navChromePackSnapshotFileName(pack)
+        val navChromeFiles = PhoneCatalogVisualSnapshotSpec.NAV_CHROME_PACK_BUCKET_PREFIXES.flatMap { bucketPrefix ->
+            LayoutPacks.ALL.map { pack ->
+                "bucket=$bucketPrefix pack=${pack.key} (${pack.navChrome})" to
+                    PhoneCatalogVisualSnapshotSpec.navChromePackSnapshotFileName(
+                        pack = pack,
+                        bucketPrefix = bucketPrefix,
+                    )
+            }
         }
 
         val missing = findMissingOrInvalidFiles(

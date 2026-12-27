@@ -389,7 +389,7 @@ class ThemedToolPanelCollapseButtonRobolectricTest {
 
         val titleNode = composeRule.onNodeWithText("Places", useUnmergedTree = true)
         val subtitleNode = composeRule.onNodeWithText("2 Favorites · 2 Landmarks", useUnmergedTree = true)
-        val closeBounds = composeRule.onNodeWithTag("tool_panel_close", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val closeBounds = composeRule.onNodeWithTag("narrow_panel_close", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val addActionBounds = composeRule.onNodeWithTag("narrow_action_add")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
@@ -453,7 +453,7 @@ class ThemedToolPanelCollapseButtonRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val closeBounds = composeRule.onNodeWithTag("tool_panel_close", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val closeBounds = composeRule.onNodeWithTag("wide_panel_close", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val actionBounds = composeRule.onNodeWithTag("wide_action_collapse")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)

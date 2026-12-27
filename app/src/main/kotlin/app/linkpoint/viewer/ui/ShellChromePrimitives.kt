@@ -684,7 +684,7 @@ internal fun AdaptiveCompactNavBar(
                     }
                     return if (isScrollable) {
                         defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
-                            .then(initialScrollSnap.trackSelected(selected))
+                            .then(with(initialScrollSnap) { Modifier.trackSelected(selected) })
                             .bringIntoViewRequester(bringIntoViewRequester)
                             .onFocusChanged { focusState ->
                                 if (focusState.hasFocus) {
@@ -744,6 +744,7 @@ internal fun <T> AdaptiveCompactNavBar(
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     minScrollItemWidth: Dp = 48.dp,
     forceScroll: Boolean = false,
+    forceNonScroll: Boolean = false,
     availableWidthDp: Dp? = null,
     overflowFadeColor: Color = MaterialTheme.colorScheme.surface,
     overflowChevronInset: Dp = 0.dp,
@@ -753,7 +754,8 @@ internal fun <T> AdaptiveCompactNavBar(
     itemContent: @Composable RowScope.(item: T, itemModifier: Modifier, isScrollable: Boolean) -> Unit,
 ) {
     val resolvedAvailableWidthDp = availableWidthDp ?: LocalCompactNavBarAvailableWidth.current
-    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar(availableWidthDp = resolvedAvailableWidthDp)
+    val thresholdScroll = rememberShouldScrollCompactNavBar(availableWidthDp = resolvedAvailableWidthDp)
+    val isScrollable = forceScroll || (!forceNonScroll && thresholdScroll)
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val initialScrollSnap = rememberAdaptiveCompactNavBarInitialScrollSnap(
@@ -821,7 +823,7 @@ internal fun <T> AdaptiveCompactNavBar(
                     val baseSlotModifier = if (isScrollable) {
                         Modifier
                             .defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
-                            .then(initialScrollSnap.trackSelected(isSelected))
+                            .then(with(initialScrollSnap) { Modifier.trackSelected(isSelected) })
                             .bringIntoViewRequester(bringIntoViewRequester)
                             .onFocusChanged { focusState ->
                                 if (focusState.hasFocus) {
@@ -3247,7 +3249,6 @@ internal fun ShellVerticalRailItemContent(
     labelFontWeight: FontWeight? = null,
     labelMaxLines: Int = 2,
     labelSoftWrap: Boolean = true,
-    labelOverflow: TextOverflow = TextOverflow.Ellipsis,
     leadingChrome: (@Composable () -> Unit)? = null,
     trailingChrome: (@Composable () -> Unit)? = null,
     uncompressedVerticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.microSpacing,
@@ -3295,7 +3296,7 @@ internal fun ShellVerticalRailItemContent(
                 textAlign = TextAlign.Start,
                 softWrap = labelSoftWrap,
                 maxLines = 1,
-                overflow = labelOverflow,
+                overflow = TextOverflow.Ellipsis,
                 modifier = labelModifier.weight(1f),
             )
             trailingChrome?.invoke()
@@ -3342,7 +3343,7 @@ internal fun ShellVerticalRailItemContent(
                 textAlign = TextAlign.Center,
                 softWrap = labelSoftWrap,
                 maxLines = if (isCompressed) 1 else labelMaxLines,
-                overflow = labelOverflow,
+                overflow = TextOverflow.Ellipsis,
                 modifier = labelModifier,
             )
         },

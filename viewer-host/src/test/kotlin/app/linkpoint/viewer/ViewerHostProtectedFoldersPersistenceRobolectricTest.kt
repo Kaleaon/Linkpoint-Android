@@ -88,10 +88,18 @@ class ViewerHostProtectedFoldersPersistenceRobolectricTest {
         nameField.set(host, residentName)
     }
 
-    private fun invokeClearSessionTransientState(host: ViewerHost, userInitiated: Boolean) {
-        val method = ViewerHost::class.java.getDeclaredMethod("clearSessionTransientState", Boolean::class.javaPrimitiveType)
+    private fun invokeClearSessionTransientState(
+        host: ViewerHost,
+        userInitiated: Boolean,
+        clearTransientUserStores: Boolean = userInitiated,
+    ) {
+        val method = ViewerHost::class.java.getDeclaredMethod(
+            "clearSessionTransientState",
+            Boolean::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+        )
         method.isAccessible = true
-        val _ = method.invoke(host, userInitiated)
+        val _ = method.invoke(host, userInitiated, clearTransientUserStores)
     }
 
     private fun baseFolders(extra: List<InventoryFolder> = emptyList()): Map<UUID, InventoryFolder> = buildList {

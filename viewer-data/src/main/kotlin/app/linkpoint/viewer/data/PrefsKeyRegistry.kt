@@ -127,6 +127,9 @@ object PrefsKeyRegistry {
         ProxyPrefs.KEY_PROXY_SOCKS5_PASSWORD,
         FlickrAccountStore.KEY_ACCESS_TOKEN,
         FlickrAccountStore.KEY_ACCESS_TOKEN_SECRET,
+        FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN,
+        FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN_SECRET,
+        FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN_TS,
         FlickrAccountStore.KEY_CONSUMER_KEY,
         FlickrAccountStore.KEY_CONSUMER_SECRET,
         FlickrAccountStore.KEY_USERNAME,
@@ -221,6 +224,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(KEY_NAV_LAYOUT_HIDDEN, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(KEY_NAV_LAYOUT_COMPACT_SLOTS, SettingsCategory.APPEARANCE_UI, PrefValueType.INT))
         add(ExactPrefKeySpec(KEY_QUICK_PREFS_LAYOUT, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(KEY_HUD_TOOLBAR_LAYOUT, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec("crt_effects_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("glass_effects_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("large_type_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
@@ -342,6 +346,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("vram_budget_mb", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
         add(ExactPrefKeySpec("max_texture_dimension", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
         add(ExactPrefKeySpec("max_avatar_complexity", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
+        add(ExactPrefKeySpec("max_non_impostor_avatars", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
         add(ExactPrefKeySpec("avatar_physics_detail", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("always_show_friends", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("render_friends_only", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
@@ -432,6 +437,9 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("ui_sounds_inventory_commerce_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("ui_sounds_world_events_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("ui_sounds_camera_ui_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("ui_sound_muted_events", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
+        add(ExactPrefKeySpec("ui_sound_custom_uuids", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
+        add(ExactPrefKeySpec("ui_sound_money_threshold", SettingsCategory.CONTROLS_AUDIO, PrefValueType.INT))
         add(ExactPrefKeySpec("ears_at_camera", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("head_tracked_spatial_audio", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("environment_acoustics_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
@@ -757,11 +765,16 @@ class LslFolderPersistenceUncertainException : IllegalStateException("Could not 
  * Local folder selection must be durable before an old app-wide URI grant can be released.
  * A failed commit also updates SharedPreferences' in-memory map, so restore the prior entry.
  */
+@android.annotation.SuppressLint("UseKtx") // explicit Editor: commit() Boolean is the result; KTX edit() discards it
 fun Prefs.commitLslLocalIncludeFolderUri(uri: String?): LslFolderCommit {
     val key = Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI
     val previous = sp.getString(key, null)
     val committed = runCatching {
-        sp.edit().putString(key, uri.orEmpty()).commit()
+        // Explicit Editor, not the KTX edit extension: commit()'s Boolean
+        // decides SAVED vs restoring the prior entry, and KTX discards it.
+        val editor = sp.edit()
+        val _ = editor.putString(key, uri.orEmpty())
+        editor.commit()
     }.getOrDefault(false)
     if (committed) return LslFolderCommit.SAVED
     val restored = runCatching {

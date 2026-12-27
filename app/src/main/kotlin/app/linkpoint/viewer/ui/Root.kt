@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -110,6 +109,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.AudioPredictiveBackHandler
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -144,7 +144,6 @@ import app.linkpoint.viewer.ui.crystal.localizedTeleportFailureNotice
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
 import app.linkpoint.viewer.update.UpdateGate
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -1495,21 +1494,22 @@ internal fun Main(
         app.linkpoint.viewer.ui.components.LocalAvatarNamesFlow provides host.session.avatarNames,
         app.linkpoint.viewer.ui.components.LocalRequestAgentNames provides host.session::requestAvatarNames,
     ) {
-        PredictiveBackHandler(enabled = zenMode && destination == NavDestination.WORLD) { progressFlow ->
-            try {
-                progressFlow.collect { event ->
-                    zenBackPreviewState.onEvent(
-                        event = event,
-                        reducedMotion = zenReducedMotion,
-                    )
-                }
+        AudioPredictiveBackHandler(
+            enabled = zenMode && destination == NavDestination.WORLD,
+            onProgress = { event ->
+                zenBackPreviewState.onEvent(
+                    event = event,
+                    reducedMotion = zenReducedMotion,
+                )
+            },
+            onCancel = {
+                zenBackPreviewState.onCancelled(reducedMotion = zenReducedMotion)
+            },
+            onCommit = {
                 zenMode = false
                 zenBackPreviewState.onCompleted()
-            } catch (e: CancellationException) {
-                zenBackPreviewState.onCancelled(reducedMotion = zenReducedMotion)
-                throw e
-            }
-        }
+            },
+        )
 
         var shellTopOverlayInsetDp by remember { mutableStateOf(0.dp) }
         var moreSubscreenHeader by remember { mutableStateOf<ShellSubscreenHeader?>(null) }
@@ -2341,7 +2341,8 @@ internal fun ShellBodyWithOverlayInsets(
                     0.dp
                 }
                 Box(
-                    modifier = bookLeadingPaneOverlayHost(
+                    modifier = Modifier.bookLeadingPaneOverlayHost(
+                        boxScope = this,
                         bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
                         bookAlignment = Alignment.TopStart,
                         defaultAlignment = Alignment.TopStart,
@@ -2409,7 +2410,7 @@ internal fun RootDestinationBody(
     onExpandSplitCockpit: () -> Unit,
     onSelectDestination: (NavDestination) -> Unit,
     onReturnToDestination: (NavDestination) -> Unit,
-    visibleNavDestinations: List<NavDestination> = NavDestination.COMPACT_ITEMS,
+    visibleNavDestinations: List<NavDestination>? = null,
     worldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {

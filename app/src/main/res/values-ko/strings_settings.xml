@@ -173,8 +173,12 @@
     <string name="debug_settings_error_invalid_translation_lang">지원되는 번역 언어 코드를 입력하거나 비워 두세요.</string>
     <string name="debug_settings_error_non_finite_float">NaN 및 Infinity 값은 허용되지 않습니다.</string>
     <string name="debug_settings_error_type_mismatch">값이 이 환경설정 유형과 일치하지 않습니다.</string>
-    <string name="debug_settings_filtered_count">%1$d / %2$d개 키</string>
-    <string name="debug_settings_key_count">%1$d개 키</string>
+    <plurals name="debug_settings_filtered_count">
+        <item quantity="other">%1$d / %2$d개 키</item>
+    </plurals>
+    <plurals name="debug_settings_key_count">
+        <item quantity="other">%1$d개 키</item>
+    </plurals>
     <string name="debug_settings_modified_badge">수정됨</string>
     <string name="debug_settings_open_btn">디버그 설정</string>
     <string name="debug_settings_open_cd">검색 가능한 디버그 설정 검사기 열기</string>
@@ -676,6 +680,7 @@
     <string name="settings_auto_replace_new_list">새 목록</string>
     <string name="settings_auto_replace_new_list_dialog_title">새 치환 목록</string>
     <string name="settings_auto_replace_no_entries">항목이 없습니다. 항목 추가를 눌러 키워드 치환을 만드세요.</string>
+    <string name="settings_auto_replace_no_entries_title">치환 항목이 없습니다</string>
     <string name="settings_auto_replace_no_lists">구성된 치환 목록이 없습니다. 새 목록 또는 목록 가져오기를 눌러 추가하세요.</string>
     <string name="settings_auto_replace_replacement_empty_error">치환 텍스트는 비워 둘 수 없습니다.</string>
     <string name="settings_auto_replace_replacement_label">치환 내용</string>
@@ -2088,7 +2093,9 @@
     <string name="settings_nav_layout_hide_cd">%1$s 숨기기</string>
     <string name="settings_nav_layout_move_down_cd">%1$s 아래로 이동</string>
     <string name="settings_nav_layout_move_up_cd">%1$s 위로 이동</string>
-    <string name="settings_nav_layout_panel_subtitle">%2$d개 중 %1$d개 표시 · %3$s</string>
+    <plurals name="settings_nav_layout_panel_subtitle">
+        <item quantity="other">%2$d개 중 %1$d개 표시 · %3$s</item>
+    </plurals>
     <string name="settings_nav_layout_panel_title">탐색 레이아웃</string>
     <string name="settings_nav_layout_preset_builder">빌더</string>
     <string name="settings_nav_layout_preset_custom">사용자 지정</string>
@@ -2183,6 +2190,7 @@
     <string name="settings_outfits_appearance_live_shape_subtitle">locally &amp; syncs VisualParams를 그리드에 장착된 메쉬 충돌 볼륨</string>
     <string name="settings_outfits_appearance_loading_wearable">적재 착용 가능 …</string>
     <string name="settings_outfits_appearance_no_inventory_textures">재고가 아직로드되지 않았습니다. Textures 폴더를 열고 아래 텍스처 UUID를 붙여넣으십시오.</string>
+    <string name="settings_outfits_appearance_no_inventory_textures_title">불러온 텍스처가 없습니다</string>
     <string name="settings_outfits_appearance_no_modify_hint">수정 불가 아이템 — 사본으로 저장을 사용하세요</string>
     <string name="settings_outfits_appearance_outfits">의상</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">복부 탄성</string>
@@ -2238,6 +2246,7 @@
     <string name="settings_outfits_appearance_shape_save_failed">체형을 저장할 수 없습니다.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">검색하기</string>
     <string name="settings_outfits_appearance_shape_search_empty">모양 슬라이더 일치 \"%1$s\".</string>
+    <string name="settings_outfits_appearance_shape_search_empty_title">일치하는 슬라이더가 없습니다</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="other">%1$d 모양 슬라이더를 검색 …</item>
     </plurals>
@@ -2463,6 +2472,7 @@
     <string name="settings_parcel_admin_media_texture_picker_title">교체 텍스처 선택</string>
     <string name="settings_parcel_admin_media_width">너비 (px)</string>
     <string name="settings_parcel_admin_no_object_owners">이 토지에 아직 보고된 오브젝트가 없습니다.</string>
+    <string name="settings_parcel_admin_no_object_owners_title">구획에 오브젝트가 없습니다</string>
     <string name="settings_parcel_admin_not_authorized">이 소포를 편집할 수 없습니다.</string>
     <string name="settings_parcel_admin_object_owners_title">오브젝트 소유자</string>
     <string name="settings_parcel_admin_objects_section_title">토지 오브젝트 및 자동 반환</string>
@@ -2976,6 +2986,9 @@
     <string name="sound_notif_vip_dnd_status_off">방해 금지 무시: 꺼짐 — Android 채널 설정에서 켜세요</string>
     <string name="sound_notif_vip_dnd_status_on">방해 금지 무시: 켜짐</string>
     <string name="sound_notif_vip_dnd_status_unknown">방해 금지 무시: —</string>
+    <string name="sound_tab_alerts">알림</string>
+    <string name="sound_tab_mixer">믹서</string>
+    <string name="sound_tab_ui_sounds">UI 소리</string>
     <string name="sound_ui_categories_section">사운드 카테고리</string>
     <string name="sound_ui_category_camera_summary">2D 및 360° 스냅샷 셔터음</string>
     <string name="sound_ui_category_camera_title">카메라 및 UI</string>
@@ -2990,9 +3003,39 @@
     <string name="sound_ui_chimes_summary">채팅, IM, 제안, 결제, 텔레포트 및 스냅샷을 위한 로컬 차임입니다.</string>
     <string name="sound_ui_chimes_title">뷰어 UI 및 알림 차임</string>
     <string name="sound_ui_chimes_volume_label">뷰어 UI 및 알림 차임 음량</string>
+    <string name="sound_ui_copy_uuid_cd">소리 UUID 복사</string>
+    <string name="sound_ui_event_alert">월드 알림</string>
+    <string name="sound_ui_event_chat_message">채팅 메시지</string>
+    <string name="sound_ui_event_friend_offline">친구 오프라인</string>
+    <string name="sound_ui_event_friend_online">친구 온라인</string>
+    <string name="sound_ui_event_group_notice">그룹 공지</string>
+    <string name="sound_ui_event_im_received">인스턴트 메시지</string>
+    <string name="sound_ui_event_inventory_unpacked">인벤토리 압축 해제</string>
+    <string name="sound_ui_event_keyword_alert">키워드 알림</string>
+    <string name="sound_ui_event_money_decrease">결제</string>
+    <string name="sound_ui_event_money_increase">입금</string>
+    <string name="sound_ui_event_offer_received">인벤토리 제안</string>
+    <string name="sound_ui_event_preview_cd">%1$s 미리 듣기</string>
+    <string name="sound_ui_event_snapshot_shutter">스냅샷 셔터</string>
+    <string name="sound_ui_event_teleport">텔레포트</string>
+    <string name="sound_ui_filter_clear">필터 지우기</string>
+    <string name="sound_ui_filter_empty">필터와 일치하는 UI 소리가 없습니다.</string>
+    <string name="sound_ui_filter_placeholder">UI 소리 필터</string>
+    <string name="sound_ui_money_threshold_decrease">L$ 결제 알림음 기준액 감소</string>
+    <string name="sound_ui_money_threshold_increase">L$ 결제 알림음 기준액 증가</string>
+    <string name="sound_ui_money_threshold_summary">이 금액 미만의 결제 알림음을 음소거합니다</string>
+    <string name="sound_ui_money_threshold_title">L$ 결제 알림음 기준액</string>
     <string name="sound_ui_panel_subtitle_off">꺼짐</string>
     <string name="sound_ui_panel_subtitle_on">켜짐 (%1$d%%)</string>
     <string name="sound_ui_panel_title">로컬 UI 및 피드백 사운드</string>
+    <string name="sound_ui_pick_from_inventory">인벤토리에서 선택</string>
+    <string name="sound_ui_picker_empty">인벤토리에 소리가 없습니다.</string>
+    <string name="sound_ui_picker_preview_cd">%1$s 미리 듣기</string>
+    <string name="sound_ui_picker_search_placeholder">인벤토리 소리 검색</string>
+    <string name="sound_ui_picker_select">선택</string>
+    <string name="sound_ui_picker_stop_preview_cd">소리 미리 듣기 중지</string>
+    <string name="sound_ui_picker_title">인벤토리에서 소리 선택</string>
+    <string name="sound_ui_preview_button">미리 듣기</string>
     <string name="sound_ui_preview_chat">로컬 채팅</string>
     <string name="sound_ui_preview_im">IM 차임</string>
     <string name="sound_ui_preview_offer">제안</string>
@@ -3000,6 +3043,17 @@
     <string name="sound_ui_preview_section">신호음 미리 듣기</string>
     <string name="sound_ui_preview_shutter">셔터</string>
     <string name="sound_ui_preview_teleport">텔레포트</string>
+    <string name="sound_ui_reset_button">초기화</string>
+    <string name="sound_ui_source_android_tone">Android 알림음</string>
+    <string name="sound_ui_source_custom">사용자 지정 SL 소리</string>
+    <string name="sound_ui_source_custom_named">사용자 지정 SL 소리 · %1$s</string>
+    <string name="sound_ui_source_default_chime">기본 알림음</string>
+    <string name="sound_ui_source_muted">음소거됨</string>
+    <string name="sound_ui_source_parent_muted">카테고리에서 음소거됨</string>
+    <string name="sound_ui_uuid_error_malformed">유효한 36자리 UUID를 입력하세요</string>
+    <string name="sound_ui_uuid_error_sentinel">빈 UUID나 자리표시자 UUID는 UI 소리로 사용할 수 없습니다</string>
+    <string name="sound_ui_uuid_field_label">소리 에셋 UUID</string>
+    <string name="sound_ui_uuid_field_placeholder">Second Life 소리 UUID 붙여넣기</string>
     <string name="theme_studio_action_export_json">JSON 내보내기</string>
     <string name="theme_studio_action_import">가져오기</string>
     <string name="theme_studio_action_reset">초기화</string>

@@ -644,6 +644,22 @@ class CameraMicLocalTextureComposeRobolectricTest {
         composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
     }
 
+    private fun denyingPermissionRegistryOwner(
+        onLaunchCount: () -> Unit = {},
+    ): ActivityResultRegistryOwner = object : ActivityResultRegistryOwner {
+        override val activityResultRegistry: ActivityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?,
+            ) {
+                onLaunchCount()
+                dispatchResult(requestCode, false)
+            }
+        }
+    }
+
     @Test
     fun uploadStudioCameraPermanentDenialOpensSettingsAndAutoResumesOnGrant() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -654,9 +670,13 @@ class CameraMicLocalTextureComposeRobolectricTest {
 
         val fakeLifecycleOwner = FakeLifecycleOwner()
         fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+        val fakeRegistryOwner = denyingPermissionRegistryOwner()
 
         composeRule.setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides fakeLifecycleOwner) {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides fakeLifecycleOwner,
+                LocalActivityResultRegistryOwner provides fakeRegistryOwner,
+            ) {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
                     AssetUploadScreen(host = host)
                 }
@@ -700,9 +720,13 @@ class CameraMicLocalTextureComposeRobolectricTest {
 
         val fakeLifecycleOwner = FakeLifecycleOwner()
         fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+        val fakeRegistryOwner = denyingPermissionRegistryOwner()
 
         composeRule.setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides fakeLifecycleOwner) {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides fakeLifecycleOwner,
+                LocalActivityResultRegistryOwner provides fakeRegistryOwner,
+            ) {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
                     AssetUploadScreen(host = host)
                 }
@@ -774,9 +798,13 @@ class CameraMicLocalTextureComposeRobolectricTest {
 
         val fakeLifecycleOwner = FakeLifecycleOwner()
         fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+        val fakeRegistryOwner = denyingPermissionRegistryOwner()
 
         composeRule.setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides fakeLifecycleOwner) {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides fakeLifecycleOwner,
+                LocalActivityResultRegistryOwner provides fakeRegistryOwner,
+            ) {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
                     LocalTexturePickerSheet(
                         host = host,
@@ -890,9 +918,12 @@ class CameraMicLocalTextureComposeRobolectricTest {
         host.markCameraPermissionRequested()
         host.markMicrophonePermissionRequested()
 
+        val fakeRegistryOwner = denyingPermissionRegistryOwner()
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                AssetUploadScreen(host = host)
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides fakeRegistryOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AssetUploadScreen(host = host)
+                }
             }
         }
         composeRule.waitForIdle()
@@ -932,14 +963,17 @@ class CameraMicLocalTextureComposeRobolectricTest {
         shadowOf(app).denyPermissions(Manifest.permission.CAMERA)
         host.markCameraPermissionRequested()
 
+        val fakeRegistryOwner = denyingPermissionRegistryOwner()
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                LocalTexturePickerSheet(
-                    host = host,
-                    onApplyLocalTexture = { true },
-                    onPromoteToUpload = {},
-                    onDismiss = {},
-                )
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides fakeRegistryOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LocalTexturePickerSheet(
+                        host = host,
+                        onApplyLocalTexture = { true },
+                        onPromoteToUpload = {},
+                        onDismiss = {},
+                    )
+                }
             }
         }
         composeRule.waitForIdle()

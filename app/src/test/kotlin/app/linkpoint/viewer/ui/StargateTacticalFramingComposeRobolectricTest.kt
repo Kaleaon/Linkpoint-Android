@@ -333,7 +333,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                 }
                 composeRule.waitForIdle()
                 val _ = composeRule.onNodeWithTag("stargate_hud_surface_test").assertIsDisplayed()
-                val closeBtn = composeRule.onNodeWithTag("tool_panel_close")
+                val closeBtn = composeRule.onNodeWithTag("stargate_panel_close")
                     .assertIsDisplayed()
                     .assertWidthIsAtLeast(48.dp)
                     .assertHeightIsAtLeast(48.dp)

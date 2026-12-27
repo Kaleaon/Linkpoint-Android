@@ -295,6 +295,7 @@ fun HudOverlayLayoutControls(
     modifier: Modifier = Modifier,
     onOneHandedModeChange: (OneHandedHudMode) -> Unit = {},
     onEdit2dLayout: (() -> Unit)? = null,
+    onCustomizeToolbarButtons: (() -> Unit)? = null,
     onTopEssentialsScaleChange: (Float) -> Unit = {},
     onMovementPadScaleChange: (Float) -> Unit = {},
     onActionClusterScaleChange: (Float) -> Unit = {},
@@ -578,6 +579,9 @@ fun HudOverlayLayoutControls(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
         ) {
+            if (onCustomizeToolbarButtons != null) {
+                HudToolbarCustomizeButton(onClick = onCustomizeToolbarButtons, tagPrefix = tagPrefix)
+            }
             if (onEdit2dLayout != null) {
                 ThemedButton(
                     onClick = onEdit2dLayout,
