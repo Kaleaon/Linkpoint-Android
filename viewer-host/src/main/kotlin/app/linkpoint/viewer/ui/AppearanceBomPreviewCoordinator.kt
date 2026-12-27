@@ -128,8 +128,13 @@ class AppearanceBomPreviewCoordinator(
         debounceMs: Long = 0L,
     ) {
         if (wearableTypes.isEmpty()) return
+        val editorState = editorStateProvider()
         for ((bakedIndex, loadingIndices) in loadingSlotsByBakedIndex(wearableTypes)) {
             val bakedLayer = BakedTextureLayer.fromBakeIndex(bakedIndex) ?: continue
+            if (!hasOtherDirtyWearableForBakedSlot(editorState, bakedLayer.textureEntrySlot)) {
+                clearBakedSlot(bakedLayer.textureEntrySlot)
+                continue
+            }
             scheduleComposite(
                 bakedLayer = bakedLayer,
                 loadingTeIndices = loadingIndices,
@@ -156,16 +161,32 @@ class AppearanceBomPreviewCoordinator(
     }
 
     /**
-     * Observe [draftState] and clear all owned BoM preview overrides whenever
-     * [BodyShapeEditorState.dirtySlots] becomes empty while this coordinator still holds owned
-     * previews or in-flight composite jobs (for example, on `selfId` changes, `reset`,
-     * `onDiscardAll`, `onRevert`, or undoing the last dirty edit).
+     * Observe [draftState] and clear owned BoM preview overrides whenever
+     * [BodyShapeEditorState.dirtySlots] becomes empty (for example, on `selfId` changes, `reset`,
+     * `onDiscardAll`, `onRevert`, or undoing the last dirty edit), or prune any individual baked
+     * channel whose owned preview or in-flight composite job no longer has any dirty wearable
+     * targeting it even while unrelated slots (such as `SHAPE`) remain dirty.
      */
     fun attachDraftLifecycleObserver(draftState: StateFlow<BodyShapeEditorState>) {
         val _ = scope.launch {
             draftState.collect { state ->
-                if (state.dirtySlots.isEmpty() && hasOwnedPreviews()) {
-                    clearAll()
+                if (state.dirtySlots.isEmpty()) {
+                    if (hasOwnedPreviews()) {
+                        clearAll()
+                    }
+                    return@collect
+                }
+                val trackedBakedSlots = synchronized(lock) {
+                    if (ownedPreviewIds.isEmpty() && activeJobs.isEmpty()) {
+                        emptyList()
+                    } else {
+                        (ownedPreviewIds.keys + activeJobs.keys).toList()
+                    }
+                }
+                for (bakedSlot in trackedBakedSlots) {
+                    if (!hasOtherDirtyWearableForBakedSlot(state, bakedSlot)) {
+                        clearBakedSlot(bakedSlot)
+                    }
                 }
             }
         }

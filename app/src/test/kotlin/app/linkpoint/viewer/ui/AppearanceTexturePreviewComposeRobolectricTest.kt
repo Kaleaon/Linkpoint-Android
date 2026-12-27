@@ -27,6 +27,7 @@ import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -35,6 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -437,6 +439,254 @@ class AppearanceTexturePreviewComposeRobolectricTest {
             assertTrue("Red channel should remain ~200, got $r", r in 195..205)
             assertTrue("Green channel should be tinted to ~50, got $g", g in 45..55)
             assertTrue("Blue channel should remain ~200, got $b", b in 195..205)
+        } finally {
+            host.appearanceBomPreview.clearAll()
+            host.removeLocalTexture(shirtTexEntry.id)
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_wornWearables", previousWorn)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun tintResetUndoAndBaselineColorSelectionClearAndRebindUpperBakedPreview() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val previousState = host.session.state.value
+        val previousWorn = host.session.wornWearables.value
+        val previousSync = host.session.appearanceSyncState.value
+
+        val (shirtTexEntry, _) = host.session.localTextures.register(
+            displayName = "test_tint_gate_shirt",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = solidRgbaBytes(16, r = 200, g = 200, b = 200),
+            hasAlpha = false,
+        )
+        val shapeItemId = UUID.fromString("cccccccc-0001-4001-8001-000000000001")
+        val shirtItemId = UUID.fromString("cccccccc-0001-4001-8001-000000000002")
+
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow(
+                host.session,
+                "_wornWearables",
+                mapOf(
+                    WearableType.SHAPE to listOf(
+                        WornWearable(WearableType.SHAPE, shapeItemId, UUID.randomUUID(), "Test Shape"),
+                    ),
+                    WearableType.SHIRT to listOf(
+                        WornWearable(WearableType.SHIRT, shirtItemId, UUID.randomUUID(), "Test Shirt"),
+                    ),
+                ),
+            )
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+            // Keep SHAPE dirty so dirtySlots stays non-empty when SHIRT becomes clean.
+            val baseShape = LLWearable.createDefault(WearableType.SHAPE, "Test Shape")
+            host.appearanceDraft.onWearableLoaded(WearableType.SHAPE, baseShape, shapeItemId)
+            host.appearanceDraft.onWearableEdited(
+                WearableType.SHAPE,
+                baseShape.withParameter(33, 0.75f),
+                host.appearanceDraft.state.value.params,
+                shapeItemId,
+            )
+            val baseShirt = LLWearable.createDefault(WearableType.SHIRT, "Test Shirt")
+                .withTexture(AvatarTextureSlots.UPPER_SHIRT, shirtTexEntry.id)
+            host.appearanceDraft.onWearableLoaded(
+                WearableType.SHIRT,
+                baseShirt,
+                shirtItemId,
+                listOf(shirtItemId),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AppearanceEditorTab(
+                        host = host,
+                        fetchWornWearableAction = { slot, _ ->
+                            when (slot) {
+                                WearableType.SHAPE -> baseShape
+                                WearableType.SHIRT -> baseShirt
+                                else -> null
+                            }
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("appearance_slot_shirt").performClick()
+            composeRule.waitForIdle()
+
+            // 1. Pick non-baseline color (#FF40FF) -> SHIRT is dirty -> UPPER_BAKED is bound.
+            val _ = composeRule.onNodeWithTag("appearance_editor_list")
+                .performScrollToNode(hasTestTag("appearance_tint_pick_button"))
+            val _ = composeRule.onNodeWithTag("appearance_tint_pick_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("appearance_tint_hex_input").performTextClearance()
+            composeRule.onNodeWithTag("appearance_tint_hex_input").performTextInput("#FF40FF")
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_tint_picker_confirm").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) != null
+            }
+            assertTrue(host.appearanceDraft.state.value.isSlotDirty(WearableType.SHIRT, shirtItemId))
+
+            // 2. Reset tint -> SHIRT becomes clean while SHAPE stays dirty -> UPPER_BAKED is cleared.
+            val _ = composeRule.onNodeWithTag("appearance_tint_reset_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) == null
+            }
+            assertFalse(host.appearanceDraft.state.value.isSlotDirty(WearableType.SHIRT, shirtItemId))
+            assertTrue(host.appearanceDraft.state.value.isSlotDirty(WearableType.SHAPE, shapeItemId))
+            assertNull(
+                "Tint reset to clean baseline must clear UPPER_BAKED even when SHAPE stays dirty",
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED),
+            )
+
+            // 3. Undo tint reset -> SHIRT becomes dirty again -> UPPER_BAKED is re-bound.
+            val undoLabel = app.getString(R.string.shell_undo_action)
+            val _ = composeRule.onNodeWithText(undoLabel).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) != null
+            }
+            assertTrue(host.appearanceDraft.state.value.isSlotDirty(WearableType.SHIRT, shirtItemId))
+            assertNotNull(host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
+
+            // 4. Pick baseline color (#FFFFFF) in picker -> SHIRT becomes clean -> UPPER_BAKED is cleared.
+            val _ = composeRule.onNodeWithTag("appearance_tint_pick_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("appearance_tint_hex_input").performTextClearance()
+            composeRule.onNodeWithTag("appearance_tint_hex_input").performTextInput("#FFFFFF")
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_tint_picker_confirm").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) == null
+            }
+            assertFalse(host.appearanceDraft.state.value.isSlotDirty(WearableType.SHIRT, shirtItemId))
+            assertNull(
+                "Selecting baseline color in picker must clear UPPER_BAKED when SHIRT becomes clean",
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED),
+            )
+
+            // 5. Pick non-baseline color (#40FF40) -> SHIRT becomes dirty -> UPPER_BAKED is re-bound.
+            val _ = composeRule.onNodeWithTag("appearance_tint_pick_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("appearance_tint_hex_input").performTextClearance()
+            composeRule.onNodeWithTag("appearance_tint_hex_input").performTextInput("#40FF40")
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_tint_picker_confirm").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) != null
+            }
+            assertTrue(host.appearanceDraft.state.value.isSlotDirty(WearableType.SHIRT, shirtItemId))
+            assertNotNull(host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
+        } finally {
+            host.appearanceBomPreview.clearAll()
+            host.removeLocalTexture(shirtTexEntry.id)
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_wornWearables", previousWorn)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun resettingSavedNonWhiteTintKeepsPreviewAndUndoClearsWhenSlotBecomesClean() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val previousState = host.session.state.value
+        val previousWorn = host.session.wornWearables.value
+        val previousSync = host.session.appearanceSyncState.value
+
+        val (shirtTexEntry, _) = host.session.localTextures.register(
+            displayName = "test_saved_tinted_shirt",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = solidRgbaBytes(16, r = 200, g = 200, b = 200),
+            hasAlpha = false,
+        )
+        val shirtItemId = UUID.fromString("dddddddd-0001-4001-8001-000000000001")
+
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow(
+                host.session,
+                "_wornWearables",
+                mapOf(
+                    WearableType.SHIRT to listOf(
+                        WornWearable(WearableType.SHIRT, shirtItemId, UUID.randomUUID(), "Blue Shirt"),
+                    ),
+                ),
+            )
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+            val savedBlueShirt = LLWearable.createDefault(WearableType.SHIRT, "Blue Shirt")
+                .withTexture(AvatarTextureSlots.UPPER_SHIRT, shirtTexEntry.id)
+                .withTint(0x33 / 255f, 0x66 / 255f, 0xCC / 255f)
+            host.appearanceDraft.onWearableLoaded(
+                WearableType.SHIRT,
+                savedBlueShirt,
+                shirtItemId,
+                listOf(shirtItemId),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AppearanceEditorTab(
+                        host = host,
+                        fetchWornWearableAction = { slot, _ ->
+                            if (slot == WearableType.SHIRT) savedBlueShirt else null
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("appearance_slot_shirt").performClick()
+            composeRule.waitForIdle()
+
+            // Resetting a saved non-white wearable to white leaves SHIRT dirty and binds UPPER_BAKED preview.
+            val _ = composeRule.onNodeWithTag("appearance_editor_list")
+                .performScrollToNode(hasTestTag("appearance_tint_reset_button"))
+            val _ = composeRule.onNodeWithTag("appearance_tint_reset_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) != null
+            }
+            assertTrue(host.appearanceDraft.state.value.isSlotDirty(WearableType.SHIRT, shirtItemId))
+            assertNotNull(host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
+
+            // Undoing restores the clean saved blue tint -> SHIRT is clean -> UPPER_BAKED is cleared.
+            val undoLabel = app.getString(R.string.shell_undo_action)
+            val _ = composeRule.onNodeWithText(undoLabel).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) == null
+            }
+            assertFalse(host.appearanceDraft.state.value.isSlotDirty(WearableType.SHIRT, shirtItemId))
+            assertNull(
+                "Undoing back to clean saved non-white tint must clear UPPER_BAKED",
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED),
+            )
         } finally {
             host.appearanceBomPreview.clearAll()
             host.removeLocalTexture(shirtTexEntry.id)
