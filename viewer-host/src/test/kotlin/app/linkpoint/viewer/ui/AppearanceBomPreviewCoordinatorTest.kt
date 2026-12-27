@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.VisualParams
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -1256,5 +1257,87 @@ class AppearanceBomPreviewCoordinatorTest {
         assertEquals("No preview texture should be registered on conversion failure", 0, localTextures.size)
         assertEquals(0, applyOverrideCalls)
         assertEquals(0, hotReloadCalls)
+    }
+
+    @Test
+    fun draftLifecycleObserverRetainsBomPreviewAfterSliderResetOnTextureEditedBodypart() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val localTextures = LocalTextureRegistry(maxEntries = 16)
+        val selfId = UUID.fromString("66666666-1111-4111-8111-111111111101")
+        val skinItemId = UUID.fromString("66666666-2222-4222-8222-111111111101")
+        val editedSkinTexId = UUID.fromString("66666666-3333-4333-8333-111111111101")
+        val skinSpec = VisualParams.slidersFor(WearableType.SKIN).first { it.paramIndex >= 0 }
+        val initialParams = VisualParams.defaultParams().also {
+            it[skinSpec.paramIndex] = 85.toByte()
+        }
+
+        val draftController = AppearanceDraftController()
+        draftController.bindSelfId(
+            selfId,
+            appearance = AvatarAppearanceState(avatarId = selfId, visualParams = initialParams, revision = 1L),
+        )
+        val savedSkin = LLWearable.createDefault(
+            WearableType.SKIN,
+            "Base Skin",
+            seedVisualParams = initialParams,
+        )
+        draftController.onWearableLoaded(WearableType.SKIN, savedSkin, skinItemId)
+        val editedSkin = savedSkin.withTexture(AvatarTextureSlots.UPPER_BODYPAINT, editedSkinTexId)
+        draftController.onWearableEdited(
+            WearableType.SKIN,
+            editedSkin,
+            draftController.state.value.params,
+            skinItemId,
+        )
+
+        val wornMap = mapOf(
+            WearableType.SKIN to listOf(WornWearable(WearableType.SKIN, skinItemId, UUID.randomUUID(), "Base Skin")),
+        )
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob()).also { val _ = managedScopes.add(it) }
+        val coordinator = AppearanceBomPreviewCoordinator(
+            scope = coordinatorScope,
+            localTextures = localTextures,
+            applyLocalBomOverride = { slot, id -> localTextures.bindBomChannel(slot, id) },
+            clearLocalBomOverride = { slot -> localTextures.unbindBomChannel(slot) },
+            hotReloadLocalTexture = { id, w, h, rgba, hasAlpha ->
+                localTextures.updatePixels(id, w, h, rgba, hasAlpha)?.first
+            },
+            removeLocalTexture = { id -> val _ = localTextures.removeTexture(id) },
+            evictLocalTextureIds = {},
+            wornWearablesProvider = { wornMap },
+            editorStateProvider = { draftController.state.value },
+            fetchWornWearable = { _, _ -> null },
+            awaitTexture = { id, _ ->
+                if (id == editedSkinTexId) solidBottomUpTexture(16, r = 210, g = 160, b = 130) else null
+            },
+            computeDispatcher = dispatcher,
+            previewSize = 16,
+        )
+        coordinator.attachDraftLifecycleObserver(draftController.state)
+
+        coordinator.previewTextureSlotEdit(AvatarTextureSlots.UPPER_BODYPAINT)
+        advanceUntilIdle()
+        val previewOverrideId = localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED)
+        assertNotNull("Expected BoM preview override for texture-edited SKIN", previewOverrideId)
+        assertTrue(coordinator.hasOwnedPreviews())
+
+        val afterSlider = draftController.onSliderChanged(skinSpec, 0.90f, skinItemId)
+        assertTrue(afterSlider.isSlotDirty(WearableType.SKIN, skinItemId))
+        val afterReset = draftController.onResetSliderToBaseline(skinSpec, skinItemId)
+        advanceUntilIdle()
+
+        assertTrue(
+            "SKIN must remain dirty after slider reset when texture edit is still unsaved",
+            afterReset.isSlotDirty(WearableType.SKIN, skinItemId),
+        )
+        assertTrue(
+            "Owned BoM previews must remain active after slider reset on texture-edited bodypart",
+            coordinator.hasOwnedPreviews(),
+        )
+        assertEquals(
+            "Bound UPPER_BAKED BoM preview override must be preserved",
+            previewOverrideId,
+            localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED),
+        )
     }
 }
