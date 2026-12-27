@@ -155,7 +155,6 @@ import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
-import app.linkpoint.core.scene.AvatarNameplateMode
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoseTimelineState
 import app.linkpoint.core.scene.AvatarPoser
@@ -9620,9 +9619,7 @@ class ViewerHost(
         showHoverText.value = enabled
     }
 
-    fun setShowAvatarNameplates(enabled: Boolean) {
-        setAvatarNameplateMode(if (enabled) AvatarNameplateMode.ON else AvatarNameplateMode.OFF)
-    }
+    fun setShowAvatarNameplates(enabled: Boolean) = setShowAvatarNameplatesEnabled(enabled)
 
     fun setHideLookAtFromOthers(enabled: Boolean) {
         prefs.hideLookAtFromOthers = enabled

@@ -658,6 +658,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             }
         }
     }
+    appearanceBomPreview.attachDraftLifecycleObserver(appearanceDraft.state)
     scope.launch {
         var previousSyncState: AppearanceSyncState = session.appearanceSyncState.value
         session.appearanceSyncState.collect { syncState ->
