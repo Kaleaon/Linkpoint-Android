@@ -529,7 +529,34 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             gpuOverloaded = framePacing.isGpuOverloaded,
             thermalThrottling = thermalThrottling,
         )
-        val wantOffscreenScene = wantOffscreenPost || isScaled || wantWaterRefraction || wantParticleSoftDepth
+        val wantGodRays = shouldDrawGlesGodRays(
+            allowScreenSpaceOverlays = !stereoPreviewEnabled,
+            showSky = effectiveFilter.showSky,
+            studioOverride = studioOverride,
+            showGodRays = effectiveFilter.showGodRays,
+            isolatedLocalId = effectiveFilter.isolatedLocalId,
+            godRaysStrength = aurora.godRaysStrength,
+            batterySaverEnabled = effectiveBatterySaver,
+            deviceTier = deviceTier,
+            allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+            thermalThrottling = thermalThrottling,
+        )
+        val wantGodRaysDepth = shouldUseGlesGodRaysDepthOcclusion(
+            isEs3 = isEs3,
+            fboBroken = fboBroken,
+            depthTexUnsupported = depthTexUnsupported,
+            allowOffscreenPostProcessing = softwareRendererCaps.allowOffscreenPostProcessing,
+            pictureInPictureMode = pictureInPictureMode,
+            drawGodRays = wantGodRays,
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+            thermalThrottling = thermalThrottling,
+        )
+        val wantOffscreenScene = wantOffscreenPost || isScaled || wantWaterRefraction || wantParticleSoftDepth || wantGodRaysDepth
         val (sceneW, sceneH) = resolveGlesOffscreenSceneDimensions(
             viewportWidth = viewportWidth,
             viewportHeight = viewportHeight,
@@ -548,7 +575,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
                 wantWaterRefraction = wantWaterRefraction,
                 wantSsao = wantSsao,
                 wantSsr = wantSsr,
-                wantParticleDepthSnapshot = wantParticleSoftDepth,
+                wantParticleDepthSnapshot = wantParticleSoftDepth || wantGodRaysDepth,
             ) == true
         val fixedSurfaceScaled = surfaceScaleState.fixedSizeApplied
         val effectiveScale =
@@ -705,7 +732,16 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         hudMediaFrameCreatedThisFrame = false
         hudStreamPollAllowed = false
     }
-    if (softwareRendererCaps.allowShaderWarmup) {
+    if (shouldRunGlesShaderWarmup(
+            allowShaderWarmup = softwareRendererCaps.allowShaderWarmup,
+            pointerGestureActive = activeTouchController?.isPointerGestureActive == true,
+            capturingCubemap = activeFrameCubemapToken.pose != null,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+            thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+            batterySaverEnabled = effectiveBatterySaver,
+            budgetTier = currentBudget.tier,
+        )
+    ) {
         if (lib.hasPendingDeferredPrograms) {
             val _ = lib.warmUpNext(GlesShaderLibrary.DEFAULT_WARMUP_PER_FRAME)
         } else if (useEs3Pipeline && uniformBuffers.isInstanceReady && lib.hasPendingInstancedPrograms) {
@@ -1668,6 +1704,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
 
                 particleDepthPlan.shouldBlitDepthOnly -> {
                     if (post?.captureSceneDepthSnapshot(vx, vy, vw, vh) == true) {
+                        waterDepthCapturedInPass = true
                         post.waterRefractionDepthTexId
                     } else {
                         0
@@ -1756,6 +1793,43 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             thermalThrottling = isThermalThrottling,
         )
     ) {
+        // Track whether particles captured the depth snapshot when particles block ran above.
+        val allowGodRaysDepth = shouldUseGlesGodRaysDepthOcclusion(
+            isEs3 = es3Pipeline,
+            fboBroken = post?.isFboBroken == true,
+            depthTexUnsupported = post?.isDepthTexUnsupported == true,
+            allowOffscreenPostProcessing = softwareRendererCaps.allowOffscreenPostProcessing,
+            pictureInPictureMode = pictureInPictureMode,
+            drawGodRays = true,
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+            thermalThrottling = isThermalThrottling,
+        )
+        val candidateGodRaysDepthTexId = post?.waterRefractionDepthTexId ?: 0
+        val godRaysDepthPlan = resolveGlesGodRaysDepthPlan(
+            isEs3 = es3Pipeline,
+            allowDepthOcclusion = allowGodRaysDepth,
+            drawGodRays = true,
+            depthSnapshotCapturedThisFrame = waterDepthCapturedInPass,
+            refractDepthTexReady = candidateGodRaysDepthTexId != 0,
+        )
+        val godRaysDepthTexId =
+            when {
+                !godRaysDepthPlan.enabled -> 0
+
+                godRaysDepthPlan.shouldBlitDepthOnly -> {
+                    if (post?.captureSceneDepthSnapshot(vx, vy, vw, vh) == true) {
+                        post.waterRefractionDepthTexId
+                    } else {
+                        0
+                    }
+                }
+
+                else -> candidateGodRaysDepthTexId
+            }
         val drewGodRays = post?.drawGodRays(
             lib[GlesShaderProgramId.GOD_RAYS],
             aurora,
@@ -1763,6 +1837,9 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             vpAspect,
             linearOutput = linearSceneOutput,
             counters = frameCounters,
+            sceneDepthTexId = godRaysDepthTexId,
+            cameraNear = CAMERA_NEAR,
+            cameraFar = CAMERA_FAR,
         ) == true
         if (drewGodRays) {
             godRaysExecutedThisFrame = true

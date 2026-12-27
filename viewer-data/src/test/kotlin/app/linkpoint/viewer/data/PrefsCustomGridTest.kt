@@ -41,8 +41,13 @@ private class InMemorySharedPreferences : SharedPreferences {
     val getStringCalls = LinkedHashMap<String, Int>()
     var editCalls = 0
     var applyCalls = 0
+    var getAllCalls = 0
+    var containsCalls = 0
 
-    override fun getAll(): MutableMap<String, *> = LinkedHashMap(data)
+    override fun getAll(): MutableMap<String, *> {
+        getAllCalls++
+        return LinkedHashMap(data)
+    }
     override fun getString(key: String?, defValue: String?): String? {
         if (key != null) {
             getStringCalls[key] = (getStringCalls[key] ?: 0) + 1
@@ -56,7 +61,10 @@ private class InMemorySharedPreferences : SharedPreferences {
     override fun getLong(key: String?, defValue: Long): Long = (data[key] as? Long) ?: defValue
     override fun getFloat(key: String?, defValue: Float): Float = (data[key] as? Float) ?: defValue
     override fun getBoolean(key: String?, defValue: Boolean): Boolean = (data[key] as? Boolean) ?: defValue
-    override fun contains(key: String?): Boolean = data.containsKey(key)
+    override fun contains(key: String?): Boolean {
+        containsCalls++
+        return data.containsKey(key)
+    }
 
     override fun edit(): SharedPreferences.Editor {
         editCalls++
@@ -514,6 +522,79 @@ class PrefsCustomGridTest {
             LayoutPackPrefsMigration.readPaletteKey(sp, startedWithEmptyPrefs = true),
         )
         assertEquals(2, sp.editCalls)
+    }
+
+    @Test
+    fun upgradingStoreWithOnlyGesturesEnabledPreservesPolishedAndInk() {
+        val sp = InMemorySharedPreferences()
+        sp.data[Prefs.KEY_GESTURES_ENABLED] = false
+
+        val prefs = Prefs(sp)
+        assertEquals(LayoutPackPrefsMigration.LEGACY_DEFAULT_LAYOUT_KEY, prefs.layoutKey)
+        assertEquals(LayoutPackPrefsMigration.LEGACY_DEFAULT_PALETTE_KEY, prefs.paletteKey)
+        assertEquals(LayoutPackPrefsMigration.LEGACY_DEFAULT_LAYOUT_KEY, sp.data[LayoutPackPrefsMigration.KEY_LAYOUT])
+        assertEquals(LayoutPackPrefsMigration.LEGACY_DEFAULT_PALETTE_KEY, sp.data[LayoutPackPrefsMigration.KEY_PALETTE])
+        assertEquals(0, sp.getAllCalls)
+    }
+
+    @Test
+    fun freshInstallWritingOnlyGesturesEnabledKeepsM3DefaultsAcrossColdStart() {
+        val sp = InMemorySharedPreferences()
+
+        // Session 1: empty construction writes nothing; writing only gesturesEnabled persists both M3 markers
+        val session1 = Prefs(sp)
+        assertEquals(0, sp.editCalls)
+        assertTrue(sp.data.isEmpty())
+
+        session1.gesturesEnabled = false
+        assertEquals(1, sp.editCalls)
+        assertEquals(false, sp.data[Prefs.KEY_GESTURES_ENABLED])
+        assertEquals(true, sp.data[LayoutPackPrefsMigration.KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3])
+        assertEquals(true, sp.data[LayoutPackPrefsMigration.KEY_DEFAULT_PALETTE_MIGRATED_TO_M3])
+
+        // Subsequent writes skip repeated sentinel checks once markers are cached as persisted
+        val containsBeforeSecondWrite = sp.containsCalls
+        session1.gesturesEnabled = true
+        assertEquals(2, sp.editCalls)
+        assertEquals(containsBeforeSecondWrite, sp.containsCalls)
+
+        // Session 2: cold start keeps M3 defaults with zero sp.all scans and zero extra edits
+        val session2 = Prefs(sp)
+        assertEquals(Prefs.DEFAULT_LAYOUT_KEY, session2.layoutKey)
+        assertEquals(Prefs.DEFAULT_PALETTE_KEY, session2.paletteKey)
+        assertFalse(sp.contains(LayoutPackPrefsMigration.KEY_LAYOUT))
+        assertFalse(sp.contains(LayoutPackPrefsMigration.KEY_PALETTE))
+        assertEquals(2, sp.editCalls)
+        assertEquals(0, sp.getAllCalls)
+    }
+
+    @Test
+    fun hasLegacyPrefsPerformsZeroSpAllCallsAndMigratedStoreBypassesSentinelScan() {
+        val emptySp = InMemorySharedPreferences()
+        assertFalse(LayoutPackPrefsMigration.hasLegacyPrefs(emptySp))
+        assertEquals(0, emptySp.getAllCalls)
+
+        val legacySp = InMemorySharedPreferences()
+        legacySp.data[Prefs.KEY_GESTURES_ENABLED] = false
+        assertTrue(LayoutPackPrefsMigration.hasLegacyPrefs(legacySp))
+        assertEquals(0, legacySp.getAllCalls)
+
+        val migratedSp = InMemorySharedPreferences()
+        migratedSp.data[LayoutPackPrefsMigration.KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3] = true
+        migratedSp.data[LayoutPackPrefsMigration.KEY_DEFAULT_PALETTE_MIGRATED_TO_M3] = true
+        migratedSp.data[Prefs.KEY_GESTURES_ENABLED] = false
+        migratedSp.containsCalls = 0
+        migratedSp.getAllCalls = 0
+        migratedSp.editCalls = 0
+
+        val prefs = Prefs(migratedSp)
+        assertEquals(0, migratedSp.getAllCalls)
+        assertEquals(0, migratedSp.editCalls)
+        assertEquals(2, migratedSp.containsCalls)
+        assertEquals(Prefs.DEFAULT_LAYOUT_KEY, prefs.layoutKey)
+        assertEquals(Prefs.DEFAULT_PALETTE_KEY, prefs.paletteKey)
+        assertEquals(0, migratedSp.getAllCalls)
+        assertEquals(0, migratedSp.editCalls)
     }
 
     @Test

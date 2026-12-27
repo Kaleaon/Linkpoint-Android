@@ -34,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -77,9 +76,9 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -110,12 +109,23 @@ fun OutfitsAppearanceScreen(
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_OUTFITS] ?: "outfits"
     val pendingWearableEdit by host.pendingWearableEdit.collectAsStateWithLifecycle()
+    val inventoryLocked = rememberRlvaInventoryLocked(host)
     var showLayerManager by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(pendingWearableEdit) {
         if (pendingWearableEdit != null) {
             showLayerManager = false
         }
+    }
+
+    if (inventoryLocked) {
+        OutfitsRlvaLockedPlaceholder(
+            host = host,
+            title = stringResource(R.string.settings_outfits_appearance_outfits),
+            testTag = "outfits_rlva_locked",
+            modifier = modifier,
+        )
+        return
     }
 
     ResponsiveScreenContainer(
@@ -158,33 +168,6 @@ fun OutfitsAppearanceScreen(
     }
 }
 
-private enum class OutfitsSubViewMode {
-    WORN,
-    SAVED,
-    STARTERS,
-}
-
-private enum class QuickStripAction {
-    REMOVE_ALL_CLOTHES,
-    DETACH_ALL_ATTACHMENTS,
-}
-
-internal interface OutfitsRecompositionObserver {
-    fun onOutfitsTabComposed() {}
-    fun onHeroHeaderComposed() {}
-    fun onWornSubViewComposed() {}
-    fun onSavedSubViewComposed() {}
-    fun onAvatarHealthSheetComposed() {}
-    fun onBomLayerManagerTabComposed() {}
-    fun onBomWearablesStatusCardComposed() {}
-    fun onTryOnSandboxBannerHostComposed() {}
-    fun onTryOnDiffRefreshed() {}
-    fun onWorldWornHudSheetComposed() {}
-}
-
-internal val LocalOutfitsRecompositionObserver =
-    staticCompositionLocalOf<OutfitsRecompositionObserver?> { null }
-
 @Composable
 private fun OutfitsAndWornTab(
     host: ViewerHost,
@@ -192,6 +175,15 @@ private fun OutfitsAndWornTab(
     onOpenLayerManager: () -> Unit,
 ) {
     LocalOutfitsRecompositionObserver.current?.onOutfitsTabComposed()
+    val inventoryLocked = rememberRlvaInventoryLocked(host)
+    if (inventoryLocked) {
+        OutfitsRlvaLockedPlaceholder(
+            host = host,
+            title = stringResource(R.string.settings_outfits_appearance_outfits),
+            testTag = "outfits_rlva_locked",
+        )
+        return
+    }
     val outfitsSnapshot by host.session.outfitsInventorySnapshot.collectAsStateWithLifecycle()
     val connState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
@@ -1083,7 +1075,7 @@ private fun OutfitsSavedSubView(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     ThemedSectionTitle(savedTitle, modifier = Modifier.weight(1f))
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(
                             if (gridViewMode) R.string.outfits_view_mode_list else R.string.outfits_view_mode_grid,
                         ),
@@ -2158,7 +2150,7 @@ private fun CurrentlyWornHeaderSection(
             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.outfits_arc_sort),
                 icon = Icons.AutoMirrored.Filled.Sort,
                 selected = sortWornByArc,
@@ -2169,7 +2161,7 @@ private fun CurrentlyWornHeaderSection(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("outfits_sort_by_arc_chip"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.outfits_remove_all_clothes),
                 icon = LinkpointIcons.Avatar.Outfit,
                 enabled = canRemoveAllClothes,
@@ -2298,7 +2290,7 @@ private fun CurrentlyWornWearableRow(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("worn_find_original_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_info_take_off),
                     icon = LinkpointIcons.Action.RemoveCircle,
                     enabled = !isRequiredBodyPart && isConnected && !isOutfitMutationBusy,

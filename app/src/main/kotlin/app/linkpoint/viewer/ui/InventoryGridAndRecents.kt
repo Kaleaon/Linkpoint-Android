@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,12 +43,14 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -74,7 +74,7 @@ internal fun inventoryItemLeadingIcon(effectiveType: Int): ImageVector? = when (
 
     InventoryActionLogic.ASSET_SOUND -> LinkpointIcons.Media.VolumeOn
 
-    InventoryActionLogic.ASSET_ANIMATION -> Icons.Filled.Animation
+    InventoryActionLogic.ASSET_ANIMATION -> LinkpointIcons.Avatar.Animation
 
     InventoryActionLogic.ASSET_CLOTHING,
     InventoryActionLogic.ASSET_BODY_PART,
@@ -252,6 +252,7 @@ internal fun FolderGridCard(
             colorScheme = cs,
             isLight = lp.isLight,
             trackOutline = lp.trackOutline,
+            highContrast = LocalHighContrastEnabled.current,
         )
     } else {
         null
@@ -267,6 +268,11 @@ internal fun FolderGridCard(
             value = isSelected,
             enabled = !busy,
             role = Role.Checkbox,
+            hapticEffect = if (isPipBoy) {
+                { next -> if (next) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF }
+            } else {
+                null
+            },
             onValueChange = { onToggleSelect() },
         )
     } else {
@@ -479,6 +485,11 @@ internal fun ItemGridCard(
             value = isSelected,
             enabled = !busy,
             role = Role.Checkbox,
+            hapticEffect = if (isPipBoy) {
+                { next -> if (next) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF }
+            } else {
+                null
+            },
             onValueChange = { onToggleSelect() },
         )
     } else {

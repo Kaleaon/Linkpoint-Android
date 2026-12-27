@@ -9,7 +9,6 @@ import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_FAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.SUN_INTENSITY
-import app.linkpoint.viewer.world.WorldRenderer.FilamentParticleBatchSlot
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import com.google.android.filament.*
 import kotlinx.coroutines.flow.update
@@ -91,6 +90,20 @@ internal class WorldRendererEnvironmentDelegate(
             for (i in 0 until particleBatches.size) {
                 applyParticleDepthBinding(particleBatches[i], effective)
             }
+            if (depthTexture == null) {
+                environmentRenderer.bindGodRaysSceneDepthMap(null)
+            }
+        }
+    }
+
+    fun bindGodRaysSceneDepthMap(depthTexture: Texture?) {
+        with(host) {
+            val effective = resolveEffectiveParticleDepthTexture(depthTexture)
+            environmentRenderer.bindGodRaysSceneDepthMap(
+                depthTexture = effective,
+                near = CAMERA_NEAR,
+                far = CAMERA_FAR,
+            )
         }
     }
 

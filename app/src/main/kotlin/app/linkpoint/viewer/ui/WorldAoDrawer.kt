@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -74,7 +72,6 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -421,7 +418,7 @@ fun WorldAoDrawer(
                                     .testTag("ao_delete_set_button"),
                             ) {
                                 Icon(
-                                    Icons.Filled.DeleteOutline,
+                                    LinkpointIcons.Action.DeleteOutline,
                                     contentDescription = stringResource(R.string.world_ao_delete_active_set_cd),
                                     tint = cs.error,
                                 )
@@ -448,7 +445,7 @@ fun WorldAoDrawer(
                 ThemedFlowActionRow(
                     horizontalSpacing = 6.dp,
                 ) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.world_ao_new_set_chip),
                         icon = LinkpointIcons.Action.Add,
                         onClick = {
@@ -457,7 +454,7 @@ fun WorldAoDrawer(
                         },
                         modifier = Modifier.testTag("ao_new_set_button"),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.world_world_ao_import_notecard),
                         icon = LinkpointIcons.Inventory.Notecard,
                         onClick = {
@@ -1193,7 +1190,7 @@ private fun AoTransportBar(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Icon(
-                imageVector = Icons.Filled.GraphicEq,
+                imageVector = LinkpointIcons.Media.AudioEqualizer,
                 contentDescription = null,
                 tint = if (enabled && runtime.playingAssetId != null) cs.primary else cs.onSurfaceVariant,
             )
@@ -1267,7 +1264,7 @@ private fun AoSelectedSlotPane(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.world_ao_add_animation_chip),
             icon = LinkpointIcons.Action.Add,
             onClick = onAddAnimation,

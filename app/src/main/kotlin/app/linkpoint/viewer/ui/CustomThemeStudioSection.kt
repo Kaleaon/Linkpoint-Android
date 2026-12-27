@@ -50,7 +50,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.OledVoidTokens
 import app.linkpoint.viewer.theme.ThemeContrastWarning
 import app.linkpoint.viewer.theme.ThemeValidationError
-import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
+import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
@@ -301,8 +301,10 @@ internal fun CustomThemeStudioTabContent(
     }
 
     val swatchesColumn: @Composable (Modifier) -> Unit = { colModifier ->
-        AdaptiveTwoColumnGrid(
+        AdaptiveTileGrid(
             items = CustomThemeCodec.EDITABLE_THEME_TOKENS,
+            minColumnWidth = 152.dp,
+            maxColumns = 4,
             modifier = colModifier,
         ) { token, itemModifier ->
             val resolvedHex = (
