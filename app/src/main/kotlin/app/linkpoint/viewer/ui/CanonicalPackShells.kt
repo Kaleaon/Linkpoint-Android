@@ -1101,9 +1101,6 @@ internal fun CyberpunkShell(
                     val cyberpunkInterTabSpacing = (listSpacing * 0.5f).coerceIn(2.dp, 6.dp)
                     val cyberpunkTabHorizontalPadding = 2.dp
                     val cyberpunkTabLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
-                    val cyberpunkAvailableWidthDp = rememberCompactNavBarAvailableWidthDp(
-                        viewportWidthDp = state.viewportWidthDp?.takeIf { it > 0.dp } ?: rememberWindowWidthDp(),
-                    )
                     val cyberpunkNeedsOverflowScroll = rememberCompactNavBarNeedsOverflowScroll(
                         items = state.navLayout.compactItems,
                         labelStyle = cyberpunkTabLabelStyle,
@@ -1111,7 +1108,6 @@ internal fun CyberpunkShell(
                         barHorizontalPadding = cyberpunkBarHorizontalPadding,
                         interTabSpacing = cyberpunkInterTabSpacing,
                         tabHorizontalPadding = cyberpunkTabHorizontalPadding,
-                        availableWidthDp = cyberpunkAvailableWidthDp,
                     )
                     AdaptiveCompactNavBar(
                         items = state.navLayout.compactItems,

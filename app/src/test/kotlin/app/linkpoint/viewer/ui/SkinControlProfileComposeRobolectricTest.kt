@@ -311,7 +311,7 @@ class SkinControlProfileComposeRobolectricTest {
                         val expectedText = expectedCtx.getString(if (checked) resPair.first else resPair.second)
                         val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
                         val _ = node.assertExists()
-                        if (style == SwitchControlStyle.LCARS_PILL) {
+                        if (style == SwitchControlStyle.LCARS_PILL || style == SwitchControlStyle.TERMINAL_BRACKET) {
                             val _ = node.assert(
                                 !hasText(expectedText, substring = true) and
                                     !hasAnyDescendant(hasText(expectedText, substring = true)),
@@ -1653,6 +1653,19 @@ class SkinControlProfileComposeRobolectricTest {
             assertTrue(
                 "LCARS checkbox checkmark contrast ($ratio) must meet WCAG AA text (>= ${ColorContrast.WCAG_AA_TEXT}) for ${palette.key}",
                 ratio >= ColorContrast.WCAG_AA_TEXT,
+            )
+
+            assertEquals(
+                "LCARS checkbox highContrast=false must match default for ${palette.key}",
+                checkedColors,
+                resolveLcarsCheckboxColors(colorScheme, checked = true, highContrast = false),
+            )
+            val hcScheme = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = true)
+            val hcCheckedColors = resolveLcarsCheckboxColors(hcScheme, checked = true, highContrast = true)
+            val hcRatio = ColorContrast.contrastRatio(hcCheckedColors.checkTint, hcCheckedColors.boxFill)
+            assertTrue(
+                "LCARS checkbox high-contrast checkmark contrast ($hcRatio) must meet WCAG AAA text (>= ${ColorContrast.WCAG_HIGH_CONTRAST_TEXT}) for ${palette.key}",
+                hcRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
             )
         }
 
