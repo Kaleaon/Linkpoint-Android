@@ -24,12 +24,14 @@ class ShaderExposureContractTest {
         /**
          * Explicit allowlist of canonical `.mat` shaders exempt from main-view `getExposure()`:
          * - `ar_shadow_catcher.mat`: Transparent `shadowMultiplier` ground plane outputting pure black alpha-modulated shadow occlusion.
+         * - `depth_only.mat`: Offscreen depth-only prepass shader (`colorWrite : false`) used by `SceneDepthPass`; writes no color output.
          * - `particle_multiply.mat`: Multiply-blend particle transmittance operates on the already pre-exposed HDR framebuffer and must remain dimensionless in `[0, 1]`.
          * - `probe_ggx_prefilter.mat`: Offscreen cubemap-to-cubemap GGX prefilter pass operating on already-captured linear radiance.
          * - `projector_gobo_blit.mat`: Offscreen 2-slot projector gobo atlas compositor writing normalized sRGB texel data without camera exposure.
          */
         val NON_WORLD_EXPOSURE_ALLOWLIST = setOf(
             "ar_shadow_catcher.mat",
+            "depth_only.mat",
             "particle_multiply.mat",
             "probe_ggx_prefilter.mat",
             "projector_gobo_blit.mat",

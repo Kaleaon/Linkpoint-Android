@@ -20,9 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -66,6 +63,9 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -556,45 +556,30 @@ internal fun BulkUploadActionBar(
     modifier: Modifier = Modifier,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-    ) {
-        ThemedButton(
-            onClick = onAddPhotos,
-            enabled = !busy,
-            variant = ThemedButtonVariant.OUTLINED,
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("bulk_add_photos_btn"),
-        ) {
-            Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.upload_bulk_add_photos),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        ThemedButton(
-            onClick = onAddFiles,
-            enabled = !busy,
-            variant = ThemedButtonVariant.OUTLINED,
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("bulk_add_files_btn"),
-        ) {
-            Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.upload_bulk_add_files),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    AdaptiveCardActionBar(
+        actions = listOf(
+            AdaptiveCardButtonAction(
+                label = stringResource(R.string.upload_bulk_add_photos),
+                onClick = onAddPhotos,
+                enabled = !busy,
+                variant = ThemedButtonVariant.OUTLINED,
+                icon = LinkpointIcons.Media.PhotoLibrary,
+                testTag = "bulk_add_photos_btn",
+            ),
+            AdaptiveCardButtonAction(
+                label = stringResource(R.string.upload_bulk_add_files),
+                onClick = onAddFiles,
+                enabled = !busy,
+                variant = ThemedButtonVariant.OUTLINED,
+                icon = LinkpointIcons.Inventory.FolderOpen,
+                testTag = "bulk_add_files_btn",
+            ),
+        ),
+        modifier = modifier,
+        strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+        horizontalSpacing = densityTokens.listSpacing,
+        verticalSpacing = densityTokens.listSpacing,
+    )
 }
 
 /** Compact vertical list of typed bulk upload items with thumbnails, inline rename, skip toggle, and warning rows. */
@@ -951,7 +936,7 @@ private fun BulkQueueItemThumbnail(
 
 private fun bulkIconForKind(kind: UploadAssetKind?): ImageVector = when (kind) {
     UploadAssetKind.IMAGE -> LinkpointIcons.Inventory.Texture
-    UploadAssetKind.SOUND -> Icons.Filled.GraphicEq
+    UploadAssetKind.SOUND -> LinkpointIcons.Media.AudioEqualizer
     UploadAssetKind.ANIMATION -> LinkpointIcons.Avatar.Walk
     UploadAssetKind.MATERIAL -> LinkpointIcons.System.EffectsSparkle
     UploadAssetKind.TEXT -> LinkpointIcons.Inventory.Notecard

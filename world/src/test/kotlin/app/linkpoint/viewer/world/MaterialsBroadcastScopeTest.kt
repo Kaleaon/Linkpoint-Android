@@ -38,7 +38,36 @@ class MaterialsBroadcastScopeTest {
         assertEquals("prim_lit_blend_instanced", Materials.resolveInstancedTintMaterialName("prim_lit_blend", DeviceTier.STANDARD))
         assertEquals("prim_lit_blend_2pass_instanced", Materials.resolveInstancedTintMaterialName("prim_lit_blend_2pass", DeviceTier.STANDARD))
 
-        assertNull(Materials.resolveInstancedTintMaterialName("prim_lit_ext", DeviceTier.HIGH_END))
+        for (tier in DeviceTier.entries) {
+            assertEquals(
+                Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED,
+                Materials.resolveInstancedTintMaterialName(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT, tier),
+            )
+            assertEquals(
+                Materials.MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED,
+                Materials.resolveInstancedTintMaterialName(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK, tier),
+            )
+            assertEquals(
+                Materials.MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED,
+                Materials.resolveInstancedTintMaterialName(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE, tier),
+            )
+            assertEquals(
+                Materials.MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED,
+                Materials.resolveInstancedTintMaterialName(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK, tier),
+            )
+            assertEquals(
+                Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED,
+                Materials.resolveInstancedTintMaterialName(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ, tier),
+            )
+            assertEquals(
+                Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED,
+                Materials.resolveInstancedTintMaterialName(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK, tier),
+            )
+            assertNull(Materials.resolveInstancedTintMaterialName(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND, tier))
+            assertNull(Materials.resolveInstancedTintMaterialName(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND, tier))
+            assertNull(Materials.resolveInstancedTintMaterialName(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND, tier))
+        }
+
         assertNull(Materials.resolveInstancedTintMaterialName("terrain", DeviceTier.STANDARD))
     }
 
@@ -114,9 +143,127 @@ class MaterialsBroadcastScopeTest {
             Materials.MATERIAL_PRIM_LIT_BLEND_2PASS_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_LOW_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED,
         )
         for (name in instancedNames) {
             assertFalse("$name must be lazy-loaded, not in eager startup lists", name in eager)
+        }
+    }
+
+    @Test
+    fun `extended PBR instanced tint selection strips tint into canonical key and falls back on load failure`() {
+        val loadedNames = mutableListOf<String>()
+        val loaded = resolveLitInstancedTintSelection(
+            cacheKind = Materials.CacheKind.LIT,
+            useExtendedPbr = true,
+            useExtendedPbrProbe = true,
+            useExtendedPbrProj = false,
+            defaultBaseName = Materials.MATERIAL_PRIM_LIT,
+            stripTint = true,
+            deviceTier = DeviceTier.HIGH_END,
+        ) { name ->
+            loadedNames += name
+            "loaded:$name"
+        }
+        assertEquals(listOf(Materials.MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED), loadedNames)
+        assertEquals("loaded:${Materials.MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED}", loaded.instancedTintMaterial)
+        assertTrue(loaded.useInstancedTint)
+        assertTrue(loaded.effectiveStripTint)
+
+        val redFace = FaceAppearance(UUID(0, 1), floatArrayOf(1f, 0.2f, 0.2f, 1f), 1f, 1f, 0f)
+        val blueFace = FaceAppearance(UUID(0, 1), floatArrayOf(0.2f, 0.2f, 1f, 1f), 1f, 1f, 0f)
+        val id = TextureTransform()
+        val pbr = LitMaterial.LEGACY_PRIM_PBR
+        val redCanonicalKey = LitMaterialKey.ofOpaque(
+            app = redFace,
+            textureNative = 42L,
+            resolved = pbr,
+            khrBase = id,
+            normalNative = 0L,
+            khrNormal = id,
+            mrNative = 0L,
+            khrMr = id,
+            emissiveNative = 0L,
+            khrEmissive = id,
+            useExtendedPbr = true,
+            useExtendedPbrProbe = true,
+            clearcoatNative = 77L,
+            stripTint = loaded.effectiveStripTint,
+            instancedTint = loaded.useInstancedTint,
+        )
+        val blueCanonicalKey = LitMaterialKey.ofOpaque(
+            app = blueFace,
+            textureNative = 42L,
+            resolved = pbr,
+            khrBase = id,
+            normalNative = 0L,
+            khrNormal = id,
+            mrNative = 0L,
+            khrMr = id,
+            emissiveNative = 0L,
+            khrEmissive = id,
+            useExtendedPbr = true,
+            useExtendedPbrProbe = true,
+            clearcoatNative = 77L,
+            stripTint = loaded.effectiveStripTint,
+            instancedTint = loaded.useInstancedTint,
+        )
+        assertEquals(redCanonicalKey, blueCanonicalKey)
+        assertTrue(redCanonicalKey.instancedTint)
+
+        val fallback = resolveLitInstancedTintSelection<String>(
+            cacheKind = Materials.CacheKind.LIT_MASKED,
+            useExtendedPbr = true,
+            useExtendedPbrProbe = false,
+            useExtendedPbrProj = true,
+            defaultBaseName = Materials.MATERIAL_PRIM_LIT_MASK,
+            stripTint = true,
+            deviceTier = DeviceTier.STANDARD,
+        ) { null }
+        assertNull(fallback.instancedTintMaterial)
+        assertFalse(fallback.useInstancedTint)
+        assertFalse(fallback.effectiveStripTint)
+
+        val blendSelection = resolveLitInstancedTintSelection(
+            cacheKind = Materials.CacheKind.LIT_BLEND,
+            useExtendedPbr = true,
+            useExtendedPbrProbe = false,
+            useExtendedPbrProj = false,
+            defaultBaseName = RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
+            stripTint = true,
+            deviceTier = DeviceTier.HIGH_END,
+        ) { name -> "unexpected:$name" }
+        assertNull(blendSelection.instancedTintMaterial)
+        assertFalse(blendSelection.useInstancedTint)
+        assertFalse(blendSelection.effectiveStripTint)
+    }
+
+    @Test
+    fun `variantMaskFor includes skinned scene SSR and VSM bits for extended PBR instanced tint variants`() {
+        val expected = MaterialVariantWarmupCoordinator.variantMaskFor(
+            name = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+            ssrEnabled = true,
+            vsmEnabled = true,
+        )
+        val extInstancedNames = listOf(
+            Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED,
+        )
+        for (name in extInstancedNames) {
+            assertEquals(
+                "$name must match extended PBR skinned scene variant mask with SSR and VSM",
+                expected,
+                MaterialVariantWarmupCoordinator.variantMaskFor(name, ssrEnabled = true, vsmEnabled = true),
+            )
         }
     }
 

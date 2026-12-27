@@ -263,6 +263,8 @@ DEFAULT_LATENCY_MIN_DELTA_REL_CAP = 0.15
 MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP = 3.0
 MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS = 10.0
 MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 10.0
+PLACEHOLDER_LOGIN_ELAPSED_MS = 2500.0
+PLACEHOLDER_LOGIN_CLUSTER_MIN_COUNT = 3
 DEFAULT_PING_RTT_MIN_DELTA_MS = 25.0
 DEFAULT_PACKET_LOSS_WARN_DELTA = 0.005
 DEFAULT_PACKET_LOSS_FAIL_DELTA = 0.01
@@ -527,6 +529,8 @@ def validate_latency_baseline_document(
             f"Latency baseline file {source!r} must contain a non-empty 'metrics' mapping"
         )
 
+    placeholder_login_keys = []
+
     for key, entry in metrics.items():
         if not isinstance(key, str) or not key.strip():
             raise ValueError(
@@ -542,6 +546,14 @@ def validate_latency_baseline_document(
             f"Latency baseline entry {key!r} elapsedMs",
             non_negative=True,
         )
+        operation_name = key.rsplit("::", 1)[-1].strip().lower()
+        if "login" in operation_name and math.isclose(
+            entry_elapsed,
+            PLACEHOLDER_LOGIN_ELAPSED_MS,
+            rel_tol=0.0,
+            abs_tol=1e-9,
+        ):
+            placeholder_login_keys.append(key)
         allow_zero_elapsed = False
         if "allowZeroElapsedMs" in entry:
             raw_allow_zero = entry["allowZeroElapsedMs"]
@@ -679,6 +691,16 @@ def validate_latency_baseline_document(
                     f"Latency baseline entry {key!r} {pct_field}",
                     non_negative=True,
                 )
+
+    if require_run_provenance and len(placeholder_login_keys) >= PLACEHOLDER_LOGIN_CLUSTER_MIN_COUNT:
+        sample_keys = ", ".join(repr(k) for k in placeholder_login_keys[:5])
+        suffix = f", ... (+{len(placeholder_login_keys) - 5} more)" if len(placeholder_login_keys) > 5 else ""
+        raise ValueError(
+            f"Latency baseline file {source!r} contains a repeated hardcoded "
+            f"{PLACEHOLDER_LOGIN_ELAPSED_MS:.1f} ms placeholder cluster across "
+            f"{len(placeholder_login_keys)} login metric(s) ({sample_keys}{suffix}); "
+            "refresh the baseline from a live CI run before enabling --require-run-provenance"
+        )
 
     if "telemetry" in data:
         telemetry = data.get("telemetry")

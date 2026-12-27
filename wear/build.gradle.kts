@@ -18,6 +18,7 @@ plugins {
     id("linkpoint.robolectric-test-limiter")
     id("linkpoint.verification-dependencies")
     id("linkpoint.git-hooks")
+    id("linkpoint.spotless")
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }

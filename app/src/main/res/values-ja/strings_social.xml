@@ -1732,6 +1732,7 @@
     <string name="social_rlva_log_status_applied">適用済み</string>
     <string name="social_rlva_log_status_blocked_policy">ポリシーでブロック</string>
     <string name="social_rlva_log_status_rejected_owner">所有者を拒否</string>
+    <string name="social_rlva_log_status_unsupported">非対応</string>
     <string name="social_rlva_log_trust_owner">所有者を信頼</string>
     <string name="social_rlva_object_fallback">オブジェクト</string>
     <string name="social_rlva_owner_public_furniture">所有者: 公開オブジェクト · 家具安全モードで許可</string>

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -278,7 +277,7 @@ fun HopItineraryHudPill(
                                 .testTag("hop_hud_pause"),
                         ) {
                             Icon(
-                                imageVector = if (paused) LinkpointIcons.Media.Play else Icons.Filled.Pause,
+                                imageVector = if (paused) LinkpointIcons.Media.Play else LinkpointIcons.Media.Pause,
                                 contentDescription = null,
                                 modifier = Modifier.size(iconSize),
                             )
