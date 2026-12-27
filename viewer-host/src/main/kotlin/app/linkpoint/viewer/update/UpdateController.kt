@@ -16,6 +16,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -104,6 +105,9 @@ class UpdateController(
 
     @Volatile
     private var activeDownloadFile: File? = null
+
+    @Volatile
+    private var downloadJob: Job? = null
 
     val isAutoCheckSuppressed: Boolean
         get() = autoCheckSuppressed
@@ -251,7 +255,7 @@ class UpdateController(
             is UpdateUiState.ReadyToInstall -> current.apk
             is UpdateUiState.NeedsInstallPermission -> current.apk
             is UpdateUiState.Downloading -> activeDownloadFile ?: return PurgeResult()
-            else -> null
+            else -> deferredApkFile()
         }
         return reclaimUpdateApks(
             updatesDir = updatesDir(),
@@ -281,13 +285,109 @@ class UpdateController(
         _state.value = state
     }
 
+    /** Persist [release]'s verified APK as deferred so "Later"/process death keeps it. */
+    private fun persistDeferred(release: ReleaseInfo) {
+        val asset = release.apk ?: return
+        prefs.updateDeferredInstall = listOf(
+            release.tag,
+            release.name.orEmpty().replace("\n", " "),
+            asset.name,
+            asset.downloadUrl,
+            asset.sizeBytes.toString(),
+            asset.sha256.orEmpty(),
+        ).joinToString("\n")
+    }
+
+    private fun clearDeferred() {
+        prefs.updateDeferredInstall = ""
+    }
+
+    /** The deferred APK file named by [Prefs.updateDeferredInstall], or null when none/unsafe. */
+    private fun deferredApkFile(): File? {
+        val assetName = prefs.updateDeferredInstall.split("\n").getOrNull(2) ?: return null
+        return runCatching { resolveUpdateApkFile(updatesDir(), assetName) }.getOrNull()
+    }
+
+    /**
+     * Re-surface a deferred verified APK as [UpdateUiState.ReadyToInstall] without
+     * re-downloading. The signer is re-verified; a stale deferral (no longer newer
+     * than installed, skipped, file gone) clears itself and its file. Returns true
+     * when a state was set (ready or signer-failed).
+     */
+    private fun restoreDeferredInstall(): Boolean {
+        if (_state.value !is UpdateUiState.Idle) return false
+        val fields = prefs.updateDeferredInstall.split("\n")
+        if (fields.size != 6 || fields[0].isBlank()) return false
+        val apk = deferredApkFile()
+        val release = ReleaseInfo(
+            tag = fields[0],
+            name = fields[1].takeIf { it.isNotBlank() },
+            run = runFromVersion(fields[0]),
+            apk = ReleaseAsset(
+                name = fields[2],
+                downloadUrl = fields[3],
+                sizeBytes = fields[4].toLongOrNull() ?: -1L,
+                sha256 = fields[5].takeIf { it.isNotBlank() },
+            ),
+        )
+        if (apk == null || !apk.isFile ||
+            !isUpdateAvailable(release, currentRun(), prefs.updateSkippedTag)
+        ) {
+            clearDeferred()
+            if (apk != null) {
+                val _ = runCatching { apk.delete() }
+            }
+            return false
+        }
+        if (!signerVerifier(apk)) {
+            clearDeferred()
+            val _ = runCatching { apk.delete() }
+            _state.value = UpdateUiState.Failed(
+                UiText.StringResource(
+                    ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_UPDATE_FAILED_SIGNER_MISMATCH),
+                ),
+                release,
+            )
+            return true
+        }
+        _state.value = UpdateUiState.ReadyToInstall(release, apk)
+        return true
+    }
+
+    /**
+     * Tag of a deferred verified APK still waiting to install, or null when
+     * none is staged. Read-only: the login status row uses it to offer the
+     * install without re-popping the dialog or mutating state.
+     */
+    fun deferredInstallTag(): String? {
+        val fields = prefs.updateDeferredInstall.split("\n")
+        if (fields.size != 6 || fields[0].isBlank()) return null
+        val apk = deferredApkFile() ?: return null
+        if (!apk.isFile) return null
+        val release = ReleaseInfo(tag = fields[0], name = null, run = runFromVersion(fields[0]), apk = null)
+        return fields[0].takeIf { isUpdateAvailable(release, currentRun(), prefs.updateSkippedTag) }
+    }
+
+    /**
+     * Install the deferred verified APK from an explicit tap (login status
+     * row): restore re-verifies the signer exactly as launch/foreground
+     * restore does, then the installer (or permission detour) launches.
+     */
+    fun installDeferred() {
+        if (restoreDeferredInstall() && _state.value is UpdateUiState.ReadyToInstall) {
+            installReady()
+        }
+    }
+
     /**
      * Once-per-launch automatic check. Throttled by [Prefs.updateLastCheckMs]
      * and fully silent: offline, rate-limited, or skipped releases change
      * nothing on screen.
      */
     fun checkAuto(nowMs: Long = System.currentTimeMillis()) {
-        if (autoCheckSuppressed || busy()) return
+        if (busy()) return
+        if (restoreDeferredInstall()) return
+        if (autoCheckSuppressed) return
         val current = _state.value
         if (current is UpdateUiState.NeedsInstallPermission || current is UpdateUiState.ReadyToInstall) {
             return
@@ -336,8 +436,23 @@ class UpdateController(
         }
     }
 
+    /**
+     * Cancel an in-flight download: the partial APK is deleted and the flow
+     * returns to [UpdateUiState.Available] so the user can retry, skip, or
+     * dismiss. No-op unless a download is actually running.
+     */
+    fun cancelDownload() {
+        val current = _state.value as? UpdateUiState.Downloading ?: return
+        downloadJob?.cancel()
+        downloadJob = null
+        activeDownloadFile?.let { partial -> val _ = runCatching { partial.delete() } }
+        activeDownloadFile = null
+        _state.value = UpdateUiState.Available(current.release, currentVersion().versionName)
+    }
+
     /** Download + verify the release APK, then ask before installing it. */
     fun downloadAndInstall(release: ReleaseInfo) {
+        if (_state.value is UpdateUiState.Downloading) return
         clearNotificationState()
         val asset =
             release.apk ?: run {
@@ -349,7 +464,7 @@ class UpdateController(
                 return
             }
         _state.value = UpdateUiState.Downloading(release, 0L, asset.sizeBytes)
-        val _ = scope.launch {
+        downloadJob = scope.launch {
             val dir = updatesDir()
             val dest =
                 runCatching {
@@ -388,7 +503,7 @@ class UpdateController(
                 try {
                     checker.download(asset, dest) { downloaded, total ->
                         val pct = if (total > 0) (downloaded * 100 / total).toInt() else 0
-                        if (pct != lastPercent) {
+                        if (pct != lastPercent && _state.value is UpdateUiState.Downloading) {
                             lastPercent = pct
                             _state.value = UpdateUiState.Downloading(release, downloaded, total)
                         }
@@ -396,6 +511,7 @@ class UpdateController(
                 } finally {
                     activeDownloadFile = null
                 }
+            downloadJob = null
             result.fold(
                 onSuccess = { file ->
                     // Signer gate (TeleFlip parity): the downloaded APK must
@@ -415,6 +531,11 @@ class UpdateController(
                     }
                 },
                 onFailure = { e ->
+                    // A user cancel already moved the state back to Available;
+                    // never overwrite it with a failure notice.
+                    if (e is CancellationException || _state.value !is UpdateUiState.Downloading) {
+                        return@fold
+                    }
                     val detail =
                         (e as? UpdateDownloadException)?.let { downloadDetail(it.kind) }
                             ?: e.message
@@ -511,6 +632,7 @@ class UpdateController(
         userConfirmedInstall: Boolean,
     ) {
         if (!apk.isFile) {
+            clearDeferred()
             clearNotificationState()
             _state.value =
                 UpdateUiState.Failed(
@@ -520,6 +642,7 @@ class UpdateController(
             return
         }
         if (!userConfirmedInstall || !appInForeground.value) {
+            persistDeferred(release)
             _state.value = UpdateUiState.ReadyToInstall(release, apk)
             if (appInForeground.value) {
                 clearNotificationState()
@@ -531,7 +654,10 @@ class UpdateController(
         clearNotificationState()
         if (canRequestInstall()) {
             val _ = runCatching { launchInstaller(apk) }
-                .onSuccess { _state.value = UpdateUiState.Idle }
+                .onSuccess {
+                    clearDeferred()
+                    _state.value = UpdateUiState.Idle
+                }
                 .onFailure { e ->
                     _state.value =
                         UpdateUiState.Failed(
@@ -544,6 +670,7 @@ class UpdateController(
                         )
                 }
         } else {
+            persistDeferred(release)
             _state.value = UpdateUiState.NeedsInstallPermission(release, apk)
         }
     }
@@ -575,7 +702,10 @@ class UpdateController(
 
     /** Called when the app enters the foreground so a tapped notification can launch immediately. */
     fun onAppForegrounded() {
-        if (!pendingInstallFromNotification) return
+        if (!pendingInstallFromNotification) {
+            val _ = restoreDeferredInstall()
+            return
+        }
         pendingInstallFromNotification = false
         if (appInForeground.value && _state.value is UpdateUiState.ReadyToInstall) {
             installReady()
@@ -604,6 +734,7 @@ class UpdateController(
                 else -> null
             }
         clearNotificationState()
+        clearDeferred()
         prefs.updateSkippedTag = release.tag
         _state.value = UpdateUiState.Idle
         if (pendingApk != null) {
@@ -611,21 +742,16 @@ class UpdateController(
         }
     }
 
-    /** "Later" / dismiss: close the popup without recording a skip. */
+    /**
+     * "Later" / dismiss: close the popup without recording a skip. A verified APK
+     * is deferred, not deleted: it stays on disk (persisted by [persistDeferred])
+     * and re-surfaces on the next launch/foreground without re-downloading.
+     */
     fun dismiss() {
         val current = _state.value
         if (current !is UpdateUiState.Downloading) {
             clearNotificationState()
             _state.value = UpdateUiState.Idle
-            val pendingApk =
-                when (current) {
-                    is UpdateUiState.NeedsInstallPermission -> current.apk
-                    is UpdateUiState.ReadyToInstall -> current.apk
-                    else -> null
-                }
-            if (pendingApk != null) {
-                val _ = runCatching { pendingApk.delete() }
-            }
         }
     }
 

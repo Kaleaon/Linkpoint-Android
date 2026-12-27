@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.Vec3
@@ -7,7 +8,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 import kotlin.math.tan
 
@@ -53,41 +53,7 @@ class ProjectorShadowPassTest {
         center = origin + axis * near,
     )
 
-    private fun worldFile(name: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/world/$name"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/world/$name"),
-        )
-        val f = candidates.firstOrNull { it.isFile }
-            ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
-        val files = when (f.name) {
-            "WorldRenderer.kt" -> listOf(
-                f,
-                File(f.parentFile, "WorldRendererPolicies.kt"),
-                File(f.parentFile, "WorldRendererHelpers.kt"),
-                File(f.parentFile, "WorldRendererHudDelegate.kt"),
-                File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(f.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            "Materials.kt" -> listOf(
-                f,
-                File(f.parentFile, "MaterialBindingLogic.kt"),
-                File(f.parentFile, "MaterialLightingAndFog.kt"),
-                File(f.parentFile, "MaterialLifecycleLogic.kt"),
-                File(f.parentFile, "MaterialsFaceInstances.kt"),
-                File(f.parentFile, "MaterialsUniformsAndRetirement.kt"),
-            )
-
-            else -> listOf(f)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun shouldRenderShadowMapRequiresDetailAtLeastTwoAndNoBatterySaverOrOverload() {
@@ -233,7 +199,7 @@ class ProjectorShadowPassTest {
 
     @Test
     fun worldRendererKeepsProjectorEntitySuppressedAndDestroysMaterialsBeforeShadowPass() {
-        val src = worldFile("WorldRenderer.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world")
         // syncLights builds the shadow-candidate scratch list excluding
         // all bound projectors, then selects winners from that list.
         assertTrue(
@@ -345,7 +311,7 @@ class ProjectorShadowPassTest {
 
     @Test
     fun materialsGuardsProjectorShadowMapUniformsAndInitializesTerrainShadowSampler() {
-        val src = worldFile("Materials.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "Materials.kt must check mat.hasParameter via ProjectorShadowBindingLogic",
             src.contains("ProjectorShadowBindingLogic.applyShadowParams(") && src.contains("mat.hasParameter(name)"),
@@ -669,7 +635,7 @@ class ProjectorShadowPassTest {
 
     @Test
     fun worldRendererDirtyGatesProjectorShadowPassAndInvalidatesWhenDisabled() {
-        val src = worldFile("WorldRenderer.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world")
         val doFrameBody = src.substringAfter("private fun runPreViewFramePasses(").substringBefore("fun syncMonoOffscreenTargetSize(")
         assertTrue(
             "doFrame must gate ProjectorShadowPass via FilamentRenderPolicy.shouldRedrawProjectorShadowPass",
@@ -1193,5 +1159,50 @@ class ProjectorShadowPassTest {
         assertTrue(unbound.containsAll(retiredPool))
         assertEquals(0, scope.trackedInstanceCount)
         assertFalse(scope.isInstanceSynced(activeEnteringLater))
+    }
+
+    @Test
+    fun pingPongReportsExactAllocatedTargetBytesAcrossSlotSizesWithAndWithoutR8Fallback() {
+        val cases = listOf(
+            // slotSize, expectedDepthOnlyBytes, expectedWithR8FallbackBytes
+            Triple(256, 1_048_576L, 1_179_648L),
+            Triple(512, 4_194_304L, 4_718_592L),
+            Triple(1024, 16_777_216L, 18_874_368L),
+        )
+        for ((slotSize, expectedDepthOnly, expectedWithR8) in cases) {
+            val depthOnly = ProjectorShadowPingPong<String, String, String>()
+            assertEquals(0L, depthOnly.allocatedTargetBytes)
+            val _ = depthOnly.ensureAllocated(
+                slotSize = slotSize,
+                createDepthTexture = { "depth_$slotSize" },
+                createFallbackColorTexture = { throw AssertionError("Unexpected fallback") },
+                buildDepthOnlyTarget = { d -> "rt_$d" },
+                buildColorDepthTarget = { _, _ -> throw AssertionError("Unexpected fallback") },
+                destroyDepthTexture = {},
+                destroyColorTexture = {},
+                destroyRenderTarget = {},
+            )
+            assertFalse(depthOnly.usesColorFallback)
+            assertEquals("Depth-only bytes for slotSize=$slotSize", expectedDepthOnly, depthOnly.allocatedTargetBytes)
+            depthOnly.destroy(destroyRenderTarget = {}, destroyDepthTexture = {}, destroyColorTexture = {})
+            assertEquals(0L, depthOnly.allocatedTargetBytes)
+
+            val withFallback = ProjectorShadowPingPong<String, String, String>()
+            assertEquals(0L, withFallback.allocatedTargetBytes)
+            val _ = withFallback.ensureAllocated(
+                slotSize = slotSize,
+                createDepthTexture = { "depth_$slotSize" },
+                createFallbackColorTexture = { "r8_$slotSize" },
+                buildDepthOnlyTarget = { throw IllegalStateException("depth-only unsupported") },
+                buildColorDepthTarget = { c, d -> "rt_${c}_$d" },
+                destroyDepthTexture = {},
+                destroyColorTexture = {},
+                destroyRenderTarget = {},
+            )
+            assertTrue(withFallback.usesColorFallback)
+            assertEquals("Depth+R8 bytes for slotSize=$slotSize", expectedWithR8, withFallback.allocatedTargetBytes)
+            withFallback.destroy(destroyRenderTarget = {}, destroyDepthTexture = {}, destroyColorTexture = {})
+            assertEquals(0L, withFallback.allocatedTargetBytes)
+        }
     }
 }

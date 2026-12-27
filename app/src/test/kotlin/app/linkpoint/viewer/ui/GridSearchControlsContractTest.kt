@@ -1,11 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.GridSearchFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -13,11 +13,9 @@ import java.util.Locale
 
 class GridSearchControlsContractTest {
 
-    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
-
     @Test
     fun gridSearchScreenWiresKeyboardSubmitClearFiltersPaginationAndZeroResults() {
-        val src = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt").readText()
+        val src = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
         // Keyboard Search IME submit and trailing Clear button
         assertTrue("Search input must configure ImeAction.Search", src.contains("ImeAction.Search"))

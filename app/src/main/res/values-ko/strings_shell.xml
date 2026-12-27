@@ -2024,6 +2024,7 @@
     <string name="shell_undo_action">실행 취소</string>
     <string name="shell_update_available_body">v%1$s에 있습니다. 프로젝트의 GitHub 릴리스에서 새로운 빌드 다운로드를 시작하고이 작업을 통해 설치됩니다. 설정이 유지됩니다.</string>
     <string name="shell_update_available_title">업데이트 가능</string>
+    <string name="shell_update_cancel_download">다운로드 취소</string>
     <string name="shell_update_check_for_updates">자주 묻는 질문</string>
     <string name="shell_update_checking">업데이트에 대한 확인 …</string>
     <string name="shell_update_dismiss">닫기</string>
@@ -2059,7 +2060,6 @@
     <string name="shell_update_open_settings">설정 열기</string>
     <string name="shell_update_permission_body">업데이트가 다운로드되었지만 Linkpoint를 설치하려면 Android의 승인이 필요합니다. 설정을 열어 Linkpoint의 \"이 출처 허용\"을 켠 다음 여기로 돌아와 설치를 탭하세요.</string>
     <string name="shell_update_permission_title">Linkpoint를 사용하여 업데이트를 설치하십시오.</string>
-    <string name="shell_update_please_wait">자주 묻는 질문</string>
     <string name="shell_update_ready_body">업데이트 다운로드 및 검증이 완료되었습니다. 설치를 탭하여 Android 설치 프로그램을 여세요.</string>
     <string name="shell_update_ready_title">업데이트 준비 완료</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s는 설치 준비가되어 있습니다.</string>
@@ -2115,7 +2115,12 @@
     <string name="split_detail_object_sat_notice">“%1$s”에 앉았습니다</string>
     <string name="split_detail_object_sit_failed">“%1$s”에 앉지 못했습니다</string>
     <string name="split_detail_object_take_failed">“%1$s”을(를) 가져오지 못했습니다</string>
+    <string name="split_detail_object_take_requested_notice">\"%1$s\"을(를) 인벤토리로 가져오기 요청함</string>
     <string name="split_detail_object_taken_notice">“%1$s”을(를) 인벤토리로 가져왔습니다</string>
+    <string name="split_detail_object_task_inventory_empty">이 오브젝트에 콘텐츠가 없습니다.</string>
+    <string name="split_detail_object_task_inventory_loading">오브젝트 콘텐츠 불러오는 중…</string>
+    <string name="split_detail_object_task_inventory_refresh">새로고침</string>
+    <string name="split_detail_object_task_inventory_title">오브젝트 인벤토리</string>
     <string name="split_detail_object_touch_failed">“%1$s”을(를) 터치하지 못했습니다</string>
     <string name="split_detail_object_touched_notice">“%1$s”을(를) 터치했습니다</string>
     <string name="split_detail_object_unmute_failed">“%1$s” 음소거를 해제하지 못했습니다</string>

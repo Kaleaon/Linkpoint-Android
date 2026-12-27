@@ -2685,7 +2685,9 @@ object FilamentRenderPolicy {
         OffscreenPassKind.SCENE_DEPTH,
         -> OFFSCREEN_CAMERA_PASS_STARVATION_CEILING_FRAMES
 
-        OffscreenPassKind.PROJECTOR_SHADOW -> OFFSCREEN_PROJECTOR_SHADOW_STARVATION_CEILING_FRAMES
+        OffscreenPassKind.PROJECTOR_SHADOW,
+        OffscreenPassKind.PROJECTOR_GOBO_ATLAS,
+        -> OFFSCREEN_PROJECTOR_SHADOW_STARVATION_CEILING_FRAMES
 
         OffscreenPassKind.LOCAL_PROBE,
         OffscreenPassKind.SKY_GGX_PREFILTER,

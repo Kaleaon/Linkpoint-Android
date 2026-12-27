@@ -243,8 +243,10 @@ class GlesTerrainPbrArraysAndPruningTest {
         assertTrue("ES 3.0 terrain must sample emissive arrays with textureGrad", Regex("""textureGrad\(\s*uEmissiveArray\b""").containsMatchIn(fs))
 
         // Pruning thresholds matching materials/terrain.mat.
-        assertTrue(fs.contains("const float layerWeightEps = 0.004;"))
-        assertTrue(fs.contains("const float triWeightEps = 0.01;"))
+        assertTrue(fs.contains("const float layerWeightEps = 0.01;"))
+        assertTrue(fs.contains("const float triWeightEps = 0.05;"))
+        assertTrue(fs.contains("if (triW.x <= triW.y && triW.x <= triW.z)"))
+        assertTrue(fs.contains("else if (triW.y <= triW.z)"))
         assertTrue(fs.contains("const float slopeThreshold = 0.90;"))
         assertTrue(fs.contains("uUseTriplanar > 0.5"))
         assertTrue(fs.contains("uniform vec2 uTriplanarFadeParams;"))

@@ -23,6 +23,8 @@ class DeviceBaselineRatchetTest(unittest.TestCase):
                     (True, {}, "1"),
                     (False, {"commit": {"benchmarksSha256": "digest"}}, "1"),
                     (False, {"benchmarks": {"renderer.rendererFrameDurationMs.P50": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererRenderDurationMs.P95": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererGpuSubmitSwapDurationMs.P99": {}}}, "1"),
                 ):
                     cfg.write_text(json.dumps({k: enabled if k == key else False for k in KEYS}))
                     baseline.write_text(json.dumps(metadata))
@@ -31,6 +33,42 @@ class DeviceBaselineRatchetTest(unittest.TestCase):
                         capture_output=True, text=True, check=True,
                     )
                     self.assertEqual(result.stdout.strip(), expected)
+
+    def test_per_lane_ratchet_independence(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Path(d) / "ratchet.json"
+            uncalibrated = Path(d) / "baseline.json"
+            uncalibrated.write_text(json.dumps({"benchmarks": {"FrameTimingBenchmark::case.frameDurationCpuMs.P50": {}}}))
+
+            cfg.write_text(json.dumps({
+                "emulatorMacrobenchmarkFailOnNew": True,
+                "physicalMacrobenchmarkFailOnNew": False,
+            }))
+            emu = subprocess.run(
+                [sys.executable, str(SCRIPT), str(cfg), str(uncalibrated), "emulatorMacrobenchmarkFailOnNew"],
+                capture_output=True, text=True, check=True,
+            )
+            phys = subprocess.run(
+                [sys.executable, str(SCRIPT), str(cfg), str(uncalibrated), "physicalMacrobenchmarkFailOnNew"],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(emu.stdout.strip(), "1")
+            self.assertEqual(phys.stdout.strip(), "0")
+
+            cfg.write_text(json.dumps({
+                "emulatorMacrobenchmarkFailOnNew": False,
+                "physicalMacrobenchmarkFailOnNew": True,
+            }))
+            emu_after = subprocess.run(
+                [sys.executable, str(SCRIPT), str(cfg), str(uncalibrated), "emulatorMacrobenchmarkFailOnNew"],
+                capture_output=True, text=True, check=True,
+            )
+            phys_after = subprocess.run(
+                [sys.executable, str(SCRIPT), str(cfg), str(uncalibrated), "physicalMacrobenchmarkFailOnNew"],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(emu_after.stdout.strip(), "0")
+            self.assertEqual(phys_after.stdout.strip(), "1")
 
     def test_invalid_config_stops_shell_before_non_strict_comparison(self):
         with tempfile.TemporaryDirectory() as d:

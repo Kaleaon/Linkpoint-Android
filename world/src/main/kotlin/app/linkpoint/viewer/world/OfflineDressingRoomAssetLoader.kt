@@ -303,18 +303,20 @@ object OfflineDressingRoomAssetLoader {
         maxSourcePixels: Long = J2kDecoder.DEFAULT_MAX_SOURCE_PIXELS,
         maxDecodedBytes: Long = TextureMemoryTier.STANDARD.maxDecodedCacheBytes,
         gridCacheKeyResolver: (String) -> String = GridCacheKey::sanitize,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): OfflineDecodedOutfitAssets {
         val effectiveGrid = resolveGridCacheKey(
             snapshotGridKey = snapshot.gridKey,
             fallbackGridKey = gridKey,
             gridCacheKeyResolver = gridCacheKeyResolver,
         )
+        val decodePolicy = OfflineAssetDecodePolicy.forDeviceTier(deviceTier)
         val refs = snapshot.referencedAssets()
         val meshes = LinkedHashMap<UUID, LlMesh.Decoded>()
         for (id in refs.meshIds) {
             val bytes = assetCacheManager.readCachedBytesForGrid(effectiveGrid, CacheBucket.MESHES_ASSETS, "mesh_$id")
                 ?: continue
-            runCatching { LlMesh.decode(bytes) }.getOrNull()?.let { decoded ->
+            OfflineAssetDecoder.decodeMesh(bytes, decodePolicy)?.let { decoded ->
                 meshes[id] = decoded
             }
         }
@@ -324,20 +326,8 @@ object OfflineDressingRoomAssetLoader {
         for (id in refs.sculptIds) {
             val bytes = assetCacheManager.readCachedBytesForGrid(effectiveGrid, CacheBucket.TEXTURES, "tex_$id")
                 ?: continue
-            val decoded = try {
-                J2kDecoder.decode(
-                    bytes = bytes,
-                    discardLevels = 0,
-                    maxSourcePixels = safeMaxSourcePixels,
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                null
-            } ?: continue
-            if (decoded.width > 0 && decoded.height > 0 && decoded.components > 0) {
-                sculpts[id] = decoded
-            }
+            val decoded = OfflineAssetDecoder.decodeSculpt(bytes, decodePolicy) ?: continue
+            sculpts[id] = decoded
         }
 
         val textureResolver = OfflineSnapshotTextureResolver(snapshot)

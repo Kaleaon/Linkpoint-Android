@@ -6,8 +6,15 @@ package app.linkpoint.viewer.world.shared
  * reference it.
  */
 internal class SharedMorphTargetBufferCache<T : Any> {
-    private var cached: T? = null
-    private val pendingRetirement = ArrayList<T>()
+    internal class RetiredEntry<T : Any>(
+        val buffer: T,
+        val estimatedBytes: Long,
+    )
+
+    internal var cached: T? = null
+    internal var cachedBytes: Long = 0L
+    internal val pendingRetirement = ArrayList<RetiredEntry<T>>()
+    internal var pendingRetirementBytes: Long = 0L
 
     val current: T?
         get() = cached
@@ -15,12 +22,20 @@ internal class SharedMorphTargetBufferCache<T : Any> {
     val pendingRetirementCount: Int
         get() = pendingRetirement.size
 
+    /** Total estimated GPU bytes across the active cached buffer and any retired-but-still-referenced buffers. */
+    val estimatedGpuBytes: Long
+        get() = (cachedBytes + pendingRetirementBytes).coerceAtLeast(0L)
+
     /** Return the cached buffer or allocate and cache one via [create]. */
-    inline fun getOrCreate(create: () -> T): T {
+    inline fun getOrCreate(
+        estimatedBytes: Long = 0L,
+        create: () -> T,
+    ): T {
         val existing = cached
         if (existing != null) return existing
         val created = create()
         cached = created
+        cachedBytes = estimatedBytes.coerceAtLeast(0L)
         return created
     }
 
@@ -30,9 +45,12 @@ internal class SharedMorphTargetBufferCache<T : Any> {
      */
     fun evict(): Boolean {
         val existing = cached ?: return false
+        val bytes = cachedBytes
         cached = null
-        if (pendingRetirement.none { it === existing }) {
-            pendingRetirement.add(existing)
+        cachedBytes = 0L
+        if (pendingRetirement.none { it.buffer === existing }) {
+            val _ = pendingRetirement.add(RetiredEntry(existing, bytes))
+            pendingRetirementBytes += bytes
         }
         return true
     }
@@ -49,10 +67,11 @@ internal class SharedMorphTargetBufferCache<T : Any> {
         var destroyedCount = 0
         var i = pendingRetirement.lastIndex
         while (i >= 0) {
-            val buf = pendingRetirement[i]
-            if (buf !in activeBuffers) {
+            val entry = pendingRetirement[i]
+            if (entry.buffer !in activeBuffers) {
                 val _ = pendingRetirement.removeAt(i)
-                destroy(buf)
+                pendingRetirementBytes = (pendingRetirementBytes - entry.estimatedBytes).coerceAtLeast(0L)
+                destroy(entry.buffer)
                 destroyedCount++
             }
             i--
@@ -67,15 +86,17 @@ internal class SharedMorphTargetBufferCache<T : Any> {
     inline fun destroyAll(destroy: (T) -> Unit) {
         val currentBuf = cached
         cached = null
+        cachedBytes = 0L
+        pendingRetirementBytes = 0L
         if (currentBuf != null) {
             destroy(currentBuf)
         }
         if (pendingRetirement.isNotEmpty()) {
             val snapshot = ArrayList(pendingRetirement)
             pendingRetirement.clear()
-            for (buf in snapshot) {
-                if (buf !== currentBuf) {
-                    destroy(buf)
+            for (entry in snapshot) {
+                if (entry.buffer !== currentBuf) {
+                    destroy(entry.buffer)
                 }
             }
         }

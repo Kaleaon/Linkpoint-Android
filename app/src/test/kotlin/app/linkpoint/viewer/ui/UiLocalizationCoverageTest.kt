@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.text.TextStyle
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -735,7 +736,7 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun modelLayerUsesStringResAndSealedRenderFallbackReason() {
-        val engineSrc = resolveAppFile("../viewer-contracts/src/main/kotlin/app/linkpoint/viewer/world/RenderBackendContracts.kt").readText()
+        val engineSrc = KotlinPackageSourceLookup.readPackageSource("viewer-contracts", "app.linkpoint.viewer.world")
         assertTrue("RenderEngineBackend must expose @StringRes displayNameRes", engineSrc.contains("displayNameRes: Int"))
         assertTrue("RenderEngineBackend must expose @StringRes subtitleRes", engineSrc.contains("subtitleRes: Int"))
         assertTrue("WorldRenderEngine must annotate resource IDs with @StringRes", engineSrc.contains("StringRes"))
@@ -744,7 +745,7 @@ class UiLocalizationCoverageTest {
             engineSrc.contains("Physically based PBR materials"),
         )
 
-        val probeSrc = resolveAppFile("../world/src/main/kotlin/app/linkpoint/viewer/world/RenderBackendProbe.kt").readText()
+        val probeSrc = KotlinPackageSourceLookup.readPackageSource("world", "app.linkpoint.viewer.world")
         assertTrue("RenderBackendProbe must define sealed RenderFallbackReason", probeSrc.contains("sealed interface RenderFallbackReason"))
         assertTrue("RenderFallbackReason must include GlesVersionTooLow", probeSrc.contains("data class GlesVersionTooLow("))
         assertTrue("RenderFallbackReason must include FilamentInitFailed", probeSrc.contains("data class FilamentInitFailed("))
@@ -831,12 +832,12 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun coreSurfacesUseStringResourcesAndDebugEnablesPseudoLocales() {
-        val navModelSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/NavigationModel.kt").readText()
-        val rootSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
+        val navModelSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val rootSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue("NavDestination enum must expose @StringRes labelRes", navModelSrc.contains("val labelRes: Int"))
         assertTrue("Root must resolve strings via stringResource", rootSrc.contains("stringResource("))
 
-        val graphicsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt").readText()
+        val graphicsSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue("GraphicsSettingsSection must resolve engine.displayNameRes", graphicsSrc.contains("stringResource(engine.displayNameRes)"))
         assertTrue("GraphicsSettingsSection must resolve engine.subtitleRes", graphicsSrc.contains("stringResource(engine.subtitleRes)"))
         assertTrue("GraphicsSettingsSection must format RenderFallbackReason via formatLocalized", graphicsSrc.contains("fallbackReason.formatLocalized()"))
@@ -986,6 +987,7 @@ class UiLocalizationCoverageTest {
         WrapperSpec("ThemedSwitchRow", setOf("title", "summary"), setOf(0)),
         WrapperSpec("ThemedRadioRow", setOf("title", "summary"), setOf(0)),
         WrapperSpec("ThemedSectionTitle", setOf("title"), setOf(0)),
+        WrapperSpec("ThemedChip", setOf("label"), setOf(0)),
         WrapperSpec("ThemedHudChip", setOf("label"), setOf(0)),
         WrapperSpec("showSnackbar", setOf("message", "actionLabel"), setOf(0)),
         WrapperSpec("ThemedLabeledSlider", setOf("label", "summary"), setOf(0)),
@@ -4044,7 +4046,7 @@ class UiLocalizationCoverageTest {
             "viewer/ui/GroupsChat.kt" to setOf("locale_root"),
             "viewer/ui/LslScriptEditorDialog.kt" to setOf("locale_root"),
             "viewer/ui/OfflineCompanionHubLogic.kt" to setOf("locale_root"),
-            "viewer/ui/PeopleScreens.kt" to setOf("locale_root"),
+            "viewer/ui/PeopleFriendsTab.kt" to setOf("locale_root"),
             "viewer/ui/ProfileScreen.kt" to setOf("locale_root"),
             "viewer/ui/RecentPeopleScreen.kt" to setOf("locale_root"),
             "viewer/ui/SharedMediaSheet.kt" to setOf("locale_root"),

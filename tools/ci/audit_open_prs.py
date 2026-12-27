@@ -112,12 +112,12 @@ MANAGED_LABELS: dict[str, dict[str, str]] = {
 
 DEFAULT_SENSITIVE_PATHS = str(_sensitive_paths.DEFAULT_POLICY_REL_PATH)
 
-SENSITIVE_PATH_GATE_CHECK = "Sensitive Path Gate"
+SENSITIVE_PATH_GATE_CHECK = "sensitive-path-gate / Sensitive Path Gate"
 
 DEFAULT_REQUIRED_CHECKS: tuple[str, ...] = (
     SENSITIVE_PATH_GATE_CHECK,
     "verify / Verify Gate",
-    "OpenSim Live Gate",
+    "opensim-live / OpenSim Live Gate",
 )
 
 DEFAULT_MERGE_METHOD = "MERGE"
@@ -877,6 +877,17 @@ def _has_active_checks(check_contexts: Sequence[dict[str, Any]]) -> bool:
     return False
 
 
+def _is_skipped_check_run(ctx: dict[str, Any] | None) -> bool:
+    """Return True when a check context is a completed CheckRun with conclusion SKIPPED."""
+    if ctx is None:
+        return False
+    if ctx.get("__typename", "") == "StatusContext":
+        return False
+    status = str(ctx.get("status") or "").upper()
+    conclusion = str(ctx.get("conclusion") or "").upper()
+    return status == "COMPLETED" and conclusion == "SKIPPED"
+
+
 def evaluate_required_checks_detailed(
     required_checks: Sequence[str],
     check_contexts: Sequence[dict[str, Any]],
@@ -885,7 +896,8 @@ def evaluate_required_checks_detailed(
 
     Returns ``(passing, failing, active_pending, missing)`` where ``active_pending``
     contains checks with an existing non-terminal context and ``missing`` contains
-    checks with no context (``ctx is None``).
+    checks with no context (``ctx is None``) or a latest ``COMPLETED`` ``SKIPPED``
+    CheckRun.
     """
     latest_by_name = _latest_check_contexts_by_name(check_contexts)
 
@@ -916,6 +928,8 @@ def evaluate_required_checks_detailed(
                 active_pending.append(check_name)
             elif conclusion == "SUCCESS":
                 passing.append(check_name)
+            elif conclusion == "SKIPPED":
+                missing.append(check_name)
             else:
                 failing.append(check_name)
 
@@ -975,98 +989,75 @@ def detect_conflicting_files_git(
     pr_number: int,
     head_sha: str,
     base_ref: str | None = None,
-) -> tuple[str, ...]:
+    *,
+    ensure_unshallow: bool = True,
+    resolved_base_sha: str | None = None,
+    fetch_base_ref: bool = True,
+    return_none_on_error: bool = False,
+) -> tuple[str, ...] | None:
     """Read-only conflict file detection using ``git merge-tree --write-tree``.
 
-    Never creates or modifies local branches or rewrites history.
+    Never creates or modifies local branches or rewrites history. When
+    ``return_none_on_error`` is True, returns ``None`` on git/fetch errors or
+    timeouts so callers can distinguish a clean zero-conflict check ``()`` from
+    an incomplete/failed check.
     """
+    error_result: tuple[str, ...] | None = None if return_none_on_error else ()
     normalized_base_ref = (base_ref or "").strip().removeprefix("refs/heads/")
-    if not head_sha or (not base_sha and not normalized_base_ref):
-        return ()
+    if (
+        pr_number <= 0
+        or not head_sha
+        or (not resolved_base_sha and not base_sha and not normalized_base_ref)
+    ):
+        return error_result
+    context = f"PR #{pr_number}"
     try:
-        shallow_check = subprocess.run(
-            ["git", "rev-parse", "--is-shallow-repository"],
-            cwd=repo_root,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if shallow_check.returncode == 0 and shallow_check.stdout.strip() == "true":
-            unshallow = subprocess.run(
-                ["git", "fetch", "--unshallow", "--no-tags", "origin"],
-                cwd=repo_root,
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=60,
+        if ensure_unshallow and not _ensure_unshallow_git(repo_root, context=context):
+            return error_result
+
+        target_base_sha = resolved_base_sha
+        if not target_base_sha:
+            target_base_sha = _resolve_base_sha_git(
+                repo_root=repo_root,
+                base_sha=base_sha,
+                base_ref=normalized_base_ref or None,
+                fetch_base_ref=fetch_base_ref,
+                context=context,
             )
-            if unshallow.returncode != 0:
+            if not target_base_sha:
                 print(
-                    f"[audit_open_prs] warning: git fetch --unshallow failed for PR #{pr_number} "
-                    f"(exit={unshallow.returncode}): {unshallow.stderr.strip()}",
+                    f"[audit_open_prs] warning: unable to resolve base commit for {context}",
                     file=sys.stderr,
                 )
-                return ()
+                return error_result
 
-        target_base_sha = ""
-        if normalized_base_ref:
-            remote_ref = f"refs/remotes/origin/{normalized_base_ref}"
-            fetch_base_ref = subprocess.run(
-                [
-                    "git",
-                    "fetch",
-                    "--no-tags",
-                    "origin",
-                    f"+refs/heads/{normalized_base_ref}:{remote_ref}",
-                ],
-                cwd=repo_root,
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=30,
-            )
-            if fetch_base_ref.returncode == 0:
-                resolved_base = subprocess.run(
-                    ["git", "rev-parse", "--verify", f"{remote_ref}^{{commit}}"],
-                    cwd=repo_root,
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-                if resolved_base.returncode == 0 and resolved_base.stdout.strip():
-                    target_base_sha = resolved_base.stdout.strip()
-
-        if not target_base_sha:
-            if not base_sha:
-                return ()
-            target_base_sha = base_sha
-            fetch_base = subprocess.run(
-                ["git", "cat-file", "-e", f"{target_base_sha}^{{commit}}"],
-                cwd=repo_root,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            if fetch_base.returncode != 0:
-                subprocess.run(
-                    ["git", "fetch", "--no-tags", "origin", target_base_sha],
-                    cwd=repo_root,
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                    timeout=30,
-                )
-
-        fetch_pr = subprocess.run(
-            ["git", "fetch", "--no-tags", "origin", f"pull/{pr_number}/head"],
+        has_head = subprocess.run(
+            ["git", "cat-file", "-e", f"{head_sha}^{{commit}}"],
             cwd=repo_root,
             capture_output=True,
             text=True,
             check=False,
             timeout=30,
         )
-        if fetch_pr.returncode != 0:
-            return ()
+        if has_head.returncode == 0:
+            target_head_ref = head_sha
+        else:
+            fetch_pr = subprocess.run(
+                ["git", "fetch", "--no-tags", "origin", f"pull/{pr_number}/head"],
+                cwd=repo_root,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=30,
+            )
+            if fetch_pr.returncode != 0:
+                print(
+                    f"[audit_open_prs] warning: git fetch pull/{pr_number}/head failed for {context} "
+                    f"(exit={fetch_pr.returncode}): {fetch_pr.stderr.strip()}",
+                    file=sys.stderr,
+                )
+                return error_result
+            target_head_ref = "FETCH_HEAD"
 
         merge_tree = subprocess.run(
             [
@@ -1076,7 +1067,7 @@ def detect_conflicting_files_git(
                 "--name-only",
                 "--no-messages",
                 target_base_sha,
-                "FETCH_HEAD",
+                target_head_ref,
             ],
             cwd=repo_root,
             capture_output=True,
@@ -1086,18 +1077,18 @@ def detect_conflicting_files_git(
         )
         if merge_tree.returncode not in (0, 1):
             print(
-                f"[audit_open_prs] warning: git merge-tree failed for PR #{pr_number} "
+                f"[audit_open_prs] warning: git merge-tree failed for {context} "
                 f"(exit={merge_tree.returncode}): {merge_tree.stderr.strip()}",
                 file=sys.stderr,
             )
-            return ()
+            return error_result
         return parse_merge_tree_conflicts(merge_tree.returncode, merge_tree.stdout)
     except (OSError, subprocess.SubprocessError) as exc:
         print(
-            f"[audit_open_prs] warning: conflict detection failed for PR #{pr_number}: {exc}",
+            f"[audit_open_prs] warning: conflict detection failed for {context}: {exc}",
             file=sys.stderr,
         )
-        return ()
+        return error_result
 
 
 def _ensure_unshallow_git(repo_root: str, *, context: str) -> bool:
@@ -2042,8 +2033,11 @@ def classify_pr(
         (SENSITIVE_PATH_GATE_CHECK,),
         pr.check_contexts,
     )
-    latest_gate_context = _latest_check_contexts_by_name(pr.check_contexts).get(
-        SENSITIVE_PATH_GATE_CHECK
+    latest_check_contexts = _latest_check_contexts_by_name(pr.check_contexts)
+    latest_gate_context = latest_check_contexts.get(SENSITIVE_PATH_GATE_CHECK)
+    has_skipped_required_check = any(
+        _is_skipped_check_run(latest_check_contexts.get(check_name))
+        for check_name in required_checks
     )
     sensitive_path_gate_passed = (
         bool(pr.head_ref_oid.strip())
@@ -2194,6 +2188,7 @@ def classify_pr(
         and pr.unresolved_thread_count == 0
         and not has_blocking_review
         and not failing_checks
+        and not has_skipped_required_check
         and bool(pending_checks)
     )
     is_auto_merge_safe = (
@@ -2632,12 +2627,22 @@ def is_zero_check_stalled_pr(
     recover_stalled: bool = False,
     allow_auto_recover: bool = False,
 ) -> bool:
-    """Return True if a PR has zero check contexts and qualifies for manual or automatic recovery."""
-    if not (
+    """Return True if a PR has zero check contexts or only unrun/skipped required checks and qualifies for recovery."""
+    has_zero_check_contexts = (
         len(pr.check_contexts) == 0
         and pr.check_contexts_complete
         and not _has_active_checks(pr.check_contexts)
-    ):
+    )
+    has_only_unrun_required_checks = (
+        not pr.is_draft
+        and pr.check_contexts_complete
+        and not _has_active_checks(pr.check_contexts)
+        and not decision.passing_checks
+        and not decision.failing_checks
+        and not decision.active_pending_checks
+        and bool(decision.missing_checks)
+    )
+    if not (has_zero_check_contexts or has_only_unrun_required_checks):
         return False
     if not decision.is_stale and (pr.behind_by is None or pr.behind_by <= 0):
         return False
@@ -2834,6 +2839,7 @@ def plan_actions(
     recover_stalled: bool = False,
     auto_recover_stalled: bool = False,
     stalled_grace_minutes: float = DEFAULT_AUTO_RECOVER_STALLED_GRACE_MINUTES,
+    local_conflict_check_clean: bool = False,
 ) -> AuditActionPlan:
     """Compute idempotent label, comment, auto-merge, direct-merge, and branch refresh mutations."""
     current_time = _normalize_utc_now(now)
@@ -2847,8 +2853,15 @@ def plan_actions(
     )
 
     current_labels = set(pr.labels)
+    preserve_unknown_merge_conflict = (
+        pr.mergeable.upper() in ("", "UNKNOWN")
+        and not local_conflict_check_clean
+        and LABEL_MERGE_CONFLICT in current_labels
+    )
     if pr.is_draft:
-        desired_draft_labels = decision.desired_labels & DRAFT_MANAGED_LABELS
+        desired_draft_labels = set(decision.desired_labels & DRAFT_MANAGED_LABELS)
+        if preserve_unknown_merge_conflict:
+            desired_draft_labels.add(LABEL_MERGE_CONFLICT)
         labels_to_add = tuple(sorted(desired_draft_labels - current_labels))
         labels_to_remove = tuple(
             sorted((current_labels & DRAFT_MANAGED_LABELS) - desired_draft_labels)
@@ -2864,9 +2877,10 @@ def plan_actions(
         labels_to_remove = ()
     else:
         labels_to_add = tuple(sorted(decision.desired_labels - current_labels))
-        labels_to_remove = tuple(
-            sorted((current_labels & managed_names) - decision.desired_labels)
-        )
+        removable_labels = (current_labels & managed_names) - decision.desired_labels
+        if preserve_unknown_merge_conflict:
+            removable_labels.discard(LABEL_MERGE_CONFLICT)
+        labels_to_remove = tuple(sorted(removable_labels))
 
     existing_bot_comments = [
         c
@@ -4274,6 +4288,27 @@ def audit_pull_requests(
         else {}
     )
 
+    def _prepare_git_base_sha(base_ref_name: str) -> tuple[bool, str | None]:
+        nonlocal git_unshallowed
+        if not repo_root:
+            return False, None
+        if git_unshallowed is None:
+            git_unshallowed = _ensure_unshallow_git(repo_root, context="sweep")
+        if not git_unshallowed:
+            return False, None
+        normalized_base_ref = (base_ref_name or "").strip().removeprefix("refs/heads/")
+        if not normalized_base_ref:
+            return True, None
+        if normalized_base_ref not in prepared_base_shas:
+            prepared_base_shas[normalized_base_ref] = _resolve_base_sha_git(
+                repo_root=repo_root,
+                base_sha="",
+                base_ref=normalized_base_ref,
+                fetch_base_ref=True,
+                context=f"base ref {normalized_base_ref}",
+            )
+        return True, prepared_base_shas[normalized_base_ref]
+
     # Pass 1: Enrich and classify all open PRs before allocating branch-refresh budget.
     evaluated: list[dict[str, Any]] = []
     for pr in sorted(pull_requests, key=lambda item: item.number):
@@ -4292,25 +4327,13 @@ def audit_pull_requests(
                     "duplicate_info": None,
                     "close_reason": None,
                     "decision": decision,
+                    "local_conflict_check_clean": False,
                 }
             )
             continue
         if repo_root and (pr.behind_by is None or pr.behind_by > 0):
-            if git_unshallowed is None:
-                git_unshallowed = _ensure_unshallow_git(repo_root, context="sweep")
-            if git_unshallowed:
-                normalized_base_ref = (pr.base_ref_name or "").strip().removeprefix("refs/heads/")
-                resolved_base_sha: str | None = None
-                if normalized_base_ref:
-                    if normalized_base_ref not in prepared_base_shas:
-                        prepared_base_shas[normalized_base_ref] = _resolve_base_sha_git(
-                            repo_root=repo_root,
-                            base_sha="",
-                            base_ref=normalized_base_ref,
-                            fetch_base_ref=True,
-                            context=f"base ref {normalized_base_ref}",
-                        )
-                    resolved_base_sha = prepared_base_shas[normalized_base_ref]
+            git_ready, resolved_base_sha = _prepare_git_base_sha(pr.base_ref_name)
+            if git_ready:
                 first_parent_behind = count_first_parent_behind_by_git(
                     repo_root=repo_root,
                     base_sha=pr.base_ref_oid,
@@ -4326,22 +4349,38 @@ def audit_pull_requests(
                         **{**enriched.__dict__, "behind_by": first_parent_behind}
                     )
 
+        local_conflict_check_clean = False
+        mergeable_upper = pr.mergeable.upper()
+        merge_state_upper = pr.merge_state_status.upper()
         if (
             repo_root
             and not enriched.conflicting_files
-            and (pr.mergeable.upper() == "CONFLICTING" or pr.merge_state_status.upper() == "DIRTY")
-        ):
-            conflict_files = detect_conflicting_files_git(
-                repo_root=repo_root,
-                base_sha=pr.base_ref_oid,
-                pr_number=pr.number,
-                head_sha=pr.head_ref_oid,
-                base_ref=pr.base_ref_name,
+            and (
+                mergeable_upper == "CONFLICTING"
+                or merge_state_upper == "DIRTY"
+                or mergeable_upper == "UNKNOWN"
             )
-            if conflict_files:
-                enriched = PullRequestSnapshot(
-                    **{**enriched.__dict__, "conflicting_files": conflict_files}
+        ):
+            git_ready, resolved_base_sha = _prepare_git_base_sha(pr.base_ref_name)
+            if git_ready:
+                conflict_files = detect_conflicting_files_git(
+                    repo_root=repo_root,
+                    base_sha=pr.base_ref_oid,
+                    pr_number=pr.number,
+                    head_sha=pr.head_ref_oid,
+                    base_ref=pr.base_ref_name,
+                    ensure_unshallow=False,
+                    resolved_base_sha=resolved_base_sha,
+                    fetch_base_ref=False,
+                    return_none_on_error=True,
                 )
+                if conflict_files is not None:
+                    if conflict_files:
+                        enriched = PullRequestSnapshot(
+                            **{**enriched.__dict__, "conflicting_files": conflict_files}
+                        )
+                    else:
+                        local_conflict_check_clean = True
 
         duplicate_info = duplicate_map.get(enriched.number)
         if (
@@ -4381,6 +4420,7 @@ def audit_pull_requests(
                 "duplicate_info": duplicate_info,
                 "close_reason": close_reason,
                 "decision": decision,
+                "local_conflict_check_clean": local_conflict_check_clean,
             }
         )
 
@@ -4404,38 +4444,12 @@ def audit_pull_requests(
             or not pr_item.head_ref_oid
         ):
             return False
-        is_manual_stalled = is_zero_check_stalled_pr(
-            pr_item,
-            dec,
-            now=now,
-            grace_minutes=auto_recover_stalled_grace_minutes,
-            recover_stalled=recover_stalled,
-            allow_auto_recover=False,
-        )
-        is_auto_stalled = not is_manual_stalled and is_zero_check_stalled_pr(
-            pr_item,
-            dec,
-            now=now,
-            grace_minutes=auto_recover_stalled_grace_minutes,
-            recover_stalled=False,
-            allow_auto_recover=allow_auto_recover_stalled,
-        )
-        is_stalled = is_manual_stalled or is_auto_stalled
-        if not is_stalled and (not dec.is_stale or dec.pending_checks):
-            return False
-        return not _is_branch_refresh_suppressed(
-            pr_item,
-            allowed_bot_logins=allowed_bot_logins,
-            now=now,
-            cooldown_hours=0.0 if is_manual_stalled else effective_cooldown_hours,
-        )
+        return True
 
-    # Pass 2a: Bounded single-PR mergeability re-check for prioritized stale UNKNOWN PRs.
+    # Pass 2a: Bounded read-only single-PR mergeability re-check for prioritized UNKNOWN PRs.
     unknown_rechecked = 0
     if (
-        branch_update_client is not None
-        and effective_max_updates > 0
-        and effective_unknown_recheck_max > 0
+        effective_unknown_recheck_max > 0
         and callable(fetch_mergeability)
     ):
         unknown_candidates = [entry for entry in evaluated if _is_unknown_recheck_candidate(entry)]
@@ -4489,17 +4503,26 @@ def audit_pull_requests(
                     and not updated_pr.conflicting_files
                     and (new_mergeable == "CONFLICTING" or new_merge_state == "DIRTY")
                 ):
-                    conflict_files = detect_conflicting_files_git(
-                        repo_root=repo_root,
-                        base_sha=updated_pr.base_ref_oid,
-                        pr_number=updated_pr.number,
-                        head_sha=updated_pr.head_ref_oid,
-                        base_ref=updated_pr.base_ref_name,
+                    git_ready, resolved_base_sha = _prepare_git_base_sha(
+                        updated_pr.base_ref_name
                     )
-                    if conflict_files:
-                        updated_pr = PullRequestSnapshot(
-                            **{**updated_pr.__dict__, "conflicting_files": conflict_files}
+                    if git_ready:
+                        conflict_files = detect_conflicting_files_git(
+                            repo_root=repo_root,
+                            base_sha=updated_pr.base_ref_oid,
+                            pr_number=updated_pr.number,
+                            head_sha=updated_pr.head_ref_oid,
+                            base_ref=updated_pr.base_ref_name,
+                            ensure_unshallow=False,
+                            resolved_base_sha=resolved_base_sha,
+                            fetch_base_ref=False,
+                            return_none_on_error=True,
                         )
+                        if conflict_files:
+                            updated_pr = PullRequestSnapshot(
+                                **{**updated_pr.__dict__, "conflicting_files": conflict_files}
+                            )
+                            entry["local_conflict_check_clean"] = False
                 entry["pr"] = updated_pr
                 entry["decision"] = classify_pr(
                     updated_pr,
@@ -4574,7 +4597,17 @@ def audit_pull_requests(
                     auto_recover_stalled=allow_auto_recover_stalled,
                     stalled_grace_minutes=auto_recover_stalled_grace_minutes,
                 )
-                if would_update or _is_unknown_recheck_candidate(entry):
+                would_update_if_resolved = (
+                    _is_unknown_recheck_candidate(entry)
+                    and (is_stalled_any or (dec.is_stale and not dec.pending_checks))
+                    and not _is_branch_refresh_suppressed(
+                        pr_item,
+                        allowed_bot_logins=allowed_bot_logins,
+                        now=now,
+                        cooldown_hours=0.0 if is_manual_stalled else effective_cooldown_hours,
+                    )
+                )
+                if would_update or would_update_if_resolved:
                     stale_skipped_missing_token += 1
             non_refresh_entries.append(entry)
         else:
@@ -4612,6 +4645,7 @@ def audit_pull_requests(
             recover_stalled=recover_stalled,
             auto_recover_stalled=allow_auto_recover_for_entry,
             stalled_grace_minutes=auto_recover_stalled_grace_minutes,
+            local_conflict_check_clean=bool(entry.get("local_conflict_check_clean", False)),
         )
         error_message: str | None = None
         try:
