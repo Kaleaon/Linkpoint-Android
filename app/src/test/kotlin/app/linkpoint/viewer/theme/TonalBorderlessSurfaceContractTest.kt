@@ -4,12 +4,15 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.NotificationAlertSeverity
 import app.linkpoint.viewer.ui.components.ChromeElevation
 import app.linkpoint.viewer.ui.components.PanelDividerStyle
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.chromeElevationFor
+import app.linkpoint.viewer.ui.components.hudChipBorder
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveDesktopInlineChatInputBorder
@@ -37,13 +40,18 @@ import app.linkpoint.viewer.ui.resolveAutopilotStripBorderColor
 import app.linkpoint.viewer.ui.resolveDesktopBarBorder
 import app.linkpoint.viewer.ui.resolveDesktopCameraHudBorder
 import app.linkpoint.viewer.ui.resolveLayoutPackTileBorder
+import app.linkpoint.viewer.ui.resolveM3ExpressiveSelectedNavLabelColor
 import app.linkpoint.viewer.ui.resolveMaterialYouPaletteTileBorder
+import app.linkpoint.viewer.ui.resolveMinimapResidentCalloutChrome
 import app.linkpoint.viewer.ui.resolveNearbyChatToastBorder
+import app.linkpoint.viewer.ui.resolveNotificationCardSurfaceStyle
 import app.linkpoint.viewer.ui.resolvePaletteRowBorder
 import app.linkpoint.viewer.ui.resolvePhototoolsDofStatusRowBorder
 import app.linkpoint.viewer.ui.resolvePhototoolsVideoTimerBorder
 import app.linkpoint.viewer.ui.resolvePresetGroupCardBorder
+import app.linkpoint.viewer.ui.resolveRadialPieButtonBorder
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
+import app.linkpoint.viewer.ui.resolveViewportHoverTooltipFrameStyle
 import app.linkpoint.viewer.ui.resolveWorldActionTileBorder
 import app.linkpoint.viewer.ui.resolveWorldChatBarBorder
 import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
@@ -1122,5 +1130,366 @@ class TonalBorderlessSurfaceContractTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun highContrastTonalSurfacesAndBordersResolve2dpContrastVerifiedStrokes() {
+        val pack = LayoutPacks.M3_EXPRESSIVE
+        val palettes = listOf(
+            Palettes.byKey("material_design_dark"),
+            Palettes.byKey("material_design"),
+        )
+        for (palette in palettes) {
+            val cs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val extra = buildLinkpointExtraColors(palette, pack, highContrast = true)
+            val resolved = LookResolver.resolve(pack, cs, extra, highContrast = true)
+
+            assertNotNull("${palette.key} high-contrast cardBorder must be non-null", resolved.cardBorder)
+            assertNotNull("${palette.key} high-contrast panelBorder must be non-null", resolved.panelBorder)
+            assertNotNull(
+                "${palette.key} high-contrast viewportOverlayBorder must be non-null",
+                resolved.viewportOverlayBorder,
+            )
+            val cardBorder = requireNotNull(resolved.cardBorder)
+            val panelBorder = requireNotNull(resolved.panelBorder)
+            val overlayBorder = requireNotNull(resolved.viewportOverlayBorder)
+            assertEquals("${palette.key} cardBorder width must be 2.dp", 2.dp, cardBorder.width)
+            assertEquals("${palette.key} panelBorder width must be 2.dp", 2.dp, panelBorder.width)
+            assertEquals("${palette.key} viewportOverlayBorder width must be 2.dp", 2.dp, overlayBorder.width)
+
+            val cardColor = (cardBorder.brush as SolidColor).value
+            val panelColor = (panelBorder.brush as SolidColor).value
+            val overlayColor = (overlayBorder.brush as SolidColor).value
+            assertTrue(
+                "${palette.key} cardBorder must meet >= 4.5:1 against cardSurface",
+                ColorContrast.contrastRatio(cardColor, resolved.cardSurface) >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+            )
+            assertTrue(
+                "${palette.key} panelBorder must meet >= 4.5:1 against panelSurface",
+                ColorContrast.contrastRatio(panelColor, resolved.panelSurface) >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+            )
+            assertTrue(
+                "${palette.key} viewportOverlayBorder must meet >= 4.5:1 against viewportOverlaySurface",
+                ColorContrast.contrastRatio(overlayColor, resolved.viewportOverlaySurface) >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+            )
+
+            val panelStyle = resolveThemedSurfaceStyle(
+                look = resolved,
+                colorScheme = cs,
+                role = ThemedSurfaceRole.PANEL,
+            )
+            assertEquals(
+                "${palette.key} ThemedSurface(PANEL) must inherit 2dp high-contrast panelBorder",
+                panelBorder,
+                panelStyle.border,
+            )
+            val dropdownStyle = resolveThemedDropdownContainerStyle(resolved)
+            assertEquals(
+                "${palette.key} ThemedDropdownMenu must inherit 2dp high-contrast panelBorder",
+                panelBorder,
+                dropdownStyle.border,
+            )
+        }
+    }
+
+    @Test
+    fun highContrastTonalFloatersModalsAndDesktopChromeRestore2dpBorders() {
+        val pack = LayoutPacks.M3_EXPRESSIVE
+        val typography = Typography()
+        for (paletteKey in listOf("material_design_dark", "material_design")) {
+            val palette = Palettes.byKey(paletteKey)
+            val cs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val extra = buildLinkpointExtraColors(palette, pack, highContrast = true)
+            val resolved = LookResolver.resolve(pack, cs, extra, highContrast = true)
+
+            for (isActive in listOf(true, false)) {
+                for (isShaded in listOf(true, false)) {
+                    val directFloater = LookResolver.resolveFloaterChrome(
+                        layout = pack,
+                        colorScheme = cs,
+                        isActive = isActive,
+                        isShaded = isShaded,
+                        highContrast = true,
+                    )
+                    assertEquals(
+                        "$paletteKey direct floater (active=$isActive, shaded=$isShaded) borderWidth must be 2.dp",
+                        2.dp,
+                        directFloater.borderWidth,
+                    )
+                    assertNotNull(
+                        "$paletteKey direct floater (active=$isActive, shaded=$isShaded) border must be non-null",
+                        directFloater.border,
+                    )
+                    val directBorder = requireNotNull(directFloater.border)
+                    assertTrue(
+                        "$paletteKey direct floater border must meet >= 4.5:1 contrast",
+                        ColorContrast.contrastRatio(
+                            (directBorder.brush as SolidColor).value,
+                            directFloater.windowSurface,
+                        ) >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                    )
+
+                    val fallbackFloater = resolved.copy(floaterChromeStates = null)
+                        .resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                    assertEquals(
+                        "$paletteKey fallback floater borderWidth must be 2.dp",
+                        2.dp,
+                        fallbackFloater.borderWidth,
+                    )
+                    assertNotNull("$paletteKey fallback floater border must be non-null", fallbackFloater.border)
+                }
+            }
+
+            val modal = modalChromeTokens(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typography,
+                extra = extra,
+                resolvedLook = resolved,
+            )
+            assertNotNull("$paletteKey high-contrast tonal modal must render a border", modal.border)
+            assertEquals("$paletteKey high-contrast tonal modal border width must be 2.dp", 2.dp, modal.border!!.width)
+
+            val toolPanel = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typography,
+                extra = extra,
+                resolvedLook = resolved,
+            )
+            assertNotNull("$paletteKey high-contrast tonal tool panel must render a border", toolPanel.border)
+            assertEquals("$paletteKey high-contrast tonal tool panel border width must be 2.dp", 2.dp, toolPanel.border!!.width)
+
+            val resolvedBarBorder = resolveDesktopBarBorder(resolved, cs.outlineVariant)
+            assertNotNull(
+                "$paletteKey high-contrast desktop bar border must be non-null",
+                resolvedBarBorder,
+            )
+            val barBorder = requireNotNull(resolvedBarBorder)
+            assertEquals(2.dp, barBorder.width)
+
+            val resolvedCameraHudBorder = resolveDesktopCameraHudBorder(
+                pack.cameraHud,
+                pack,
+                cs.outlineVariant,
+                highContrast = true,
+            )
+            assertNotNull(
+                "$paletteKey high-contrast desktop camera HUD border must be non-null",
+                resolvedCameraHudBorder,
+            )
+            val cameraHudBorder = requireNotNull(resolvedCameraHudBorder)
+            assertEquals(2.dp, cameraHudBorder.width)
+            assertNull(
+                "$paletteKey default desktop camera HUD border must remain null",
+                resolveDesktopCameraHudBorder(pack.cameraHud, pack, cs.outlineVariant, highContrast = false),
+            )
+
+            assertNotNull(
+                "$paletteKey high-contrast menu bar trigger border must be non-null",
+                resolveDesktopMenuBarTriggerBorder(resolved, expanded = false, cs.primary, cs.outlineVariant),
+            )
+            assertNotNull(
+                "$paletteKey high-contrast desktop inline chat input border must be non-null",
+                resolveDesktopInlineChatInputBorder(resolved, cs.outlineVariant),
+            )
+            assertEquals(
+                "$paletteKey high-contrast taskbar control border width must be 2.dp",
+                2.dp,
+                resolveDesktopTaskbarControlBorderWidth(resolved, isActive = false),
+            )
+            assertNotNull(
+                "$paletteKey high-contrast floater geometry popover border must be non-null",
+                resolveFloaterGeometryPopoverBorder(resolved),
+            )
+        }
+    }
+
+    @Test
+    fun highContrastTonalInteractiveControlsAndOverlaysRestoreBorders() {
+        val pack = LayoutPacks.M3_EXPRESSIVE
+        val palette = Palettes.byKey("material_design_dark")
+        val cs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+        val extra = buildLinkpointExtraColors(palette, pack, highContrast = true)
+        val resolved = LookResolver.resolve(pack, cs, extra, highContrast = true)
+
+        assertNotNull(
+            "High-contrast inline text field must restore border",
+            resolveLinkpointInlineTextFieldBorder(resolved, cs.outlineVariant),
+        )
+        assertNotNull(
+            "High-contrast slider reset button must restore border",
+            resolveSliderResetButtonBorder(resolved, cs.outlineVariant),
+        )
+        assertNotNull(
+            "High-contrast slider numeric value chip must restore border",
+            resolveSliderNumericValueChipBorder(resolved, cs.outlineVariant),
+        )
+        assertNotNull(
+            "High-contrast HUD chip must restore border",
+            hudChipBorder(
+                showStatefulActiveCue = false,
+                navChrome = pack.navChrome,
+                resolvedLook = resolved,
+                chipBorderColor = cs.outlineVariant,
+                activeCueColor = cs.primary,
+            ),
+        )
+        assertNotNull(
+            "High-contrast segmented sub-view bar must restore border",
+            resolveSegmentedSubViewBarBorder(resolved),
+        )
+        assertNotNull(
+            "High-contrast HUD segmented sub-view bar must restore border",
+            resolveSegmentedSubViewBarContainerBorder(
+                look = resolved,
+                colorScheme = cs,
+                segStyle = SegStyle.FILL,
+                useHudScrim = true,
+            ),
+        )
+        for (tone in StatusBadgeTone.entries) {
+            val bannerStyle = resolveThemedInlineStatusBannerStyle(
+                tone = tone,
+                look = resolved,
+                colorScheme = cs,
+                linkpointColors = extra,
+            )
+            assertNotNull("High-contrast status banner ($tone) must restore borderColor", bannerStyle.borderColor)
+        }
+        assertNotNull(
+            "High-contrast preset group card (active) must restore border",
+            resolvePresetGroupCardBorder(resolved, containsActive = true, isExpanded = false, groupAccent = cs.primary),
+        )
+        assertNotNull(
+            "High-contrast layout pack tile must restore border",
+            resolveLayoutPackTileBorder(pack, resolved, selected = false, colorScheme = cs),
+        )
+        assertNotNull(
+            "High-contrast Material You palette tile must restore border",
+            resolveMaterialYouPaletteTileBorder(resolved, selected = false, colorScheme = cs),
+        )
+        assertNotNull(
+            "High-contrast selected palette row must restore border",
+            resolvePaletteRowBorder(pack, resolved, selected = true, groupAccent = cs.primary),
+        )
+        val tooltipStyle = resolveViewportHoverTooltipFrameStyle(
+            layout = pack,
+            look = resolved,
+            colorScheme = cs,
+            extraColors = extra,
+        )
+        assertEquals("High-contrast viewport hover tooltip borderWidthDp must be 2.dp", 2.dp, tooltipStyle.borderWidthDp)
+        assertTrue(
+            "High-contrast viewport hover tooltip borderColor must not be transparent",
+            tooltipStyle.borderColor != Color.Transparent,
+        )
+        val minimapCallout = resolveMinimapResidentCalloutChrome(
+            layout = pack,
+            look = resolved,
+            colorScheme = cs,
+            extraColors = extra,
+        )
+        assertNotNull("High-contrast minimap resident callout must restore border", minimapCallout.border)
+        assertNotNull(
+            "High-contrast unfocused WorldChatBar must restore border",
+            resolveWorldChatBarBorder(pack, resolved, inputFocused = false),
+        )
+        assertNotNull(
+            "High-contrast radial pie button must restore border",
+            resolveRadialPieButtonBorder(resolved, cs.outlineVariant),
+        )
+        val notificationStyle = resolveNotificationCardSurfaceStyle(
+            look = resolved,
+            colorScheme = cs,
+            isActive = true,
+            isUnread = true,
+            isCautionCard = false,
+            alertSeverity = NotificationAlertSeverity.INFO,
+        )
+        assertNotNull("High-contrast notification card must restore border", notificationStyle.border)
+        val iconButtonColors = IconButtonColors(
+            containerColor = Color.Transparent,
+            contentColor = cs.onSurface,
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = cs.onSurface.copy(alpha = 0.38f),
+        )
+        val iconStyle = resolveThemedIconButtonContainerStyle(
+            look = resolved,
+            enabled = true,
+            activeContainer = true,
+            baseColors = iconButtonColors,
+            defaultColors = iconButtonColors,
+            hasCustomColors = false,
+            secondaryContainer = cs.secondaryContainer,
+            onSecondaryContainer = cs.onSecondaryContainer,
+            primary = cs.primary,
+        )
+        assertNotNull("High-contrast active tonal icon button must restore borderColor", iconStyle.borderColor)
+        assertNotNull("High-contrast autopilot strip must restore border", resolveAutopilotStripBorder(resolved, cs))
+        assertNotNull(
+            "High-contrast Phototools video timer must restore border",
+            resolvePhototoolsVideoTimerBorder(resolved, cs.outlineVariant),
+        )
+        assertNotNull(
+            "High-contrast Phototools DoF status row must restore border",
+            resolvePhototoolsDofStatusRowBorder(resolved, cs.outlineVariant),
+        )
+        assertNotNull(
+            "High-contrast WorldAction tile must restore border",
+            resolveWorldActionTileBorder(resolved, cs.primary),
+        )
+    }
+
+    @Test
+    fun m3ExpressiveSelectedNavLabelEnforces7To1ContrastInHighContrastMode() {
+        val pack = LayoutPacks.M3_EXPRESSIVE
+        for (paletteKey in listOf("material_design_dark", "material_design")) {
+            val palette = Palettes.byKey(paletteKey)
+            val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val railLabel = resolveM3ExpressiveSelectedNavLabelColor(
+                hcCs.onSurface,
+                hcCs.surfaceContainer,
+                highContrast = true,
+            )
+            val compressedLabel = resolveM3ExpressiveSelectedNavLabelColor(
+                hcCs.onPrimaryContainer,
+                hcCs.primaryContainer,
+                highContrast = true,
+            )
+            val barLabel = resolveM3ExpressiveSelectedNavLabelColor(
+                hcCs.onSurface,
+                hcCs.surfaceContainerHigh,
+                highContrast = true,
+            )
+            assertTrue(
+                "$paletteKey high-contrast rail label must meet >= 7.0:1",
+                ColorContrast.contrastRatio(railLabel, hcCs.surfaceContainer) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+            )
+            assertTrue(
+                "$paletteKey high-contrast compressed rail label must meet >= 7.0:1",
+                ColorContrast.contrastRatio(compressedLabel, hcCs.primaryContainer) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+            )
+            assertTrue(
+                "$paletteKey high-contrast bar label must meet >= 7.0:1",
+                ColorContrast.contrastRatio(barLabel, hcCs.surfaceContainerHigh) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+            )
+        }
+
+        // Synthetic mid-contrast pair (~5.0:1) stays >= 4.5:1 in standard mode and is raised to >= 7.0:1 in high contrast.
+        val syntheticBg = Color(0xFF1F1F1F)
+        val syntheticFg = Color(0xFF909090)
+        val standardResolved = resolveM3ExpressiveSelectedNavLabelColor(syntheticFg, syntheticBg, highContrast = false)
+        val highContrastResolved = resolveM3ExpressiveSelectedNavLabelColor(syntheticFg, syntheticBg, highContrast = true)
+        assertTrue(
+            "Standard selected nav label must meet >= 4.5:1",
+            ColorContrast.contrastRatio(standardResolved, syntheticBg) >= ColorContrast.WCAG_AA_TEXT,
+        )
+        assertTrue(
+            "High-contrast selected nav label must meet >= 7.0:1",
+            ColorContrast.contrastRatio(highContrastResolved, syntheticBg) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+        )
     }
 }

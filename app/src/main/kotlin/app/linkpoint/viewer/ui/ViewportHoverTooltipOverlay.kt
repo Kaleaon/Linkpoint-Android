@@ -296,12 +296,16 @@ internal fun resolveViewportHoverTooltipFrameStyle(
     layout.collapsesToZeroCornerRadius -> ViewportHoverTooltipFrameStyle(
         cornerStyle = HudOverlayCornerStyle.SHARP,
         fillColor = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled),
-        borderColor = if (look.look.card == CardStyle.TONAL) {
+        borderColor = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
             Color.Transparent
         } else {
             colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f, glassEnabled = glassEnabled)
         },
-        borderWidthDp = if (look.look.card == CardStyle.TONAL) 0.dp else 1.dp,
+        borderWidthDp = if (look.look.card == CardStyle.TONAL) {
+            if (look.highContrast) look.controlBorderWidth else 0.dp
+        } else {
+            1.dp
+        },
         cornerSizeDp = 0.dp,
         textColor = colorScheme.onSurface,
     )
@@ -413,12 +417,16 @@ internal fun resolveViewportHoverTooltipFrameStyle(
     else -> ViewportHoverTooltipFrameStyle(
         cornerStyle = HudOverlayCornerStyle.ROUNDED,
         fillColor = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled),
-        borderColor = if (look.look.card == CardStyle.TONAL) {
+        borderColor = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
             Color.Transparent
         } else {
             colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f, glassEnabled = glassEnabled)
         },
-        borderWidthDp = if (look.look.card == CardStyle.TONAL) 0.dp else 1.dp,
+        borderWidthDp = if (look.look.card == CardStyle.TONAL) {
+            if (look.highContrast) look.controlBorderWidth else 0.dp
+        } else {
+            1.dp
+        },
         cornerSizeDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 8.dp),
         textColor = colorScheme.onSurface,
     )
@@ -485,7 +493,7 @@ internal fun resolveMinimapResidentCalloutChrome(
         )
         MinimapResidentCalloutChrome(
             containerColor = tokens.fillTint,
-            border = if (look.look.card == CardStyle.TONAL) {
+            border = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
                 null
             } else {
                 look.borderStroke(color = tokens.rimBorderColor)
@@ -525,7 +533,7 @@ internal fun resolveMinimapResidentCalloutChrome(
         )
         MinimapResidentCalloutChrome(
             containerColor = resolvedFill,
-            border = if (look.look.card == CardStyle.TONAL) {
+            border = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
                 null
             } else {
                 look.borderStroke(color = borderColor)
@@ -535,7 +543,7 @@ internal fun resolveMinimapResidentCalloutChrome(
 
     else -> MinimapResidentCalloutChrome(
         containerColor = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled),
-        border = if (look.look.card == CardStyle.TONAL) {
+        border = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
             null
         } else {
             look.panelBorder ?: look.borderStroke(

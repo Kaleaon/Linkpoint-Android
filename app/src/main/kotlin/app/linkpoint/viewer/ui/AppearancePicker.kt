@@ -2291,7 +2291,7 @@ internal fun resolvePresetGroupCardBorder(
     containsActive: Boolean,
     isExpanded: Boolean,
     groupAccent: Color,
-): BorderStroke? = if (look.look.card == CardStyle.TONAL || (!containsActive && !isExpanded)) {
+): BorderStroke? = if ((look.look.card == CardStyle.TONAL && !look.highContrast) || (!containsActive && !isExpanded)) {
     null
 } else {
     look.borderStroke(
@@ -2305,7 +2305,7 @@ internal fun resolveLayoutPackTileBorder(
     look: ResolvedLook,
     selected: Boolean,
     colorScheme: ColorScheme,
-): BorderStroke? = if (look.look.card == CardStyle.TONAL) {
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
     null
 } else {
     val borderColor = if (selected) colorScheme.primary else colorScheme.outlineVariant
@@ -2316,7 +2316,7 @@ internal fun resolveMaterialYouPaletteTileBorder(
     look: ResolvedLook,
     selected: Boolean,
     colorScheme: ColorScheme,
-): BorderStroke? = if (look.look.card == CardStyle.TONAL) {
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
     null
 } else {
     val borderColor = if (selected) colorScheme.primary else colorScheme.outlineVariant
@@ -2331,7 +2331,7 @@ internal fun resolvePaletteRowBorder(
     look: ResolvedLook,
     selected: Boolean,
     groupAccent: Color,
-): BorderStroke? = if (!selected || look.look.card == CardStyle.TONAL) {
+): BorderStroke? = if (!selected || (look.look.card == CardStyle.TONAL && !look.highContrast)) {
     null
 } else {
     look.borderStroke(
