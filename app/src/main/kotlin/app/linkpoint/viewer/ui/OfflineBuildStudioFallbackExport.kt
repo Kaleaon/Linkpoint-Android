@@ -33,11 +33,15 @@ internal suspend fun buildFallbackPrimforgeProject(
             }
         }
     }
-    val textureAssets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
-        prims = snapshotPrims,
-        textureStore = textureStore,
-        pbrMaterials = pbrMaterials,
-    )
+    val textureAssets = if (textureStore != null) {
+        LocalScenePrimMapper.collectReferencedLocalTextureAssets(
+            prims = snapshotPrims,
+            textureStore = textureStore,
+            pbrMaterials = pbrMaterials,
+        )
+    } else {
+        emptyMap()
+    }
     val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(
         retainedNonTextureAssets.size + textureAssets.size,
     )

@@ -1243,6 +1243,13 @@ internal fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): St
             blocker.maxDistanceMeters,
             blocker.maxAllowedMeters,
         )
+
+    is StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired ->
+        pluralStringResource(
+            R.plurals.world_build_rez_studio_plan_blocker_in_place_update_approval,
+            blocker.updateCount,
+            blocker.updateCount,
+        )
 }
 
 internal fun OxpCodecException.formatLocalized(context: Context): String = when (val f = failure) {

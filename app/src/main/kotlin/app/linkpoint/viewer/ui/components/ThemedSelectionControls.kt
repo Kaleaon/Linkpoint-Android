@@ -602,7 +602,7 @@ internal fun resolveThemedFilterChipBorder(
         colorScheme = colorScheme,
         highContrast = LocalHighContrastEnabled.current,
     ),
-): BorderStroke? = if (look.retroControlBevel.enabled || look.look.card == CardStyle.TONAL) {
+): BorderStroke? = if (look.retroControlBevel.enabled || (look.look.card == CardStyle.TONAL && !look.highContrast)) {
     null
 } else {
     FilterChipDefaults.filterChipBorder(
@@ -683,7 +683,7 @@ internal fun resolveThemedAssistChipBorder(
         colorScheme = colorScheme,
         highContrast = LocalHighContrastEnabled.current,
     ),
-): BorderStroke? = if (look.retroControlBevel.enabled || look.look.card == CardStyle.TONAL) {
+): BorderStroke? = if (look.retroControlBevel.enabled || (look.look.card == CardStyle.TONAL && !look.highContrast)) {
     null
 } else {
     AssistChipDefaults.assistChipBorder(
