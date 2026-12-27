@@ -316,6 +316,7 @@ string:offline_grid_oar_preview_prims
 string:parcel_audio_bar_badge_error
 string:parcel_audio_bar_badge_error
 string:parcel_prim_usage_label
+string:region_debug_console_error_badge
 string:settings_graphics_aa_title
 string:settings_graphics_vsync_badge_adapt
 string:settings_graphics_vsync_badge_eco

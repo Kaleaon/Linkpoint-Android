@@ -486,6 +486,7 @@
     <string name="hud_layout_edit_2d_reset_undo">%1$sの2D HUD位置をデフォルトにリセットしました</string>
     <string name="hud_layout_global_scale_label">HUD全体の倍率</string>
     <string name="hud_layout_global_scale_summary">各HUDのピンチ拡大縮小と併用して、装着中のすべてのHUDオーバーレイに適用されます。</string>
+    <string name="hud_layout_one_handed_custom_positions_paused">片手モード中は保存済みの縦画面カスタム配置が一時停止され、オフにすると復元されます。</string>
     <string name="hud_layout_one_handed_label">片手サムアーク</string>
     <string name="hud_layout_one_handed_left">左親指</string>
     <string name="hud_layout_one_handed_off">オフ</string>
@@ -4218,6 +4219,7 @@
     </plurals>
     <string name="world_poser_capture_mode_body">ボディ</string>
     <string name="world_poser_capture_mode_face">フェイス</string>
+    <string name="world_poser_capture_model_missing">ポーズモデル（pose_landmarker.task）が見つかりません。ボディポーズキャプチャを使うにはローカルにダウンロードまたは配置してください。手動でのボーン調整は引き続き利用できます。</string>
     <string name="world_poser_capture_no_face">表情が検出されませんでした。明るい場所でカメラを正面から見てください。</string>
     <string name="world_poser_capture_no_pose">明確な体のポーズが検出されませんでした。照明を明るくするか、被写体がより広く映るようにしてください。</string>
     <string name="world_poser_capture_paused_low_memory">端末のメモリ不足によりライブカメラ撮影を一時停止しました。</string>

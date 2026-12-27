@@ -19,18 +19,40 @@ import app.linkpoint.viewer.ui.components.resolveGridSearchLoadState
  * Resolves the [AsyncLoadState] for the `SEARCH` tab in [ImComposeResidentSheet] when a valid
  * non-UUID query of at least two characters is active.
  *
- * Maps [AsyncLoadState.Idle] to [AsyncLoadState.Empty] so the sheet does not flash the short-query
- * prompt during input debounce or offline filtering, while preserving `PEOPLE`-scoped loading,
- * loaded, and timeout states from [resolveGridSearchLoadState].
+ * Only a `PEOPLE` search whose stored query equals the typed [query] may claim loaded, empty, or
+ * timed-out: during the input debounce (or offline, where no search fires) the previous query's
+ * rows/timeout must not render for the edited text, and an unsearched query must not flash a false
+ * no-results claim. A not-yet-searched query is [AsyncLoadState.Loading] while connected (the
+ * debounced search is pending) and [AsyncLoadState.Empty] carrying [unavailableMessage] while
+ * offline. Timeout retry is therefore only reachable when the typed query is the timed-out query.
  */
 internal fun resolveImComposeSearchLoadState(
     gridSearch: GridSearchState,
     rows: List<ImComposeResidentItem>,
-): AsyncLoadState<List<ImComposeResidentItem>> = when (
-    val state = resolveGridSearchLoadState(gridSearch, GridSearchTab.PEOPLE, rows)
-) {
-    is AsyncLoadState.Idle -> AsyncLoadState.Empty()
-    else -> state
+    query: String,
+    isConnected: Boolean,
+    unavailableMessage: String? = null,
+): AsyncLoadState<List<ImComposeResidentItem>> {
+    val isCurrentPeopleSearch =
+        gridSearch.tab == GridSearchTab.PEOPLE && gridSearch.query == query.trim()
+    if (!isCurrentPeopleSearch) {
+        return if (isConnected) {
+            AsyncLoadState.Loading()
+        } else {
+            AsyncLoadState.Empty(unavailableMessage)
+        }
+    }
+    return when (
+        val state = resolveGridSearchLoadState(gridSearch, GridSearchTab.PEOPLE, rows)
+    ) {
+        is AsyncLoadState.Idle -> if (isConnected) {
+            AsyncLoadState.Loading()
+        } else {
+            AsyncLoadState.Empty(unavailableMessage)
+        }
+
+        else -> state
+    }
 }
 
 /**
@@ -42,11 +64,20 @@ internal fun resolveImComposeSearchLoadState(
 internal fun ImComposeSearchAsyncResults(
     gridSearch: GridSearchState,
     rows: List<ImComposeResidentItem>,
+    query: String,
+    isConnected: Boolean,
+    unavailableMessage: String,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     loadedContent: @Composable (List<ImComposeResidentItem>) -> Unit,
 ) {
-    val searchState = resolveImComposeSearchLoadState(gridSearch, rows)
+    val searchState = resolveImComposeSearchLoadState(
+        gridSearch = gridSearch,
+        rows = rows,
+        query = query,
+        isConnected = isConnected,
+        unavailableMessage = unavailableMessage,
+    )
     LinkpointAsyncStateContainer(
         state = searchState,
         modifier = modifier

@@ -492,6 +492,7 @@
     <string name="hud_layout_edit_2d_reset_undo">2D-HUD-Positionen (%1$s) auf Standard zurückgesetzt</string>
     <string name="hud_layout_global_scale_label">Globale HUD-Skalierung</string>
     <string name="hud_layout_global_scale_summary">Gilt für alle getragenen HUD-Overlays zusätzlich zur individuellen Pinch-Skalierung je HUD.</string>
+    <string name="hud_layout_one_handed_custom_positions_paused">Gespeicherte benutzerdefinierte Hochformat-Positionen sind im Einhandmodus pausiert und werden beim Ausschalten wiederhergestellt.</string>
     <string name="hud_layout_one_handed_label">Einhand-Daumenbogen</string>
     <string name="hud_layout_one_handed_left">Linker Daumen</string>
     <string name="hud_layout_one_handed_off">Aus</string>
@@ -4387,6 +4388,7 @@
     </plurals>
     <string name="world_poser_capture_mode_body">Körper</string>
     <string name="world_poser_capture_mode_face">Gesicht</string>
+    <string name="world_poser_capture_model_missing">Das Posenmodell (pose_landmarker.task) fehlt. Lade es lokal herunter oder stelle es bereit, um die Körperposenerfassung zu aktivieren; manuelles Knochenposieren bleibt verfügbar.</string>
     <string name="world_poser_capture_no_face">Kein Gesichtsausdruck erkannt. Versuche besseres Licht und blicke direkt in die Kamera.</string>
     <string name="world_poser_capture_no_pose">Keine eindeutige Körperpose erkannt. Versuche besseres Licht oder eine vollständigere Ansicht der Person.</string>
     <string name="world_poser_capture_paused_low_memory">Live-Kameraaufnahme wegen geringem Gerätespeicher pausiert.</string>

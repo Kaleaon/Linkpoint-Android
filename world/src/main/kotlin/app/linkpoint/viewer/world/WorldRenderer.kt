@@ -696,6 +696,8 @@ class WorldRenderer(
 
     override fun residentBytesForTexture(id: UUID): Long? = gpuTextures.residentBytesForTexture(id)
 
+    override fun textureConsoleSnapshot(maxEntries: Int): TextureConsoleSnapshot = gpuTextures.textureConsoleSnapshot(maxEntries)
+
     internal val physicsOverlayRenderer = FilamentPhysicsOverlayRenderer(session, meshes)
     internal var lastAppliedWireframeMode: Boolean = false
 

@@ -23,6 +23,7 @@ import app.linkpoint.viewer.resetQuickPrefsLayoutSettings
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.updateQuickPrefsLayoutSettings
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -77,6 +78,23 @@ class QuickPrefsEditModeComposeRobolectricTest {
                 category in coveredCategories,
             )
         }
+    }
+
+    @Test
+    fun sliderFormattersUseSuppliedLocale() {
+        val meshLod = QuickPrefsCatalog.findByPrefKey("mesh_lod_factor")?.control
+            as? QuickPrefsControlSpec.Slider
+        assertNotNull("mesh_lod_factor slider must exist", meshLod)
+        assertEquals("1.50x", meshLod!!.valueFormatter(1.5f, Locale.US))
+        assertEquals("1,50x", meshLod.valueFormatter(1.5f, Locale.GERMANY))
+        assertEquals("0.5–4.0x", meshLod.rangeFormatter(0.5f, 4.0f, Locale.US))
+        assertEquals("0,5–4,0x", meshLod.rangeFormatter(0.5f, 4.0f, Locale.GERMANY))
+
+        val maxDrawn = QuickPrefsCatalog.findByPrefKey("max_drawn_objects")?.control
+            as? QuickPrefsControlSpec.Slider
+        assertNotNull("max_drawn_objects slider must exist", maxDrawn)
+        assertEquals("2,000", maxDrawn!!.valueFormatter(2_000f, Locale.US))
+        assertEquals("2.000", maxDrawn.valueFormatter(2_000f, Locale.GERMANY))
     }
 
     @Test

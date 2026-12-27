@@ -134,6 +134,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
+import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
@@ -2242,6 +2243,16 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals("dock button fontFamily", PackFontRegistry.JETBRAINS_MONO, dockStyle.fontFamily)
         assertTrue("dock button fontSize must be >= 12.sp, got ${dockStyle.fontSize}", dockStyle.fontSize.value >= 12f)
 
+        // Menu bar trigger labels clamp 11.sp up to Terminal's 12.sp metadata floor
+        for (menu in DesktopMenuId.entries) {
+            val headerTag = "desktop_menu_header_${menu.testTagKey}"
+            val headerStyle = readTextStyle(composeRule.onNodeWithTag(headerTag), headerTag)
+            assertTrue(
+                "$headerTag fontSize must be >= 12.sp, got ${headerStyle.fontSize}",
+                headerStyle.fontSize.value >= 12f,
+            )
+        }
+
         // Open View menu and verify shortcut label uses JETBRAINS_MONO and clamps 10.sp up to 12.sp
         val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
         composeRule.waitForIdle()
@@ -2281,6 +2292,13 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals("default dock fontFamily", LayoutPacks.DEFAULT.monoFontFamily, dockStyle.fontFamily)
         assertEquals("default dock fontSize", 10f, dockStyle.fontSize.value, 1e-3f)
 
+        // Menu bar trigger labels keep their configured 11.sp token size on Default pack
+        for (menu in DesktopMenuId.entries) {
+            val headerTag = "desktop_menu_header_${menu.testTagKey}"
+            val headerStyle = readTextStyle(composeRule.onNodeWithTag(headerTag), headerTag)
+            assertEquals("$headerTag fontSize", 11f, headerStyle.fontSize.value, 1e-3f)
+        }
+
         val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
         composeRule.waitForIdle()
         val shortcutStyle = readTextStyle(
@@ -2289,6 +2307,49 @@ class DesktopChromeComposeRobolectricTest {
         )
         assertEquals("default shortcut fontFamily", LayoutPacks.DEFAULT.monoFontFamily, shortcutStyle.fontFamily)
         assertEquals("default shortcut fontSize", 10f, shortcutStyle.fontSize.value, 1e-3f)
+    }
+
+    @Test
+    fun desktopMenuBarTrigger_defaultLabelStyleClampsToTerminal12SpMetadataFloor() {
+        var useTerminal by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = if (useTerminal) LayoutPacks.TERMINAL else LayoutPacks.DEFAULT,
+            ) {
+                DesktopMenuBarTrigger(
+                    label = "File",
+                    expanded = false,
+                    onClick = {},
+                    modifier = Modifier.testTag("desktop_menu_trigger_default_style"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val terminalStyle = readTextStyle(
+            composeRule.onNodeWithTag("desktop_menu_trigger_default_style"),
+            "Terminal default DesktopMenuBarTrigger",
+        )
+        assertTrue(
+            "Terminal default DesktopMenuBarTrigger fontSize must be >= 12.sp, got ${terminalStyle.fontSize}",
+            terminalStyle.fontSize.value >= 12f,
+        )
+
+        composeRule.runOnIdle { useTerminal = false }
+        composeRule.waitForIdle()
+
+        val defaultStyle = readTextStyle(
+            composeRule.onNodeWithTag("desktop_menu_trigger_default_style"),
+            "Default pack default DesktopMenuBarTrigger",
+        )
+        assertEquals(
+            "Default pack default DesktopMenuBarTrigger fontSize",
+            11f,
+            defaultStyle.fontSize.value,
+            1e-3f,
+        )
     }
 
     @Test

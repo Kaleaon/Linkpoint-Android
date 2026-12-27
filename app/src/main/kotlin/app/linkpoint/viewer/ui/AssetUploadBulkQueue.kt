@@ -20,9 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -566,7 +563,7 @@ internal fun BulkUploadActionBar(
                 onClick = onAddPhotos,
                 enabled = !busy,
                 variant = ThemedButtonVariant.OUTLINED,
-                icon = Icons.Filled.PhotoLibrary,
+                icon = LinkpointIcons.Media.PhotoLibrary,
                 testTag = "bulk_add_photos_btn",
             ),
             AdaptiveCardButtonAction(
@@ -939,7 +936,7 @@ private fun BulkQueueItemThumbnail(
 
 private fun bulkIconForKind(kind: UploadAssetKind?): ImageVector = when (kind) {
     UploadAssetKind.IMAGE -> LinkpointIcons.Inventory.Texture
-    UploadAssetKind.SOUND -> Icons.Filled.GraphicEq
+    UploadAssetKind.SOUND -> LinkpointIcons.Media.AudioEqualizer
     UploadAssetKind.ANIMATION -> LinkpointIcons.Avatar.Walk
     UploadAssetKind.MATERIAL -> LinkpointIcons.System.EffectsSparkle
     UploadAssetKind.TEXT -> LinkpointIcons.Inventory.Notecard

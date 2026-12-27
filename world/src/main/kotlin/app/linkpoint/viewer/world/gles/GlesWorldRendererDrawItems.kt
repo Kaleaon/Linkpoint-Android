@@ -311,6 +311,7 @@ internal fun GlesWorldRenderer.buildDrawItems(tex: GlesTextureCache): Boolean {
     val highlightTransparent = renderDebugFilter.highlightTransparent
     var anyPendingTextures = false
     for ((localId, d) in drawn.entries) {
+        if (d.hiddenByOcclusion) continue
         val o = session.scene.get(localId) ?: continue
         if (buildDrawItemsForObject(
                 tex = tex,

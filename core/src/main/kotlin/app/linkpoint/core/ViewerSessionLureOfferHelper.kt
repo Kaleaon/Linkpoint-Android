@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.LureResponseStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
@@ -17,6 +18,31 @@ internal fun claimPendingLureOffer(session: ViewerSession, lure: PendingOffer.Lu
             if (lure !in current) return false
             if (_offers.compareAndSet(current, current.filterNot { it == lure })) return true
         }
+    }
+}
+
+/**
+ * Auto-accept a teleport lure directly without requiring prior `_offers` membership.
+ */
+internal fun acceptAutoTeleportLureOffer(session: ViewerSession, offer: PendingOffer.Lure) {
+    with(session) {
+        if (_state.value != ConnectionState.CONNECTED) return
+        val acceptedAgent = agentIdBacking ?: return
+        val acceptedSession = sessionIdBacking ?: return
+        val lure = offer.id
+        recordDepartureForHistory()
+        val attempt = startTeleportSession(offer.fromName.ifBlank { "Destination" }).attemptId
+        scope.launch {
+            settleChildren()
+            if (_state.value != ConnectionState.CONNECTED ||
+                agentIdBacking != acceptedAgent || sessionIdBacking != acceptedSession ||
+                _teleportSession.value?.attemptId != attempt
+            ) {
+                return@launch
+            }
+            sendTeleportRequest(Messages.teleportLureRequest(acceptedAgent, acceptedSession, lure))
+        }
+        recordResolvedLure(offer, LureResponseStatus.ACCEPTED)
     }
 }
 

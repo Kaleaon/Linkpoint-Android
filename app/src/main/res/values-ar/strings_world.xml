@@ -516,6 +516,7 @@
     <string name="hud_layout_edit_2d_reset_undo">تمت إعادة تعيين مواضع HUD ثنائية الأبعاد (%1$s) إلى الافتراضيات</string>
     <string name="hud_layout_global_scale_label">مقياس HUD العام</string>
     <string name="hud_layout_global_scale_summary">ينطبق على جميع تراكبات HUD المرتداة إلى جانب أي تكبير أو تصغير فردي بالقرص.</string>
+    <string name="hud_layout_one_handed_custom_positions_paused">تتوقف المواضع المخصصة المحفوظة للوضع العمودي مؤقتاً أثناء تفعيل وضع اليد الواحدة وتُستعاد عند إيقافه.</string>
     <string name="hud_layout_one_handed_label">قوس الإبهام بيد واحدة</string>
     <string name="hud_layout_one_handed_left">الإبهام الأيسر</string>
     <string name="hud_layout_one_handed_off">إيقاف</string>
@@ -5063,6 +5064,7 @@
     </plurals>
     <string name="world_poser_capture_mode_body">الجسم</string>
     <string name="world_poser_capture_mode_face">الوجه</string>
+    <string name="world_poser_capture_model_missing">نموذج الوضعية (pose_landmarker.task) غير متوفر. نزّله أو وفّره محليًا لتفعيل التقاط وضعية الجسم؛ يظل التحريك اليدوي للعظام متاحًا.</string>
     <string name="world_poser_capture_no_face">لم يتم اكتشاف تعبير وجه. جرب إضاءة أفضل وواجه الكاميرا مباشرة.</string>
     <string name="world_poser_capture_no_pose">لم يتم اكتشاف وضعية جسم واضحة. جرّب إضاءة أفضل أو منظوراً أوضح للشخص.</string>
     <string name="world_poser_capture_paused_low_memory">تم إيقاف التقاط الكاميرا المباشرة مؤقتًا بسبب انخفاض ذاكرة الجهاز.</string>
