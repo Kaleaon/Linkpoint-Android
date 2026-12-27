@@ -34,6 +34,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ExperiencePermissionPrompt
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupNotice
+import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
@@ -2754,7 +2755,7 @@ class BackgroundNotificationManager constructor(
         companionResidentName: String,
         notice: PaymentNotice,
     ) {
-        val classification = AlertEventClassifier.classifyPaymentNotice(notice) ?: return
+        val classification = AlertEventClassifier.classifyPaymentNotice(notice, moneyChangeThreshold = 0) ?: return
         val alertKey = "companion:$accountScope:payment:${notice.id}"
         val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
         if (!newlySeen) return
@@ -3251,6 +3252,17 @@ class BackgroundNotificationManager constructor(
                 val strings = stringsProvider()
                 for (key in added) {
                     val record = unreadByKey[key] ?: continue
+                    val rawSenderId = record.senderId?.trim().orEmpty()
+                    val senderName = record.senderName.orEmpty().trim()
+                    if (rawSenderId.isNotEmpty() || senderName.isNotEmpty()) {
+                        val parsedSenderId = rawSenderId.takeIf { it.isNotEmpty() }?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                        val exemptLinden = !record.senderIsObject && MuteListCodec.isLinden(senderName)
+                        val muted = !exemptLinden && (
+                            session.isMuted(parsedSenderId, senderName) ||
+                                (parsedSenderId != null && parsedSenderId in mutedIdsProvider())
+                            )
+                        if (muted) continue
+                    }
                     onNewWorldAlert(key, formatNotificationRecordLine(record, strings), record.timestampMs)
                 }
                 activeUnreadKeys = unreadByKey.keys
