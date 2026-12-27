@@ -2197,7 +2197,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_object_sit_failed">Konnte nicht auf „%1$s“ sitzen</string>
     <string name="split_detail_object_take_failed">„%1$s“ konnte nicht genommen werden</string>
     <string name="split_detail_object_take_requested_notice">Anfrage gesendet, \"%1$s\" ins Inventar aufzunehmen</string>
-    <string name="split_detail_object_taken_notice">„%1$s“ ins Inventar genommen</string>
     <string name="split_detail_object_task_inventory_empty">Keine Inhalte in diesem Objekt.</string>
     <string name="split_detail_object_task_inventory_loading">Objektinhalte werden geladen…</string>
     <string name="split_detail_object_task_inventory_refresh">Aktualisieren</string>

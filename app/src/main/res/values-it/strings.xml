@@ -2604,7 +2604,7 @@
     <string name="snapshot_preview_flickr_token_expired">Autorizzazione Flickr scaduta. Riconnetti il tuo account.</string>
     <string name="snapshot_preview_flickr_verifier_hint">Non sei tornato automaticamente? Inserisci il codice di verifica Flickr a 9 cifre.</string>
     <string name="snapshot_preview_flickr_verifier_label">Codice di verifica</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Inserisci il codice di verifica di Flickr.</string>
     <string name="snapshot_preview_flickr_verify_action">Completa accesso</string>
     <string name="snapshot_preview_freeze_frame_label">Fermo immagine</string>
@@ -2665,8 +2665,11 @@
     <string name="snapshot_preview_uploading">Caricamento istantanea nell\'Album foto…</string>
     <string name="social_identity_alt_of_badge">Alt di %1$s</string>
     <string name="social_identity_alt_single_badge">1 alt collegato</string>
-    <string name="social_identity_alts_count_badge">%1$d alt collegati</string>
-    <string name="social_identity_encounter_history_section">Cronologia incontri</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="one">%1$d alt collegato</item>
+        <item quantity="many">%1$d alt collegati</item>
+        <item quantity="other">%1$d alt collegati</item>
+    </plurals>
     <string name="social_identity_link_alt_action">Collega alt</string>
     <string name="social_identity_link_alt_dialog_title">Collega alt a %1$s</string>
     <string name="social_identity_link_alt_empty">Nessun residente corrispondente disponibile da collegare.</string>
@@ -2679,11 +2682,23 @@
     <string name="social_identity_shared_note_label">Condivisa da un alt collegato: %1$s</string>
     <string name="social_identity_unlink_alt_action">Scollega</string>
     <string name="social_identity_unlink_alt_cd">Scollega %1$s</string>
-    <string name="social_recent_encounter_count_only">Incontrato %1$d volte</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="one">Incontrato %1$d volta</item>
+        <item quantity="many">Incontrato %1$d volte</item>
+        <item quantity="other">Incontrato %1$d volte</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">Incontrato a %1$s, %2$s</string>
-    <string name="social_recent_encounter_parcel_region_count">Incontrato a %1$s, %2$s · %3$d volte</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="one">Incontrato a %1$s, %2$s · %3$d volta</item>
+        <item quantity="many">Incontrato a %1$s, %2$s · %3$d volte</item>
+        <item quantity="other">Incontrato a %1$s, %2$s · %3$d volte</item>
+    </plurals>
     <string name="social_recent_encounter_region">Incontrato in %1$s</string>
-    <string name="social_recent_encounter_region_count">Incontrato in %1$s · %2$d volte</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="one">Incontrato in %1$s · %2$d volta</item>
+        <item quantity="many">Incontrato in %1$s · %2$d volte</item>
+        <item quantity="other">Incontrato in %1$s · %2$d volte</item>
+    </plurals>
     <string name="sound_notif_channel_radar_alerts_desc">Arrivi e partenze di avatar rilevati dal radar</string>
     <string name="sound_notif_channel_radar_alerts_title">Presenza radar</string>
     <string name="sound_spoken_readout_channel_group_chat">Gruppi e conferenze</string>
@@ -3261,7 +3276,6 @@
     <string name="world_quick_prefs_catalog_subtitle">Fissa i controlli del viewer selezionati in cima alle Preferenze rapide.</string>
     <string name="world_quick_prefs_catalog_title">Aggiungi impostazione</string>
     <string name="world_quick_prefs_catalog_type_choice">Scelta</string>
-    <string name="world_quick_prefs_catalog_type_slider">Cursore</string>
     <string name="world_quick_prefs_catalog_type_slider_range">Cursore · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">Interruttore</string>
     <string name="world_quick_prefs_edit_add_setting">Aggiungi impostazione</string>
@@ -3286,7 +3300,11 @@
     <string name="world_quick_prefs_edit_reset_confirm_title">Ripristinare layout Preferenze rapide?</string>
     <string name="world_quick_prefs_edit_sections_header">SEZIONI</string>
     <string name="world_quick_prefs_edit_show_section_cd">Mostra sezione %1$s</string>
-    <string name="world_quick_prefs_edit_subtitle">Modifica layout · %1$d fissati</string>
+    <plurals name="world_quick_prefs_edit_subtitle">
+        <item quantity="one">Modifica layout · %1$d fissato</item>
+        <item quantity="many">Modifica layout · %1$d fissati</item>
+        <item quantity="other">Modifica layout · %1$d fissati</item>
+    </plurals>
     <string name="world_quick_prefs_empty_hidden_hint">Tutte le sezioni di Preferenze rapide sono nascoste. Tocca Modifica per personalizzare o ripristinare i valori predefiniti.</string>
     <string name="world_quick_prefs_section_audio">Audio e segnali</string>
     <string name="world_quick_prefs_section_beacons">Segnalatori ed evidenziazioni</string>

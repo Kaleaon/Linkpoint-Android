@@ -2122,7 +2122,6 @@
     <string name="split_detail_object_sit_failed">“%1$s”에 앉지 못했습니다</string>
     <string name="split_detail_object_take_failed">“%1$s”을(를) 가져오지 못했습니다</string>
     <string name="split_detail_object_take_requested_notice">\"%1$s\"을(를) 인벤토리로 가져오기 요청함</string>
-    <string name="split_detail_object_taken_notice">“%1$s”을(를) 인벤토리로 가져왔습니다</string>
     <string name="split_detail_object_task_inventory_empty">이 오브젝트에 콘텐츠가 없습니다.</string>
     <string name="split_detail_object_task_inventory_loading">오브젝트 콘텐츠 불러오는 중…</string>
     <string name="split_detail_object_task_inventory_refresh">새로고침</string>

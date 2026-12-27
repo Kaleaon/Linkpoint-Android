@@ -2272,7 +2272,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="split_detail_object_sit_failed">Impossible de s’asseoir sur « %1$s »</string>
     <string name="split_detail_object_take_failed">Impossible de prendre « %1$s »</string>
     <string name="split_detail_object_take_requested_notice">Demande envoyée pour prendre \"%1$s\" dans l\'inventaire</string>
-    <string name="split_detail_object_taken_notice">« %1$s » pris dans l’inventaire</string>
     <string name="split_detail_object_task_inventory_empty">Aucun contenu dans cet objet.</string>
     <string name="split_detail_object_task_inventory_loading">Chargement du contenu de l\'objet…</string>
     <string name="split_detail_object_task_inventory_refresh">Actualiser</string>

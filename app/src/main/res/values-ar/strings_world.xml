@@ -1071,7 +1071,14 @@
     <string name="texture_console_state_stream">بث</string>
     <string name="texture_console_subtitle_format">%1$s مقيم · %2$s في الانتظار</string>
     <string name="texture_console_title">وحدة تحكم الأنسجة</string>
-    <string name="texture_console_truncated_notice">عرض أعلى %1$d من أصل %2$d نسيج</string>
+    <plurals name="texture_console_truncated_notice">
+        <item quantity="zero">عرض أعلى %1$d من أصل %2$d دون أنسجة</item>
+        <item quantity="one">عرض أعلى %1$d من أصل %2$d نسيج واحد</item>
+        <item quantity="two">عرض أعلى %1$d من أصل %2$d نسيجان</item>
+        <item quantity="few">عرض أعلى %1$d من أصل %2$d أنسجة</item>
+        <item quantity="many">عرض أعلى %1$d من أصل %2$d نسيجًا</item>
+        <item quantity="other">عرض أعلى %1$d من أصل %2$d نسيج</item>
+    </plurals>
     <string name="texture_console_vram_summary">ذاكرة الفيديو %1$s / %2$s ميجابايت (%3$s)</string>
     <plurals name="unpack_accepted_unconfirmed_from">
         <item quantity="zero">تم القبول من %1$s (%2$d عنصر)؛ لم يتم تأكيد التسليم بعد — تحقق من المخزون.</item>
@@ -2188,7 +2195,14 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">أرشيف مشروع الاستوديو ‎.pfs غير صالح أو غير قابل للقراءة.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">بيانات JSON لخطة الاستوديو .pfs غير صالحة.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">أحد مدخلات الخامات المحلية يفتقد معرف UUID صالحًا في localTextureId.</string>
-    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">تحتوي خطة الاستوديو على %1$d كائن، مما يتجاوز الحد الأقصى المسموح به وهو %2$d.</string>
+    <plurals name="world_build_rez_studio_plan_parse_prim_limit_exceeded">
+        <item quantity="zero">تحتوي خطة الاستوديو على %1$d دون كائنات، مما يتجاوز الحد الأقصى المسموح به وهو %2$d.</item>
+        <item quantity="one">تحتوي خطة الاستوديو على كائن واحد (%1$d)، مما يتجاوز الحد الأقصى المسموح به وهو %2$d.</item>
+        <item quantity="two">تحتوي خطة الاستوديو على كائنين (%1$d)، مما يتجاوز الحد الأقصى المسموح به وهو %2$d.</item>
+        <item quantity="few">تحتوي خطة الاستوديو على %1$d كائنات، مما يتجاوز الحد الأقصى المسموح به وهو %2$d.</item>
+        <item quantity="many">تحتوي خطة الاستوديو على %1$d كائنًا، مما يتجاوز الحد الأقصى المسموح به وهو %2$d.</item>
+        <item quantity="other">تحتوي خطة الاستوديو على %1$d كائن، مما يتجاوز الحد الأقصى المسموح به وهو %2$d.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="zero">فهرس الكائن الجذر %1$d خارج النطاق لعدم وجود كائنات (%2$d).</item>
         <item quantity="one">فهرس الكائن الجذر %1$d خارج النطاق لكائن واحد (%2$d).</item>
@@ -2365,7 +2379,14 @@
         <item quantity="other">%1$d بريم قابل للتعديل</item>
     </plurals>
     <string name="world_build_studio_bulk_content_perms_permissions">الصلاحيات</string>
-    <string name="world_build_studio_bulk_content_perms_progress">جارٍ تحديث %1$d من %2$d عناصر مطابقة · تم تخطي %3$d</string>
+    <plurals name="world_build_studio_bulk_content_perms_progress">
+        <item quantity="zero">جارٍ تحديث %1$d من %2$d دون عناصر مطابقة · تم تخطي %3$d</item>
+        <item quantity="one">جارٍ تحديث %1$d من %2$d عنصر مطابق واحد · تم تخطي %3$d</item>
+        <item quantity="two">جارٍ تحديث %1$d من %2$d عنصران مطابقان · تم تخطي %3$d</item>
+        <item quantity="few">جارٍ تحديث %1$d من %2$d عناصر مطابقة · تم تخطي %3$d</item>
+        <item quantity="many">جارٍ تحديث %1$d من %2$d عنصرًا مطابقًا · تم تخطي %3$d</item>
+        <item quantity="other">جارٍ تحديث %1$d من %2$d عنصر مطابق · تم تخطي %3$d</item>
+    </plurals>
     <string name="world_build_studio_bulk_content_perms_scope_label">النطاق</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">المجموعة المرتبطة بالكامل</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">البريم المحدد</string>

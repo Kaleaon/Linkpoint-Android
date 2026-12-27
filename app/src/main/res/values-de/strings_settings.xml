@@ -181,8 +181,14 @@
     <string name="debug_settings_error_invalid_translation_lang">Gib einen unterstützten Übersetzungssprachcode ein oder lass das Feld leer.</string>
     <string name="debug_settings_error_non_finite_float">NaN- und Infinity-Werte sind nicht zulässig.</string>
     <string name="debug_settings_error_type_mismatch">Der Wert stimmt nicht mit diesem Einstellungstyp überein.</string>
-    <string name="debug_settings_filtered_count">%1$d / %2$d Schlüssel</string>
-    <string name="debug_settings_key_count">%1$d Schlüssel</string>
+    <plurals name="debug_settings_filtered_count">
+        <item quantity="one">%1$d / %2$d Schlüssel</item>
+        <item quantity="other">%1$d / %2$d Schlüssel</item>
+    </plurals>
+    <plurals name="debug_settings_key_count">
+        <item quantity="one">%1$d Schlüssel</item>
+        <item quantity="other">%1$d Schlüssel</item>
+    </plurals>
     <string name="debug_settings_modified_badge">Geändert</string>
     <string name="debug_settings_open_btn">Debug-Einstellungen</string>
     <string name="debug_settings_open_cd">Durchsuchbaren Debug-Einstellungs-Inspektor öffnen</string>
@@ -2135,7 +2141,10 @@
     <string name="settings_nav_layout_hide_cd">%1$s ausblenden</string>
     <string name="settings_nav_layout_move_down_cd">%1$s nach unten verschieben</string>
     <string name="settings_nav_layout_move_up_cd">%1$s nach oben verschieben</string>
-    <string name="settings_nav_layout_panel_subtitle">%1$d von %2$d sichtbar · %3$s</string>
+    <plurals name="settings_nav_layout_panel_subtitle">
+        <item quantity="one">%1$d von %2$d sichtbar · %3$s</item>
+        <item quantity="other">%1$d von %2$d sichtbar · %3$s</item>
+    </plurals>
     <string name="settings_nav_layout_panel_title">Navigationslayout</string>
     <string name="settings_nav_layout_preset_builder">Erbauer</string>
     <string name="settings_nav_layout_preset_custom">Benutzerdefiniert</string>

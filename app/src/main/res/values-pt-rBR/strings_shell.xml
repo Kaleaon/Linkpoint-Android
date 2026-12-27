@@ -2272,7 +2272,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_object_sit_failed">Não foi possível sentar em \"%1$s\"</string>
     <string name="split_detail_object_take_failed">Não foi possível pegar \"%1$s\"</string>
     <string name="split_detail_object_take_requested_notice">Solicitação enviada para levar \"%1$s\" ao inventário</string>
-    <string name="split_detail_object_taken_notice">\"%1$s\" levado para o inventário</string>
     <string name="split_detail_object_task_inventory_empty">Nenhum conteúdo neste objeto.</string>
     <string name="split_detail_object_task_inventory_loading">Carregando conteúdo do objeto…</string>
     <string name="split_detail_object_task_inventory_refresh">Atualizar</string>

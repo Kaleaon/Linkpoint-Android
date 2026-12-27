@@ -173,8 +173,12 @@
     <string name="debug_settings_error_invalid_translation_lang">지원되는 번역 언어 코드를 입력하거나 비워 두세요.</string>
     <string name="debug_settings_error_non_finite_float">NaN 및 Infinity 값은 허용되지 않습니다.</string>
     <string name="debug_settings_error_type_mismatch">값이 이 환경설정 유형과 일치하지 않습니다.</string>
-    <string name="debug_settings_filtered_count">%1$d / %2$d개 키</string>
-    <string name="debug_settings_key_count">%1$d개 키</string>
+    <plurals name="debug_settings_filtered_count">
+        <item quantity="other">%1$d / %2$d개 키</item>
+    </plurals>
+    <plurals name="debug_settings_key_count">
+        <item quantity="other">%1$d개 키</item>
+    </plurals>
     <string name="debug_settings_modified_badge">수정됨</string>
     <string name="debug_settings_open_btn">디버그 설정</string>
     <string name="debug_settings_open_cd">검색 가능한 디버그 설정 검사기 열기</string>
@@ -2089,7 +2093,9 @@
     <string name="settings_nav_layout_hide_cd">%1$s 숨기기</string>
     <string name="settings_nav_layout_move_down_cd">%1$s 아래로 이동</string>
     <string name="settings_nav_layout_move_up_cd">%1$s 위로 이동</string>
-    <string name="settings_nav_layout_panel_subtitle">%2$d개 중 %1$d개 표시 · %3$s</string>
+    <plurals name="settings_nav_layout_panel_subtitle">
+        <item quantity="other">%2$d개 중 %1$d개 표시 · %3$s</item>
+    </plurals>
     <string name="settings_nav_layout_panel_title">탐색 레이아웃</string>
     <string name="settings_nav_layout_preset_builder">빌더</string>
     <string name="settings_nav_layout_preset_custom">사용자 지정</string>

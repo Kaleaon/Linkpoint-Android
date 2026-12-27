@@ -2207,7 +2207,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_object_sit_failed">Could not sit on \"%1$s\"</string>
     <string name="split_detail_object_take_failed">Could not take \"%1$s\"</string>
     <string name="split_detail_object_take_requested_notice">Requested to take \"%1$s\" into inventory</string>
-    <string name="split_detail_object_taken_notice">Took \"%1$s\" into inventory</string>
     <string name="split_detail_object_task_inventory_empty">No contents in this object.</string>
     <string name="split_detail_object_task_inventory_loading">Loading object contents…</string>
     <string name="split_detail_object_task_inventory_refresh">Refresh</string>

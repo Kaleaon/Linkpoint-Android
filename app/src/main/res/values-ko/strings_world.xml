@@ -1006,7 +1006,9 @@
     <string name="texture_console_state_stream">스트림</string>
     <string name="texture_console_subtitle_format">%1$s개 상주 · %2$s개 대기</string>
     <string name="texture_console_title">텍스처 콘솔</string>
-    <string name="texture_console_truncated_notice">%2$d개 텍스처 중 상위 %1$d개 표시 중</string>
+    <plurals name="texture_console_truncated_notice">
+        <item quantity="other">%2$d개 텍스처 중 상위 %1$d개 표시 중</item>
+    </plurals>
     <string name="texture_console_vram_summary">비디오 메모리 %1$s / %2$s MB (%3$s)</string>
     <plurals name="unpack_accepted_unconfirmed_from">
         <item quantity="other">%1$s에서 수락함(항목 %2$d개); 전달이 아직 확인되지 않았으니 인벤토리를 확인하세요.</item>
@@ -1753,7 +1755,9 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">.pfs 스튜디오 프로젝트 아카이브가 잘못되었거나 읽을 수 없습니다.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">잘못된 .pfs 스튜디오 플랜 JSON입니다.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">로컬 텍스처 항목에 유효한 localTextureId UUID가 없습니다.</string>
-    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">스튜디오 플랜에 프림 %1$d개가 포함되어 허용된 최대 한도(%2$d개)를 초과합니다.</string>
+    <plurals name="world_build_rez_studio_plan_parse_prim_limit_exceeded">
+        <item quantity="other">스튜디오 플랜에 프림 %1$d개가 포함되어 허용된 최대 한도(%2$d개)를 초과합니다.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="other">루트 프림 인덱스 %1$d이(가) %2$d개 프림 범위를 벗어났습니다.</item>
     </plurals>
@@ -1870,7 +1874,9 @@
         <item quantity="other">수정 가능한 프림 %1$d개</item>
     </plurals>
     <string name="world_build_studio_bulk_content_perms_permissions">권한</string>
-    <string name="world_build_studio_bulk_content_perms_progress">일치하는 항목 %1$d/%2$d 업데이트 중 · %3$d건 건너뜀</string>
+    <plurals name="world_build_studio_bulk_content_perms_progress">
+        <item quantity="other">일치하는 항목 %1$d/%2$d 업데이트 중 · %3$d건 건너뜀</item>
+    </plurals>
     <string name="world_build_studio_bulk_content_perms_scope_label">범위</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">전체 링크셋</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">선택한 프림</string>

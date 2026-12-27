@@ -106,7 +106,7 @@ class AudioBusDecouplingTest {
         val names = UiSoundEffect.entries.map { it.name }
         assertFalse("UiSoundEffect must not contain STEREO_TEST", "STEREO_TEST" in names)
 
-        val src = KotlinPackageSourceLookup.readPackageSource("media-audio", "app.linkpoint.viewer.audio")
+        val src = KotlinPackageSourceLookup.readPackageSource("media-audio", "app.linkpoint.viewer.audio", symbolName = "LocalUiSounds")
         assertFalse("LocalUiSounds must not reference STEREO_TEST", src.contains("STEREO_TEST"))
         assertFalse("LocalUiSounds must not contain stereoPanTest", src.contains("stereoPanTest"))
     }
@@ -173,7 +173,7 @@ class AudioBusDecouplingTest {
             scope.cancel()
         }
 
-        val controllerSrc = KotlinPackageSourceLookup.readPackageSource("media-audio", "app.linkpoint.viewer.audio")
+        val controllerSrc = KotlinPackageSourceLookup.readPackageSource("media-audio", "app.linkpoint.viewer.audio", symbolName = "SoundController")
         assertTrue(
             "SoundController stereo test must use AudioAttributes.USAGE_MEDIA",
             controllerSrc.contains("AudioAttributes.USAGE_MEDIA"),

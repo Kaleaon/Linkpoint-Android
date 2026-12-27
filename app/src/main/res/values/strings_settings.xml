@@ -180,8 +180,14 @@
     <string name="debug_settings_error_invalid_translation_lang">Enter a supported translation language code or leave blank.</string>
     <string name="debug_settings_error_non_finite_float">NaN and Infinity values are not allowed.</string>
     <string name="debug_settings_error_type_mismatch">Value does not match this preference type.</string>
-    <string name="debug_settings_filtered_count">%1$d / %2$d keys</string>
-    <string name="debug_settings_key_count">%1$d keys</string>
+    <plurals name="debug_settings_filtered_count">
+        <item quantity="one">%1$d / %2$d key</item>
+        <item quantity="other">%1$d / %2$d keys</item>
+    </plurals>
+    <plurals name="debug_settings_key_count">
+        <item quantity="one">%1$d key</item>
+        <item quantity="other">%1$d keys</item>
+    </plurals>
     <string name="debug_settings_modified_badge">Modified</string>
     <string name="debug_settings_open_btn">Debug Settings</string>
     <string name="debug_settings_open_cd">Open searchable Debug Settings inspector</string>
@@ -2141,7 +2147,10 @@
     <string name="settings_nav_layout_hide_cd">Hide %1$s</string>
     <string name="settings_nav_layout_move_down_cd">Move %1$s down</string>
     <string name="settings_nav_layout_move_up_cd">Move %1$s up</string>
-    <string name="settings_nav_layout_panel_subtitle">%1$d of %2$d visible · %3$s</string>
+    <plurals name="settings_nav_layout_panel_subtitle">
+        <item quantity="one">%1$d of %2$d visible · %3$s</item>
+        <item quantity="other">%1$d of %2$d visible · %3$s</item>
+    </plurals>
     <string name="settings_nav_layout_panel_title">Navigation Layout</string>
     <string name="settings_nav_layout_preset_builder">Builder</string>
     <string name="settings_nav_layout_preset_custom">Custom</string>

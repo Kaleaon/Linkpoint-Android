@@ -213,8 +213,22 @@
     <string name="debug_settings_error_invalid_translation_lang">أدخل رمز لغة ترجمة مدعوم أو اتركه فارغاً.</string>
     <string name="debug_settings_error_non_finite_float">قيم NaN و Infinity غير مسموح بها.</string>
     <string name="debug_settings_error_type_mismatch">القيمة لا تطابق نوع التفضيل هذا.</string>
-    <string name="debug_settings_filtered_count">%1$d / %2$d مفتاح</string>
-    <string name="debug_settings_key_count">%1$d مفتاح</string>
+    <plurals name="debug_settings_filtered_count">
+        <item quantity="zero">%1$d / %2$d دون مفاتيح</item>
+        <item quantity="one">%1$d / %2$d مفتاح واحد</item>
+        <item quantity="two">%1$d / %2$d مفتاحان</item>
+        <item quantity="few">%1$d / %2$d مفاتيح</item>
+        <item quantity="many">%1$d / %2$d مفتاحًا</item>
+        <item quantity="other">%1$d / %2$d مفتاح</item>
+    </plurals>
+    <plurals name="debug_settings_key_count">
+        <item quantity="zero">لا مفاتيح (%1$d)</item>
+        <item quantity="one">مفتاح واحد (%1$d)</item>
+        <item quantity="two">مفتاحان (%1$d)</item>
+        <item quantity="few">%1$d مفاتيح</item>
+        <item quantity="many">%1$d مفتاحًا</item>
+        <item quantity="other">%1$d مفتاح</item>
+    </plurals>
     <string name="debug_settings_modified_badge">معدّل</string>
     <string name="debug_settings_open_btn">إعدادات التصحيح</string>
     <string name="debug_settings_open_cd">فتح فاحص إعدادات التصحيح القابل للبحث</string>
@@ -2319,7 +2333,14 @@
     <string name="settings_nav_layout_hide_cd">إخفاء %1$s</string>
     <string name="settings_nav_layout_move_down_cd">نقل %1$s لأسفل</string>
     <string name="settings_nav_layout_move_up_cd">نقل %1$s لأعلى</string>
-    <string name="settings_nav_layout_panel_subtitle">%1$d من %2$d مرئي · %3$s</string>
+    <plurals name="settings_nav_layout_panel_subtitle">
+        <item quantity="zero">لا عناصر مرئية: %1$d من %2$d · %3$s</item>
+        <item quantity="one">عنصر واحد مرئي: %1$d من %2$d · %3$s</item>
+        <item quantity="two">عنصران مرئيان: %1$d من %2$d · %3$s</item>
+        <item quantity="few">%1$d من %2$d عناصر مرئية · %3$s</item>
+        <item quantity="many">%1$d من %2$d عنصرًا مرئيًا · %3$s</item>
+        <item quantity="other">%1$d من %2$d عنصر مرئي · %3$s</item>
+    </plurals>
     <string name="settings_nav_layout_panel_title">تخطيط التنقل</string>
     <string name="settings_nav_layout_preset_builder">المُنشئ</string>
     <string name="settings_nav_layout_preset_custom">مخصص</string>

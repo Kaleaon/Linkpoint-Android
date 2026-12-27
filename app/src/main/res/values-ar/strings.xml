@@ -2886,7 +2886,7 @@
     <string name="snapshot_preview_flickr_token_expired">انتهت صلاحية تفويض Flickr. يُرجى إعادة ربط حسابك.</string>
     <string name="snapshot_preview_flickr_verifier_hint">لم يتم الرجوع تلقائيًا؟ أدخل رمز تحقق Flickr المكوّن من 9 أرقام.</string>
     <string name="snapshot_preview_flickr_verifier_label">رمز التحقق</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">أدخل رمز التحقق من Flickr.</string>
     <string name="snapshot_preview_flickr_verify_action">إكمال تسجيل الدخول</string>
     <string name="snapshot_preview_freeze_frame_label">تجميد الإطار</string>
@@ -2947,8 +2947,14 @@
     <string name="snapshot_preview_uploading">تحميل طلقات سريعة إلى فوتو ألبوم…</string>
     <string name="social_identity_alt_of_badge">حساب بديل لـ %1$s</string>
     <string name="social_identity_alt_single_badge">حساب بديل واحد مرتبط</string>
-    <string name="social_identity_alts_count_badge">%1$d حسابات بديلة مرتبطة</string>
-    <string name="social_identity_encounter_history_section">سجل اللقاءات</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="zero">لا حسابات بديلة مرتبطة (%1$d)</item>
+        <item quantity="one">حساب بديل واحد مرتبط (%1$d)</item>
+        <item quantity="two">حسابان بديلان مرتبطان (%1$d)</item>
+        <item quantity="few">%1$d حسابات بديلة مرتبطة</item>
+        <item quantity="many">%1$d حسابًا بديلًا مرتبطًا</item>
+        <item quantity="other">%1$d حساب بديل مرتبط</item>
+    </plurals>
     <string name="social_identity_link_alt_action">ربط حساب بديل</string>
     <string name="social_identity_link_alt_dialog_title">ربط حساب بديل بـ %1$s</string>
     <string name="social_identity_link_alt_empty">لا يوجد مقيمون مطابقون متاحون للربط.</string>
@@ -2961,11 +2967,32 @@
     <string name="social_identity_shared_note_label">مشتركة من حساب بديل مرتبط: %1$s</string>
     <string name="social_identity_unlink_alt_action">إلغاء الربط</string>
     <string name="social_identity_unlink_alt_cd">إلغاء ربط %1$s</string>
-    <string name="social_recent_encounter_count_only">اللقاء %1$d مرات</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="zero">لم يحدث لقاء (%1$d)</item>
+        <item quantity="one">حدث لقاء واحد (%1$d)</item>
+        <item quantity="two">حدث لقاءان (%1$d)</item>
+        <item quantity="few">اللقاء %1$d مرات</item>
+        <item quantity="many">اللقاء %1$d مرة</item>
+        <item quantity="other">اللقاء %1$d مرة</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">اللقاء في %1$s، %2$s</string>
-    <string name="social_recent_encounter_parcel_region_count">اللقاء في %1$s، %2$s · %3$d مرات</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="zero">اللقاء في %1$s، %2$s · لم يحدث لقاء (%3$d)</item>
+        <item quantity="one">اللقاء في %1$s، %2$s · لقاء واحد (%3$d)</item>
+        <item quantity="two">اللقاء في %1$s، %2$s · لقاءان (%3$d)</item>
+        <item quantity="few">اللقاء في %1$s، %2$s · %3$d مرات</item>
+        <item quantity="many">اللقاء في %1$s، %2$s · %3$d مرة</item>
+        <item quantity="other">اللقاء في %1$s، %2$s · %3$d مرة</item>
+    </plurals>
     <string name="social_recent_encounter_region">اللقاء في %1$s</string>
-    <string name="social_recent_encounter_region_count">اللقاء في %1$s · %2$d مرات</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="zero">اللقاء في %1$s · لم يحدث لقاء (%2$d)</item>
+        <item quantity="one">اللقاء في %1$s · لقاء واحد (%2$d)</item>
+        <item quantity="two">اللقاء في %1$s · لقاءان (%2$d)</item>
+        <item quantity="few">اللقاء في %1$s · %2$d مرات</item>
+        <item quantity="many">اللقاء في %1$s · %2$d مرة</item>
+        <item quantity="other">اللقاء في %1$s · %2$d مرة</item>
+    </plurals>
     <string name="sound_notif_channel_radar_alerts_desc">وصول ومغادرة الصور الرمزية المكتشفة بالرادار</string>
     <string name="sound_notif_channel_radar_alerts_title">حضور الرادار</string>
     <string name="sound_spoken_readout_channel_group_chat">المجموعات والمؤتمرات</string>
@@ -3579,7 +3606,6 @@
     <string name="world_quick_prefs_catalog_subtitle">ثبّت عناصر تحكم العارض المختارة أعلى التفضيلات السريعة.</string>
     <string name="world_quick_prefs_catalog_title">إضافة إعداد</string>
     <string name="world_quick_prefs_catalog_type_choice">اختيار</string>
-    <string name="world_quick_prefs_catalog_type_slider">شريط تمرير</string>
     <string name="world_quick_prefs_catalog_type_slider_range">شريط تمرير · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">مفتاح تبديل</string>
     <string name="world_quick_prefs_edit_add_setting">إضافة إعداد</string>
@@ -3604,7 +3630,14 @@
     <string name="world_quick_prefs_edit_reset_confirm_title">إعادة تعيين تخطيط التفضيلات السريعة؟</string>
     <string name="world_quick_prefs_edit_sections_header">الأقسام</string>
     <string name="world_quick_prefs_edit_show_section_cd">إظهار قسم %1$s</string>
-    <string name="world_quick_prefs_edit_subtitle">تحرير التخطيط · %1$d مثبت</string>
+    <plurals name="world_quick_prefs_edit_subtitle">
+        <item quantity="zero">تحرير التخطيط · لا عناصر مثبتة (%1$d)</item>
+        <item quantity="one">تحرير التخطيط · عنصر واحد مثبت (%1$d)</item>
+        <item quantity="two">تحرير التخطيط · عنصران مثبتان (%1$d)</item>
+        <item quantity="few">تحرير التخطيط · %1$d عناصر مثبتة</item>
+        <item quantity="many">تحرير التخطيط · %1$d عنصرًا مثبتًا</item>
+        <item quantity="other">تحرير التخطيط · %1$d عنصر مثبت</item>
+    </plurals>
     <string name="world_quick_prefs_empty_hidden_hint">جميع أقسام التفضيلات السريعة مخفية. اضغط على تحرير للتخصيص أو استعادة الإعدادات الافتراضية.</string>
     <string name="world_quick_prefs_section_audio">الصوت والنغمات</string>
     <string name="world_quick_prefs_section_beacons">المنارات والتمييز</string>

@@ -1032,7 +1032,11 @@
     <string name="texture_console_state_stream">FLUX</string>
     <string name="texture_console_subtitle_format">%1$s résidentes · %2$s en file</string>
     <string name="texture_console_title">Console de textures</string>
-    <string name="texture_console_truncated_notice">Affichage des %1$d premières textures sur %2$d</string>
+    <plurals name="texture_console_truncated_notice">
+        <item quantity="one">Affichage de la première texture sur %2$d (%1$d)</item>
+        <item quantity="many">Affichage des %1$d premières textures sur %2$d</item>
+        <item quantity="other">Affichage des %1$d premières textures sur %2$d</item>
+    </plurals>
     <string name="texture_console_vram_summary">Mémoire vidéo %1$s / %2$s Mo (%3$s)</string>
     <plurals name="unpack_accepted_unconfirmed_from">
         <item quantity="one">Accepté de %1$s (%2$d élément) ; livraison non confirmée — vérifiez votre inventaire.</item>
@@ -1927,7 +1931,11 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Archive de projet studio .pfs invalide ou illisible.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">JSON invalide dans le plan de studio .pfs.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">Une entrée de texture locale ne possède pas d\'UUID localTextureId valide.</string>
-    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">Le plan studio contient %1$d prims, ce qui dépasse la limite maximale autorisée de %2$d prims.</string>
+    <plurals name="world_build_rez_studio_plan_parse_prim_limit_exceeded">
+        <item quantity="one">Le plan studio contient %1$d prim, ce qui dépasse la limite maximale autorisée de %2$d prims.</item>
+        <item quantity="many">Le plan studio contient %1$d prims, ce qui dépasse la limite maximale autorisée de %2$d prims.</item>
+        <item quantity="other">Le plan studio contient %1$d prims, ce qui dépasse la limite maximale autorisée de %2$d prims.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="one">L\'index du prim racine %1$d est hors plage pour %2$d prim.</item>
         <item quantity="many">L\'index du prim racine %1$d est hors plage pour %2$d prims.</item>
@@ -2068,7 +2076,11 @@
         <item quantity="other">%1$d prims modifiables</item>
     </plurals>
     <string name="world_build_studio_bulk_content_perms_permissions">Autorisations</string>
-    <string name="world_build_studio_bulk_content_perms_progress">Mise à jour de %1$d sur %2$d éléments correspondants · %3$d ignorés</string>
+    <plurals name="world_build_studio_bulk_content_perms_progress">
+        <item quantity="one">Mise à jour de %1$d sur %2$d élément correspondant · %3$d ignorés</item>
+        <item quantity="many">Mise à jour de %1$d sur %2$d éléments correspondants · %3$d ignorés</item>
+        <item quantity="other">Mise à jour de %1$d sur %2$d éléments correspondants · %3$d ignorés</item>
+    </plurals>
     <string name="world_build_studio_bulk_content_perms_scope_label">Portée</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">Tout l\'ensemble lié</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">Prim sélectionné</string>

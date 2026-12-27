@@ -2604,7 +2604,7 @@
     <string name="snapshot_preview_flickr_token_expired">La autorización de Flickr ha caducado. Vuelve a conectar tu cuenta.</string>
     <string name="snapshot_preview_flickr_verifier_hint">¿No regresó automáticamente? Introduce el código de verificación de 9 dígitos de Flickr.</string>
     <string name="snapshot_preview_flickr_verifier_label">Código de verificación</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Introduce el código de verificación de Flickr.</string>
     <string name="snapshot_preview_flickr_verify_action">Completar inicio de sesión</string>
     <string name="snapshot_preview_freeze_frame_label">Congelar cuadro</string>
@@ -2665,8 +2665,11 @@
     <string name="snapshot_preview_uploading">Subir instantáneas a Photo Album…</string>
     <string name="social_identity_alt_of_badge">Alt de %1$s</string>
     <string name="social_identity_alt_single_badge">1 alt vinculado</string>
-    <string name="social_identity_alts_count_badge">%1$d alts vinculados</string>
-    <string name="social_identity_encounter_history_section">Historial de encuentros</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="one">%1$d alt vinculado</item>
+        <item quantity="many">%1$d alts vinculados</item>
+        <item quantity="other">%1$d alts vinculados</item>
+    </plurals>
     <string name="social_identity_link_alt_action">Vincular alt</string>
     <string name="social_identity_link_alt_dialog_title">Vincular alt a %1$s</string>
     <string name="social_identity_link_alt_empty">No hay residentes coincidentes disponibles para vincular.</string>
@@ -2679,11 +2682,23 @@
     <string name="social_identity_shared_note_label">Compartida desde un alt vinculado: %1$s</string>
     <string name="social_identity_unlink_alt_action">Desvincular</string>
     <string name="social_identity_unlink_alt_cd">Desvincular a %1$s</string>
-    <string name="social_recent_encounter_count_only">Encontrado %1$d veces</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="one">Encontrado %1$d vez</item>
+        <item quantity="many">Encontrado %1$d veces</item>
+        <item quantity="other">Encontrado %1$d veces</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">Encontrado en %1$s, %2$s</string>
-    <string name="social_recent_encounter_parcel_region_count">Encontrado en %1$s, %2$s · %3$d veces</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="one">Encontrado en %1$s, %2$s · %3$d vez</item>
+        <item quantity="many">Encontrado en %1$s, %2$s · %3$d veces</item>
+        <item quantity="other">Encontrado en %1$s, %2$s · %3$d veces</item>
+    </plurals>
     <string name="social_recent_encounter_region">Encontrado en %1$s</string>
-    <string name="social_recent_encounter_region_count">Encontrado en %1$s · %2$d veces</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="one">Encontrado en %1$s · %2$d vez</item>
+        <item quantity="many">Encontrado en %1$s · %2$d veces</item>
+        <item quantity="other">Encontrado en %1$s · %2$d veces</item>
+    </plurals>
     <string name="sound_notif_channel_radar_alerts_desc">Llegadas y salidas de avatares detectadas por el radar</string>
     <string name="sound_notif_channel_radar_alerts_title">Presencia del radar</string>
     <string name="sound_spoken_readout_channel_group_chat">Grupos y conferencias</string>
@@ -3261,7 +3276,6 @@
     <string name="world_quick_prefs_catalog_subtitle">Fija controles seleccionados del visor en la parte superior de Preferencias rápidas.</string>
     <string name="world_quick_prefs_catalog_title">Añadir ajuste</string>
     <string name="world_quick_prefs_catalog_type_choice">Opción</string>
-    <string name="world_quick_prefs_catalog_type_slider">Control deslizante</string>
     <string name="world_quick_prefs_catalog_type_slider_range">Control deslizante · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">Interruptor</string>
     <string name="world_quick_prefs_edit_add_setting">Añadir ajuste</string>
@@ -3286,7 +3300,11 @@
     <string name="world_quick_prefs_edit_reset_confirm_title">¿Restablecer diseño de Preferencias rápidas?</string>
     <string name="world_quick_prefs_edit_sections_header">SECCIONES</string>
     <string name="world_quick_prefs_edit_show_section_cd">Mostrar sección %1$s</string>
-    <string name="world_quick_prefs_edit_subtitle">Editando diseño · %1$d fijados</string>
+    <plurals name="world_quick_prefs_edit_subtitle">
+        <item quantity="one">Editando diseño · %1$d fijado</item>
+        <item quantity="many">Editando diseño · %1$d fijados</item>
+        <item quantity="other">Editando diseño · %1$d fijados</item>
+    </plurals>
     <string name="world_quick_prefs_empty_hidden_hint">Todas las secciones de Preferencias rápidas están ocultas. Toca Editar para personalizar o restaurar los valores predeterminados.</string>
     <string name="world_quick_prefs_section_audio">Audio y tonos</string>
     <string name="world_quick_prefs_section_beacons">Balizas y resaltados</string>
