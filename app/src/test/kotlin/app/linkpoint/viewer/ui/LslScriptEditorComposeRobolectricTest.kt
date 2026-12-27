@@ -135,7 +135,7 @@ class LslScriptEditorComposeRobolectricTest {
         composeRule.waitForIdle()
 
         // Attempting to close while dirty triggers ConfirmDestructiveDialog instead of dismissing
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("lsl_close_button").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("lsl_discard_confirm").assertIsDisplayed()
         assert(!dismissed)

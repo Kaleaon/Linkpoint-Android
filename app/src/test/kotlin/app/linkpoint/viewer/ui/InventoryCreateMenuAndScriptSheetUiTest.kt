@@ -566,7 +566,7 @@ class InventoryCreateMenuAndScriptSheetUiTest {
         composeRule.onNodeWithTag("lsl_read_only_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("lsl_save_compile_button").assertDoesNotExist()
 
-        composeRule.onNodeWithTag("tool_panel_close").performClick()
+        composeRule.onNodeWithTag("lsl_close_button").performClick()
         composeRule.waitForIdle()
 
         // Action sheet via overflow button also opens the resolved script read-only.
@@ -606,7 +606,7 @@ class InventoryCreateMenuAndScriptSheetUiTest {
         composeRule.onNodeWithTag("lsl_read_only_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("lsl_save_compile_button").assertDoesNotExist()
 
-        composeRule.onNodeWithTag("tool_panel_close").performClick()
+        composeRule.onNodeWithTag("lsl_close_button").performClick()
         composeRule.waitForIdle()
 
         // Action sheet shows View Script and opens the resolved script in read-only mode.
@@ -646,7 +646,7 @@ class InventoryCreateMenuAndScriptSheetUiTest {
         composeRule.onNodeWithTag("lsl_read_only_badge").assertDoesNotExist()
         composeRule.onNodeWithTag("lsl_save_compile_button").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("tool_panel_close").performClick()
+        composeRule.onNodeWithTag("lsl_close_button").performClick()
         composeRule.waitForIdle()
 
         // Action sheet shows Edit Script and opens the resolved script in editable mode.

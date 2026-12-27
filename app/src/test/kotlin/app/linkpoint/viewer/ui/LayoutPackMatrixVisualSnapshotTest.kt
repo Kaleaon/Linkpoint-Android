@@ -219,6 +219,7 @@ class LayoutPackMatrixVisualSnapshotTest {
                     null
                 },
                 captureSnapshot = captureSnapshots,
+                collectFailures = failureReports,
             )
             val evaluation = LayoutInvariantBaseline.evaluate(
                 configName = config.name,
@@ -231,7 +232,7 @@ class LayoutPackMatrixVisualSnapshotTest {
         }
 
         assertTrue(
-            "Layout-pack invariant failures for bucket '$bucket' (${failureReports.size} pack(s)):\n" +
+            "Layout-pack failures for bucket '$bucket' (${failureReports.size} failure(s)):\n" +
                 failureReports.joinToString("\n"),
             failureReports.isEmpty(),
         )

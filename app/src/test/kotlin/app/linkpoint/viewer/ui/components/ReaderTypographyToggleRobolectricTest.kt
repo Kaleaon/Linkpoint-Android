@@ -353,7 +353,7 @@ class ReaderTypographyToggleRobolectricTest {
         val toggle = composeRule.onNodeWithTag(READER_TYPOGRAPHY_TOGGLE_TEST_TAG)
         val clearAll = composeRule.onNodeWithTag("script_debug_clear_all_button")
         val collapse = composeRule.onNodeWithTag("script_debug_collapse_toggle")
-        val close = composeRule.onNodeWithTag("tool_panel_close")
+        val close = composeRule.onNodeWithTag("script_debug_close_button")
 
         val _ = toggle.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         val _ = clearAll.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
@@ -516,7 +516,7 @@ class ReaderTypographyToggleRobolectricTest {
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .getUnclippedBoundsInRoot()
-        val closeBounds = composeRule.onNodeWithTag("tool_panel_close")
+        val closeBounds = composeRule.onNodeWithTag("script_debug_close_button")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .getUnclippedBoundsInRoot()

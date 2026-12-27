@@ -120,7 +120,7 @@ internal fun LoginTopBar(
             onClick = onOpenAppearance,
             contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
             modifier = btnMod
-                .defaultMinSize(minHeight = 48.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("login_appearance_button"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
@@ -184,7 +184,9 @@ internal fun LoginTopBar(
             )
         }
     }
-    if (wrapTopBar) {
+    // Six chips need ~640dp single-row; below that the weighted
+    // appearance chip collapses under the 48dp touch minimum.
+    if (wrapTopBar || maxWidth < 640.dp) {
         FlowRow(
             modifier = topBarModifier,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),

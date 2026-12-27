@@ -98,7 +98,7 @@ class OutfitLookbookSheetRobolectricTest {
         val _ = composeRule.onNodeWithTag("outfit_lookbook_search_field").assertIsDisplayed()
 
         // Closing invokes onClose
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("outfit_lookbook_close").performClick()
         assertTrue(closed)
     }
 
@@ -622,7 +622,7 @@ class OutfitLookbookSheetRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val closeBounds = composeRule.onNodeWithTag("tool_panel_close")
+        val closeBounds = composeRule.onNodeWithTag("outfit_lookbook_close")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .getUnclippedBoundsInRoot()

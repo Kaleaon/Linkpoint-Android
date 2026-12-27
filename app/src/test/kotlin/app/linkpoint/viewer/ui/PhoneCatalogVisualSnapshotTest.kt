@@ -292,6 +292,7 @@ class PhoneCatalogVisualSnapshotTest {
         }
 
         val allViolations = mutableListOf<LayoutInvariantViolation>()
+        val snapshotFailures = mutableListOf<String>()
         for ((index, entry) in entries.withIndex()) {
             if (index > 0) {
                 composeRule.runOnUiThread {
@@ -318,6 +319,7 @@ class PhoneCatalogVisualSnapshotTest {
                 entry = entry,
                 config = effectiveConfig,
                 file = snapshotFile,
+                collectFailures = snapshotFailures,
             )
         }
 
@@ -327,8 +329,10 @@ class PhoneCatalogVisualSnapshotTest {
             screenIds = entries.mapTo(linkedSetOf()) { it.id },
         )
         assertTrue(
-            evaluation.formatFailureReport(),
-            evaluation.isClean,
+            evaluation.formatFailureReport() +
+                "\nSnapshot failures (${snapshotFailures.size}):\n" +
+                snapshotFailures.joinToString("\n"),
+            evaluation.isClean && snapshotFailures.isEmpty(),
         )
     }
 
@@ -524,6 +528,7 @@ class PhoneCatalogVisualSnapshotTest {
                 config = config,
                 file = snapshotFile,
                 roborazziOptions = VisualSnapshotTestSupport.DEFAULT_SNAPSHOT_OPTIONS,
+                collectFailures = failureReports,
             )
             val evaluation = LayoutInvariantBaseline.evaluate(
                 configName = config.name,
@@ -536,7 +541,7 @@ class PhoneCatalogVisualSnapshotTest {
         }
 
         assertTrue(
-            "NavChrome layout-pack invariant failures (${failureReports.size} pack(s)):\n" +
+            "NavChrome layout-pack failures (${failureReports.size} failure(s)):\n" +
                 failureReports.joinToString("\n"),
             failureReports.isEmpty(),
         )

@@ -335,6 +335,7 @@ class CatalogOverlayVisualSnapshotTest {
 
         val invariantConfigName = CatalogOverlayVisualSnapshotSpec.invariantConfigName(bucket)
         val allObservedViolations = mutableListOf<LayoutInvariantViolation>()
+        val snapshotFailures = mutableListOf<String>()
 
         for (entry in entries) {
             entry.setup(app)
@@ -361,16 +362,18 @@ class CatalogOverlayVisualSnapshotTest {
 
             val dialogs = composeRule.onAllNodes(isDialog()).fetchSemanticsNodes()
             val filePath = snapshotOutputPath(surfaceId = entry.surfaceId, bucket = bucket)
-            if (dialogs.isNotEmpty()) {
-                composeRule.onAllNodes(isDialog())[dialogs.lastIndex].captureRoboImage(
-                    filePath = filePath,
-                    roborazziOptions = VisualSnapshotTestSupport.DEFAULT_SNAPSHOT_OPTIONS,
-                )
-            } else {
-                composeRule.onRoot().captureRoboImage(
-                    filePath = filePath,
-                    roborazziOptions = VisualSnapshotTestSupport.DEFAULT_SNAPSHOT_OPTIONS,
-                )
+            VisualSnapshotTestSupport.captureCollectingSnapshotFailures(snapshotFailures) {
+                if (dialogs.isNotEmpty()) {
+                    composeRule.onAllNodes(isDialog())[dialogs.lastIndex].captureRoboImage(
+                        filePath = filePath,
+                        roborazziOptions = VisualSnapshotTestSupport.DEFAULT_SNAPSHOT_OPTIONS,
+                    )
+                } else {
+                    composeRule.onRoot().captureRoboImage(
+                        filePath = filePath,
+                        roborazziOptions = VisualSnapshotTestSupport.DEFAULT_SNAPSHOT_OPTIONS,
+                    )
+                }
             }
 
             allObservedViolations += LayoutInvariantChecker.collectSurfaceViolations(
@@ -394,8 +397,10 @@ class CatalogOverlayVisualSnapshotTest {
             screenIds = entries.mapTo(linkedSetOf()) { it.surfaceId },
         )
         assertTrue(
-            evaluation.formatFailureReport(),
-            evaluation.isClean,
+            evaluation.formatFailureReport() +
+                "\nSnapshot failures (${snapshotFailures.size}):\n" +
+                snapshotFailures.joinToString("\n"),
+            evaluation.isClean && snapshotFailures.isEmpty(),
         )
     }
 
