@@ -122,8 +122,13 @@ internal fun PolishedGlassShell(
     val showBottomDock = !compactPolicy.hideBottomBar && !imeVisible
     val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(state.viewportWidthDp)
     val bookDockWidthDp = if (!compactPolicy.useStartRail) bookLeadingPaneWidthDp else null
+    val dockAvailableWidthDp = rememberFloatingDockAvailableWidthDp(
+        outerHorizontalMarginDp = panelGap,
+        bookDockWidthDp = bookDockWidthDp,
+        viewportWidthDp = state.viewportWidthDp,
+    )
     val forceScrollBookDock = bookDockWidthDp != null && shouldScrollCompactNavBar(
-        windowWidthDp = bookDockWidthDp,
+        windowWidthDp = dockAvailableWidthDp,
         fontScale = currentEffectiveFontScale(),
     )
     var bottomDockHeightPx by remember { mutableIntStateOf(0) }
@@ -427,6 +432,7 @@ internal fun PolishedGlassShell(
                                 applySurfaceTreatment = true,
                                 verticalArrangement = Arrangement.Center,
                                 clampToBookLeadingPane = false,
+                                availableWidthDpOverride = dockAvailableWidthDp,
                                 containerModifier = Modifier.testTag("shell_polished_dock"),
                             ) {
                                 val activeDockTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
