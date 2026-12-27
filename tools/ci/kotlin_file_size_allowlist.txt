@@ -82,7 +82,6 @@ viewer-host/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt 
 viewer-host/src/main/kotlin/app/linkpoint/viewer/input/WorldInput.kt 2192
 viewer-host/src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionLogic.kt 4124
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt 7502
-viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudCoordinator.kt 4943
 world/src/main/kotlin/app/linkpoint/viewer/world/ArSpatialInspectorRenderer.kt 2370
 world/src/main/kotlin/app/linkpoint/viewer/world/OfflineDressingRoomRenderer.kt 2918
 world/src/main/kotlin/app/linkpoint/viewer/world/SnapshotCapture.kt 2880
