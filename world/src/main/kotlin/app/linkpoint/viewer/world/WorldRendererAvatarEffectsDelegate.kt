@@ -12,7 +12,6 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_A11Y_SCENE_DISTANCE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_VIRTUAL_SCENE_NODES
 import app.linkpoint.viewer.world.WorldRenderer.Companion.WHITE_APPEARANCE
-import app.linkpoint.viewer.world.WorldRenderer.Drawn
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
@@ -967,6 +966,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 face.destroy(engine)
             }
             parcelOverlayFaces.clear()
+            parcelOverlayGeometryBytes = 0L
         }
     }
 
@@ -1075,6 +1075,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 scene.addEntity(ent)
                 parcelOverlayEntities.add(ent)
                 parcelOverlayFaces.add(gpuFace)
+                parcelOverlayGeometryBytes += gpuFace.estimatedGpuBytes()
             }
         }
     }

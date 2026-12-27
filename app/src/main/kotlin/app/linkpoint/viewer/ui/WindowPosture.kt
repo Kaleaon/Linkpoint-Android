@@ -1190,6 +1190,43 @@ internal fun resolveAdaptiveColumnCount(
 }
 
 /**
+ * Resolves the column count (1..[maxColumns]) for a width-driven adaptive tile grid.
+ *
+ * Collapses to `1` when [maxColumns] <= `1`, [effectiveFontScale] reaches [collapseFontScale]
+ * (default `1.5f`), or [containerWidth] is below [minColumnWidth] (or non-positive/non-finite).
+ * Otherwise computes the maximum number of [minColumnWidth] columns separated by
+ * [horizontalSpacing] that fit within [containerWidth], clamped to `1..maxColumns`.
+ */
+internal fun resolveAdaptiveTileColumnCount(
+    containerWidth: Dp,
+    effectiveFontScale: Float,
+    minColumnWidth: Dp,
+    horizontalSpacing: Dp = 0.dp,
+    maxColumns: Int = 4,
+    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+): Int {
+    if (maxColumns <= 1) return 1
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    val safeCollapseScale = if (collapseFontScale.isFinite()) {
+        collapseFontScale.coerceAtLeast(0f)
+    } else {
+        LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
+    }
+    if (safeScale >= safeCollapseScale) return 1
+
+    val widthDp = containerWidth.value
+    val minColDp = minColumnWidth.value
+    if (!widthDp.isFinite() || widthDp <= 0f || !minColDp.isFinite() || minColDp <= 0f) {
+        return 1
+    }
+    if (widthDp < minColDp) return 1
+
+    val spacingDp = if (horizontalSpacing.value.isFinite()) horizontalSpacing.value.coerceAtLeast(0f) else 0f
+    val fittingColumns = ((widthDp + spacingDp) / (minColDp + spacingDp)).toInt()
+    return fittingColumns.coerceIn(1, maxColumns)
+}
+
+/**
  * Returns `true` when an inline numeric/control row (such as Build Studio axis rows) has enough
  * horizontal room ([containerWidth] >= [minInlineWidth]) and text scale is below
  * [collapseFontScale] (default `1.5f`) to stay on a single horizontal line rather than stacking.
@@ -1219,24 +1256,6 @@ internal fun shouldUseCompactHeaderLayout(
     val safeWidth = containerWidth.coerceAtLeast(0.dp)
     val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
     return safeWidth < minExpandedWidth.coerceAtLeast(0.dp) || safeScale > collapseFontScale
-}
-
-/**
- * Composable wrapper around [shouldUseSingleColumnLayout] that reads [currentEffectiveFontScale].
- */
-@Composable
-internal fun rememberShouldUseSingleColumnLayout(
-    containerWidth: Dp,
-    minTwoColumnWidth: Dp = ADAPTIVE_TWO_COLUMN_MIN_WIDTH,
-    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
-): Boolean {
-    val effectiveScale = currentEffectiveFontScale()
-    return shouldUseSingleColumnLayout(
-        containerWidth = containerWidth,
-        effectiveFontScale = effectiveScale,
-        minTwoColumnWidth = minTwoColumnWidth,
-        collapseFontScale = collapseFontScale,
-    )
 }
 
 /**

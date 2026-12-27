@@ -16,12 +16,13 @@ val LOCAL_TEST_SUITE_MARKER_PATHS: List<String> =
         "viewer-data/src/test",
         "media-audio/src/test",
         "viewer-host/src/test",
+        "wear-contract/src/test",
         "core/src/test",
         "mockgrid",
     )
 
 /**
- * Returns `true` when any of the eight local test-suite directories exist under the root project
+ * Returns `true` when any of the nine local test-suite directories exist under the root project
  * directory.
  *
  * Reads directory existence via `project.isolated.rootProject.projectDirectory` to preserve Gradle

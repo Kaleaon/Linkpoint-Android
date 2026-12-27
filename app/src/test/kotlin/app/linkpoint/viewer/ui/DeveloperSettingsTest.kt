@@ -281,6 +281,10 @@ class DeveloperSettingsTest {
         )
         val loginSrc = readAppSources(
             "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/LoginHeaderAndBanners.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/LoginFormSections.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/LoginAuthAndLayoutHelpers.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/LoginCardShell.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/LoginStartupOverlay.kt",
         )
         val worldSrc = readAppSources(

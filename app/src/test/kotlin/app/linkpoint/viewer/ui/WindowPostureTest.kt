@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.window.layout.FoldingFeature
@@ -2171,5 +2172,224 @@ class WindowPostureTest {
         // Large text (> 1.3x, e.g. 1.5x / 2.0x) wraps header even on wide tablets.
         assertTrue(shouldUseCompactHeaderLayout(containerWidth = 840.dp, effectiveFontScale = 1.5f))
         assertTrue(shouldUseCompactHeaderLayout(containerWidth = 1024.dp, effectiveFontScale = 2.0f))
+    }
+
+    @Test
+    fun resolveAdaptiveTileColumnCount_scalesAcrossOneToFourColumns() {
+        // Layout packs: minColumnWidth = 176.dp, spacing = 8.dp, maxColumns = 4
+        assertEquals(
+            1,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 320.dp,
+                effectiveFontScale = 1.0f,
+                minColumnWidth = 176.dp,
+                horizontalSpacing = 8.dp,
+                maxColumns = 4,
+            ),
+        )
+        assertEquals(
+            1,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 359.dp,
+                effectiveFontScale = 1.0f,
+                minColumnWidth = 176.dp,
+                horizontalSpacing = 8.dp,
+                maxColumns = 4,
+            ),
+        )
+        assertEquals(
+            2,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 360.dp,
+                effectiveFontScale = 1.0f,
+                minColumnWidth = 176.dp,
+                horizontalSpacing = 8.dp,
+                maxColumns = 4,
+            ),
+        )
+        assertEquals(
+            3,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 640.dp,
+                effectiveFontScale = 1.0f,
+                minColumnWidth = 176.dp,
+                horizontalSpacing = 8.dp,
+                maxColumns = 4,
+            ),
+        )
+        assertEquals(
+            4,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 728.dp,
+                effectiveFontScale = 1.0f,
+                minColumnWidth = 176.dp,
+                horizontalSpacing = 8.dp,
+                maxColumns = 4,
+            ),
+        )
+        assertEquals(
+            4,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 1280.dp,
+                effectiveFontScale = 1.3f,
+                minColumnWidth = 176.dp,
+                horizontalSpacing = 8.dp,
+                maxColumns = 4,
+            ),
+        )
+
+        // Colour presets: minColumnWidth = 260.dp, spacing = 8.dp, maxColumns = 3
+        assertEquals(
+            1,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 412.dp,
+                effectiveFontScale = 1.0f,
+                minColumnWidth = 260.dp,
+                horizontalSpacing = 8.dp,
+                maxColumns = 3,
+            ),
+        )
+        assertEquals(
+            2,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 640.dp,
+                effectiveFontScale = 1.0f,
+                minColumnWidth = 260.dp,
+                horizontalSpacing = 8.dp,
+                maxColumns = 3,
+            ),
+        )
+        assertEquals(
+            3,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 860.dp,
+                effectiveFontScale = 1.0f,
+                minColumnWidth = 260.dp,
+                horizontalSpacing = 8.dp,
+                maxColumns = 3,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveAdaptiveTileColumnCount_collapsesOnLargeFontScaleAndGuardsInvalidInputs() {
+        // Collapses to 1 column at 1.5x and 2.0x font scale even on wide viewports.
+        assertEquals(
+            1,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 1024.dp,
+                effectiveFontScale = 1.5f,
+                minColumnWidth = 160.dp,
+                horizontalSpacing = 8.dp,
+                maxColumns = 4,
+            ),
+        )
+        assertEquals(
+            1,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 1024.dp,
+                effectiveFontScale = 2.0f,
+                minColumnWidth = 160.dp,
+                horizontalSpacing = 8.dp,
+                maxColumns = 4,
+            ),
+        )
+
+        // maxColumns <= 1 always returns 1.
+        assertEquals(
+            1,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 1024.dp,
+                effectiveFontScale = 1.0f,
+                minColumnWidth = 160.dp,
+                horizontalSpacing = 8.dp,
+                maxColumns = 1,
+            ),
+        )
+        assertEquals(
+            1,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 1024.dp,
+                effectiveFontScale = 1.0f,
+                minColumnWidth = 160.dp,
+                horizontalSpacing = 8.dp,
+                maxColumns = 0,
+            ),
+        )
+
+        // Non-positive or sub-minColumnWidth container widths return 1.
+        assertEquals(
+            1,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 0.dp,
+                effectiveFontScale = 1.0f,
+                minColumnWidth = 160.dp,
+            ),
+        )
+        assertEquals(
+            1,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = (-100).dp,
+                effectiveFontScale = 1.0f,
+                minColumnWidth = 160.dp,
+            ),
+        )
+        assertEquals(
+            1,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 159.dp,
+                effectiveFontScale = 1.0f,
+                minColumnWidth = 160.dp,
+            ),
+        )
+
+        // Non-positive minColumnWidth returns 1.
+        assertEquals(
+            1,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 800.dp,
+                effectiveFontScale = 1.0f,
+                minColumnWidth = 0.dp,
+            ),
+        )
+        assertEquals(
+            1,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 800.dp,
+                effectiveFontScale = 1.0f,
+                minColumnWidth = (-16).dp,
+            ),
+        )
+
+        // Non-finite font scale falls back safely to 1.0f; negative/non-finite spacing clamps to 0.dp.
+        assertEquals(
+            4,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 800.dp,
+                effectiveFontScale = Float.NaN,
+                minColumnWidth = 160.dp,
+                horizontalSpacing = (-8).dp,
+                maxColumns = 4,
+            ),
+        )
+        assertEquals(
+            4,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 800.dp,
+                effectiveFontScale = Float.POSITIVE_INFINITY,
+                minColumnWidth = 160.dp,
+                horizontalSpacing = Dp.Unspecified,
+                maxColumns = 4,
+            ),
+        )
+        assertEquals(
+            1,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = Dp.Unspecified,
+                effectiveFontScale = 1.0f,
+                minColumnWidth = 160.dp,
+                maxColumns = 4,
+            ),
+        )
     }
 }

@@ -21,14 +21,18 @@ OpenSim grid logins: a Linkpoint account never replaces a grid login.
   transaction with a current-user UID check, server timestamps and memory-only
   Firestore caching. Failed mirroring does not invalidate Firebase Auth sign-in;
   another sign-in can retry the mirror. Provider names are metadata, not privileges.
-- **Crashlytics** — SDK + Gradle plugin, including the NDK variant for native
-  crashes. No custom keys, logs, or user identifiers are set. Automatic
-  crash/ANR collection is disabled in the Android manifest at SDK initialization.
-  The existing Linkpoint bug-report settings govern a separate sanitized pipeline;
-  they do not authorize Firebase crash uploads. Add dedicated informed opt-in and
-  collection controls before enabling Crashlytics. Mapping/native symbol uploads are disabled in `app/build.gradle.kts` until CI has Firebase
-  credentials (release builds are unminified, so there is no mapping file;
-  an unauthenticated symbol upload would fail the release build).
+- **Crashlytics** — JVM SDK + Gradle plugin (`firebase-crashlytics`). The NDK
+  variant (`firebase-crashlytics-ndk`) is intentionally omitted until dedicated
+  informed user opt-in and CI native symbol upload credentials are enabled,
+  avoiding unused uncompressed native `.so` binaries in release APKs. No custom
+  keys, logs, or user identifiers are set. Automatic crash/ANR collection is
+  disabled in the Android manifest at SDK initialization. The existing Linkpoint
+  bug-report settings govern a separate sanitized pipeline; they do not authorize
+  Firebase crash uploads. Add dedicated informed opt-in and collection controls
+  before enabling Crashlytics. Mapping/native symbol uploads are disabled in
+  `app/build.gradle.kts` until CI has Firebase credentials (release builds are
+  unminified, so there is no mapping file; an unauthenticated symbol upload
+  would fail the release build).
 - **App Distribution** — Gradle plugin applied with `artifactType = "APK"` on
   the release build type. No testers or groups are configured in the repo;
   uploading a build (`:app:appDistributionUploadRelease`) needs Firebase
@@ -86,10 +90,12 @@ includes this public configuration; arbitrary credential files remain excluded.
    `refresh-verification-metadata` workflow on the PR (maintainer dispatch
    with `pr_number`), per `AGENTS.md`.
 4. **Crashlytics opt-in and release validation.** Keep automatic collection off
-   until an independently reviewed consent flow and release-build test exist.
-   Crashlytics symbol uploads / App Distribution uploads from CI need a
-   Firebase service account credential in CI; flip
-   `mappingFileUploadEnabled`/`nativeSymbolUploadEnabled` and add tester
+   and `firebase-crashlytics-ndk` omitted until an independently reviewed
+   consent flow, CI native symbol upload credentials, and release-build test
+   exist. Crashlytics symbol uploads / App Distribution uploads from CI need a
+   Firebase service account credential in CI; re-add `firebase-crashlytics-ndk`
+   (updating `tools/ci/verify_apk_native_alignment.py`), flip
+   `mappingFileUploadEnabled`/`nativeSymbolUploadEnabled`, and add tester
    groups only once that exists. Workflow files are intentionally untouched
    by this change.
 
