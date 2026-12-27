@@ -703,6 +703,9 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
     AssetCacheManager.CONTRIBUTOR_GESTURE_SOUNDBOARD ->
         stringResource(R.string.settings_cache_shared_gesture_soundboard_label)
 
+    AssetCacheManager.CONTRIBUTOR_SCRIPT_DIALOG_SHORTCUTS ->
+        stringResource(R.string.settings_cache_shared_script_dialog_shortcuts_label)
+
     else ->
         contributorId
             .split('_', '-')

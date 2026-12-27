@@ -878,6 +878,7 @@
     <string name="settings_cache_shared_outfit_lookbook_label">Miniature del lookbook outfit</string>
     <string name="settings_cache_shared_performance_deck_label">Console performance</string>
     <string name="settings_cache_shared_rent_leases_label">Contratti di affitto</string>
+    <string name="settings_cache_shared_script_dialog_shortcuts_label">Scorciatoie finestre script</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Indice del diario di viaggio</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniature del diario di viaggio</string>
     <string name="settings_cache_shared_spatial_pins_label">Segnaposto spaziali</string>

@@ -1044,6 +1044,9 @@ class ViewerHost(
     @Volatile
     private var gestureSoundboardStoreRef: GestureSoundboardStore? = null
 
+    @Volatile
+    private var scriptDialogShortcutsStoreRef: ScriptDialogShortcutsStore? = null
+
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile
@@ -1428,6 +1431,12 @@ class ViewerHost(
                 id = AssetCacheManager.CONTRIBUTOR_GESTURE_SOUNDBOARD,
                 purgePriority = 21,
                 perGridBytesProvider = { gestureSoundboardStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_SCRIPT_DIALOG_SHORTCUTS,
+                purgePriority = 22,
+                perGridBytesProvider = { scriptDialogShortcutsStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
         ),
@@ -3013,7 +3022,7 @@ class ViewerHost(
     ).also { spatialPinStoreRef = it }
     val scriptDialogShortcutsStore = ScriptDialogShortcutsStore(
         rootDir = File(app.filesDir, "script_dialog_shortcuts"),
-    )
+    ).also { scriptDialogShortcutsStoreRef = it }
     val gestureSoundboardStore = GestureSoundboardStore(
         rootDir = File(app.filesDir, "gesture_soundboard"),
     ).also { gestureSoundboardStoreRef = it }
@@ -12990,6 +12999,9 @@ class ViewerHost(
         val _ = snapshotJournalStore.clearGrid(gridCacheKey)
         val _ = spatialPinStore.clearGrid(gridCacheKey)
         val _ = scriptDialogShortcutsStore.clearGrid(gridCacheKey)
+        for (accountScope in exclusiveScopesToPurge) {
+            val _ = scriptDialogShortcutsStore.clearAccount(accountScope)
+        }
         val _ = gestureSoundboardStore.clearGrid(gridCacheKey)
         for (accountScope in exclusiveScopesToPurge) {
             val _ = gestureSoundboardStore.clearAccount(accountScope)
@@ -13130,6 +13142,7 @@ class ViewerHost(
                                     val _ = outfitLookbookStore.clearAccount(accountScope)
                                     val _ = snapshotJournalStore.clearAccount(accountScope)
                                     val _ = spatialPinStore.clearAccount(accountScope)
+                                    val _ = scriptDialogShortcutsStore.clearAccount(accountScope)
                                     val _ = gestureSoundboardStore.clearAccount(accountScope)
                                     val _ = trackJournalStore.clearAccount(accountScope)
                                     parcelAudio.clearInMemoryTrackJournalIfAccountMatches(accountScope)
