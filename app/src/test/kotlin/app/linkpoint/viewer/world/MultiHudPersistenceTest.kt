@@ -11,6 +11,8 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.MultiHudStateCodec
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.loadMultiHudState
+import app.linkpoint.viewer.data.saveMultiHudState
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import app.linkpoint.viewer.world.shared.SharedWornHudTracker
 import kotlinx.coroutines.CoroutineScope

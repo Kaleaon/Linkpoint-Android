@@ -71,6 +71,7 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
@@ -834,7 +835,11 @@ fun MoreScreen(
                                         useDefaultBorder = false,
                                         tonalElevation = sectionElevation,
                                         shadowElevation = sectionElevation,
-                                        applySurfaceTreatment = !isFrosted && navChrome != NavChrome.SKEUOMORPH,
+                                        applySurfaceTreatment = resolveMoreSectionAppliesSurfaceTreatment(
+                                            isFrosted = isFrosted,
+                                            navChrome = navChrome,
+                                            hubChrome = hubChrome,
+                                        ),
                                         contentPadding = densityTokens.cardContentPadding,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -1113,8 +1118,8 @@ internal fun MoreHubTile(
         modifier =
         modifier
             .defaultMinSize(minHeight = 64.dp)
-            .then(tileDecor)
             .clip(tileShape)
+            .then(tileDecor)
             .audioClickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
@@ -1828,8 +1833,8 @@ internal fun MoreProfileCard(
         modifier =
         Modifier
             .fillMaxWidth()
-            .then(profileDecor)
             .clip(profileShape)
+            .then(profileDecor)
             .audioClickable(role = Role.Button, onClick = onClick)
             .testTag("more_item_my_profile"),
     ) {

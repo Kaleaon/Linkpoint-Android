@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.applyLocalMeshOverride
 import app.linkpoint.core.clearLocalMeshBindings
 import app.linkpoint.core.clearLocalMeshOverride
@@ -7,13 +8,16 @@ import app.linkpoint.core.clearLocalMeshes
 import app.linkpoint.core.reloadLocalMesh
 import app.linkpoint.core.removeLocalMesh
 import app.linkpoint.core.rezLocalMeshPlaceholder
+import app.linkpoint.core.scene.LocalMeshBudgetExceededException
 import app.linkpoint.core.scene.LocalMeshEntry
 import app.linkpoint.core.scene.LocalMeshObjectRestore
+import app.linkpoint.core.scene.LocalMeshRegistry
 import app.linkpoint.core.scene.MeshLodLevelOption
 import app.linkpoint.core.scene.MeshLodSourceMode
 import app.linkpoint.core.scene.MeshLodTier
 import app.linkpoint.core.scene.MeshUploadEncoder
 import app.linkpoint.core.scene.MeshUploadOptions
+import app.linkpoint.core.trimLocalMeshes
 import java.util.UUID
 
 /**
@@ -35,6 +39,15 @@ class ViewerHostLocalMeshController(
         customLodSources: Map<MeshLodTier, Pair<String, ByteArray>> = emptyMap(),
         lastModifiedMs: Long? = null,
     ): LocalMeshEntry {
+        val activeMaxBytes = host.session.localMeshes.maxTotalBytes
+        if (sourceBytes.size.toLong() > activeMaxBytes) {
+            throw LocalMeshBudgetExceededException(activeMaxBytes, "Local mesh source exceeds resident mesh budget")
+        }
+        for ((_, pair) in customLodSources) {
+            if (pair.second.size.toLong() > activeMaxBytes) {
+                throw LocalMeshBudgetExceededException(activeMaxBytes, "Local mesh LOD source exceeds resident mesh budget")
+            }
+        }
         val parsed = MeshUploadEncoder.parseModel(sourceBytes, sourceFileName)
         MeshUploadEncoder.validateModelGeometry(parsed, label = displayName)
         val options = buildUploadOptions(parsed, customLodSources)
@@ -83,6 +96,17 @@ class ViewerHostLocalMeshController(
         sourceUri: String? = null,
         expectedContentVersion: Long? = null,
     ): LocalMeshEntry? {
+        val activeMaxBytes = host.session.localMeshes.maxTotalBytes
+        if (sourceBytes != null && sourceBytes.size.toLong() > activeMaxBytes) {
+            throw LocalMeshBudgetExceededException(activeMaxBytes, "Local mesh source exceeds resident mesh budget")
+        }
+        if (customLodSources != null) {
+            for ((_, pair) in customLodSources) {
+                if (pair.second.size.toLong() > activeMaxBytes) {
+                    throw LocalMeshBudgetExceededException(activeMaxBytes, "Local mesh LOD source exceeds resident mesh budget")
+                }
+            }
+        }
         val parsedCustomLods = customLodSources?.mapValues { (_, pair) ->
             pair.first to MeshUploadEncoder.parseModel(pair.second, pair.first)
         }
@@ -221,6 +245,36 @@ class ViewerHostLocalMeshController(
     fun evictLocalMeshIds(ids: Collection<UUID>) {
         if (ids.isEmpty()) return
         val _ = host.activeRenderEngineRegistry.dispatchEvictMeshes(ids)
+    }
+
+    /**
+     * Synchronize [ViewerSession.localMeshes] budget with [tier], evicting stale GPU mesh buffers
+     * and releasing unreferenced SAF URI grants for any entries evicted by the tightened cap.
+     */
+    fun syncLocalMeshBudget(tier: DeviceTier) {
+        val uriByIdBefore = snapshotActiveSourceUris()
+        val budget = LocalMeshRegistry.budgetForTier(tier)
+        val trimResult = host.session.localMeshes.updateBudget(
+            maxEntries = budget.maxEntries,
+            maxTotalBytes = budget.maxTotalBytes,
+        )
+        if (trimResult.evictedMeshIds.isNotEmpty()) {
+            evictLocalMeshIds(trimResult.evictedMeshIds)
+            releaseEvictedSourceUris(trimResult.evictedMeshIds, uriByIdBefore)
+        }
+    }
+
+    /**
+     * Trim session-scoped Local Meshes under OS memory pressure, evicting stale GPU mesh buffers
+     * and releasing unreferenced SAF URI grants for any evicted entries.
+     */
+    fun trimLocalMeshes(aggressive: Boolean) {
+        val uriByIdBefore = snapshotActiveSourceUris()
+        val evictedIds = host.session.trimLocalMeshes(aggressive = aggressive)
+        if (evictedIds.isNotEmpty()) {
+            evictLocalMeshIds(evictedIds)
+            releaseEvictedSourceUris(evictedIds, uriByIdBefore)
+        }
     }
 
     /** Clear transient object bindings and GPU caches on region change (preserving registered entries). */

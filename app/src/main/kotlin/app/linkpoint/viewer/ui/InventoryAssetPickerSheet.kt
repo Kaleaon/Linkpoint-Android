@@ -16,13 +16,13 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -48,7 +48,6 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -68,9 +67,13 @@ internal fun InventoryAssetPickerSheet(
     onSelect: (assetId: UUID, itemName: String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onFetchFolder: suspend (UUID, Boolean) -> Unit = { folderId, force ->
+        host.session.fetchInventoryFolder(folderId, force = force)
+    },
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val inv by session.inventory.collectAsStateWithLifecycle()
     val crawlProgress by session.inventoryCrawlProgress.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
@@ -88,29 +91,20 @@ internal fun InventoryAssetPickerSheet(
     }
     var currentFolderId by remember(assetType, effectiveUseLibrary, initialFolderId) { mutableStateOf(initialFolderId) }
     var searchQuery by remember(assetType) { mutableStateOf("") }
-    var loadingFolder by remember { mutableStateOf(false) }
-    var refreshNonce by remember { mutableIntStateOf(0) }
-    var handledRefreshNonce by remember { mutableIntStateOf(0) }
+    val fetchState = rememberInventoryPickerFetchState(assetType, effectiveUseLibrary)
 
-    LaunchedEffect(currentFolderId, refreshNonce, rlvaInventoryLocked) {
+    LaunchedEffect(currentFolderId, fetchState.retryNonce, rlvaInventoryLocked) {
+        fetchState.clearError()
         if (rlvaInventoryLocked) {
-            loadingFolder = false
+            fetchState.clearAll()
             return@LaunchedEffect
         }
         val folderId = currentFolderId ?: return@LaunchedEffect
-        val isManualRefresh = refreshNonce != handledRefreshNonce
-        handledRefreshNonce = refreshNonce
+        val isManualRefresh = fetchState.consumeManualRefresh()
         val shouldFetch = isManualRefresh || folderId !in inv.loaded
         if (!shouldFetch) return@LaunchedEffect
-        loadingFolder = true
-        try {
-            session.fetchInventoryFolder(folderId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // Best-effort folder load; empty state remains actionable.
-        } finally {
-            loadingFolder = false
+        val _ = fetchState.runFetch(context = context, logTag = "InventoryAssetPicker") {
+            onFetchFolder(folderId, isManualRefresh)
         }
     }
 
@@ -324,7 +318,7 @@ internal fun InventoryAssetPickerSheet(
                         modifier = Modifier.weight(1f),
                     )
                     ThemedIconButton(
-                        onClick = { refreshNonce++ },
+                        onClick = { fetchState.retry() },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("inventory_picker_refresh"),
@@ -340,7 +334,7 @@ internal fun InventoryAssetPickerSheet(
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
-            if (loadingFolder) {
+            if (fetchState.isLoading) {
                 Text(
                     text = stringResource(R.string.world_build_studio_picker_loading),
                     style = MaterialTheme.typography.bodySmall,
@@ -349,7 +343,14 @@ internal fun InventoryAssetPickerSheet(
                 )
             }
 
-            if (visible.folders.isEmpty() && visible.items.isEmpty() && !loadingFolder) {
+            val activeFolderLoadError = fetchState.errorMessage?.takeIf { !visible.isGlobalSearch && !fetchState.isLoading }
+            InventoryPickerFetchErrorBanner(
+                fetchState = fetchState,
+                visible = !visible.isGlobalSearch,
+                testTag = "inventory_picker_error_banner",
+            )
+
+            if (visible.folders.isEmpty() && visible.items.isEmpty() && !fetchState.isLoading && activeFolderLoadError == null) {
                 ThemedSurface(
                     containerColor = cs.surfaceContainerLow,
                     shape = MaterialTheme.shapes.small,
@@ -363,7 +364,7 @@ internal fun InventoryAssetPickerSheet(
                         modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                     )
                 }
-            } else {
+            } else if (visible.folders.isNotEmpty() || visible.items.isNotEmpty()) {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()

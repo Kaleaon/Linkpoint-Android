@@ -15,6 +15,7 @@ import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.alwaysShowFriends
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback

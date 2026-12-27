@@ -45,6 +45,7 @@ import app.linkpoint.viewer.world.gles.resolveGlesClearColor
 import app.linkpoint.viewer.world.gles.resolveGlesLocalProbeBinding
 import app.linkpoint.viewer.world.gles.resolveGlesOffscreenReflectionCaptureColorSpace
 import app.linkpoint.viewer.world.gles.runGlesConstrainedTierOffscreenRelease
+import app.linkpoint.viewer.world.gles.runWithMirroredWindingGuard
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.LocalProbeCullingVolume
@@ -56,6 +57,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -3496,5 +3498,201 @@ class GlesLocalProbeAndPlanarMirrorTest {
         )
         assertFalse("Box probe must set isSphere = false", boxUniforms.isSphere)
         assertEquals(Vec3(6f, 4f, 3f), boxUniforms.halfExtents)
+    }
+
+    @Test
+    fun planarMirrorCompositeSnippetAppliesSplitSumBrdfLutAndTangentNormalOffset() {
+        val pbrSnippet = GlesSkyIblShaderSnippets.planarMirrorCompositeSnippet("")
+        assertTrue(
+            "PBR planar mirror composite must weight specular by split-sum BRDF LUT (F0 * brdf.x + brdf.y)",
+            pbrSnippet.contains("mirrorRefl * (F0 * brdf.x + brdf.y) * mirrorStrength * ao"),
+        )
+        assertFalse(
+            "PBR planar mirror composite must not bypass the BRDF LUT with Fenv",
+            pbrSnippet.contains("* Fenv *"),
+        )
+        assertTrue(
+            "PBR planar mirror composite must compute clamped tangent-normal UV offset",
+            pbrSnippet.contains("clamp(tangentNormal.xy * 0.04, vec2(-0.04), vec2(0.04))"),
+        )
+        assertTrue(
+            "PBR planar mirror composite must apply mirrorNormalOffset before clamping mirrorUv",
+            pbrSnippet.contains("clamp(mirrorNdc * 0.5 + vec2(0.5) + mirrorNormalOffset, vec2(0.0), vec2(1.0))"),
+        )
+
+        val legacySnippet = GlesSkyIblShaderSnippets.legacyPlanarMirrorCompositeSnippet("")
+        assertTrue(
+            "Legacy planar mirror composite must compute clamped tangent-normal UV offset",
+            legacySnippet.contains("clamp(tangentNormal.xy * 0.04, vec2(-0.04), vec2(0.04))"),
+        )
+        assertTrue(
+            "Legacy planar mirror composite must apply mirrorNormalOffset before clamping mirrorUv",
+            legacySnippet.contains("clamp(mirrorNdc * 0.5 + vec2(0.5) + mirrorNormalOffset, vec2(0.0), vec2(1.0))"),
+        )
+
+        for (id in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
+            val es3 = GlesShaderCatalog.shaderPair(id, useEs3 = true)
+            assertTrue(
+                "ES 3.0 $id fragment shader must initialize tangentNormal to vec3(0.0, 0.0, 1.0)",
+                es3.fragmentSource.contains("vec3 tangentNormal = vec3(0.0, 0.0, 1.0);"),
+            )
+            assertTrue(
+                "ES 3.0 $id fragment shader must update tangentNormal = normalize(mapN) when normal-mapped",
+                es3.fragmentSource.contains("tangentNormal = normalize(mapN);"),
+            )
+            assertTrue(
+                "ES 3.0 $id fragment shader must include BRDF-weighted mirrorSpec",
+                es3.fragmentSource.contains("mirrorRefl * (F0 * brdf.x + brdf.y) * mirrorStrength * ao"),
+            )
+        }
+    }
+
+    @Test
+    fun filterPlanarMirrorTransparentExcludesMirrorsRespectsVisibilityAndFrustumCullsWithoutAllocating() {
+        val state = GlesPlanarReflectionCullingState()
+        val pose = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(128f, 138f, 25f),
+            up = Vec3(0f, 0f, 1f),
+        )
+        val mirror = testMirror(
+            localId = 6000L,
+            planePoint = Vec3(128f, 136f, 25f),
+            planeNormal = Vec3(0f, -1f, 0f),
+        )
+        state.updatePlanarMirrorFrustum(
+            eligible = true,
+            mirror = mirror,
+            pose = pose,
+            fovDegrees = 60f,
+            safeAspect = 16f / 9f,
+            near = 0.25f,
+            farDist = 128f,
+        )
+        val candidates = listOf(
+            SceneDrawCandidate(
+                obj = testSimObject(6002L, Vec3(128f, 110f, 25f)),
+                pos = Vec3(128f, 110f, 25f),
+                rot = Quat.IDENTITY,
+                distSq = 324f,
+                priorityTier = 2,
+                reflectionOnly = true,
+                visibilityMask = SceneDrawCandidate.PASS_PLANAR_MIRROR,
+            ),
+            SceneDrawCandidate(
+                obj = testSimObject(6003L, Vec3(148f, 128f, 25f)),
+                pos = Vec3(148f, 128f, 25f),
+                rot = Quat.IDENTITY,
+                distSq = 400f,
+                priorityTier = 2,
+                reflectionOnly = true,
+                visibilityMask = SceneDrawCandidate.PASS_LOCAL_PROBE,
+            ),
+            SceneDrawCandidate(
+                obj = testSimObject(6004L, Vec3(128f, 145f, 45f)),
+                pos = Vec3(128f, 145f, 45f),
+                rot = Quat.IDENTITY,
+                distSq = 689f,
+                priorityTier = 2,
+                reflectionOnly = true,
+                visibilityMask = SceneDrawCandidate.PASS_WATER_REFLECTION,
+            ),
+            SceneDrawCandidate(
+                obj = testSimObject(6005L, Vec3(128f, 112f, 25f), isAvatar = true),
+                pos = Vec3(128f, 112f, 25f),
+                rot = Quat.IDENTITY,
+                distSq = 256f,
+                priorityTier = 1,
+                reflectionOnly = true,
+                visibilityMask = SceneDrawCandidate.PASS_PLANAR_MIRROR or SceneDrawCandidate.PASS_LOCAL_PROBE,
+            ),
+        )
+        state.recordReflectionOnlyCandidates(candidates)
+
+        // Back-to-front ordered transparent items:
+        // 6000: translucent mirror prim (must be excluded to prevent feedback)
+        // 6001: static translucent glass in front of mirror (inside reflected frustum -> kept)
+        // 6002: mirror-only translucent item (in planarMirrorOnlyLocalIds -> kept)
+        // 6003: local-probe-only translucent item (excluded)
+        // 6004: water-only translucent item (excluded)
+        // 6005: mirror+probe translucent rigged hair (kept)
+        // 6006: static translucent prim far outside reflected frustum (culled)
+        // 6007: rigged translucent avatar hair outside static frustum (kept conservatively)
+        val transparent = listOf(
+            meshDrawItemAt(6000L, mirror.planePoint, isMirror = true, alpha = 0.5f),
+            meshDrawItemAt(6001L, Vec3(128f, 126f, 25f), alpha = 0.4f),
+            meshDrawItemAt(6002L, Vec3(128f, 110f, 25f), alpha = 0.5f),
+            meshDrawItemAt(6003L, Vec3(148f, 128f, 25f), isRigged = true, alpha = 0.5f),
+            meshDrawItemAt(6004L, Vec3(128f, 145f, 45f), alpha = 0.5f),
+            meshDrawItemAt(6005L, Vec3(128f, 112f, 25f), isRigged = true, alpha = 0.6f),
+            meshDrawItemAt(6006L, Vec3(128f, 240f, 25f), alpha = 0.5f),
+            meshDrawItemAt(6007L, Vec3(128f, 240f, 25f), isRigged = true, alpha = 0.5f),
+        )
+
+        val filtered = state.filterPlanarMirrorTransparent(transparent)
+        assertSame(
+            "filterPlanarMirrorTransparent must reuse planarMirrorTransparentScratch without allocating",
+            state.planarMirrorTransparentScratch,
+            filtered,
+        )
+        assertEquals(
+            "Filtered transparent mirror items must preserve back-to-front order and apply all exclusion/culling rules",
+            listOf(6001L, 6002L, 6005L, 6007L),
+            filtered.map { it.localId },
+        )
+    }
+
+    @Test
+    fun mirroredWindingGuardRestoresCcwWindingAndStateOnNormalCompletionAndException() {
+        val events = mutableListOf<String>()
+        var activeFlag = false
+
+        runWithMirroredWindingGuard(
+            setFrontFace = { mode -> events += if (mode == GLES20.GL_CW) "frontFace:CW" else "frontFace:CCW" },
+            setOffscreenReflectionPassActive = { active ->
+                activeFlag = active
+                events += "offscreen:$active"
+            },
+            onCompleted = { events += "completed" },
+            onAborted = { events += "aborted" },
+            onFinallyRestore = { events += "restoreClearColor" },
+        ) {
+            activeFlag = true
+            events += "draw"
+        }
+
+        assertFalse("offscreenReflectionPassActive must be false after normal completion", activeFlag)
+        assertEquals(
+            listOf("frontFace:CW", "draw", "offscreen:false", "frontFace:CCW", "completed", "restoreClearColor"),
+            events,
+        )
+
+        events.clear()
+        var caught: IllegalStateException? = null
+        try {
+            runWithMirroredWindingGuard(
+                setFrontFace = { mode -> events += if (mode == GLES20.GL_CW) "frontFace:CW" else "frontFace:CCW" },
+                setOffscreenReflectionPassActive = { active ->
+                    activeFlag = active
+                    events += "offscreen:$active"
+                },
+                onCompleted = { events += "completed" },
+                onAborted = { events += "aborted" },
+                onFinallyRestore = { events += "restoreClearColor" },
+            ) {
+                activeFlag = true
+                events += "draw:beforeThrow"
+                throw IllegalStateException("simulated offscreen draw error")
+            }
+        } catch (e: IllegalStateException) {
+            caught = e
+        }
+
+        assertNotNull("Exception thrown during offscreen draw must propagate", caught)
+        assertFalse("offscreenReflectionPassActive must be restored to false on exception", activeFlag)
+        assertEquals(
+            listOf("frontFace:CW", "draw:beforeThrow", "offscreen:false", "frontFace:CCW", "aborted", "restoreClearColor"),
+            events,
+        )
     }
 }

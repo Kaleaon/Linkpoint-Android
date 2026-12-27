@@ -527,6 +527,7 @@ fun ThemedModalDialog(
                 val renderSoftKeyBar = showSoftKeyBar &&
                     LocalKeypadMode.current.isKeypadActive &&
                     !imeVisible
+                // ui-audio-primitive: modal dialog primitive dispatches transition close audio via handleDismiss
                 val keyDispatchModifier = Modifier.onPreviewKeyEvent { keyEvent ->
                     if (
                         softKeyRegistry?.dispatchComposeKeyEvent(
@@ -688,6 +689,36 @@ fun resolveAdaptiveDialogSpec(
     return baseSpec.copy(
         maxWidth = baseSpec.maxWidth.coerceAtMost(safePaneWidthDp),
     )
+}
+
+/**
+ * Pure, JVM-testable resolver computing the base maximum width for [ThemedDialog] after applying
+ * the archetype default or explicit [applyReadingMeasure] override against [lookMeasure].
+ *
+ * When [applyReadingMeasure] is `null`, falls back to [AdaptiveDialogSpec.applyReadingMeasure]
+ * (`true` for [AdaptiveDialogArchetype.STANDARD], `false` for
+ * [AdaptiveDialogArchetype.CREATIVE_STUDIO]) regardless of whether an explicit [maxWidth] exceeds
+ * [DEFAULT_DIALOG_MAX_WIDTH]. Callers requiring wider non-reading layouts under editorial layout
+ * packs (such as Press `520.dp`) opt out explicitly via `applyReadingMeasure = false` or
+ * [AdaptiveDialogArchetype.CREATIVE_STUDIO].
+ */
+internal fun resolveThemedDialogBaseMaxWidth(
+    adaptiveDialogSpec: AdaptiveDialogSpec,
+    maxWidth: Dp? = null,
+    applyReadingMeasure: Boolean? = null,
+    lookMeasure: Dp? = null,
+): Dp {
+    val effectiveMaxWidth = maxWidth ?: adaptiveDialogSpec.maxWidth
+    val effectiveApplyReadingMeasure = applyReadingMeasure ?: adaptiveDialogSpec.applyReadingMeasure
+    return if (effectiveMaxWidth != Dp.Unspecified) {
+        if (effectiveApplyReadingMeasure && lookMeasure != null && lookMeasure != Dp.Unspecified && lookMeasure > 0.dp) {
+            lookMeasure.coerceAtMost(effectiveMaxWidth)
+        } else {
+            effectiveMaxWidth
+        }
+    } else {
+        Dp.Unspecified
+    }
 }
 
 /**
@@ -964,22 +995,13 @@ internal fun ThemedDialog(
                         windowHeightDp = windowHeightDp,
                         safePaneWidthDp = if (safePane.isConstrained) safePane.paneWidthDp else Dp.Unspecified,
                     )
-                    val effectiveMaxWidth = maxWidth ?: adaptiveDialogSpec.maxWidth
                     val effectiveMaxHeight = maxHeight ?: adaptiveDialogSpec.maxHeight
-                    val effectiveApplyReadingMeasure = applyReadingMeasure ?: if (maxWidth != null) {
-                        maxWidth != Dp.Unspecified && maxWidth <= DEFAULT_DIALOG_MAX_WIDTH
-                    } else {
-                        adaptiveDialogSpec.applyReadingMeasure
-                    }
-                    val baseMaxWidth = if (effectiveMaxWidth != Dp.Unspecified) {
-                        if (effectiveApplyReadingMeasure) {
-                            resolvedLook.measure?.coerceAtMost(effectiveMaxWidth) ?: effectiveMaxWidth
-                        } else {
-                            effectiveMaxWidth
-                        }
-                    } else {
-                        Dp.Unspecified
-                    }
+                    val baseMaxWidth = resolveThemedDialogBaseMaxWidth(
+                        adaptiveDialogSpec = adaptiveDialogSpec,
+                        maxWidth = maxWidth,
+                        applyReadingMeasure = applyReadingMeasure,
+                        lookMeasure = resolvedLook.measure,
+                    )
                     val dialogMaxWidth = if (safePane.isConstrained && safePane.paneWidthDp > 0.dp) {
                         if (baseMaxWidth != Dp.Unspecified) {
                             baseMaxWidth.coerceAtMost(safePane.paneWidthDp)
@@ -1030,6 +1052,7 @@ internal fun ThemedDialog(
                             },
                         )
                         .accessibleOverlayPane(paneTitleText)
+                        // ui-audio-primitive: alert dialog primitive dispatches transition close audio via handleDismiss
                         .onPreviewKeyEvent { keyEvent ->
                             if (
                                 softKeyRegistry?.dispatchComposeKeyEvent(

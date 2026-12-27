@@ -4188,13 +4188,17 @@ class UiLocalizationCoverageTest {
             "viewer/ui/GroupListSortFilter.kt" to setOf("locale_root"),
             "viewer/ui/GroupsChat.kt" to setOf("locale_root"),
             "viewer/ui/LslScriptEditorDialog.kt" to setOf("locale_root"),
+            "viewer/ui/MaterialEditorDialog.kt" to setOf("locale_root"),
             "viewer/ui/OfflineCompanionHubLogic.kt" to setOf("locale_root"),
+            "viewer/ui/OutfitColorMatcherUi.kt" to setOf("locale_root"),
             "viewer/ui/PeopleFriendsTab.kt" to setOf("locale_root"),
             "viewer/ui/ProfileScreen.kt" to setOf("locale_root"),
+            "viewer/ui/QuickPrefsEditMode.kt" to setOf("locale_root"),
             "viewer/ui/RecentPeopleScreen.kt" to setOf("locale_root"),
             "viewer/ui/SharedMediaSheet.kt" to setOf("locale_root"),
             "viewer/ui/WorldChatBar.kt" to setOf("locale_root"),
             "viewer/ui/WorldScreenStateHost.kt" to setOf("locale_root"),
+            "viewer/ui/WearableColorTintUi.kt" to setOf("locale_root"),
         )
 
         val scanFiles = buildList {

@@ -199,6 +199,51 @@ class OfflineDressingRoomRiggedBomTest {
     }
 
     @Test
+    fun sparseRiggedMeshUsesSlotSpanSoTrailingBomSlotHidesClassicBody() {
+        val sparseMeshId = UUID.randomUUID()
+        val neutralTexId = UUID.randomUUID()
+
+        val sparseRiggedBody = meshAttachment(
+            localId = 201L,
+            attachmentPoint = ATTACH_RIGHT_HAND,
+            meshAssetId = sparseMeshId,
+            textures = TextureEntry(
+                default = opaqueFace(neutralTexId),
+                faces = mapOf(
+                    0 to opaqueFace(AvatarTextureSlots.BOM_UPPER),
+                    3 to opaqueFace(AvatarTextureSlots.BOM_LOWER),
+                    4 to opaqueFace(AvatarTextureSlots.BOM_HEAD),
+                ),
+            ),
+        )
+
+        // Sparse mesh: slots 1 and 2 were NoGeometry and skipped, leaving faces at [0, 3] (size 2, slot span 4).
+        val loadedMeshes = mapOf(
+            sparseMeshId to LlMesh.Decoded(
+                lod = "high",
+                faces = listOf(testFace(0, rigged = true), testFace(3, rigged = true)),
+                hasSkin = true,
+                skin = testSkin(),
+            ),
+        )
+
+        assertEquals(4, resolveOfflineAttachmentFaceCount(sparseRiggedBody, loadedMeshes))
+
+        val hidden = AvatarAppearanceResolver.hiddenClassicSlots(
+            attachments = listOf(sparseRiggedBody),
+            readyAttachmentIds = setOf(201L),
+            faceCountLookup = { obj -> resolveOfflineAttachmentFaceCount(obj, loadedMeshes) },
+            isRiggedLookup = { obj -> resolveOfflineAttachmentIsRigged(obj, loadedMeshes) },
+        )
+
+        assertEquals(
+            setOf(AvatarTextureSlots.UPPER_BAKED, AvatarTextureSlots.LOWER_BAKED),
+            hidden,
+        )
+        assertFalse("Out-of-span face index 4 must not hide HEAD_BAKED", AvatarTextureSlots.HEAD_BAKED in hidden)
+    }
+
+    @Test
     fun poseCoordinatorInvalidatesBomCacheWhenDecodedAssetsVersionAdvances() {
         val avatarId = UUID.randomUUID()
         val avatarLocalId = 10L

@@ -27,6 +27,17 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.earsAtCamera
+import app.linkpoint.viewer.data.headTrackedSpatialAudio
+import app.linkpoint.viewer.data.masterMuted
+import app.linkpoint.viewer.data.masterVolume
+import app.linkpoint.viewer.data.mediaOn
+import app.linkpoint.viewer.data.musicOn
+import app.linkpoint.viewer.data.reduceMotionEnabled
+import app.linkpoint.viewer.data.soundOn
+import app.linkpoint.viewer.data.uiInteractionSoundsOn
+import app.linkpoint.viewer.data.uiSoundsOn
+import app.linkpoint.viewer.data.uiSoundsVolume
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals

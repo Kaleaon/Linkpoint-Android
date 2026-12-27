@@ -3933,6 +3933,211 @@ class OxpExportImportCoordinatorTest {
         )
     }
 
+    @Test
+    fun `multi-prim import waits for async parentId confirmation before enabling deferred flags`() = runTest {
+        val archive = OxpArchive(
+            name = "Async Confirmed Vehicle",
+            linkset = listOf(
+                OxpPrim(linkNumber = 1, isRoot = true, name = "Hull", flags = StudioPlanFlags(usePhysics = true)),
+                OxpPrim(linkNumber = 2, isRoot = false, name = "Seat", flags = StudioPlanFlags(isTemporary = true)),
+            ),
+        )
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId).apply {
+            autoApplyLinkToScene = false
+        }
+        val linkSent = CompletableDeferred<List<Long>>()
+        fakeImportSession.onLinkObjects = { ids ->
+            val _ = linkSent.complete(ids)
+        }
+
+        val coordinator = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 500L)
+        val importResult = CompletableDeferred<OxpImportOutcome>()
+        val importJob = launch {
+            val _ = importResult.complete(
+                coordinator.importArchive(
+                    archive = archive,
+                    uploadBundledAssets = false,
+                ),
+            )
+        }
+
+        val linkedIds = linkSent.await()
+        assertEquals(listOf(500L, 501L), linkedIds)
+        delay(50L)
+        assertFalse(
+            "Deferred flags must not be applied before simulator parentId confirmation",
+            fakeImportSession.eventLog.any { it.contains("phys=true") || it.contains("temp=true") },
+        )
+        assertFalse("Import must still be waiting for link confirmation", importResult.isCompleted)
+
+        fakeImportSession.eventLog += "confirmLink:501->500"
+        fakeImportSession.scene.updateObjectLocal(501L) { it.copy(parentId = 500L) }
+
+        val outcome = importResult.await()
+        importJob.join()
+
+        assertTrue(outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertTrue("Expected linked=true after simulator confirmation", completed.linked)
+        assertTrue("Expected no warnings after confirmed link: ${completed.warnings}", completed.warnings.isEmpty())
+
+        val confirmIdx = fakeImportSession.eventLog.indexOf("confirmLink:501->500")
+        assertTrue("Expected confirmation marker in ${fakeImportSession.eventLog}", confirmIdx >= 0)
+        val postConfirmEvents = fakeImportSession.eventLog.subList(confirmIdx + 1, fakeImportSession.eventLog.size)
+        assertEquals(
+            listOf(
+                "flags:500:phys=true:temp=false:phantom=false:shadows=false",
+                "flags:501:phys=false:temp=true:phantom=false:shadows=false",
+            ),
+            postConfirmEvents,
+        )
+    }
+
+    @Test
+    fun `unconfirmed link timeout marks unlinked, skips deferred flags, and emits warning`() = runTest {
+        val archive = OxpArchive(
+            name = "Dropped Link Build",
+            linkset = listOf(
+                OxpPrim(linkNumber = 1, isRoot = true, name = "Root", flags = StudioPlanFlags(usePhysics = true)),
+                OxpPrim(linkNumber = 2, isRoot = false, name = "Child", flags = StudioPlanFlags(isTemporary = true)),
+            ),
+        )
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId).apply {
+            autoApplyLinkToScene = false
+        }
+        val outcome = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 200L).importArchive(
+            archive = archive,
+            uploadBundledAssets = false,
+        )
+
+        assertTrue(outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertEquals(listOf(500L, 501L), fakeImportSession.linkedLocalIds)
+        assertFalse("Expected linked=false when link confirmation times out", completed.linked)
+        assertTrue(
+            "Expected link confirmation timeout warning, got ${completed.warnings}",
+            completed.warnings.any { it.contains("Linkset confirmation timed out") },
+        )
+        assertFalse(
+            "Deferred physics/temporary flags must be skipped when link does not confirm: ${fakeImportSession.eventLog}",
+            fakeImportSession.eventLog.any { it.contains("phys=true") || it.contains("temp=true") },
+        )
+    }
+
+    @Test
+    fun `partial linkset confirmation marks unlinked, skips deferred flags, and emits warning`() = runTest {
+        val archive = OxpArchive(
+            name = "Partially Linked Build",
+            linkset = listOf(
+                OxpPrim(linkNumber = 1, isRoot = true, name = "Root", flags = StudioPlanFlags(usePhysics = true)),
+                OxpPrim(linkNumber = 2, isRoot = false, name = "Child A", flags = StudioPlanFlags(isTemporary = true)),
+                OxpPrim(linkNumber = 3, isRoot = false, name = "Child B"),
+            ),
+        )
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId).apply {
+            autoApplyLinkToScene = false
+            onLinkObjects = { ids ->
+                // Only confirm the first child; leave the second child unlinked.
+                scene.updateObjectLocal(ids[1]) { it.copy(parentId = ids.first()) }
+            }
+        }
+        val outcome = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 200L).importArchive(
+            archive = archive,
+            uploadBundledAssets = false,
+        )
+
+        assertTrue(outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertEquals(listOf(500L, 501L, 502L), fakeImportSession.linkedLocalIds)
+        assertFalse("Expected linked=false when only part of the linkset confirms", completed.linked)
+        assertTrue(
+            "Expected warning for partial linkset confirmation, got ${completed.warnings}",
+            completed.warnings.any { it.contains("Linkset confirmation timed out") },
+        )
+        assertFalse(
+            "Deferred physics/temporary flags must be skipped on partial link: ${fakeImportSession.eventLog}",
+            fakeImportSession.eventLog.any { it.contains("phys=true") || it.contains("temp=true") },
+        )
+    }
+
+    @Test
+    fun `disconnect during link confirmation returns Interrupted and skips deferred flags`() = runTest {
+        val archive = OxpArchive(
+            name = "Disconnect During Link Wait",
+            linkset = listOf(
+                OxpPrim(linkNumber = 1, isRoot = true, name = "Root", flags = StudioPlanFlags(usePhysics = true)),
+                OxpPrim(linkNumber = 2, isRoot = false, name = "Child", flags = StudioPlanFlags(isTemporary = true)),
+            ),
+        )
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId).apply {
+            autoApplyLinkToScene = false
+        }
+        val linkSent = CompletableDeferred<Unit>()
+        fakeImportSession.onLinkObjects = { _ ->
+            val _ = linkSent.complete(Unit)
+        }
+
+        val coordinator = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 5_000L)
+        val importResult = CompletableDeferred<OxpImportOutcome>()
+        val importJob = launch {
+            val _ = importResult.complete(
+                coordinator.importArchive(
+                    archive = archive,
+                    uploadBundledAssets = false,
+                ),
+            )
+        }
+
+        linkSent.await()
+        delay(25L)
+        fakeImportSession.state.value = ConnectionState.DISCONNECTED
+
+        val outcome = importResult.await()
+        importJob.join()
+
+        assertTrue("Expected Interrupted on disconnect during link confirmation, got $outcome", outcome is OxpImportOutcome.Interrupted)
+        assertEquals(listOf(500L, 501L), fakeImportSession.linkedLocalIds)
+        assertFalse(
+            "Deferred physics/temporary flags must not run after disconnect during link wait",
+            fakeImportSession.eventLog.any { it.contains("phys=true") || it.contains("temp=true") },
+        )
+    }
+
+    @Test
+    fun `single-prim import applies deferred flags without link confirmation`() = runTest {
+        val archive = OxpArchive(
+            name = "Single Physical Prim",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Crate",
+                    flags = StudioPlanFlags(usePhysics = true, isTemporary = true),
+                ),
+            ),
+        )
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId).apply {
+            autoApplyLinkToScene = false
+        }
+        val outcome = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 200L).importArchive(
+            archive = archive,
+            uploadBundledAssets = false,
+        )
+
+        assertTrue(outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertFalse(completed.linked)
+        assertTrue("Expected no warnings for single-prim import, got ${completed.warnings}", completed.warnings.isEmpty())
+        assertTrue(fakeImportSession.linkedLocalIds.isEmpty())
+        assertEquals(
+            listOf(
+                "flags:500:phys=false:temp=false:phantom=false:shadows=false",
+                "flags:500:phys=true:temp=true:phantom=false:shadows=false",
+            ),
+            fakeImportSession.eventLog,
+        )
+    }
+
     private fun assertVec3Near(expected: Vec3, actual: Vec3, eps: Float = 1e-3f) {
         assertEquals(expected.x, actual.x, eps)
         assertEquals(expected.y, actual.y, eps)
@@ -5218,9 +5423,11 @@ class OxpExportImportCoordinatorTest {
         private var pendingQueuedPbrCount = 0
         val uploadCount: Int get() = uploadCounter.get()
         var autoEmitObjectUpdate: Boolean = true
+        var autoApplyLinkToScene: Boolean = true
         var rezTargetOverride: Vec3? = null
         var onRezPrim: (() -> Unit)? = null
         var onInspectObject: ((Long) -> Unit)? = null
+        var onLinkObjects: ((List<Long>) -> Unit)? = null
         var flushCount = 0
         var flushResult = true
         private val soundQuoteCounter = AtomicInteger(0)
@@ -5466,6 +5673,13 @@ class OxpExportImportCoordinatorTest {
             val entry = "link:${localIds.joinToString(",")}"
             eventLog += entry
             materialOrderingLog += entry
+            if (autoApplyLinkToScene && localIds.size >= 2) {
+                val rootId = localIds.first()
+                for (childId in localIds.drop(1)) {
+                    scene.updateObjectLocal(childId) { it.copy(parentId = rootId) }
+                }
+            }
+            onLinkObjects?.invoke(localIds)
         }
     }
 }

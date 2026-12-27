@@ -545,7 +545,7 @@ internal fun ColumnScope.InventoryContentListSection(
 }
 
 @Composable
-private fun InventoryTargetFolderBanner(
+internal fun InventoryTargetFolderBanner(
     folderName: String,
     modifier: Modifier = Modifier,
 ) {
@@ -558,6 +558,7 @@ private fun InventoryTargetFolderBanner(
         borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
+            .shellOverlayBottomPadding()
             .testTag("inventory_target_folder_banner"),
     ) {
         Row(

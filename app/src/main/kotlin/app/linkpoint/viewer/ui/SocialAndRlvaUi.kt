@@ -762,12 +762,18 @@ fun RlvaLockedModalPlaceholder(
     onEmergencyClear: () -> Unit,
     onDisableRlva: () -> Unit,
     modifier: Modifier = Modifier,
+    onClose: (() -> Unit)? = null,
+    closeTestTag: String? = null,
+    embeddedInSheet: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedToolPanel(
         title = title,
         subtitle = stringResource(R.string.social_rlva_restriction_active_subtitle),
         accentColor = cs.tertiary,
+        onClose = onClose,
+        closeTestTag = closeTestTag,
+        embeddedInSheet = embeddedInSheet,
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(

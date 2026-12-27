@@ -1,13 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 
@@ -37,18 +34,6 @@ internal interface OutfitsRecompositionObserver {
 
 internal val LocalOutfitsRecompositionObserver =
     staticCompositionLocalOf<OutfitsRecompositionObserver?> { null }
-
-/**
- * Returns `true` when RLVa is enabled and `@showinv=n` currently locks inventory and outfit views.
- */
-@Composable
-internal fun rememberRlvaInventoryLocked(host: ViewerHost): Boolean {
-    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
-    return remember(rlvaEnabled, rlvaRestrictions) {
-        rlvaEnabled && !host.session.rlva.canOpenInventory()
-    }
-}
 
 /**
  * Renders [RlvaLockedScreenPlaceholder] for outfit/wardrobe surfaces blocked by `@showinv=n`,
