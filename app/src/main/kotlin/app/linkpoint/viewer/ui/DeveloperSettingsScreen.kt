@@ -111,6 +111,7 @@ internal fun DeveloperSettingsScreen(
 
     var exportFeedback by remember { mutableStateOf<String?>(null) }
     var showRegionDebugConsoleSheet by remember { mutableStateOf(false) }
+    var showTextureConsoleSheet by remember { mutableStateOf(false) }
 
     fun handleSaveResult(res: BugReportSaveResult) {
         when (res) {
@@ -458,6 +459,21 @@ internal fun DeveloperSettingsScreen(
                             )
                         }
                     }
+                    ThemedButton(
+                        onClick = { showTextureConsoleSheet = true },
+                        shape = buttonShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .semantics { contentDescription = ctx.getString(R.string.texture_console_open_cd) }
+                            .testTag("dev_open_texture_console_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(LinkpointIcons.Inventory.Texture, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                        Text(stringResource(R.string.texture_console_open_btn))
+                    }
                 }
             }
 
@@ -651,6 +667,12 @@ internal fun DeveloperSettingsScreen(
         RegionDebugConsoleHostSheet(
             host = host,
             onDismiss = { showRegionDebugConsoleSheet = false },
+        )
+    }
+    if (showTextureConsoleSheet) {
+        TextureConsoleHostSheet(
+            host = host,
+            onDismiss = { showTextureConsoleSheet = false },
         )
     }
 }

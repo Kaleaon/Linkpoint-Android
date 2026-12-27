@@ -99,6 +99,16 @@ interface TextureCacheBackend<T : Any> {
     fun destroyOnTeardown(texture: T)
 }
 
+/** Lock-free snapshot of a resident GPU texture entry in [SharedTextureCacheCoordinator]. */
+data class ResidentTextureSnapshot(
+    val id: UUID,
+    val width: Int,
+    val height: Int,
+    val targetMaxDimension: Int,
+    val isPreviewMip: Boolean,
+    val residentGpuBytes: Long,
+)
+
 /**
  * Composition-based coordinator owning backend-agnostic GPU texture streaming, per-frame upload
  * budgeting, predictive preview-mip promotion, media texture lifecycle tracking, and VRAM-bounded
@@ -238,9 +248,17 @@ class SharedTextureCacheCoordinator<T : Any>(
     private val mediaBytes = HashMap<MediaTextureKey, Long>()
     private val mediaLastUsed = HashMap<UUID, Long>()
     private var mediaBytesUsed = 0L
+    private data class ResidentTextureInfo(
+        val width: Int,
+        val height: Int,
+        val targetMaxDimension: Int,
+        val isPreviewMip: Boolean,
+    )
+
     private val assetBytes = HashMap<TextureCacheKey, Long>()
     private val assetHasAlpha = HashMap<TextureCacheKey, Boolean>()
     private val residentBytesById = ConcurrentHashMap<UUID, Long>()
+    private val residentInfoById = ConcurrentHashMap<UUID, ResidentTextureInfo>()
     private val evictedTextureCount = java.util.concurrent.atomic.AtomicLong(0L)
     private val evictedTextureBytes = java.util.concurrent.atomic.AtomicLong(0L)
 
@@ -259,11 +277,58 @@ class SharedTextureCacheCoordinator<T : Any>(
      */
     fun residentBytesForTexture(id: UUID): Long? = residentBytesById[id]?.takeIf { it > 0L }
 
+    /**
+     * Thread-safe, lock-free snapshot of all currently resident GPU textures read directly from
+     * [residentBytesById] and [residentInfoById] without acquiring render-thread locks.
+     */
+    fun residentTextureSnapshots(): Map<UUID, ResidentTextureSnapshot> {
+        if (residentBytesById.isEmpty()) return emptyMap()
+        val result = LinkedHashMap<UUID, ResidentTextureSnapshot>(residentBytesById.size)
+        for ((id, bytes) in residentBytesById) {
+            if (bytes <= 0L) continue
+            val info = residentInfoById[id]
+            result[id] = ResidentTextureSnapshot(
+                id = id,
+                width = info?.width ?: 0,
+                height = info?.height ?: 0,
+                targetMaxDimension = info?.targetMaxDimension ?: 0,
+                isPreviewMip = info?.isPreviewMip ?: !residentFullIds.contains(id),
+                residentGpuBytes = bytes,
+            )
+        }
+        return result
+    }
+
     private fun adjustResidentBytes(id: UUID, deltaBytes: Long) {
         if (deltaBytes == 0L) return
-        val _ = residentBytesById.compute(id) { _, current ->
+        val remaining = residentBytesById.compute(id) { _, current ->
             val next = (current ?: 0L) + deltaBytes
             if (next <= 0L) null else next
+        }
+        if (remaining == null) {
+            val _ = residentInfoById.remove(id)
+        }
+    }
+
+    private fun updateResidentInfo(
+        id: UUID,
+        width: Int,
+        height: Int,
+        targetMaxDimension: Int,
+        isPreviewMip: Boolean,
+    ) {
+        val safeW = width.coerceAtLeast(0)
+        val safeH = height.coerceAtLeast(0)
+        val safeTarget = targetMaxDimension.coerceAtLeast(maxOf(safeW, safeH))
+        val _ = residentInfoById.compute(id) { _, existing ->
+            if (existing == null) {
+                ResidentTextureInfo(safeW, safeH, safeTarget, isPreviewMip)
+            } else {
+                val mergedW = if (safeW > 0) maxOf(existing.width, safeW) else existing.width
+                val mergedH = if (safeH > 0) maxOf(existing.height, safeH) else existing.height
+                val mergedTarget = maxOf(existing.targetMaxDimension, safeTarget)
+                ResidentTextureInfo(mergedW, mergedH, mergedTarget, isPreviewMip && existing.isPreviewMip)
+            }
         }
     }
 
@@ -691,7 +756,15 @@ class SharedTextureCacheCoordinator<T : Any>(
             if (!backend.isValid(uploaded)) continue
             uploadBudget.recordUpload(b)
             evictFor(b)
-            recordResident(key, uploaded, b, markUsedThisFrame = !isPrefetchTier, hasAlpha = entry.data.hasAlpha)
+            recordResident(
+                key = key,
+                uploaded = uploaded,
+                byteSize = b,
+                markUsedThisFrame = !isPrefetchTier,
+                hasAlpha = entry.data.hasAlpha,
+                width = entry.data.width,
+                height = entry.data.height,
+            )
             anyUploaded = true
         }
         if (!uploadBudget.deferredThisFrame) {
@@ -909,7 +982,15 @@ class SharedTextureCacheCoordinator<T : Any>(
             if (!backend.isValid(uploaded)) continue
             uploadBudget.recordUpload(b)
             evictFor(b)
-            recordResident(key, uploaded, b, markUsedThisFrame = false, hasAlpha = mip.hasAlpha)
+            recordResident(
+                key = key,
+                uploaded = uploaded,
+                byteSize = b,
+                markUsedThisFrame = false,
+                hasAlpha = mip.hasAlpha,
+                width = mip.width,
+                height = mip.height,
+            )
             if (pooled == null) {
                 if (sharedPool != null && sharedPool.isBackendSwapPinned) {
                     val _ = sharedPool.putTexture(id, mip)
@@ -1038,7 +1119,15 @@ class SharedTextureCacheCoordinator<T : Any>(
                                 if (sharedPool.isBackendSwapPinned) {
                                     val _ = sharedPool.putTexture(id, fullData)
                                 }
-                                recordResident(key, uploadedFull, fullBytes, markUsedThisFrame = true, hasAlpha = fullData.hasAlpha)
+                                recordResident(
+                                    key = key,
+                                    uploaded = uploadedFull,
+                                    byteSize = fullBytes,
+                                    markUsedThisFrame = true,
+                                    hasAlpha = fullData.hasAlpha,
+                                    width = fullData.width,
+                                    height = fullData.height,
+                                )
                                 if (fullData.isPreviewMip) fetcher.releaseMip(id, usage) else fetcher.release(id, usage)
                                 return uploadedFull
                             }
@@ -1056,7 +1145,15 @@ class SharedTextureCacheCoordinator<T : Any>(
                 if (!backend.isValid(uploaded)) return null
                 uploadBudget.recordUpload(b)
                 evictFor(b)
-                recordResident(key, uploaded, b, markUsedThisFrame = true, hasAlpha = data.hasAlpha)
+                recordResident(
+                    key = key,
+                    uploaded = uploaded,
+                    byteSize = b,
+                    markUsedThisFrame = true,
+                    hasAlpha = data.hasAlpha,
+                    width = data.width,
+                    height = data.height,
+                )
                 return uploaded
             }
         }
@@ -1083,7 +1180,15 @@ class SharedTextureCacheCoordinator<T : Any>(
         if (sharedPool?.isBackendSwapPinned == true) {
             val _ = sharedPool.putTexture(id, data)
         }
-        recordResident(key, uploaded, b, markUsedThisFrame = true, hasAlpha = data.hasAlpha)
+        recordResident(
+            key = key,
+            uploaded = uploaded,
+            byteSize = b,
+            markUsedThisFrame = true,
+            hasAlpha = data.hasAlpha,
+            width = data.width,
+            height = data.height,
+        )
         if (data.isPreviewMip) fetcher.releaseMip(id, usage) else fetcher.release(id, usage)
         return uploaded
     }
@@ -1112,6 +1217,8 @@ class SharedTextureCacheCoordinator<T : Any>(
         byteSize: Long,
         markUsedThisFrame: Boolean,
         hasAlpha: Boolean? = null,
+        width: Int = 0,
+        height: Int = 0,
     ) {
         val clampedBytes = byteSize.coerceAtLeast(0L)
         val prevBytes = assetBytes.put(key, clampedBytes) ?: 0L
@@ -1124,11 +1231,19 @@ class SharedTextureCacheCoordinator<T : Any>(
             val _ = assetHasAlpha.remove(key)
         }
         refreshResidentHasAlpha(key.id)
-        if (!backend.isPreviewMip(uploaded)) {
+        val previewMip = backend.isPreviewMip(uploaded)
+        if (!previewMip) {
             val _ = residentFullKeys.add(key)
             val _ = residentFullIds.add(key.id)
             pruneCompletedHints(key.id)
         }
+        updateResidentInfo(
+            id = key.id,
+            width = width,
+            height = height,
+            targetMaxDimension = backend.targetMaxDimension(uploaded),
+            isPreviewMip = previewMip,
+        )
         lru.recordInsert(LruEntryKey.Asset(key), clampedBytes, markUsedThisFrame = markUsedThisFrame)
     }
 
@@ -1163,7 +1278,8 @@ class SharedTextureCacheCoordinator<T : Any>(
         textures[key] = upgraded
         assetHasAlpha[key] = backend.hasAlpha(upgraded) ?: fullData.hasAlpha
         refreshResidentHasAlpha(key.id)
-        if (!backend.isPreviewMip(upgraded)) {
+        val upgradedPreviewMip = backend.isPreviewMip(upgraded)
+        if (!upgradedPreviewMip) {
             val _ = residentFullKeys.add(key)
             val _ = residentFullIds.add(key.id)
             pruneCompletedHints(key.id)
@@ -1173,6 +1289,12 @@ class SharedTextureCacheCoordinator<T : Any>(
                 val _ = residentFullIds.remove(key.id)
             }
         }
+        residentInfoById[key.id] = ResidentTextureInfo(
+            width = fullData.width.coerceAtLeast(0),
+            height = fullData.height.coerceAtLeast(0),
+            targetMaxDimension = backend.targetMaxDimension(upgraded).coerceAtLeast(maxOf(fullData.width, fullData.height)),
+            isPreviewMip = upgradedPreviewMip,
+        )
         lru.recordResize(lruKey, newBytes)
         upgradedOnGpuCount++
         return upgraded
@@ -1299,6 +1421,13 @@ class SharedTextureCacheCoordinator<T : Any>(
             val _ = residentFullIds.add(id)
             refreshResidentHasAlpha(id)
             mediaSizes[id] = targetW to targetH
+            updateResidentInfo(
+                id = id,
+                width = targetW,
+                height = targetH,
+                targetMaxDimension = maxOf(targetW, targetH),
+                isPreviewMip = false,
+            )
             if (hadExisting) {
                 lru.recordResize(mediaKey, newTotalBytes)
             } else {
@@ -1697,6 +1826,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         assetHasAlpha.clear()
         residentBytesById.clear()
         residentHasAlphaById.clear()
+        residentInfoById.clear()
         residentFullKeys.clear()
         residentFullIds.clear()
         lru.clear()

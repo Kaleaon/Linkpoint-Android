@@ -47,17 +47,21 @@ class KeyboardAvoidanceSourceTest {
             "Zen Mode must apply keyboardSafeScaffoldBody(pad)",
             Regex("""keyboardSafeScaffoldBody\s*\(\s*pad\s*\)""").findAll(root).count() >= 2,
         )
-        val rootShellsSrc = root.substringAfter("private fun PolishedGlassShell(")
+        val rootShellsSrc = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootNavChromeShells.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt",
+        ).joinToString("\n", transform = ::readAppSource)
         val rootFrameUsages = Regex("""ShellScaffoldFrame\s*\(""").findAll(rootShellsSrc).count()
         assertTrue(
             "Expected all 7 Scaffold-backed Root shells to use ShellScaffoldFrame, found $rootFrameUsages",
             rootFrameUsages >= 7,
         )
+        val lcarsShellSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/RootLcarsShell.kt")
         assertTrue(
             "LCARS shell must use safeAreaChromeInsets() on its outer frame and .imePadding() on its content body",
             Regex(
-                """private fun LcarsSplitFrameShell\([\s\S]*?val lcarsInsets = safeAreaChromeInsets\(\)[\s\S]*?\.imePadding\(\)""",
-            ).containsMatchIn(root),
+                """internal fun LcarsSplitFrameShell\([\s\S]*?val lcarsInsets = safeAreaChromeInsets\(\)[\s\S]*?\.imePadding\(\)""",
+            ).containsMatchIn(lcarsShellSrc),
         )
 
         // The 3 Scaffold-backed shells in DesignPackShells delegate to ShellScaffoldFrame,
