@@ -182,6 +182,7 @@ internal fun modalChromeTokens(
             highlight = glossHighlight,
             isLight = isLight,
             refractionStrength = MODAL_FROSTED_GLASS_REFRACTION,
+            minTextContrast = textFloor,
         )
         listOf(opaqueSurfaceRef) + ColorContrast.liquidGlassCompositeEnvelope(
             tint = frostedTint,
@@ -332,17 +333,12 @@ internal fun modalChromeTokens(
             minRatio = chromeFloor,
         )
     }
-    val baseBorderWidth = when (pack.look.card) {
-        CardStyle.CHAMFER -> 1.25.dp
+    val borderWidth = when (pack.look.card) {
+        CardStyle.CHAMFER -> 1.25.dp.coerceAtLeast(resolved.controlBorderWidth)
 
         CardStyle.BOX, CardStyle.CRT, CardStyle.FLAT, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS,
         CardStyle.FROSTED, CardStyle.RULE, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL,
-        -> pack.borderWidth.coerceAtLeast(1.dp)
-    }
-    val borderWidth = if (resolved.highContrast) {
-        baseBorderWidth.coerceAtLeast(resolved.controlBorderWidth)
-    } else {
-        baseBorderWidth
+        -> pack.borderWidth.coerceAtLeast(1.dp).coerceAtLeast(resolved.controlBorderWidth)
     }
     val border: BorderStroke? = when {
         isFrostedGlass ||
@@ -695,6 +691,36 @@ fun resolveAdaptiveDialogSpec(
 }
 
 /**
+ * Pure, JVM-testable resolver computing the base maximum width for [ThemedDialog] after applying
+ * the archetype default or explicit [applyReadingMeasure] override against [lookMeasure].
+ *
+ * When [applyReadingMeasure] is `null`, falls back to [AdaptiveDialogSpec.applyReadingMeasure]
+ * (`true` for [AdaptiveDialogArchetype.STANDARD], `false` for
+ * [AdaptiveDialogArchetype.CREATIVE_STUDIO]) regardless of whether an explicit [maxWidth] exceeds
+ * [DEFAULT_DIALOG_MAX_WIDTH]. Callers requiring wider non-reading layouts under editorial layout
+ * packs (such as Press `520.dp`) opt out explicitly via `applyReadingMeasure = false` or
+ * [AdaptiveDialogArchetype.CREATIVE_STUDIO].
+ */
+internal fun resolveThemedDialogBaseMaxWidth(
+    adaptiveDialogSpec: AdaptiveDialogSpec,
+    maxWidth: Dp? = null,
+    applyReadingMeasure: Boolean? = null,
+    lookMeasure: Dp? = null,
+): Dp {
+    val effectiveMaxWidth = maxWidth ?: adaptiveDialogSpec.maxWidth
+    val effectiveApplyReadingMeasure = applyReadingMeasure ?: adaptiveDialogSpec.applyReadingMeasure
+    return if (effectiveMaxWidth != Dp.Unspecified) {
+        if (effectiveApplyReadingMeasure && lookMeasure != null && lookMeasure != Dp.Unspecified && lookMeasure > 0.dp) {
+            lookMeasure.coerceAtMost(effectiveMaxWidth)
+        } else {
+            effectiveMaxWidth
+        }
+    } else {
+        Dp.Unspecified
+    }
+}
+
+/**
  * Pure, JVM-testable resolver computing the effective maximum width for [ThemedDialog].
  *
  * Computes `availableWidthDp * widthFraction` (using [safePaneWidthDp] when constrained on a
@@ -968,22 +994,13 @@ internal fun ThemedDialog(
                         windowHeightDp = windowHeightDp,
                         safePaneWidthDp = if (safePane.isConstrained) safePane.paneWidthDp else Dp.Unspecified,
                     )
-                    val effectiveMaxWidth = maxWidth ?: adaptiveDialogSpec.maxWidth
                     val effectiveMaxHeight = maxHeight ?: adaptiveDialogSpec.maxHeight
-                    val effectiveApplyReadingMeasure = applyReadingMeasure ?: if (maxWidth != null) {
-                        maxWidth != Dp.Unspecified && maxWidth <= DEFAULT_DIALOG_MAX_WIDTH
-                    } else {
-                        adaptiveDialogSpec.applyReadingMeasure
-                    }
-                    val baseMaxWidth = if (effectiveMaxWidth != Dp.Unspecified) {
-                        if (effectiveApplyReadingMeasure) {
-                            resolvedLook.measure?.coerceAtMost(effectiveMaxWidth) ?: effectiveMaxWidth
-                        } else {
-                            effectiveMaxWidth
-                        }
-                    } else {
-                        Dp.Unspecified
-                    }
+                    val baseMaxWidth = resolveThemedDialogBaseMaxWidth(
+                        adaptiveDialogSpec = adaptiveDialogSpec,
+                        maxWidth = maxWidth,
+                        applyReadingMeasure = applyReadingMeasure,
+                        lookMeasure = resolvedLook.measure,
+                    )
                     val dialogMaxWidth = if (safePane.isConstrained && safePane.paneWidthDp > 0.dp) {
                         if (baseMaxWidth != Dp.Unspecified) {
                             baseMaxWidth.coerceAtMost(safePane.paneWidthDp)

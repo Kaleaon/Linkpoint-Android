@@ -89,6 +89,10 @@ Java_app_linkpoint_viewer_world_shared_NativeSoftwareOcclusionRasterizer_nativeR
     jint terrain_grid_dim,
     jfloat terrain_cell_size,
     jfloat terrain_skirt_depth,
+    jfloat cam_x,
+    jfloat cam_y,
+    jfloat cam_z,
+    jfloat camera_clearance,
     jfloatArray hiz_pyramid_arr) {
     if (env == nullptr || view_proj_arr == nullptr || hiz_pyramid_arr == nullptr ||
         occluder_count < 0 || terrain_grid_dim < 0) {
@@ -157,6 +161,10 @@ Java_app_linkpoint_viewer_world_shared_NativeSoftwareOcclusionRasterizer_nativeR
         terrain_grid_dim,
         terrain_cell_size,
         terrain_skirt_depth,
+        cam_x,
+        cam_y,
+        cam_z,
+        camera_clearance,
         hiz_pyramid,
         hiz_len);
 

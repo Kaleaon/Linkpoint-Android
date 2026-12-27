@@ -534,6 +534,9 @@ internal fun TranscriptList(
                 QueuedChatBubble(
                     queued = queued,
                     onCancel = onCancelQueued?.let { cancel -> { cancel(queued.clientId) } },
+                    chatFontSize = chatFontSize,
+                    showChatTimestamps = showChatTimestamps,
+                    showChatTimestampSeconds = showChatTimestampSeconds,
                 )
             }
             items(lures, key = { "lure_${it.id}" }) { item ->

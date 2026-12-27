@@ -14,6 +14,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -271,6 +274,7 @@ class GridConsoleComposeRobolectricTest {
     @Test
     fun logRowsRenderTimestampSeverityCodeMessageAndRespondToRuntimeLocaleChange() {
         val host = app.host
+        host.errorRecoveryManager.clearTelemetry()
         val entry = host.errorRecoveryManager.logTelemetry(
             category = "ERROR",
             code = "CAPS_FAIL",
@@ -279,6 +283,7 @@ class GridConsoleComposeRobolectricTest {
         )
         val expectedUsTimestamp = "[${GridConsoleLogic.formatDisplayTimestamp(entry.timestamp, locale = Locale.US)}]"
         val expectedDeTimestamp = "[${GridConsoleLogic.formatDisplayTimestamp(entry.timestamp, locale = Locale.GERMANY)}]"
+        val rowMatcher = hasAnyAncestor(hasTestTag("grid_console_log_row_${entry.id}"))
         var activeConfig by mutableStateOf(Configuration(app.resources.configuration).apply { setLocale(Locale.US) })
 
         composeRule.setContent {
@@ -291,7 +296,7 @@ class GridConsoleComposeRobolectricTest {
             }
         }
 
-        val _ = composeRule.onNodeWithText(expectedUsTimestamp).assertIsDisplayed()
+        val _ = composeRule.onNode(hasText(expectedUsTimestamp) and rowMatcher).assertIsDisplayed()
         val _ = composeRule.onNodeWithText("ERROR").assertIsDisplayed()
         val _ = composeRule.onNodeWithText("CAPS_FAIL").assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Seed cap failed after 3 retries", substring = true).assertIsDisplayed()
@@ -299,7 +304,7 @@ class GridConsoleComposeRobolectricTest {
 
         activeConfig = Configuration(app.resources.configuration).apply { setLocale(Locale.GERMANY) }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText(expectedDeTimestamp).assertIsDisplayed()
+        val _ = composeRule.onNode(hasText(expectedDeTimestamp) and rowMatcher).assertIsDisplayed()
 
         // Clear all logs -> NO_LOGS structured empty state heading & message without CLEAR FILTER CTA.
         val _ = composeRule.onNodeWithTag("grid_console_clear_button").performClick()

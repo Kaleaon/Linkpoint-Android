@@ -21,6 +21,9 @@ import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.backgroundNotificationChannelConfigProvider
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.notifyChatBubbles
+import app.linkpoint.viewer.data.rlvaEnabled
+import app.linkpoint.viewer.data.setNotificationChannelRevision
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import kotlinx.coroutines.CoroutineDispatcher

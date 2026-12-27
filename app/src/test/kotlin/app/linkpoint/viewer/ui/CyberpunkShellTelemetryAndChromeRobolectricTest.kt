@@ -1297,6 +1297,27 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
         assertTrue("2.0x top clearance (${scale20.top}) must exceed 1.5x (${scale15.top})", scale20.top > scale15.top)
         assertEquals(9.dp, scale15.top)
         assertEquals(13.dp, scale20.top)
+        assertEquals(8.dp, resolveShellTabBadgeClearance(fontScale = 1.5f, iconSize = 20.dp, badgeCount = 120).end)
+        assertEquals(8.dp, resolveShellTabBadgeClearance(fontScale = 1.0f, iconSize = 18.dp, badgeCount = 120).end)
+    }
+
+    @Test
+    fun resolveShellTabBadgeClearance_expandsEndClearanceForCompactIconsAndMultiDigitBadges() {
+        val singleDigit = resolveShellTabBadgeClearance(fontScale = 1.0f, iconSize = 16.dp, badgeCount = 3)
+        val twoDigit = resolveShellTabBadgeClearance(fontScale = 1.0f, iconSize = 16.dp, badgeCount = 42)
+        val overflow = resolveShellTabBadgeClearance(fontScale = 1.0f, iconSize = 16.dp, badgeCount = 120)
+        val overflowScaled15 = resolveShellTabBadgeClearance(fontScale = 1.5f, iconSize = 16.dp, badgeCount = 120)
+        val overflowScaled20 = resolveShellTabBadgeClearance(fontScale = 2.0f, iconSize = 16.dp, badgeCount = 120)
+
+        assertEquals(5.dp, singleDigit.top)
+        assertEquals(16.dp, singleDigit.end)
+        assertEquals(5.dp, twoDigit.top)
+        assertTrue("2-digit compact clearance (${twoDigit.end}) must exceed single-digit (${singleDigit.end})", twoDigit.end > singleDigit.end)
+        assertEquals(5.dp, overflow.top)
+        assertTrue("99+ compact clearance (${overflow.end}) must exceed 2-digit (${twoDigit.end})", overflow.end > twoDigit.end)
+        assertTrue("1.5x 99+ compact clearance (${overflowScaled15.end}) must exceed 1.0x (${overflow.end})", overflowScaled15.end > overflow.end)
+        assertTrue("1.5x 99+ compact clearance (${overflowScaled15.end}) must stay capped <= 32.dp", overflowScaled15.end <= 32.dp)
+        assertEquals(32.dp, overflowScaled20.end)
     }
 
     @Test

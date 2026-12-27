@@ -21,8 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.RotateRight
@@ -274,7 +273,7 @@ fun WorldTouchCockpit(
         }
     }
 
-    val rootFrameStyle = resolveWorldTouchCockpitRootFrameStyle(isStargate = stargateColors != null)
+    val rootFrameStyle = resolveWorldTouchCockpitRootFrameStyle(navChrome = pack.navChrome)
 
     ThemedSurface(
         modifier = modifier
@@ -296,6 +295,7 @@ fun WorldTouchCockpit(
                     cyberpunkColors != null -> Modifier.cyberpunkTacticalFrame(
                         borderColor = cyberpunkColors.border,
                         tickColor = cyberpunkColors.tick,
+                        cutSize = rootFrameStyle.chamferSize,
                     )
 
                     isArtDeco -> Modifier.artDecoSteppedFrame(
@@ -593,18 +593,16 @@ internal data class WorldTouchCockpitRootFrameStyle(
 )
 
 internal fun resolveWorldTouchCockpitRootFrameStyle(
-    isStargate: Boolean,
-): WorldTouchCockpitRootFrameStyle = if (isStargate) {
-    WorldTouchCockpitRootFrameStyle(
-        shape = CutCornerShape(6.dp),
-        chamferSize = 6.dp,
-        showChevronNotches = false,
+    navChrome: NavChrome,
+): WorldTouchCockpitRootFrameStyle {
+    val resolved = resolveChamferedContainerFrameStyle(
+        navChrome = navChrome,
+        role = ChamferedContainerFrameRole.TOUCH_COCKPIT_ROOT,
     )
-} else {
-    WorldTouchCockpitRootFrameStyle(
-        shape = RectangleShape,
-        chamferSize = 0.dp,
-        showChevronNotches = false,
+    return WorldTouchCockpitRootFrameStyle(
+        shape = resolved.shape,
+        chamferSize = resolved.chamferSize,
+        showChevronNotches = resolved.showChevronNotches,
     )
 }
 
@@ -615,26 +613,18 @@ internal data class TouchCockpitHeaderFrameStyle(
 )
 
 internal fun resolveTouchCockpitHeaderFrameStyle(
-    isStargate: Boolean,
+    navChrome: NavChrome,
     fallbackBorder: BorderStroke?,
-    isArtDeco: Boolean = false,
-): TouchCockpitHeaderFrameStyle = when {
-    isStargate -> TouchCockpitHeaderFrameStyle(
-        shape = RectangleShape,
-        border = null,
-        chamferSize = 0.dp,
+): TouchCockpitHeaderFrameStyle {
+    val resolved = resolveChamferedContainerFrameStyle(
+        navChrome = navChrome,
+        role = ChamferedContainerFrameRole.TOUCH_COCKPIT_HEADER,
+        fallbackBorder = fallbackBorder,
     )
-
-    isArtDeco -> TouchCockpitHeaderFrameStyle(
-        shape = RectangleShape,
-        border = null,
-        chamferSize = 0.dp,
-    )
-
-    else -> TouchCockpitHeaderFrameStyle(
-        shape = RectangleShape,
-        border = fallbackBorder,
-        chamferSize = 0.dp,
+    return TouchCockpitHeaderFrameStyle(
+        shape = resolved.shape,
+        border = resolved.border,
+        chamferSize = resolved.chamferSize,
     )
 }
 
@@ -681,9 +671,8 @@ private fun TouchCockpitHeader(
 
     val density = look.densityTokens
     val headerFrameStyle = resolveTouchCockpitHeaderFrameStyle(
-        isStargate = isStargate,
+        navChrome = pack.navChrome,
         fallbackBorder = look.viewportOverlayBorder,
-        isArtDeco = isArtDeco,
     )
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
@@ -707,7 +696,7 @@ private fun TouchCockpitHeader(
                     cyberpunkColors != null -> Modifier.cyberpunkTacticalFrame(
                         borderColor = cyberpunkColors.border,
                         tickColor = cyberpunkColors.tick,
-                        cutSize = 6.dp,
+                        cutSize = headerFrameStyle.chamferSize,
                         armLength = 8.dp,
                         strokeWidth = 1.5.dp,
                     )
@@ -1454,7 +1443,7 @@ private fun TouchCockpitDrivePadColumn(
 
     Column(
         modifier = Modifier
-            .width(156.dp)
+            .widthIn(min = 156.dp, max = 220.dp)
             .testTag("world_touch_cockpit_drive_deck"),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),

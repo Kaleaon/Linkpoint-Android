@@ -121,6 +121,7 @@ import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ParcelAudioBar
 import app.linkpoint.viewer.ui.components.ParcelAudioBarLogic
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
@@ -1618,13 +1619,15 @@ internal fun Main(
                     SideEffect { desktopTaskbarActive = shellHasDesktopTaskbar }
                     val miniMapStateNow by host.miniMapState.collectAsStateWithLifecycle()
                     val buildUndoRedoNow by host.buildUndoRedoAvailability.collectAsStateWithLifecycle()
-                    var desktopClockText by remember {
-                        mutableStateOf(formatDesktopClockTime())
+                    val desktopClockLocale = LocalConfiguration.current.locales.get(0)
+                        ?: LocaleFormatters.defaultLocale()
+                    var desktopClockText by remember(desktopClockLocale) {
+                        mutableStateOf(formatDesktopClockTime(locale = desktopClockLocale))
                     }
-                    LaunchedEffect(desktopModeEnabled) {
+                    LaunchedEffect(desktopModeEnabled, desktopClockLocale) {
                         if (!desktopModeEnabled) return@LaunchedEffect
                         while (true) {
-                            desktopClockText = formatDesktopClockTime()
+                            desktopClockText = formatDesktopClockTime(locale = desktopClockLocale)
                             delay(30_000L)
                         }
                     }
@@ -3064,92 +3067,50 @@ internal fun LinkpointNavChromeShell(
         return
     }
     when (effectiveNavChrome) {
-        NavChrome.LCARS_SPLIT_FRAME -> {
-            LcarsSplitFrameShell(
-                state = effectiveState,
-                host = effectiveState.host,
-                content = content,
-            )
-        }
+        NavChrome.LCARS_SPLIT_FRAME -> LcarsSplitFrameShell(
+            state = effectiveState,
+            host = effectiveState.host,
+            content = content,
+        )
 
-        NavChrome.TOP_PIVOT -> {
-            MetroPivotShell(state = effectiveState, content = content)
-        }
+        NavChrome.TOP_PIVOT -> MetroPivotShell(state = effectiveState, content = content)
 
-        NavChrome.LEFT_RAIL -> {
-            RuleAndRailShell(state = effectiveState, content = content)
-        }
+        NavChrome.LEFT_RAIL -> RuleAndRailShell(state = effectiveState, content = content)
 
-        NavChrome.BOTTOM_TERMINAL -> {
-            TerminalWireframeShell(state = effectiveState, content = content)
-        }
+        NavChrome.BOTTOM_TERMINAL -> TerminalWireframeShell(state = effectiveState, content = content)
 
-        NavChrome.BOTTOM_EDITORIAL -> {
-            PressEditorialShell(state = effectiveState, content = content)
-        }
+        NavChrome.BOTTOM_EDITORIAL -> PressEditorialShell(state = effectiveState, content = content)
 
-        NavChrome.BOTTOM_DOCK -> {
-            PolishedGlassShell(state = effectiveState, content = content)
-        }
+        NavChrome.BOTTOM_DOCK -> PolishedGlassShell(state = effectiveState, content = content)
 
-        NavChrome.ORBITAL_HUD -> {
-            OrbitalHudShell(state = effectiveState, content = content)
-        }
+        NavChrome.ORBITAL_HUD -> OrbitalHudShell(state = effectiveState, content = content)
 
-        NavChrome.COMPACT_DOCK -> {
-            CompactDockShell(state = effectiveState, content = content)
-        }
+        NavChrome.COMPACT_DOCK -> CompactDockShell(state = effectiveState, content = content)
 
-        NavChrome.PIP_BOY -> {
-            PipBoyConsoleShell(state = effectiveState, content = content)
-        }
+        NavChrome.PIP_BOY -> PipBoyConsoleShell(state = effectiveState, content = content)
 
-        NavChrome.STARGATE_COMMAND -> {
-            StargateCommandShell(state = effectiveState, content = content)
-        }
+        NavChrome.STARGATE_COMMAND -> StargateCommandShell(state = effectiveState, content = content)
 
-        NavChrome.LIQUID_GLASS -> {
-            LiquidGlassShell(state = effectiveState, content = content)
-        }
+        NavChrome.LIQUID_GLASS -> LiquidGlassShell(state = effectiveState, content = content)
 
-        NavChrome.M3_EXPRESSIVE -> {
-            M3ExpressiveShell(state = effectiveState, content = content)
-        }
+        NavChrome.M3_EXPRESSIVE -> M3ExpressiveShell(state = effectiveState, content = content)
 
-        NavChrome.WINAMP_CLASSIC -> {
-            WinampClassicShell(state = effectiveState, content = content)
-        }
+        NavChrome.WINAMP_CLASSIC -> WinampClassicShell(state = effectiveState, content = content)
 
-        NavChrome.WIN95_CLASSIC -> {
-            Win95ClassicShell(state = effectiveState, content = content)
-        }
+        NavChrome.WIN95_CLASSIC -> Win95ClassicShell(state = effectiveState, content = content)
 
-        NavChrome.FRUTIGER_AERO -> {
-            FrutigerAeroShell(state = effectiveState, content = content)
-        }
+        NavChrome.FRUTIGER_AERO -> FrutigerAeroShell(state = effectiveState, content = content)
 
-        NavChrome.PSP_XMB -> {
-            PspXmbShell(state = effectiveState, content = content)
-        }
+        NavChrome.PSP_XMB -> PspXmbShell(state = effectiveState, content = content)
 
-        NavChrome.MAC_AQUA -> {
-            MacAquaShell(state = effectiveState, content = content)
-        }
+        NavChrome.MAC_AQUA -> MacAquaShell(state = effectiveState, content = content)
 
-        NavChrome.SWISS_GRID -> {
-            SwissGridShell(state = effectiveState, content = content)
-        }
+        NavChrome.SWISS_GRID -> SwissGridShell(state = effectiveState, content = content)
 
-        NavChrome.BRUTALIST -> {
-            BrutalistShell(state = effectiveState, content = content)
-        }
+        NavChrome.BRUTALIST -> BrutalistShell(state = effectiveState, content = content)
 
-        NavChrome.SKEUOMORPH -> {
-            SkeuomorphShell(state = effectiveState, content = content)
-        }
+        NavChrome.SKEUOMORPH -> SkeuomorphShell(state = effectiveState, content = content)
 
-        NavChrome.CYBERPUNK -> {
-            CyberpunkShell(state = effectiveState, content = content)
-        }
+        NavChrome.CYBERPUNK -> CyberpunkShell(state = effectiveState, content = content)
     }
 }

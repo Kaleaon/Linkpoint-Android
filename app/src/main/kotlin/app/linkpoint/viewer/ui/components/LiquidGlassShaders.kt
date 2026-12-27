@@ -4205,10 +4205,15 @@ fun WinampEqVisualizer(
         val bands = bandCount
         val segments = WinampEqMath.SEGMENTS
         val gapX = 2.dp.toPx()
-        val gapY = 1.5.dp.toPx()
+        val verticalGeometry = WinampEqMath.resolveVerticalGeometry(
+            canvasHeightPx = size.height,
+            preferredGapYPx = 1.5.dp.toPx(),
+            segments = segments,
+        )
+        val gapY = verticalGeometry.gapYPx
         val barW = ((size.width - gapX * (bands - 1)) / bands).coerceAtLeast(2f)
-        val segH = ((size.height - gapY * (segments - 1)) / segments).coerceAtLeast(1.5f)
-        val peakCapH = (segH * 0.55f).coerceAtLeast(1.5f)
+        val segH = verticalGeometry.segmentHeightPx
+        val peakCapH = verticalGeometry.peakCapHeightPx
 
         for (b in 0 until bands) {
             val level = WinampEqMath.resolveBandLevel(
@@ -4840,12 +4845,24 @@ internal data class WinampEqTelemetry(
     override fun hashCode(): Int = 31 * active.hashCode() + levels.contentHashCode()
 }
 
+internal data class WinampEqVerticalGeometry(
+    val segmentHeightPx: Float,
+    val gapYPx: Float,
+    val peakCapHeightPx: Float,
+) {
+    fun totalHeightPx(segments: Int = WinampEqMath.SEGMENTS): Float {
+        val safeSegments = segments.coerceAtLeast(1)
+        return safeSegments * segmentHeightPx + (safeSegments - 1) * gapYPx
+    }
+}
+
 internal object WinampEqMath {
     const val MIN_BANDS: Int = 3
     const val MAX_BANDS: Int = 16
     const val SEGMENTS: Int = 6
     const val STATIC_PHASE: Float = 0.5f
     const val PEAK_DECAY_PER_FRAME: Float = 0.018f
+    private const val MIN_SEGMENT_HEIGHT_PX: Float = 1.5f
     private const val PREPARING_STREAM_GAIN: Float = 0.45f
     private const val PLAYING_STREAM_GAIN: Float = 1.0f
     private const val NEUTRAL_FPS_FACTOR: Float = 0.75f
@@ -4855,6 +4872,34 @@ internal object WinampEqMath {
     private val baseWeights = floatArrayOf(0.85f, 0.95f, 0.72f, 0.90f, 0.68f, 0.82f, 0.58f, 0.76f)
 
     fun clampBandCount(bars: Int): Int = bars.coerceIn(MIN_BANDS, MAX_BANDS)
+
+    fun resolveVerticalGeometry(
+        canvasHeightPx: Float,
+        preferredGapYPx: Float,
+        segments: Int = SEGMENTS,
+        minSegmentHeightPx: Float = MIN_SEGMENT_HEIGHT_PX,
+    ): WinampEqVerticalGeometry {
+        if (!canvasHeightPx.isFinite() || canvasHeightPx <= 0f) {
+            return WinampEqVerticalGeometry(segmentHeightPx = 0f, gapYPx = 0f, peakCapHeightPx = 0f)
+        }
+        val safeSegments = segments.coerceAtLeast(1)
+        val gapCount = safeSegments - 1
+        val safePreferredGap = if (preferredGapYPx.isFinite()) preferredGapYPx.coerceAtLeast(0f) else 0f
+        val safeMinSeg = if (minSegmentHeightPx.isFinite()) minSegmentHeightPx.coerceAtLeast(0f) else 0f
+        val gapY = if (gapCount == 0) {
+            0f
+        } else {
+            val maxGapForMinSeg = ((canvasHeightPx - safeSegments * safeMinSeg) / gapCount).coerceAtLeast(0f)
+            minOf(safePreferredGap, maxGapForMinSeg)
+        }
+        val segH = ((canvasHeightPx - gapCount * gapY) / safeSegments).coerceAtLeast(0f)
+        val peakCapH = (segH * 0.55f).coerceAtLeast(minOf(safeMinSeg, segH)).coerceAtMost(canvasHeightPx)
+        return WinampEqVerticalGeometry(
+            segmentHeightPx = segH,
+            gapYPx = gapY,
+            peakCapHeightPx = peakCapH,
+        )
+    }
 
     fun fromLiveTelemetry(
         parcelAudio: ParcelAudioState,

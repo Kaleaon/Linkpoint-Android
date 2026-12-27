@@ -304,6 +304,7 @@ object UiInteractionAudioScanner {
 
         for (match in RAW_CONTROL_REGEX.findAll(sanitized)) {
             if (isDeclarationKeywordBefore(sanitized, match.range.first)) continue
+            if (isNonComposeQualifiedCallBefore(sanitized, match.range.first)) continue
             val controlName = match.groupValues[1]
             val lineNumber = countNewlinesBefore(source, match.range.first) + 1
             if (isPrimitiveFile && hasPrimitiveMarker(markers, lineNumber)) continue
@@ -317,6 +318,7 @@ object UiInteractionAudioScanner {
 
         for (match in RAW_SURFACE_REGEX.findAll(sanitized)) {
             if (isDeclarationKeywordBefore(sanitized, match.range.first)) continue
+            if (isNonComposeQualifiedCallBefore(sanitized, match.range.first)) continue
             val openParenIndex = match.range.last
             val topLevelArgs = extractTopLevelArguments(sanitized, openParenIndex) ?: continue
             val lineNumber = countNewlinesBefore(source, match.range.first) + 1
@@ -340,6 +342,7 @@ object UiInteractionAudioScanner {
 
         for (match in RAW_CARD_REGEX.findAll(sanitized)) {
             if (isDeclarationKeywordBefore(sanitized, match.range.first)) continue
+            if (isNonComposeQualifiedCallBefore(sanitized, match.range.first)) continue
             val cardName = match.groupValues[1]
             val openParenIndex = match.range.last
             val topLevelArgs = extractTopLevelArguments(sanitized, openParenIndex) ?: continue
@@ -399,6 +402,7 @@ object UiInteractionAudioScanner {
 
         for (match in WEAR_CONTROL_REGEX.findAll(sanitized)) {
             if (isDeclarationKeywordBefore(sanitized, match.range.first)) continue
+            if (isNonComposeQualifiedCallBefore(sanitized, match.range.first)) continue
             val controlName = match.groupValues[1]
             val lineNumber = countNewlinesBefore(source, match.range.first) + 1
             if (isPrimitiveFile && hasPrimitiveMarker(markers, lineNumber)) continue
@@ -413,6 +417,7 @@ object UiInteractionAudioScanner {
 
         for (match in WEAR_TITLE_CARD_REGEX.findAll(sanitized)) {
             if (isDeclarationKeywordBefore(sanitized, match.range.first)) continue
+            if (isNonComposeQualifiedCallBefore(sanitized, match.range.first)) continue
             val openParenIndex = match.range.last
             val topLevelArgs = extractTopLevelArguments(sanitized, openParenIndex) ?: continue
             if (
@@ -695,6 +700,57 @@ object UiInteractionAudioScanner {
         val prevWord = sanitized.substring(i + 1, end)
         return prevWord == "fun" || prevWord == "class"
     }
+
+    private fun isNonComposeQualifiedCallBefore(
+        sanitized: String,
+        startIndex: Int,
+    ): Boolean {
+        var i = startIndex - 1
+        while (i >= 0 && sanitized[i].isWhitespace()) {
+            i--
+        }
+        if (i < 0 || sanitized[i] != '.') {
+            return false
+        }
+        // Ignore Kotlin range operator `..`.
+        if (i > 0 && sanitized[i - 1] == '.') {
+            return false
+        }
+        val segments = mutableListOf<String>()
+        var cursor = i - 1
+        while (cursor >= 0) {
+            while (cursor >= 0 && sanitized[cursor].isWhitespace()) {
+                cursor--
+            }
+            if (cursor < 0 || (!sanitized[cursor].isLetterOrDigit() && sanitized[cursor] != '_')) {
+                break
+            }
+            val identEnd = cursor + 1
+            while (cursor >= 0 && (sanitized[cursor].isLetterOrDigit() || sanitized[cursor] == '_')) {
+                cursor--
+            }
+            segments += sanitized.substring(cursor + 1, identEnd)
+            while (cursor >= 0 && sanitized[cursor].isWhitespace()) {
+                cursor--
+            }
+            if (cursor < 0 || sanitized[cursor] != '.') {
+                break
+            }
+            if (cursor > 0 && sanitized[cursor - 1] == '.') {
+                break
+            }
+            cursor--
+        }
+        val qualifier = segments.asReversed().joinToString(".")
+        return !isTrackedComposeQualifier(qualifier)
+    }
+
+    private fun isTrackedComposeQualifier(qualifier: String): Boolean = qualifier == "androidx.compose" ||
+        qualifier.startsWith("androidx.compose.") ||
+        qualifier == "androidx.wear.compose" ||
+        qualifier.startsWith("androidx.wear.compose.") ||
+        qualifier == "app.linkpoint.viewer.ui.components" ||
+        qualifier.startsWith("app.linkpoint.viewer.ui.components.")
 
     private fun extractTopLevelArguments(
         sanitized: String,

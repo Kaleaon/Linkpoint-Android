@@ -44,6 +44,8 @@ import app.linkpoint.viewer.chat.ChatDigestUiState
 import app.linkpoint.viewer.chat.ChatIntelligenceController
 import app.linkpoint.viewer.chat.ChatIntelligenceFormatter
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.chatAiDigestEnabled
+import app.linkpoint.viewer.data.chatAiOptOutThreadIds
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.ChatCatchUpDigestCard

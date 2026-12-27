@@ -85,6 +85,7 @@ internal class GlesDrawnObject(
     var hasTransparentFace: Boolean = false
     var hiddenByOcclusion: Boolean = false
     var occludedFramesRetained: Int = 0
+    var needsFlexiResync: Boolean = false
 
     fun ownsFace(index: Int): Boolean = SplitAvatarBodyOwnership.ownsFace(index, ownsFaces, ownedFaces)
 

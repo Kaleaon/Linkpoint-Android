@@ -61,6 +61,11 @@ CANONICAL_BUILD_CACHE_WRITERS = {
     ),
 }
 
+DEDICATED_LINT_BUILD_CACHE_WRITERS = {
+    "app-lint-debug": "app-lint-debug",
+    "app-lint-release": "app-lint-release",
+}
+
 EXPECTED_BUILD_CACHE_SPECS = {
     **CANONICAL_BUILD_CACHE_WRITERS,
     "app-checks": (
@@ -596,6 +601,84 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     prune_idx, prune_step = prune_steps[0]
                     self.assertLess(prune_idx, save_idx, f"{job_id}: prune step must precede build-cache save")
                     self.assertEqual(prune_step.get("if"), build_save.get("if"))
+                elif job_id in DEDICATED_LINT_BUILD_CACHE_WRITERS:
+                    lint_prefix = DEDICATED_LINT_BUILD_CACHE_WRITERS[job_id]
+                    expected_lint_key = (
+                        f"gradle-build-cache-v2-${{{{ runner.os }}}}-{lint_prefix}"
+                        "-${{ github.sha }}-${{ github.run_attempt }}"
+                    )
+                    lint_restores = [
+                        (idx, s)
+                        for idx, s in enumerate(steps)
+                        if isinstance(s, dict)
+                        and s.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
+                        and s.get("with", {}).get("path") == "${{ runner.temp }}/lint-build-cache"
+                    ]
+                    self.assertEqual(
+                        len(lint_restores),
+                        1,
+                        f"{job_id}: dedicated lint writer expected 1 dedicated lint build-cache restore step",
+                    )
+                    lint_restore_idx, lint_restore = lint_restores[0]
+                    self.assertEqual(lint_restore.get("id"), "restore-lint-build-cache")
+                    self.assertEqual(lint_restore["with"]["key"], expected_lint_key)
+                    lint_fallbacks = [
+                        line.strip()
+                        for line in lint_restore["with"]["restore-keys"].splitlines()
+                        if line.strip()
+                    ]
+                    self.assertEqual(
+                        lint_fallbacks,
+                        [f"gradle-build-cache-v2-${{{{ runner.os }}}}-{lint_prefix}-"],
+                    )
+
+                    merge_steps = [
+                        (idx, s)
+                        for idx, s in enumerate(steps)
+                        if isinstance(s, dict)
+                        and "${RUNNER_TEMP}/lint-build-cache" in str(s.get("run") or "")
+                        and "${HOME}/.gradle/caches/build-cache-1" in str(s.get("run") or "")
+                    ]
+                    self.assertEqual(
+                        len(merge_steps),
+                        1,
+                        f"{job_id}: dedicated lint writer must merge lint-build-cache into local build-cache-1",
+                    )
+                    merge_idx, _ = merge_steps[0]
+                    self.assertLess(
+                        lint_restore_idx,
+                        merge_idx,
+                        f"{job_id}: dedicated lint cache restore must precede merge step",
+                    )
+
+                    self.assertEqual(
+                        len(build_saves),
+                        1,
+                        f"{job_id}: dedicated lint writer expected 1 build-cache save step",
+                    )
+                    save_idx, build_save = build_saves[0]
+                    self.assertEqual(build_save["with"]["key"], expected_lint_key)
+                    build_save_if = str(build_save.get("if") or "")
+                    self.assertIn("always()", build_save_if)
+                    self.assertIn("!cancelled()", build_save_if)
+                    self.assertIn("github.event_name != 'pull_request'", build_save_if)
+                    self.assertIn("steps.restore-lint-build-cache.outcome == 'success'", build_save_if)
+                    self.assertIn("steps.restore-lint-build-cache.outputs.cache-hit != 'true'", build_save_if)
+
+                    prune_steps = [
+                        (idx, s)
+                        for idx, s in enumerate(steps)
+                        if isinstance(s, dict)
+                        and "tools/ci/prune_gradle_build_cache.py" in str(s.get("run") or "")
+                    ]
+                    self.assertEqual(
+                        len(prune_steps),
+                        1,
+                        f"{job_id}: dedicated lint writer must prune build-cache-1 before save",
+                    )
+                    prune_idx, prune_step = prune_steps[0]
+                    self.assertLess(prune_idx, save_idx, f"{job_id}: prune step must precede build-cache save")
+                    self.assertEqual(prune_step.get("if"), build_save.get("if"))
                 else:
                     self.assertEqual(
                         len(build_saves),
@@ -925,6 +1008,13 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 prune_actions_caches.CANONICAL_BUILD_CACHE_PREFIXES.get(expected_key_prefix),
                 prefix,
                 f"prune_actions_caches.py must register canonical build cache scope {prefix!r}",
+            )
+        for prefix in DEDICATED_LINT_BUILD_CACHE_WRITERS.values():
+            expected_key_prefix = f"gradle-build-cache-v2-Linux-{prefix}-"
+            self.assertEqual(
+                prune_actions_caches.CANONICAL_BUILD_CACHE_PREFIXES.get(expected_key_prefix),
+                prefix,
+                f"prune_actions_caches.py must register dedicated lint build cache scope {prefix!r}",
             )
         self.assertEqual(
             set(prune_actions_caches.CANONICAL_SETUP_GRADLE_JOBS),
@@ -2326,24 +2416,43 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(java_with.get("distribution"), "temurin")
         self.assertEqual(str(java_with.get("java-version")), "25")
 
-        cache_steps = [
+        restore_steps = [
             step
             for step in steps
             if isinstance(step, dict)
-            and step.get("uses") == f"actions/cache@{EXPECTED_CACHE_SHA}"
+            and step.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
         ]
         self.assertEqual(
-            len(cache_steps),
+            len(restore_steps),
             1,
-            f"firestore-rules-tests must use uniform actions/cache@{EXPECTED_CACHE_SHA}",
+            f"firestore-rules-tests must use uniform actions/cache/restore@{EXPECTED_CACHE_SHA}",
         )
-        cache_step = cache_steps[0]
+        cache_step = restore_steps[0]
         cache_id = cache_step.get("id")
-        self.assertTrue(cache_id, "Firestore Emulator cache step must define an id")
+        self.assertTrue(cache_id, "Firestore Emulator restore cache step must define an id")
         cache_with = cache_step.get("with", {})
         cache_key = str(cache_with.get("key") or "")
         self.assertIn("${{ runner.os }}", cache_key)
         self.assertIn("05fc86a1b77fd2c2cb145b54a23755a48fdd990699aff2916b8d560bff55867a", cache_key)
+
+        save_steps = [
+            step
+            for step in steps
+            if isinstance(step, dict)
+            and step.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
+        ]
+        self.assertEqual(
+            len(save_steps),
+            1,
+            f"firestore-rules-tests must use uniform actions/cache/save@{EXPECTED_CACHE_SHA}",
+        )
+        save_step = save_steps[0]
+        self.assertIs(save_step.get("continue-on-error"), True)
+        save_if = str(save_step.get("if") or "")
+        self.assertIn("github.event_name != 'pull_request'", save_if)
+        self.assertIn("github.ref == 'refs/heads/main'", save_if)
+        self.assertIn(f"steps.{cache_id}.outputs.cache-hit != 'true'", save_if)
+        self.assertEqual(save_step.get("with", {}).get("key"), cache_key)
 
         download_steps = [
             step
@@ -2755,19 +2864,41 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ]
         self.assertEqual(len(resolve_steps), 1)
 
-        bin_cache_steps = [
+        bin_restore_steps = [
             s for s in steps
             if isinstance(s, dict)
-            and s.get("id") == "cache-ccache-bin"
-            and s.get("uses") == f"actions/cache@{EXPECTED_CACHE_SHA}"
+            and s.get("id") == "restore-ccache-bin"
+            and s.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
         ]
-        self.assertEqual(len(bin_cache_steps), 1)
+        self.assertEqual(len(bin_restore_steps), 1)
         self.assertEqual(
-            bin_cache_steps[0]["with"].get("path"),
+            bin_restore_steps[0]["with"].get("path"),
             "${{ steps.ccache-bin.outputs.dir }}",
         )
         self.assertEqual(
-            bin_cache_steps[0]["with"].get("key"),
+            bin_restore_steps[0]["with"].get("key"),
+            "${{ steps.ccache-bin.outputs.cache_key }}",
+        )
+
+        bin_save_steps = [
+            s for s in steps
+            if isinstance(s, dict)
+            and s.get("id") == "save-ccache-bin"
+            and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
+        ]
+        self.assertEqual(len(bin_save_steps), 1)
+        self.assertIs(bin_save_steps[0].get("continue-on-error"), True)
+        bin_save_if = str(bin_save_steps[0].get("if") or "")
+        self.assertIn("github.event_name != 'pull_request'", bin_save_if)
+        self.assertIn("github.ref == 'refs/heads/main'", bin_save_if)
+        self.assertIn("steps.restore-ccache-bin.outputs.cache-hit != 'true'", bin_save_if)
+        self.assertIn("steps.install-ccache.outputs.static-installed == 'true'", bin_save_if)
+        self.assertEqual(
+            bin_save_steps[0]["with"].get("path"),
+            "${{ steps.ccache-bin.outputs.dir }}",
+        )
+        self.assertEqual(
+            bin_save_steps[0]["with"].get("key"),
             "${{ steps.ccache-bin.outputs.cache_key }}",
         )
 
@@ -2981,6 +3112,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         self.assertIs(save_step.get("continue-on-error"), True)
         save_if = str(save_step.get("if") or "")
+        self.assertIn("github.event_name != 'pull_request'", save_if)
+        self.assertIn("github.ref == 'refs/heads/main'", save_if)
         self.assertIn("steps.restore-android-gmd.outputs.cache-hit != 'true'", save_if)
         self.assertIn("steps.install-android-gmd.outputs.validated == 'true'", save_if)
 
