@@ -2,9 +2,9 @@ package app.linkpoint.viewer
 
 import android.content.ComponentCallbacks2
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
@@ -318,8 +318,8 @@ class BackgroundWorldTeardownConstrainedTest {
         val destroyCount = AtomicInteger(0)
 
         composeRule.setContent {
-            val fg by appInForeground.collectAsState()
-            val tornDown by teardownActive.collectAsState()
+            val fg by appInForeground.collectAsStateWithLifecycle()
+            val tornDown by teardownActive.collectAsStateWithLifecycle()
             val shouldMount = shouldMountWorldViewport(
                 isWorldDestination = true,
                 worldVisited = true,

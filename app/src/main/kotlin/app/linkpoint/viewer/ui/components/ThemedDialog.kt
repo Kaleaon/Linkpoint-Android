@@ -1059,6 +1059,11 @@ internal fun ThemedDialog(
                             }
                         }
 
+                    val frameContainerColor = if (containerColor != Color.Unspecified && containerColor.alpha >= 1f) {
+                        containerColor
+                    } else {
+                        tokens.opaqueSurfaceRef
+                    }
                     val decoratedModifier = baseModifier.rememberThemedChromeSurfaceDecoration(
                         pack = pack,
                         accentColor = accentColor,
@@ -1066,6 +1071,8 @@ internal fun ThemedDialog(
                         glassAlpha = 0.88f,
                         drawRim = tokens.border == null,
                         glassEnabled = glassEnabled,
+                        topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
+                        frameContainerColor = frameContainerColor,
                     )
 
                     val dialogColumn: @Composable (Modifier) -> Unit = { colModifier ->

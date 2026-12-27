@@ -75,7 +75,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
@@ -995,7 +995,7 @@ private fun ArInspectorBottomDock(
                             }
                             val lodCd = stringResource(R.string.ar_inspector_lod_option_cd, label)
                             val isSelected = state.selectedLod == lod
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = label,
                                 selected = isSelected,
                                 role = Role.RadioButton,
@@ -1076,7 +1076,7 @@ private fun InspectorDockActionPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    ThemedHudChip(
+    ThemedChip(
         label = label,
         icon = icon,
         active = active,

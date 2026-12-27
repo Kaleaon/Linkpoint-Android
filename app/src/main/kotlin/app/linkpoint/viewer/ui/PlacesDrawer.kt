@@ -117,6 +117,7 @@ import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -124,7 +125,6 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
@@ -1436,7 +1436,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
                 )
             },
             actions = {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(
                         if (showTileGrid) R.string.world_places_view_mode_list else R.string.world_places_view_mode_tiles,
                     ),
@@ -1717,7 +1717,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(
                         if (tileView) R.string.world_places_view_mode_list else R.string.world_places_view_mode_tiles,
                     ),

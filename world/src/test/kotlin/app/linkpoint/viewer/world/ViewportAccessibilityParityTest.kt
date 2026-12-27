@@ -64,7 +64,7 @@ class ViewportAccessibilityParityTest {
     fun `wcag 4_1_2 both renderers invalidate virtual nodes on scene sync and keep 3D nodes reachable with HUD open`() {
         val filament = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
         val gles = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val glesPasses = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt")
+        val glesPasses = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesHudPass.kt")
         val glesDiag = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesSceneDiagnostics.kt")
         val surface = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldSurfaceView.kt")
 

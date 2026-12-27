@@ -512,6 +512,7 @@ private fun SkinSwitchIndicatorContent(
                             R.string.shell_skin_switch_terminal_off
                         },
                     ),
+                    modifier = Modifier.clearAndSetSemantics {},
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = fg,

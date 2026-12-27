@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.parcel.ParcelOverlayFlags
 import app.linkpoint.core.parcel.ParcelOverlayGrid
 import app.linkpoint.core.parcel.ParcelOverlaySnapshot
@@ -73,11 +73,11 @@ class WorldMinimapPerformanceTest {
 
         composeRule.setContent {
             hostView = LocalView.current
-            val agentPosState = agentPosFlow.collectAsState()
+            val agentPosState = agentPosFlow.collectAsStateWithLifecycle()
             val selfPosState = remember(agentPosState) {
                 derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
             }
-            val cameraYawState = cameraYawFlow.collectAsState()
+            val cameraYawState = cameraYawFlow.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.byKey("midnight")) {
                 CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
                     WorldMinimapOverlay(
@@ -151,11 +151,11 @@ class WorldMinimapPerformanceTest {
 
         composeRule.setContent {
             hostView = LocalView.current
-            val agentPosState = agentPosFlow.collectAsState()
+            val agentPosState = agentPosFlow.collectAsStateWithLifecycle()
             val selfPosState = remember(agentPosState) {
                 derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
             }
-            val cameraYawState = cameraYawFlow.collectAsState()
+            val cameraYawState = cameraYawFlow.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.byKey("midnight")) {
                 CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
                     WorldMinimapOverlay(
@@ -229,11 +229,11 @@ class WorldMinimapPerformanceTest {
         val cameraYawFlow = MutableStateFlow(0f)
 
         composeRule.setContent {
-            val agentPosState = agentPosFlow.collectAsState()
+            val agentPosState = agentPosFlow.collectAsStateWithLifecycle()
             val selfPosState = remember(agentPosState) {
                 derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
             }
-            val cameraYawState = cameraYawFlow.collectAsState()
+            val cameraYawState = cameraYawFlow.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.byKey("midnight")) {
                 CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
                     WorldMinimapOverlay(
@@ -306,11 +306,11 @@ class WorldMinimapPerformanceTest {
 
         composeRule.setContent {
             hostView = LocalView.current
-            val agentPosState = agentPosFlow.collectAsState()
+            val agentPosState = agentPosFlow.collectAsStateWithLifecycle()
             val selfPosState = remember(agentPosState) {
                 derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
             }
-            val cameraYawState = cameraYawFlow.collectAsState()
+            val cameraYawState = cameraYawFlow.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.byKey("midnight")) {
                 CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
                     WorldMinimapOverlay(
@@ -459,11 +459,11 @@ class WorldMinimapPerformanceTest {
         var tappedY = -1f
 
         composeRule.setContent {
-            val agentPosState = agentPosFlow.collectAsState()
+            val agentPosState = agentPosFlow.collectAsStateWithLifecycle()
             val selfPosState = remember(agentPosState) {
                 derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
             }
-            val cameraYawState = cameraYawFlow.collectAsState()
+            val cameraYawState = cameraYawFlow.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.byKey("midnight")) {
                 WorldMinimapOverlay(
                     state = MiniMapState(visible = true, rotateWithCamera = false),
