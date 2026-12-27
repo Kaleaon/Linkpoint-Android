@@ -357,7 +357,7 @@ internal fun RootDestinationBody(
     onExpandSplitCockpit: () -> Unit,
     onSelectDestination: (NavDestination) -> Unit,
     onReturnToDestination: (NavDestination) -> Unit,
-    visibleNavDestinations: List<NavDestination> = NavDestination.COMPACT_ITEMS,
+    visibleNavDestinations: List<NavDestination>? = null,
     worldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {

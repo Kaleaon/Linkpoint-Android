@@ -189,8 +189,16 @@
     <string name="debug_settings_error_invalid_translation_lang">Inserisci un codice lingua di traduzione supportato oppure lascia vuoto.</string>
     <string name="debug_settings_error_non_finite_float">I valori NaN e Infinity non sono consentiti.</string>
     <string name="debug_settings_error_type_mismatch">Il valore non corrisponde a questo tipo di preferenza.</string>
-    <string name="debug_settings_filtered_count">%1$d / %2$d chiavi</string>
-    <string name="debug_settings_key_count">%1$d chiavi</string>
+    <plurals name="debug_settings_filtered_count">
+        <item quantity="one">%1$d / %2$d chiave</item>
+        <item quantity="many">%1$d / %2$d chiavi</item>
+        <item quantity="other">%1$d / %2$d chiavi</item>
+    </plurals>
+    <plurals name="debug_settings_key_count">
+        <item quantity="one">%1$d chiave</item>
+        <item quantity="many">%1$d chiavi</item>
+        <item quantity="other">%1$d chiavi</item>
+    </plurals>
     <string name="debug_settings_modified_badge">Modificato</string>
     <string name="debug_settings_open_btn">Impostazioni di debug</string>
     <string name="debug_settings_open_cd">Apri ispettore ricercabile delle impostazioni di debug</string>
@@ -698,6 +706,7 @@
     <string name="settings_auto_replace_new_list">Nuovo elenco</string>
     <string name="settings_auto_replace_new_list_dialog_title">Nuovo elenco di sostituzione</string>
     <string name="settings_auto_replace_no_entries">Nessuna voce ancora. Tocca Aggiungi voce per creare una sostituzione.</string>
+    <string name="settings_auto_replace_no_entries_title">Nessuna voce di sostituzione</string>
     <string name="settings_auto_replace_no_lists">Nessun elenco di sostituzione configurato. Tocca Nuovo elenco o Importa elenco.</string>
     <string name="settings_auto_replace_replacement_empty_error">Il testo sostitutivo non può essere vuoto.</string>
     <string name="settings_auto_replace_replacement_label">Sostituzione</string>
@@ -2180,7 +2189,11 @@
     <string name="settings_nav_layout_hide_cd">Nascondi %1$s</string>
     <string name="settings_nav_layout_move_down_cd">Sposta %1$s in basso</string>
     <string name="settings_nav_layout_move_up_cd">Sposta %1$s in alto</string>
-    <string name="settings_nav_layout_panel_subtitle">%1$d di %2$d visibili · %3$s</string>
+    <plurals name="settings_nav_layout_panel_subtitle">
+        <item quantity="one">%1$d di %2$d visibile · %3$s</item>
+        <item quantity="many">%1$d di %2$d visibili · %3$s</item>
+        <item quantity="other">%1$d di %2$d visibili · %3$s</item>
+    </plurals>
     <string name="settings_nav_layout_panel_title">Layout di navigazione</string>
     <string name="settings_nav_layout_preset_builder">Costruttore</string>
     <string name="settings_nav_layout_preset_custom">Personalizzato</string>
@@ -2285,6 +2298,7 @@
     <string name="settings_outfits_appearance_live_shape_subtitle">Aggiorna i volumi fitted-mesh localmente e sincronizza VisualParams sulla grid</string>
     <string name="settings_outfits_appearance_loading_wearable">Caricamento indossabile…</string>
     <string name="settings_outfits_appearance_no_inventory_textures">Nessuna texture caricata nell\'inventario. Apri la cartella Texture o incolla un UUID qui sotto.</string>
+    <string name="settings_outfits_appearance_no_inventory_textures_title">Nessuna texture caricata</string>
     <string name="settings_outfits_appearance_no_modify_hint">Elemento non modificabile — usa Salva come copia</string>
     <string name="settings_outfits_appearance_outfits">Outfit</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">Rimbalzo pancia</string>
@@ -2344,6 +2358,7 @@
     <string name="settings_outfits_appearance_shape_save_failed">Impossibile salvare la forma del corpo.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Cancella ricerca</string>
     <string name="settings_outfits_appearance_shape_search_empty">Nessun cursore forma corrisponde a \"%1$s\".</string>
+    <string name="settings_outfits_appearance_shape_search_empty_title">Nessun cursore corrispondente</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="one">Cerca %1$d cursore forma…</item>
         <item quantity="many">Cerca %1$d cursori forma…</item>
@@ -2583,6 +2598,7 @@
     <string name="settings_parcel_admin_media_texture_picker_title">Scegli la texture sostitutiva</string>
     <string name="settings_parcel_admin_media_width">Larghezza (px)</string>
     <string name="settings_parcel_admin_no_object_owners">Nessun oggetto segnalato su questa parcella ancora.</string>
+    <string name="settings_parcel_admin_no_object_owners_title">Nessun oggetto sulla parcella</string>
     <string name="settings_parcel_admin_not_authorized">Non hai il permesso di modificare questa parcella.</string>
     <string name="settings_parcel_admin_object_owners_title">Proprietari oggetti</string>
     <string name="settings_parcel_admin_objects_section_title">Oggetti parcella e restituzione automatica</string>

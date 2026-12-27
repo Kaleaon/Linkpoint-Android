@@ -237,6 +237,7 @@
         <item quantity="other">%1$s amici</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">Nessun amico disponibile</string>
+    <string name="event_ready_kit_friends_empty_title">Nessun amico da invitare</string>
     <string name="event_ready_kit_friends_label">Amici da invitare</string>
     <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s selezionati</string>
     <string name="event_ready_kit_friends_picker_title">Seleziona amici da invitare</string>
@@ -1683,6 +1684,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_help_live_grid_status_title">Stato griglia in tempo reale</string>
     <string name="shell_help_no_region">Nessuna regione</string>
     <string name="shell_help_no_support_links">Questa griglia non pubblica link di supporto esterni.</string>
+    <string name="shell_help_no_support_links_title">Nessun link di supporto</string>
     <string name="shell_help_open_diagnostics">Apri diagnostica e segnalazioni bug</string>
     <string name="shell_help_support_links_title">Link di supporto e griglia</string>
     <string name="shell_help_system_info_copied">Informazioni di sistema copiate negli appunti.</string>

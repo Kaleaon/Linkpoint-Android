@@ -551,6 +551,7 @@
     <string name="land_watchdog_dismiss_cd">关闭土地配额警告</string>
     <string name="land_watchdog_edit_lease_title">编辑租赁合约</string>
     <string name="land_watchdog_empty_state">尚未跟踪任何租约。支付租箱、接收到期私信，或点击“添加租约”。</string>
+    <string name="land_watchdog_empty_title">暂无追踪的租约</string>
     <string name="land_watchdog_error_expiry_format">到期时间请使用 YYYY-MM-DD HH:MM 格式。</string>
     <string name="land_watchdog_error_name_required">请输入租箱或地块名称。</string>
     <string name="land_watchdog_field_box_name">租箱名称</string>
@@ -1005,7 +1006,9 @@
     <string name="texture_console_state_stream">流式</string>
     <string name="texture_console_subtitle_format">%1$s 项常驻 · %2$s 项排队</string>
     <string name="texture_console_title">纹理控制台</string>
-    <string name="texture_console_truncated_notice">显示前 %1$d 项纹理（共 %2$d 项）</string>
+    <plurals name="texture_console_truncated_notice">
+        <item quantity="other">显示前 %1$d 项纹理（共 %2$d 项）</item>
+    </plurals>
     <string name="texture_console_vram_summary">显存 %1$s / %2$s MB (%3$s)</string>
     <plurals name="unpack_accepted_unconfirmed_from">
         <item quantity="other">已接受来自 %1$s 的 %2$d 个项目；送达尚未确认，请检查库存。</item>
@@ -1752,7 +1755,9 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">无效或无法读取的 .pfs 工作室项目归档。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">无效的 .pfs 工作室方案 JSON。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">本地纹理条目缺少有效的 localTextureId UUID。</string>
-    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">工作室方案包含 %1$d 个图元，超出了允许的最大上限（%2$d 个图元）。</string>
+    <plurals name="world_build_rez_studio_plan_parse_prim_limit_exceeded">
+        <item quantity="other">工作室方案包含 %1$d 个图元，超出了允许的最大上限（%2$d 个图元）。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="other">根图元索引 %1$d 超出了 %2$d 个图元的范围。</item>
     </plurals>
@@ -1869,7 +1874,9 @@
         <item quantity="other">%1$d 个可修改元件</item>
     </plurals>
     <string name="world_build_studio_bulk_content_perms_permissions">权限</string>
-    <string name="world_build_studio_bulk_content_perms_progress">正在更新 %1$d/%2$d 个匹配项 · 已跳过 %3$d 个</string>
+    <plurals name="world_build_studio_bulk_content_perms_progress">
+        <item quantity="other">正在更新 %1$d/%2$d 个匹配项 · 已跳过 %3$d 个</item>
+    </plurals>
     <string name="world_build_studio_bulk_content_perms_scope_label">范围</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">整个链接组</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">所选元件</string>
@@ -2951,6 +2958,10 @@
     <string name="world_gestures_deactivate_cd">停用 %1$s</string>
     <string name="world_gestures_disabled_banner">手势已静音。聊天触发器和播放已暂停，您已启用的手势仍会保留。</string>
     <string name="world_gestures_done_selecting">完成</string>
+    <string name="world_gestures_empty_active_title">暂无激活的手势</string>
+    <string name="world_gestures_empty_inventory_search_title">库存中无匹配项</string>
+    <string name="world_gestures_empty_inventory_title">库存中暂无手势</string>
+    <string name="world_gestures_empty_search_title">没有匹配的手势</string>
     <string name="world_gestures_enable_action">启用手势</string>
     <string name="world_gestures_enabled_label">已启用手势</string>
     <string name="world_gestures_fallback_name">手势 %1$s</string>
@@ -3191,6 +3202,7 @@
     <string name="world_inspect_attachments_creator_profile">创建者资料</string>
     <string name="world_inspect_attachments_derender_cd">隐藏 %1$s</string>
     <string name="world_inspect_attachments_derender_temp">临时隐藏</string>
+    <string name="world_inspect_attachments_empty_title">暂无佩戴的附件</string>
     <plurals name="world_inspect_attachments_header_summary">
         <item quantity="other">%1$s · %2$s ARC · %3$d 个附件</item>
     </plurals>
@@ -3199,6 +3211,7 @@
     <string name="world_inspect_attachments_mesh_badge">网格</string>
     <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s 三角面</string>
     <string name="world_inspect_attachments_no_matches">没有匹配的附件。</string>
+    <string name="world_inspect_attachments_no_matches_title">没有匹配的附件</string>
     <string name="world_inspect_attachments_owner_profile">所有者资料</string>
     <string name="world_inspect_attachments_search_placeholder">搜索附件或创建者</string>
     <string name="world_inspect_attachments_sort_attach_point">附着点</string>
@@ -3635,7 +3648,10 @@
     <string name="world_map_landmark_saved_pinned">地标已保存并固定到收藏夹</string>
     <string name="world_map_landmarks_all">全部</string>
     <string name="world_map_landmarks_empty">尚未加载地标。请收藏当前位置或打开库存中的地标。</string>
+    <string name="world_map_landmarks_empty_favorites">暂无收藏的地标。</string>
     <string name="world_map_landmarks_empty_filtered">没有与“%1$s”匹配的地标。</string>
+    <string name="world_map_landmarks_empty_filtered_title">没有匹配的地标</string>
+    <string name="world_map_landmarks_empty_title">暂无地标</string>
     <string name="world_map_landmarks_favorites">收藏</string>
     <string name="world_map_landmarks_filter">筛选地标…</string>
     <string name="world_map_landmarks_locate">定位</string>
