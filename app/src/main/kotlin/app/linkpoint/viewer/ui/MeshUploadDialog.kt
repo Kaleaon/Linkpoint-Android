@@ -80,6 +80,9 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
@@ -2492,42 +2495,30 @@ private fun AssetUploadFilePickerControls(
         }
 
         UploadAssetKind.SOUND -> {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedButton(
-                    onClick = onRecordMic,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("upload_record_mic_btn"),
-                ) {
-                    Icon(LinkpointIcons.Media.VoiceMic, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.upload_record_mic))
-                }
-                ThemedButton(
-                    onClick = onPickDocument,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("upload_pick_file_btn"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = if (fileName.isBlank()) {
+            AdaptiveCardActionBar(
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.upload_record_mic),
+                        onClick = onRecordMic,
+                        icon = LinkpointIcons.Media.VoiceMic,
+                        testTag = "upload_record_mic_btn",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = if (fileName.isBlank()) {
                             stringResource(R.string.upload_choose_file, kind.shortLabelLocalized())
                         } else {
                             stringResource(R.string.upload_selected_file, fileName)
                         },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+                        onClick = onPickDocument,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        icon = LinkpointIcons.Inventory.FolderOpen,
+                        testTag = "upload_pick_file_btn",
+                    ),
+                ),
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            )
         }
 
         UploadAssetKind.MATERIAL -> PbrMaterialFilePickerRow(

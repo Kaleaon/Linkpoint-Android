@@ -17,6 +17,7 @@ import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.time.Instant
 import java.util.Locale
 import java.util.UUID
@@ -39,6 +40,43 @@ data class StudioBuildSyncPrimRecord(
     fun gridFullUuidOrNull(): UUID? = runCatching { UUID.fromString(gridFullId.trim()) }.getOrNull()
 }
 
+/** Typed validation and parse failure reasons emitted by [StudioPlanCodec]. */
+sealed interface StudioPlanParseFailure {
+    data object EmptyFile : StudioPlanParseFailure
+    data object InvalidJson : StudioPlanParseFailure
+    data object InvalidArchive : StudioPlanParseFailure
+    data class UnsupportedSchemaVersion(val version: Int, val expectedVersion: Int) : StudioPlanParseFailure
+    data class RootIndexOutOfRange(val rootIndex: Int, val primCount: Int) : StudioPlanParseFailure
+    data class PrimLimitExceeded(val primCount: Int, val maxPrims: Int) : StudioPlanParseFailure
+    data object InvalidLocalTextureId : StudioPlanParseFailure
+}
+
+/**
+ * [IllegalArgumentException] carrying a typed [StudioPlanParseFailure] so UI layers can render
+ * localized parse diagnostics without relying on raw English exception messages.
+ */
+class StudioPlanParseException(
+    val failure: StudioPlanParseFailure,
+    cause: Throwable? = null,
+) : IllegalArgumentException(failure.toString(), cause)
+
+/**
+ * Provenance assertion presented by a caller when loading or reconciling against a persisted
+ * [StudioBuildSyncManifest]. Untrusted external imports never bind automatically to existing
+ * manifests; callers must either present a verified local [provenanceToken][StudioBuildSyncManifest.provenanceToken]
+ * or an explicit user confirmation.
+ */
+sealed interface StudioBuildManifestProvenance {
+    /** Untrusted external `.pfs` import: never automatically binds to an existing manifest. */
+    data object UntrustedExternal : StudioBuildManifestProvenance
+
+    /** Trusted local caller presenting a verified provenance token matching the manifest. */
+    data class VerifiedToken(val token: String) : StudioBuildManifestProvenance
+
+    /** User explicitly opted in to reconcile against a matching local manifest. */
+    data object UserConfirmedBinding : StudioBuildManifestProvenance
+}
+
 /**
  * Per-account, per-project, per-region sync manifest mapping local `.pfs` prim IDs to live grid
  * object UUIDs, last-synced property hashes, and promoted asset UUIDs.
@@ -56,7 +94,23 @@ data class StudioBuildSyncManifest(
     val promotedMaterials: Map<String, String> = emptyMap(),
     val prims: Map<Long, StudioBuildSyncPrimRecord> = emptyMap(),
     val updatedAtUtc: String = Instant.now().toString(),
+    val provenanceToken: String = "",
 ) {
+    fun matchesProvenance(provenance: StudioBuildManifestProvenance): Boolean = when (provenance) {
+        StudioBuildManifestProvenance.UntrustedExternal -> false
+
+        StudioBuildManifestProvenance.UserConfirmedBinding -> true
+
+        is StudioBuildManifestProvenance.VerifiedToken -> {
+            val expected = provenanceToken.trim()
+            val presented = provenance.token.trim()
+            expected.isNotEmpty() && presented.isNotEmpty() && MessageDigest.isEqual(
+                expected.toByteArray(Charsets.UTF_8),
+                presented.toByteArray(Charsets.UTF_8),
+            )
+        }
+    }
+
     fun anchorVec3OrNull(): Vec3? {
         val anchor = anchorPosition ?: return null
         if (anchor.size < 3) return null
@@ -69,6 +123,13 @@ data class StudioBuildSyncManifest(
 
     companion object {
         const val CURRENT_SCHEMA_VERSION: Int = 1
+        private val provenanceRandom = SecureRandom()
+
+        fun generateProvenanceToken(): String {
+            val bytes = ByteArray(32)
+            provenanceRandom.nextBytes(bytes)
+            return bytes.joinToString("") { "%02x".format(Locale.ROOT, it) }
+        }
 
         private fun parseUuidMap(raw: Map<String, String>): Map<UUID, UUID> {
             if (raw.isEmpty()) return emptyMap()

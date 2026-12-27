@@ -3,12 +3,16 @@ package app.linkpoint.core.scene
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.sim.LocalScenePrim
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
 
 class StudioBuildSyncManifestTest {
+    private val testJson = Json { ignoreUnknownKeys = true }
 
     @Test
     fun computeProjectPrimHashInvalidatesOnDescriptionPbrOverrideLegacyMaterialAndMediaEdits() {
@@ -176,5 +180,38 @@ class StudioBuildSyncManifestTest {
         // Legacy v2 hash excludes physicalMaterial so pre-v3 manifests reconcile cleanly.
         assertEquals(computeLiveObjectHashV2(liveWood, scene), computeLiveObjectHashV2(liveGlass, scene))
         assertNotEquals(computeLiveObjectHash(liveWood, scene), computeLiveObjectHashV2(liveWood, scene))
+    }
+
+    @Test
+    fun provenanceTokenVerificationAndLegacyManifestDeserialization() {
+        // Legacy on-disk manifest JSON without provenanceToken deserializes cleanly with "".
+        val legacyJson = """
+            {
+              "schemaVersion": 2,
+              "accountScope": "acct-1",
+              "projectId": "proj-legacy",
+              "projectName": "Legacy Build",
+              "regionId": "region-1"
+            }
+        """.trimIndent()
+        val legacyManifest = testJson.decodeFromString<StudioBuildSyncManifest>(legacyJson)
+        assertEquals("", legacyManifest.provenanceToken)
+        assertFalse(legacyManifest.matchesProvenance(StudioBuildManifestProvenance.UntrustedExternal))
+        assertFalse(legacyManifest.matchesProvenance(StudioBuildManifestProvenance.VerifiedToken("")))
+        assertFalse(legacyManifest.matchesProvenance(StudioBuildManifestProvenance.VerifiedToken("any")))
+        assertTrue(legacyManifest.matchesProvenance(StudioBuildManifestProvenance.UserConfirmedBinding))
+
+        // Generated tokens are 64-char hex, unique, and match only via VerifiedToken or UserConfirmedBinding.
+        val tokenA = StudioBuildSyncManifest.generateProvenanceToken()
+        val tokenB = StudioBuildSyncManifest.generateProvenanceToken()
+        assertEquals(64, tokenA.length)
+        assertTrue(tokenA.all { it in '0'..'9' || it in 'a'..'f' })
+        assertNotEquals(tokenA, tokenB)
+
+        val tokenizedManifest = legacyManifest.copy(provenanceToken = tokenA)
+        assertFalse(tokenizedManifest.matchesProvenance(StudioBuildManifestProvenance.UntrustedExternal))
+        assertFalse(tokenizedManifest.matchesProvenance(StudioBuildManifestProvenance.VerifiedToken(tokenB)))
+        assertTrue(tokenizedManifest.matchesProvenance(StudioBuildManifestProvenance.VerifiedToken(tokenA)))
+        assertTrue(tokenizedManifest.matchesProvenance(StudioBuildManifestProvenance.UserConfirmedBinding))
     }
 }

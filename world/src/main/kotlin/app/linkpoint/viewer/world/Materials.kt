@@ -1574,11 +1574,17 @@ class Materials(
         const val MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED: String = "prim_lit_mask_low_instanced"
         const val MATERIAL_PRIM_LIT_BLEND_INSTANCED: String = "prim_lit_blend_instanced"
         const val MATERIAL_PRIM_LIT_BLEND_2PASS_INSTANCED: String = "prim_lit_blend_2pass_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_INSTANCED: String = "prim_lit_ext_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED: String = "prim_lit_ext_mask_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED: String = "prim_lit_ext_probe_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED: String = "prim_lit_ext_probe_mask_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED: String = "prim_lit_ext_proj_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED: String = "prim_lit_ext_proj_mask_instanced"
 
         /**
-         * Resolve the dedicated lazy-loaded `*_instanced` asset name for a canonical core prim
-         * material name and [deviceTier], or `null` when [baseName] does not have an instanced-tint
-         * variant (e.g., extended PBR, refractive, mirror, or avatar subsurface shaders).
+         * Resolve the dedicated lazy-loaded `*_instanced` asset name for a canonical core prim or
+         * opaque/masked extended PBR material name and [deviceTier], or `null` when [baseName] has
+         * no instanced-tint variant (e.g., blended extended PBR, refractive, mirror, or avatar SSS).
          */
         fun resolveInstancedTintMaterialName(baseName: String, deviceTier: DeviceTier): String? = resolveInstancedTintMaterialNameImpl(baseName, deviceTier)
 
