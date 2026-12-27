@@ -2467,11 +2467,11 @@ internal fun ViewerSession.startGroupSessionImpl(groupId: UUID) {
             }
         }
         recomputeChatUnreadState()
-        circuit?.send(
+        circuit?.takeIf { login != null }?.send(
             Messages.instantMessage(
                 agentId = agentId,
                 sessionId = sessionId,
-                fromName = login!!.fullName,
+                fromName = login?.fullName.orEmpty(),
                 toId = oldId,
                 text = "",
                 dialog = ImDialog.SESSION_LEAVE,
@@ -2558,17 +2558,20 @@ internal fun ViewerSession.startGroupSessionImpl(groupId: UUID) {
             }
         }
     } else {
-        circuit!!.send(
-            Messages.instantMessage(
-                agentId = agentId,
-                sessionId = sessionId,
-                fromName = login!!.fullName,
-                toId = groupId,
-                text = "",
-                dialog = ImDialog.SESSION_GROUP_START,
-                sessionIdForIm = groupId,
-            ),
-        )
+        val activeLogin = login
+        if (activeLogin != null) {
+            circuit?.send(
+                Messages.instantMessage(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    fromName = activeLogin.fullName,
+                    toId = groupId,
+                    text = "",
+                    dialog = ImDialog.SESSION_GROUP_START,
+                    sessionIdForIm = groupId,
+                ),
+            )
+        }
         if (groupSessionEpoch.get() == myEpoch && _state.value == ConnectionState.CONNECTED) {
             markGroupSessionReady(groupId)
         }
