@@ -176,7 +176,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
         // Filter by Graphics category and pin Draw Distance.
         val _ = composeRule.onNodeWithTag("quick_prefs_catalog_search_clear").performClick()
         val _ = composeRule
-            .onNodeWithTag("quick_prefs_catalog_filter_${SettingsCategory.GRAPHICS.wireKey}")
+            .onNodeWithTag("quick_prefs_catalog_filter_${SettingsCategory.GRAPHICS_PHOTOTOOLS.wireKey}")
             .performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("quick_prefs_catalog_pin_draw_distance_meters").performClick()
@@ -471,7 +471,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
             LinkpointTheme(
                 palette = Palettes.byKey("lcars"),
                 layout = LayoutPacks.LCARS,
-                highContrast = highContrast,
+                highContrastOverride = highContrast,
             ) {
                 val cs = MaterialTheme.colorScheme
                 val lp = LocalLinkpoint.current
