@@ -132,6 +132,9 @@ internal fun ExperiencesScreen(
     var activeFilter by rememberSaveable { mutableStateOf(ExperienceListFilter.ALLOWED) }
     var search by rememberSaveable { mutableStateOf("") }
     var actionError by remember { mutableStateOf<String?>(null) }
+    // Localized fallback for experience failures; raw exception text (ours
+    // or core's expState.error) must not reach the UI (UiErrorMapping).
+    val experienceErrorFallback = stringResource(R.string.core_error_generic)
     var pendingExperienceId by remember { mutableStateOf<UUID?>(null) }
     var selectedExperienceId by remember { mutableStateOf<UUID?>(null) }
 
@@ -171,8 +174,8 @@ internal fun ExperiencesScreen(
         val _ = coroutineScope.launch {
             try {
                 val res = host.session.refreshAgentExperiences(force = true)
-                res.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }?.let { msg ->
-                    actionError = msg
+                if (res.isFailure) {
+                    actionError = experienceErrorFallback
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -187,9 +190,8 @@ internal fun ExperiencesScreen(
         val _ = coroutineScope.launch {
             try {
                 val result = host.session.updateAgentExperience(experienceId, action)
-                val err = result.exceptionOrNull()
-                if (err != null) {
-                    actionError = err.message?.takeIf { it.isNotBlank() }
+                if (result.isFailure) {
+                    actionError = experienceErrorFallback
                 } else if (action == AgentExperienceAction.FORGET && selectedExperienceId == experienceId) {
                     selectedExperienceId = null
                 }
@@ -328,7 +330,11 @@ internal fun ExperiencesScreen(
                         .testTag("experiences_search_input"),
                 )
 
-                val inlineError = actionError ?: expState.error
+                // expState.error carries raw core exception text; only its
+                // presence is shown, never its contents.
+                val inlineError = experienceErrorFallback.takeIf {
+                    !actionError.isNullOrBlank() || !expState.error.isNullOrBlank()
+                }
                 if (!inlineError.isNullOrBlank()) {
                     Row(
                         modifier = Modifier
