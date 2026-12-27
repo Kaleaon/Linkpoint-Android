@@ -816,57 +816,19 @@ class SceneStore(
                 return@compute prev
             }
             applied = true
-            val nextRev = (prev?.revision ?: 0L) + 1L
-            val prevAuthoritativeTextures = prev?.authoritativeTexturesReceived == true
-            val prevAuthoritativeAppearance = prev?.authoritativeAppearanceReceived == true
-            val keepPrevAuthoritative = !authoritative && prevAuthoritativeTextures
-            val mergedTe = if (keepPrevAuthoritative) {
-                prev.textures
-            } else {
-                AvatarAppearanceResolver.mergeTextureEntries(
-                    previous = prev?.textures,
-                    incoming = parsedTe,
-                    authoritative = authoritative,
-                )
-            }
-            val nextPersistedParams = if (authoritative) {
-                when {
-                    persistedVisualParams != null && persistedVisualParams.isNotEmpty() -> persistedVisualParams.copyOf()
-                    persistedVisualParams == null && visualParams.isNotEmpty() -> visualParams.copyOf()
-                    else -> prev?.persistedVisualParams ?: ByteArray(0)
-                }
-            } else {
-                prev?.persistedVisualParams ?: ByteArray(0)
-            }
-            val hasServerParams = (prev?.serverVisualParamsReceived == true) ||
-                (authoritative && ((persistedVisualParams?.isNotEmpty() == true) || visualParams.isNotEmpty()))
-            val hasAuthTextures = prevAuthoritativeTextures || (authoritative && parsedTe != null)
-            val hasAuthAppearance = prevAuthoritativeAppearance || authoritative
-            val nextCofVersion = if (!authoritative && prevAuthoritativeAppearance) prev.cofVersion else cofVersion
-            val authoritativeInputsChanged = authoritative && (
-                prev == null || !prev.authoritativeAppearanceReceived ||
-                    appearanceVersion != prev.appearanceVersion || nextCofVersion != prev.cofVersion ||
-                    !nextPersistedParams.contentEquals(prev.persistedVisualParams) ||
-                    (textureEntryBytes.isNotEmpty() && !textureEntryBytes.contentEquals(prev.textureEntryBytes))
-                )
-            (prev ?: AvatarAppearanceState(avatarId)).copy(
-                textures = mergedTe,
-                textureEntryBytes = if (textureEntryBytes.isNotEmpty() && !keepPrevAuthoritative) textureEntryBytes.copyOf() else (prev?.textureEntryBytes ?: ByteArray(0)),
-                visualParams = if (visualParams.isNotEmpty()) visualParams.copyOf() else (prev?.visualParams ?: ByteArray(0)),
-                persistedVisualParams = nextPersistedParams,
+            mergeAvatarAppearanceState(
+                avatarId = avatarId,
+                prev = prev,
+                parsedTe = parsedTe,
+                textureEntryBytes = textureEntryBytes,
+                visualParams = visualParams,
                 appearanceVersion = appearanceVersion,
-                cofVersion = nextCofVersion,
-                hoverHeight = hoverHeight ?: (prev?.hoverHeight ?: Vec3.ZERO),
-                attachments = attachments?.toList() ?: (prev?.attachments ?: emptyList()),
-                revision = nextRev,
-                serverVisualParamsReceived = hasServerParams,
-                authoritativeTexturesReceived = hasAuthTextures,
-                authoritativeAppearanceReceived = hasAuthAppearance,
-                authoritativeBakeGeneration = if (authoritativeInputsChanged) {
-                    authoritativeBakeSequence.incrementAndGet()
-                } else {
-                    prev?.authoritativeBakeGeneration ?: 0L
-                },
+                cofVersion = cofVersion,
+                hoverHeight = hoverHeight,
+                authoritative = authoritative,
+                attachments = attachments,
+                persistedVisualParams = persistedVisualParams,
+                authoritativeBakeSequence = authoritativeBakeSequence,
             )
         }
         if (applied) {

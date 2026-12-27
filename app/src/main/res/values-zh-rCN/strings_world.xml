@@ -1841,6 +1841,7 @@
     <string name="world_build_studio_custom_uuid">自定义 UUID</string>
     <string name="world_build_studio_delink">脱钩</string>
     <string name="world_build_studio_description">说明</string>
+    <string name="world_build_studio_discard_body">您有未保存的对象更改。是否放弃更改并关闭工作室？</string>
     <string name="world_build_studio_edit">编辑</string>
     <string name="world_build_studio_edit_linked">编辑链接部件</string>
     <string name="world_build_studio_edit_permissions">编辑权限</string>
@@ -2644,6 +2645,7 @@
     <string name="world_eep_editor_confirm_region_body">覆盖“%1$s”地区的 EEP 环境 ? 这个地区的所有居民都会立即看到这个变化 。</string>
     <string name="world_eep_editor_confirm_region_title">申请到地区?</string>
     <string name="world_eep_editor_default_asset_name">Linkpoint 环境</string>
+    <string name="world_eep_editor_discard_body">您有未保存的环境更改。是否放弃更改并关闭工作室？</string>
     <string name="world_eep_editor_eep_environment_studio">EEP 环境工作室</string>
     <string name="world_eep_editor_fixed_sky_water">固定天+水</string>
     <string name="world_eep_editor_peek_collapse">折叠 EEP 编辑器以检查 三维场景</string>
@@ -4716,6 +4718,8 @@
     <string name="world_stats_simple_fps_summary">%1$s（%2$d 帧/秒）%3$s</string>
     <string name="world_stats_simple_loading">正在加载场景详情…</string>
     <string name="world_stats_simple_shadows_suffix">" · 阴影已开"</string>
+    <string name="world_studio_discard_edits_title">放弃未保存的编辑？</string>
+    <string name="world_studio_unsaved_edits">未保存的编辑</string>
     <string name="world_target_picker_close_cd">关闭目标选择器</string>
     <string name="world_target_picker_empty_all">%1$s 内没有附近的化身或物体。</string>
     <string name="world_target_picker_empty_avatars">%1$s 内没有附近的化身。</string>

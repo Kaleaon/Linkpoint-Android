@@ -2331,6 +2331,7 @@
     <string name="world_build_studio_custom_uuid">UUID مخصص</string>
     <string name="world_build_studio_delink">فك الربط</string>
     <string name="world_build_studio_description">الوصف</string>
+    <string name="world_build_studio_discard_body">لديك تغييرات غير محفوظة على الكائن. هل تريد تجاهلها وإغلاق الاستوديو؟</string>
     <string name="world_build_studio_edit">تحرير</string>
     <string name="world_build_studio_edit_linked">تعديل الأجزاء المرتبطة</string>
     <string name="world_build_studio_edit_permissions">أذون الإصدار</string>
@@ -3224,6 +3225,7 @@
     <string name="world_eep_editor_confirm_region_body">أشرف على بيئة EEP لمنطقة \"%1$s\"؟ جميع المقيمين في هذه المنطقة سيرون هذا التغيير على الفور.</string>
     <string name="world_eep_editor_confirm_region_title">تطبيق على المنطقة؟</string>
     <string name="world_eep_editor_default_asset_name">بيئة Linkpoint</string>
+    <string name="world_eep_editor_discard_body">لديك تغييرات غير محفوظة على البيئة. هل تريد تجاهلها وإغلاق الاستوديو؟</string>
     <string name="world_eep_editor_eep_environment_studio">استوديو بيئة EEP</string>
     <string name="world_eep_editor_fixed_sky_water">سماء ثابتة + ماء</string>
     <string name="world_eep_editor_peek_collapse">طي محرر EEP لمعاينة المشهد ثلاثي الأبعاد</string>
@@ -5606,6 +5608,8 @@
     <string name="world_stats_simple_fps_summary">%1$s (%2$d إطار/ث)%3$s</string>
     <string name="world_stats_simple_loading">جارٍ تحميل تفاصيل المشهد…</string>
     <string name="world_stats_simple_shadows_suffix">" · الظلال مفعّلة"</string>
+    <string name="world_studio_discard_edits_title">تجاهل التعديلات غير المحفوظة؟</string>
+    <string name="world_studio_unsaved_edits">تعديلات غير محفوظة</string>
     <string name="world_target_picker_close_cd">إغلاق منتقي الأهداف</string>
     <string name="world_target_picker_empty_all">لا توجد أفاتارات أو كائنات قريبة ضمن %1$s.</string>
     <string name="world_target_picker_empty_avatars">لا توجد أفاتارات قريبة ضمن %1$s.</string>
