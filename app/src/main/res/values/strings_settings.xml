@@ -2273,7 +2273,7 @@
     <string name="settings_outfits_appearance_texture_uuid_label">Texture UUID</string>
     <string name="settings_outfits_appearance_textures_section">%1$s Textures</string>
     <string name="settings_outfits_appearance_tint_apply">Apply</string>
-    <string name="settings_outfits_appearance_tint_hex_hint">#FFFFFF</string>
+    <string name="settings_outfits_appearance_tint_hex_hint" translatable="false">#FFFFFF</string>
     <string name="settings_outfits_appearance_tint_hex_invalid">Enter a 3- or 6-digit hex color (e.g. #FF8800)</string>
     <string name="settings_outfits_appearance_tint_hex_label">Hex Color</string>
     <string name="settings_outfits_appearance_tint_pick">Pick Color</string>

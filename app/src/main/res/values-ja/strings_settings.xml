@@ -2176,6 +2176,17 @@
     <string name="settings_outfits_appearance_syncing_outfit_folders">ウェアフォルダの同期…</string>
     <string name="settings_outfits_appearance_texture_uuid_label">テクスチャ UUID</string>
     <string name="settings_outfits_appearance_textures_section">%1$s テクスチャ</string>
+    <string name="settings_outfits_appearance_tint_apply">適用</string>
+    <string name="settings_outfits_appearance_tint_hex_invalid">3桁または6桁の16進カラーコードを入力してください（例: #FF8800）</string>
+    <string name="settings_outfits_appearance_tint_hex_label">16進カラーコード</string>
+    <string name="settings_outfits_appearance_tint_pick">色を選択</string>
+    <string name="settings_outfits_appearance_tint_picker_title">%1$s のカラーティント</string>
+    <string name="settings_outfits_appearance_tint_reset">リセット</string>
+    <string name="settings_outfits_appearance_tint_reset_status">%1$s のカラーティントをリセットしました</string>
+    <string name="settings_outfits_appearance_tint_reset_undo">%1$s のカラーティントをリセットしました</string>
+    <string name="settings_outfits_appearance_tint_restored_status">%1$s のカラーティントを復元しました</string>
+    <string name="settings_outfits_appearance_tint_section">カラーティント</string>
+    <string name="settings_outfits_appearance_tint_swatch_cd">カラーティントを選択、現在 %1$s</string>
     <string name="settings_outfits_appearance_undid_edit">直前のシェイプ編集を元に戻しました</string>
     <string name="settings_outfits_appearance_undo">元に戻す</string>
     <string name="settings_outfits_appearance_undo_available_state">元に戻す可能 (%1$d)</string>
