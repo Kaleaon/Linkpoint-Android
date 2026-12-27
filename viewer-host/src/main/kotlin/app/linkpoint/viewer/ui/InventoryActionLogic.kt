@@ -2973,7 +2973,7 @@ object InventoryActionLogic {
         /** The folder had no direct child folders or items after ensuring it was loaded. */
         data object Empty : UngroupFolderOutcome
 
-        /** Direct children were processed; [wrapperTrashed] is true only when zero child moves failed. */
+        /** Direct children were processed; [wrapperTrashed] is true only when moves and wrapper trash succeed. */
         data class Completed(
             val moveResult: BulkInventoryResult,
             val wrapperTrashed: Boolean,
@@ -2985,7 +2985,7 @@ object InventoryActionLogic {
      * Fetches [folder] if not yet loaded, aborts with [UngroupFolderOutcome.Empty] when it has no
      * direct children, moves direct child folders and items into `folder.parentId`, trashes
      * [folder] only when zero child moves fail, and builds a reversible [InventoryUndoCommand]
-     * (`Batch(Move, Trash)` on full success, or `Move` on partial success).
+     * (`Batch(Move, Trash)` on full success, or `Move` on partial success or wrapper trash failure).
      */
     suspend fun executeUngroupFolder(
         folder: InventoryFolder,
@@ -3056,7 +3056,22 @@ object InventoryActionLogic {
                 undoCommand = moveUndo,
             )
         }
-        trashFolder(folder.id)
+        try {
+            trashFolder(folder.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val detail = e.message?.takeIf { it.isNotBlank() } ?: "Failed to trash folder"
+            return UngroupFolderOutcome.Completed(
+                moveResult = moveResult.copy(
+                    failed = moveResult.failed + 1,
+                    failedIds = moveResult.failedIds + folder.id,
+                    errors = moveResult.errors + detail,
+                ),
+                wrapperTrashed = false,
+                undoCommand = moveUndo,
+            )
+        }
         val trashUndo = InventoryUndoCommand.Trash(
             entries = listOf(
                 InventoryUndoCommand.TrashedEntry(
@@ -3984,6 +3999,17 @@ object InventoryActionLogic {
                 errors = errors.distinct(),
             ),
             succeededNames = succeededNames,
+        )
+    }
+
+    /** Builds [InventoryLinkBatchRequest] entries for [items] using [ASSET_LINK] (`AT_LINK`). */
+    fun buildLinkBatchRequests(items: List<InventoryItem>): List<InventoryLinkBatchRequest> = items.map { item ->
+        InventoryLinkBatchRequest(
+            targetId = item.id,
+            invType = item.invType,
+            name = item.name,
+            description = item.description,
+            assetType = ASSET_LINK,
         )
     }
 

@@ -289,6 +289,8 @@ internal fun persistGroupChatBatch(
  *
  * Returns the updated `firstEmission` flag. Always advances [seenNoticeIds] when skipping
  * disconnected or invalidated notices so stale notices are never replayed into the next grid.
+ * Seeds [seenNoticeIds] with [restoredNoticeIds] before iterating so notices restored from a
+ * reconnect snapshot neither append duplicate chat log entries nor re-fire [onIncomingGroupNotice].
  */
 internal fun persistGroupNoticesBatch(
     notices: List<GroupNotice>,
@@ -299,6 +301,7 @@ internal fun persistGroupNoticesBatch(
     isScopeActive: (SessionPersistenceScope) -> Boolean,
     chatLogStore: ChatLogStore,
     onIncomingGroupNotice: (GroupNotice) -> Unit,
+    restoredNoticeIds: Set<UUID> = emptySet(),
 ): Boolean {
     if (notices.isEmpty()) {
         seenNoticeIds.clear()
@@ -309,6 +312,9 @@ internal fun persistGroupNoticesBatch(
             val _ = seenNoticeIds.add(n.id)
         }
         return false
+    }
+    if (restoredNoticeIds.isNotEmpty()) {
+        val _ = seenNoticeIds.addAll(restoredNoticeIds)
     }
     val persistenceScope = resolveConnectedScope()
     if (persistenceScope == null) {

@@ -129,8 +129,7 @@ fun CrashDetectedDialog(
     host: ViewerHost,
     reportOverride: BugReport? = null,
 ) {
-    val activeLocale = LocalConfiguration.current.locales.get(0)
-        ?: LocaleFormatters.defaultLocale()
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val crash by host.bugReporter.pendingCrashPrompt.collectAsStateWithLifecycle()
     val endpoint by host.bugReporter.uploadEndpoint.collectAsStateWithLifecycle()
     val uploadingReports by host.bugReporter.uploadingReports.collectAsStateWithLifecycle()
@@ -387,8 +386,7 @@ fun PostCrashLoginBanner(
     host: ViewerHost,
     modifier: Modifier = Modifier,
 ) {
-    val activeLocale = LocalConfiguration.current.locales.get(0)
-        ?: LocaleFormatters.defaultLocale()
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val pendingCrash by host.bugReporter.pendingCrashPrompt.collectAsStateWithLifecycle()
     val allReports by host.bugReporter.reports.collectAsStateWithLifecycle()
     LaunchedEffect(host.bugReporter) {
@@ -1599,8 +1597,7 @@ private fun BugReportCard(
     onUpload: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val activeLocale = LocalConfiguration.current.locales.get(0)
-        ?: LocaleFormatters.defaultLocale()
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
     val accent = when (report.severity) {
@@ -1967,8 +1964,7 @@ internal fun LiveSimulatorTelemetryPanel(
     onCopySnapshot: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val activeLocale = LocalConfiguration.current.locales.get(0)
-        ?: LocaleFormatters.defaultLocale()
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
     val density = LocalLinkpointLook.current.densityTokens

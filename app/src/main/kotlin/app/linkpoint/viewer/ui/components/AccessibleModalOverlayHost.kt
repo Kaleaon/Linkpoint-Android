@@ -147,6 +147,7 @@ fun AccessibleModalOverlayHost(
                         .fillMaxSize()
                         .then(if (overlayTestTag != null) Modifier.testTag(overlayTestTag) else Modifier)
                         .accessibleOverlayPane(paneTitle)
+                        // ui-audio-primitive: modal overlay host primitive dispatches transition close audio via handleDismiss
                         .onPreviewKeyEvent { keyEvent ->
                             if (
                                 softKeyRegistry?.dispatchComposeKeyEvent(

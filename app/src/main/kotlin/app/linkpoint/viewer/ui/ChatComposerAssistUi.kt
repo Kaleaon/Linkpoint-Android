@@ -58,11 +58,13 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -101,13 +103,22 @@ internal class ChatComposerAssistController(
     val onSelectGestureTrigger: (GestureTriggerSuggestion) -> Unit = {},
     val onPlayGestureTrigger: (GestureTriggerSuggestion) -> Unit = {},
     val recordSent: (String) -> Unit,
-)
+    private val handlePreviewKeyEventWithAudio: (KeyEvent, (UiInteractionSound) -> Unit) -> Boolean = { keyEvent, _ ->
+        handlePreviewKeyEvent(keyEvent)
+    },
+) {
+    fun handlePreviewKeyEvent(
+        keyEvent: KeyEvent,
+        performUiAudio: (UiInteractionSound) -> Unit,
+    ): Boolean = handlePreviewKeyEventWithAudio(keyEvent, performUiAudio)
+}
 
 @Composable
 internal fun rememberChatComposerAssistController(
     host: ViewerHost,
     threadKey: ChatDraftKey,
     autoReplace: ChatAutoReplaceController,
+    performUiAudio: (UiInteractionSound) -> Unit = LocalUiAudioFeedback.current,
 ): ChatComposerAssistController {
     val isKeypadMode = LocalKeypadMode.current.isKeypadActive
     val focusManager = LocalFocusManager.current
@@ -416,7 +427,7 @@ internal fun rememberChatComposerAssistController(
         }
     }
 
-    val handlePreviewKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
+    val handlePreviewKeyEventWithAudio: (KeyEvent, (UiInteractionSound) -> Unit) -> Boolean = { keyEvent, dispatchAudio ->
         if (keyEvent.type != KeyEventType.KeyDown) {
             false
         } else if (
@@ -425,6 +436,7 @@ internal fun rememberChatComposerAssistController(
             fieldValue.composition == null &&
             (keyEvent.key == Key.Tab || keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
         ) {
+            dispatchAudio(UiInteractionSound.SELECTION_TICK)
             onSelectEmoji(emojiSuggestions.first())
             true
         } else if (
@@ -434,6 +446,7 @@ internal fun rememberChatComposerAssistController(
             fieldValue.composition == null &&
             keyEvent.key == Key.Tab
         ) {
+            dispatchAudio(UiInteractionSound.SELECTION_TICK)
             onSelectGestureTrigger(gestureTriggerSuggestions.first())
             true
         } else if (
@@ -456,6 +469,7 @@ internal fun rememberChatComposerAssistController(
             when (keyEvent.key) {
                 Key.DirectionUp -> {
                     if (canRecallPrevious) {
+                        dispatchAudio(UiInteractionSound.BUTTON_TAP)
                         onRecallPrevious()
                         true
                     } else {
@@ -465,6 +479,7 @@ internal fun rememberChatComposerAssistController(
 
                 Key.DirectionDown -> {
                     if (canRecallNext) {
+                        dispatchAudio(UiInteractionSound.BUTTON_TAP)
                         onRecallNext()
                         true
                     } else {
@@ -475,6 +490,10 @@ internal fun rememberChatComposerAssistController(
                 else -> false
             }
         }
+    }
+
+    val handlePreviewKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
+        handlePreviewKeyEventWithAudio(keyEvent, performUiAudio)
     }
 
     val recordSent: (String) -> Unit = { sentText ->
@@ -504,6 +523,7 @@ internal fun rememberChatComposerAssistController(
         onSelectGestureTrigger = onSelectGestureTrigger,
         onPlayGestureTrigger = onPlayGestureTrigger,
         recordSent = recordSent,
+        handlePreviewKeyEventWithAudio = handlePreviewKeyEventWithAudio,
     )
 }
 

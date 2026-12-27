@@ -16,16 +16,20 @@ import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MaterialOverride
+import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SculptFetcher
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.terrain.TerrainPatch
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
@@ -40,7 +44,9 @@ import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -92,6 +98,8 @@ class GlesSoftwareOcclusionCullingTest {
         localId: Long,
         pos: Vec3,
         scale: Vec3,
+        params: PrimParams = PrimParams(),
+        sculpt: SculptInfo? = null,
         textures: TextureEntry? = null,
         materialIds: List<UUID> = emptyList(),
     ): SimObject = SimObject(
@@ -101,9 +109,50 @@ class GlesSoftwareOcclusionCullingTest {
         position = pos,
         rotation = Quat.IDENTITY,
         scale = scale,
-        params = PrimParams(),
+        params = params,
+        sculpt = sculpt,
         textures = textures,
         materialIds = materialIds,
+    )
+
+    private fun closedSolidMesh(): LlMesh.Decoded {
+        val positions = floatArrayOf(
+            -0.5f, -0.5f, -0.5f,
+            0.5f, -0.5f, -0.5f,
+            -0.5f, 0.5f, -0.5f,
+            0.5f, 0.5f, -0.5f,
+            -0.5f, -0.5f, 0.5f,
+            0.5f, -0.5f, 0.5f,
+            -0.5f, 0.5f, 0.5f,
+            0.5f, 0.5f, 0.5f,
+        )
+        val indices = intArrayOf(
+            0, 4, 6, 0, 6, 2,
+            1, 3, 7, 1, 7, 5,
+            0, 1, 5, 0, 5, 4,
+            2, 6, 7, 2, 7, 3,
+            0, 2, 3, 0, 3, 1,
+            4, 5, 7, 4, 7, 6,
+        )
+        return LlMesh.Decoded(
+            lod = "high_lod",
+            faces = listOf(
+                MeshFace(
+                    faceIndex = 0,
+                    positions = positions,
+                    normals = FloatArray(positions.size),
+                    uvs = FloatArray(16),
+                    indices = indices,
+                ),
+            ),
+            hasSkin = false,
+        )
+    }
+
+    private fun flatTerrainPatch(px: Int, py: Int, height: Float): TerrainPatch = TerrainPatch(
+        x = px,
+        y = py,
+        heights = FloatArray(256) { height },
     )
 
     private fun fakeDrawnObject(localId: Long, sig: Int): GlesDrawnObject = GlesDrawnObject(
@@ -439,6 +488,234 @@ class GlesSoftwareOcclusionCullingTest {
                 renderer.drawn.containsKey(101L),
             )
             texCache.destroy()
+        } finally {
+            renderer.destroy()
+            sharedPool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun buildOcclusionConfigWiresMeshProxyAndGatesOnShowMeshes() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val sharedPool = SharedRenderResourcePool()
+        val renderer = createRenderer(scope, sharedPool, deviceTier = DeviceTier.STANDARD)
+        try {
+            renderer.viewportWidth = 1280
+            renderer.viewportHeight = 720
+            renderer.aspect = 1280f / 720f
+            renderer.updateSceneAndCamera(dt = 0.016f, nowNanos = 1_000_000L)
+
+            val meshAssetId = UUID(0x8100L, 1L)
+            val missingMeshId = UUID(0x8100L, 2L)
+            renderer.meshes.recordDecodedMeshForTest(meshAssetId, closedSolidMesh())
+
+            val cfg = renderer.buildOcclusionConfig(RenderDebugFilter(showMeshes = true))
+            assertNotNull(cfg)
+            val proxyResolver = cfg!!.meshOccluderProxyBox
+            assertNotNull("showMeshes=true must wire meshOccluderProxyBox", proxyResolver)
+            val resolvedProxy = proxyResolver!!.invoke(meshAssetId)
+            assertNotNull("Decoded solid mesh must resolve a MeshOccluderProxyBox", resolvedProxy)
+            assertTrue(resolvedProxy!!.extentX > 0.9f)
+            assertNull(proxyResolver.invoke(missingMeshId))
+
+            val hiddenMeshesCfg = renderer.buildOcclusionConfig(RenderDebugFilter(showMeshes = false))
+            assertNotNull(hiddenMeshesCfg)
+            assertNull("showMeshes=false must omit meshOccluderProxyBox", hiddenMeshesCfg!!.meshOccluderProxyBox)
+        } finally {
+            renderer.destroy()
+            sharedPool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun buildOcclusionConfigCachesHeightmapSnapshotAndRespectsFilterAndUndergroundClearance() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val sharedPool = SharedRenderResourcePool()
+        val renderer = createRenderer(scope, sharedPool, deviceTier = DeviceTier.STANDARD)
+        try {
+            renderer.viewportWidth = 1280
+            renderer.viewportHeight = 720
+            renderer.aspect = 1280f / 720f
+            renderer.updateSceneAndCamera(dt = 0.016f, nowNanos = 1_000_000L)
+
+            // Unloaded heightmap yields null snapshot.
+            val emptyCfg = renderer.buildOcclusionConfig(RenderDebugFilter())
+            assertNotNull(emptyCfg)
+            assertNull(emptyCfg!!.heightmapSnapshot)
+
+            // Load a terrain patch under camera at (132, 132) with height 20m and place camera above it.
+            renderer.session.heightmap.put(flatTerrainPatch(px = 8, py = 8, height = 20f))
+            renderer.camPos[0] = 132f
+            renderer.camPos[1] = 132f
+            renderer.camPos[2] = 25f
+
+            val snap1 = renderer.buildOcclusionConfig(RenderDebugFilter())?.heightmapSnapshot
+            val snap2 = renderer.buildOcclusionConfig(RenderDebugFilter())?.heightmapSnapshot
+            assertNotNull(snap1)
+            assertSame("Unchanged heightmap version must reuse cached HeightmapSnapshot", snap1, snap2)
+
+            // Updating heightmap bumps version and refreshes cached snapshot.
+            renderer.session.heightmap.put(flatTerrainPatch(px = 8, py = 8, height = 22f))
+            val snap3 = renderer.buildOcclusionConfig(RenderDebugFilter())?.heightmapSnapshot
+            assertNotNull(snap3)
+            assertNotSame("Heightmap version change must produce a fresh HeightmapSnapshot", snap1, snap3)
+            assertEquals(renderer.session.heightmap.version, snap3!!.version)
+
+            // Debug filter gating: showTerrain=false and isolatedLocalId!=null both omit heightmapSnapshot.
+            assertNull(renderer.buildOcclusionConfig(RenderDebugFilter(showTerrain = false))?.heightmapSnapshot)
+            assertNull(renderer.buildOcclusionConfig(RenderDebugFilter(isolatedLocalId = 99L))?.heightmapSnapshot)
+
+            // Underground and grazing camera clearance omits heightmapSnapshot.
+            renderer.camPos[2] = 21.5f
+            assertNull("Underground camera must omit heightmapSnapshot", renderer.buildOcclusionConfig(RenderDebugFilter())?.heightmapSnapshot)
+            renderer.camPos[2] = 22.1f
+            assertNull("Terrain-grazing camera within clearance must omit heightmapSnapshot", renderer.buildOcclusionConfig(RenderDebugFilter())?.heightmapSnapshot)
+            renderer.camPos[2] = 22.5f
+            assertSame(snap3, renderer.buildOcclusionConfig(RenderDebugFilter())?.heightmapSnapshot)
+
+            // Region change eviction clears cached heightmap snapshot.
+            renderer.evictInactiveCachesOnRegionChange()
+            assertNull(renderer.cachedHeightmapSnapshot)
+            assertEquals(-1, renderer.cachedHeightmapSnapshotVersion)
+            val snapAfterRegionChange = renderer.snapshotHeightmapForOcclusion()
+            assertNotNull(snapAfterRegionChange)
+            assertNotSame(snap3, snapAfterRegionChange)
+
+            // Teardown clears cached heightmap snapshot.
+            renderer.destroy()
+            assertNull(renderer.cachedHeightmapSnapshot)
+            assertEquals(-1, renderer.cachedHeightmapSnapshotVersion)
+        } finally {
+            renderer.destroy()
+            sharedPool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun glesOcclusionConfigCullsBehindSolidMeshOccluderAndTerrainHill() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val sharedPool = SharedRenderResourcePool()
+        val renderer = createRenderer(scope, sharedPool, deviceTier = DeviceTier.STANDARD)
+        try {
+            val pose = CameraPose(
+                eye = Vec3(128f, 80f, 25f),
+                center = Vec3(128f, 140f, 25f),
+                up = Vec3(0f, 0f, 1f),
+                fovYDegrees = 60f,
+            )
+            renderer.viewportWidth = 1280
+            renderer.viewportHeight = 720
+            renderer.aspect = 16f / 9f
+            renderer.fovDegrees = 60f
+            renderer.lastCameraPose = pose
+            renderer.camPos[0] = pose.eye.x
+            renderer.camPos[1] = pose.eye.y
+            renderer.camPos[2] = pose.eye.z
+            renderer.frustumCuller = FrustumCuller.fromCamera(pose, aspect = 16f / 9f, near = CAMERA_NEAR, far = 256f)
+            renderer.occlusionViewProjValid = OcclusionViewProj.buildFromCamera(
+                pose = pose,
+                aspect = 16f / 9f,
+                near = CAMERA_NEAR,
+                far = 256f,
+                outMatrix = renderer.occlusionViewProj,
+            )
+            assertTrue(renderer.occlusionViewProjValid)
+
+            // Part 1: Mesh-only region (no box prim occluders, no loaded terrain).
+            val meshAssetId = UUID(0x8200L, 1L)
+            renderer.meshes.recordDecodedMeshForTest(meshAssetId, closedSolidMesh())
+            val meshWall = solidBox(
+                localId = 200L,
+                pos = Vec3(128f, 100f, 25f),
+                scale = Vec3(16f, 1f, 12f),
+                sculpt = SculptInfo(meshAssetId, type = 5),
+            )
+            val hiddenBehindMesh = solidBox(
+                localId = 201L,
+                pos = Vec3(128f, 120f, 25f),
+                scale = Vec3(1.5f, 1.5f, 1.5f),
+                params = PrimParams(profileHollow = 0.5f),
+            )
+            renderer.session.scene.putForTest(meshWall)
+            renderer.session.scene.putForTest(hiddenBehindMesh)
+
+            val meshCfg = renderer.buildOcclusionConfig(RenderDebugFilter())!!.copy(
+                backend = KotlinSoftwareOcclusionRasterizer,
+            )
+            val meshScratch = SharedSceneCuller.Scratch()
+            lateinit var meshRes: app.linkpoint.viewer.world.shared.SceneCullingResult
+            repeat(2) {
+                meshRes = SharedSceneCuller.collectCandidates(
+                    scene = renderer.session.scene,
+                    camX = pose.eye.x,
+                    camY = pose.eye.y,
+                    camZ = pose.eye.z,
+                    drawDistanceMeters = 180f,
+                    culler = renderer.frustumCuller,
+                    filter = RenderDebugFilter(),
+                    selfLocalId = null,
+                    isMouselook = false,
+                    waterHiddenLocalIds = emptySet(),
+                    isJellyDolled = { false },
+                    scratch = meshScratch,
+                    occlusionConfig = meshCfg,
+                )
+            }
+            assertEquals("Solid mesh occluder must cull hidden prim behind it", 1, meshRes.occludedCount)
+            assertTrue(201L in meshRes.occludedLocalIds)
+
+            // Part 2: Terrain hill occlusion with no object occluders (only hollow non-occluder candidates).
+            renderer.session.scene.clear()
+            for (py in 0 until 16) {
+                for (px in 0 until 16) {
+                    val isHill = px in 6..9 && py in 7..8
+                    renderer.session.heightmap.put(flatTerrainPatch(px, py, if (isHill) 45f else 20f))
+                }
+            }
+            val hiddenBehindHill = solidBox(
+                localId = 301L,
+                pos = Vec3(128f, 165f, 23f),
+                scale = Vec3(2f, 2f, 2f),
+                params = PrimParams(profileHollow = 0.5f),
+            )
+            val restingOnCrest = solidBox(
+                localId = 302L,
+                pos = Vec3(128f, 128f, 46.5f),
+                scale = Vec3(2f, 2f, 2f),
+                params = PrimParams(profileHollow = 0.5f),
+            )
+            renderer.session.scene.putForTest(hiddenBehindHill)
+            renderer.session.scene.putForTest(restingOnCrest)
+
+            val terrainCfg = renderer.buildOcclusionConfig(RenderDebugFilter())!!.copy(
+                backend = KotlinSoftwareOcclusionRasterizer,
+            )
+            assertNotNull("Loaded terrain above camera clearance must populate heightmapSnapshot", terrainCfg.heightmapSnapshot)
+            val terrainScratch = SharedSceneCuller.Scratch()
+            lateinit var terrainRes: app.linkpoint.viewer.world.shared.SceneCullingResult
+            repeat(2) {
+                terrainRes = SharedSceneCuller.collectCandidates(
+                    scene = renderer.session.scene,
+                    camX = pose.eye.x,
+                    camY = pose.eye.y,
+                    camZ = pose.eye.z,
+                    drawDistanceMeters = 180f,
+                    culler = renderer.frustumCuller,
+                    filter = RenderDebugFilter(),
+                    selfLocalId = null,
+                    isMouselook = false,
+                    waterHiddenLocalIds = emptySet(),
+                    isJellyDolled = { false },
+                    scratch = terrainScratch,
+                    occlusionConfig = terrainCfg,
+                )
+            }
+            assertEquals("Terrain hill must cull hidden prim behind ridge", 1, terrainRes.occludedCount)
+            assertTrue(301L in terrainRes.occludedLocalIds)
+            assertTrue("Object resting on hill crest must remain visible", terrainRes.candidates.any { it.obj.localId == 302L })
         } finally {
             renderer.destroy()
             sharedPool.shutdown()

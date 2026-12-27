@@ -1020,6 +1020,7 @@ internal object GlesLitShaders {
                 vec3 geomN = normalize(vNormal);
                 if (!gl_FrontFacing) geomN = -geomN;
                 vec3 n = geomN;
+                vec3 tangentNormal = vec3(0.0, 0.0, 1.0);
                 float normalAlpha = 1.0;
                 if (uPbrMapFlags.x > 0.5) {
                     vec2 normUv = (uLegacyNormalUv > 0.5)
@@ -1031,6 +1032,7 @@ internal object GlesLitShaders {
                     vec2 mapXY = normalSample.xy * 2.0 - 1.0;
                     vec3 mapN = vec3(mapXY, sqrt(max(0.0, 1.0 - dot(mapXY, mapXY))));
                     mapN.xy *= uNormalScale;
+                    tangentNormal = normalize(mapN);
                     mat3 tbn = cotangentFrame(geomN, vWorldPos, normUv);
                     n = normalize(tbn * mapN);
                 }
@@ -1104,7 +1106,7 @@ internal object GlesLitShaders {
                     if (uLegacySpecularMode > 0.5) {
                         vec3 specTint = mr.rgb * uSpecColor;
                         float specPeak = clamp(max(specTint.r, max(specTint.g, specTint.b)), 0.0, 1.0);
-                        float gloss = clamp(uSpecExp * normalAlpha * specPeak, 0.0, 1.0);
+                        float gloss = clamp(uSpecExp * normalAlpha, 0.0, 1.0);
                         float env = clamp(uEnvIntensity * mr.a, 0.0, 1.0);
                         roughness = clamp((1.0 - gloss) * (1.0 - 0.5 * env), 0.08, 1.0);
                         metallic = 0.0;

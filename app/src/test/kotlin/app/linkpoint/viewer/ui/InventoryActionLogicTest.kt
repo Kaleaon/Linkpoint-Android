@@ -18,6 +18,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -6901,9 +6902,9 @@ class InventoryActionLogicTest {
         assertEquals(setOf(itemA.id), afterPartialCopy.selectedIds)
 
         // Partial link failure: 3 items, first fails, 2 succeed.
-        val reqA = InventoryLinkBatchRequest(itemA.id, itemA.invType, itemA.name, itemA.description, itemA.assetType)
-        val reqB = InventoryLinkBatchRequest(itemB.id, itemB.invType, itemB.name, itemB.description, itemB.assetType)
-        val reqC = InventoryLinkBatchRequest(itemC.id, itemC.invType, itemC.name, itemC.description, itemC.assetType)
+        val reqA = InventoryLinkBatchRequest(itemA.id, itemA.invType, itemA.name, itemA.description, InventoryActionLogic.ASSET_LINK)
+        val reqB = InventoryLinkBatchRequest(itemB.id, itemB.invType, itemB.name, itemB.description, InventoryActionLogic.ASSET_LINK)
+        val reqC = InventoryLinkBatchRequest(itemC.id, itemC.invType, itemC.name, itemC.description, InventoryActionLogic.ASSET_LINK)
         val linkBatch = InventoryLinkBatchResult(
             outcomes = listOf(
                 InventoryLinkBatchOutcome(reqA, linkId = null, error = IllegalStateException("Link rejected")),
@@ -6927,6 +6928,48 @@ class InventoryActionLogicTest {
         )
         assertFalse(fullSuccessSelection.isMultiSelectMode)
         assertTrue(fullSuccessSelection.selectedIds.isEmpty())
+    }
+
+    @Test
+    fun buildLinkBatchRequestsSetsAssetLinkForNonLinkItems() {
+        val note = notecardItem.copy(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000940"),
+            name = "Field Notes",
+            description = "Region notes",
+            assetType = InventoryActionLogic.ASSET_NOTECARD,
+            invType = 7,
+        )
+        val jacket = notecardItem.copy(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000941"),
+            name = "Leather Jacket",
+            description = "Mesh outerwear",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+        )
+
+        val requests = InventoryActionLogic.buildLinkBatchRequests(listOf(note, jacket))
+
+        assertEquals(
+            listOf(
+                InventoryLinkBatchRequest(
+                    targetId = note.id,
+                    invType = note.invType,
+                    name = note.name,
+                    description = note.description,
+                    assetType = InventoryActionLogic.ASSET_LINK,
+                ),
+                InventoryLinkBatchRequest(
+                    targetId = jacket.id,
+                    invType = jacket.invType,
+                    name = jacket.name,
+                    description = jacket.description,
+                    assetType = InventoryActionLogic.ASSET_LINK,
+                ),
+            ),
+            requests,
+        )
+        assertTrue(requests.all { it.assetType == 24 })
+        assertTrue(InventoryActionLogic.buildLinkBatchRequests(emptyList()).isEmpty())
     }
 
     @Test
@@ -7298,6 +7341,77 @@ class InventoryActionLogicTest {
         val trashCmd = batch.commands[1] as InventoryUndoCommand.Trash
         assertEquals(setOf(childFolderId, childItem.id), moveCmd.entries.map { it.id }.toSet())
         assertEquals(listOf(wrapperId), trashCmd.entries.map { it.id })
+    }
+
+    @Test
+    fun executeUngroupFolderPreservesMoveUndoAndRecordsFailureWhenWrapperTrashFails() = runBlocking {
+        val wrapperId = UUID.randomUUID()
+        val childFolderId = UUID.randomUUID()
+        val childItem = notecardItem.copy(id = UUID.randomUUID(), parentId = wrapperId, name = "Loose Item")
+        val wrapperFolder = InventoryFolder(wrapperId, customFolderId, "Cyber Jacket Box", -1, 1)
+        val childFolder = InventoryFolder(childFolderId, wrapperId, "Textures", -1, 1)
+        val state = sampleState().copy(
+            folders = sampleState().folders + (wrapperId to wrapperFolder) + (childFolderId to childFolder),
+            items = sampleState().items + (wrapperId to listOf(childItem)),
+            loaded = sampleState().loaded + wrapperId,
+        )
+
+        val withMessage = InventoryActionLogic.executeUngroupFolder(
+            folder = wrapperFolder,
+            currentState = { state },
+            fetchFolder = { error("Already loaded") },
+            moveTargetsBulk = { _, _, _, _ -> BulkInventoryResult(succeeded = 2, failed = 0) },
+            trashFolder = { throw IllegalStateException("Trash folder unavailable") },
+        ) as InventoryActionLogic.UngroupFolderOutcome.Completed
+        assertFalse(withMessage.wrapperTrashed)
+        assertTrue(withMessage.moveResult.hasFailures)
+        assertEquals(2, withMessage.moveResult.succeeded)
+        assertEquals(1, withMessage.moveResult.failed)
+        assertEquals(setOf(wrapperId), withMessage.moveResult.failedIds)
+        assertEquals(listOf("Trash folder unavailable"), withMessage.moveResult.errors)
+        val preservedMoveUndo = withMessage.undoCommand as InventoryUndoCommand.Move
+        assertEquals(setOf(childFolderId, childItem.id), preservedMoveUndo.entries.map { it.id }.toSet())
+        assertEquals(customFolderId, preservedMoveUndo.destinationFolderId)
+
+        val withBlankMessage = InventoryActionLogic.executeUngroupFolder(
+            folder = wrapperFolder,
+            currentState = { state },
+            fetchFolder = { error("Already loaded") },
+            moveTargetsBulk = { _, _, _, _ -> BulkInventoryResult(succeeded = 2, failed = 0) },
+            trashFolder = { throw IllegalStateException("   ") },
+        ) as InventoryActionLogic.UngroupFolderOutcome.Completed
+        assertFalse(withBlankMessage.wrapperTrashed)
+        assertTrue(withBlankMessage.moveResult.hasFailures)
+        assertEquals(setOf(wrapperId), withBlankMessage.moveResult.failedIds)
+        assertTrue(withBlankMessage.moveResult.errors.any { it.isNotBlank() })
+        val fallbackMoveUndo = withBlankMessage.undoCommand as InventoryUndoCommand.Move
+        assertEquals(setOf(childFolderId, childItem.id), fallbackMoveUndo.entries.map { it.id }.toSet())
+    }
+
+    @Test
+    fun executeUngroupFolderPropagatesCancellationWhenWrapperTrashCancels() = runBlocking {
+        val wrapperId = UUID.randomUUID()
+        val childItem = notecardItem.copy(id = UUID.randomUUID(), parentId = wrapperId, name = "Loose Item")
+        val wrapperFolder = InventoryFolder(wrapperId, customFolderId, "Cyber Jacket Box", -1, 1)
+        val state = sampleState().copy(
+            folders = sampleState().folders + (wrapperId to wrapperFolder),
+            items = sampleState().items + (wrapperId to listOf(childItem)),
+            loaded = sampleState().loaded + wrapperId,
+        )
+
+        var caught: CancellationException? = null
+        try {
+            val _ = InventoryActionLogic.executeUngroupFolder(
+                folder = wrapperFolder,
+                currentState = { state },
+                fetchFolder = { error("Already loaded") },
+                moveTargetsBulk = { _, _, _, _ -> BulkInventoryResult(succeeded = 1, failed = 0) },
+                trashFolder = { throw CancellationException("cancelled") },
+            )
+        } catch (e: CancellationException) {
+            caught = e
+        }
+        assertEquals("cancelled", caught?.message)
     }
 
     @Test

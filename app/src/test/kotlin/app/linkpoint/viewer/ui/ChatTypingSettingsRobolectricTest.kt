@@ -22,6 +22,11 @@ import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.exportSettingsBackup
+import app.linkpoint.viewer.data.importSettingsBackup
+import app.linkpoint.viewer.data.playTypingAnimation
+import app.linkpoint.viewer.data.sendImTypingIndicators
+import app.linkpoint.viewer.data.sendLocalTypingIndicators
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals

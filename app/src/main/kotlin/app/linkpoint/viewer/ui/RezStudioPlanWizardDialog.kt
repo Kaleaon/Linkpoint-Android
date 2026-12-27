@@ -67,6 +67,8 @@ import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.OfflineOutboxItem
+import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -86,7 +88,6 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -94,6 +95,7 @@ import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -115,7 +117,7 @@ fun RezStudioPlanWizardDialog(
     manifestStore: StudioBuildSyncManifestStore? = null,
     accountScope: String = "",
     outboxStore: OfflineOutboxStore? = null,
-    onQueueOfflineBuild: ((project: PrimforgeProject, pfsFilePath: String, uploadBundledAssets: Boolean, approvedUploadFeeLinden: Int?) -> Boolean)? = null,
+    onQueueOfflineBuild: ((project: PrimforgeProject, writeArchive: (FileOutputStream) -> Unit, uploadBundledAssets: Boolean, approvedUploadFeeLinden: Int?) -> OfflineOutboxResult<OfflineOutboxItem>)? = null,
     initialTargetParcelBudget: Int? = null,
     deviceTierDefaults: DeviceTierDefaults? = null,
     oxpBackupTrimEvent: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
@@ -173,7 +175,7 @@ internal fun RezStudioPlanWizardDialog(
     manifestStore: StudioBuildSyncManifestStore? = null,
     accountScope: String = "",
     outboxStore: OfflineOutboxStore? = null,
-    onQueueOfflineBuild: ((project: PrimforgeProject, pfsFilePath: String, uploadBundledAssets: Boolean, approvedUploadFeeLinden: Int?) -> Boolean)? = null,
+    onQueueOfflineBuild: ((project: PrimforgeProject, writeArchive: (FileOutputStream) -> Unit, uploadBundledAssets: Boolean, approvedUploadFeeLinden: Int?) -> OfflineOutboxResult<OfflineOutboxItem>)? = null,
     initialTargetParcelBudget: Int? = null,
     rezObjectTimeoutMs: Long = StudioPlanRezCoordinator.DEFAULT_REZ_OBJECT_TIMEOUT_MS,
     deviceTierDefaults: DeviceTierDefaults? = null,
@@ -681,16 +683,21 @@ internal fun RezStudioPlanWizardDialog(
         val callback = onQueueOfflineBuild
         if (project != null && callback != null && !isRunning) {
             scope.launch {
-                val stagedFile = try {
+                val enqueueResult = try {
                     withContext(Dispatchers.IO) {
-                        stageOfflineOutboxBuild(
+                        val writeArchive = prepareBoundedOfflineOutboxArchiveWriter(
                             filesDir = context.filesDir,
-                            accountScope = accountScope,
                             project = project,
                             outboxStore = outboxStore,
                             maxTotalBytes = resolvedTierDefaults.offlineOutboxStagedBuildsMaxBytes,
                             minFreeSpaceBytes = resolvedTierDefaults.offlineOutboxBuildsMinFreeDiskBytes,
                             freeSpaceProvider = { dir -> allocatableSpaceBytesForStaging(context, dir) },
+                        )
+                        callback(
+                            project,
+                            writeArchive,
+                            uploadLocalTextures,
+                            quoteSummary?.totalUploadPrice,
                         )
                     }
                 } catch (e: CancellationException) {
@@ -715,38 +722,25 @@ internal fun RezStudioPlanWizardDialog(
                     )
                     return@launch
                 }
-                val queued = try {
-                    callback(
-                        project,
-                        stagedFile.absolutePath,
-                        uploadLocalTextures,
-                        quoteSummary?.totalUploadPrice,
-                    )
-                } catch (e: CancellationException) {
-                    withContext(NonCancellable + Dispatchers.IO) {
-                        val _ = stagedFile.delete()
+                when (enqueueResult) {
+                    is OfflineOutboxResult.Ok -> {
+                        val label = project.manifest.projectName.ifBlank { project.regionName }
+                        onStatus(
+                            resources.getString(R.string.world_build_rez_studio_plan_queued_offline_status, label),
+                            false,
+                        )
+                        onDismiss()
                     }
-                    throw e
-                } catch (_: Exception) {
-                    withContext(Dispatchers.IO) {
-                        val _ = stagedFile.delete()
-                    }
-                    false
-                }
-                if (queued) {
-                    val label = project.manifest.projectName.ifBlank { project.regionName }
-                    onStatus(
-                        resources.getString(R.string.world_build_rez_studio_plan_queued_offline_status, label),
-                        false,
-                    )
-                    onDismiss()
-                } else {
-                    withContext(Dispatchers.IO) {
-                        val _ = stagedFile.delete()
-                        val parent = stagedFile.parentFile
-                        if (parent != null && parent.isDirectory && parent.listFiles()?.isEmpty() == true) {
-                            val _ = parent.delete()
-                        }
+
+                    is OfflineOutboxResult.Error -> {
+                        onStatus(
+                            formatOfflineOutboxError(
+                                context = context,
+                                code = enqueueResult.code,
+                                detail = enqueueResult.detail,
+                            ),
+                            true,
+                        )
                     }
                 }
             }
@@ -1826,16 +1820,14 @@ private class BoundedStagingOutputStream(
     }
 }
 
-internal fun stageOfflineOutboxBuild(
+internal fun prepareBoundedOfflineOutboxArchiveWriter(
     filesDir: File,
-    accountScope: String,
     project: PrimforgeProject,
-    enqueueId: String = UUID.randomUUID().toString(),
     outboxStore: OfflineOutboxStore? = null,
     maxTotalBytes: Long = DeviceTierDefaults.STANDARD_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
     minFreeSpaceBytes: Long = DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
     freeSpaceProvider: (File) -> Long = ::defaultStagingFreeSpaceBytes,
-): File {
+): (FileOutputStream) -> Unit {
     val outboxRoot = File(filesDir, "offline_outbox")
     val existingBytes = outboxStore?.totalStagedBuildBytesOnDisk() ?: directoryTotalBytes(outboxRoot)
     val availableBytes = freeSpaceProvider(outboxRoot).coerceAtLeast(0L)
@@ -1853,7 +1845,7 @@ internal fun stageOfflineOutboxBuild(
                 "(used=$existingBytes, limit=$maxTotalBytes)",
         )
     }
-    val writeBounded: (OutputStream) -> Unit = { out ->
+    return { out ->
         val bounded = BoundedStagingOutputStream(
             delegate = out,
             existingBytes = existingBytes,
@@ -1864,6 +1856,27 @@ internal fun stageOfflineOutboxBuild(
         val _ = PrimforgeProjectCodec.write(project, bounded)
         bounded.flush()
     }
+}
+
+internal fun stageOfflineOutboxBuild(
+    filesDir: File,
+    accountScope: String,
+    project: PrimforgeProject,
+    enqueueId: String = UUID.randomUUID().toString(),
+    outboxStore: OfflineOutboxStore? = null,
+    maxTotalBytes: Long = DeviceTierDefaults.STANDARD_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
+    minFreeSpaceBytes: Long = DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
+    freeSpaceProvider: (File) -> Long = ::defaultStagingFreeSpaceBytes,
+): File {
+    val outboxRoot = File(filesDir, "offline_outbox")
+    val writeBounded = prepareBoundedOfflineOutboxArchiveWriter(
+        filesDir = filesDir,
+        project = project,
+        outboxStore = outboxStore,
+        maxTotalBytes = maxTotalBytes,
+        minFreeSpaceBytes = minFreeSpaceBytes,
+        freeSpaceProvider = freeSpaceProvider,
+    )
     return if (outboxStore != null) {
         outboxStore.stageStudioBuild(
             accountScope = accountScope,

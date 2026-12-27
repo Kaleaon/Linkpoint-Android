@@ -41,6 +41,10 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.EventReminderStore
+import app.linkpoint.viewer.data.batterySaverEnabled
+import app.linkpoint.viewer.data.hapticFeedbackEnabled
+import app.linkpoint.viewer.data.masterMuted
+import app.linkpoint.viewer.data.voiceHardwarePttBinding
 import app.linkpoint.viewer.handoff.HandoffPayloadCodec
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.enableTransparentEdgeToEdge
@@ -556,6 +560,7 @@ class MainActivity :
             ) {
                 return@wrapKeyInterceptingWindowCallback true
             }
+            // ui-audio-quiet: forwards Android window KeyEvent to WorldInputController for 3D movement
             if (host.worldInput.onKeyEvent(event)) return@wrapKeyInterceptingWindowCallback true
             if (
                 host.worldInput.tryConsumeGlobalAction(

@@ -338,7 +338,7 @@ class ViewerSession(
     @Volatile
     internal var effectiveMaxTotalGroupAndConferenceChatEntries: Int = maxTotalGroupAndConferenceChatEntries.coerceAtLeast(1)
 
-    fun applyDeviceTier(newTier: DeviceTier) = applyDeviceTierImpl(newTier)
+    fun applyDeviceTier(newTier: DeviceTier, syncLocalMeshBudget: Boolean = true) = applyDeviceTierImpl(newTier, syncLocalMeshBudget)
     val inForeground: StateFlow<Boolean> = _inForeground
 
     /** True while `AgentPause` is active because the app has been backgrounded past the debounce window. */

@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -47,6 +48,8 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.FrutigerAeroGlossWeights
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -266,7 +269,7 @@ internal fun WinampClassicShell(
                     }
 
                     // Sunken LED digital readout strip with responsive spectrum EQ visualizer
-                    val locale = Locale.getDefault()
+                    val locale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
                     val fallbackStatus = stringResource(R.string.shell_classic_winamp_status_online)
                     val resolvedSubtitle = state.subtitle.trim().ifBlank { fallbackStatus }.uppercase(locale)
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -275,6 +278,7 @@ internal fun WinampClassicShell(
                         val eqWidth = if (compactStrip) 24.dp else 52.dp
                         val eqEndPadding = if (compactStrip) 4.dp else 8.dp
                         val innerHorizontalPadding = if (compactStrip) 6.dp else 8.dp
+                        val leadingEqReservedWidth = if (!state.isUltraCompactWidth) eqWidth + eqEndPadding else 0.dp
                         ShellHeaderRow(
                             state = state,
                             titleText = state.title.uppercase(locale),
@@ -304,6 +308,7 @@ internal fun WinampClassicShell(
                                     state = state,
                                     showBalance = !state.isDesktopMode,
                                     showAppearance = !state.isDesktopMode,
+                                    reservedLeadingWidthDp = leadingEqReservedWidth,
                                 )
                             },
                             modifier = Modifier
@@ -314,7 +319,10 @@ internal fun WinampClassicShell(
                                 )
                                 .background(cs.background)
                                 .bevel3DFrame(sunken = true, doubleBevel = false)
-                                .padding(horizontal = innerHorizontalPadding),
+                                .padding(
+                                    start = innerHorizontalPadding,
+                                    end = LocalLinkpointDensity.current.microSpacing,
+                                ),
                         )
                     }
 
@@ -924,6 +932,7 @@ internal fun resolveFrutigerAeroStartOrbColors(
     specularHighlight: Color,
     selected: Boolean,
     glassEnabled: Boolean,
+    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
 ): FrutigerAeroStartOrbColors {
     val orbCoreColor = resolveFrutigerAeroChromeBase(
         color = if (selected) colorScheme.primary else colorScheme.primaryContainer,
@@ -941,7 +950,7 @@ internal fun resolveFrutigerAeroStartOrbColors(
         highlight = specularHighlight,
         preferred = if (selected) colorScheme.onPrimary else colorScheme.onPrimaryContainer,
         alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = minRatio,
     )
     return FrutigerAeroStartOrbColors(
         orbCoreColor = orbCoreColor,
@@ -963,7 +972,8 @@ internal fun FrutigerAeroStartOrb(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val orbShape = LocalLinkpointLook.current.badgeShape
+    val look = LocalLinkpointLook.current
+    val orbShape = look.badgeShape
     val interactionSource = remember { MutableInteractionSource() }
     val startMenuCd = stringResource(R.string.shell_classic_start_menu)
     val orbColors = resolveFrutigerAeroStartOrbColors(
@@ -971,6 +981,7 @@ internal fun FrutigerAeroStartOrb(
         specularHighlight = lp.specularHighlight,
         selected = selected,
         glassEnabled = glassEnabled,
+        minRatio = look.textFloor,
     )
     val iconSize = if (size < 40.dp) 16.dp else 18.dp
 
@@ -1222,17 +1233,22 @@ internal data class FrutigerAeroShellContrastColors(
     val activeTabForeground: Color,
     val inactiveTabForeground: Color,
     val headerTitleColor: Color,
+    val activeDockUnderlineColor: Color,
+    val headerIconTint: Color,
     val activeTabGlossSurface: Color,
     val barGlossSurface: Color,
 )
 
 /**
- * Resolves WCAG 2.2 AA foreground colors for [FrutigerAeroShell] active tabs, inactive tabs,
- * and top bar title against their worst-case peak-glossed containers.
+ * Resolves WCAG 2.2 AA (or elevated high-contrast) foreground and chrome accent colors for
+ * [FrutigerAeroShell] active tabs, inactive tabs, active dock underlines, and top bar header
+ * against their worst-case peak-glossed containers.
  */
 internal fun resolveFrutigerAeroShellContrastColors(
     colorScheme: ColorScheme,
     specularHighlight: Color,
+    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
+    minChromeContrast: Double = ColorContrast.WCAG_AA_CHROME,
 ): FrutigerAeroShellContrastColors {
     val activeTabGlossSurface = ColorContrast.aeroGlossCompositedSurface(
         base = colorScheme.primaryContainer,
@@ -1247,26 +1263,40 @@ internal fun resolveFrutigerAeroShellContrastColors(
         highlight = specularHighlight,
         preferred = colorScheme.onPrimaryContainer,
         alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = minTextContrast,
     )
     val inactiveTabForeground = ColorContrast.bestOnGlossedColor(
         base = colorScheme.surfaceContainerHigh,
         highlight = specularHighlight,
         preferred = colorScheme.onSurfaceVariant,
         alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = minTextContrast,
     )
     val headerTitleColor = ColorContrast.bestOnGlossedColor(
         base = colorScheme.surfaceContainerHigh,
         highlight = specularHighlight,
         preferred = colorScheme.onSurface,
         alternate = colorScheme.onBackground,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = minTextContrast,
+    )
+    val activeDockUnderlineColor = ColorContrast.bestOnGlossedColor(
+        base = colorScheme.primaryContainer,
+        highlight = specularHighlight,
+        preferred = colorScheme.primary,
+        minRatio = minChromeContrast,
+    )
+    val headerIconTint = ColorContrast.bestOnGlossedColor(
+        base = colorScheme.surfaceContainerHigh,
+        highlight = specularHighlight,
+        preferred = colorScheme.primary,
+        minRatio = minChromeContrast,
     )
     return FrutigerAeroShellContrastColors(
         activeTabForeground = activeTabForeground,
         inactiveTabForeground = inactiveTabForeground,
         headerTitleColor = headerTitleColor,
+        activeDockUnderlineColor = activeDockUnderlineColor,
+        headerIconTint = headerIconTint,
         activeTabGlossSurface = activeTabGlossSurface,
         barGlossSurface = barGlossSurface,
     )
@@ -1282,7 +1312,13 @@ internal fun FrutigerAeroShell(
     val layout = state.layout
     val look = state.look
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val aeroColors = resolveFrutigerAeroShellContrastColors(cs, lp.specularHighlight)
+    val effectiveGlassEnabled = look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled
+    val aeroColors = resolveFrutigerAeroShellContrastColors(
+        colorScheme = cs,
+        specularHighlight = lp.specularHighlight,
+        minTextContrast = look.textFloor,
+        minChromeContrast = look.chromeFloor,
+    )
     val aeroGlossColors = resolveFrutigerAeroGlossColors(cs, lp)
     val navShape = look.navIndicatorShape
     val spacingUnit = layout.spacingUnit
@@ -1295,7 +1331,7 @@ internal fun FrutigerAeroShell(
         shadowPolicy = look.shadowPolicy,
         cardElevation = look.cardElevation,
         surfaceTreatment = look.surfaceTreatment,
-        glassEnabled = glassEnabled,
+        glassEnabled = effectiveGlassEnabled,
     )
     val railContainerShape = RoundedCornerShape(layout.cornerLarge)
     val headerContainerShape = RoundedCornerShape(layout.cornerMedium)
@@ -1320,11 +1356,11 @@ internal fun FrutigerAeroShell(
                     .shadow(chromeElevation, railContainerShape)
                     .clip(railContainerShape)
                     .frutigerAeroGloss(
-                        base = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.86f, glassEnabled),
+                        base = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.86f, effectiveGlassEnabled),
                         accent = aeroGlossColors.accent,
                         highlight = aeroGlossColors.highlight,
                         cornerRadius = layout.cornerLarge,
-                        glassEnabled = glassEnabled,
+                        glassEnabled = effectiveGlassEnabled,
                     )
                     .testTag("shell_frutiger_aero_rail"),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1343,6 +1379,7 @@ internal fun FrutigerAeroShell(
                     ) {
                         FrutigerAeroRailHeaderSection(
                             state = state,
+                            iconTint = aeroColors.headerIconTint,
                         )
                         ThemedHorizontalDivider(
                             thickness = chromeRuleWidth,
@@ -1374,7 +1411,7 @@ internal fun FrutigerAeroShell(
                     val startOrbSelected = state.isDestinationActive(NavDestination.MORE)
                     FrutigerAeroStartOrb(
                         selected = startOrbSelected,
-                        glassEnabled = glassEnabled,
+                        glassEnabled = effectiveGlassEnabled,
                         rimWidth = chromeRuleWidth,
                         onClick = { state.onSelectDestination(NavDestination.MORE) },
                         modifier = Modifier.railItemModifier(
@@ -1391,11 +1428,11 @@ internal fun FrutigerAeroShell(
                             .then(
                                 if (active) {
                                     Modifier.frutigerAeroGloss(
-                                        base = resolveFrutigerAeroChromeBase(cs.primaryContainer, 0.88f, glassEnabled), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+                                        base = resolveFrutigerAeroChromeBase(cs.primaryContainer, 0.88f, effectiveGlassEnabled), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
                                         accent = aeroGlossColors.accent,
                                         highlight = aeroGlossColors.highlight,
                                         cornerRadius = layout.navIndicatorRadius.topStart,
-                                        glassEnabled = glassEnabled,
+                                        glassEnabled = effectiveGlassEnabled,
                                     )
                                 } else {
                                     Modifier
@@ -1451,7 +1488,7 @@ internal fun FrutigerAeroShell(
                             Icon(
                                 imageVector = state.selectedDestination.icon,
                                 contentDescription = null,
-                                tint = cs.primary,
+                                tint = aeroColors.headerIconTint,
                                 modifier = Modifier
                                     .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding)
                                     .size(18.dp),
@@ -1460,11 +1497,11 @@ internal fun FrutigerAeroShell(
                         modifier = Modifier
                             .clip(headerContainerShape)
                             .frutigerAeroGloss(
-                                base = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.88f, glassEnabled),
+                                base = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.88f, effectiveGlassEnabled),
                                 accent = aeroGlossColors.accent,
                                 highlight = aeroGlossColors.highlight,
                                 cornerRadius = layout.cornerMedium,
-                                glassEnabled = glassEnabled,
+                                glassEnabled = effectiveGlassEnabled,
                             )
                             .padding(
                                 start = LocalLinkpointDensity.current.screenPadding,
@@ -1478,6 +1515,11 @@ internal fun FrutigerAeroShell(
             bottomBar = {
                 val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
                     viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
+                )
+                val bookDockWidthDp = if (!compactPolicy.useStartRail) bookLeadingPaneWidthDp else null
+                val forceScrollBookDock = bookDockWidthDp != null && shouldScrollCompactNavBar(
+                    windowWidthDp = bookDockWidthDp,
+                    fontScale = currentEffectiveFontScale(),
                 )
                 val aeroDockContent: @Composable () -> Unit = {
                     Box(
@@ -1502,11 +1544,11 @@ internal fun FrutigerAeroShell(
                             .shadow(chromeElevation, railContainerShape)
                             .clip(railContainerShape)
                             .frutigerAeroGloss(
-                                base = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.88f, glassEnabled),
+                                base = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.88f, effectiveGlassEnabled),
                                 accent = aeroGlossColors.accent,
                                 highlight = aeroGlossColors.highlight,
                                 cornerRadius = layout.cornerLarge,
-                                glassEnabled = glassEnabled,
+                                glassEnabled = effectiveGlassEnabled,
                             )
                             .testTag("shell_frutiger_aero_dock"),
                     ) {
@@ -1522,10 +1564,12 @@ internal fun FrutigerAeroShell(
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
                             verticalAlignment = Alignment.CenterVertically,
+                            forceScroll = forceScrollBookDock,
+                            availableWidthDp = bookDockWidthDp,
                             leadingContent = {
                                 FrutigerAeroStartOrb(
                                     selected = state.navLayout.compactSelectionFor(state.selectedDestination) == NavDestination.MORE,
-                                    glassEnabled = glassEnabled,
+                                    glassEnabled = effectiveGlassEnabled,
                                     rimWidth = chromeRuleWidth,
                                     onClick = { state.onSelectDestination(NavDestination.MORE) },
                                 )
@@ -1539,11 +1583,11 @@ internal fun FrutigerAeroShell(
                                     .then(
                                         if (active) {
                                             Modifier.frutigerAeroGloss(
-                                                base = resolveFrutigerAeroChromeBase(cs.primaryContainer, 0.86f, glassEnabled), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+                                                base = resolveFrutigerAeroChromeBase(cs.primaryContainer, 0.86f, effectiveGlassEnabled), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
                                                 accent = aeroGlossColors.accent,
                                                 highlight = aeroGlossColors.highlight,
                                                 cornerRadius = layout.navIndicatorRadius.topStart,
-                                                glassEnabled = glassEnabled,
+                                                glassEnabled = effectiveGlassEnabled,
                                             )
                                         } else {
                                             Modifier
@@ -1580,7 +1624,7 @@ internal fun FrutigerAeroShell(
                                         .width(if (active) 20.dp else 0.dp)
                                         .height(2.5.dp)
                                         .clip(look.badgeShape)
-                                        .background(if (active) cs.primary else Color.Transparent),
+                                        .background(if (active) aeroColors.activeDockUnderlineColor else Color.Transparent),
                                 )
                             }
                         }
@@ -1605,8 +1649,8 @@ internal fun FrutigerAeroShell(
 @Composable
 private fun FrutigerAeroRailHeaderSection(
     state: ShellChromeState,
+    iconTint: Color,
 ) {
-    val cs = MaterialTheme.colorScheme
     ShellCompactRailHeaderSection(
         state = state,
         headerTestTag = "shell_frutiger_aero_rail_header",
@@ -1616,7 +1660,7 @@ private fun FrutigerAeroRailHeaderSection(
             Icon(
                 imageVector = state.selectedDestination.icon,
                 contentDescription = null,
-                tint = cs.primary,
+                tint = iconTint,
                 modifier = Modifier.size(18.dp),
             )
         },

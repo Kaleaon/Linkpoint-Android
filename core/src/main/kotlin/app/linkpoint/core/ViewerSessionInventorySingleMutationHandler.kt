@@ -525,11 +525,16 @@ internal suspend fun ViewerSession.updateInventoryItemPropertiesAsyncImpl(
         thumbnailId = effectiveThumbnailId,
     )
     val updatedItem = candidate.withRecomputedCrc32()
-    inventoryRepository().updateItemProperties(updatedItem, sanitizedUpdate)
+    val result = inventoryRepository().updateItemPropertiesWithVersions(updatedItem, sanitizedUpdate)
+    val committedItem = if (result.usedAis) {
+        updatedItem
+    } else {
+        updatedItem.copy(thumbnailId = currentItem.thumbnailId)
+    }
     updateInventoryState { st, _ ->
         val updatedItems = st.items.mapValues { (_, list) ->
             if (list.any { it.id == itemId }) {
-                list.map { if (it.id == itemId) updatedItem else it }
+                list.map { if (it.id == itemId) committedItem else it }
                     .sortedBy { it.name.lowercase() }
             } else {
                 list
@@ -537,7 +542,7 @@ internal suspend fun ViewerSession.updateInventoryItemPropertiesAsyncImpl(
         }
         st.copy(items = updatedItems)
     }
-    return updatedItem
+    return committedItem
 }
 
 internal fun ViewerSession.requireRlvaCanShare(recipientId: UUID? = null) {
