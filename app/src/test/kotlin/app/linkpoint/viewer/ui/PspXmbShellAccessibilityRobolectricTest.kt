@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -22,6 +23,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -38,6 +40,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -1592,5 +1595,83 @@ class PspXmbShellAccessibilityRobolectricTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun portraitLargeFontScaleCollapsesHeaderToSingleLineWhileKeepingPivotStripAccessible() {
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var fontScale by mutableFloatStateOf(1.0f)
+        var selectedDestination by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PSP_XMB) {
+                    Box(Modifier.width(360.dp).height(800.dp)) {
+                        PspXmbShell(
+                            state = ShellChromeState(
+                                title = "World",
+                                subtitle = "Ahern",
+                                balance = "L$ 0",
+                                isWide = false,
+                                viewportWidthDp = 360.dp,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = selectedDestination,
+                                onSelectDestination = { selectedDestination = it },
+                                layout = LayoutPacks.PSP_XMB,
+                            ),
+                        ) {
+                            Text("Content")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1.0x: header shows both title and subtitle, and portrait pivot strip is visible.
+        val _ = composeRule.onNodeWithText("World").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Ahern").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shell_psp_xmb_pivot_strip").assertIsDisplayed()
+        val titleSlot10Top = composeRule.onNodeWithTag("shell_header_title_slot")
+            .getUnclippedBoundsInRoot().top
+
+        // 1.5x: header collapses to single line (hides subtitle) and tightens top padding, while keeping pivot strip visible.
+        composeRule.runOnIdle { fontScale = 1.5f }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("World").assertIsDisplayed()
+        composeRule.onNodeWithText("Ahern").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_psp_xmb_pivot_strip").assertIsDisplayed()
+        val titleSlot15Top = composeRule.onNodeWithTag("shell_header_title_slot")
+            .getUnclippedBoundsInRoot().top
+        assertTrue(
+            "At 1.5x, tightened vertical header padding must pull title slot closer to top (1.5x=$titleSlot15Top, 1.0x=$titleSlot10Top)",
+            titleSlot15Top <= titleSlot10Top,
+        )
+
+        // 2.0x: header remains collapsed to single line and portrait pivot strip stays displayed and interactive.
+        composeRule.runOnIdle { fontScale = 2.0f }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("World").assertIsDisplayed()
+        composeRule.onNodeWithText("Ahern").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_psp_xmb_pivot_strip").assertIsDisplayed()
+        val secondPivotDest = NavDestination.COMPACT_PIVOT_ITEMS.first { it != NavDestination.WORLD }
+        val _ = composeRule.onNodeWithTag("xmb_pivot_tab_${secondPivotDest.testTagKey}")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Portrait pivot strip must remain interactive at 2.0x font scale",
+            secondPivotDest,
+            selectedDestination,
+        )
     }
 }

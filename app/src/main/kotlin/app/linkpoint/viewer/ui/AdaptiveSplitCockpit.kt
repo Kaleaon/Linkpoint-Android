@@ -22,8 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -124,8 +122,8 @@ enum class SplitCockpitPane(@param:StringRes val labelRes: Int, val icon: ImageV
     MAP(R.string.tab_map, LinkpointIcons.Nav.WorldMap),
     SEARCH(R.string.shell_split_cockpit_pane_search, LinkpointIcons.Action.Search),
     OUTFITS(R.string.tab_outfits, LinkpointIcons.Avatar.Outfit),
-    VOICE(R.string.shell_split_cockpit_pane_voice, Icons.Filled.RecordVoiceOver),
-    OBJECTS(R.string.tab_objects, Icons.Filled.ViewInAr),
+    VOICE(R.string.shell_split_cockpit_pane_voice, LinkpointIcons.Comms.VoiceSpeaking),
+    OBJECTS(R.string.tab_objects, LinkpointIcons.World.Object3d),
     PARCEL(R.string.tab_parcel, Icons.Filled.Landscape),
     SOUND(R.string.shell_split_cockpit_pane_sound, LinkpointIcons.Media.VolumeOn),
 }

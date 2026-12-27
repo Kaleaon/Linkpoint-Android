@@ -1060,7 +1060,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w600dp-h800dp-port")
-    fun foldableTwoPaneScaffold_providesCompactHeightLayoutClassInTabletopPanesAndRestoresOnCollapse() {
+    fun foldableTwoPaneScaffold_keepsCompactHeightLayoutClassAndHingeBoundsInCollapsedTabletop() {
         val tabletopPosture = WindowPostureState(
             kind = DevicePostureKind.TABLETOP,
             hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
@@ -1069,6 +1069,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         var showSecondary by mutableStateOf(true)
         var observedPrimaryClass: WindowLayoutClass? = null
         var observedSecondaryClass: WindowLayoutClass? = null
+        var observedLeadingSpanDp: Dp? = null
 
         composeRule.setContent {
             CompositionLocalProvider(
@@ -1083,9 +1084,14 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
                         containerWidthPx = 600f,
                         containerHeightPx = 800f,
                         showSecondary = showSecondary,
-                        trailingTabletopBar = if (showSecondary) null else ({ Box(Modifier.testTag("stub_toggle_bar")) }),
+                        trailingTabletopBar = if (showSecondary) {
+                            null
+                        } else {
+                            { Box(Modifier.fillMaxWidth().height(48.dp).testTag("stub_toggle_bar")) }
+                        },
                         primaryContent = { paneModifier ->
                             observedPrimaryClass = LocalWindowLayoutClass.current
+                            observedLeadingSpanDp = LocalFoldableLeadingPaneSpanDp.current
                             Box(paneModifier.testTag("scoped_primary"))
                         },
                         secondaryContent = { paneModifier ->
@@ -1104,16 +1110,32 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         assertTrue("Expected secondary tabletop pane to report isCompactHeight", expandedSecondary.isCompactHeight)
         assertEquals(390f, expandedPrimary.heightDp, 1f)
         assertEquals(390f, expandedSecondary.heightDp, 1f)
+        assertEquals(390f, requireNotNull(observedLeadingSpanDp).value, 1f)
         assertFalse(expandedPrimary.supportsTwoPaneForContainer(600.dp))
         assertFalse(expandedSecondary.supportsTwoPaneForContainer(600.dp))
+        assertFalse(expandedPrimary.canUseInternalTwoPaneSplit(600.dp))
 
-        // Collapsing secondary restores full structural window height in primary pane.
+        // Collapsing secondary keeps the primary pane pinned above the horizontal hinge with upper-pane heightDp.
         composeRule.runOnIdle { showSecondary = false }
         composeRule.waitForIdle()
         val collapsedPrimary = requireNotNull(observedPrimaryClass)
-        assertFalse("Expected collapsed tabletop primary pane to restore non-compact height", collapsedPrimary.isCompactHeight)
-        assertEquals(800f, collapsedPrimary.heightDp, 1f)
-        assertTrue(collapsedPrimary.supportsTwoPaneForContainer(600.dp))
+        assertTrue("Expected collapsed tabletop primary pane to keep compact height", collapsedPrimary.isCompactHeight)
+        assertEquals(390f, collapsedPrimary.heightDp, 1f)
+        assertEquals(390f, requireNotNull(observedLeadingSpanDp).value, 1f)
+        assertFalse(collapsedPrimary.supportsTwoPaneForContainer(600.dp))
+        assertFalse(collapsedPrimary.canUseInternalTwoPaneSplit(600.dp))
+
+        val primaryBounds = composeRule.onNodeWithTag("scoped_primary").getUnclippedBoundsInRoot()
+        val hingeBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val toggleBarBounds = composeRule.onNodeWithTag("stub_toggle_bar").getUnclippedBoundsInRoot()
+        assertEquals(0f, primaryBounds.top.value, 1f)
+        assertEquals(390f, primaryBounds.bottom.value, 1f)
+        assertEquals(390f, hingeBounds.top.value, 1f)
+        assertEquals(410f, hingeBounds.bottom.value, 1f)
+        assertTrue(
+            "Expected collapsed tabletop restore bar (${toggleBarBounds.top}) below hinge (${hingeBounds.bottom})",
+            toggleBarBounds.top >= hingeBounds.bottom - 1.dp,
+        )
     }
 
     @Test
@@ -2603,7 +2625,217 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals(390f, requireNotNull(observedSecondaryClass).heightDp, 1f)
-        composeRule.onNodeWithTag("floating_trailing_tabletop_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floating_trailing_tabletop_bar").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
+    fun nonWorldSplitHost_collapsedBookPinsPrimaryToLeadingHalfAndKeepsToggleOnTrailingSideInLtrAndRtl() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 416, top = 0, right = 424, bottom = 768),
+            isSeparating = true,
+        )
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var sidePaneVisible by mutableStateOf(true)
+        var primaryDisposals = 0
+        val primaryTokens = mutableListOf<Any>()
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides layoutDirection,
+                LocalWindowPosture provides bookPosture,
+                LocalWindowLayoutClass provides classifyWindowLayout(840f, 768f, bookPosture),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.MORE,
+                        splitMode = SplitCockpitMode.BOOK,
+                        posture = bookPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 840f,
+                        containerHeightPx = 768f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = sidePaneVisible,
+                        onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
+                    ) {
+                        val token = remember { Any() }
+                        var clicks by remember { mutableIntStateOf(0) }
+                        primaryTokens += token
+                        DisposableEffect(Unit) {
+                            onDispose { primaryDisposals++ }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clickable { clicks++ }
+                                .testTag("book_collapsed_primary_counter"),
+                        ) {
+                            Text("clicks:$clicks", modifier = Modifier.testTag("book_collapsed_primary_text"))
+                        }
+                    }
+                }
+            }
+        }
+        pumpFrames()
+        val initialToken = primaryTokens.first()
+
+        // Mutate primary state, then collapse via the inline header collapse button in LTR.
+        val _ = composeRule.onNodeWithTag("book_collapsed_primary_counter").performClick()
+        pumpFrames()
+        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
+        pumpFrames()
+        assertFalse(sidePaneVisible)
+        assertTrue(composeRule.onAllNodesWithTag("non_world_split_secondary_pane").fetchSemanticsNodes().isEmpty())
+
+        // LTR: primary stays inside [0, 416], hinge stays at [416, 424], toggle rail sits on trailing [424, 840].
+        val ltrPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
+        val ltrHinge = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val ltrToggle = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
+        assertEquals(0f, ltrPrimary.left.value, 1f)
+        assertEquals(416f, ltrPrimary.right.value, 1f)
+        assertEquals(416f, ltrHinge.left.value, 1f)
+        assertEquals(424f, ltrHinge.right.value, 1f)
+        assertTrue(
+            "Expected LTR toggle rail (${ltrToggle.left}) on trailing side of hinge (${ltrHinge.right})",
+            ltrToggle.left >= ltrHinge.right - 1.dp,
+        )
+
+        // RTL: primary stays inside physical right [424, 840], hinge stays at [416, 424], toggle rail sits on physical left [0, 416].
+        layoutDirection = LayoutDirection.Rtl
+        pumpFrames()
+        val rtlPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
+        val rtlHinge = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val rtlToggle = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
+        assertEquals(424f, rtlPrimary.left.value, 1f)
+        assertEquals(840f, rtlPrimary.right.value, 1f)
+        assertEquals(416f, rtlHinge.left.value, 1f)
+        assertEquals(424f, rtlHinge.right.value, 1f)
+        assertTrue(
+            "Expected RTL toggle rail (${rtlToggle.right}) on trailing (physical left) side of hinge (${rtlHinge.left})",
+            rtlToggle.right <= rtlHinge.left + 1.dp,
+        )
+
+        // Clicking the restore rail remounts the secondary pane without losing primary state.
+        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
+        pumpFrames()
+        assertTrue(sidePaneVisible)
+        val _ = composeRule.onNodeWithTag("non_world_split_secondary_pane").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("book_collapsed_primary_text", useUnmergedTree = true).assertTextEquals("clicks:1")
+        assertEquals(0, primaryDisposals)
+        for (token in primaryTokens) {
+            assertSame(initialToken, token)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun nonWorldSplitHost_collapsedTabletopPinsPrimaryAboveHingeAndRestoresFullHeightOnUnfold() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        var splitMode by mutableStateOf(SplitCockpitMode.TABLETOP)
+        var posture by mutableStateOf(tabletopPosture)
+        var sidePaneVisible by mutableStateOf(true)
+        var observedPrimaryLayoutClass: WindowLayoutClass? = null
+        var observedCanUseInternalSplit: Boolean? = null
+        var primaryDisposals = 0
+        val primaryTokens = mutableListOf<Any>()
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalWindowLayoutClass provides classifyWindowLayout(600f, 800f, posture),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.MORE,
+                        splitMode = splitMode,
+                        posture = posture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 600f,
+                        containerHeightPx = 800f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = sidePaneVisible,
+                        onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
+                    ) {
+                        val token = remember { Any() }
+                        var clicks by remember { mutableIntStateOf(0) }
+                        primaryTokens += token
+                        DisposableEffect(Unit) {
+                            onDispose { primaryDisposals++ }
+                        }
+                        observedPrimaryLayoutClass = LocalWindowLayoutClass.current
+                        observedCanUseInternalSplit = LocalWindowLayoutClass.current.canUseInternalTwoPaneSplit(
+                            containerWidthDp = 600.dp,
+                            splitSelection = LocalNonWorldSplitSelection.current,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clickable { clicks++ }
+                                .testTag("tabletop_collapsed_primary_counter"),
+                        ) {
+                            Text("clicks:$clicks", modifier = Modifier.testTag("tabletop_collapsed_primary_text"))
+                        }
+                    }
+                }
+            }
+        }
+        pumpFrames()
+        val initialToken = primaryTokens.first()
+
+        // Mutate primary state, then collapse via inline header collapse button.
+        val _ = composeRule.onNodeWithTag("tabletop_collapsed_primary_counter").performClick()
+        pumpFrames()
+        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
+        pumpFrames()
+        assertFalse(sidePaneVisible)
+        assertTrue(composeRule.onAllNodesWithTag("non_world_split_secondary_pane").fetchSemanticsNodes().isEmpty())
+
+        // Collapsed TABLETOP keeps primary above hinge, retains posture_hinge_spacer, scopes heightDp, and puts toggle below hinge.
+        val primaryBounds = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
+        val hingeBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val toggleBounds = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
+        assertEquals(0f, primaryBounds.top.value, 1f)
+        assertEquals(390f, primaryBounds.bottom.value, 1f)
+        assertEquals(390f, hingeBounds.top.value, 1f)
+        assertEquals(410f, hingeBounds.bottom.value, 1f)
+        assertTrue(
+            "Expected TABLETOP restore bar (${toggleBounds.top}) below hinge (${hingeBounds.bottom})",
+            toggleBounds.top >= hingeBounds.bottom - 1.dp,
+        )
+        assertEquals(390f, requireNotNull(observedPrimaryLayoutClass).heightDp, 1f)
+        assertEquals(false, observedCanUseInternalSplit)
+
+        // Unfolding to flat PORTRAIT_STACKED while collapsed restores full-height expansion and removes the hinge spacer.
+        posture = WindowPostureState.FLAT
+        splitMode = SplitCockpitMode.PORTRAIT_STACKED
+        pumpFrames()
+        assertTrue(composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty())
+        assertEquals(800f, requireNotNull(observedPrimaryLayoutClass).heightDp, 1f)
+        val flatPrimaryBounds = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected flat collapsed PORTRAIT_STACKED primary height (${flatPrimaryBounds.height}) > 700dp",
+            flatPrimaryBounds.height > 700.dp,
+        )
+        val _ = composeRule.onNodeWithTag("tabletop_collapsed_primary_text", useUnmergedTree = true).assertTextEquals("clicks:1")
+        assertEquals(0, primaryDisposals)
+        for (token in primaryTokens) {
+            assertSame(initialToken, token)
+        }
     }
 
     private fun renderNodeToBitmap(

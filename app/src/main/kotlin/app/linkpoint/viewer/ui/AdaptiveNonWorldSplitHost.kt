@@ -74,6 +74,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
+import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.rememberThemedChromeSurfaceDecoration
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
@@ -548,6 +549,11 @@ internal fun NonWorldSplitHost(
                 .then(railSurfaceModifier)
                 .then(railFrameModifier)
                 .audioClickable(role = Role.Button, sound = railToggleSound) { onToggleSidePaneVisible() }
+                .linkpointExpandableState(
+                    expanded = sidePaneVisible,
+                    expandedStateLabel = stringResource(R.string.a11y_state_expanded),
+                    collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                )
                 .testTag("non_world_side_pane_toggle"),
             contentAlignment = Alignment.Center,
         ) {
@@ -649,6 +655,11 @@ internal fun NonWorldSplitHost(
                 .then(barSurfaceModifier)
                 .then(barFrameModifier)
                 .audioClickable(role = Role.Button, sound = barToggleSound) { onToggleSidePaneVisible() }
+                .linkpointExpandableState(
+                    expanded = sidePaneVisible,
+                    expandedStateLabel = stringResource(R.string.a11y_state_expanded),
+                    collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                )
                 .testTag("non_world_side_pane_toggle"),
             contentAlignment = Alignment.Center,
         ) {
@@ -851,6 +862,7 @@ internal fun SidePaneCollapseButton(
     ThemedIconButton(
         onClick = onCollapse,
         sound = UiInteractionSound.DRAWER_CLOSE,
+        stateDescription = stringResource(R.string.a11y_state_expanded),
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .testTag("non_world_side_pane_toggle"),

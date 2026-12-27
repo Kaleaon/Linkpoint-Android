@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -33,6 +32,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
@@ -71,7 +71,7 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         app.host.resetCustomTheme()
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.byKey(paletteKey), layout = LayoutPacks.DEFAULT) {
                 AppearanceBottomSheet(host = app.host, onDismiss = {})
             }
@@ -126,8 +126,8 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         app.host.resetCustomTheme()
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.DEFAULT,
@@ -212,8 +212,8 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
 
         var dismissedCount = 0
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.DEFAULT,
@@ -276,8 +276,8 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
 
         var dismissedCount = 0
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.DEFAULT,
@@ -314,8 +314,8 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         app.host.saveCustomTheme(saved)
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.DEFAULT,
@@ -364,8 +364,8 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         app.host.saveCustomTheme(saved)
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.DEFAULT,
@@ -439,8 +439,8 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         val initialInk2 = saved.colors.getValue("ink2")
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.DEFAULT,
@@ -559,8 +559,8 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         var formattedMissingTokenError = ""
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.DEFAULT,
@@ -756,9 +756,9 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         app.host.setPalette("obsidian")
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val layoutKey by app.host.layout.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val layoutKey by app.host.layout.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.byKey(layoutKey),
@@ -809,8 +809,8 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         var capturedLinkpointColors: LinkpointColors? = null
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val layoutKey by app.host.layout.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val layoutKey by app.host.layout.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.byKey(layoutKey),
@@ -867,8 +867,8 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         app.host.resetCustomTheme()
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val layoutKey by app.host.layout.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val layoutKey by app.host.layout.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.byKey(layoutKey),
@@ -920,8 +920,8 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         app.host.resetCustomTheme()
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val layoutKey by app.host.layout.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val layoutKey by app.host.layout.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.byKey(layoutKey),
@@ -956,9 +956,9 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         var observedExtra: LinkpointColors? = null
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val layoutKey by app.host.layout.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val layoutKey by app.host.layout.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.byKey(layoutKey),
@@ -1034,9 +1034,9 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         app.host.setLayout(LayoutPacks.DEFAULT.key)
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val layoutKey by app.host.layout.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val layoutKey by app.host.layout.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.byKey(layoutKey),
