@@ -92,9 +92,9 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
@@ -274,7 +274,7 @@ internal fun OfflineCompanionHubScreen(
                                 horizontalSpacing = 8.dp,
                             ) {
                                 for (account in accountOptions) {
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = account.displayLabel,
                                         icon = Icons.Filled.SwitchAccount,
                                         selected = account.canonicalScope == selectedAccount.canonicalScope,
@@ -772,7 +772,7 @@ private fun OfflineChatLogsTab(
                                 } else {
                                     label
                                 }
-                                ThemedHudChip(
+                                ThemedChip(
                                     label = chipLabel,
                                     selected = selectedChannel == key,
                                     role = Role.Tab,
@@ -1407,7 +1407,7 @@ private fun OfflineOutfitsTab(
                 .testTag("offline_hub_outfits_filters"),
             horizontalSpacing = 8.dp,
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.offline_hub_outfits_filter_all, allOutfits.size),
                 selected = !pinnedOnly,
                 role = Role.Tab,
@@ -1416,7 +1416,7 @@ private fun OfflineOutfitsTab(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("offline_hub_outfits_filter_all"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.offline_hub_outfits_filter_pinned, pinnedCount),
                 selected = pinnedOnly,
                 role = Role.Tab,
