@@ -936,12 +936,19 @@ class ViewerHost(
     private val _proxyConfig = MutableStateFlow(prefs.loadProxyConfig())
     val proxyConfig: StateFlow<ProxyConfig> = _proxyConfig.asStateFlow()
 
-    fun updateProxyConfig(config: ProxyConfig): ProxyConfig {
+    private val proxyTransportRebindCoordinator by lazy { createProxyTransportRebindCoordinator(this) }
+
+    internal fun commitProxyConfig(config: ProxyConfig): Pair<ProxyConfig, ProxyConfig> {
+        val previous = _proxyConfig.value
         val saved = prefs.saveProxyConfig(config)
         _proxyConfig.value = saved
         evictAllHttpIdleConnections()
-        return saved
+        return previous to saved
     }
+
+    fun updateProxyConfig(config: ProxyConfig): ProxyConfig = proxyTransportRebindCoordinator.updateProxyConfig(config)
+
+    suspend fun applyProxyConfig(config: ProxyConfig): ProxyApplyResult = proxyTransportRebindCoordinator.applyProxyConfig(config)
 
     suspend fun testProxyConfig(config: ProxyConfig): ProxyTestResult = withContext(Dispatchers.IO) {
         ProxyReachabilityTester.testProxy(config)
@@ -4567,12 +4574,14 @@ class ViewerHost(
             maxRequestsPerHost = CAPABILITY_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED,
             maxRequests = CAPABILITY_HTTP_MAX_REQUESTS_CONSTRAINED,
             connectionPool = sharedHttpConnectionPool,
+            proxyConfigProvider = { _proxyConfig.value },
         )
         val companionEventQueueHttp = OkHttpViewerHttp(
             endpointPolicy = gridPolicy,
             maxRequestsPerHost = EVENT_QUEUE_HTTP_MAX_REQUESTS_PER_HOST,
             maxRequests = EVENT_QUEUE_HTTP_MAX_REQUESTS,
             connectionPool = sharedHttpConnectionPool,
+            proxyConfigProvider = { _proxyConfig.value },
         )
         return companionCapabilityHttp to companionEventQueueHttp
     }
@@ -4597,6 +4606,7 @@ class ViewerHost(
                         groupId = groupId,
                     )
                 },
+                socks5ProxyProvider = { _proxyConfig.value.activeSocks5UdpProxy() },
             )
         },
         loginAction = { grid, profile, password, mfaHash, gridPolicy ->

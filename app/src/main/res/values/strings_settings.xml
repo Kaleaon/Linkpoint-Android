@@ -2610,6 +2610,7 @@
     <string name="settings_privacy_system_search_summary_off">Off. All indexed landmarks, friends, and outfits are cleared from Android system search.</string>
     <string name="settings_privacy_system_search_summary_on">Index saved landmarks, friends, and outfits for Android system search. Chat messages and credentials are never indexed.</string>
     <string name="settings_privacy_system_search_title">System search indexing</string>
+    <string name="settings_proxy_apply_running">Applying proxy configuration…</string>
     <string name="settings_proxy_auth_label">Authentication</string>
     <string name="settings_proxy_auth_none">None</string>
     <string name="settings_proxy_auth_user_pass">Username &amp; Password</string>
@@ -2628,6 +2629,7 @@
     <string name="settings_proxy_other_summary">Choose how login, capabilities, and asset downloads connect</string>
     <string name="settings_proxy_password_label">Password</string>
     <string name="settings_proxy_port_label">Port</string>
+    <string name="settings_proxy_rebind_failed_banner">Proxy settings saved, but rebinding active simulator connections failed. Live traffic stayed on the previous transport.</string>
     <string name="settings_proxy_row_title">Proxy Settings</string>
     <string name="settings_proxy_save_apply">Save &amp; Apply</string>
     <string name="settings_proxy_saved_banner">Proxy configuration saved &amp; applied</string>
