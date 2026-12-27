@@ -195,13 +195,13 @@ internal data class ChromeElevation(
 /**
  * Resolves surface tonal and drop-shadow elevation from a canonical [ShadowPolicy]:
  * - [ShadowPolicy.NONE]: flat chrome with zero tonal/drop shadow.
- * - [ShadowPolicy.BEVEL]: zero tonal tint with a crisp offset shadow paired with a raised 3D bevel frame.
+ * - [ShadowPolicy.BEVEL]: zero tonal tint and zero Material drop shadow, relying on the crisp 3D bevel frame.
  * - [ShadowPolicy.ELEVATED]: layered tonal and drop-shadow elevation.
  */
 internal fun chromeElevationFor(
     shadowPolicy: ShadowPolicy,
     elevatedShadow: Dp,
-    bevelShadow: Dp,
+    @Suppress("UNUSED_PARAMETER") bevelShadow: Dp,
     isTransparentSurface: Boolean = false,
     flatOverlayChrome: Boolean = false,
     suppressTonalElevation: Boolean = false,
@@ -212,7 +212,7 @@ internal fun chromeElevationFor(
     val base = when (shadowPolicy) {
         ShadowPolicy.NONE -> ChromeElevation(tonal = 0.dp, shadow = 0.dp)
 
-        ShadowPolicy.BEVEL -> ChromeElevation(tonal = 0.dp, shadow = bevelShadow)
+        ShadowPolicy.BEVEL -> ChromeElevation(tonal = 0.dp, shadow = 0.dp)
 
         ShadowPolicy.ELEVATED -> ChromeElevation(
             tonal = if (suppressTonalElevation) 0.dp else 6.dp,
