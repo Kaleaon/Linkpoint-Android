@@ -195,7 +195,7 @@ internal fun DebugSettingsScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(R.string.debug_settings_title),
+                    text = SettingsThemeStyle.formatTitle(stringResource(R.string.debug_settings_title), layout),
                     style = MaterialTheme.typography.titleMedium,
                     color = cs.onSurface,
                 )
@@ -343,7 +343,7 @@ internal fun DebugSettingsScreen(
                 ThemedSurface(
                     containerColor = bannerColors.container,
                     contentColor = bannerColors.content,
-                    shape = MaterialTheme.shapes.medium,
+                    shape = look.cardShape,
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(activeUndo.message)
@@ -390,7 +390,7 @@ internal fun DebugSettingsScreen(
                 ThemedSurface(
                     containerColor = infoColors.container,
                     contentColor = infoColors.content,
-                    shape = MaterialTheme.shapes.small,
+                    shape = look.cardShape,
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(statusMessage.orEmpty())
@@ -519,7 +519,7 @@ private fun DebugSettingRow(
         containerColor = cs.surfaceContainer,
         contentColor = cs.onSurface,
         border = look.borderStroke(color = borderColor, width = 1.dp, enforceMinWidth = false),
-        shape = MaterialTheme.shapes.medium,
+        shape = look.cardShape,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
