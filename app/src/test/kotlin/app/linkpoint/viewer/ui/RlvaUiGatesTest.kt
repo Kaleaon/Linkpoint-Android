@@ -54,6 +54,15 @@ class RlvaUiGatesTest {
         assertTrue("InventoryScreen must check canOpenInventory()", infoScreens.contains("canOpenInventory()"))
         assertTrue("InventoryScreen must render RlvaLockedScreenPlaceholder", infoScreens.contains("RlvaLockedScreenPlaceholder"))
         assertTrue("InventoryScreen must expose inventory_rlva_locked tag", infoScreens.contains("inventory_rlva_locked"))
+        for ((surface, tag) in listOf(
+            "GesturesScreen" to "gestures_rlva_locked",
+            "GestureEditorLoaderDialog" to "gesture_editor_loader_rlva_locked",
+            "GestureEditorDialog" to "gesture_editor_rlva_locked",
+            "WorldGesturesSheet" to "world_gestures_rlva_locked",
+            "Shared RLVa inventory guard" to "rememberRlvaInventoryLocked(",
+        )) {
+            assertTrue("$surface must enforce RLVa inventory lock ($tag)", infoScreens.contains(tag))
+        }
 
         val systemDialogHost = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("OfferSheetContent must check canAcceptTeleportLure", systemDialogHost.contains("canAcceptTeleportLure("))
@@ -112,11 +121,15 @@ class RlvaUiGatesTest {
     @Test
     fun `more screens exposes rlva owner verification mode and trusted owners controls`() {
         val moreScreens = loadPackage("app", "app.linkpoint.viewer.ui")
-        assertTrue("MoreScreens must expose OWNER_ONLY selector chip", moreScreens.contains("settings_rlva_mode_owner_only"))
-        assertTrue("MoreScreens must expose TRUSTED_OWNERS selector chip", moreScreens.contains("settings_rlva_mode_trusted_owners"))
-        assertTrue("MoreScreens must expose ALLOW_ALL selector chip", moreScreens.contains("settings_rlva_mode_allow_all"))
-        assertTrue("MoreScreens must expose trusted owner UUID input", moreScreens.contains("settings_rlva_trusted_owner_input"))
-        assertTrue("MoreScreens must expose trusted owner add button", moreScreens.contains("settings_rlva_trusted_owner_add"))
+        for ((label, tag) in listOf(
+            "OWNER_ONLY selector chip" to "settings_rlva_mode_owner_only",
+            "TRUSTED_OWNERS selector chip" to "settings_rlva_mode_trusted_owners",
+            "ALLOW_ALL selector chip" to "settings_rlva_mode_allow_all",
+            "trusted owner UUID input" to "settings_rlva_trusted_owner_input",
+            "trusted owner add button" to "settings_rlva_trusted_owner_add",
+        )) {
+            assertTrue("MoreScreens must expose $label", moreScreens.contains(tag))
+        }
     }
 
     @Test
