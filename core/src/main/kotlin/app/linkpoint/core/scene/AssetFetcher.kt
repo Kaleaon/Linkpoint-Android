@@ -119,6 +119,10 @@ class MeshFetcher(
     val maxPriorityDecodeConcurrent: Int
         get() = decodeGate.reservedHighPriorityPermits
 
+    /** Decodes currently queued on the decode gate, for event-driven tests/diagnostics. */
+    internal val decodeGateWaitingCount: StateFlow<Int>
+        get() = decodeGate.waitingCountFlow
+
     val maxResponseBytes: Int
         get() = downloads.maxResponseBytes
 

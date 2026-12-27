@@ -73,6 +73,7 @@ internal fun PhototoolsCameraTabContent(
         cameraRig?.railPlaybackFlow
     }?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(CameraRailPlaybackState()) }
     val cs = MaterialTheme.colorScheme
+    var cameraResetFeedback by remember(cameraRig) { mutableStateOf(false) }
     if (cameraRig != null) {
         ThemedSectionTitle(stringResource(R.string.world_phototools_section_camera_lens))
 
@@ -97,6 +98,7 @@ internal fun PhototoolsCameraTabContent(
             label = stringResource(R.string.world_phototools_fov),
             value = fovDeg,
             onValueChange = {
+                cameraResetFeedback = false
                 onFovDegChange(it)
                 cameraRig.fovDegrees = it
                 onCameraChanged()
@@ -113,6 +115,7 @@ internal fun PhototoolsCameraTabContent(
                 val clamped = it.coerceIn(CameraRig.MIN_ROLL_DEGREES, CameraRig.MAX_ROLL_DEGREES)
                 onRollDegChange(clamped)
                 cameraRig.rollDegrees = clamped
+                cameraResetFeedback = false
                 onCameraChanged()
             },
             valueRange = CameraRig.MIN_ROLL_DEGREES..CameraRig.MAX_ROLL_DEGREES,
@@ -250,8 +253,18 @@ internal fun PhototoolsCameraTabContent(
                         onRecenterGyroViewfinder()
                     }
                     onCameraChanged()
+                    cameraResetFeedback = true
                 },
-                modifier = Modifier.testTag("phototools_reset_cam"),
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("phototools_reset_cam"),
+            )
+        }
+
+        if (cameraResetFeedback) {
+            Text(
+                text = stringResource(R.string.world_phototools_reset_cam_feedback),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.linkpointPoliteStatus().testTag("phototools_fov_reset_feedback"),
             )
         }
 
@@ -267,6 +280,7 @@ internal fun PhototoolsCameraTabContent(
                         label = b.name,
                         onClick = {
                             cameraRig.applyBookmark(b)
+                            cameraResetFeedback = false
                             onFovDegChange(cameraRig.fovDegrees)
                             onRollDegChange(cameraRig.rollDegrees)
                             if (gyroViewfinderState.enabled) {

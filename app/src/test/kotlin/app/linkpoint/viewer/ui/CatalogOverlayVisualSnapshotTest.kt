@@ -128,7 +128,7 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     }
 
     /**
-     * Core form-factor buckets captured for the remaining 100 concrete overlays in
+     * Core form-factor buckets captured for the remaining 103 concrete overlays in
      * [OverlayRegistry.CONCRETE_ENTRIES] not already covered in [PRIMARY_SNAPSHOT_SURFACE_IDS].
      */
     val CORE_CONCRETE_OVERLAY_BUCKETS: List<String> = listOf(
@@ -137,7 +137,7 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     )
 
     /**
-     * Remaining 100 concrete overlays in [OverlayRegistry.CONCRETE_ENTRIES] covered by the
+     * Remaining 103 concrete overlays in [OverlayRegistry.CONCRETE_ENTRIES] covered by the
      * two-bucket core form-factor tier ([CORE_CONCRETE_OVERLAY_BUCKETS]).
      */
     val CORE_CONCRETE_OVERLAY_SURFACE_IDS: List<String> by lazy {
@@ -148,7 +148,7 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     }
 
     /**
-     * All 143 snapshotted overlays (43 primary overlays + 100 core-tier concrete overlays).
+     * All 146 snapshotted overlays (43 primary overlays + 103 core-tier concrete overlays).
      */
     val ALL_SNAPSHOT_SURFACE_IDS: List<String> by lazy {
         PRIMARY_SNAPSHOT_SURFACE_IDS + CORE_CONCRETE_OVERLAY_SURFACE_IDS

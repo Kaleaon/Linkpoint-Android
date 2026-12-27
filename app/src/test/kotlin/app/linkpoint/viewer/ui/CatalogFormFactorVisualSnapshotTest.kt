@@ -285,7 +285,7 @@ class CatalogFormFactorVisualSnapshotTest {
 
     private fun allCatalogEntries(): List<CatalogScreenEntry> {
         val entries = CatalogScreenRegistry.ALL_ENTRIES
-        assertEquals("Expected 47 registered screens in CatalogScreenRegistry.ALL_ENTRIES", 47, entries.size)
+        assertEquals("Expected 48 registered screens in CatalogScreenRegistry.ALL_ENTRIES", 48, entries.size)
         return entries
     }
 

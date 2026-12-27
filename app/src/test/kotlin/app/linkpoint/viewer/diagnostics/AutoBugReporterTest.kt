@@ -472,7 +472,7 @@ class AutoBugReporterTest {
         )
         val copyButtonRegion = scannerSection
             .substringAfter("fun ensureCapturedScanReport()")
-            .substringAfter("Row(")
+            .substringAfter("AdaptiveActionButtonGroup(")
             .substringBefore("mesh_diag_copy_button")
         assertTrue(
             "Copy Report button must copy diagnostic markdown directly without emitting an auto-report",

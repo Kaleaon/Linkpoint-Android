@@ -351,7 +351,7 @@ fun resolveControlAndSegmentTokens(
     }
 
     // Control indicator tokens (Switch / Checkbox / Radio / Slider)
-    val controlTrackOn = if (isFrosted) {
+    val baseControlTrackOn = if (isFrosted) {
         ColorContrast.ensureMinContrastAgainstAll(
             colorScheme.primary,
             frostedCardEnvelope,
@@ -364,6 +364,14 @@ fun resolveControlAndSegmentTokens(
             chromeFloor,
         )
     }
+    // Under high-contrast (textFloor = 7:1), ensureMinContrast(..., chromeFloor = 4.5) can land in a
+    // mid-luminance band where neither White nor Black achieves textFloor against controlTrackOn.
+    // Push controlTrackOn further away from cardContrastSurface so controlThumbOn can reach textFloor.
+    val controlTrackOn = ColorContrast.ensureBestOnColorContrast(
+        surface = baseControlTrackOn,
+        backdrop = cardContrastSurface,
+        minOnRatio = textFloor,
+    )
     val controlTrackOff = colorScheme.surfaceContainerHighest
     val controlThumbOn = ColorContrast.bestOnColor(
         controlTrackOn,

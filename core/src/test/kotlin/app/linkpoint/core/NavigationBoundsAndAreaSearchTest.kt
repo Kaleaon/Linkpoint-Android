@@ -340,9 +340,9 @@ class NavigationBoundsAndAreaSearchTest {
 
     @Test
     fun prefetchMissingObjectNamesRespectsMaxRequestsSelectsNearestFirstAndAvoidsSnapshot() = runBlocking<Unit> {
-        val prefetchBody = KotlinPackageSourceLookup.readDeclarationBlock("core", "app.linkpoint.core", "prefetchMissingObjectNames")
-        assertTrue("prefetchMissingObjectNames must scan via scene.forEachObject", prefetchBody.contains("scene.forEachObject"))
-        assertFalse("prefetchMissingObjectNames must not call scene.snapshot()", prefetchBody.contains("scene.snapshot()"))
+        val prefetchInternalBody = KotlinPackageSourceLookup.readDeclarationBlock("core", "app.linkpoint.core", "prefetchMissingObjectNamesInternal")
+        assertTrue("prefetchMissingObjectNames must scan via scene.forEachObject", prefetchInternalBody.contains("scene.forEachObject"))
+        assertFalse("prefetchMissingObjectNamesInternal must not call scene.snapshot()", prefetchInternalBody.contains("scene.snapshot()"))
 
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)

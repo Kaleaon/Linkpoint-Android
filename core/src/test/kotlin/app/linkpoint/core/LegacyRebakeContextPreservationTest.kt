@@ -115,6 +115,16 @@ class LegacyRebakeContextPreservationTest {
                         )
                     }
 
+                    Msg.LogoutRequest -> {
+                        send(
+                            Outgoing(
+                                Msg.LogoutReply,
+                                WireWriter().uuid(agent).uuid(sessionId).u8(1).uuid(UUID(0, 0)).toByteArray(),
+                                true,
+                            ),
+                        )
+                    }
+
                     Msg.AgentWearablesRequest -> {
                         val _ = wearablesRequests.incrementAndGet()
                         onWearablesRequest?.invoke(this)
@@ -436,7 +446,7 @@ class LegacyRebakeContextPreservationTest {
             },
         ).use { sim ->
             val scope = CoroutineScope(SupervisorJob())
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
                 val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
@@ -595,7 +605,7 @@ class LegacyRebakeContextPreservationTest {
             },
         ).use { sim ->
             val scope = CoroutineScope(SupervisorJob())
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
                 val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
@@ -708,7 +718,7 @@ class LegacyRebakeContextPreservationTest {
             },
         ).use { sim ->
             val scope = CoroutineScope(SupervisorJob())
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
                 val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
@@ -1019,7 +1029,7 @@ class LegacyRebakeContextPreservationTest {
             },
         ).use { sim ->
             val scope = CoroutineScope(SupervisorJob())
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
                 val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }

@@ -286,9 +286,19 @@ class LLWearableCodecAndUploadTest {
         assertEquals(0f, lipgloss.valueMin, 1e-6f)
         assertEquals(1f, lipgloss.valueMax, 1e-6f)
 
-        val skirtRed = VisualParams.SLIDER_BY_ID[921]!!
-        assertEquals(WearableType.SKIRT, skirtRed.wearableType)
-        assertEquals(211, skirtRed.paramIndex)
+        // Skirt RGB tint channels live in WEARABLE_TINT_SPECS, not the slider catalog.
+        val skirtTint = VisualParams.tintSpecFor(WearableType.SKIRT)
+        assertNotNull("Missing skirt tint spec", skirtTint)
+        assertEquals(921, skirtTint!!.redParamId)
+        assertEquals(922, skirtTint.greenParamId)
+        assertEquals(923, skirtTint.blueParamId)
+        assertEquals(211, skirtTint.redWireIndex)
+        assertEquals(212, skirtTint.greenWireIndex)
+        assertEquals(213, skirtTint.blueWireIndex)
+        assertNull(
+            "Skirt tint id 921 must not be a UI slider in SLIDER_BY_ID",
+            VisualParams.SLIDER_BY_ID[921],
+        )
 
         val breastMass = VisualParams.SLIDER_BY_ID[10000]!!
         assertEquals(WearableType.PHYSICS, breastMass.wearableType)

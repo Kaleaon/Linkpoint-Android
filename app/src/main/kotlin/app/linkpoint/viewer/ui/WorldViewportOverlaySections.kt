@@ -143,14 +143,14 @@ internal data class WorldHudOverlayResolvedState(
 
 @Composable
 internal fun WorldScreenState.WorldStandardHudOverlayHost(
-    hudInsetModifier: Modifier,
+    modifier: Modifier,
     keypadActive: Boolean,
 ) {
     var hudContainerOriginInWindow by remember { mutableStateOf(IntOffset.Zero) }
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .then(hudInsetModifier)
+            .then(modifier)
             .onGloballyPositioned { coords ->
                 val pos = coords.positionInWindow()
                 val nextOrigin = IntOffset(pos.x.roundToInt(), pos.y.roundToInt())
