@@ -251,6 +251,7 @@ object LookResolver {
             hudSurfaceBorderWidth = (1.5.dp * scale).coerceAtLeast(1.dp),
             sliderSegmentGap = 4.dp * scale,
             sliderSegmentHeight = (12.dp * scale).coerceAtMost(14.dp),
+            activeTabIndicatorHeight = 3.dp,
             slimRailLabelLetterSpacing = 0.2.sp,
             labelLetterSpacing = 0.8.sp,
             headerTitleLetterSpacing = 1.2.sp,
