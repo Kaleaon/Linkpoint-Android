@@ -373,7 +373,7 @@ class PreviewKeyHandlerAudioComposeRobolectricTest {
 
         // Emoji autocomplete Tab emits SELECTION_TICK
         sounds.clear()
-        val _ = input.performTextInput(":smi")
+        input.performTextInput(":smi")
         composeRule.waitForIdle()
         val _ = input.performKeyPress(keyDown(AndroidKeyEvent.KEYCODE_TAB))
         val _ = input.performKeyPress(keyUp(AndroidKeyEvent.KEYCODE_TAB))
@@ -384,7 +384,7 @@ class PreviewKeyHandlerAudioComposeRobolectricTest {
         sounds.clear()
         draft = ""
         composeRule.waitForIdle()
-        val _ = input.performTextInput("/wa")
+        input.performTextInput("/wa")
         composeRule.waitForIdle()
         val _ = input.performKeyPress(keyDown(AndroidKeyEvent.KEYCODE_TAB))
         val _ = input.performKeyPress(keyUp(AndroidKeyEvent.KEYCODE_TAB))
