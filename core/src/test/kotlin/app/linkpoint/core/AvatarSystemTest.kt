@@ -219,6 +219,7 @@ class AvatarSystemTest {
             AvatarAnimations.classify(listOf(id("7a4e87fe-de39-6fcb-6223-024b00893244")), 0f),
         )
         assertEquals(AvatarMotionPose.CROUCH, AvatarAnimations.classify(listOf(AvatarAnimations.CROUCH_WALK_ID), 0f))
+        // Canonical run variants: ANIM_AGENT_RUN_NEW, ANIM_AGENT_FEMALE_RUN_NEW.
         assertEquals(
             AvatarMotionPose.RUN,
             AvatarAnimations.classify(listOf(id("1ab1b236-cd08-21e6-0cbc-0d923fc6eca2")), 0f),
@@ -227,6 +228,8 @@ class AvatarSystemTest {
             AvatarMotionPose.RUN,
             AvatarAnimations.classify(listOf(id("85995026-eade-5d78-d364-94a64512cb66")), 0f),
         )
+        // Canonical walk variants: ANIM_AGENT_FEMALE_WALK, ANIM_AGENT_WALK_NEW,
+        // ANIM_AGENT_FEMALE_WALK_NEW.
         assertEquals(
             AvatarMotionPose.WALK,
             AvatarAnimations.classify(listOf(id("f5fc7433-043d-e819-8298-f519a119b688")), 0f),
