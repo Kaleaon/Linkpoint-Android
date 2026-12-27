@@ -40,10 +40,10 @@ class SessionTeardownAndWorldLifecycleTest {
     fun switchToSavedAccountHasFullTeardownParityWithLogout() {
         val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
 
-        val helperStart = hostSrc.indexOf("private fun clearSessionTransientState(userInitiated: Boolean)")
-        assertTrue("ViewerHost must define private fun clearSessionTransientState(userInitiated: Boolean)", helperStart >= 0)
-        val logoutStart = hostSrc.indexOf("fun logout()", helperStart)
-        assertTrue("ViewerHost must define fun logout()", logoutStart > helperStart)
+        val helperStart = hostSrc.indexOf("internal fun ViewerHost.clearSessionTransientStateImpl(userInitiated: Boolean)")
+        assertTrue("ViewerHost must define clearSessionTransientStateImpl(userInitiated: Boolean)", helperStart >= 0)
+        val logoutStart = hostSrc.indexOf("internal fun ViewerHost.logoutImpl()", helperStart)
+        assertTrue("ViewerHost must define logoutImpl()", logoutStart > helperStart)
         val helperBody = hostSrc.substring(helperStart, logoutStart)
 
         assertTrue(
@@ -93,11 +93,11 @@ class SessionTeardownAndWorldLifecycleTest {
             )
         }
 
-        val logoutEnd = hostSrc.indexOf("fun openPaymentModal(", logoutStart)
+        val logoutEnd = hostSrc.indexOf("internal suspend fun ViewerHost.logoutForHandoffImpl(", logoutStart)
         val logoutBody = hostSrc.substring(logoutStart, logoutEnd)
         assertTrue(
-            "logout() must invoke clearSessionTransientState(userInitiated = true)",
-            logoutBody.contains("clearSessionTransientState(userInitiated = true)"),
+            "logout() must invoke clearSessionTransientStateImpl(userInitiated = true)",
+            logoutBody.contains("clearSessionTransientStateImpl(userInitiated = true)"),
         )
 
         // switchToSavedAccount() delegates to the switchToSavedAccountImpl
@@ -163,8 +163,8 @@ class SessionTeardownAndWorldLifecycleTest {
             "val clearTransientForRelog =",
         )
         assertTrue(
-            "login() must invoke clearSessionTransientState(userInitiated = false) when sessionChanged is true",
-            sessionChangedBody.contains("clearSessionTransientState(userInitiated = false)"),
+            "login() must invoke clearSessionTransientStateImpl(userInitiated = false) when sessionChanged is true",
+            sessionChangedBody.contains("clearSessionTransientStateImpl(userInitiated = false)"),
         )
     }
 
@@ -283,14 +283,12 @@ class SessionTeardownAndWorldLifecycleTest {
 
         assertTrue(
             "ViewerHost must declare gridCacheMutex = Mutex() to serialize cache transitions",
-            hostSrc.contains("private val gridCacheMutex = Mutex()"),
+            hostSrc.contains("internal val gridCacheMutex = Mutex()"),
         )
 
-        val deleteStart = hostSrc.indexOf("fun deleteCustomGrid(key: String)")
-        assertTrue("ViewerHost must define fun deleteCustomGrid(key: String)", deleteStart >= 0)
-        val deleteEnd = hostSrc.indexOf("fun setActiveBeacon(", deleteStart)
-        assertTrue("Could not locate end of deleteCustomGrid", deleteEnd > deleteStart)
-        val deleteBody = hostSrc.substring(deleteStart, deleteEnd)
+        val deleteStart = hostSrc.indexOf("internal fun ViewerHost.deleteCustomGridImpl(key: String)")
+        assertTrue("ViewerHost must define deleteCustomGridImpl(key: String)", deleteStart >= 0)
+        val deleteBody = hostSrc.substring(deleteStart)
 
         assertTrue(
             "deleteCustomGrid must serialize cache transitions with gridCacheMutex.withLock",

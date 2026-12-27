@@ -3,6 +3,7 @@ package app.linkpoint.viewer.audio
 import android.app.NotificationManager
 import android.media.AudioManager
 import android.os.Build
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.viewer.AlertEventClassifier
 import app.linkpoint.viewer.BackgroundNotificationChannel
@@ -970,10 +971,7 @@ class LocalUiSoundsTest {
             localUiSoundsSrc.contains("CONTENT_TYPE_SONIFICATION"),
         )
 
-        val viewerHostSrc = resolveFile(
-            "../viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
-            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
-        ).readText()
+        val viewerHostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
 
         assertTrue(
             "ViewerHost must pass ui_sounds cache directory to LocalUiSounds",
@@ -2871,10 +2869,13 @@ class LocalUiSoundsTest {
                     if (lookups == 2) {
                         when (scenario) {
                             "stop" -> sounds.stop()
+
                             "replace" -> {
                                 val _ = sounds.play(UiSoundEffect.TELEPORT, userInitiated = true)
                             }
+
                             "cold again" -> policyGate.invalidateCachedState()
+
                             "expired" -> elapsedOffsetMs = LocalUiSounds.DEFAULT_COLD_START_REPLAY_WINDOW_MS + 1L
                         }
                     }

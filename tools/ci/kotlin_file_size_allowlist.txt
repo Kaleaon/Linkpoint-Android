@@ -80,7 +80,7 @@ media-audio/src/main/kotlin/app/linkpoint/viewer/audio/LocalUiSounds.kt 2760
 viewer-data/src/main/kotlin/app/linkpoint/viewer/data/OfflineOutboxStore.kt 2297
 viewer-host/src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt 3555
 viewer-host/src/main/kotlin/app/linkpoint/viewer/McpSessionBridgeImpl.kt 2706
-viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt 15575
+viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt 11394
 viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerService.kt 2664
 viewer-host/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt 3749
 viewer-host/src/main/kotlin/app/linkpoint/viewer/input/WorldInput.kt 2192
