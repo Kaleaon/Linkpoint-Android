@@ -28,7 +28,6 @@ import app.linkpoint.core.scene.MeshFetcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
@@ -368,7 +367,7 @@ class PerGridCacheIsolationTest {
             override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob())
+        val scope = liveIoTestScope()
         try {
             val animFetcher = AnimFetcher(http, scope, { "https://sim.example/asset" }, diskCache = manager.meshesAssets)
             val soundFetcher = SoundFetcher(http, scope, { "https://sim.example/asset" }, diskCache = manager.sounds)
@@ -409,7 +408,7 @@ class PerGridCacheIsolationTest {
             initialTotalLimitBytes = 32L * AssetCacheManager.BYTES_PER_MIB,
             initialGridKey = GridCacheKey.fromGrid(Grid.AGNI),
         )
-        val scope = CoroutineScope(SupervisorJob())
+        val scope = liveIoTestScope()
         val engine = BackgroundAssetCacheEngine(
             cacheManager = manager,
             scope = scope,
@@ -448,7 +447,7 @@ class PerGridCacheIsolationTest {
             initialTotalLimitBytes = 32L * AssetCacheManager.BYTES_PER_MIB,
             initialGridKey = agniKey,
         )
-        val scope = CoroutineScope(SupervisorJob())
+        val scope = liveIoTestScope()
         val engine = BackgroundAssetCacheEngine(
             cacheManager = manager,
             scope = scope,
@@ -511,7 +510,8 @@ class PerGridCacheIsolationTest {
             initialTotalLimitBytes = 32L * AssetCacheManager.BYTES_PER_MIB,
             initialGridKey = GridCacheKey.fromGrid(Grid.AGNI),
         )
-        val scope = CoroutineScope(SupervisorJob())
+        val scope = liveIoTestScope()
+        val stressScope = liveIoTestScope()
         val engine = BackgroundAssetCacheEngine(
             cacheManager = manager,
             scope = scope,
@@ -526,7 +526,7 @@ class PerGridCacheIsolationTest {
             val maxObserved = AtomicLong(Long.MIN_VALUE)
             val done = java.util.concurrent.atomic.AtomicBoolean(false)
 
-            val observer = async(Dispatchers.Default) {
+            val observer = stressScope.async {
                 while (!done.get()) {
                     val snapshot = engine.pendingWriteBytesSnapshot()
                     minObserved.accumulateAndGet(snapshot, ::minOf)
@@ -535,29 +535,29 @@ class PerGridCacheIsolationTest {
             }
 
             val workers = listOf(
-                async(Dispatchers.Default) {
+                stressScope.async {
                     repeat(300) { i ->
                         val payload = ByteArray(1024 + (i % 7) * 1024) { (i and 0xFF).toByte() }
                         manager.textures.put("stress_key_${i % 16}", payload)
                     }
                 },
-                async(Dispatchers.Default) {
+                stressScope.async {
                     repeat(300) { i ->
                         val payload = ByteArray(2048 + (i % 5) * 1024) { ((i + 17) and 0xFF).toByte() }
                         manager.textures.put("stress_key_${i % 16}", payload)
                     }
                 },
-                async(Dispatchers.Default) {
+                stressScope.async {
                     repeat(150) {
                         engine.resetPendingWrites()
                     }
                 },
-                async(Dispatchers.Default) {
+                stressScope.async {
                     repeat(150) {
                         engine.trimMemory(aggressive = true)
                     }
                 },
-                async(Dispatchers.Default) {
+                stressScope.async {
                     repeat(200) { i ->
                         val _ = manager.textures.remove("stress_key_${i % 16}")
                     }
@@ -625,6 +625,7 @@ class PerGridCacheIsolationTest {
             allowWriterResume.countDown()
             engine.stop()
             scope.cancel()
+            stressScope.cancel()
         }
     }
 
@@ -637,7 +638,7 @@ class PerGridCacheIsolationTest {
             initialTotalLimitBytes = 32L * AssetCacheManager.BYTES_PER_MIB,
             initialGridKey = GridCacheKey.fromGrid(Grid.AGNI),
         )
-        val scope = CoroutineScope(SupervisorJob())
+        val scope = liveIoTestScope()
         val engine = BackgroundAssetCacheEngine(
             cacheManager = manager,
             scope = scope,
@@ -1134,7 +1135,7 @@ class PerGridCacheIsolationTest {
         )
 
         val boundedAfterSwitch = CompletableDeferred<Long>()
-        val scope = CoroutineScope(SupervisorJob())
+        val scope = liveIoTestScope()
         val engine = BackgroundAssetCacheEngine(
             cacheManager = manager,
             scope = scope,
@@ -1227,7 +1228,7 @@ class PerGridCacheIsolationTest {
             initialTotalLimitBytes = 16L * AssetCacheManager.BYTES_PER_MIB,
             initialGridKey = agniKey,
         )
-        val scope = CoroutineScope(SupervisorJob())
+        val scope = liveIoTestScope()
         val engine = BackgroundAssetCacheEngine(
             cacheManager = manager,
             scope = scope,
@@ -1318,7 +1319,7 @@ class PerGridCacheIsolationTest {
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob())
+        val scope = liveIoTestScope()
         try {
             val animFetcher = AnimFetcher(http, scope, { "https://sim.example/asset" }, diskCache = manager.meshesAssets)
             val soundFetcher = SoundFetcher(http, scope, { "https://sim.example/asset" }, diskCache = manager.sounds)
@@ -1440,7 +1441,7 @@ class PerGridCacheIsolationTest {
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob())
+        val scope = liveIoTestScope()
         try {
             FakeSim().use { sim ->
                 val rootId = UUID.randomUUID()
