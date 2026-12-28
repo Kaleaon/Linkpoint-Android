@@ -487,6 +487,9 @@ fun AreaSearchPanel(
     val canShowLocation = remember(privacyShield.isActive, rlvaEnabled, rlvaRestrictions) {
         !privacyShield.effectiveHideLocation(rlvaEnabled && !session.rlva.canShowLocation())
     }
+    val canShowWorldHoverText = remember(privacyShield.isActive, rlvaEnabled, rlvaRestrictions) {
+        !privacyShield.isActive && (!rlvaEnabled || session.rlva.canShowHoverTextWorld())
+    }
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_OBJECTS] ?: "nearby"
     val showInlineInspect = onClose == null && activeSubView == "inspect"
@@ -654,13 +657,14 @@ fun AreaSearchPanel(
         customMaxDistanceMeters,
         canShowNames,
         canShowLocation,
+        canShowWorldHoverText,
     ) {
         AreaSearchQuery(
             text = debouncedQueryText,
             includeObjects = includeObjects,
             includeAvatars = includeAvatars,
             onlyScripted = onlyScripted,
-            onlyWithHoverText = onlyHoverText,
+            onlyWithHoverText = canShowWorldHoverText && onlyHoverText,
             onlyLights = onlyLights,
             onlyAttachments = filterDraft.onlyAttachments,
             onlyPhysical = filterDraft.onlyPhysical,
@@ -703,6 +707,9 @@ fun AreaSearchPanel(
             groups,
             canShowNames,
             canShowLocation,
+            privacyShield.isActive,
+            rlvaEnabled,
+            rlvaRestrictions,
         ),
     ) {
         observedSceneVersion = session.scene.version
@@ -725,6 +732,9 @@ fun AreaSearchPanel(
                 },
                 groupNameLookup = { session.knownGroupName(it) },
                 selfId = session.selfId,
+                canShowHoverText = { fullId ->
+                    !privacyShield.isActive && (!rlvaEnabled || session.rlva.canShowHoverTextForObject(fullId, isHud = false))
+                },
             )
         }
     }
@@ -1196,7 +1206,7 @@ fun AreaSearchPanel(
                         !includeObjects ||
                         !includeAvatars ||
                         onlyScripted ||
-                        onlyHoverText ||
+                        (canShowWorldHoverText && onlyHoverText) ||
                         onlyLights ||
                         selectedRange != AreaSearchRange.REGION
                     item(key = "area_search_empty") {
@@ -1451,10 +1461,11 @@ fun AreaSearchPanel(
             initialDraft = filterDraft,
             includeObjects = includeObjects,
             includeAvatars = includeAvatars,
-            onlyHoverText = onlyHoverText,
+            onlyHoverText = canShowWorldHoverText && onlyHoverText,
             onlyLights = onlyLights,
             freezeOrder = freezeOrder,
             selectedRange = selectedRange,
+            canShowHoverText = canShowWorldHoverText,
             onToggleIncludeObjects = { includeObjects = !includeObjects },
             onToggleIncludeAvatars = { includeAvatars = !includeAvatars },
             onToggleOnlyHoverText = { onlyHoverText = !onlyHoverText },

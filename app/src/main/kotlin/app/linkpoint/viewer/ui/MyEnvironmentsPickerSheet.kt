@@ -281,7 +281,6 @@ fun MyEnvironmentsPickerSheet(
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
-            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
             if (visibleItems.isEmpty()) {
                 val isFiltered = query.isNotBlank() || activeFilter != MyEnvironmentsFilter.ALL
                 LinkpointStateBlock(

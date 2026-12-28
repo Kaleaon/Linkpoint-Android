@@ -69,6 +69,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
+import app.linkpoint.viewer.ui.components.hudChipSolidBackgroundColor
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
 internal fun shouldUseDirectHoldToTalkPill(
@@ -260,11 +261,12 @@ fun VoiceCockpitPill(
                 extra = lp,
                 highContrast = highContrast,
             )
-            val containerColor = if (pttActive) {
-                baseBg
-            } else {
-                resolvedLook.chipInactiveContainer.copy(alpha = resolvedLook.hudChipInactiveAlpha)
-            }
+            val containerColor = hudChipSolidBackgroundColor(
+                isActive = pttActive,
+                activeBaseBg = baseBg,
+                resolvedLook = resolvedLook,
+                colorScheme = cs,
+            )
             val border = if (pttActive) {
                 resolvedLook.borderStroke(
                     color = hudChipActiveBorderColor(

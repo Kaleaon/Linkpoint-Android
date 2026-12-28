@@ -179,7 +179,7 @@ internal fun encodeLocalGridPrimitiveUpdate(obj: LocalScenePrim): Outgoing {
     return Outgoing(Msg.ObjectUpdate, body.toByteArray(), false)
 }
 
-private fun encodeTextureAnim(anim: TextureAnimParams): ByteArray = WireWriter()
+internal fun encodeTextureAnim(anim: TextureAnimParams): ByteArray = WireWriter()
     .u8(anim.mode and 0xFF)
     .u8(if (anim.face == TextureAnimParams.ALL_SIDES) 0xFF else anim.face and 0xFF)
     .u8(anim.sizeX and 0xFF)
