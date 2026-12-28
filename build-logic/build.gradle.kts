@@ -28,6 +28,7 @@ dependencies {
     compileOnly("org.jetbrains.kotlin:kotlin-gradle-plugin:${libs.versions.kotlin.get()}")
     compileOnly("com.diffplug.spotless:spotless-plugin-gradle:${libs.versions.spotless.get()}")
     testImplementation(libs.junit)
+    testImplementation(gradleTestKit())
 }
 
 val repoRootDir = layout.projectDirectory.dir("..")

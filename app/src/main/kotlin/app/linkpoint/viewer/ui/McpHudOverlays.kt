@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dangerous
 import androidx.compose.material.icons.filled.MoreTime
-import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -419,7 +418,7 @@ fun McpApprovalOverlayCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
-                    Icon(Icons.Filled.SmartToy, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.System.AutomationBot, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
                     Text(
                         text = cardTitle,
                         style = MaterialTheme.typography.titleSmall,

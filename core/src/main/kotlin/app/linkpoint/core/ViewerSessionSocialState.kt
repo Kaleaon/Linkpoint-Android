@@ -33,8 +33,6 @@ internal class ViewerSessionSocialState(
     maxRetainedConferenceChatSessions: Int,
     maxTotalGroupAndConferenceChatEntries: Int,
 ) {
-    val simTelemetryLock = Any()
-
     @Volatile
     var chatOutboundOptionsBacking: ChatOutboundOptions = initialChatOutboundOptions
 

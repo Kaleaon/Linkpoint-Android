@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -48,18 +49,19 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
 /**
  * Docked **Animation Explorer** panel (`WorldToolPresentationMode.DOCKED_VIEWPORT`) providing
@@ -401,14 +403,13 @@ internal fun AnimationExplorerPanelContent(
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ThemedHorizontalDivider()
-                    Text(
-                        text = displayStatus,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (!isConnected && statusMessage == null) cs.error else cs.onSurfaceVariant,
+                    ThemedInlineStatusBanner(
+                        message = displayStatus,
+                        tone = if (!isConnected && statusMessage == null) StatusBadgeTone.ERROR else StatusBadgeTone.NEUTRAL,
+                        textStyle = MaterialTheme.typography.labelSmall,
+                        liveRegionMode = LiveRegionMode.Polite,
                         modifier = Modifier
-                            .fillMaxWidth()
                             .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding)
-                            .linkpointPoliteStatus()
                             .testTag("animation_explorer_status"),
                     )
                 }
