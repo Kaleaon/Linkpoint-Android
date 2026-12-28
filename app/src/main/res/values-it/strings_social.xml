@@ -592,6 +592,8 @@
     <string name="notif_channel_inventory_offers_name">Offerte inventario</string>
     <string name="notif_channel_keyword_alerts_desc">Avvisi ad alta priorità quando le parole chiave personalizzate compaiono nei canali chat monitorati in background</string>
     <string name="notif_channel_keyword_alerts_name">Avvisi parole chiave</string>
+    <string name="notif_channel_linden_sales_desc">Vendite, mance e pagamenti in L$ in arrivo mentre Linkpoint è in background</string>
+    <string name="notif_channel_linden_sales_name">Vendite e mance L$</string>
     <string name="notif_channel_local_chat_desc">Messaggi di chat locale vicini quando Linkpoint è in background</string>
     <string name="notif_channel_local_chat_name">Chat locale</string>
     <string name="notif_channel_private_im_desc">Messaggi istantanei diretti e IM di oggetti con script quando Linkpoint è in background</string>
@@ -2119,6 +2121,8 @@
     <string name="social_world_chat_range_cd">Portata chat: %1$s. Tocca due volte per cambiare.</string>
     <string name="social_world_chat_range_channel_cd">Portata chat: %1$s, %2$s. Tocca due volte per cambiare.</string>
     <string name="social_world_chat_send_local_cd">Invia in chat locale</string>
+    <string name="sound_notif_linden_sales_min_threshold_any">Qualsiasi</string>
+    <string name="sound_notif_linden_sales_min_threshold_label">Soglia minima di avviso L$</string>
     <string name="system_dialog_close">CHIUDI</string>
     <string name="system_dialog_group_invited_by">Invitato da %1$s</string>
     <string name="system_dialog_lure_rlva_blocked">Bloccato dalla restrizione RLVa @tplure attiva.</string>

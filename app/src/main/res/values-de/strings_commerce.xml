@@ -620,8 +620,10 @@
     <string name="inventory_share_group_notice_copy_transfer_required">Anhänge für Gruppenmitteilungen erfordern Kopier- und Übertragungsrechte.</string>
     <string name="notecard_attach_copy_transfer_required">Für das Einbetten sind Kopier- und Übertragungsrechte erforderlich.</string>
     <string name="transactions_30d_inflow">Einnahmen (30 Tage)</string>
+    <string name="transactions_30d_net">Netto (30 Tage)</string>
     <string name="transactions_30d_outflow">Ausgaben (30 Tage)</string>
     <string name="transactions_7d_inflow">Einnahmen (7 Tage)</string>
+    <string name="transactions_7d_net">Netto (7 Tage)</string>
     <string name="transactions_7d_outflow">Ausgaben (7 Tage)</string>
     <string name="transactions_action_profile">Profil</string>
     <string name="transactions_action_view_profile">Profil ansehen</string>
@@ -644,6 +646,7 @@
     <string name="transactions_clear_history_done">Lokales L$-Kassenbuch gelöscht.</string>
     <string name="transactions_clear_history_message">Dadurch werden gespeicherte lokale L$-Belege für das aktive Konto auf diesem Gerät dauerhaft gelöscht.</string>
     <string name="transactions_clear_history_title">L$-Verlauf löschen?</string>
+    <string name="transactions_copy_summary_button">Übersicht kopieren</string>
     <string name="transactions_daily_budget_over">Tageslimit erreicht (+L$ %1$d darüber)</string>
     <string name="transactions_daily_budget_progress">L$ %1$d / L$ %2$d heute</string>
     <string name="transactions_daily_budget_title">Tagesbudget L$</string>
@@ -677,10 +680,22 @@
     <string name="transactions_guardrails_single_limit_label">Warnschwelle pro Zahlung (L$, 0 = aus)</string>
     <string name="transactions_guardrails_title">L$-Ausgabenlimits</string>
     <string name="transactions_hero_approx_usd_format">≈ %1$s $ USD (ca., ~%2$s L$/USD)</string>
+    <string name="transactions_insights_mode_inflow">Einnahmen</string>
+    <string name="transactions_insights_mode_net">Netto-Cashflow</string>
+    <string name="transactions_insights_mode_outflow">Ausgaben</string>
     <string name="transactions_insights_title">Einblicke &amp; Ausgabenlimits</string>
     <string name="transactions_net_flow">Nettofluss</string>
+    <string name="transactions_summary_copied">Übersicht in die Zwischenablage kopiert</string>
+    <string name="transactions_summary_export_30d">30 Tage: Einnahmen %1$s | Ausgaben %2$s | Netto %3$s</string>
+    <string name="transactions_summary_export_7d">7 Tage: Einnahmen %1$s | Ausgaben %2$s | Netto %3$s</string>
+    <string name="transactions_summary_export_heading">L$-Einnahmen- &amp; Ausgabenübersicht</string>
+    <string name="transactions_summary_export_today">Heute: Einnahmen %1$s | Ausgaben %2$s | Netto %3$s</string>
+    <string name="transactions_summary_export_top_payer_entry">- %1$s (%2$s): %3$s</string>
+    <string name="transactions_summary_export_top_payers">Top-Zahler:</string>
     <string name="transactions_today_inflow">Einnahmen heute</string>
+    <string name="transactions_today_net">Netto heute</string>
     <string name="transactions_today_outflow">Ausgaben heute</string>
+    <string name="transactions_top_payers_title">Top-Zahler</string>
     <string name="transactions_top_recipients_title">Häufigste Empfänger</string>
     <string name="transactions_window_30d">30 Tage</string>
     <string name="transactions_window_7d">7 Tage</string>

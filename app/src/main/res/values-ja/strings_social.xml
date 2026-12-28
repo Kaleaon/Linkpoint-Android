@@ -550,6 +550,8 @@
     <string name="notif_channel_inventory_offers_name">インベントリ提供</string>
     <string name="notif_channel_keyword_alerts_desc">Linkpoint がバックグラウンドのとき、監視中のチャットに指定キーワードが現れると高優先度で通知します</string>
     <string name="notif_channel_keyword_alerts_name">キーワード通知</string>
+    <string name="notif_channel_linden_sales_desc">Linkpoint がバックグラウンド実行中の L$ 売上・チップ・受取通知</string>
+    <string name="notif_channel_linden_sales_name">L$ 売上・チップ</string>
     <string name="notif_channel_local_chat_desc">Linkpointがバックグラウンドにある間の周辺のローカルチャット</string>
     <string name="notif_channel_local_chat_name">ローカルチャット</string>
     <string name="notif_channel_private_im_desc">Linkpointがバックグラウンドにある間の直接IMおよびスクリプトオブジェクトからのIM</string>
@@ -1971,6 +1973,8 @@
     <string name="social_world_chat_range_cd">チャット範囲: %1$s。ダブルタップで切り替え。</string>
     <string name="social_world_chat_range_channel_cd">チャット範囲: %1$s、%2$s。ダブルタップで切り替え。</string>
     <string name="social_world_chat_send_local_cd">ローカルチャットを送信</string>
+    <string name="sound_notif_linden_sales_min_threshold_any">すべて</string>
+    <string name="sound_notif_linden_sales_min_threshold_label">L$ 通知の最小しきい値</string>
     <string name="system_dialog_close">コース紹介</string>
     <string name="system_dialog_group_invited_by">%1$s によって招待される</string>
     <string name="system_dialog_lure_rlva_blocked">アクティブRLVa@tplure制限でブロック</string>

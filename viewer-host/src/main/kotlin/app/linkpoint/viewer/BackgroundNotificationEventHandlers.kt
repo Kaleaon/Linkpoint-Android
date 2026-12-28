@@ -6,6 +6,7 @@ import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.PaymentNotice
+import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.viewer.BackgroundNotificationManager.Companion.companionGroupNoticeKey
 import app.linkpoint.viewer.BackgroundNotificationManager.Companion.companionImKey
@@ -560,11 +561,21 @@ internal fun BackgroundNotificationManager.onCompanionPaymentNoticeImpl(
     companionResidentName: String,
     notice: PaymentNotice,
 ) {
-    val classification = AlertEventClassifier.classifyPaymentNotice(notice, moneyChangeThreshold = 0) ?: return
+    val threshold = if (notice.status == PaymentStatus.RECEIVED) {
+        lindenSalesMinThresholdProvider().coerceAtLeast(0)
+    } else {
+        0
+    }
+    val classification = AlertEventClassifier.classifyPaymentNotice(
+        notice = notice,
+        moneyChangeThreshold = threshold,
+    ) ?: return
+    val isLindenSale = classification.backgroundChannel == AlertBackgroundChannel.LINDEN_SALES
     val alertKey = "companion:$accountScope:payment:${notice.id}"
     val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
     if (!newlySeen) return
-    if (appInForeground.value || !notifyInventoryOffers.value) return
+    val channelEnabled = if (isLindenSale) notifyLindenSales.value else notifyInventoryOffers.value
+    if (appInForeground.value || !channelEnabled) return
     if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
     val senderId = classification.senderId
     if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return
@@ -573,7 +584,10 @@ internal fun BackgroundNotificationManager.onCompanionPaymentNoticeImpl(
     val title = if (privacyShieldActive) {
         strings.redactedNotificationTitle
     } else {
-        prefixCompanionTitle(companionResidentName, strings.inventoryOffersTitle)
+        prefixCompanionTitle(
+            companionResidentName,
+            if (isLindenSale) strings.lindenSalesTitle else strings.inventoryOffersTitle,
+        )
     }
     val summaryLine = if (privacyShieldActive) {
         strings.redactedNotificationBody

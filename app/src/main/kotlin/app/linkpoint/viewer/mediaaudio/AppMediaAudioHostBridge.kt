@@ -59,6 +59,8 @@ object AppMediaAudioHostBridge {
             MediaAudioStringKey.NOTIF_CHANNEL_INVENTORY_OFFERS_NAME -> R.string.notif_channel_inventory_offers_name
             MediaAudioStringKey.NOTIF_CHANNEL_KEYWORD_ALERTS_DESC -> R.string.notif_channel_keyword_alerts_desc
             MediaAudioStringKey.NOTIF_CHANNEL_KEYWORD_ALERTS_NAME -> R.string.notif_channel_keyword_alerts_name
+            MediaAudioStringKey.NOTIF_CHANNEL_LINDEN_SALES_DESC -> R.string.notif_channel_linden_sales_desc
+            MediaAudioStringKey.NOTIF_CHANNEL_LINDEN_SALES_NAME -> R.string.notif_channel_linden_sales_name
             MediaAudioStringKey.NOTIF_CHANNEL_LOCAL_CHAT_DESC -> R.string.notif_channel_local_chat_desc
             MediaAudioStringKey.NOTIF_CHANNEL_LOCAL_CHAT_NAME -> R.string.notif_channel_local_chat_name
             MediaAudioStringKey.NOTIF_CHANNEL_MCP_APPROVALS_DESC -> R.string.notif_channel_mcp_approvals_desc

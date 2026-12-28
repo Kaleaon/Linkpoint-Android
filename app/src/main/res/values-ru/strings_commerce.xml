@@ -648,8 +648,10 @@
     <string name="inventory_share_group_notice_copy_transfer_required">Вложения к объявлениям группы требуют прав на копирование и передачу.</string>
     <string name="notecard_attach_copy_transfer_required">Для вложения предмета требуются права на копирование и передачу.</string>
     <string name="transactions_30d_inflow">Доход за 30 дней</string>
+    <string name="transactions_30d_net">Итог за 30 дней</string>
     <string name="transactions_30d_outflow">Расход за 30 дней</string>
     <string name="transactions_7d_inflow">Доход за 7 дней</string>
+    <string name="transactions_7d_net">Итог за 7 дней</string>
     <string name="transactions_7d_outflow">Расход за 7 дней</string>
     <string name="transactions_action_profile">Профиль</string>
     <string name="transactions_action_view_profile">Открыть профиль</string>
@@ -672,6 +674,7 @@
     <string name="transactions_clear_history_done">Локальный журнал L$ очищен.</string>
     <string name="transactions_clear_history_message">Локальные квитанции L$ для активной учетной записи на этом устройстве будут удалены безвозвратно.</string>
     <string name="transactions_clear_history_title">Очистить журнал L$?</string>
+    <string name="transactions_copy_summary_button">Копировать сводку</string>
     <string name="transactions_daily_budget_over">Дневной лимит достигнут (+L$ %1$d)</string>
     <string name="transactions_daily_budget_progress">L$ %1$d / L$ %2$d сегодня</string>
     <string name="transactions_daily_budget_title">Дневной бюджет L$</string>
@@ -709,10 +712,22 @@
     <string name="transactions_guardrails_single_limit_label">Порог предупреждения за платеж (L$, 0 = выкл)</string>
     <string name="transactions_guardrails_title">Лимиты расходов L$</string>
     <string name="transactions_hero_approx_usd_format">≈ $%1$s USD (прибл., ~%2$s L$/USD)</string>
+    <string name="transactions_insights_mode_inflow">Доходы</string>
+    <string name="transactions_insights_mode_net">Чистый поток</string>
+    <string name="transactions_insights_mode_outflow">Расходы</string>
     <string name="transactions_insights_title">Аналитика и лимиты</string>
     <string name="transactions_net_flow">Чистый поток</string>
+    <string name="transactions_summary_copied">Сводка скопирована в буфер обмена</string>
+    <string name="transactions_summary_export_30d">30 дней: Доходы %1$s | Расходы %2$s | Итог %3$s</string>
+    <string name="transactions_summary_export_7d">7 дней: Доходы %1$s | Расходы %2$s | Итог %3$s</string>
+    <string name="transactions_summary_export_heading">Сводка доходов и расходов L$</string>
+    <string name="transactions_summary_export_today">Сегодня: Доходы %1$s | Расходы %2$s | Итог %3$s</string>
+    <string name="transactions_summary_export_top_payer_entry">- %1$s (%2$s): %3$s</string>
+    <string name="transactions_summary_export_top_payers">Частые плательщики:</string>
     <string name="transactions_today_inflow">Доход сегодня</string>
+    <string name="transactions_today_net">Итог за сегодня</string>
     <string name="transactions_today_outflow">Расход сегодня</string>
+    <string name="transactions_top_payers_title">Частые плательщики</string>
     <string name="transactions_top_recipients_title">Частые получатели</string>
     <string name="transactions_window_30d">30 дней</string>
     <string name="transactions_window_7d">7 дней</string>

@@ -145,6 +145,8 @@ internal fun createViewerHostBackgroundNotifications(runtime: ViewerHostRuntime,
             beforeInitialChannelRegistration = { runtime.host.reconcilePendingNotificationChannelsOnStartup() },
             notifyVipFriendIm = notifyVipFriendIm,
             isVipFriend = { with(runtime.host) { it in vipFriendIds.value } },
+            notifyLindenSales = notifyLindenSales,
+            lindenSalesMinThresholdProvider = { lindenSalesMinThreshold.value },
             companionFilterPolicy = companionAlertFilterPolicy,
         )
     }

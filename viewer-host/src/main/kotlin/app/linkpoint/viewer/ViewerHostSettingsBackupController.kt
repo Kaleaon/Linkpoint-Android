@@ -88,6 +88,7 @@ import app.linkpoint.viewer.data.inputConfigRaw
 import app.linkpoint.viewer.data.inspectDebugSetting
 import app.linkpoint.viewer.data.inspectDebugSettings
 import app.linkpoint.viewer.data.isChatTranslationFollowingAppLanguage
+import app.linkpoint.viewer.data.lindenSalesMinThreshold
 import app.linkpoint.viewer.data.loadAvatarOverrideRecords
 import app.linkpoint.viewer.data.loadCameraBookmarks
 import app.linkpoint.viewer.data.loadCameraRails
@@ -116,6 +117,7 @@ import app.linkpoint.viewer.data.notifyEventReminders
 import app.linkpoint.viewer.data.notifyGroupChat
 import app.linkpoint.viewer.data.notifyIncomingVoiceCalls
 import app.linkpoint.viewer.data.notifyInventoryOffers
+import app.linkpoint.viewer.data.notifyLindenSales
 import app.linkpoint.viewer.data.notifyLocalChat
 import app.linkpoint.viewer.data.notifyMcpApprovals
 import app.linkpoint.viewer.data.notifyMissedVoiceCalls
@@ -461,6 +463,8 @@ class ViewerHostSettingsBackupController(
         host.notifyGroupChat.value = prefs.notifyGroupChat
         host.notifyLocalChat.value = prefs.notifyLocalChat
         host.notifyInventoryOffers.value = prefs.notifyInventoryOffers
+        host.notifyLindenSales.value = prefs.notifyLindenSales
+        host.lindenSalesMinThreshold.value = prefs.lindenSalesMinThreshold
         host.antiSpamEnabled.value = prefs.antiSpamEnabled
         host.antiSpamEventThreshold.value = prefs.antiSpamEventThreshold
         host.antiSpamWindowSeconds.value = prefs.antiSpamWindowSeconds

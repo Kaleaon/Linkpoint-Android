@@ -646,6 +646,8 @@ class Prefs(
         internal const val KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE = "script_debug_clear_on_close"
         internal const val KEY_SCRIPT_DEBUG_LSL_MACROS = "script_debug_lsl_macros"
         internal const val KEY_NOTIFY_INVENTORY_OFFERS = "notify_inventory_offers"
+        internal const val KEY_NOTIFY_LINDEN_SALES = "notify_linden_sales"
+        internal const val KEY_LINDEN_SALES_MIN_THRESHOLD = "linden_sales_min_threshold"
         internal const val KEY_ANTI_SPAM_ENABLED = "anti_spam_enabled"
         internal const val KEY_ANTI_SPAM_EVENT_THRESHOLD = "anti_spam_event_threshold"
         internal const val KEY_ANTI_SPAM_WINDOW_SECONDS = "anti_spam_window_seconds"

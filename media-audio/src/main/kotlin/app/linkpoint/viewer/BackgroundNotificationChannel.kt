@@ -61,6 +61,14 @@ enum class BackgroundNotificationChannel(
         descriptionKey = MediaAudioStringKey.NOTIF_CHANNEL_INVENTORY_OFFERS_DESC,
         importance = NotificationManager.IMPORTANCE_HIGH,
     ),
+    LINDEN_SALES(
+        channelId = "linden_sales",
+        displayName = "L\$ Sales & Tips",
+        description = "Incoming L\$ sales, tips, and payouts while Linkpoint is in the background",
+        displayNameKey = MediaAudioStringKey.NOTIF_CHANNEL_LINDEN_SALES_NAME,
+        descriptionKey = MediaAudioStringKey.NOTIF_CHANNEL_LINDEN_SALES_DESC,
+        importance = NotificationManager.IMPORTANCE_HIGH,
+    ),
     WORLD_ALERTS(
         channelId = "world_alerts",
         displayName = "World Alerts",
