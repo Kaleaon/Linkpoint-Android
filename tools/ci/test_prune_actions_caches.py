@@ -1774,6 +1774,78 @@ class PruneActionsCachesTest(unittest.TestCase):
             self.assertIn(LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH, summary)
             self.assertIn("unavailable (fail-open)", summary)
 
+    def test_post_cutover_reclaims_21_non_main_temurin_caches_and_protects_main_baseline(self) -> None:
+        now = datetime(2026, 12, 28, 21, 30, 0, tzinfo=timezone.utc)
+        mib = BYTES_PER_MIB
+
+        # Reproduce the 9.98 GiB non-main temurin-gradle bloat alongside protected main baselines.
+        non_main_temurin = [
+            _cache(
+                100 + idx,
+                f"Linux-jdk21-temurin-gradle-branch-{idx}",
+                ref=f"refs/pull/{1000 + idx}/merge",
+                created_at="2026-12-28T18:00:00Z",
+                size_in_bytes=int(486 * mib),
+            )
+            for idx in range(21)
+        ]
+        main_baselines = [
+            _cache(
+                1,
+                "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3",
+                ref=MAIN_REF,
+                created_at="2026-12-20T00:00:00Z",
+                size_in_bytes=1200 * mib,
+            ),
+            _cache(
+                2,
+                "gradle-home-v2|Linux-X64|app-checks-canonical",
+                ref=MAIN_REF,
+                created_at="2026-12-28T01:00:00Z",
+                size_in_bytes=600 * mib,
+            ),
+        ]
+        caches = [*main_baselines, *non_main_temurin]
+
+        candidates = select_caches_to_delete(
+            caches,
+            max_total_mib=DEFAULT_MAX_TOTAL_MIB,
+            temurin_in_flight_buffer_minutes=0,
+            now=now,
+        )
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {100 + idx for idx in range(21)})
+        self.assertNotIn(1, deleted_ids)
+        self.assertNotIn(2, deleted_ids)
+        self.assertTrue(all(c.reason == "non-main-temurin-gradle" for c in candidates))
+
+        surviving_bytes = sum(
+            item["size_in_bytes"] for item in caches if item["id"] not in deleted_ids
+        )
+        self.assertLess(surviving_bytes, DEFAULT_MAX_TOTAL_MIB * mib)
+
+        # Post-cutover clean state: both dynamic workflows disabled, 0 queued/in-progress dynamic runs, 0 pruned temurin.
+        clean_workflows = [
+            {"id": 469393159, "path": LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH, "state": "disabled_manually"},
+            {"id": 469392646, "path": LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH, "state": "disabled_manually"},
+        ]
+        clean_queue = summarize_dynamic_workflow_runs(
+            [{"id": 500, "path": ".github/workflows/ci.yml"}],
+            [{"id": 501, "path": ".github/workflows/ci.yml"}],
+            warning_threshold=DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD,
+        )
+        self.assertEqual(clean_queue.dynamic_queued, 0)
+        self.assertEqual(clean_queue.dynamic_in_progress, 0)
+        self.assertFalse(clean_queue.queue_saturated)
+
+        clean_report = evaluate_legacy_auto_submission_drift(
+            clean_workflows,
+            [],
+            queue_snapshot=clean_queue,
+        )
+        self.assertFalse(clean_report.any_workflow_active)
+        self.assertFalse(clean_report.has_drift)
+
 
 if __name__ == "__main__":
     unittest.main()
