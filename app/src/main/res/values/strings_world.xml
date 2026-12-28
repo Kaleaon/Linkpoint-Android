@@ -2473,6 +2473,16 @@
     <string name="world_build_studio_offset_v">Offset V</string>
     <string name="world_build_studio_opacity">Opacity</string>
     <string name="world_build_studio_open_full_perms">Open Full Perms Tab</string>
+    <string name="world_build_studio_outliner_clear_search_cd">Clear search</string>
+    <string name="world_build_studio_outliner_delink_cd">Delink %1$s</string>
+    <string name="world_build_studio_outliner_delink_confirm_message">Unlink %1$s from this linkset?</string>
+    <string name="world_build_studio_outliner_delink_confirm_title">Delink child prim?</string>
+    <string name="world_build_studio_outliner_empty_filtered">No matching parts</string>
+    <string name="world_build_studio_outliner_focus_cd">Focus camera on %1$s</string>
+    <string name="world_build_studio_outliner_group_collapse_cd">Collapse linkset %1$s</string>
+    <string name="world_build_studio_outliner_group_expand_cd">Expand linkset %1$s</string>
+    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d prims</string>
+    <string name="world_build_studio_outliner_search_placeholder">Filter %1$d parts by name or #</string>
     <string name="world_build_studio_part_child_badge">Child %1$d of %2$d</string>
     <string name="world_build_studio_part_root_badge">Root (1 of %1$d)</string>
     <string name="world_build_studio_paste_face">Paste Face</string>
@@ -3926,6 +3936,8 @@
     <string name="world_map_canvas_state">%1$s · %2$d%% zoom</string>
     <string name="world_map_center_badge_you">YOU</string>
     <string name="world_map_clear_search_cd">Clear search</string>
+    <string name="world_map_controls_button_cd">Map controls</string>
+    <string name="world_map_controls_title">Map Controls</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -4410,6 +4422,7 @@
     <string name="world_parcel_budget_cost_scan_error">Could not load object Land Impact costs. Showing cached counts and VRAM estimates.</string>
     <string name="world_parcel_budget_empty">No rezzed objects found on this parcel yet.</string>
     <string name="world_parcel_budget_land_resources_error">Could not load parcel script metrics. Script totals may be incomplete.</string>
+    <string name="world_parcel_budget_membership_unavailable">Parcel membership unavailable. Wait for current parcel data before inspecting or returning objects.</string>
     <string name="world_parcel_budget_metric_combined">Combined</string>
     <string name="world_parcel_budget_metric_land_impact">Land Impact</string>
     <string name="world_parcel_budget_metric_script_kb">Script KB</string>
@@ -4420,6 +4433,7 @@
     <string name="world_parcel_budget_return_confirm_message">Return \"%1$s\" to its owner\'s Lost and Found folder?</string>
     <string name="world_parcel_budget_return_confirm_title">Return object?</string>
     <string name="world_parcel_budget_return_error">Could not return object. Please try again.</string>
+    <string name="world_parcel_budget_return_rejected">Object or parcel changed; nothing was returned. Refresh and try again.</string>
     <string name="world_parcel_budget_return_sent">Return request sent for \"%1$s\".</string>
     <string name="world_parcel_budget_return_unauthorized">You do not have permission to return objects on this parcel.</string>
     <plurals name="world_parcel_budget_row_li_prims">
@@ -4442,8 +4456,6 @@
     </plurals>
     <string name="world_parcel_budget_summary_scripts">Scripts %1$s · %2$s URLs</string>
     <string name="world_parcel_budget_summary_vram">Resident GPU est. %1$s</string>
-    <string name="world_parcel_budget_membership_unavailable">Parcel membership unavailable. Wait for current parcel data before inspecting or returning objects.</string>
-    <string name="world_parcel_budget_return_rejected">Object or parcel changed; nothing was returned. Refresh and try again.</string>
     <string name="world_parcel_budget_title">Parcel Budget Inspector</string>
     <string name="world_parcel_budget_unit_combined">%1$s×</string>
     <string name="world_parcel_budget_unit_kb">%1$s KB</string>

@@ -2281,6 +2281,16 @@
     <string name="world_build_studio_offset_v">オフセット V</string>
     <string name="world_build_studio_opacity">不透明度</string>
     <string name="world_build_studio_open_full_perms">完全なパームタブを開く</string>
+    <string name="world_build_studio_outliner_clear_search_cd">検索をクリア</string>
+    <string name="world_build_studio_outliner_delink_cd">%1$s のリンクを解除</string>
+    <string name="world_build_studio_outliner_delink_confirm_message">このリンクセットから %1$s のリンクを解除しますか？</string>
+    <string name="world_build_studio_outliner_delink_confirm_title">子プリムのリンクを解除しますか？</string>
+    <string name="world_build_studio_outliner_empty_filtered">一致するパーツがありません</string>
+    <string name="world_build_studio_outliner_focus_cd">%1$s にカメラをフォーカス</string>
+    <string name="world_build_studio_outliner_group_collapse_cd">リンクセット %1$s を折りたたむ</string>
+    <string name="world_build_studio_outliner_group_expand_cd">リンクセット %1$s を展開</string>
+    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d プリム</string>
+    <string name="world_build_studio_outliner_search_placeholder">%1$d パーツを名前または # で絞り込む</string>
     <string name="world_build_studio_part_child_badge">子パーツ %1$d / %2$d</string>
     <string name="world_build_studio_part_root_badge">ルート (1 / %1$d)</string>
     <string name="world_build_studio_paste_face">面を貼り付け</string>

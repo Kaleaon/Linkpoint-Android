@@ -82,6 +82,7 @@ class ResponsiveTwoPaneMovableGuardrailTest {
                     val isExpanded = windowLayoutClass.canUseInternalTwoPaneSplitInPane(maxWidth, splitSelection)
                     MovableTwoPaneContainer(
                         useTwoPane = isExpanded,
+                        layoutKey = isExpanded,
                         primaryContent = primaryPane,
                         secondaryContent = secondaryPane,
                     )
@@ -100,6 +101,7 @@ class ResponsiveTwoPaneMovableGuardrailTest {
                         showDetail = selected != null,
                         onDismissDetail = {},
                         detailSheetTitle = "Detail",
+                        layoutKey = isExpanded,
                         primaryContent = listPane,
                         detailContent = detailPane,
                     )
@@ -184,5 +186,143 @@ class ResponsiveTwoPaneMovableGuardrailTest {
             guardedSearchScreen,
         )
         assertTrue("Expected MovableFoldableHeaderList usage to satisfy guardrail", violations.isEmpty())
+    }
+
+    @Test
+    fun scannerFlagsUnguardedIsCompactHeightAndPostureSplits() {
+        val compactHeightSource =
+            """
+            @Composable
+            fun CompactHeightSplitScreen(isCompactHeight: Boolean) {
+                if (isCompactHeight) {
+                    Row(Modifier.fillMaxSize()) {
+                        primaryPane(Modifier.weight(1f))
+                        secondaryPane(Modifier.weight(1f))
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize()) {
+                        primaryPane(Modifier.fillMaxWidth())
+                        secondaryPane(Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val postureFlagSource =
+            """
+            @Composable
+            fun PostureSplitScreen(postureKind: DevicePostureKind) {
+                val isBook = postureKind == DevicePostureKind.BOOK
+                if (isBook) {
+                    Row(Modifier.fillMaxSize()) {
+                        primaryPane(Modifier.weight(1f))
+                        secondaryPane(Modifier.weight(1f))
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize()) {
+                        primaryPane(Modifier.fillMaxWidth())
+                        secondaryPane(Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val compactViolations = ResponsiveTwoPaneMovableScanner.scanUiSource(
+            "CompactHeightSplitScreen.kt",
+            compactHeightSource,
+        )
+        assertFalse("Expected unguarded isCompactHeight split to fail guardrail", compactViolations.isEmpty())
+
+        val postureViolations = ResponsiveTwoPaneMovableScanner.scanUiSource(
+            "PostureSplitScreen.kt",
+            postureFlagSource,
+        )
+        assertFalse("Expected unguarded posture-driven split to fail guardrail", postureViolations.isEmpty())
+    }
+
+    @Test
+    fun scannerFlagsInnerBranchSplitEvenWhenOuterComposableUsesMovableContainer() {
+        val nestedUnguardedSource =
+            """
+            @Composable
+            fun OuterGuardedInnerUnguardedScreen(isCompactHeight: Boolean) {
+                BoxWithConstraints {
+                    val isExpanded = windowLayoutClass.canUseInternalTwoPaneSplitInPane(maxWidth, splitSelection)
+                    MovableTwoPaneContainer(
+                        useTwoPane = isExpanded,
+                        layoutKey = isExpanded,
+                        primaryContent = { mod ->
+                            if (isCompactHeight) {
+                                Row(mod) {
+                                    Text("A")
+                                }
+                            } else {
+                                Column(mod) {
+                                    Text("A")
+                                }
+                            }
+                        },
+                        secondaryContent = { mod -> Box(mod) },
+                    )
+                }
+            }
+            """.trimIndent()
+
+        val violations = ResponsiveTwoPaneMovableScanner.scanUiSource(
+            "OuterGuardedInnerUnguardedScreen.kt",
+            nestedUnguardedSource,
+        )
+        assertFalse(
+            "Expected unguarded inner branch inside MovableTwoPaneContainer slot to fail guardrail",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun scannerFlagsMissingExplicitLayoutKeyOnMovableContainers() {
+        val missingKeyTwoPane =
+            """
+            @Composable
+            fun MissingKeyTwoPaneScreen(isExpanded: Boolean) {
+                MovableTwoPaneContainer(
+                    useTwoPane = isExpanded,
+                    primaryContent = { mod -> Box(mod) },
+                    secondaryContent = { mod -> Box(mod) },
+                )
+            }
+            """.trimIndent()
+
+        val missingKeyListDetail =
+            """
+            @Composable
+            fun MissingKeyListDetailScreen(isExpanded: Boolean) {
+                MovableListDetailContainer(
+                    useTwoPane = isExpanded,
+                    showDetail = true,
+                    onDismissDetail = {},
+                    detailSheetTitle = "Detail",
+                    primaryContent = { mod -> Box(mod) },
+                    detailContent = { mod -> Box(mod) },
+                )
+            }
+            """.trimIndent()
+
+        val twoPaneViolations = ResponsiveTwoPaneMovableScanner.scanUiSource(
+            "MissingKeyTwoPaneScreen.kt",
+            missingKeyTwoPane,
+        )
+        assertTrue(
+            "Expected missing layoutKey violation on MovableTwoPaneContainer, got: $twoPaneViolations",
+            twoPaneViolations.any { it.contains("MovableTwoPaneContainer") && it.contains("layoutKey") },
+        )
+
+        val listDetailViolations = ResponsiveTwoPaneMovableScanner.scanUiSource(
+            "MissingKeyListDetailScreen.kt",
+            missingKeyListDetail,
+        )
+        assertTrue(
+            "Expected missing layoutKey violation on MovableListDetailContainer, got: $listDetailViolations",
+            listDetailViolations.any { it.contains("MovableListDetailContainer") && it.contains("layoutKey") },
+        )
     }
 }

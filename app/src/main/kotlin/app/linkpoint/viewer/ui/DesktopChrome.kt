@@ -787,13 +787,18 @@ internal fun DesktopMenuButtonsRow(
     }
     val dispatchActionWithFocusRelease: (DesktopMenuAction, Boolean) -> Unit = { action, releaseFocus ->
         dispatchAction(action)
-        if (releaseFocus && shouldReleaseMenuFocusAfterAction(
-                action = action,
-                floaters = desktopChrome.floaters,
-                isDesktopFloatersMode = isDesktopFloatersMode,
-            )
-        ) {
-            desktopChrome.onReleaseMenuFocus()
+        if (releaseFocus) {
+            when (
+                resolveMenuFocusHandoff(
+                    action = action,
+                    floaters = desktopChrome.floaters,
+                    isDesktopFloatersMode = isDesktopFloatersMode,
+                )
+            ) {
+                DesktopMenuFocusHandoff.RELEASE_TO_VIEWPORT -> desktopChrome.onReleaseMenuFocus()
+                DesktopMenuFocusHandoff.FOCUS_TOP_FLOATER -> desktopChrome.onFocusTopFloater()
+                DesktopMenuFocusHandoff.NONE -> Unit
+            }
         }
     }
 

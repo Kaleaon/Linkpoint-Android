@@ -1903,7 +1903,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_send_teleport">Teleport senden</string>
     <string name="shell_notification_center_show_all">Alle anzeigen</string>
     <string name="shell_notification_center_submit">Einreichung</string>
-    <string name="shell_notification_center_teleport_now">Jetzt teleportieren</string>
     <string name="shell_notification_center_this_link_will_open_in">Dieser Link öffnet sich in Ihrem Gerätebrowser außerhalb von Linkpoint. Überprüfen Sie den Host, bevor Sie fortfahren.</string>
     <string name="shell_notification_drawer_open_full_screen_cd">Vollständigen Hinweis-Bildschirm öffnen</string>
     <string name="shell_notification_hub_empty_im">Keine sozialen oder umsetzbaren Hinweise</string>
