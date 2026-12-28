@@ -529,6 +529,18 @@ internal fun PipBoyConsoleShell(
                         val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
                             viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
                         )
+                        var contentLeadingOffsetDp by remember { mutableStateOf<Dp?>(null) }
+                        val fallbackRailWidthDp = if (bookLeadingPaneWidthDp != null && compactPolicy.useStartRail) {
+                            rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry))
+                        } else {
+                            0.dp
+                        }
+                        val floatingTelemetryMaxWidthDp = resolveBookLeadingPaneCanopyMaxWidth(
+                            bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                            useStartRail = compactPolicy.useStartRail,
+                            startRailWidthDp = contentLeadingOffsetDp ?: fallbackRailWidthDp,
+                            horizontalPadding = if (!compactPolicy.useStartRail) contentLeadingOffsetDp ?: 0.dp else 0.dp,
+                        )
                         val floatingTelemetryInsetDp = if (worldTelemetryExpanded) {
                             with(density) { floatingTelemetryHeightPx.toDp() }
                         } else {
@@ -537,7 +549,21 @@ internal fun PipBoyConsoleShell(
                         val overlayInsets = remember(floatingTelemetryInsetDp) {
                             PaddingValues(top = floatingTelemetryInsetDp)
                         }
-                        Box(Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (bookLeadingPaneWidthDp != null) {
+                                        Modifier.trackLeadingWindowOffset {
+                                            if (contentLeadingOffsetDp != it) {
+                                                contentLeadingOffsetDp = it
+                                            }
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                        ) {
                             // ShellScaffoldFrame's keyboardSafeScaffoldBody already applied and
                             // consumed system top/bottom safe-area insets; overlayInsets reports
                             // only the floating telemetry strip height so World HUD overlays clear
@@ -551,10 +577,10 @@ internal fun PipBoyConsoleShell(
                             if (worldTelemetryExpanded) {
                                 Column(
                                     modifier = Modifier
-                                        .align(if (bookLeadingPaneWidthDp != null) Alignment.TopStart else Alignment.TopCenter)
+                                        .align(if (floatingTelemetryMaxWidthDp != null) Alignment.TopStart else Alignment.TopCenter)
                                         .then(
-                                            if (bookLeadingPaneWidthDp != null) {
-                                                Modifier.widthIn(max = bookLeadingPaneWidthDp)
+                                            if (floatingTelemetryMaxWidthDp != null) {
+                                                Modifier.widthIn(max = floatingTelemetryMaxWidthDp)
                                             } else {
                                                 Modifier
                                             },

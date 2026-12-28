@@ -499,6 +499,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">Нельзя заменить заблокированное вложение на «%1$s» из-за ограничений RLVa.</string>
     <string name="core_notice_rlva_replace_point_restricted">Замена вложений на «%1$s» заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_rez_restricted">Размещение объектов заблокировано ограничениями RLVa.</string>
+    <string name="core_notice_rlva_setgroup_restricted">Смена активной группы или титула заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_shape_restricted">Изменение формы тела заблокировано ограничениями RLVa.</string>
     <string name="core_notice_rlva_share_restricted">Передача предметов инвентаря заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Слишком далеко, чтобы сесть (ограничение RLVa: %1$s).</string>
@@ -508,6 +509,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">Телепортация по закладкам заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_teleport_location_restricted">Активно ограничение RLVa: телепортация по координатам заблокирована</string>
     <string name="core_notice_rlva_teleport_lure_restricted">Активно ограничение RLVa: приглашения на телепортацию заблокированы</string>
+    <string name="core_notice_rlva_teleport_request_restricted">Активно ограничение RLVa: запросы на телепортацию заблокированы</string>
     <string name="core_notice_rlva_teleport_seated_restricted">Активно ограничение RLVa: нельзя телепортироваться сидя</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Активно ограничение RLVa: объект дальше допустимой дистанции касания (%1$s)</string>
     <string name="core_notice_rlva_touch_restricted">Касание этого объекта заблокировано ограничениями RLVa.</string>
