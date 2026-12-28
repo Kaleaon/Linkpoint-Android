@@ -454,42 +454,7 @@ class ViewerHost(
             prefs: Prefs,
             currentFingerprint: String = Build.FINGERPRINT.orEmpty(),
             currentAppVersion: String = RenderBackendProbe.currentAppVersionToken(),
-        ): FilamentGraphicsApi? {
-            val attempt = RenderBackendProbe.interruptedRenderAttempt(
-                marker = prefs.renderAttemptMarker,
-                persistedBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
-            )
-            val revertedApi = when {
-                attempt == null -> null
-
-                attempt.usedVulkan -> {
-                    RenderBackendProbe.recordVulkanAutoFallback(
-                        prefs = prefs,
-                        currentFingerprint = currentFingerprint,
-                        currentAppVersion = currentAppVersion,
-                        category = VulkanAutoFallbackLatchCategory.NATIVE_CRASH,
-                        detail = RenderBackendProbe.VULKAN_RUNTIME_CRASH_FALLBACK_DETAIL,
-                    )
-                    prefs.renderEngineBackendKey = RenderEngineBackend.FILAMENT.key
-                    if (attempt.apiPreference == FilamentGraphicsApi.VULKAN ||
-                        FilamentGraphicsApi.byKey(prefs.filamentGraphicsApiKey) == FilamentGraphicsApi.VULKAN
-                    ) {
-                        prefs.filamentGraphicsApiKey = FilamentGraphicsApi.AUTO.key
-                    }
-                    null
-                }
-
-                else -> {
-                    prefs.renderEngineBackendKey = RenderEngineBackend.OPENGL_ES.key
-                    prefs.renderCrashRecoveryNotice = RenderBackendProbe.encodeCrashRecoveryNotice(attempt.apiPreference)
-                    attempt.apiPreference
-                }
-            }
-            if (prefs.renderAttemptMarker.isNotEmpty()) {
-                prefs.renderAttemptMarker = ""
-            }
-            return revertedApi
-        }
+        ): FilamentGraphicsApi? = recoverInterruptedRenderAttemptImpl(prefs, currentFingerprint, currentAppVersion)
     }
 
     internal val appSearchSyncController by lazy { ViewerHostAppSearchSyncController(this) }
