@@ -463,6 +463,8 @@ internal fun ConnectingScreen(
     }
 }
 
+internal const val DEFAULT_SIDE_PANE_VISIBLE: Boolean = false
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Main(
@@ -513,7 +515,7 @@ internal fun Main(
     }
     var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.BOTH) }
     var explicitSidePaneModeDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
-    var sidePaneVisible by rememberSaveable { mutableStateOf(true) }
+    var sidePaneVisible by rememberSaveable { mutableStateOf(DEFAULT_SIDE_PANE_VISIBLE) }
     val splitSelectionState = remember { NonWorldSplitSelectionState() }
     val activeAccountScope = host.activeAccountKey()
     LaunchedEffect(activeAccountScope, state) {
