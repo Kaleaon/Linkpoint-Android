@@ -69,7 +69,7 @@ class CompactChromeScrollContractModalRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w640dp-h360dp")
+    @Config(qualifiers = "w640dp-h360dp-land")
     fun themedDialogUnpinsIntoUnifiedScrollOnCompactHeight() {
         var adaptiveUnifiedScroll = false
 
@@ -123,7 +123,7 @@ class CompactChromeScrollContractModalRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w640dp-h360dp")
+    @Config(qualifiers = "w640dp-h360dp-land")
     fun themedDialogHonorsCompactHeightScrollAdaptiveOptOut() {
         var optOutUnifiedScroll = true
 
@@ -154,7 +154,6 @@ class CompactChromeScrollContractModalRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h891dp")
     fun themedDialogStaysPinnedOnTallPortraitViewport() {
         var tallUnifiedScroll = true
 
@@ -190,7 +189,7 @@ class CompactChromeScrollContractModalRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w640dp-h360dp")
+    @Config(qualifiers = "w640dp-h360dp-land")
     fun transcriptListRendersSafelyInsideUnifiedVerticalScroll() {
         val sampleMessages = (1..6).map { index ->
             TranscriptMessage(
@@ -236,7 +235,7 @@ class CompactChromeScrollContractModalRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w640dp-h360dp")
+    @Config(qualifiers = "w640dp-h360dp-land")
     fun postDisconnectChatSheetRendersWithoutCrashAt640x360Landscape() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -291,7 +290,7 @@ class CompactChromeScrollContractModalRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w640dp-h360dp")
+    @Config(qualifiers = "w640dp-h360dp-land")
     fun inventoryAssetPickerSheetExposesReadableScrollableListAtCompactLandscapeAndLargeFont() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -345,7 +344,7 @@ class CompactChromeScrollContractModalRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w640dp-h360dp")
+    @Config(qualifiers = "w640dp-h360dp-land")
     fun inventoryShareDialogExposesReadableContentAtCompactLandscapeAndLargeFont() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -386,7 +385,7 @@ class CompactChromeScrollContractModalRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w640dp-h360dp")
+    @Config(qualifiers = "w640dp-h360dp-land")
     fun inventoryDestinationFolderDialogExposesReadableContentAtCompactLandscapeAndLargeFont() {
         val rootId = UUID.randomUUID()
         val folderA = InventoryFolder(UUID.randomUUID(), rootId, "Alpha Folder", -1, 1)
@@ -433,7 +432,7 @@ class CompactChromeScrollContractModalRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w640dp-h360dp")
+    @Config(qualifiers = "w640dp-h360dp-land")
     fun profileExtrasDialogExposesReadableScrollableContentAtCompactLandscapeAndLargeFont() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -510,7 +509,7 @@ class CompactChromeScrollContractModalRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w640dp-h360dp")
+    @Config(qualifiers = "w640dp-h360dp-land")
     fun favoriteWearablesTabExposesAtLeast72dpListAreaAtCompactLandscapeAndLargeFont() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -583,7 +582,7 @@ class CompactChromeScrollContractModalRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w640dp-h360dp")
+    @Config(qualifiers = "w640dp-h360dp-land")
     fun gestureEditorDialogRendersAndScrollsCleanlyAt640x360Landscape() {
         val folderId = UUID.randomUUID()
         val animItem = InventoryItem(

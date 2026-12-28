@@ -18,7 +18,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt 2262
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt 2492
 app/src/main/kotlin/app/linkpoint/viewer/ui/LocalizedCoreMessages.kt 2132
 app/src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt 2079
-app/src/main/kotlin/app/linkpoint/viewer/ui/NonWorldDetailInspectors.kt 2063
 app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt 2957
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioScreen.kt 3185
 app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt 2212
