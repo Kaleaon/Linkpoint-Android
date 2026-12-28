@@ -497,6 +497,7 @@ fun BuildStudioSheet(
             session = session,
             disconnectedMessage = disconnectedMsg,
             legacyMaterialFetcher = host.legacyMaterials,
+            taskPermissionError = { it.toUserFacingError(context, R.string.core_notice_no_modify_object) },
             formatPathfindingError = { err ->
                 err.formatLocalizedPathfindingError(
                     context = context,
@@ -704,7 +705,7 @@ fun BuildStudioSheet(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            notecardError = e.message?.takeIf { it.isNotBlank() } ?: notecardLoadFailedMsg
+            notecardError = e.toUserFacingError(errorContext, fallbackMessage = notecardLoadFailedMsg)
         } finally {
             notecardLoading = false
         }
@@ -1962,3 +1963,6 @@ fun BuildStudioSheet(
         )
     }
 }
+
+internal val BuildStudioPasteIcon
+    get() = LinkpointIcons.Action.Paste

@@ -1439,11 +1439,11 @@ private fun DrawScope.drawArtDecoSteppedFrame(
     val bracketPx = bracketStrokeWidth.toPx().coerceIn(1f, 2.dp.toPx())
     val brush = style.strokeBrush(size)
 
-    // 1. Thin outer hairline perimeter using calibrated subtleColor at full alpha
+    // 1. Thin outer hairline perimeter using the calibrated perimeter color at full alpha
     if (drawOuterPerimeter) {
         val halfOuter = outerPx / 2f
         drawRect(
-            color = style.subtleColor,
+            color = style.perimeterColor ?: style.subtleColor,
             topLeft = Offset(halfOuter, halfOuter),
             size = Size((w - outerPx).coerceAtLeast(1f), (h - outerPx).coerceAtLeast(1f)),
             style = Stroke(width = outerPx),

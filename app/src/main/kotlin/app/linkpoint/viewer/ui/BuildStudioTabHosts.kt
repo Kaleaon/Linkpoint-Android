@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -111,7 +109,7 @@ internal fun BuildStudioAssetDisplayNameEffect(
 }
 
 @Composable
-internal fun rememberScopedLinksetMembers(
+private fun rememberScopedLinksetMembers(
     session: ViewerSession,
     liveSelectedObject: SimObject?,
 ): List<SimObject> {
@@ -686,6 +684,3 @@ internal fun BuildStudioScopedBulkContentPermissionsHost(
         onStatus = onStatus,
     )
 }
-
-internal val BuildStudioPasteIcon
-    get() = Icons.Filled.ContentPaste

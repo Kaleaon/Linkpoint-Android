@@ -1,7 +1,6 @@
 package app.linkpoint.wear.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -10,7 +9,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.lazy.items
@@ -40,6 +38,7 @@ internal fun WearRoutinesScreen(
 ) {
     val norm = routinesSnapshot.normalized()
     val isRunning = norm.runState == WearRoutineRunState.RUNNING
+    val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
 
     TransformingLazyColumn(
@@ -47,8 +46,8 @@ internal fun WearRoutinesScreen(
             .fillMaxSize()
             .testTag(WearCompanionTestTags.ROUTINES_LIST),
         state = listState,
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
             ListHeader(
@@ -57,7 +56,7 @@ internal fun WearRoutinesScreen(
             ) {
                 Text(
                     text = stringResource(R.string.wear_routines_title),
-                    color = WearStatusPalette.TextPrimary,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -93,21 +92,21 @@ internal fun WearRoutinesScreen(
                 val statusColor = when (norm.runState) {
                     WearRoutineRunState.RUNNING,
                     WearRoutineRunState.COMPLETED,
-                    -> WearStatusPalette.Online
+                    -> palette.online
 
-                    WearRoutineRunState.CANCELLED -> WearStatusPalette.Away
+                    WearRoutineRunState.CANCELLED -> palette.away
 
-                    WearRoutineRunState.FAILED -> WearStatusPalette.Error
+                    WearRoutineRunState.FAILED -> palette.error
 
-                    WearRoutineRunState.IDLE -> WearStatusPalette.TextSecondary
+                    WearRoutineRunState.IDLE -> palette.textSecondary
                 }
                 TitleCard(
                     onClick = {},
                     enabled = false,
                     colors = CardDefaults.cardColors(
-                        containerColor = WearStatusPalette.CardSurface,
-                        contentColor = WearStatusPalette.TextSecondary,
-                        titleColor = WearStatusPalette.TextPrimary,
+                        containerColor = palette.cardSurface,
+                        contentColor = palette.textSecondary,
+                        titleColor = palette.textPrimary,
                         timeColor = statusColor,
                     ),
                     transformation = SurfaceTransformation(transformationSpec),
@@ -147,8 +146,8 @@ internal fun WearRoutinesScreen(
                     onClick = onStopRoutine,
                     enabled = !isSending,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = WearStatusPalette.Danger,
-                        contentColor = WearStatusPalette.TextPrimary,
+                        containerColor = palette.danger,
+                        contentColor = palette.onDanger,
                     ),
                     transformation = SurfaceTransformation(transformationSpec),
                     label = {
@@ -170,7 +169,7 @@ internal fun WearRoutinesScreen(
             item {
                 Text(
                     text = stringResource(R.string.wear_routines_empty),
-                    color = WearStatusPalette.TextSecondary,
+                    color = palette.textSecondary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()

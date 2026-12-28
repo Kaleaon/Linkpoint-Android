@@ -1138,6 +1138,10 @@
         <item quantity="many">%1$d عنصرًا</item>
         <item quantity="other">%1$d عنصر</item>
     </plurals>
+    <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">عناصر غير قابلة للنسخ: %1$d. ستتم إزالتها من الكائن ونقلها إلى مخزونك.</string>
+    <string name="unpack_move_confirm_cancelled">توقفت عملية التفريغ قبل نقل أي عناصر.</string>
+    <string name="unpack_move_confirm_cta">نقل العناصر</string>
+    <string name="unpack_move_confirm_title">هل تريد نقل العناصر غير القابلة للنسخ؟</string>
     <plurals name="unpack_moved_and_returned">
         <item quantity="zero">تم نقل %1$d عنصر إلى \"%2$s\" وإعادة الصندوق إلى المخزون.</item>
         <item quantity="one">تم نقل عنصر واحد (%1$d) إلى \"%2$s\" وإعادة الصندوق إلى المخزون.</item>
@@ -2881,15 +2885,15 @@
     </plurals>
     <string name="world_build_studio_preflight_fix_all_confirm_title">إصلاح صلاحيات العناصر المؤهلة؟</string>
     <plurals name="world_build_studio_preflight_fix_all_status">
-        <item quantity="zero">تم تحديث صلاحيات المالك التالي لـ %1$d عنصر في %2$s</item>
-        <item quantity="one">تم تحديث صلاحيات المالك التالي لـ %1$d عنصر في %2$s</item>
-        <item quantity="two">تم تحديث صلاحيات المالك التالي لعنصرين (%1$d) في %2$s</item>
-        <item quantity="few">تم تحديث صلاحيات المالك التالي لـ %1$d عناصر في %2$s</item>
-        <item quantity="many">تم تحديث صلاحيات المالك التالي لـ %1$d عنصراً في %2$s</item>
-        <item quantity="other">تم تحديث صلاحيات المالك التالي لـ %1$d عنصر في %2$s</item>
+        <item quantity="zero">أُرسل طلب تحديث صلاحيات المالك التالي لـ %1$d عنصر في %2$s؛ تحقق بعد تحديث المحتويات.</item>
+        <item quantity="one">أُرسل طلب تحديث صلاحيات المالك التالي لـ %1$d عنصر في %2$s؛ تحقق بعد تحديث المحتويات.</item>
+        <item quantity="two">أُرسل طلب تحديث صلاحيات المالك التالي لعنصرين (%1$d) في %2$s؛ تحقق بعد تحديث المحتويات.</item>
+        <item quantity="few">أُرسل طلب تحديث صلاحيات المالك التالي لـ %1$d عناصر في %2$s؛ تحقق بعد تحديث المحتويات.</item>
+        <item quantity="many">أُرسل طلب تحديث صلاحيات المالك التالي لـ %1$d عنصراً في %2$s؛ تحقق بعد تحديث المحتويات.</item>
+        <item quantity="other">أُرسل طلب تحديث صلاحيات المالك التالي لـ %1$d عنصر في %2$s؛ تحقق بعد تحديث المحتويات.</item>
     </plurals>
     <string name="world_build_studio_preflight_fix_item">إصلاح</string>
-    <string name="world_build_studio_preflight_fix_item_status">تم تحديث صلاحيات المالك التالي لـ %1$s</string>
+    <string name="world_build_studio_preflight_fix_item_status">أُرسل طلب تحديث صلاحيات المالك التالي لـ %1$s؛ تحقق بعد تحديث المحتويات.</string>
     <string name="world_build_studio_preflight_item_leak_tag">تسرب نسخ+تحويل</string>
     <string name="world_build_studio_preflight_item_mismatch_tag">عدم تطابق الإعداد</string>
     <string name="world_build_studio_preflight_item_read_only_tag">للقراءة فقط</string>

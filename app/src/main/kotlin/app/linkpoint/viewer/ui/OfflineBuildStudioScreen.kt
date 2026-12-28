@@ -22,8 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -740,7 +738,8 @@ internal fun OfflineBuildStudioScreen(
 
     val gizmoCallbacks = remember(state) {
         ViewportGizmoCallbacks(
-            onBuildTransformApply = { updates, isFinal, beforePositions ->
+            onBuildTransformApply = transform@{ updates, isFinal, beforePositions ->
+                if (gizmoMode == GizmoMode.MEASURE) return@transform
                 state.applyGizmoTransformUpdates(
                     updates = updates,
                     isFinal = isFinal,
@@ -1833,7 +1832,7 @@ internal fun OfflineBuildStudioScreen(
                                 .testTag("offline_build_select_all_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.SelectAll,
+                                imageVector = LinkpointIcons.Action.SelectAll,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )

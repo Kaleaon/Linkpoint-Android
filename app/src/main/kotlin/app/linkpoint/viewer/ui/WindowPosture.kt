@@ -26,7 +26,7 @@ internal val COMPACT_ROSTER_ROW_MIN_WIDTH: Dp = 220.dp
 internal val COMPACT_MODERATION_ROSTER_ROW_MIN_WIDTH: Dp = 260.dp
 internal val COMPACT_STRIP_MAX_WIDTH: Dp = 360.dp
 internal val WIDE_DIAGRAM_MIN_WIDTH: Dp = 520.dp
-internal val LOGIN_TOP_BAR_WRAP_MIN_WIDTH: Dp = 640.dp
+internal val LOGIN_TOP_BAR_WRAP_MIN_WIDTH: Dp = 480.dp
 internal val WIDE_MESH_UPLOAD_SPLIT_MIN_WIDTH: Dp = 820.dp
 internal val MAP_ZOOM_VERTICAL_MAX_WIDTH: Dp = 224.dp
 internal val MAP_ZOOM_HORIZONTAL_MAX_WIDTH: Dp = 300.dp
@@ -344,7 +344,7 @@ internal fun shouldUseStackedDestinationCard(
 
 /**
  * Returns `true` when the login top bar should wrap onto multiple rows for large text or
- * narrow container width (`< 640.dp`). Six chips need ~640dp single-row; below that the
+ * narrow container width (`< 480.dp`). Five chips need ~480dp single-row; below that the
  * weighted appearance chip collapses under the 48dp touch minimum.
  */
 internal fun shouldWrapLoginTopBar(
