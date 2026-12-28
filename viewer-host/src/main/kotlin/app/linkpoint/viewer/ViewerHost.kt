@@ -2241,6 +2241,8 @@ class ViewerHost(
         policyGate = systemAudioPolicyGate,
         audioFocusCoordinator = audioFocusCoordinator,
         notificationToneProvider = { channel -> notificationToneUris.value[channel] },
+        soundFetcher = sounds,
+        stagedSoundDirProvider = { soundController.currentCacheDirectory() },
     ).also { uiSoundsRef = it }
 
     /** Category-routed sound policy enforcing category mutes, DND, muted senders, and cooldowns. */
@@ -2464,6 +2466,7 @@ class ViewerHost(
         isAppInForeground = { appInForeground.value },
         isConversationOpenInBubble = { backgroundNotifications.isConversationOpenInBubble(it) },
         isVipFriend = { it in vipFriendIds.value },
+        moneyChangeSoundThresholdProvider = { audioSettings.value.moneyChangeSoundThreshold },
         playCompanionSound = { accountScope, effect, senderId, respectDoNotDisturb, bypassSystemDnd, channel, cooldownBucket ->
             playUiSound(
                 effect = effect,
@@ -2710,6 +2713,7 @@ class ViewerHost(
     val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
     val navigationLayoutSettings = MutableStateFlow(prefs.navigationLayoutSettings)
     val quickPrefsLayoutSettings = MutableStateFlow(prefs.quickPrefsLayoutSettings)
+    val hudToolbarLayoutSettings = MutableStateFlow(prefs.hudToolbarLayoutSettings)
     private val _hudClusterVisibility = MutableStateFlow(prefs.hudClusterVisibilitySettings)
     val hudClusterVisibility: StateFlow<HudClusterVisibilitySettings> = _hudClusterVisibility.asStateFlow()
     private val _desktopCameraHudVisible = MutableStateFlow(prefs.hudShowDesktopCameraHud)
@@ -3547,6 +3551,9 @@ class ViewerHost(
 
     /** Max Avatar Complexity (ARC) before JellyDoll silhouette fallback (default 120,000). */
     val maxAvatarComplexity = MutableStateFlow(prefs.maxAvatarComplexity)
+
+    /** Max nearby full-detail non-impostor avatars (`-1` = Auto, `0` = Unlimited, `1..65` = numeric cap). */
+    val maxNonImpostorAvatars = MutableStateFlow(prefs.maxNonImpostorAvatars)
 
     /** Avatar physics simulation detail (`0f..1f`, matching SL `RenderAvatarPhysicsLODFactor`). */
     val avatarPhysicsDetail = MutableStateFlow(prefs.avatarPhysicsDetail)
@@ -6460,18 +6467,17 @@ class ViewerHost(
                 if (clearTransientForRelog) {
                     parcelAudio.resetMeteredAudioOverride()
                 }
+                invalidateSessionPersistenceScope()
                 activeSessionGridKey = grid.key
                 activeSessionResidentName = name.trim().ifEmpty { "${result.firstName} ${result.lastName}".trim() }
-                val _ = beginSessionPersistenceScope(
-                    gridKey = activeSessionGridKey,
-                    residentName = activeSessionResidentName,
-                    selfId = nextSelfId,
-                )
                 switchActiveGridCache(
                     grid = grid,
                     clearUntilRelogGroupSnoozes = clearTransientForRelog,
                 )
                 session.connect(result, grid, isAutoReconnect = isAutoReconnect)
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    val _ = ensureConnectedPersistenceScope(session.selfId ?: nextSelfId)
+                }
                 _pendingHandoffSession.value?.let { pending ->
                     requestAppNavigation(
                         tab = pending.tab,
@@ -6898,15 +6904,19 @@ class ViewerHost(
     internal fun syncOutfitMetadataAsync(
         entries: List<CachedOutfitMetadata>,
         accountScope: String? = resolveActiveAccountScopeOrNull(),
+        persistenceScope: SessionPersistenceScope? = null,
     ): Job? {
-        val targetScope = accountScope?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val targetScope = (persistenceScope?.accountKey ?: accountScope)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return null
         return trackLookbookWriteJob(targetScope) { epoch ->
+            if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return@trackLookbookWriteJob
             val merged = outfitLookbookStore.syncOutfitMetadataPreservingTagsOrNull(
                 accountScope = targetScope,
                 entries = entries,
                 expectedEpoch = epoch,
             ) ?: return@trackLookbookWriteJob
             if (!currentCoroutineContext().isActive) return@trackLookbookWriteJob
+            if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return@trackLookbookWriteJob
             if (outfitLookbookStore.currentWriteEpoch(targetScope) != epoch) return@trackLookbookWriteJob
             outfitTagsByFolder.value = merged
                 .asSequence()
@@ -9313,6 +9323,9 @@ class ViewerHost(
         prefs.uiSoundsInventoryAndCommerceOn = n.inventoryAndCommerceSoundsOn
         prefs.uiSoundsWorldEventsOn = n.worldEventSoundsOn
         prefs.uiSoundsCameraAndUiOn = n.cameraAndUiSoundsOn
+        prefs.uiSoundMutedEventNames = n.mutedUiSoundEffects.mapTo(LinkedHashSet()) { it.name }
+        prefs.uiSoundCustomUuids = n.customUiSoundUuids.entries.associate { (effect, id) -> effect.name to id.toString() }
+        prefs.uiSoundMoneyThreshold = n.moneyChangeSoundThreshold
         prefs.uiInteractionSoundsOn = n.uiInteractionSoundsOn
         prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
         prefs.earsAtCamera = n.earsAtCamera
@@ -9333,6 +9346,9 @@ class ViewerHost(
         prefs.spokenReadoutScriptDialogs = n.spokenReadoutScriptDialogs
         audioSettings.value = n
         uiSounds.onSettingsChanged(n)
+        if (prev.customUiSoundUuids != n.customUiSoundUuids) {
+            uiSounds.preloadConfiguredSounds(n)
+        }
         spokenReadout.onSettingsChanged(n)
         if (prev.effectiveUiInteractionOn != n.effectiveUiInteractionOn) {
             val _ = WearPresencePublisher.publishAudioPreferencesUpdate(app)
@@ -10058,6 +10074,11 @@ class ViewerHost(
     fun setMaxAvatarComplexity(arc: Int) {
         prefs.maxAvatarComplexity = arc
         maxAvatarComplexity.value = prefs.maxAvatarComplexity
+    }
+
+    fun setMaxNonImpostorAvatars(limit: Int) {
+        prefs.maxNonImpostorAvatars = limit
+        maxNonImpostorAvatars.value = prefs.maxNonImpostorAvatars
     }
 
     fun setAvatarPhysicsDetail(detail: Float) {
@@ -12488,6 +12509,9 @@ class ViewerHost(
         if (!prefs.hasPersistedKey("max_avatar_complexity")) {
             maxAvatarComplexity.value = prefs.maxAvatarComplexity
         }
+        if (!prefs.hasPersistedKey("max_non_impostor_avatars")) {
+            maxNonImpostorAvatars.value = prefs.maxNonImpostorAvatars
+        }
         if (!prefs.hasPersistedKey("avatar_physics_detail")) {
             avatarPhysicsDetail.value = prefs.avatarPhysicsDetail
         }
@@ -12653,6 +12677,7 @@ class ViewerHost(
         vramBudgetMb = vramBudgetMb.value,
         maxTextureDimension = maxTextureDimension.value,
         maxAvatarComplexity = maxAvatarComplexity.value,
+        maxNonImpostorAvatars = maxNonImpostorAvatars.value,
         avatarPhysicsDetail = avatarPhysicsDetail.value,
         antiAliasingMode = antiAliasingMode.value,
         ssaoQuality = ssaoQuality.value,
@@ -12680,6 +12705,7 @@ class ViewerHost(
         setVramBudgetMb(s.vramBudgetMb)
         setMaxTextureDimension(s.maxTextureDimension)
         setMaxAvatarComplexity(s.maxAvatarComplexity)
+        setMaxNonImpostorAvatars(s.maxNonImpostorAvatars)
         setAvatarPhysicsDetail(s.avatarPhysicsDetail)
         setAntiAliasingMode(s.antiAliasingMode)
         setSsaoQuality(s.ssaoQuality)

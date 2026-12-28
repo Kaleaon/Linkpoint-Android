@@ -59,6 +59,7 @@ internal fun InventoryActionBottomSheet(
     onShowLandmarkOnMap: (InventoryItem) -> Unit = {},
     onCopyLandmarkSlurl: (InventoryItem) -> Unit = {},
     onToggleLandmarkFavorite: (InventoryItem, Boolean) -> Unit = { _, _ -> },
+    onToggleWearableFavorite: (InventoryItem, Boolean) -> Unit = { _, _ -> },
     onPrimaryReadNotecard: (InventoryItem) -> Unit,
     onPreviewTexture: (InventoryItem) -> Unit,
     onPreviewMedia: (InventoryItem) -> Unit = {},
@@ -132,6 +133,7 @@ internal fun InventoryActionBottomSheet(
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
     val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
     val favoriteLandmarks by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
+    val favoriteWearablesSnapshot by host.session.favoriteWearablesSnapshot.collectAsStateWithLifecycle()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val unpackProgress by host.unpackProgress.collectAsStateWithLifecycle()
@@ -902,6 +904,19 @@ internal fun InventoryActionBottomSheet(
                                         .testTag("inventory_sheet_unpack_and_try_on_box"),
                                 )
                             }
+                            if (caps.canUseItemActions && inv.effectiveAssetType(item) == InventoryActionLogic.ASSET_OBJECT) {
+                                val isFavorited = resolved.id in favoriteWearablesSnapshot.favoriteTargetIds ||
+                                    targetId in favoriteWearablesSnapshot.favoriteTargetIds
+                                if (isFavorited || inv.canCreateLinkTo(resolved)) {
+                                    InventoryActionFavoriteWearableRow(
+                                        isFavorited = isFavorited,
+                                        enabled = isConnected && !mutationBusy,
+                                        onToggleFavorite = { currentlyFavorited ->
+                                            onToggleWearableFavorite(resolved, currentlyFavorited)
+                                        },
+                                    )
+                                }
+                            }
                         }
 
                         InventoryActionLogic.ASSET_CLOTHING,
@@ -985,6 +1000,19 @@ internal fun InventoryActionBottomSheet(
                                         }
                                     },
                                 )
+                            }
+                            if (caps.canUseItemActions) {
+                                val isFavorited = resolved.id in favoriteWearablesSnapshot.favoriteTargetIds ||
+                                    targetId in favoriteWearablesSnapshot.favoriteTargetIds
+                                if (isFavorited || inv.canCreateLinkTo(resolved)) {
+                                    InventoryActionFavoriteWearableRow(
+                                        isFavorited = isFavorited,
+                                        enabled = isConnected && !mutationBusy,
+                                        onToggleFavorite = { currentlyFavorited ->
+                                            onToggleWearableFavorite(resolved, currentlyFavorited)
+                                        },
+                                    )
+                                }
                             }
                         }
 

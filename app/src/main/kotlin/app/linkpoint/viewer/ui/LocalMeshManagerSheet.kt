@@ -505,6 +505,7 @@ internal fun LocalMeshManagerSheet(
                     if (req.tier == MeshLodTier.HIGH) {
                         val _ = safSnapshots.remove(updated.id)
                         withContext(Dispatchers.IO) {
+                            tryTakePersistableReadPermission(ctx.contentResolver, uri)
                             querySafSnapshot(ctx.contentResolver, uri)
                         }?.let { safSnapshots[updated.id] = it }
                     }

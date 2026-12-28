@@ -99,6 +99,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             if (state == ConnectionState.CONNECTED) {
                 syncFavoriteLandmarkOrderFromPrefs()
                 syncUserProtectedFoldersFromPrefs()
+                uiSounds.preloadConfiguredSounds()
             } else {
                 inventorySoundPreview.stop()
                 spokenReadout.clearQueue()
@@ -903,8 +904,10 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     }
                 }
                 if (st == ConnectionState.DISCONNECTED) {
-                    if (session.state.value == ConnectionState.DISCONNECTED) {
-                        invalidateSessionPersistenceScope()
+                    val closingPersistenceScope = if (session.state.value == ConnectionState.DISCONNECTED) {
+                        captureAndInvalidateSessionPersistenceScope()
+                    } else {
+                        null
                     }
                     clearConnectedOutboxUiState()
                     safeArrivalOverrideController.reset()
@@ -950,8 +953,10 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     )
                     val drainedQueuedIds = if (!willAutoReconnect) {
                         if (seenNonDisconnectedState && !userInitiatedLogout) {
-                            val logoffEpochSec = (System.currentTimeMillis() / 1000L).coerceAtLeast(1L)
-                            prefs.setLastLogoffEpochSec(activeAccountKey(), logoffEpochSec)
+                            closingPersistenceScope?.accountKey?.let { closedAccountKey ->
+                                val logoffEpochSec = (System.currentTimeMillis() / 1000L).coerceAtLeast(1L)
+                                prefs.setLastLogoffEpochSec(closedAccountKey, logoffEpochSec)
+                            }
                         }
                         val drained = if (userInitiatedLogout) {
                             outboundChatQueue.clear()

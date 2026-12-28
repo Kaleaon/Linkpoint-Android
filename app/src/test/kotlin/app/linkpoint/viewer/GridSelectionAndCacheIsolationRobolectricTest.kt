@@ -158,6 +158,21 @@ class GridSelectionAndCacheIsolationRobolectricTest {
         flow.value = value
     }
 
+    private fun awaitConnectedPersistenceScope(host: ViewerHost) {
+        val trackerField = ViewerHost::class.java.getDeclaredField("sessionPersistenceScopeTracker")
+        trackerField.isAccessible = true
+        val tracker = trackerField.get(host)
+        val currentOrNull = tracker.javaClass.getDeclaredMethod("currentOrNull")
+        currentOrNull.isAccessible = true
+        runBlocking {
+            withTimeout(10_000L) {
+                while (currentOrNull.invoke(tracker) == null) {
+                    kotlinx.coroutines.delay(10L)
+                }
+            }
+        }
+    }
+
     private fun awaitPersistedTeleportRegion(
         host: ViewerHost,
         gridKey: String,
@@ -1681,6 +1696,7 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             setActiveSessionGridKey(host, Grid.AGNI.key)
             setActiveSessionResidentName(host, "Agni Traveler")
             setSessionFlow(host, "_state", ConnectionState.CONNECTED)
+            awaitConnectedPersistenceScope(host)
             host.loginUi.value = LoginUi.Working
 
             // User changes prefs.gridKey to OSGrid via selectActiveGrid while Agni session is active.
@@ -1784,6 +1800,7 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             setActiveSessionGridKey(host, Grid.AGNI.key)
             setActiveSessionResidentName(host, "Outgoing Resident")
             setSessionFlow(host, "_state", ConnectionState.CONNECTED)
+            awaitConnectedPersistenceScope(host)
 
             // Initiate switchToSavedAccount targeting OSGrid (no saved password -> lands disconnected on OSGrid).
             // switchToSavedAccount immediately mutates prefs.gridKey = OSGRID and clears retainedGrid,

@@ -187,15 +187,16 @@ object PrivacyShieldPolicy {
 
     /**
      * Returns `true` when [effect] should be suppressed while Privacy Shield is active.
-     * Suppresses financial ([UiSoundEffect.PAYMENT]), private messaging
-     * ([UiSoundEffect.IM_RECEIVED]), keyword alert ([UiSoundEffect.KEYWORD_ALERT]), and group
-     * notice ([UiSoundEffect.GROUP_NOTICE]) chimes.
+     * Suppresses financial ([UiSoundEffect.MONEY_INCREASE], [UiSoundEffect.MONEY_DECREASE]),
+     * private messaging ([UiSoundEffect.IM_RECEIVED]), keyword alert
+     * ([UiSoundEffect.KEYWORD_ALERT]), and group notice ([UiSoundEffect.GROUP_NOTICE]) chimes.
      */
     fun shouldSuppressAlertSound(
         effect: UiSoundEffect,
         privacyShieldActive: Boolean,
     ): Boolean = privacyShieldActive && (
-        effect == UiSoundEffect.PAYMENT ||
+        effect == UiSoundEffect.MONEY_INCREASE ||
+            effect == UiSoundEffect.MONEY_DECREASE ||
             effect == UiSoundEffect.IM_RECEIVED ||
             effect == UiSoundEffect.KEYWORD_ALERT ||
             effect == UiSoundEffect.GROUP_NOTICE
