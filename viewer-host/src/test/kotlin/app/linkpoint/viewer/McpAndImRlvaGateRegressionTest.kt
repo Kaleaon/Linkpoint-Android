@@ -1,0 +1,308 @@
+package app.linkpoint.viewer
+
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.env.WeatherPreset
+import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.net.Circuit
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.viewer.data.OfflineOutboxItemStatus
+import app.linkpoint.viewer.data.OfflineOutboxResult
+import app.linkpoint.viewer.data.OfflineOutboxStore
+import app.linkpoint.viewer.data.OfflineOutboxSyncCoordinator
+import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.notifications.ChatDirectReplyDispatcher
+import app.linkpoint.viewer.notifications.DirectReplyOutcome
+import app.linkpoint.viewer.notifications.DirectReplyRequest
+import app.linkpoint.viewer.notifications.DirectReplyTarget
+import app.linkpoint.viewer.wear.handleWearImReply
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.net.InetSocketAddress
+import java.util.UUID
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+
+@RunWith(RobolectricTestRunner::class)
+class McpAndImRlvaGateRegressionTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private val createdHosts = ArrayList<ViewerHost>()
+
+    @After
+    fun tearDown() {
+        for (host in createdHosts) {
+            host.close()
+        }
+        createdHosts.clear()
+    }
+
+    private fun newHost(name: String): ViewerHost {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("mcp_rlva_test_${name}_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val host = ViewerHost(app, Prefs(sp))
+        val _ = createdHosts.add(host)
+        return host
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun markSessionConnected(host: ViewerHost) {
+        val session = host.session
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val login = LoginResult(
+            agentId = agentId.toString(),
+            sessionId = sessionId.toString(),
+            secureSessionId = UUID.randomUUID().toString(),
+            circuitCode = 1,
+            simIp = "127.0.0.1",
+            simPort = 9000,
+            seedCapability = "",
+            firstName = "Test",
+            lastName = "Resident",
+            regionX = 256000,
+            regionY = 256000,
+            message = "",
+            buddies = emptyList(),
+            inventoryRootId = UUID.randomUUID().toString(),
+            mfaHash = null,
+            raw = emptyMap(),
+        )
+        setField(session, "login", login)
+        setField(session, "agentIdBacking", agentId)
+        setField(session, "sessionIdBacking", sessionId)
+        setField(session, "circuit", Circuit(host.scope, InetSocketAddress("127.0.0.1", 9000), endpointPolicy = EndpointPolicy.ALLOW_LOCAL))
+        val stateField = ViewerSession::class.java.getDeclaredField("_state")
+        stateField.isAccessible = true
+        (stateField.get(session) as MutableStateFlow<ConnectionState>).value = ConnectionState.CONNECTED
+    }
+
+    private fun setField(target: Any, name: String, value: Any?) {
+        val field = target::class.java.getDeclaredField(name)
+        field.isAccessible = true
+        field.set(target, value)
+    }
+
+    private fun newAesKey(): SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+
+    @Test
+    fun mcpConfigureViewerSettingsRejectsDisablingRlvaAndKeepsLocksIntact() = runTest {
+        val host = newHost("disable_rlva")
+        host.setRlvaEnabled(true)
+        val _ = host.session.rlva.processCommand(UUID.randomUUID(), "Collar", "@tploc=n,sendim=n")
+        val bridge = McpSessionBridgeImpl(host)
+
+        val result = bridge.executeTool(
+            "configure_viewer_settings",
+            buildJsonObject {
+                put("rlvaEnabled", false)
+                put("showRenderStats", true)
+            },
+        )
+
+        assertTrue("Expected isError=true when disabling RLVa via MCP", result.isError)
+        assertTrue("rlvaEnabled must stay true", host.rlvaEnabled.value)
+        assertTrue("session.rlva.enabled must stay true", host.session.rlva.enabled)
+        assertFalse("Active @tploc=n lock must remain intact", host.session.rlva.canTeleportLocation())
+        assertFalse("Active @sendim=n lock must remain intact", host.session.rlva.canSendIm(UUID.randomUUID()))
+    }
+
+    @Test
+    fun mcpSetWeatherEnforcesSetEnvRestriction() = runTest {
+        val host = newHost("set_weather")
+        host.setRlvaEnabled(true)
+        val _ = host.session.rlva.processCommand(UUID.randomUUID(), "Collar", "@setenv=n")
+        val before = host.auroraWeather.weatherSettings.value
+        val bridge = McpSessionBridgeImpl(host)
+
+        val result = bridge.executeTool(
+            "set_weather",
+            buildJsonObject {
+                put("preset", WeatherPreset.THUNDERSTORM.name)
+                put("intensity", 0.9)
+            },
+        )
+
+        assertTrue("Expected isError=true for set_weather under @setenv=n", result.isError)
+        assertEquals("Weather settings must remain unchanged under @setenv=n", before, host.auroraWeather.weatherSettings.value)
+    }
+
+    @Test
+    fun mcpTeleportRenameAndTransformReturnErrorWhenCoreBlocks() = runTest {
+        val host = newHost("mcp_core_blocks")
+        markSessionConnected(host)
+        host.setRlvaEnabled(true)
+        val collar = UUID.randomUUID()
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@tploc=n,edit=n")
+        val bridge = McpSessionBridgeImpl(host)
+
+        val slurlBlocked = bridge.executeTool(
+            "teleport_to_slurl",
+            buildJsonObject { put("destination", "secondlife://Ahern/128/128/30") },
+        )
+        assertTrue("Expected isError=true for SLURL teleport under @tploc=n", slurlBlocked.isError)
+
+        val renameBlocked = bridge.executeTool(
+            "rename_object",
+            buildJsonObject {
+                put("localId", 101L)
+                put("name", "Blocked Rename")
+            },
+        )
+        assertTrue("Expected isError=true for rename_object under @edit=n", renameBlocked.isError)
+
+        val transformBlocked = bridge.executeTool(
+            "edit_object",
+            buildJsonObject {
+                put("action", "transform")
+                put("localId", 101L)
+                put("x", 10.0)
+                put("y", 20.0)
+                put("z", 30.0)
+            },
+        )
+        assertTrue("Expected isError=true for edit_object transform under @edit=n", transformBlocked.isError)
+
+        // Clear @tploc=n and test seated @unsit=n block on teleport_to_slurl.
+        val _ = host.session.rlva.processCommand(collar, "Collar", "@clear,unsit=n")
+        val seatedField = ViewerSession::class.java.getDeclaredField("_isSeated")
+        seatedField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        (seatedField.get(host.session) as MutableStateFlow<Boolean>).value = true
+
+        val seatedTpBlocked = bridge.executeTool(
+            "teleport_to_slurl",
+            buildJsonObject { put("destination", "secondlife://Ahern/128/128/30") },
+        )
+        assertTrue("Expected isError=true for SLURL teleport when seated under @unsit=n", seatedTpBlocked.isError)
+    }
+
+    @Test
+    fun liveOutboxGatewayRetainsQueuedImWithImBlockedByRlvaUnderSendImLock() = runTest {
+        val host = newHost("live_outbox_rlva")
+        markSessionConnected(host)
+        host.setRlvaEnabled(true)
+        val _ = host.session.rlva.processCommand(UUID.randomUUID(), "Collar", "@sendim=n")
+
+        val scope = host.activeAccountKey()
+        val store = OfflineOutboxStore(File(tempFolder.root, "live_outbox"), keyProvider = { newAesKey() })
+        val peerId = UUID.randomUUID()
+        val queued = (store.enqueueImReply(scope, peerId, "Bob Resident", "Queued while offline") as OfflineOutboxResult.Ok).value
+
+        val coordinator = OfflineOutboxSyncCoordinator(store, host.createLiveOutboxSyncGateway())
+        val report = coordinator.syncApproved(scope, setOf(queued.id))
+
+        assertEquals(0, report.succeededCount)
+        assertEquals(1, report.failedCount)
+        assertEquals(listOf(OfflineOutboxSyncFailureCode.IM_BLOCKED_BY_RLVA), report.failureCodes)
+
+        val remaining = store.loadItems(scope).single()
+        assertEquals(queued.id, remaining.id)
+        assertEquals(OfflineOutboxItemStatus.FAILED, remaining.status)
+        assertEquals(OfflineOutboxSyncFailureCode.IM_BLOCKED_BY_RLVA, remaining.lastErrorCode)
+    }
+
+    @Test
+    fun directReplyWearAndMcpImRespectLindenStaffExemptionViaCanSendImTo() = runTest {
+        val host = newHost("staff_exemption")
+        markSessionConnected(host)
+        host.setRlvaEnabled(true)
+        val _ = host.session.rlva.processCommand(UUID.randomUUID(), "Collar", "@sendim=n")
+
+        val lindenId = UUID.randomUUID()
+        val residentId = UUID.randomUUID()
+
+        // 1. Wear OS handleWearImReply
+        val wearSent = ArrayList<UUID>()
+        assertTrue(
+            "Wear OS reply to Linden Lab staff must succeed under @sendim=n",
+            handleWearImReply(host, lindenId.toString(), "Support reply", "Governor Linden") { id, _, _ ->
+                val _ = wearSent.add(id)
+            },
+        )
+        assertFalse(
+            "Wear OS reply to non-staff resident must be blocked under @sendim=n",
+            handleWearImReply(host, residentId.toString(), "Blocked reply", "Bob Resident") { id, _, _ ->
+                val _ = wearSent.add(id)
+            },
+        )
+        assertEquals(listOf(lindenId), wearSent)
+
+        // 2. Direct Reply dispatcher wired through host.canSendImTo
+        val directSent = ArrayList<UUID>()
+        val dispatcher = ChatDirectReplyDispatcher(
+            isConnected = { true },
+            resolvePeerIdForSession = { null },
+            sendPrivateIm = { peerId, _, _ ->
+                val _ = directSent.add(peerId)
+            },
+            sendGroupChat = { _, _ -> },
+            onReplySent = {},
+            onReplyDisconnected = {},
+            canSendIm = { targetId -> host.canSendImTo(targetId) },
+            canSendImWithName = { targetId, targetName -> host.canSendImTo(targetId, targetName) },
+        )
+        val lindenOutcome = dispatcher.dispatch(
+            DirectReplyRequest(
+                notificationId = 1,
+                channelId = "im_channel",
+                groupKey = "im_group",
+                target = DirectReplyTarget.PrivateIm(peerId = lindenId, sessionId = null, peerName = "Governor Linden"),
+                replyText = "Need help",
+            ),
+        )
+        val residentOutcome = dispatcher.dispatch(
+            DirectReplyRequest(
+                notificationId = 2,
+                channelId = "im_channel",
+                groupKey = "im_group",
+                target = DirectReplyTarget.PrivateIm(peerId = residentId, sessionId = null, peerName = "Bob Resident"),
+                replyText = "Blocked",
+            ),
+        )
+        assertTrue("Expected Direct Reply to Linden staff to succeed, got $lindenOutcome", lindenOutcome is DirectReplyOutcome.Sent)
+        assertTrue("Expected Direct Reply to non-staff to be blocked, got $residentOutcome", residentOutcome is DirectReplyOutcome.Blocked)
+        assertEquals(listOf(lindenId), directSent)
+
+        // 3. MCP send_social_message (im)
+        val bridge = McpSessionBridgeImpl(host)
+        val mcpLinden = bridge.executeTool(
+            "send_social_message",
+            buildJsonObject {
+                put("mode", "im")
+                put("targetUuid", lindenId.toString())
+                put("recipientName", "Governor Linden")
+                put("message", "Hello support")
+            },
+        )
+        val mcpResident = bridge.executeTool(
+            "send_social_message",
+            buildJsonObject {
+                put("mode", "im")
+                put("targetUuid", residentId.toString())
+                put("recipientName", "Bob Resident")
+                put("message", "Blocked")
+            },
+        )
+        assertFalse("Expected MCP IM to Linden staff to succeed, got ${mcpLinden.text}", mcpLinden.isError)
+        assertTrue("Expected MCP IM to non-staff to be blocked", mcpResident.isError)
+    }
+}

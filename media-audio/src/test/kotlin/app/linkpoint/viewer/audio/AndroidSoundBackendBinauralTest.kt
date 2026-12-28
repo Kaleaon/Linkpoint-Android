@@ -44,6 +44,26 @@ import kotlin.math.sqrt
 class AndroidSoundBackendBinauralTest {
 
     @Test
+    fun `initial constrained source limit can grow without starting the engine`() {
+        val harness = BinauralHarness(maxBinauralSources = 8)
+        try {
+            assertEquals(8, harness.backend.maxBinauralSourcesLimit)
+            harness.backend.setMaxBinauralSources(6)
+            assertEquals(6, harness.backend.maxBinauralSourcesLimit)
+            harness.backend.setMaxBinauralSources(12)
+            assertEquals(12, harness.backend.maxBinauralSourcesLimit)
+            harness.backend.setMaxBinauralSources(Int.MAX_VALUE)
+            assertEquals(AndroidSoundBackend.MAX_STREAMS, harness.backend.maxBinauralSourcesLimit)
+            harness.backend.setMaxBinauralSources(0)
+            assertEquals(1, harness.backend.maxBinauralSourcesLimit)
+            assertEquals(0, harness.sinkFactoryCalls.get())
+            assertEquals(0, harness.headTrackerFactoryCalls.get())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
     fun `decodes ogg assets off caller thread and renders 3D binaural stereo PCM with head tracking`() {
         val harness = BinauralHarness()
         try {
@@ -860,6 +880,7 @@ class AndroidSoundBackendBinauralTest {
 
     private class BinauralHarness(
         maxPcmCacheBytes: Long = AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES,
+        maxBinauralSources: Int = AndroidSoundBackend.MAX_STREAMS,
         private val beforeDecode: (UUID?) -> Unit = {},
         spatializerMonitor: SpatializerMonitor = UnsupportedSpatializerMonitor(),
         spatialAudioEngine: SpatialAudioEngine = NoOpSpatialAudioEngine(),
@@ -944,6 +965,7 @@ class AndroidSoundBackendBinauralTest {
             spatializerMonitor = spatializerMonitor,
             spatialAudioEngine = spatialAudioEngine,
             maxPcmCacheBytes = maxPcmCacheBytes,
+            maxBinauralSources = maxBinauralSources,
         ).also { b ->
             b.onFinished = { ch ->
                 finishedChannels += ch

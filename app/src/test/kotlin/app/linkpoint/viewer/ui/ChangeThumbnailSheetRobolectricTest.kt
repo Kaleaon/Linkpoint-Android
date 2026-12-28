@@ -27,6 +27,8 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.UploadQuoteExpiredException
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.OutfitThumbnailProvenance
@@ -119,6 +121,24 @@ class ChangeThumbnailSheetRobolectricTest {
                 inv.copy(items = emptyMap()),
             ),
         )
+    }
+
+    @Test
+    fun normalizeThumbnailTextureIdRejectsNilAndBomButKeepsBlankAndInvisible() {
+        assertNull(normalizeThumbnailTextureId(null))
+        assertNull(normalizeThumbnailTextureId(Messages.NULL_UUID))
+        // BoM sentinels name no thumbnail texture: never fetched, never
+        // counted as a present thumbnail (parseLlsdThumbnailId semantics).
+        assertNull(normalizeThumbnailTextureId(AvatarTextureSlots.BOM_HEAD))
+        assertNull(normalizeThumbnailTextureId(AvatarTextureSlots.BOM_UPPER))
+        assertNull(normalizeThumbnailTextureId(AvatarTextureSlots.BOM_AUX3))
+        // Blank/invisible and real textures stay real.
+        assertEquals(FaceAppearance.BLANK_ID, normalizeThumbnailTextureId(FaceAppearance.BLANK_ID))
+        assertEquals(
+            AvatarTextureSlots.IMG_INVISIBLE,
+            normalizeThumbnailTextureId(AvatarTextureSlots.IMG_INVISIBLE),
+        )
+        assertEquals(syncedThumbId, normalizeThumbnailTextureId(syncedThumbId))
     }
 
     @Test

@@ -21,9 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -81,6 +78,11 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -269,7 +271,10 @@ internal fun applyLocalGridServiceToggle(
 
 internal val OFFLINE_GRID_HERO_ACTION_STACK_BREAKPOINT: Dp = 300.dp
 
-internal fun shouldStackOfflineGridHeroActions(maxWidth: Dp): Boolean = maxWidth < OFFLINE_GRID_HERO_ACTION_STACK_BREAKPOINT
+internal fun shouldStackOfflineGridHeroActions(
+    maxWidth: Dp,
+    fontScale: Float = 1f,
+): Boolean = maxWidth < OFFLINE_GRID_HERO_ACTION_STACK_BREAKPOINT || fontScale >= 1.5f
 
 /**
  * Dedicated Local Server Hero Card for `OfflineGridScreen`'s `status` sub-view.
@@ -375,7 +380,10 @@ internal fun OfflineGridServerHeroCard(
         }
 
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val stackActionsVertically = shouldStackOfflineGridHeroActions(maxWidth)
+            val stackActionsVertically = shouldStackOfflineGridHeroActions(
+                maxWidth = maxWidth,
+                fontScale = currentEffectiveFontScale(),
+            )
             val renderToggleButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                 ThemedButton(
                     onClick = {
@@ -393,7 +401,7 @@ internal fun OfflineGridServerHeroCard(
                         .testTag("offline_grid_hero_toggle_button"),
                 ) {
                     Icon(
-                        imageVector = if (isRunning) Icons.Filled.Stop else LinkpointIcons.Media.Play,
+                        imageVector = if (isRunning) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -518,8 +526,12 @@ internal fun OfflineGridServerHeroCard(
             val inviteCode = hosting.inviteCode
             if (shareable && inviteCode != null) {
                 var showLocalRegionQr by rememberSaveable { mutableStateOf(false) }
-                val localRegionQrPayload = remember(hosting.loginUrl, inviteCode) {
-                    PairingPayloadCodec.encodeLocalRegion(loginUrl = hosting.loginUrl, inviteCode = inviteCode)
+                val localRegionQrPayload = remember(hosting.loginUrl, inviteCode, hosting.tlsFingerprintSha256) {
+                    PairingPayloadCodec.encodeLocalRegion(
+                        loginUrl = hosting.loginUrl,
+                        inviteCode = inviteCode,
+                        tlsFingerprintSha256 = hosting.tlsFingerprintSha256,
+                    )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -555,7 +567,7 @@ internal fun OfflineGridServerHeroCard(
                             .testTag("offline_grid_hero_show_qr"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.QrCode2,
+                            imageVector = LinkpointIcons.Action.QrCode,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -721,41 +733,32 @@ internal fun OfflineGridRecoveryCard(
                 .fillMaxWidth()
                 .testTag("offline_grid_recovery_progress"),
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            ThemedButton(
-                onClick = {
-                    recoveryNotice = context.getString(R.string.offline_grid_recovery_retry_notice)
-                    onRetryNow()
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_grid_recovery_retry_button"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Refresh,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.offline_grid_recovery_retry_btn))
-            }
-            ThemedButton(
-                onClick = {
-                    recoveryNotice = context.getString(R.string.offline_grid_recovery_cancelled_notice)
-                    onCancelRecovery()
-                },
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_grid_recovery_cancel_button"),
-            ) {
-                Text(stringResource(R.string.offline_grid_recovery_cancel_btn))
-            }
-        }
+        AdaptiveCardActionBar(
+            actions = listOf(
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.offline_grid_recovery_retry_btn),
+                    onClick = {
+                        recoveryNotice = context.getString(R.string.offline_grid_recovery_retry_notice)
+                        onRetryNow()
+                    },
+                    icon = LinkpointIcons.Action.Refresh,
+                    testTag = "offline_grid_recovery_retry_button",
+                ),
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.offline_grid_recovery_cancel_btn),
+                    onClick = {
+                        recoveryNotice = context.getString(R.string.offline_grid_recovery_cancelled_notice)
+                        onCancelRecovery()
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    weight = null,
+                    testTag = "offline_grid_recovery_cancel_button",
+                ),
+            ),
+            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+            horizontalSpacing = density.listSpacing,
+            verticalSpacing = density.listSpacing,
+        )
         recoveryNotice?.let { msg ->
             Text(
                 text = msg,
@@ -1011,7 +1014,7 @@ internal fun OfflineGridAssetUploadCard(
                 kind = StateBlockKind.EMPTY,
                 title = stringResource(R.string.offline_grid_asset_upload_center_title),
                 message = stringResource(R.string.offline_grid_asset_staged_empty),
-                icon = Icons.Filled.CloudUpload,
+                icon = LinkpointIcons.System.CloudUpload,
                 modifier = Modifier.fillMaxWidth(),
                 scrollable = false,
             )
@@ -1113,7 +1116,7 @@ internal fun OfflineGridAssetUploadCard(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("offline_grid_asset_upload_${asset.id}"),
                         ) {
-                            Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.offline_grid_asset_upload_btn))
                         }
@@ -1489,10 +1492,10 @@ internal fun OfflineGridPfsProjectPanel(
                 Text(stringResource(R.string.offline_grid_pfs_recover_btn))
             }
         }
-        Row(
+        AdaptiveActionButtonGroup(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
+            horizontalSpacing = density.listSpacing,
+        ) { itemModifier ->
             ThemedButton(
                 enabled = !pfsWorking,
                 onClick = {
@@ -1500,8 +1503,7 @@ internal fun OfflineGridPfsProjectPanel(
                         pfsNotice = ctx.getString(R.string.picker_file_unavailable)
                     }
                 },
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemModifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("offline_grid_pfs_open_button"),
             ) {
@@ -1516,8 +1518,7 @@ internal fun OfflineGridPfsProjectPanel(
                         pfsNotice = ctx.getString(R.string.picker_file_unavailable)
                     }
                 },
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemModifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("offline_grid_pfs_save_button"),
                 variant = ThemedButtonVariant.OUTLINED,
@@ -1574,15 +1575,14 @@ internal fun OfflineGridOarPanel(
                 modifier = Modifier.fillMaxWidth().testTag("offline_grid_oar_loading"),
             )
         }
-        Row(
+        AdaptiveActionButtonGroup(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
+            horizontalSpacing = density.listSpacing,
+        ) { itemModifier ->
             ThemedButton(
                 enabled = !oarWorking,
                 onClick = onImportOarClick,
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemModifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("offline_grid_oar_import_button"),
             ) {
@@ -1593,8 +1593,7 @@ internal fun OfflineGridOarPanel(
             ThemedButton(
                 enabled = !oarWorking,
                 onClick = onExportOarClick,
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemModifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("offline_grid_oar_export_button"),
                 variant = ThemedButtonVariant.OUTLINED,

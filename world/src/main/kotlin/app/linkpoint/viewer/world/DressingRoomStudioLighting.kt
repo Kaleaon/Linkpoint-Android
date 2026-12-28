@@ -149,6 +149,8 @@ fun resolveStudioPointLightRig(
     centerZ: Float = DressingRoomCameraState.DEFAULT_TARGET_Z,
     rigRadiusMeters: Float = STUDIO_POINT_LIGHT_RADIUS_METERS,
     falloffMeters: Float = STUDIO_POINT_LIGHT_FALLOFF_METERS,
+    centerX: Float = 0f,
+    centerY: Float = 0f,
 ): StudioLightRig {
     require(rigRadiusMeters.isFinite() && rigRadiusMeters > 0f) {
         "rigRadiusMeters must be finite and > 0, got $rigRadiusMeters"
@@ -156,15 +158,18 @@ fun resolveStudioPointLightRig(
     require(falloffMeters.isFinite() && falloffMeters > rigRadiusMeters) {
         "falloffMeters ($falloffMeters) must be finite and > rigRadiusMeters ($rigRadiusMeters)"
     }
+    val safeCenterX = if (centerX.isFinite()) centerX else 0f
+    val safeCenterY = if (centerY.isFinite()) centerY else 0f
+    val safeCenterZ = if (centerZ.isFinite()) centerZ else DressingRoomCameraState.DEFAULT_TARGET_Z
     val luminousPowerScale = (4.0 * PI * rigRadiusMeters.toDouble() * rigRadiusMeters.toDouble()).toFloat()
 
     fun buildSpec(direction: FloatArray, color: FloatArray, targetLux: Float): StudioPointLightSpec {
         val dir = normalizeStudioLightVec(direction[0], direction[1], direction[2])
         return StudioPointLightSpec(
             position = Vec3(
-                x = -dir[0] * rigRadiusMeters,
-                y = -dir[1] * rigRadiusMeters,
-                z = centerZ - dir[2] * rigRadiusMeters,
+                x = safeCenterX - dir[0] * rigRadiusMeters,
+                y = safeCenterY - dir[1] * rigRadiusMeters,
+                z = safeCenterZ - dir[2] * rigRadiusMeters,
             ),
             colorR = color[0],
             colorG = color[1],

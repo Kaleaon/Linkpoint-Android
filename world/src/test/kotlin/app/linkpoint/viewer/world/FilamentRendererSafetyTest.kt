@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.Quat
@@ -12,7 +13,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Unit tests covering the three fatal Filament 1.81.0 renderer crash paths:
@@ -41,15 +41,7 @@ class FilamentRendererSafetyTest {
         val useFlagParam: String?,
     )
 
-    private fun readWorldFile(name: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/world/$name"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/world/$name"),
-        )
-        val file = candidates.firstOrNull { it.isFile }
-            ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     // ---- 1. MaterialInstance retirement & reclamation (Issues #53 & #48) -----------------------
 
@@ -327,11 +319,11 @@ class FilamentRendererSafetyTest {
 
     @Test
     fun `worldRenderer and hudRenderer collect active MaterialInstance native handles across all primitives`() {
-        val worldSrc = readWorldFile("WorldRenderer.kt")
-        val hudSrc = readWorldFile("HudRenderer.kt")
-        val materialsSrc = readWorldFile("Materials.kt")
+        val worldSrc = loadPackage("world", "app.linkpoint.viewer.world", "reclaimUnusedRetiredMaterials")
+        val hudSrc = loadPackage("world", "app.linkpoint.viewer.world", "HudRenderer")
+        val materialsSrc = loadPackage("world", "app.linkpoint.viewer.world", "reclaimUnusedRetired")
 
-        val reclaimStart = worldSrc.indexOf("private fun reclaimUnusedRetiredMaterials()")
+        val reclaimStart = worldSrc.indexOf("fun reclaimUnusedRetiredMaterials() {")
         val reclaimEnd = worldSrc.indexOf("private fun toDiagnosticDrawnMap()")
         assertTrue("reclaimUnusedRetiredMaterials located", reclaimStart in 0 until reclaimEnd)
         val reclaimBody = worldSrc.substring(reclaimStart, reclaimEnd)
@@ -583,7 +575,7 @@ class FilamentRendererSafetyTest {
 
     @Test
     fun `worldRenderer re-resolves resident textures before creating MaterialInstances`() {
-        val worldSrc = readWorldFile("WorldRenderer.kt")
+        val worldSrc = loadPackage("world", "app.linkpoint.viewer.world")
         val normalized = worldSrc.replace(Regex("\\s+"), " ")
         val liveCallPattern = Regex(
             """instanceForWithLabel\(\s*o,\s*f,\s*liveTex,\s*pbr,\s*liveNormalTex,\s*liveMrTex,\s*liveEmissiveTex""",
@@ -637,9 +629,9 @@ class FilamentRendererSafetyTest {
 
     @Test
     fun `syncSunShadows clamps cascade count and passes 3-element split array to ShadowOptions`() {
-        val worldSrc = readWorldFile("WorldRenderer.kt")
-        val start = worldSrc.indexOf("private fun syncSunShadows()")
-        val end = worldSrc.indexOf("private fun syncStudioBackdrop(")
+        val worldSrc = loadPackage("world", "app.linkpoint.viewer.world")
+        val start = worldSrc.indexOf("fun syncSunShadows() {")
+        val end = worldSrc.indexOf("fun syncStudioBackdrop(mode: StudioBackdropMode) {")
         assertTrue("syncSunShadows located", start in 0 until end)
         val body = worldSrc.substring(start, end)
         assertTrue("syncSunShadows clamps cascades to 1..4", body.contains("cascades.coerceIn(1, 4)"))
@@ -653,8 +645,9 @@ class FilamentRendererSafetyTest {
 
     @Test
     fun `studio backdrop exit restores live reflections activeSkybox instead of stale field`() {
-        val reflectionsSrc = readWorldFile("ReflectionsManager.kt")
-        val worldSrc = readWorldFile("WorldRenderer.kt")
+        val reflectionsSrc = loadPackage("world", "app.linkpoint.viewer.world", "ReflectionsManager")
+        val worldSrc = loadPackage("world", "app.linkpoint.viewer.world", "WorldRenderer") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererEnvironmentDelegate")
 
         assertTrue(
             "ReflectionsManager exposes read-only activeSkybox",
@@ -674,8 +667,8 @@ class FilamentRendererSafetyTest {
                 .containsMatchIn(worldSrc),
         )
 
-        val backdropStart = worldSrc.indexOf("private fun syncStudioBackdrop(")
-        val backdropEnd = worldSrc.indexOf("private fun syncGlow(")
+        val backdropStart = worldSrc.indexOf("fun syncStudioBackdrop(mode: StudioBackdropMode) {")
+        val backdropEnd = worldSrc.indexOf("fun syncGlow() {")
         assertTrue("syncStudioBackdrop located", backdropStart in 0 until backdropEnd)
         val backdropBody = worldSrc.substring(backdropStart, backdropEnd)
         val restoreIndex = backdropBody.indexOf("scene.skybox = reflections.activeSkybox")
@@ -688,8 +681,8 @@ class FilamentRendererSafetyTest {
 
     @Test
     fun `environment sync guards scene skybox writes while studio backdrop overrides world sky`() {
-        val reflectionsSrc = readWorldFile("ReflectionsManager.kt")
-        val worldSrc = readWorldFile("WorldRenderer.kt")
+        val reflectionsSrc = loadPackage("world", "app.linkpoint.viewer.world", "ReflectionsManager")
+        val worldSrc = loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererEnvironmentDelegate")
 
         val updateStart = reflectionsSrc.indexOf("fun update(")
         val pollStart = reflectionsSrc.indexOf("fun pollAndInstall(")
@@ -715,9 +708,9 @@ class FilamentRendererSafetyTest {
             Regex("""if\s*\(\s*attachToScene\s*\)\s*(?:\{\s*)?scene\.skybox\s*=\s*flat(?:\s*\})?""").containsMatchIn(uninstallBody),
         )
 
-        val applyReadyStart = worldSrc.indexOf("private fun applyReadyReflections(")
-        val syncEnvStart = worldSrc.indexOf("private fun syncEnvironment(")
-        val syncEnvEnd = worldSrc.indexOf("private fun syncSunShadows(")
+        val applyReadyStart = worldSrc.indexOf("fun applyReadyReflections(renderer: Renderer?) {")
+        val syncEnvStart = worldSrc.indexOf("fun syncEnvironment(now: Long) {")
+        val syncEnvEnd = worldSrc.indexOf("fun syncSunShadows() {")
         assertTrue("applyReadyReflections and syncEnvironment located", applyReadyStart in 0 until syncEnvStart && syncEnvStart < syncEnvEnd)
         val applyReadyBody = worldSrc.substring(applyReadyStart, syncEnvStart)
         assertTrue(
@@ -739,7 +732,7 @@ class FilamentRendererSafetyTest {
 
     @Test
     fun `worldRenderer destroy detaches scene skybox before destroying studioSkybox`() {
-        val worldSrc = readWorldFile("WorldRenderer.kt")
+        val worldSrc = loadPackage("world", "app.linkpoint.viewer.world")
         val destroyStart = worldSrc.indexOf("override fun destroy()")
         assertTrue("WorldRenderer.destroy located", destroyStart >= 0)
         val destroyBody = worldSrc.substring(destroyStart)

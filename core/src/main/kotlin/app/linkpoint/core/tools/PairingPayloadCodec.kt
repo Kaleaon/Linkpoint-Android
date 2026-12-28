@@ -3,7 +3,6 @@ package app.linkpoint.core.tools
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 import java.util.UUID
 
 /** Transport mode for an MCP client pairing payload. */
@@ -47,6 +46,7 @@ sealed interface PairingPayload {
         val loginUrl: String,
         val inviteCode: String,
         val label: String? = null,
+        val tlsFingerprintSha256: String? = null,
     ) : PairingPayload {
         override val containsSecrets: Boolean = true
     }
@@ -201,15 +201,21 @@ object PairingPayloadCodec {
         loginUrl: String,
         inviteCode: String,
         label: String? = null,
+        tlsFingerprintSha256: String? = null,
     ): String? {
         val validatedUrl = validatePrivateLanLoginUrl(loginUrl) ?: return null
         val validatedCode = validateInviteCode(inviteCode) ?: return null
+        val cleanTls = tlsFingerprintSha256?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanTls != null && !TLS_FINGERPRINT_REGEX.matches(cleanTls)) return null
         val params =
             buildList {
                 add("loginUrl" to validatedUrl)
                 add("inviteCode" to validatedCode)
                 label?.trim()?.takeIf { it.isNotEmpty() && !containsControlChars(it) }?.let {
                     add("label" to it)
+                }
+                if (cleanTls != null) {
+                    add("tls" to cleanTls)
                 }
             }
         return buildLinkpointPairUri(PATH_LOCAL_REGION, params)
@@ -519,10 +525,13 @@ object PairingPayloadCodec {
         val loginUrl = validatePrivateLanLoginUrl(params["loginUrl"] ?: return null) ?: return null
         val inviteCode = validateInviteCode(params["inviteCode"] ?: return null) ?: return null
         val label = params["label"]?.trim()?.takeIf { it.isNotEmpty() && !containsControlChars(it) }
+        val tls = params["tls"]?.trim()?.takeIf { it.isNotEmpty() }
+        if (tls != null && !TLS_FINGERPRINT_REGEX.matches(tls)) return null
         return PairingPayload.LocalRegion(
             loginUrl = loginUrl,
             inviteCode = inviteCode,
             label = label,
+            tlsFingerprintSha256 = tls,
         )
     }
 
@@ -623,9 +632,9 @@ object PairingPayloadCodec {
         return out.takeIf { it.isNotEmpty() }
     }
 
-    private fun encodeQueryComponent(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20")
+    private fun encodeQueryComponent(value: String): String = URLEncoder.encode(value, Charsets.UTF_8.name()).replace("+", "%20")
 
-    private fun decodeQueryComponent(value: String): String? = runCatching { URLDecoder.decode(value, StandardCharsets.UTF_8.name()) }.getOrNull()
+    private fun decodeQueryComponent(value: String): String? = runCatching { URLDecoder.decode(value, Charsets.UTF_8.name()) }.getOrNull()
 
     private fun containsControlChars(value: String): Boolean = value.any { it.isISOControl() }
 }

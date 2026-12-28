@@ -18,8 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -99,7 +97,7 @@ internal fun quickReplyAnnouncement(
 internal fun quickReplyChannelIcon(kind: QuickReplyToastKind): ImageVector = when (kind) {
     QuickReplyToastKind.PRIVATE_IM -> LinkpointIcons.Avatar.Profile
     QuickReplyToastKind.GROUP_IM -> LinkpointIcons.Avatar.NearbyGroup
-    QuickReplyToastKind.CONFERENCE_IM -> Icons.Filled.Forum
+    QuickReplyToastKind.CONFERENCE_IM -> LinkpointIcons.Comms.ChatThread
 }
 
 @Composable
@@ -280,7 +278,7 @@ private fun QuickReplyToastCard(
     val coroutineScope = rememberCoroutineScope()
 
     ThemedSurface(
-        role = ThemedSurfaceRole.PANEL,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
@@ -362,7 +360,7 @@ private fun QuickReplyToastCard(
                             color = channelTint,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = densityTokens.hudChipHorizontalPadding, vertical = 2.dp),
                         )
                     }
                     if (moreMessagesLabel != null) {

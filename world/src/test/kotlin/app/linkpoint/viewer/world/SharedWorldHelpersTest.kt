@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import android.os.Build
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
 import app.linkpoint.core.diagnostics.RayTestableEntity
 import app.linkpoint.core.diagnostics.SceneObjectCategory
@@ -41,19 +42,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
 class SharedWorldHelpersTest {
 
-    private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(File(relativePath), File("app/$relativePath"))
-        val file = candidates.firstOrNull { it.isFile }
-            ?: throw AssertionError("$relativePath not found; tried: ${candidates.joinToString()}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     private fun sampleMeshFace(rigged: Boolean = false): MeshFace {
         val pos = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f)
@@ -279,7 +274,7 @@ class SharedWorldHelpersTest {
     // ---- SharedWornHudTracker ----
 
     @Test
-    fun `SharedWornHudTracker filters hidden HUDs, auto-displays first worn HUD, and hides detached HUD`() {
+    fun `SharedWornHudTracker filters known LSL bridges, keeps hash-prefixed user HUDs, auto-displays first worn HUD, and hides detached HUD`() {
         val scene = SceneStore()
         val names = HashMap<UUID, String>()
         val tracker = SharedWornHudTracker(scene, names::get)
@@ -300,19 +295,30 @@ class SharedWorldHelpersTest {
         assertTrue(wornHuds.isEmpty())
         assertTrue(selectCalls.isEmpty())
 
-        // 2. Wear a '#' hidden HUD + one visible HUD -> '#' filtered out, 0->1 triggers auto-display
-        val hiddenUuid = UUID.randomUUID()
+        // 2. Wear known LSL bridges + one visible HUD -> bridges filtered out, 0->1 triggers auto-display
+        val firestormBridgeUuid = UUID.randomUUID()
+        val linkpointBridgeUuid = UUID.randomUUID()
         val visibleUuid = UUID.randomUUID()
-        names[hiddenUuid] = "#HiddenControlHud"
+        names[firestormBridgeUuid] = "#Firestorm LSL Bridge v2.31"
+        names[linkpointBridgeUuid] = "#Linkpoint LSL Bridge"
         names[visibleUuid] = "Radar HUD"
 
         scene.putForTest(
             SimObject(
                 localId = 10L,
                 parentId = 1L,
-                fullId = hiddenUuid,
+                fullId = firestormBridgeUuid,
                 pcode = PCode.PRIM,
                 attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 13L,
+                parentId = 1L,
+                fullId = linkpointBridgeUuid,
+                pcode = PCode.PRIM,
+                attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
             ),
         )
         scene.putForTest(
@@ -362,6 +368,82 @@ class SharedWorldHelpersTest {
         val expectedPointName = AttachmentPoint.of(AttachmentPoint.HUD_CENTER)!!.name
         assertEquals("HUD · $expectedPointName", wornHuds[0].label)
         assertEquals(12L, displayedHudId)
+
+        // 6. A '#'-prefixed third-party user HUD stays visible while whitespace/mixed-case bridges stay hidden
+        val userHashHudUuid = UUID.randomUUID()
+        val spacedBridgeUuid = UUID.randomUUID()
+        names[userHashHudUuid] = "#AO Control HUD"
+        names[spacedBridgeUuid] = "  #linkpoint lsl bridge v1.0  "
+        scene.putForTest(
+            SimObject(
+                localId = 14L,
+                parentId = 1L,
+                fullId = userHashHudUuid,
+                pcode = PCode.PRIM,
+                attachmentPoint = AttachmentPoint.HUD_BOTTOM_LEFT,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 15L,
+                parentId = 1L,
+                fullId = spacedBridgeUuid,
+                pcode = PCode.PRIM,
+                attachmentPoint = AttachmentPoint.HUD_BOTTOM_RIGHT,
+            ),
+        )
+        tracker.update(1L, displayedHudId, { wornHuds = it }, selectHud)
+        assertEquals(setOf(12L, 14L), wornHuds.map { it.localId }.toSet())
+        assertEquals("#AO Control HUD", wornHuds.first { it.localId == 14L }.label)
+    }
+
+    @Test
+    fun `SharedWornHudTracker updateMultiHud keeps hash-prefixed user HUD visible and drops bridge once name resolves`() {
+        val scene = SceneStore()
+        val names = HashMap<UUID, String>()
+        val tracker = SharedWornHudTracker(scene, names::get)
+        val multiHudState = MultiHudState()
+
+        val avatar = SimObject(localId = 1L, pcode = PCode.AVATAR)
+        val bridgeUuid = UUID.randomUUID()
+        val userHashHudUuid = UUID.randomUUID()
+        scene.putForTest(avatar)
+        scene.putForTest(
+            SimObject(
+                localId = 20L,
+                parentId = 1L,
+                fullId = bridgeUuid,
+                pcode = PCode.PRIM,
+                attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 21L,
+                parentId = 1L,
+                fullId = userHashHudUuid,
+                pcode = PCode.PRIM,
+                attachmentPoint = AttachmentPoint.HUD_BOTTOM_LEFT,
+            ),
+        )
+
+        var wornHuds: List<HudOption> = emptyList()
+        var visibilityChangeCount = 0
+
+        // Before ObjectProperties arrives, both unnamed HUDs appear with fallback labels
+        tracker.updateMultiHud(1L, multiHudState, { wornHuds = it }, { visibilityChangeCount++ })
+        assertEquals(setOf(20L, 21L), wornHuds.map { it.localId }.toSet())
+        assertEquals(setOf(20L, 21L), multiHudState.visibleHudIds.toSet())
+        assertEquals(1, visibilityChangeCount)
+
+        // Once ObjectProperties resolves names, the known LSL bridge is dropped while #AO Control HUD stays visible
+        names[bridgeUuid] = "#Firestorm LSL Bridge v2.31"
+        names[userHashHudUuid] = "#AO Control HUD"
+        tracker.updateMultiHud(1L, multiHudState, { wornHuds = it }, { visibilityChangeCount++ })
+        assertEquals(listOf(21L), wornHuds.map { it.localId })
+        assertEquals("#AO Control HUD", wornHuds.single().label)
+        assertEquals(listOf(21L), multiHudState.visibleHudIds)
+        assertEquals(2, visibilityChangeCount)
     }
 
     // ---- SharedSurfaceFrameRateApplier ----
@@ -1442,10 +1524,10 @@ class SharedWorldHelpersTest {
 
     @Test
     fun `both renderers delegate all seven helpers to shared modules without picking drift`() {
-        val filament = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val gles = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val hudControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedHudControlCoordinator.kt")
-        val pickingSupport = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedWorldPickingSupport.kt")
+        val filament = loadPackage("world", "app.linkpoint.viewer.world")
+        val gles = loadPackage("world", "app.linkpoint.viewer.world.gles") + "\n" + filament
+        val hudControls = loadPackage("world", "app.linkpoint.viewer.world.shared")
+        val pickingSupport = loadPackage("world", "app.linkpoint.viewer.world.shared", "SharedWorldPickingSupport")
 
         assertTrue("SharedHudControlCoordinator must use SharedWornHudTracker", hudControls.contains("SharedWornHudTracker("))
 
@@ -1453,7 +1535,6 @@ class SharedWorldHelpersTest {
             assertTrue("$name must use SharedWorldPickingSupport", src.contains("SharedWorldPickingSupport("))
             assertTrue("$name must use SharedViewportPickCoordinator", src.contains("SharedViewportPickCoordinator("))
             assertTrue("$name must use SharedHudControlCoordinator", src.contains("SharedHudControlCoordinator("))
-            assertTrue("$name must use SharedSurfaceFrameRateApplier", src.contains("SharedSurfaceFrameRateApplier("))
             assertTrue("$name must use SharedPredictivePreloadCoordinator", src.contains("SharedPredictivePreloadCoordinator("))
             assertTrue("$name must delegate isRiggedMeshObject", src.contains("= pickingSupport.isRiggedMeshObject(o)"))
             assertTrue("$name must delegate pickTransformForObject", src.contains("= pickingSupport.pickTransformForObject(o)"))
@@ -1464,6 +1545,25 @@ class SharedWorldHelpersTest {
             assertTrue("$name must delegate pick executor teardown to SharedViewportPickCoordinator", src.contains("viewportPicker.shutdown()"))
             assertFalse("$name must not keep a local pickExecutor field", src.contains("private val pickExecutor"))
             assertFalse("$name must not keep a local pickGeneration field", src.contains("private val pickGeneration"))
+        }
+
+        val allSurfaceRenderers = listOf(
+            "WorldRenderer" to filament,
+            "GlesWorldRenderer" to gles,
+            "PlanetRenderer" to loadPackage("world", "app.linkpoint.viewer.world"),
+            "GlesPlanetRenderer" to loadPackage("world", "app.linkpoint.viewer.world.gles"),
+            "OfflineDressingRoomRenderer" to loadPackage("world", "app.linkpoint.viewer.world"),
+            "OfflineBuildStudioRenderer" to loadPackage("world", "app.linkpoint.viewer.world"),
+            "ArSpatialInspectorRenderer" to loadPackage("world", "app.linkpoint.viewer.world"),
+        )
+        val requiredPacingTokens = listOf(
+            "SharedSurfaceFrameRateApplier(" to "SharedSurfaceFrameRateApplier",
+            "RenderPerformanceHintController.create(" to "RenderPerformanceHintController",
+        )
+        for ((name, src) in allSurfaceRenderers) {
+            for ((token, label) in requiredPacingTokens) {
+                assertTrue("$name must use $label", src.contains(token))
+            }
         }
 
         assertTrue(

@@ -24,19 +24,30 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.security.InvalidKeyException
+import java.security.KeyStoreException
+import java.security.ProviderException
+import java.security.UnrecoverableKeyException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import javax.crypto.AEADBadTagException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
+import kotlin.io.encoding.Base64
 
 private class InMemorySharedPreferences : SharedPreferences {
     val data = LinkedHashMap<String, Any?>()
     val getStringCalls = LinkedHashMap<String, Int>()
     var editCalls = 0
     var applyCalls = 0
+    var getAllCalls = 0
+    var containsCalls = 0
 
-    override fun getAll(): MutableMap<String, *> = LinkedHashMap(data)
+    override fun getAll(): MutableMap<String, *> {
+        getAllCalls++
+        return LinkedHashMap(data)
+    }
     override fun getString(key: String?, defValue: String?): String? {
         if (key != null) {
             getStringCalls[key] = (getStringCalls[key] ?: 0) + 1
@@ -50,7 +61,10 @@ private class InMemorySharedPreferences : SharedPreferences {
     override fun getLong(key: String?, defValue: Long): Long = (data[key] as? Long) ?: defValue
     override fun getFloat(key: String?, defValue: Float): Float = (data[key] as? Float) ?: defValue
     override fun getBoolean(key: String?, defValue: Boolean): Boolean = (data[key] as? Boolean) ?: defValue
-    override fun contains(key: String?): Boolean = data.containsKey(key)
+    override fun contains(key: String?): Boolean {
+        containsCalls++
+        return data.containsKey(key)
+    }
 
     override fun edit(): SharedPreferences.Editor {
         editCalls++
@@ -118,6 +132,19 @@ private class InMemorySharedPreferences : SharedPreferences {
 }
 
 class PrefsCustomGridTest {
+
+    @Test
+    fun addingOrEditingExistingPinnedGridCannotReplaceOrDropItsFingerprint() {
+        val prefs = Prefs(InMemorySharedPreferences())
+        val pin = List(32) { "AA" }.joinToString(":")
+        val grid = Grid(key = "custom-pinned-lan", label = "LAN", loginUrl = "https://192.168.1.42:9000/login", tlsFingerprintSha256 = pin)
+        val _ = prefs.addCustomGrid(grid)
+        for (replacement in listOf(grid.copy(tlsFingerprintSha256 = null), grid.copy(tlsFingerprintSha256 = List(32) { "BB" }.joinToString(":")), grid.copy(allowInsecureTls = true))) {
+            assertTrue(runCatching { prefs.addCustomGrid(replacement) }.isFailure)
+            assertTrue(runCatching { prefs.updateCustomGrid(grid.key, replacement) }.isFailure)
+            assertEquals(pin, prefs.loadCustomGrids().single().tlsFingerprintSha256)
+        }
+    }
 
     @Test
     fun customGridsPersistDeduplicateAndResetActiveGridOnDelete() {
@@ -495,6 +522,79 @@ class PrefsCustomGridTest {
             LayoutPackPrefsMigration.readPaletteKey(sp, startedWithEmptyPrefs = true),
         )
         assertEquals(2, sp.editCalls)
+    }
+
+    @Test
+    fun upgradingStoreWithOnlyGesturesEnabledPreservesPolishedAndInk() {
+        val sp = InMemorySharedPreferences()
+        sp.data[Prefs.KEY_GESTURES_ENABLED] = false
+
+        val prefs = Prefs(sp)
+        assertEquals(LayoutPackPrefsMigration.LEGACY_DEFAULT_LAYOUT_KEY, prefs.layoutKey)
+        assertEquals(LayoutPackPrefsMigration.LEGACY_DEFAULT_PALETTE_KEY, prefs.paletteKey)
+        assertEquals(LayoutPackPrefsMigration.LEGACY_DEFAULT_LAYOUT_KEY, sp.data[LayoutPackPrefsMigration.KEY_LAYOUT])
+        assertEquals(LayoutPackPrefsMigration.LEGACY_DEFAULT_PALETTE_KEY, sp.data[LayoutPackPrefsMigration.KEY_PALETTE])
+        assertEquals(0, sp.getAllCalls)
+    }
+
+    @Test
+    fun freshInstallWritingOnlyGesturesEnabledKeepsM3DefaultsAcrossColdStart() {
+        val sp = InMemorySharedPreferences()
+
+        // Session 1: empty construction writes nothing; writing only gesturesEnabled persists both M3 markers
+        val session1 = Prefs(sp)
+        assertEquals(0, sp.editCalls)
+        assertTrue(sp.data.isEmpty())
+
+        session1.gesturesEnabled = false
+        assertEquals(1, sp.editCalls)
+        assertEquals(false, sp.data[Prefs.KEY_GESTURES_ENABLED])
+        assertEquals(true, sp.data[LayoutPackPrefsMigration.KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3])
+        assertEquals(true, sp.data[LayoutPackPrefsMigration.KEY_DEFAULT_PALETTE_MIGRATED_TO_M3])
+
+        // Subsequent writes skip repeated sentinel checks once markers are cached as persisted
+        val containsBeforeSecondWrite = sp.containsCalls
+        session1.gesturesEnabled = true
+        assertEquals(2, sp.editCalls)
+        assertEquals(containsBeforeSecondWrite, sp.containsCalls)
+
+        // Session 2: cold start keeps M3 defaults with zero sp.all scans and zero extra edits
+        val session2 = Prefs(sp)
+        assertEquals(Prefs.DEFAULT_LAYOUT_KEY, session2.layoutKey)
+        assertEquals(Prefs.DEFAULT_PALETTE_KEY, session2.paletteKey)
+        assertFalse(sp.contains(LayoutPackPrefsMigration.KEY_LAYOUT))
+        assertFalse(sp.contains(LayoutPackPrefsMigration.KEY_PALETTE))
+        assertEquals(2, sp.editCalls)
+        assertEquals(0, sp.getAllCalls)
+    }
+
+    @Test
+    fun hasLegacyPrefsPerformsZeroSpAllCallsAndMigratedStoreBypassesSentinelScan() {
+        val emptySp = InMemorySharedPreferences()
+        assertFalse(LayoutPackPrefsMigration.hasLegacyPrefs(emptySp))
+        assertEquals(0, emptySp.getAllCalls)
+
+        val legacySp = InMemorySharedPreferences()
+        legacySp.data[Prefs.KEY_GESTURES_ENABLED] = false
+        assertTrue(LayoutPackPrefsMigration.hasLegacyPrefs(legacySp))
+        assertEquals(0, legacySp.getAllCalls)
+
+        val migratedSp = InMemorySharedPreferences()
+        migratedSp.data[LayoutPackPrefsMigration.KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3] = true
+        migratedSp.data[LayoutPackPrefsMigration.KEY_DEFAULT_PALETTE_MIGRATED_TO_M3] = true
+        migratedSp.data[Prefs.KEY_GESTURES_ENABLED] = false
+        migratedSp.containsCalls = 0
+        migratedSp.getAllCalls = 0
+        migratedSp.editCalls = 0
+
+        val prefs = Prefs(migratedSp)
+        assertEquals(0, migratedSp.getAllCalls)
+        assertEquals(0, migratedSp.editCalls)
+        assertEquals(2, migratedSp.containsCalls)
+        assertEquals(Prefs.DEFAULT_LAYOUT_KEY, prefs.layoutKey)
+        assertEquals(Prefs.DEFAULT_PALETTE_KEY, prefs.paletteKey)
+        assertEquals(0, migratedSp.getAllCalls)
+        assertEquals(0, migratedSp.editCalls)
     }
 
     @Test
@@ -1522,5 +1622,255 @@ class PrefsCustomGridTest {
         assertFalse(sp.contains(customAliceLegacyKey))
         assertEquals(MediaFilterRules.EMPTY, prefs.loadMediaFilterRules(customAliceScope, customAliceLegacy))
         assertEquals(bobAgniRules, prefs.loadMediaFilterRules(agniBobScope))
+    }
+
+    @Test
+    fun updateCustomGridPurgesOldGridCacheKeyPrefsWhilePreservingCredentialsAndSharedScopes() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+
+        val grid1 = Grid(
+            key = "custom-migrate",
+            label = "Migrate Grid",
+            loginUrl = "https://old.migrate.example.test:8002/",
+        )
+        val grid2 = Grid(
+            key = "custom-other",
+            label = "Other Grid",
+            loginUrl = "https://other.example.test:8002/",
+        )
+        val _ = prefs.addCustomGrid(grid1)
+        val _ = prefs.addCustomGrid(grid2)
+
+        val oldScope = GridCacheKey.fromGrid(grid1)
+        val otherScope = GridCacheKey.fromGrid(grid2)
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+
+        val account = SavedAccountProfile(
+            gridKey = grid1.key,
+            gridLabel = grid1.label,
+            residentName = "Alice Migrate",
+        )
+        val _ = prefs.upsertSavedAccount(account)
+        val pwdKey = AccountKey.passwordStorageKey(grid1.key, account.residentName)
+        val mfaKey = AccountKey.mfaStorageKey(grid1.key, account.residentName)
+        sp.edit()
+            .putString(pwdKey, "encrypted-pwd")
+            .putString(mfaKey, "encrypted-mfa")
+            .apply()
+        prefs.setTosAccepted(grid1.key, true)
+
+        val oldAccountScope = prefs.canonicalAccountScope(grid1.key, account.residentName)
+        val otherAccountScope = prefs.canonicalAccountScope(grid2.key, account.residentName)
+        val agniAccountScope = prefs.canonicalAccountScope(Grid.AGNI.key, account.residentName)
+
+        // Seed grid-scoped and account-scoped prefs under oldScope, otherScope, and agniScope.
+        val agentId = UUID.randomUUID()
+        val oldRecentTeleportsKey = "recent_teleports_$oldScope"
+        val oldMuteRawKey = "mute_raw_${oldScope}_$agentId"
+        val oldCachedFavoritesKey = "cached_favorites_${oldScope}_$agentId"
+        val otherRecentTeleportsKey = "recent_teleports_$otherScope"
+        val agniRecentTeleportsKey = "recent_teleports_$agniScope"
+        sp.edit()
+            .putString(oldRecentTeleportsKey, "OldRegion")
+            .putString(oldMuteRawKey, "old-mutes")
+            .putString(oldCachedFavoritesKey, "old-favorites")
+            .putString(otherRecentTeleportsKey, "OtherRegion")
+            .putString(agniRecentTeleportsKey, "AgniRegion")
+            .apply()
+
+        val oldMediaRules = MediaFilterRules(allowedDomains = listOf("old.stream.example"))
+        val otherMediaRules = MediaFilterRules(allowedDomains = listOf("other.stream.example"))
+        val agniMediaRules = MediaFilterRules(allowedDomains = listOf("agni.stream.example"))
+        prefs.saveMediaFilterRules(oldAccountScope, oldMediaRules)
+        prefs.saveMediaFilterRules(otherAccountScope, otherMediaRules)
+        prefs.saveMediaFilterRules(agniAccountScope, agniMediaRules)
+
+        val vipId = UUID.randomUUID()
+        prefs.saveVipFriendIds(oldAccountScope, setOf(vipId))
+        prefs.saveVipFriendIds(otherAccountScope, setOf(vipId))
+        prefs.saveVipFriendIds(agniAccountScope, setOf(vipId))
+
+        // 1. Same-URL edit preserves oldScope preferences.
+        val _ = prefs.updateCustomGrid(grid1.key, grid1.copy(label = "Migrate Grid Renamed"))
+        assertEquals("OldRegion", sp.getString(oldRecentTeleportsKey, null))
+        assertEquals(oldMediaRules, prefs.loadMediaFilterRules(oldAccountScope))
+        assertEquals(setOf(vipId), prefs.loadVipFriendIds(oldAccountScope))
+
+        // 2. URL change purges oldScope grid-scoped and account-scoped prefs while keeping credentials & other grids.
+        val updated = prefs.updateCustomGrid(
+            grid1.key,
+            grid1.copy(
+                label = "Migrate Grid v2",
+                loginUrl = "https://new.migrate.example.test:9000/",
+            ),
+        )
+        val newScope = GridCacheKey.fromGrid(updated.first { it.key == grid1.key })
+        assertTrue(oldScope != newScope)
+
+        assertFalse(sp.contains(oldRecentTeleportsKey))
+        assertFalse(sp.contains(oldMuteRawKey))
+        assertFalse(sp.contains(oldCachedFavoritesKey))
+        assertEquals(MediaFilterRules.EMPTY, prefs.loadMediaFilterRules(oldAccountScope))
+        assertTrue(prefs.loadVipFriendIds(oldAccountScope).isEmpty())
+
+        // Credentials, MFA tokens, ToS flags, and saved accounts remain intact under existingGrid.key.
+        assertEquals(listOf(account), prefs.loadSavedAccounts())
+        assertEquals("encrypted-pwd", sp.getString(pwdKey, null))
+        assertEquals("encrypted-mfa", sp.getString(mfaKey, null))
+        assertTrue(prefs.tosAccepted(grid1.key))
+
+        // Unrelated custom grid and preset grid preferences remain intact.
+        assertEquals("OtherRegion", sp.getString(otherRecentTeleportsKey, null))
+        assertEquals("AgniRegion", sp.getString(agniRecentTeleportsKey, null))
+        assertEquals(otherMediaRules, prefs.loadMediaFilterRules(otherAccountScope))
+        assertEquals(agniMediaRules, prefs.loadMediaFilterRules(agniAccountScope))
+        assertEquals(setOf(vipId), prefs.loadVipFriendIds(otherAccountScope))
+        assertEquals(setOf(vipId), prefs.loadVipFriendIds(agniAccountScope))
+
+        // 3. Editing an alias grid whose oldScope is shared with Grid.LOCAL preserves Grid.LOCAL's prefs.
+        val localAlias = Grid(
+            key = "custom-local-alias",
+            label = "Local Alias",
+            loginUrl = Grid.LOCAL.loginUrl,
+            allowCleartextCaps = true,
+        )
+        val _ = prefs.addCustomGrid(localAlias)
+        val localScope = GridCacheKey.fromGrid(Grid.LOCAL)
+        assertEquals(localScope, GridCacheKey.fromGrid(localAlias))
+        val localRecentTeleportsKey = "recent_teleports_$localScope"
+        val localAccountScope = prefs.canonicalAccountScope(Grid.LOCAL.key, account.residentName)
+        sp.edit().putString(localRecentTeleportsKey, "LocalRegion").apply()
+        prefs.saveVipFriendIds(localAccountScope, setOf(vipId))
+
+        val _ = prefs.updateCustomGrid(
+            localAlias.key,
+            localAlias.copy(loginUrl = "https://moved-alias.example.test:8002/"),
+        )
+        assertEquals("LocalRegion", sp.getString(localRecentTeleportsKey, null))
+        assertEquals(setOf(vipId), prefs.loadVipFriendIds(localAccountScope))
+    }
+
+    @Test
+    fun secretStoreRecoversFromUnrecoverableAliasAndUnblocksPrefsCredentials() {
+        val sp = InMemorySharedPreferences()
+        val backend = FakeKeyStoreKeyBackend()
+        val alias = "linkpoint_secrets"
+        val initialStore = SecretStore(sp, alias = alias, keyBackend = backend)
+        val initialPrefs = Prefs(sp = sp, secrets = initialStore)
+
+        initialPrefs.savePassword(Grid.AGNI.key, "Alice Resident", "old-password")
+        initialPrefs.saveMfaHash(Grid.AGNI.key, "Alice Resident", "old-mfa-hash")
+        val initialAccessCode = initialPrefs.localGridAccessCode
+        assertEquals(8, initialAccessCode.length)
+        assertEquals(1, backend.generateCalls.get())
+
+        // Simulate Android OS upgrade invalidating the Keystore alias with UnrecoverableKeyException.
+        backend.markUnrecoverable(alias)
+        val recoveredStore = SecretStore(sp, alias = alias, keyBackend = backend)
+        val recoveredPrefs = Prefs(sp = sp, secrets = recoveredStore)
+
+        // Reading localGridAccessCode resets the broken alias, regenerates the key, and persists a new code
+        // without throwing IllegalStateException.
+        val recoveredAccessCode = recoveredPrefs.localGridAccessCode
+        assertEquals(8, recoveredAccessCode.length)
+        assertEquals(listOf(alias), backend.deletedAliases)
+        assertEquals(2, backend.generateCalls.get())
+
+        // Subsequent credential and MCP token writes succeed under the regenerated alias.
+        recoveredPrefs.savePassword(Grid.AGNI.key, "Alice Resident", "new-password")
+        recoveredPrefs.saveMfaHash(Grid.AGNI.key, "Alice Resident", "new-mfa-hash")
+        val mcpBearer = recoveredPrefs.mcpBearerToken
+        assertEquals("new-password", recoveredPrefs.savedPassword(Grid.AGNI.key, "Alice Resident"))
+        assertEquals("new-mfa-hash", recoveredPrefs.mfaHash(Grid.AGNI.key, "Alice Resident"))
+        assertTrue(mcpBearer.length >= 22)
+        assertEquals(1, backend.deletedAliases.size)
+    }
+
+    @Test
+    fun secretStoreRecoversFromCipherInitInvalidationWithSingleRetry() {
+        val sp = InMemorySharedPreferences()
+        val backend = FakeKeyStoreKeyBackend()
+        val alias = "linkpoint_secrets"
+
+        // Case 1: InvalidKeyException on Cipher.init triggers deleteEntry + regenerate + single write retry.
+        backend.setKey(alias, FakeKeyStoreKeyBackend.invalidLengthAesKey())
+        val store1 = SecretStore(sp, alias = alias, keyBackend = backend)
+        store1.put("k_invalid_key", "recovered-after-invalid-key")
+        assertEquals("recovered-after-invalid-key", store1.get("k_invalid_key"))
+        assertEquals(listOf(alias), backend.deletedAliases)
+        assertEquals(1, backend.generateCalls.get())
+
+        // Case 2: Key-initialization ProviderException on Cipher.init also triggers deleteEntry + regenerate + retry.
+        backend.setKey(alias, FakeKeyStoreKeyBackend.providerExceptionOnInitKey())
+        val store2 = SecretStore(sp, alias = alias, keyBackend = backend)
+        store2.put("k_provider_err", "recovered-after-provider-exception")
+        assertEquals("recovered-after-provider-exception", store2.get("k_provider_err"))
+        assertEquals(listOf(alias, alias), backend.deletedAliases)
+        assertEquals(2, backend.generateCalls.get())
+    }
+
+    @Test
+    fun secretStoreSingleEntryCiphertextCorruptionDoesNotDeleteHealthyAlias() {
+        val sp = InMemorySharedPreferences()
+        val backend = FakeKeyStoreKeyBackend()
+        val alias = "linkpoint_secrets"
+        val store = SecretStore(sp, alias = alias, keyBackend = backend)
+
+        store.put("healthy", "still-readable")
+        store.put("bad_base64", "will-be-corrupted")
+        store.put("tampered_gcm", "will-be-tampered")
+
+        // 1. Corrupt Base64 entry.
+        sp.data["bad_base64"] = "!!!not-valid-base64!!!"
+        assertEquals("", store.get("bad_base64"))
+        assertFalse(sp.contains("bad_base64"))
+
+        // 2. Tamper with GCM ciphertext tag bytes (triggers AEADBadTagException).
+        val encoded = sp.data["tampered_gcm"] as String
+        val raw = Base64.Default.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(encoded)
+        raw[raw.lastIndex] = (raw[raw.lastIndex].toInt() xor 0xFF).toByte()
+        sp.data["tampered_gcm"] = Base64.Default.encode(raw)
+        assertEquals("", store.get("tampered_gcm"))
+        assertFalse(sp.contains("tampered_gcm"))
+
+        // Healthy alias must never be deleted and sibling secrets remain intact.
+        assertTrue(backend.deletedAliases.isEmpty())
+        assertEquals(1, backend.generateCalls.get())
+        assertEquals("still-readable", store.get("healthy"))
+    }
+
+    @Test
+    fun secretStoreFailsClosedWithoutPlaintextWhenHardwareUnavailableOrRetryExhausted() {
+        val sp = InMemorySharedPreferences()
+        val alias = "linkpoint_secrets"
+
+        // Case 1: KeyStoreException (hardware unavailable) fails closed without deleting alias or writing plaintext.
+        val unavailableBackend = FakeKeyStoreKeyBackend().apply {
+            loadFailure = { KeyStoreException("AndroidKeyStore hardware unavailable") }
+        }
+        val unavailableStore = SecretStore(sp, alias = alias, keyBackend = unavailableBackend)
+        unavailableStore.put("secret", "must-not-be-plaintext")
+        assertFalse(sp.contains("secret"))
+        assertTrue(unavailableBackend.deletedAliases.isEmpty())
+
+        // Case 2: Broken backend keeps returning an invalid key even after regeneration -> bounded to 1 retry.
+        val permanentlyBrokenBackend = FakeKeyStoreKeyBackend().apply {
+            setKey(alias, FakeKeyStoreKeyBackend.invalidLengthAesKey())
+            generatedKeyFactory = { FakeKeyStoreKeyBackend.invalidLengthAesKey() }
+        }
+        val brokenStore = SecretStore(sp, alias = alias, keyBackend = permanentlyBrokenBackend)
+        brokenStore.put("secret", "must-not-recurse")
+        assertFalse(sp.contains("secret"))
+        assertEquals(listOf(alias), permanentlyBrokenBackend.deletedAliases)
+        assertEquals(1, permanentlyBrokenBackend.generateCalls.get())
+
+        // Verify failure classification contract directly.
+        assertTrue(AndroidKeyStoreKeyManager.isPermanentKeyFailure(UnrecoverableKeyException("gone"), isKeyInitialization = true))
+        assertTrue(AndroidKeyStoreKeyManager.isPermanentKeyFailure(InvalidKeyException("bad"), isKeyInitialization = true))
+        assertTrue(AndroidKeyStoreKeyManager.isPermanentKeyFailure(ProviderException("init"), isKeyInitialization = true))
+        assertFalse(AndroidKeyStoreKeyManager.isPermanentKeyFailure(ProviderException("doFinal"), isKeyInitialization = false))
+        assertFalse(AndroidKeyStoreKeyManager.isPermanentKeyFailure(AEADBadTagException("tag"), isKeyInitialization = false))
+        assertFalse(AndroidKeyStoreKeyManager.isPermanentKeyFailure(KeyStoreException("hw"), isKeyInitialization = true))
     }
 }
