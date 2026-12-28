@@ -165,4 +165,118 @@ class NavigationLayoutProjectionMapperTest {
             ),
         )
     }
+
+    @Test
+    fun workflowPresetsProjectPromotedDestinationsIntoPivotItemsAndKeepMoreInOverflow() {
+        val social = NavigationLayoutPreset.SOCIAL.toSettings().toProjection()
+        assertEquals(NavDestination.GROUPS, social.pivotItems[2])
+        assertEquals(
+            listOf(
+                NavDestination.CHAT,
+                NavDestination.FRIENDS,
+                NavDestination.GROUPS,
+                NavDestination.RADAR,
+                NavDestination.WORLD,
+                NavDestination.OUTFITS,
+            ),
+            social.pivotItems,
+        )
+        assertFalse(NavDestination.MORE in social.pivotItems)
+        assertTrue(NavDestination.MORE in social.overflowItems)
+        assertEquals(social.wideItems.filterNot { it in social.pivotItems }, social.overflowItems)
+
+        val builder = NavigationLayoutPreset.BUILDER.toSettings().toProjection()
+        assertTrue(NavDestination.OBJECTS in builder.pivotItems)
+        assertTrue(NavDestination.PARCEL in builder.pivotItems)
+        assertTrue(builder.pivotItems.indexOf(NavDestination.OBJECTS) < builder.pivotItems.indexOf(NavDestination.CHAT))
+        assertTrue(builder.pivotItems.indexOf(NavDestination.PARCEL) < builder.pivotItems.indexOf(NavDestination.CHAT))
+        assertFalse(NavDestination.MORE in builder.pivotItems)
+        assertTrue(NavDestination.MORE in builder.overflowItems)
+        assertEquals(builder.wideItems.filterNot { it in builder.pivotItems }, builder.overflowItems)
+
+        val explorer = NavigationLayoutPreset.EXPLORER.toSettings().toProjection()
+        assertEquals(NavDestination.MAP, explorer.pivotItems[1])
+        assertEquals(
+            listOf(
+                NavDestination.WORLD,
+                NavDestination.MAP,
+                NavDestination.RADAR,
+                NavDestination.CHAT,
+                NavDestination.INVENTORY,
+                NavDestination.FRIENDS,
+            ),
+            explorer.pivotItems,
+        )
+        assertFalse(NavDestination.MORE in explorer.pivotItems)
+        assertTrue(NavDestination.MORE in explorer.overflowItems)
+        assertEquals(explorer.wideItems.filterNot { it in explorer.pivotItems }, explorer.overflowItems)
+    }
+
+    @Test
+    fun customOrderHiddenTabsAndCompactPrimarySlotsBoundPivotItemsWhileRetainingWorld() {
+        val mapFirstHiddenInventory = NavigationLayoutSettings.DEFAULT
+            .swap(NavigationLayoutSettings.KEY_CHAT, NavigationLayoutSettings.KEY_MAP)
+            .withHidden(NavigationLayoutSettings.KEY_INVENTORY, true)
+            .withCompactPrimarySlots(4)
+            .toProjection()
+        assertEquals(4, mapFirstHiddenInventory.pivotItems.size)
+        assertEquals(NavDestination.MAP, mapFirstHiddenInventory.pivotItems.first())
+        assertFalse(NavDestination.INVENTORY in mapFirstHiddenInventory.pivotItems)
+        assertTrue(NavDestination.WORLD in mapFirstHiddenInventory.pivotItems)
+        assertFalse(NavDestination.MORE in mapFirstHiddenInventory.pivotItems)
+        assertTrue(NavDestination.MORE in mapFirstHiddenInventory.overflowItems)
+
+        val socialFourSlots = NavigationLayoutPreset.SOCIAL.toSettings()
+            .withCompactPrimarySlots(4)
+            .toProjection()
+        assertEquals(4, socialFourSlots.pivotItems.size)
+        assertEquals(
+            listOf(
+                NavDestination.CHAT,
+                NavDestination.FRIENDS,
+                NavDestination.GROUPS,
+                NavDestination.WORLD,
+            ),
+            socialFourSlots.pivotItems,
+        )
+        assertTrue(NavDestination.RADAR in socialFourSlots.overflowItems)
+        assertTrue(NavDestination.MORE in socialFourSlots.overflowItems)
+
+        val socialFiveSlots = NavigationLayoutPreset.SOCIAL.toSettings()
+            .withCompactPrimarySlots(5)
+            .toProjection()
+        assertEquals(5, socialFiveSlots.pivotItems.size)
+        assertEquals(NavDestination.GROUPS, socialFiveSlots.pivotItems[2])
+        assertTrue(NavDestination.WORLD in socialFiveSlots.pivotItems)
+        assertFalse(NavDestination.MORE in socialFiveSlots.pivotItems)
+        assertTrue(NavDestination.MORE in socialFiveSlots.overflowItems)
+    }
+
+    @Test
+    fun movingWorldToEndOfDestinationOrderRetainsWorldInPivotItemsWithoutDuplicates() {
+        val worldLastOrder = NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER
+            .filterNot { it == NavigationLayoutSettings.KEY_WORLD } + NavigationLayoutSettings.KEY_WORLD
+        val projection = NavigationLayoutSettings(
+            destinationOrder = worldLastOrder,
+            compactPrimarySlots = 5,
+        ).toProjection()
+
+        assertEquals(5, projection.pivotItems.size)
+        assertEquals(projection.pivotItems.distinct(), projection.pivotItems)
+        assertEquals(NavDestination.WORLD, projection.pivotItems.last())
+        assertEquals(
+            listOf(
+                NavDestination.CHAT,
+                NavDestination.FRIENDS,
+                NavDestination.MAP,
+                NavDestination.INVENTORY,
+                NavDestination.WORLD,
+            ),
+            projection.pivotItems,
+        )
+        assertFalse(NavDestination.MORE in projection.pivotItems)
+        assertTrue(NavDestination.RADAR in projection.overflowItems)
+        assertTrue(NavDestination.MORE in projection.overflowItems)
+        assertEquals(projection.wideItems.filterNot { it in projection.pivotItems }, projection.overflowItems)
+    }
 }

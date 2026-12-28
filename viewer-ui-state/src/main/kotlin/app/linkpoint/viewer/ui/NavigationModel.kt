@@ -296,9 +296,9 @@ fun NavigationLayoutSettings.toProjection(
     val pivot = if (effective.isDefault) {
         NavDestination.COMPACT_PIVOT_ITEMS
     } else {
-        enforceRequiredDestinations(
-            candidates = wide.filter { it in NavDestination.COMPACT_PIVOT_ITEMS },
-            required = setOf(NavDestination.WORLD),
+        buildPivotItems(
+            wide = wide,
+            maxSlots = effective.compactPrimarySlots,
         )
     }
     return NavigationLayoutProjection(
@@ -307,6 +307,24 @@ fun NavigationLayoutSettings.toProjection(
         pivotItems = pivot,
         overflowItems = wide.filterNot { it in pivot },
     )
+}
+
+private fun buildPivotItems(
+    wide: List<NavDestination>,
+    maxSlots: Int,
+): List<NavDestination> {
+    val eligible = wide.filter { it != NavDestination.MORE }.distinct()
+    val slotCap = maxSlots.coerceAtLeast(1)
+    val selected = eligible.take(slotCap).toMutableList()
+    if (NavDestination.WORLD !in selected) {
+        val replaceIndex = selected.indexOfLast { it != NavDestination.WORLD }
+        if (replaceIndex >= 0) {
+            selected[replaceIndex] = NavDestination.WORLD
+        } else {
+            selected += NavDestination.WORLD
+        }
+    }
+    return selected
 }
 
 /**
