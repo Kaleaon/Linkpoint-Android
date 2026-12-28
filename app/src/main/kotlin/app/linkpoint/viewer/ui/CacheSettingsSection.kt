@@ -19,9 +19,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.SdStorage
 import androidx.compose.material3.ButtonDefaults
@@ -58,9 +55,12 @@ import app.linkpoint.core.cache.BucketStats
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.CacheOverview
 import app.linkpoint.core.cache.GridCacheSummary
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.clearAllSavedPasswords
+import app.linkpoint.viewer.data.savedPasswordCount
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -78,7 +78,6 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -302,7 +301,7 @@ internal fun CacheOperationStatusBanner(
                     .testTag("settings_cache_operation_banner"),
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.primary.copy(alpha = 0.45f),
+                borderColor = cs.primary,
             ) {
                 Row(
                     modifier = Modifier
@@ -312,7 +311,7 @@ internal fun CacheOperationStatusBanner(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.CheckCircle,
+                        imageVector = LinkpointIcons.Status.CheckCircle,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier.size(16.dp),
@@ -336,7 +335,7 @@ internal fun CacheOperationStatusBanner(
                     .testTag("settings_cache_operation_banner"),
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.error.copy(alpha = 0.6f),
+                borderColor = cs.error,
             ) {
                 Row(
                     modifier = Modifier
@@ -346,7 +345,7 @@ internal fun CacheOperationStatusBanner(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.ErrorOutline,
+                        imageVector = LinkpointIcons.Status.ErrorOutline,
                         contentDescription = null,
                         tint = cs.error,
                         modifier = Modifier.size(16.dp),
@@ -378,6 +377,8 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
     val showCache = mode != CacheSectionMode.PREFS
     item(key = "setting_storage_cache_panel") {
         val overview by host.cacheOverview.collectAsStateWithLifecycle()
+        val sessionState by host.session.state.collectAsStateWithLifecycle()
+        val isSessionConnected = sessionState != ConnectionState.DISCONNECTED
         val cacheOperationState by host.cacheOperationState.collectAsStateWithLifecycle()
         val isCacheBusy = cacheOperationState is CacheOperationState.Running
         val activeGridLabel by host.activeGridDisplayLabel.collectAsStateWithLifecycle()
@@ -525,6 +526,11 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
                     host.clearAllCaches()
                 },
                 onDismiss = { confirmClearCurrentGrid = false },
+                isSessionConnected = isSessionConnected,
+                onConfirmAndRelog = {
+                    confirmClearCurrentGrid = false
+                    host.clearCachesAndRelog(clearAllGrids = false)
+                },
                 confirmTestTag = "settings_cache_clear_current_grid_confirm",
             )
         }
@@ -537,6 +543,11 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
                     host.clearAllGridCaches()
                 },
                 onDismiss = { confirmClearAllGrids = false },
+                isSessionConnected = isSessionConnected,
+                onConfirmAndRelog = {
+                    confirmClearAllGrids = false
+                    host.clearCachesAndRelog(clearAllGrids = true)
+                },
                 confirmTestTag = "settings_cache_clear_all_grids_confirm",
             )
         }
@@ -589,6 +600,11 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
                     host.clearGridCache(target.gridKey)
                 },
                 onDismiss = { pendingClearGrid = null },
+                isSessionConnected = isSessionConnected,
+                onConfirmAndRelog = {
+                    pendingClearGrid = null
+                    host.clearCachesAndRelog(clearAllGrids = false, targetGridKey = target.gridKey)
+                },
                 confirmTestTag = "settings_cache_clear_grid_confirm",
                 dismissTestTag = "settings_cache_clear_grid_dismiss",
             )
@@ -638,6 +654,9 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
 
     AssetCacheManager.CONTRIBUTOR_INVENTORY_SNAPSHOTS ->
         stringResource(R.string.settings_cache_shared_inventory_snapshots_label)
+
+    AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_DIGEST ->
+        stringResource(R.string.settings_cache_shared_group_notice_digest_label)
 
     AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL_THUMBNAILS ->
         stringResource(R.string.settings_cache_shared_snapshot_journal_thumbnails_label)
@@ -692,6 +711,18 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
 
     AssetCacheManager.CONTRIBUTOR_COLLADA_EXPORT_STAGE ->
         stringResource(R.string.settings_cache_shared_collada_export_stage_label)
+
+    AssetCacheManager.CONTRIBUTOR_SPATIAL_PINS ->
+        stringResource(R.string.settings_cache_shared_spatial_pins_label)
+
+    AssetCacheManager.CONTRIBUTOR_PERFORMANCE_DECK ->
+        stringResource(R.string.settings_cache_shared_performance_deck_label)
+
+    AssetCacheManager.CONTRIBUTOR_GESTURE_SOUNDBOARD ->
+        stringResource(R.string.settings_cache_shared_gesture_soundboard_label)
+
+    AssetCacheManager.CONTRIBUTOR_SCRIPT_DIALOG_SHORTCUTS ->
+        stringResource(R.string.settings_cache_shared_script_dialog_shortcuts_label)
 
     else ->
         contributorId
@@ -977,7 +1008,7 @@ private fun CacheBudgetAndLocationControls(
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         for (presetMb in CACHE_PRESETS_MB) {
-            ThemedHudChip(
+            ThemedChip(
                 label = cachePresetLabel(presetMb),
                 selected = sliderMb == presetMb,
                 role = Role.RadioButton,
@@ -1182,7 +1213,7 @@ private fun CacheBackgroundMaintenancePanel(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             for (presetMb in MIN_FREE_DISK_PRESETS_MB) {
-                ThemedHudChip(
+                ThemedChip(
                     label = cachePresetLabel(presetMb),
                     selected = minFreeMb == presetMb,
                     role = Role.RadioButton,
@@ -1268,7 +1299,7 @@ private fun CacheBackgroundMaintenancePanel(
                 .testTag("settings_cache_purge_now"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Icon(Icons.Filled.DeleteSweep, contentDescription = null)
+            Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.settings_cache_settings_purge_older_assets_now))
         }

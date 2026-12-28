@@ -335,10 +335,9 @@ class FrameTimingBenchmark {
                 assumeTrue("Skipping $hardwareVulkanMessage", probe.isHardwareVulkan11Supported)
             }
         }
-        // GLSurfaceView renders on GLThread, so Choreographer+RenderThread may emit as few as
-        // one paired frame per iteration on headless aosp-atd. Enforce at least 5 iterations for
-        // OpenGL ES cases, and for Filament / Filament Vulkan when hardware Vulkan mode is active,
-        // so physical runs always meet report_benchmarks.py's minSamples=5 floor.
+        // Enforce at least 5 iterations across all backends (OpenGL ES, Filament, and Filament
+        // Vulkan) so emulator and physical runs always meet report_benchmarks.py's minSamples=5
+        // floor even when instrumentation arguments request fewer iterations.
         val minIterations = resolveMinIterations(
             backend = backend,
             requireHardwareVulkan = BenchmarkConfig.resolveRequireHardwareVulkan(),
@@ -417,6 +416,14 @@ class FrameTimingBenchmark {
                     BenchmarkConfig.triggerBenchmarkTeleport(
                         device = device,
                         regionName = nextRegion.name,
+                        transitionFailureDetails = {
+                            "region=${server.activeRegion.index}/${nextRegion.index}, " +
+                                "seed=${server.seedRequestCount}/${prevSeedCount + 1}, " +
+                                "completedTeleports=${server.completedTeleportCount}/${prevCompletedTeleports + 1}, " +
+                                "targetTextures=${server.textureFetchCountForRegion(nextRegion.index)}/1, " +
+                                "targetMeshes=${server.meshFetchCountForRegion(nextRegion.index)}/1, " +
+                                "routes=${server.teleportRouteDiagnostics()}"
+                        },
                         waitForTransition = {
                             server.waitForRegionTransition(
                                 expectedRegionIndex = nextRegion.index,
@@ -440,6 +447,8 @@ class FrameTimingBenchmark {
                 Log.i(
                     "FrameTimingBenchmark",
                     "Completed $backendLabel/${workload.argValue}: " +
+                        "manifestVersion=${server.manifestVersion}, tier=${server.tierSpec.id}, " +
+                        "executionMode=${server.executionMode}, " +
                         "rendererFrameCount=$rendererFrameCount, ${server.diagnosticSummary()}",
                 )
                 assertTrue(
@@ -457,15 +466,13 @@ class FrameTimingBenchmark {
                         "(${server.diagnosticSummary()})",
                     server.textureHits > 0,
                 )
-                assertTrue(
-                    "Expected non-zero meshHits during $backendLabel/${workload.argValue} " +
-                        "(${server.diagnosticSummary()})",
-                    server.meshHits > 0,
+                verifyMeshHits(
+                    meshCount = server.tierSpec.meshCount,
+                    meshHits = server.meshHits,
+                    context = "$backendLabel/${workload.argValue}",
+                    summary = server.diagnosticSummary(),
                 )
-                if (workload == BenchmarkWorkload.DENSE_PBR ||
-                    workload == BenchmarkWorkload.CROWDED_AVATARS ||
-                    workload == BenchmarkWorkload.TELEPORT_CHURN
-                ) {
+                if (server.tierSpec.usesPbrMaterials) {
                     assertTrue(
                         "Expected non-zero ViewerAsset PBR material fetches during " +
                             "$backendLabel/${workload.argValue} (${server.diagnosticSummary()})",
@@ -492,8 +499,9 @@ class FrameTimingBenchmark {
     }
 
     companion object {
-        private const val MIN_GLES_FRAME_ITERATIONS = 5
-        private const val MIN_HARDWARE_FRAME_ITERATIONS = 5
+        private const val MIN_FRAME_ITERATIONS = 5
+        private const val MIN_GLES_FRAME_ITERATIONS = MIN_FRAME_ITERATIONS
+        private const val MIN_HARDWARE_FRAME_ITERATIONS = MIN_FRAME_ITERATIONS
 
         internal fun resolveMinIterations(
             backend: BenchmarkBackend,
@@ -505,7 +513,26 @@ class FrameTimingBenchmark {
                 (backend == BenchmarkBackend.FILAMENT || backend == BenchmarkBackend.FILAMENT_VULKAN) ->
                 MIN_HARDWARE_FRAME_ITERATIONS
 
-            else -> 1
+            else -> MIN_FRAME_ITERATIONS
+        }
+
+        internal fun verifyMeshHits(
+            meshCount: Int,
+            meshHits: Int,
+            context: String,
+            summary: String,
+        ) {
+            if (meshCount > 0) {
+                assertTrue(
+                    "Expected non-zero meshHits during $context ($summary)",
+                    meshHits > 0,
+                )
+            } else {
+                assertTrue(
+                    "Expected zero meshHits for zero-mesh workload during $context ($summary)",
+                    meshHits == 0,
+                )
+            }
         }
 
         internal fun verifyTeleportChurnTelemetry(

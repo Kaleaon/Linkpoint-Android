@@ -53,9 +53,12 @@ class ParcelAdminAccessAndPassComposeRobolectricTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun setSessionParcelBannedList(session: Any, entries: List<ParcelAccessEntry>) {
-        val bannedField = session.javaClass.getDeclaredField("_parcelBannedList")
+        val socialField = session.javaClass.getDeclaredField("socialState")
+        socialField.isAccessible = true
+        val socialState = checkNotNull(socialField.get(session))
+        val bannedField = socialState.javaClass.getDeclaredField("_parcelBannedList")
         bannedField.isAccessible = true
-        (bannedField.get(session) as MutableStateFlow<List<ParcelAccessEntry>>).value = entries
+        (bannedField.get(socialState) as MutableStateFlow<List<ParcelAccessEntry>>).value = entries
     }
 
     @Test

@@ -244,4 +244,190 @@ class ContactSetsTest {
         val capped = ContactSets.onlineBatchRecipients(set, friends, selfId = selfId, maxCount = 1)
         assertEquals(listOf(aliceId), capped.map { it.id })
     }
+
+    @Test
+    fun legacyV1SchemaMigratesCleanlyWithEmptyAltGroupsAndNotes() {
+        val legacyJson = """
+            {
+              "schemaVersion": 1,
+              "sets": [
+                {
+                  "id": "friends",
+                  "name": "Close Friends",
+                  "colorArgb": 4281236786,
+                  "notifyPresence": true,
+                  "sortByOnline": true,
+                  "memberIds": ["$aliceId"],
+                  "createdAt": 100,
+                  "updatedAt": 200
+                }
+              ],
+              "aliases": {
+                "$aliceId": "Maya"
+              }
+            }
+        """.trimIndent()
+
+        val decoded = ContactSets.decode(legacyJson, now = 5000L)
+        assertEquals(ContactSets.SCHEMA_VERSION, decoded.schemaVersion)
+        assertEquals(1, decoded.sets.size)
+        assertEquals("Maya", decoded.aliases[aliceId.toString()])
+        assertTrue(decoded.altGroups.isEmpty())
+        assertTrue(decoded.notes.isEmpty())
+    }
+
+    @Test
+    fun altGroupsLinkMergeAndUnlinkWithoutCyclesOrDuplicates() {
+        val daveId = UUID.fromString("44444444-4444-4444-4444-444444444444")
+        var state = ContactSetState.EMPTY
+
+        // Self-linking and NULL_UUID are rejected
+        assertEquals(state, ContactSets.linkAlt(state, aliceId, aliceId, id = "self", now = 10L))
+        assertEquals(state, ContactSets.linkAlt(state, aliceId, Messages.NULL_UUID, id = "null", now = 10L))
+
+        // Group 1: Alice (primary) <-> Bob
+        state = ContactSets.linkAlt(state, aliceId, bobId, label = "Maya's Accounts", id = "g1", now = 100L)
+        assertEquals(1, state.altGroups.size)
+        assertEquals(listOf(bobId), ContactSets.resolve(state, aliceId).linkedAlts)
+        assertEquals(listOf(aliceId), ContactSets.resolve(state, bobId).linkedAlts)
+        assertEquals(aliceId, ContactSets.resolve(state, bobId).primaryAltId)
+        assertTrue(ContactSets.resolve(state, bobId).isAltOfPrimary(bobId))
+        assertFalse(ContactSets.resolve(state, aliceId).isAltOfPrimary(aliceId))
+
+        // Group 2: Carol (primary) <-> Dave
+        state = ContactSets.linkAlt(state, carolId, daveId, id = "g2", now = 200L)
+        assertEquals(2, state.altGroups.size)
+
+        // Linking Bob (in g1) with Carol (in g2) merges into a single flat disjoint group
+        state = ContactSets.linkAlt(state, bobId, carolId, now = 300L)
+        assertEquals(1, state.altGroups.size)
+        val merged = state.altGroups.single()
+        assertEquals(
+            listOf(aliceId.toString(), bobId.toString(), carolId.toString(), daveId.toString()),
+            merged.memberIds,
+        )
+        assertEquals(setOf(bobId, carolId, daveId), ContactSets.resolve(state, aliceId).linkedAlts.toSet())
+        assertFalse(aliceId in ContactSets.resolve(state, aliceId).linkedAlts)
+
+        // Unlinking primary promotes next remaining member
+        state = ContactSets.unlinkAlt(state, aliceId, now = 400L)
+        assertEquals(1, state.altGroups.size)
+        assertEquals(bobId.toString(), state.altGroups.single().primaryResidentId)
+        assertTrue(ContactSets.resolve(state, aliceId).linkedAlts.isEmpty())
+
+        // Unlinking until < 2 members remain drops the group
+        state = ContactSets.unlinkAlt(state, carolId, now = 500L)
+        assertEquals(1, state.altGroups.size)
+        state = ContactSets.unlinkAlt(state, daveId, now = 600L)
+        assertTrue(state.altGroups.isEmpty())
+    }
+
+    @Test
+    fun decodeSanitizesOverlappingAltGroupsAndClampsPrivateNotes() {
+        val rawJson = """
+            {
+              "schemaVersion": 2,
+              "altGroups": [
+                {
+                  "id": "g1",
+                  "label": "  ${"L".repeat(80)}  ",
+                  "primaryResidentId": "${aliceId.toString().uppercase()}",
+                  "memberIds": ["$bobId", "$aliceId", "not-a-uuid", "${Messages.NULL_UUID}"]
+                },
+                {
+                  "id": "g2-overlap",
+                  "primaryResidentId": "$bobId",
+                  "memberIds": ["$bobId", "$carolId"]
+                }
+              ],
+              "notes": {
+                "${aliceId.toString().uppercase()}": "  ${"N".repeat(700)}  ",
+                "$bobId": "   \n  ",
+                "invalid": "ignored"
+              }
+            }
+        """.trimIndent()
+
+        val decoded = ContactSets.decode(rawJson, now = 9000L)
+        // bobId was already claimed by g1, so g2-overlap drops to 1 member (carolId) and is pruned
+        assertEquals(1, decoded.altGroups.size)
+        assertEquals(ContactSets.MAX_ALT_GROUP_LABEL_LENGTH, decoded.altGroups[0].label.length)
+        assertEquals(listOf(aliceId.toString(), bobId.toString()), decoded.altGroups[0].memberIds)
+
+        // Private note is trimmed and clamped to MAX_NOTE_LENGTH; blank and invalid entries dropped
+        assertEquals(1, decoded.notes.size)
+        val expectedNote = "N".repeat(ContactSets.MAX_NOTE_LENGTH)
+        assertEquals(expectedNote, decoded.notes[aliceId.toString()])
+
+        // Shared note visibility: Bob (linked alt of Alice) resolves Alice's note as shared privateNote
+        val bobResolved = ContactSets.resolve(decoded, bobId)
+        assertEquals(expectedNote, bobResolved.privateNote)
+        assertTrue(bobResolved.isSharedPrivateNote)
+        assertEquals(null, bobResolved.ownPrivateNote)
+
+        // Setting Bob's own note overrides shared note; clearing restores shared note
+        val withBobNote = ContactSets.setNote(decoded, bobId, "  Met at Sandbox\r\nBuilder  ")
+        val bobOwn = ContactSets.resolve(withBobNote, bobId)
+        assertEquals("Met at Sandbox\nBuilder", bobOwn.privateNote)
+        assertEquals("Met at Sandbox\nBuilder", bobOwn.ownPrivateNote)
+        assertFalse(bobOwn.isSharedPrivateNote)
+
+        val cleared = ContactSets.setNote(withBobNote, bobId, "   ")
+        assertEquals(expectedNote, ContactSets.resolve(cleared, bobId).privateNote)
+        assertTrue(ContactSets.resolve(cleared, bobId).isSharedPrivateNote)
+    }
+
+    @Test
+    fun restoreAltGroupRestoresTwoAndThreeMemberGroupsAndRejectsStaleConflicts() {
+        val aliceId = UUID.fromString("00000000-0000-0000-0000-000000000031")
+        val bobId = UUID.fromString("00000000-0000-0000-0000-000000000032")
+        val carolId = UUID.fromString("00000000-0000-0000-0000-000000000033")
+        val daveId = UUID.fromString("00000000-0000-0000-0000-000000000034")
+
+        // 2-member group: unlink drops group, restore recreates exact prior group (id, label, primary, members)
+        val twoMember = ContactSets.linkAlt(
+            state = ContactSetState(),
+            residentId = aliceId,
+            altId = bobId,
+            label = "Main Family",
+            id = "grp-two",
+            now = 100L,
+        )
+        val priorTwo = requireNotNull(ContactSets.altGroupFor(twoMember, aliceId))
+        val unlinkedTwo = ContactSets.unlinkAlt(twoMember, aliceId, now = 200L)
+        assertTrue(unlinkedTwo.altGroups.isEmpty())
+
+        val restoredTwo = ContactSets.restoreAltGroup(unlinkedTwo, priorTwo, aliceId, now = 300L)
+        assertEquals(1, restoredTwo.altGroups.size)
+        assertEquals("grp-two", restoredTwo.altGroups[0].id)
+        assertEquals("Main Family", restoredTwo.altGroups[0].label)
+        assertEquals(aliceId.toString(), restoredTwo.altGroups[0].primaryResidentId)
+        assertEquals(listOf(aliceId.toString(), bobId.toString()), restoredTwo.altGroups[0].memberIds)
+
+        // Stale conflict on 2-member restore: if Bob was linked to Dave during undo window, do not overwrite
+        val bobRelinked = ContactSets.linkAlt(unlinkedTwo, bobId, daveId, id = "grp-new", now = 250L)
+        val rejectedTwo = ContactSets.restoreAltGroup(bobRelinked, priorTwo, aliceId, now = 300L)
+        assertEquals(bobRelinked, rejectedTwo)
+
+        // 3-member group: unlink primary reassigns primary, restore brings back original primary & order
+        val threeMember = ContactSets.linkAlt(twoMember, aliceId, carolId, now = 150L)
+        val priorThree = requireNotNull(ContactSets.altGroupFor(threeMember, aliceId))
+        val unlinkedThree = ContactSets.unlinkAlt(threeMember, aliceId, now = 200L)
+        assertEquals(bobId.toString(), unlinkedThree.altGroups[0].primaryResidentId)
+        assertEquals(listOf(bobId.toString(), carolId.toString()), unlinkedThree.altGroups[0].memberIds)
+
+        val restoredThree = ContactSets.restoreAltGroup(unlinkedThree, priorThree, aliceId, now = 300L)
+        assertEquals(aliceId.toString(), restoredThree.altGroups[0].primaryResidentId)
+        assertEquals("Main Family", restoredThree.altGroups[0].label)
+        assertEquals(
+            listOf(aliceId.toString(), bobId.toString(), carolId.toString()),
+            restoredThree.altGroups[0].memberIds,
+        )
+
+        // Stale conflict on 3-member restore: if remaining group was modified (label changed or member added), abort
+        val labelModified = ContactSets.setAltGroupLabel(unlinkedThree, "grp-two", "Renamed", now = 250L)
+        assertEquals(labelModified, ContactSets.restoreAltGroup(labelModified, priorThree, aliceId, now = 300L))
+        val memberAdded = ContactSets.linkAlt(unlinkedThree, bobId, daveId, now = 260L)
+        assertEquals(memberAdded, ContactSets.restoreAltGroup(memberAdded, priorThree, aliceId, now = 300L))
+    }
 }

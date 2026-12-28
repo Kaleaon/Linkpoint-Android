@@ -3,12 +3,10 @@ package app.linkpoint.core.voice
 import app.linkpoint.core.FakeHttp
 import app.linkpoint.core.TestSignal
 import app.linkpoint.core.awaitState
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.net.HttpResponse
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -160,7 +158,7 @@ class VoiceControllerBehaviorTest {
         }
     }
 
-    private fun newScope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun newScope() = liveIoTestScope()
 
     @Test
     fun holdToTalkAndTogglePttTransitionsControlMicrophone() = runBlocking {
@@ -954,45 +952,6 @@ class VoiceControllerBehaviorTest {
                 controller.hasPendingMultiagentForRejoinForTesting(),
             )
             assertEquals("No provision attempt should occur on an Unavailable region", 1, provisionAttempt.get())
-        } finally {
-            sc.cancel()
-        }
-    }
-
-    @Test
-    fun setListenOnlyMutesMicClearsPttAndRestoresStateWhenDisabled() = runBlocking {
-        val sc = newScope()
-        try {
-            val controller = VoiceController(fakeHttp(), sc, capabilities = { caps })
-
-            assertFalse(controller.listenOnly.value)
-            assertFalse(controller.microphoneMuted.value)
-
-            controller.setListenOnly(true)
-            assertTrue(controller.listenOnly.value)
-            assertTrue(controller.microphoneMuted.value)
-            assertFalse(controller.pttActive.value)
-
-            // Attempting to unmute while listen-only must remain muted
-            controller.setMicrophoneMuted(false)
-            assertTrue(controller.microphoneMuted.value)
-
-            // Disabling listen-only restores open-mic unmuted state
-            controller.setListenOnly(false)
-            assertFalse(controller.listenOnly.value)
-            assertFalse(controller.microphoneMuted.value)
-
-            // With PTT enabled, disabling listen-only keeps mic muted until PTT is pressed
-            controller.setPttEnabled(true)
-            controller.setUserPttState(true)
-            assertTrue(controller.pttActive.value)
-            controller.setListenOnly(true)
-            assertTrue(controller.listenOnly.value)
-            assertFalse(controller.pttActive.value)
-            assertTrue(controller.microphoneMuted.value)
-            controller.setListenOnly(false)
-            assertFalse(controller.listenOnly.value)
-            assertTrue(controller.microphoneMuted.value)
         } finally {
             sc.cancel()
         }

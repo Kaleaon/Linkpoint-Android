@@ -1,5 +1,6 @@
 package app.linkpoint.core.image
 
+import app.linkpoint.core.DEFAULT_AWAIT_TIMEOUT_MS
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.net.Http
@@ -10,6 +11,7 @@ import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.triggerTransientDisconnectForTesting
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -713,7 +715,10 @@ class StudioLocalAssetStoreTest {
         try {
             val reclaimFuture = executor.submit {
                 try {
-                    startLatch.await()
+                    assertTrue(
+                        "Timed out waiting for startLatch",
+                        startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                    )
                     var sweeps = 0
                     while (!stopSweeps.get() && sweeps < maxReclaimSweeps) {
                         reclaimPermits.acquire()
@@ -732,7 +737,10 @@ class StudioLocalAssetStoreTest {
             }
             val reloadFuture = executor.submit {
                 try {
-                    startLatch.await()
+                    assertTrue(
+                        "Timed out waiting for startLatch",
+                        startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                    )
                     while (!stopSweeps.get()) {
                         store.loadFromDisk()
                     }
@@ -742,7 +750,10 @@ class StudioLocalAssetStoreTest {
             }
             val registerFuture = executor.submit {
                 try {
-                    startLatch.await()
+                    assertTrue(
+                        "Timed out waiting for startLatch",
+                        startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                    )
                     var permitsReleased = 0
                     repeat(25) { idx ->
                         val (entry, _) = store.register(
@@ -1144,7 +1155,10 @@ class StudioLocalAssetStoreTest {
                 val loadFuture = executor.submit {
                     try {
                         ready.countDown()
-                        go.await()
+                        assertTrue(
+                            "Timed out waiting for go latch",
+                            go.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                        )
                         racingStore.loadFromDisk()
                     } catch (t: Throwable) {
                         val _ = workerError.compareAndSet(null, t)
@@ -1153,7 +1167,10 @@ class StudioLocalAssetStoreTest {
                 val budgetFuture = executor.submit {
                     try {
                         ready.countDown()
-                        go.await()
+                        assertTrue(
+                            "Timed out waiting for go latch",
+                            go.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                        )
                         val _ = racingStore.updateBudget(
                             maxDimension = 256,
                             maxEntries = 4,
@@ -1189,5 +1206,109 @@ class StudioLocalAssetStoreTest {
         } finally {
             executor.shutdownNow()
         }
+    }
+
+    @Test
+    fun `computes and persists isFullyTransparent across register, manifest reload, legacy manifests, and lazy hydration`() {
+        val projectDir = tempFolder.newFolder("fully_transparent_project")
+        val store1 = StudioLocalAssetStore.forDeviceTier(
+            projectDir = projectDir,
+            deviceTier = DeviceTier.STANDARD,
+        )
+
+        val (clearEntry, _) = store1.register(
+            displayName = "Clear Alpha",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = patternedRgba(16, 16, alpha = 0),
+            hasAlpha = true,
+        )
+        assertTrue(clearEntry.textureData.hasAlpha)
+        assertTrue(clearEntry.textureData.isFullyTransparent)
+
+        val partialRgba = patternedRgba(16, 16, alpha = 0)
+        partialRgba[3] = 128.toByte()
+        val (partialEntry, _) = store1.register(
+            displayName = "Partial Alpha",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = partialRgba,
+            hasAlpha = true,
+        )
+        assertTrue(partialEntry.textureData.hasAlpha)
+        assertFalse(partialEntry.textureData.isFullyTransparent)
+
+        val (opaqueEntry, _) = store1.register(
+            displayName = "Opaque",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = patternedRgba(16, 16, alpha = 255),
+            hasAlpha = false,
+        )
+        assertFalse(opaqueEntry.textureData.hasAlpha)
+        assertFalse(opaqueEntry.textureData.isFullyTransparent)
+
+        val (noAlphaFlagEntry, _) = store1.register(
+            displayName = "No Alpha Flag",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = patternedRgba(16, 16, alpha = 0),
+            hasAlpha = false,
+        )
+        assertFalse(noAlphaFlagEntry.textureData.isFullyTransparent)
+
+        // Reload in a fresh store and verify metadata-only TextureData preserves isFullyTransparent before hydration.
+        val store2 = StudioLocalAssetStore.forDeviceTier(
+            projectDir = projectDir,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertFalse(store2.isHydrated(clearEntry.id))
+        assertTrue(store2.get(clearEntry.id)!!.textureData.isFullyTransparent)
+        assertFalse(store2.get(partialEntry.id)!!.textureData.isFullyTransparent)
+        assertFalse(store2.get(opaqueEntry.id)!!.textureData.isFullyTransparent)
+        assertFalse(store2.get(noAlphaFlagEntry.id)!!.textureData.isFullyTransparent)
+
+        // Hydrate from disk PNGs and verify isFullyTransparent matches pixel alpha.
+        assertTrue(store2.resolveTextureData(clearEntry.id)!!.isFullyTransparent)
+        assertFalse(store2.resolveTextureData(partialEntry.id)!!.isFullyTransparent)
+        assertFalse(store2.resolveTextureData(opaqueEntry.id)!!.isFullyTransparent)
+        // Note: MinimalRgbaPngCodec decodes PNGs with alpha=0 pixels as decoded.hasAlpha=true,
+        // so clearEntry remains true while opaque/partial remain false.
+
+        // Legacy manifest compatibility: strip isFullyTransparent from manifest.json and reload.
+        val rawManifest = store2.manifestFile.readText(Charsets.UTF_8)
+        assertTrue("Manifest must persist isFullyTransparent=true", rawManifest.contains("\"isFullyTransparent\":true"))
+        val legacyManifest = rawManifest.replace(",\"isFullyTransparent\":true", "")
+        store2.manifestFile.writeText(legacyManifest, Charsets.UTF_8)
+
+        val legacyStore = StudioLocalAssetStore.forDeviceTier(
+            projectDir = projectDir,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertFalse(
+            "Older manifest without isFullyTransparent must default to false before hydration",
+            legacyStore.get(clearEntry.id)!!.textureData.isFullyTransparent,
+        )
+        val hydratedLegacy = legacyStore.resolveTextureData(clearEntry.id)
+        assertNotNull(hydratedLegacy)
+        assertTrue(
+            "Lazy hydration must compute isFullyTransparent=true from decoded PNG bytes",
+            hydratedLegacy!!.isFullyTransparent,
+        )
+        // After evicting RAM cache, metadata retains the backfilled isFullyTransparent flag.
+        val _ = legacyStore.trimMemory(aggressive = true)
+        assertFalse(legacyStore.isHydrated(clearEntry.id))
+        assertTrue(legacyStore.get(clearEntry.id)!!.textureData.isFullyTransparent)
+
+        // importBundledPng computes isFullyTransparent from decoded PNG bytes.
+        val bundledPng = store1.readPngBytes(clearEntry.id)!!
+        val importDir = tempFolder.newFolder("import_transparent_project")
+        val importStore = StudioLocalAssetStore.forDeviceTier(
+            projectDir = importDir,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val imported = importStore.importBundledPng(clearEntry.id, "Imported Clear Alpha", bundledPng)
+        assertNotNull(imported)
+        assertTrue(imported!!.textureData.isFullyTransparent)
     }
 }

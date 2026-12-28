@@ -16,15 +16,22 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 
@@ -38,6 +45,11 @@ internal fun InventoryDestinationFolderPickerDialog(
     disableCurrentParent: Boolean = false,
     filterTestTag: String,
     dialogTestTag: String? = null,
+    errorMessage: String? = null,
+    errorTestTag: String? = null,
+    enabled: Boolean = true,
+    statusNotice: String? = null,
+    statusNoticeTestTag: String? = "inventory_mutation_gate_notice",
     onSelectFolder: (InventoryFolder) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -66,6 +78,35 @@ internal fun InventoryDestinationFolderPickerDialog(
             modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
+            if (!errorMessage.isNullOrBlank()) {
+                val errorColors = MaterialTheme.colorScheme.opaqueContainerColors(ContainerTone.ERROR)
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = errorColors.container,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointAssertiveAlert()
+                        .let { if (errorTestTag != null) it.testTag(errorTestTag) else it },
+                ) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = errorColors.content,
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
+                    )
+                }
+            }
+            if (!statusNotice.isNullOrBlank()) {
+                Text(
+                    text = statusNotice,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointPoliteStatus()
+                        .let { if (statusNoticeTestTag != null) it.testTag(statusNoticeTestTag) else it },
+                )
+            }
             ThemedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -116,9 +157,13 @@ internal fun InventoryDestinationFolderPickerDialog(
                             modifier = if (isCurrentParent && disableCurrentParent) {
                                 Modifier.fillMaxWidth()
                             } else {
-                                Modifier.fillMaxWidth().audioClickable(role = Role.Button) {
-                                    onSelectFolder(dest)
-                                }
+                                Modifier
+                                    .fillMaxWidth()
+                                    .themedEnabledState(enabled)
+                                    .audioClickable(enabled = enabled, role = Role.Button) {
+                                        if (!enabled) return@audioClickable
+                                        onSelectFolder(dest)
+                                    }
                             },
                         )
                     }

@@ -24,7 +24,6 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Packet
-import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -33,7 +32,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
@@ -133,9 +131,23 @@ class ProfileDeleteConfirmationComposeRobolectricTest {
         value: T,
         trigger: () -> Unit,
     ) {
-        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        val (owner, field) = try {
+            session to ViewerSession::class.java.getDeclaredField(fieldName)
+        } catch (_: NoSuchFieldException) {
+            // Decomposed session state lives on *State delegates.
+            ViewerSession::class.java.declaredFields.filter { it.name.endsWith("State") }
+                .firstNotNullOf { delegateField ->
+                    delegateField.isAccessible = true
+                    val delegate = delegateField.get(session) ?: return@firstNotNullOf null
+                    try {
+                        delegate to delegate.javaClass.getDeclaredField(fieldName)
+                    } catch (_: NoSuchFieldException) {
+                        null
+                    }
+                }
+        }
         field.isAccessible = true
-        val map = field.get(session) as ConcurrentHashMap<UUID, CompletableDeferred<T>>
+        val map = field.get(owner) as ConcurrentHashMap<UUID, CompletableDeferred<T>>
         composeRule.mainClock.autoAdvance = false
         try {
             trigger()
@@ -152,19 +164,7 @@ class ProfileDeleteConfirmationComposeRobolectricTest {
         composeRule.waitForIdle()
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun drainQueuedPackets(): List<Packet> {
-        val circuit = activeCircuit ?: return emptyList()
-        val queueField = Circuit::class.java.getDeclaredField("sendQueue")
-        queueField.isAccessible = true
-        val queue = queueField.get(circuit) as Channel<ByteArray>
-        val packets = mutableListOf<Packet>()
-        while (true) {
-            val raw = queue.tryReceive().getOrNull() ?: break
-            packets += PacketCodec.decode(raw, raw.size)
-        }
-        return packets
-    }
+    private fun drainQueuedPackets(): List<Packet> = activeCircuit?.let(::drainProfileTestPackets).orEmpty()
 
     @Test
     fun pickDeleteRequiresConfirmationSupportsCancelAndDeletesOnConfirm() {

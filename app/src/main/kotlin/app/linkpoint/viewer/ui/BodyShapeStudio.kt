@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,8 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Compare
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -42,7 +41,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AppearanceSyncState
@@ -56,19 +54,25 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.SliderNumericInputConfig
 import app.linkpoint.viewer.ui.components.SliderNumericInputMode
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -399,11 +403,11 @@ internal fun BodyShapeStudioContent(
             shapeListState.scrollToItem(4)
         }
     }
-    Box(modifier = modifier.fillMaxSize()) {
+    val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
+    Box(modifier = if (unifiedScroll) modifier.fillMaxWidth() else modifier.fillMaxSize()) {
         LazyColumn(
             state = shapeListState,
-            modifier = Modifier
-                .fillMaxSize()
+            modifier = (if (unifiedScroll) Modifier.fillMaxWidth().heightIn(max = 360.dp) else Modifier.fillMaxSize())
                 .testTag("shape_studio_list"),
             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = if (compactHeader) LocalLinkpointDensity.current.menuItemVerticalPadding else LocalLinkpointDensity.current.menuItemHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -460,9 +464,9 @@ internal fun BodyShapeStudioContent(
                         subtitle = stringResource(R.string.settings_outfits_appearance_live_shape_subtitle),
                         headerActions = if (onOpenLivePreview != null) {
                             {
-                                ThemedHudChip(
+                                ThemedChip(
                                     label = stringResource(R.string.settings_outfits_appearance_live_3d_preview),
-                                    icon = Icons.Filled.ViewInAr,
+                                    icon = LinkpointIcons.World.Object3d,
                                     active = true,
                                     onClick = onOpenLivePreview,
                                     modifier = Modifier
@@ -516,6 +520,7 @@ internal fun BodyShapeStudioContent(
                 ThemedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
+                    accessibilityLabel = stringResource(R.string.settings_outfits_appearance_shape_search_label),
                     placeholder = {
                         Text(
                             pluralStringResource(
@@ -586,11 +591,27 @@ internal fun BodyShapeStudioContent(
 
             if (grouped.isEmpty()) {
                 item(key = "shape_no_matches") {
-                    Text(
-                        text = stringResource(R.string.settings_outfits_appearance_shape_search_empty, trimmedQuery),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                    LinkpointStateBlock(
+                        kind = StateBlockKind.EMPTY,
+                        surface = StateBlockSurface.CARD,
+                        icon = LinkpointIcons.Status.NoResults,
+                        title = stringResource(R.string.settings_outfits_appearance_shape_search_empty_title),
+                        message = stringResource(R.string.settings_outfits_appearance_shape_search_empty, trimmedQuery),
+                        actionLabel = if (searchQuery.isNotEmpty()) {
+                            stringResource(R.string.world_places_clear_search)
+                        } else {
+                            null
+                        },
+                        onAction = if (searchQuery.isNotEmpty()) {
+                            { searchQuery = "" }
+                        } else {
+                            null
+                        },
+                        scrollable = false,
+                        primaryActionTestTag = "shape_search_clear_cta",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("shape_no_matches_empty"),
                     )
                 }
             } else {
@@ -855,48 +876,31 @@ private fun BodyShapeActionRow(
                 Text(text = stringResource(R.string.settings_outfits_appearance_save_as_new_shape))
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedButton(
-                onClick = onExportXml,
-                variant = ThemedButtonVariant.OUTLINED,
-                enabled = editorState.hydrated && !isSyncInProgress,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("shape_export_xml"),
-            ) {
-                Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.size(6.dp))
-                Text(
-                    text = stringResource(R.string.settings_outfits_appearance_xml_export),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedButton(
-                onClick = onImportXml,
-                variant = ThemedButtonVariant.OUTLINED,
-                enabled = editorState.hydrated && !isSyncInProgress,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("shape_import_xml"),
-            ) {
-                Icon(LinkpointIcons.Action.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.size(6.dp))
-                Text(
-                    text = stringResource(R.string.settings_outfits_appearance_xml_import),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        AdaptiveCardActionBar(
+            actions = listOf(
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.settings_outfits_appearance_xml_export),
+                    onClick = onExportXml,
+                    enabled = editorState.hydrated && !isSyncInProgress,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    icon = LinkpointIcons.Action.Download,
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp),
+                    testTag = "shape_export_xml",
+                ),
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.settings_outfits_appearance_xml_import),
+                    onClick = onImportXml,
+                    enabled = editorState.hydrated && !isSyncInProgress,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    icon = LinkpointIcons.Action.UploadFile,
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp),
+                    testTag = "shape_import_xml",
+                ),
+            ),
+            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        )
     }
 }
 
@@ -978,8 +982,8 @@ private fun BodyShapeStatusBanner(
             val requiresSaveAsNew = (syncState as? AppearanceSyncState.Failed)?.requiresSaveAsNew == true
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                borderColor = cs.error.copy(alpha = 0.55f),
+                containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
+                borderColor = cs.error,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shape_sync_error_banner"),
@@ -992,7 +996,7 @@ private fun BodyShapeStatusBanner(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
-                        Icons.Filled.ErrorOutline,
+                        LinkpointIcons.Status.ErrorOutline,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                         tint = cs.error,
@@ -1036,8 +1040,8 @@ private fun BodyShapeStatusBanner(
             val disconnectedMessage = stringResource(R.string.settings_outfits_appearance_shape_disconnected)
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                borderColor = cs.error.copy(alpha = 0.45f),
+                containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
+                borderColor = cs.error,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shape_disconnected_banner"),
@@ -1050,7 +1054,7 @@ private fun BodyShapeStatusBanner(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
-                        Icons.Filled.ErrorOutline,
+                        LinkpointIcons.Status.ErrorOutline,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                         tint = cs.error,
@@ -1072,7 +1076,7 @@ private fun BodyShapeStatusBanner(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerLow,
-                borderColor = cs.primary.copy(alpha = 0.45f),
+                borderColor = cs.primary,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shape_sync_success_banner"),
@@ -1103,8 +1107,8 @@ private fun BodyShapeStatusBanner(
     xmlError?.let { errorText ->
         ThemedSurface(
             shape = MaterialTheme.shapes.small,
-            containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-            borderColor = cs.error.copy(alpha = 0.55f),
+            containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
+            borderColor = cs.error,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("shape_xml_error_banner"),
@@ -1117,7 +1121,7 @@ private fun BodyShapeStatusBanner(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
-                    Icons.Filled.ErrorOutline,
+                    LinkpointIcons.Status.ErrorOutline,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                     tint = cs.error,
@@ -1185,23 +1189,35 @@ fun BodyShapeStudioSheet(
             localExpanded = !localExpanded
         }
     }
+    val draftState by host.appearanceDraft.state.collectAsStateWithLifecycle()
+    val syncState by host.session.appearanceSyncState.collectAsStateWithLifecycle()
+    val saveActive by host.session.appearanceSaveActive.collectAsStateWithLifecycle()
+    val hasUnsavedShapeEdits = !syncState.isActive && !saveActive && draftState.hasDirtyLayerInSlot(WearableType.SHAPE)
     var showDiscardConfirm by remember { mutableStateOf(false) }
-    val requestClose = {
+    val canDismissNow: () -> Boolean = {
         // Read live state at click time, not the composition snapshot:
         // the discard guard must reflect the draft as it stands when
-        // the resident taps close, even if a recomposition is pending.
+        // the resident triggers dismiss, even if a recomposition is pending.
         // Active session-scoped saves continue in the background so closing
         // the sheet does not abort the grid upload or prompt to discard.
         when {
             host.session.appearanceSyncState.value.isActive || host.session.appearanceSaveActive.value ->
-                onClose()
+                true
 
-            host.appearanceDraft.state.value.hasDirtyLayerInSlot(WearableType.SHAPE) ->
+            host.appearanceDraft.state.value.hasDirtyLayerInSlot(WearableType.SHAPE) -> {
                 showDiscardConfirm = true
+                false
+            }
 
-            else -> onClose()
+            else -> true
         }
     }
+    val requestClose: () -> Unit = {
+        if (canDismissNow()) {
+            onClose()
+        }
+    }
+    RegisterDockedToolDismissGuard(canDismissNow)
     val sheetModifier = if (expanded) {
         modifier
             .fillMaxWidth()
@@ -1221,6 +1237,9 @@ fun BodyShapeStudioSheet(
         closeContentDescription = stringResource(R.string.settings_outfits_appearance_close_sheet),
         showBody = expanded,
         headerActions = {
+            if (hasUnsavedShapeEdits) {
+                StudioUnsavedEditsBadge(testTag = "shape_sheet_unsaved_indicator")
+            }
             ThemedToolPanelCollapseButton(
                 collapsed = !expanded,
                 onToggle = toggleExpanded,
@@ -1273,5 +1292,9 @@ internal fun shapeCategoryLabel(category: String): String = when (category) {
     "Mouth" -> stringResource(R.string.settings_outfits_appearance_shape_category_mouth)
     "Nose" -> stringResource(R.string.settings_outfits_appearance_shape_category_nose)
     "Torso" -> stringResource(R.string.settings_outfits_appearance_shape_category_torso)
+    VisualParams.PHYSICS_CAT_BREAST_BOUNCE -> stringResource(R.string.settings_outfits_appearance_physics_cat_breast_bounce)
+    VisualParams.PHYSICS_CAT_BREAST_CLEAVAGE_SWAY -> stringResource(R.string.settings_outfits_appearance_physics_cat_breast_cleavage_sway)
+    VisualParams.PHYSICS_CAT_BELLY_BOUNCE -> stringResource(R.string.settings_outfits_appearance_physics_cat_belly_bounce)
+    VisualParams.PHYSICS_CAT_BUTT_BOUNCE_SWAY -> stringResource(R.string.settings_outfits_appearance_physics_cat_butt_bounce_sway)
     else -> category
 }

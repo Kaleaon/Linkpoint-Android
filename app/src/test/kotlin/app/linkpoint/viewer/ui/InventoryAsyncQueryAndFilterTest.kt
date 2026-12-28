@@ -5,8 +5,15 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -690,5 +697,151 @@ class InventoryAsyncQueryAndFilterTest {
         )
         assertEquals(listOf(matchedItem), filteredWithoutQuery.items)
         assertEquals(1, emptyQuerySortCount)
+    }
+
+    @Test
+    fun resolveQuickRecentItemsOffMainThreadRunsOnInjectedDispatcherAndCoalescesDuringCrawl() = runBlocking {
+        val state = buildRichInventory()
+        val callerThreadName = Thread.currentThread().name
+        val workerThreadName = AtomicReference<String?>(null)
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(
+                {
+                    workerThreadName.set(Thread.currentThread().name)
+                    runnable.run()
+                },
+                "quick-recents-worker",
+            )
+        }
+        val bgDispatcher = executor.asCoroutineDispatcher()
+        try {
+            val expected = state.recentItems(
+                minCreationDateSec = 1_700_000_000,
+                sortOrder = InventorySortOrder.NEWEST_FIRST,
+            ).take(INVENTORY_QUICK_RECENTS_LIMIT)
+            val actual = InventoryActionLogic.resolveQuickRecentItemsOffMainThread(
+                state = state,
+                minCreationDateSec = 1_700_000_000,
+                limit = INVENTORY_QUICK_RECENTS_LIMIT,
+                isCrawling = false,
+                hasPreviousResult = false,
+                dispatcher = bgDispatcher,
+            )
+            assertEquals("quick-recents-worker", workerThreadName.get())
+            assertNotEquals(callerThreadName, workerThreadName.get())
+            assertEquals(expected, actual)
+        } finally {
+            bgDispatcher.close()
+            executor.shutdownNow()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun resolveQuickRecentItemsOffMainThreadAppliesCrawlCoalescingDelayOnlyWhenPreviousResultExists() = runTest {
+        val state = buildRichInventory()
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+
+        // First load while crawling has no previous result -> 0ms delay
+        val initialDeferred = async {
+            InventoryActionLogic.resolveQuickRecentItemsOffMainThread(
+                state = state,
+                minCreationDateSec = 1_700_000_000,
+                limit = INVENTORY_QUICK_RECENTS_LIMIT,
+                isCrawling = true,
+                hasPreviousResult = false,
+                dispatcher = testDispatcher,
+            )
+        }
+        runCurrent()
+        assertTrue("Initial quick-recents load must not wait for crawl coalescing", initialDeferred.isCompleted)
+        val initialResult = initialDeferred.await()
+
+        // Subsequent crawl wave with previous result -> 100ms coalescing delay
+        val coalescedDeferred = async {
+            InventoryActionLogic.resolveQuickRecentItemsOffMainThread(
+                state = state,
+                minCreationDateSec = 1_700_000_000,
+                limit = INVENTORY_QUICK_RECENTS_LIMIT,
+                isCrawling = true,
+                hasPreviousResult = true,
+                dispatcher = testDispatcher,
+            )
+        }
+        advanceTimeBy(99L)
+        runCurrent()
+        assertFalse("Crawl wave with previous result must wait 100ms before running", coalescedDeferred.isCompleted)
+        advanceTimeBy(1L)
+        runCurrent()
+        assertTrue("Crawl wave must complete after 100ms coalescing delay", coalescedDeferred.isCompleted)
+        assertEquals(initialResult, coalescedDeferred.await())
+    }
+
+    @Test
+    fun resolveVisibleEntriesOffMainThreadAppliesEmptyFolderVisibilityAcrossBrowseAndFilteredViews() = runBlocking {
+        val emptyCustomId = UUID(0, 901)
+        val emptySystemId = UUID(0, 902)
+        val nonEmptyCustomId = UUID(0, 903)
+        val clothingItem = InventoryItem(
+            id = UUID(90, 1),
+            parentId = nonEmptyCustomId,
+            name = "Async Jacket",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 5,
+            description = "",
+            assetId = UUID(91, 1),
+            creationDate = 1_700_000_900,
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                emptyCustomId to InventoryFolder(emptyCustomId, rootId, "Empty Custom", -1, 1),
+                emptySystemId to InventoryFolder(emptySystemId, rootId, "Textures", 0, 1),
+                nonEmptyCustomId to InventoryFolder(nonEmptyCustomId, rootId, "Outfits", -1, 1),
+            ),
+            items = mapOf(nonEmptyCustomId to listOf(clothingItem)),
+            loaded = setOf(rootId, emptyCustomId, emptySystemId, nonEmptyCustomId),
+        )
+
+        val hideEmptyFiltered = InventoryActionLogic.resolveVisibleEntriesOffMainThread(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = InventoryFilterState(
+                tab = InventoryTab.ALL,
+                assetFilter = InventoryAssetFilter.CLOTHING,
+                emptyFolderVisibility = EmptyFolderVisibility.HIDE_EMPTY,
+            ),
+            dispatcher = Dispatchers.Unconfined,
+        )
+        assertEquals(listOf("Outfits"), hideEmptyFiltered.folders.map { it.name })
+        assertEquals(listOf("Async Jacket"), hideEmptyFiltered.items.map { it.name })
+
+        val showEmptySystemFiltered = InventoryActionLogic.resolveVisibleEntriesOffMainThread(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = InventoryFilterState(
+                tab = InventoryTab.ALL,
+                assetFilter = InventoryAssetFilter.CLOTHING,
+                emptyFolderVisibility = EmptyFolderVisibility.SHOW_EMPTY_SYSTEM,
+            ),
+            dispatcher = Dispatchers.Unconfined,
+        )
+        assertEquals(listOf("Outfits", "Textures"), showEmptySystemFiltered.folders.map { it.name })
+
+        val alwaysShowFiltered = InventoryActionLogic.resolveVisibleEntriesOffMainThread(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = InventoryFilterState(
+                tab = InventoryTab.ALL,
+                assetFilter = InventoryAssetFilter.CLOTHING,
+                emptyFolderVisibility = EmptyFolderVisibility.ALWAYS_SHOW,
+            ),
+            dispatcher = Dispatchers.Unconfined,
+        )
+        assertEquals(listOf("Empty Custom", "Outfits", "Textures"), alwaysShowFiltered.folders.map { it.name })
     }
 }

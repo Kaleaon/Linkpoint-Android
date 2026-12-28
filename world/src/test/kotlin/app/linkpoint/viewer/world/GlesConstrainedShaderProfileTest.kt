@@ -5,6 +5,7 @@ import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.viewer.world.gles.GlesDeviceTierSwitchResult
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawShadowState
 import app.linkpoint.viewer.world.gles.GlesEglStatus
@@ -18,6 +19,7 @@ import app.linkpoint.viewer.world.gles.isGlesClearcoatSheenAllowed
 import app.linkpoint.viewer.world.gles.resolveGlesFaceMaterial
 import app.linkpoint.viewer.world.gles.resolveGlesMaxPointLights
 import app.linkpoint.viewer.world.gles.resolveGlesSoftwareRendererCapabilities
+import app.linkpoint.viewer.world.gles.runGlesDeviceTierSwitch
 import app.linkpoint.viewer.world.gles.runGlesShaderProfileSwitch
 import app.linkpoint.viewer.world.gles.shouldUseGlesEs3TerrainShader
 import app.linkpoint.viewer.world.gles.uploadGlesClearcoatSheenUniforms
@@ -255,7 +257,7 @@ class GlesConstrainedShaderProfileTest {
         assertTrue(lib.updateShaderProfile(DeviceTier.CONSTRAINED))
         assertFalse("Repeated switch to same tier is a no-op", lib.updateShaderProfile(DeviceTier.CONSTRAINED))
         assertEquals(GlesShaderProfile.CONSTRAINED, lib.shaderProfile)
-        assertFalse("CONSTRAINED profile must disable ES 3.0 terrain shader", lib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN))
+        assertFalse("CONSTRAINED hardware ES 3.0 library disables ES 3.0 terrain shader", lib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN))
         assertEquals(7, destroyedHandles.size) // TERRAIN, PRIM_LIT, PRIM_UNLIT, RIGGED_MESH, PARTICLE + 2 instanced
         assertEquals(skyHandleBefore, lib.peek(GlesShaderProgramId.SKY)!!.handle)
         assertNull(lib.peek(GlesShaderProgramId.TERRAIN))
@@ -283,21 +285,125 @@ class GlesConstrainedShaderProfileTest {
         assertEquals("gles30_low", lowRecords["gles_rigged_mesh"]?.source)
         assertEquals("gles30_low", lowRecords["gles_particle"]?.source)
 
-        // Upgrade back to HIGH_END restores STANDARD profile and ES 3.0 terrain shader.
+        // Upgrade back to HIGH_END restores STANDARD profile and re-enables ES 3.0 terrain shader.
         assertTrue(lib.updateShaderProfile(DeviceTier.HIGH_END))
         assertEquals(GlesShaderProfile.STANDARD, lib.shaderProfile)
         assertTrue("Upgrading hardware GPU back to HIGH_END restores ES 3.0 terrain shader", lib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN))
-        assertNull(lib.peek(GlesShaderProgramId.TERRAIN))
+        assertNull("Upgrade must evict cached gles20 TERRAIN program", lib.peek(GlesShaderProgramId.TERRAIN))
         lib.beginFrame(10)
         assertEquals("gles30", lib[GlesShaderProgramId.TERRAIN]!!.glslVersionLabel)
         assertEquals("gles30", lib[GlesShaderProgramId.PRIM_LIT]!!.glslVersionLabel)
 
-        // Library initialized directly on CONSTRAINED defaults useEs3TerrainShader to false.
+        // Hardware library initialized directly on CONSTRAINED starts with gles20 terrain and upgrades dynamically.
         val constrainedLib = GlesShaderLibrary(preferEs3 = true, deviceTier = DeviceTier.CONSTRAINED)
         assertEquals(GlesShaderProfile.CONSTRAINED, constrainedLib.shaderProfile)
         assertFalse(constrainedLib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN))
         assertEquals("gles20", constrainedLib.resolvedShaderPair(GlesShaderProgramId.TERRAIN).glslVersionLabel)
         assertEquals("gles30_low", constrainedLib.resolvedShaderPair(GlesShaderProgramId.PRIM_LIT).glslVersionLabel)
+        assertTrue(constrainedLib.updateShaderProfile(DeviceTier.STANDARD))
+        assertTrue(constrainedLib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN))
+        assertEquals("gles30", constrainedLib.resolvedShaderPair(GlesShaderProgramId.TERRAIN).glslVersionLabel)
+
+        // Software renderer (allowTerrainPbrArrays = false) and ES 2.0 (preferEs3 = false) stay on gles20 across all tiers.
+        val swLib = GlesShaderLibrary(preferEs3 = true, deviceTier = DeviceTier.CONSTRAINED, allowTerrainPbrArrays = false)
+        assertFalse(swLib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN))
+        assertTrue(swLib.updateShaderProfile(DeviceTier.HIGH_END))
+        assertFalse(swLib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN))
+        assertEquals("gles20", swLib.resolvedShaderPair(GlesShaderProgramId.TERRAIN).glslVersionLabel)
+
+        val es2Lib = GlesShaderLibrary(preferEs3 = false, deviceTier = DeviceTier.CONSTRAINED)
+        assertFalse(es2Lib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN))
+        assertTrue(es2Lib.updateShaderProfile(DeviceTier.HIGH_END))
+        assertFalse(es2Lib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN))
+        assertEquals("gles20", es2Lib.resolvedShaderPair(GlesShaderProgramId.TERRAIN).glslVersionLabel)
+    }
+
+    @Test
+    fun `runGlesDeviceTierSwitch guards GPU cleanup across OK CONTEXT_LOST NOT_READY SURFACE_ERROR and uninitialized GL`() {
+        // 1. glInitialized = false -> updates non-GL state only, never touches EGL or GL cleanup.
+        val events = mutableListOf<String>()
+        val uninitResult = runGlesDeviceTierSwitch(
+            nextTier = DeviceTier.CONSTRAINED,
+            glInitialized = false,
+            makeCurrentStatus = {
+                events += "makeCurrent"
+                GlesEglStatus.OK
+            },
+            applyNonGlState = { events += "nonGl:$it" },
+            applyGlCleanup = { events += "gl:$it" },
+            onContextLost = { events += "contextLost" },
+            requeueTier = { events += "requeue:$it" },
+        )
+        assertEquals(GlesDeviceTierSwitchResult.APPLIED_NON_GL_ONLY, uninitResult)
+        assertEquals(listOf("nonGl:CONSTRAINED"), events)
+
+        // 2. OK -> single makeCurrent, then non-GL state and GL cleanup.
+        events.clear()
+        val okResult = runGlesDeviceTierSwitch(
+            nextTier = DeviceTier.CONSTRAINED,
+            glInitialized = true,
+            makeCurrentStatus = {
+                events += "makeCurrent"
+                GlesEglStatus.OK
+            },
+            applyNonGlState = { events += "nonGl:$it" },
+            applyGlCleanup = { events += "gl:$it" },
+            onContextLost = { events += "contextLost" },
+            requeueTier = { events += "requeue:$it" },
+        )
+        assertEquals(GlesDeviceTierSwitchResult.APPLIED_WITH_GL, okResult)
+        assertEquals(listOf("makeCurrent", "nonGl:CONSTRAINED", "gl:CONSTRAINED"), events)
+
+        // 3. CONTEXT_LOST -> updates non-GL state then delegates to onContextLost without issuing GL deletes.
+        events.clear()
+        val lostResult = runGlesDeviceTierSwitch(
+            nextTier = DeviceTier.STANDARD,
+            glInitialized = true,
+            makeCurrentStatus = {
+                events += "makeCurrent"
+                GlesEglStatus.CONTEXT_LOST
+            },
+            applyNonGlState = { events += "nonGl:$it" },
+            applyGlCleanup = { events += "gl:$it" },
+            onContextLost = { events += "contextLost" },
+            requeueTier = { events += "requeue:$it" },
+        )
+        assertEquals(GlesDeviceTierSwitchResult.CONTEXT_LOST, lostResult)
+        assertEquals(listOf("makeCurrent", "nonGl:STANDARD", "contextLost"), events)
+
+        // 4. NOT_READY -> defers and re-queues tier without committing non-GL state or issuing GL deletes.
+        events.clear()
+        val notReadyResult = runGlesDeviceTierSwitch(
+            nextTier = DeviceTier.CONSTRAINED,
+            glInitialized = true,
+            makeCurrentStatus = {
+                events += "makeCurrent"
+                GlesEglStatus.NOT_READY
+            },
+            applyNonGlState = { events += "nonGl:$it" },
+            applyGlCleanup = { events += "gl:$it" },
+            onContextLost = { events += "contextLost" },
+            requeueTier = { events += "requeue:$it" },
+        )
+        assertEquals(GlesDeviceTierSwitchResult.DEFERRED, notReadyResult)
+        assertEquals(listOf("makeCurrent", "requeue:CONSTRAINED"), events)
+
+        // 5. SURFACE_ERROR -> defers and re-queues tier without committing non-GL state or issuing GL deletes.
+        events.clear()
+        val surfaceErrorResult = runGlesDeviceTierSwitch(
+            nextTier = DeviceTier.HIGH_END,
+            glInitialized = true,
+            makeCurrentStatus = {
+                events += "makeCurrent"
+                GlesEglStatus.SURFACE_ERROR
+            },
+            applyNonGlState = { events += "nonGl:$it" },
+            applyGlCleanup = { events += "gl:$it" },
+            onContextLost = { events += "contextLost" },
+            requeueTier = { events += "requeue:$it" },
+        )
+        assertEquals(GlesDeviceTierSwitchResult.DEFERRED, surfaceErrorResult)
+        assertEquals(listOf("makeCurrent", "requeue:HIGH_END"), events)
     }
 
     @Test
@@ -305,7 +411,7 @@ class GlesConstrainedShaderProfileTest {
         val swLib = GlesShaderLibrary(
             preferEs3 = true,
             deviceTier = DeviceTier.CONSTRAINED,
-            useEs3TerrainShader = false,
+            allowTerrainPbrArrays = false,
         )
         assertFalse(swLib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN))
         assertEquals("gles20", swLib.resolvedShaderPair(GlesShaderProgramId.TERRAIN).glslVersionLabel)
