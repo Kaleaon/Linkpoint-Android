@@ -248,7 +248,7 @@ internal fun OfflineBuildStudioScreen(
         localTextureEntries.associate { it.id to it.displayName }
     }
     var fallbackRetainedPbrMaterials by remember { mutableStateOf<Map<UUID, GltfMaterial>>(emptyMap()) }
-    var fallbackRetainedNonTextureAssets by remember { mutableStateOf<Map<UUID, PfsBundledAsset>>(emptyMap()) }
+    var fallbackRetainedBundledAssets by remember { mutableStateOf<Map<UUID, PfsBundledAsset>>(emptyMap()) }
     var fallbackRetainedAssetsVersion by remember { mutableIntStateOf(0) }
     val controllerRetainedAssetsVersion by if (controller != null) {
         controller.retainedAssetsVersion.collectAsStateWithLifecycle()
@@ -257,7 +257,7 @@ internal fun OfflineBuildStudioScreen(
     }
     val retainedAssetsVersion = controllerRetainedAssetsVersion + fallbackRetainedAssetsVersion
     val currentFallbackPbrMaterials by rememberUpdatedState(fallbackRetainedPbrMaterials)
-    val currentFallbackNonTextureAssets by rememberUpdatedState(fallbackRetainedNonTextureAssets)
+    val currentFallbackBundledAssets by rememberUpdatedState(fallbackRetainedBundledAssets)
     val currentDeviceTier by rememberUpdatedState(deviceTier)
 
     val projectBaseMaterialProvider: (UUID) -> GltfMaterial? = remember(controller) {
@@ -268,14 +268,14 @@ internal fun OfflineBuildStudioScreen(
     val projectMeshBytesProvider: (UUID) -> ByteArray? = remember(controller) {
         { assetId: UUID ->
             val asset = controller?.retainedNonTextureAsset(assetId)
-                ?: currentFallbackNonTextureAssets[assetId]
+                ?: currentFallbackBundledAssets[assetId]
             asset?.takeIf { it.kind == PfsAssetKind.MESH }?.bytes
         }
     }
     val projectSculptBytesProvider: (UUID) -> ByteArray? = remember(controller) {
         { assetId: UUID ->
             val asset = controller?.retainedNonTextureAsset(assetId)
-                ?: currentFallbackNonTextureAssets[assetId]
+                ?: currentFallbackBundledAssets[assetId]
             asset?.takeIf { it.kind == PfsAssetKind.SCULPT }?.bytes
         }
     }
@@ -463,8 +463,8 @@ internal fun OfflineBuildStudioScreen(
                                 val restored = LocalScenePrimMapper.restoreSceneSnapshot(parsed.project.prims)
                                 withContext(Dispatchers.Main.immediate) {
                                     fallbackRetainedPbrMaterials = parsed.project.pbrMaterials.toMap()
-                                    fallbackRetainedNonTextureAssets = parsed.project.assets.filterValues {
-                                        it.kind != PfsAssetKind.TEXTURE
+                                    fallbackRetainedBundledAssets = parsed.project.assets.filterNot { (id, asset) ->
+                                        LocalScenePrimMapper.isManagedLocalPngTexture(id, asset)
                                     }
                                     fallbackRetainedAssetsVersion++
                                     state.replaceSceneObjects(
@@ -531,7 +531,7 @@ internal fun OfflineBuildStudioScreen(
                             state = state,
                             textureStore = effectiveTextureStore,
                             retainedPbrMaterials = currentFallbackPbrMaterials,
-                            retainedNonTextureAssets = currentFallbackNonTextureAssets,
+                            retainedBundledAssets = currentFallbackBundledAssets,
                             baseMaterialLookup = resolvedOfflineBaseMaterialLookup,
                         )
                     } else {
@@ -938,7 +938,7 @@ internal fun OfflineBuildStudioScreen(
                                         state = state,
                                         textureStore = effectiveTextureStore,
                                         retainedPbrMaterials = currentFallbackPbrMaterials,
-                                        retainedNonTextureAssets = currentFallbackNonTextureAssets,
+                                        retainedBundledAssets = currentFallbackBundledAssets,
                                         baseMaterialLookup = resolvedOfflineBaseMaterialLookup,
                                     )
                                 }
