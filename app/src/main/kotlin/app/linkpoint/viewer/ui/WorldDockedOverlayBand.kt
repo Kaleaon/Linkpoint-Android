@@ -72,6 +72,7 @@ internal fun WorldScreenState.WorldDockedOverlayBand(
                 if (dockedTrailingDrawerActive) {
                     HingeSafeOverlayFrame(
                         verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                        horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
                         paneContentAlignment = Alignment.TopEnd,
                         paneTestTag = "world_docked_trailing_drawer_hinge_pane",
                         modifier = Modifier.fillMaxSize(),
@@ -147,6 +148,11 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
         with(metrics) {
             HingeSafeOverlayFrame(
                 verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                horizontalAnchor = if (dockedTrailingDrawerActive) {
+                    HingeSafeOverlayHorizontalAnchor.LEADING
+                } else {
+                    HingeSafeOverlayHorizontalAnchor.TRAILING
+                },
                 paneContentAlignment = Alignment.BottomCenter,
                 paneTestTag = "world_docked_bottom_center_hinge_pane",
                 modifier = Modifier.fillMaxSize(),
