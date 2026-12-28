@@ -1526,6 +1526,31 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
+        // AlphaBodyMapSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "alpha_body_map_sheet",
+            displayName = "Alpha Body Map Sheet",
+            relativeFilePath = "AlphaBodyMapSheet.kt",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rendersAsDialog = true,
+            content = { host ->
+                AlphaBodyMapSheet(
+                    host = host,
+                    onDismiss = {},
+                    initialState = AlphaBodyMapState(
+                        hiddenZones = setOf(
+                            AlphaBodyZone.UPPER_ARM_L,
+                            AlphaBodyZone.UPPER_ARM_R,
+                            AlphaBodyZone.FOOT_L,
+                            AlphaBodyZone.FOOT_R,
+                        ),
+                    ),
+                    previewDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
+                    onPushAlphaPreviewMasks = {},
+                    onClearAlphaPreviewMasks = {},
+                )
+            },
+        ),
         // 75. WorldActionSheet.kt
         ConcreteOverlayEntry(
             surfaceId = "world_action_sheet",
