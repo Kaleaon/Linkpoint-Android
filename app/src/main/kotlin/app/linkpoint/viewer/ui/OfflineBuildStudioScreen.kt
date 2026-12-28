@@ -1,15 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import android.net.Uri
-import android.provider.DocumentsContract
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,11 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -57,37 +47,28 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
-import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.model.ObjectInspectInfo
-import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
-import app.linkpoint.core.scene.LocalScenePrimMapper
-import app.linkpoint.core.scene.ParcelBudgetPreset
-import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
-import app.linkpoint.core.sim.PrimforgeProjectCodec
-import app.linkpoint.viewer.BuildShapeClipboard
 import app.linkpoint.viewer.BuildTransformClipboard
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.MemoryBudgetProfile
@@ -98,15 +79,11 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ViewerHostLocalTextureController
 import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
-import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
-import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -114,13 +91,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
-import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
-import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.world.ArSpatialInspectorSubject
 import app.linkpoint.viewer.world.ArSpatialSubjectAdapter
 import app.linkpoint.viewer.world.BuildStudioAsyncAssetResolver
@@ -141,13 +111,11 @@ import app.linkpoint.viewer.world.shared.ViewportGizmoKind
 import app.linkpoint.viewer.world.shared.ViewportGizmoProjector
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileNotFoundException
 import java.util.UUID
 
 private data class OfflineAssetPickerRequest(
@@ -155,11 +123,6 @@ private data class OfflineAssetPickerRequest(
     val title: String,
     val onPicked: (UUID, String) -> Unit,
 )
-
-private enum class PendingPfsOverwriteAction {
-    OPEN,
-    RECOVER,
-}
 
 /**
  * Standalone offline Build Studio workspace backed by a local in-memory [OfflineBuildStudioState].
@@ -396,26 +359,11 @@ internal fun OfflineBuildStudioScreen(
     }
 
     val backend = remember(state) { OfflineSceneBuildBackend(state) }
-    var activeTab by rememberSaveable { mutableStateOf(BuildStudioTab.OBJECT) }
-    var createPreset by rememberSaveable { mutableStateOf(OfflinePrimShapePreset.BOX) }
-    var showWeightBreakdown by rememberSaveable { mutableStateOf(false) }
-    var showBudgetControls by rememberSaveable { mutableStateOf(false) }
-    var customBudgetInput by rememberSaveable { mutableStateOf("") }
     var showLinearArray by rememberSaveable { mutableStateOf(false) }
     var showColladaExportDialog by rememberSaveable { mutableStateOf(false) }
     var arInspectorSubject by remember { mutableStateOf<ArSpatialInspectorSubject?>(null) }
-    var isExportingCollada by remember { mutableStateOf(false) }
-    var stagedExportPath by rememberSaveable { mutableStateOf<String?>(null) }
-    var pendingExportFormat by rememberSaveable { mutableStateOf(OfflineColladaExportFormat.SINGLE_DAE) }
-    var stagedExportPrimCount by rememberSaveable { mutableIntStateOf(0) }
-    var stagedExportGeometryCount by rememberSaveable { mutableIntStateOf(0) }
-    var stagedExportTriangleCount by rememberSaveable { mutableIntStateOf(0) }
-    var stagedExportFileCount by rememberSaveable { mutableIntStateOf(0) }
-    var stagedExportWarningsText by rememberSaveable { mutableStateOf("") }
     var statusBanner by remember { mutableStateOf<BuildStudioStatus?>(null) }
-    var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
     var faceDropperActive by remember(state, accountScope, gridKey) { mutableStateOf(false) }
-    var copiedShape by remember { mutableStateOf(BuildShapeClipboard()) }
     var copiedTransform by remember { mutableStateOf(BuildTransformClipboard()) }
     val activeTransformClipboard = if (host != null) {
         host.buildTransformClipboard.collectAsStateWithLifecycle().value
@@ -429,208 +377,36 @@ internal fun OfflineBuildStudioScreen(
             copiedTransform = next
         }
     }
-    var pfsWorking by remember { mutableStateOf(false) }
     var pendingPfsOverwriteAction by rememberSaveable { mutableStateOf<PendingPfsOverwriteAction?>(null) }
     var showOutboxQueueDialog by rememberSaveable { mutableStateOf(false) }
     var isQueueingToOutbox by remember { mutableStateOf(false) }
     val normalizedAccountScope = accountScope?.trim()?.takeIf { it.isNotEmpty() }
     val swatchSession = remember(state, normalizedAccountScope, gridKey) { BuildStudioMaterialSwatchSession() }
     val hasSelectedAccount = normalizedAccountScope != null && outboxStore != null
-    val isProjectBusy = pfsWorking || persistenceState.isWorking || isQueueingToOutbox
-
-    val openPfsLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        pfsWorking = true
-        statusBanner = null
-        val _ = scope.launch {
-            try {
-                val result = withContext(Dispatchers.IO) {
-                    try {
-                        val fileName = resolveDocumentDisplayName(ctx, uri)
-                        val imported = ctx.contentResolver.openInputStream(uri)?.use { input ->
-                            if (controller != null) {
-                                controller.importPfs(input)
-                            } else {
-                                val parsed = PrimforgeProjectCodec.read(
-                                    input = input,
-                                    limits = tierDefaults.pfsReadLimits,
-                                )
-                                val _ = LocalScenePrimMapper.restoreBundledLocalTextures(
-                                    project = parsed.project,
-                                    assetStore = effectiveLocalAssetStore,
-                                )
-                                val restored = LocalScenePrimMapper.restoreSceneSnapshot(parsed.project.prims)
-                                withContext(Dispatchers.Main.immediate) {
-                                    fallbackRetainedPbrMaterials = parsed.project.pbrMaterials.toMap()
-                                    fallbackRetainedBundledAssets = parsed.project.assets.filterNot { (id, asset) ->
-                                        LocalScenePrimMapper.isManagedLocalPngTexture(id, asset)
-                                    }
-                                    fallbackRetainedAssetsVersion++
-                                    state.replaceSceneObjects(
-                                        prims = restored.objects,
-                                        clearHistory = true,
-                                        notifyMutation = false,
-                                        inspectInfoByLocalId = restored.inspectInfoByLocalId,
-                                        taskInventoryByLocalId = restored.taskInventoryByLocalId,
-                                        faceMaterialOverridesByLocalId = restored.faceMaterialOverridesByLocalId,
-                                        faceLegacyMaterialsByLocalId = restored.faceLegacyMaterialsByLocalId,
-                                    )
-                                }
-                                parsed
-                            }
-                        } ?: error(ctx.getString(R.string.shell_dest_oar_import_open_failed))
-                        Result.success(fileName to imported)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Result.failure(e)
-                    }
-                }
-                result.fold(
-                    onSuccess = { (fileName, imported) ->
-                        val label = fileName ?: imported.project.manifest.projectName
-                        statusBanner = BuildStudioStatus(
-                            message = ctx.getString(
-                                R.string.shell_dest_pfs_opened,
-                                label,
-                                imported.project.prims.size,
-                                imported.project.assets.size,
-                            ),
-                            isError = false,
-                        )
-                    },
-                    onFailure = { err ->
-                        statusBanner = BuildStudioStatus(
-                            message = ctx.getString(
-                                R.string.shell_dest_pfs_failed,
-                                err.toUserFacingError(ctx),
-                            ),
-                            isError = true,
-                        )
-                    },
-                )
-            } finally {
-                pfsWorking = false
-            }
-        }
-    }
-
-    val savePfsLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/zip"),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        pfsWorking = true
-        statusBanner = null
-        val _ = scope.launch {
-            try {
-                val result = withContext(Dispatchers.IO) {
-                    val fallbackProject = if (controller == null) {
-                        buildFallbackPrimforgeProject(
-                            projectName = OfflineBuildStudioController.DEFAULT_PROJECT_NAME,
-                            state = state,
-                            textureStore = effectiveTextureStore,
-                            retainedPbrMaterials = currentFallbackPbrMaterials,
-                            retainedBundledAssets = currentFallbackBundledAssets,
-                            baseMaterialLookup = resolvedOfflineBaseMaterialLookup,
-                        )
-                    } else {
-                        null
-                    }
-                    SafDocumentWriter.writeStream(
-                        context = ctx,
-                        uri = uri,
-                        openErrorMessage = ctx.getString(R.string.shell_dest_oar_open_failed),
-                    ) { output ->
-                        if (controller != null) {
-                            controller.exportPfs(output)
-                        } else {
-                            PrimforgeProjectCodec.write(
-                                project = checkNotNull(fallbackProject),
-                                output = output,
-                            )
-                        }
-                    }
-                }
-                result.fold(
-                    onSuccess = { exported ->
-                        statusBanner = BuildStudioStatus(
-                            message = ctx.getString(
-                                R.string.shell_dest_pfs_saved,
-                                exported.primCount,
-                                AssetCacheManager.formatBytes(exported.bytesWritten),
-                            ),
-                            isError = false,
-                        )
-                    },
-                    onFailure = { err ->
-                        statusBanner = BuildStudioStatus(
-                            message = ctx.getString(
-                                R.string.shell_dest_pfs_failed,
-                                err.toUserFacingError(ctx),
-                            ),
-                            isError = true,
-                        )
-                    },
-                )
-            } finally {
-                pfsWorking = false
-            }
-        }
-    }
-
-    val launchOpenPfsPicker: () -> Unit = {
-        val _ = openPfsLauncher.safeLaunch(
-            arrayOf("application/zip", "application/octet-stream", "*/*"),
-        ) {
-            statusBanner = BuildStudioStatus(
-                message = ctx.getString(R.string.picker_file_unavailable),
-                isError = true,
-            )
-        }
-    }
-
-    fun launchRecoverPfs(discardSessionEdits: Boolean = false) {
-        val activeController = controller ?: return
-        pfsWorking = true
-        statusBanner = null
-        val _ = scope.launch {
-            try {
-                val result = try {
-                    Result.success(activeController.recoverFromStore(discardSessionEdits = discardSessionEdits))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Result.failure(e)
-                }
-                result.fold(
-                    onSuccess = { recovered ->
-                        val primCount = recovered.project?.prims?.size ?: 0
-                        statusBanner = BuildStudioStatus(
-                            message = ctx.getString(
-                                R.string.shell_dest_pfs_recovered,
-                                primCount,
-                                recovered.replayedJournalEntries.size,
-                            ),
-                            isError = false,
-                        )
-                    },
-                    onFailure = { err ->
-                        statusBanner = BuildStudioStatus(
-                            message = ctx.getString(
-                                R.string.shell_dest_pfs_failed,
-                                err.toUserFacingError(ctx),
-                            ),
-                            isError = true,
-                        )
-                    },
-                )
-            } finally {
-                pfsWorking = false
-            }
-        }
-    }
+    val fileLaunchers = rememberOfflineBuildStudioFileLaunchers(
+        controller = controller,
+        state = state,
+        host = host,
+        tierDefaults = tierDefaults,
+        currentDeviceTier = deviceTier,
+        effectiveLocalAssetStore = effectiveLocalAssetStore,
+        effectiveTextureStore = effectiveTextureStore,
+        currentFallbackPbrMaterials = currentFallbackPbrMaterials,
+        currentFallbackBundledAssets = currentFallbackBundledAssets,
+        onFallbackRetainedAssetsReplaced = { pbrMaterials, bundledAssets ->
+            fallbackRetainedPbrMaterials = pbrMaterials
+            fallbackRetainedBundledAssets = bundledAssets
+            fallbackRetainedAssetsVersion++
+        },
+        resolvedOfflineBaseMaterialLookup = resolvedOfflineBaseMaterialLookup,
+        exportMeshBytesProvider = exportMeshBytesProvider,
+        exportSculptBytesProvider = exportSculptBytesProvider,
+        exportBaseMaterialProvider = exportBaseMaterialProvider,
+        studioAssetResolver = studioAssetResolver,
+        colladaAvailableSpaceBytesProvider = colladaAvailableSpaceBytesProvider,
+        onStatusBannerChange = { statusBanner = it },
+    )
+    val isProjectBusy = fileLaunchers.pfsWorking || persistenceState.isWorking || isQueueingToOutbox
 
     var gizmoMode by rememberSaveable { mutableStateOf(GizmoMode.TRANSLATE) }
     var measurePointA by remember(state) { mutableStateOf<Vec3?>(null) }
@@ -674,7 +450,6 @@ internal fun OfflineBuildStudioScreen(
         }
     }
     val advisoryEstimate = state.advisoryLandImpactEstimate()
-    val budgetEvaluation = state.parcelBudgetEvaluation()
     val selectedPrim = state.primarySelectedPrim()
     val selectedInspectInfo = selectedPrim?.let { state.inspectInfoFor(it.localId) }
     val posSizeDecimals = state.gridSettings.decimalPrecision
@@ -757,132 +532,6 @@ internal fun OfflineBuildStudioScreen(
                 }
             },
         )
-    }
-
-    LaunchedEffect(stagedExportPath, host) {
-        val staged = OfflineColladaExportHelper.resolveStagedFile(ctx.cacheDir, stagedExportPath)
-        if (staged != null) {
-            OfflineColladaExportHelper.registerActiveStagedFile(staged)
-            host?.activeColladaStagedExportPath = staged.absolutePath
-        }
-    }
-
-    fun releaseActiveStagedExportProtection(path: String?) {
-        if (path.isNullOrBlank()) return
-        OfflineColladaExportHelper.unregisterActiveStagedFile(path)
-        if (host?.activeColladaStagedExportPath == path) {
-            host.activeColladaStagedExportPath = null
-        }
-    }
-
-    fun clearStagedExport(deleteFile: Boolean) {
-        val pathToDelete = stagedExportPath
-        stagedExportPath = null
-        stagedExportPrimCount = 0
-        stagedExportGeometryCount = 0
-        stagedExportTriangleCount = 0
-        stagedExportFileCount = 0
-        stagedExportWarningsText = ""
-        if (deleteFile && !pathToDelete.isNullOrBlank()) {
-            releaseActiveStagedExportProtection(pathToDelete)
-            val _ = scope.launch(Dispatchers.IO) {
-                OfflineColladaExportHelper.discardStagedFile(ctx.cacheDir, pathToDelete)
-            }
-        }
-    }
-
-    fun launchColladaWrite(uri: Uri) {
-        val path = stagedExportPath
-        val format = pendingExportFormat
-        val summary = OfflineColladaExportSummary(
-            primCount = stagedExportPrimCount,
-            geometryCount = stagedExportGeometryCount,
-            triangleCount = stagedExportTriangleCount,
-            fileCount = stagedExportFileCount,
-            warnings = stagedExportWarningsText
-                .split('\n')
-                .filter { it.isNotBlank() },
-        )
-        clearStagedExport(deleteFile = false)
-        isExportingCollada = true
-        statusBanner = null
-        val _ = scope.launch {
-            try {
-                val result = withContext(Dispatchers.IO) {
-                    val stagedFile = OfflineColladaExportHelper.resolveStagedFile(ctx.cacheDir, path)
-                    if (stagedFile == null || !stagedFile.isFile || !stagedFile.canRead()) {
-                        try {
-                            val _ = DocumentsContract.deleteDocument(ctx.contentResolver, uri)
-                        } catch (_: Exception) {
-                            // Best-effort cleanup of empty SAF document when staged cache file is gone.
-                        }
-                        releaseActiveStagedExportProtection(path)
-                        Result.failure(
-                            FileNotFoundException(
-                                ctx.getString(R.string.shell_saf_open_destination_failed),
-                            ),
-                        )
-                    } else {
-                        try {
-                            SafDocumentWriter.writeStream(
-                                context = ctx,
-                                uri = uri,
-                                openErrorMessage = ctx.getString(R.string.shell_saf_open_destination_failed),
-                            ) { output ->
-                                stagedFile.inputStream().use { input ->
-                                    val _ = input.copyTo(output)
-                                }
-                                summary
-                            }
-                        } finally {
-                            OfflineColladaExportHelper.discardStagedFile(ctx.cacheDir, path)
-                            releaseActiveStagedExportProtection(path)
-                        }
-                    }
-                }
-                statusBanner = result.fold(
-                    onSuccess = { completedSummary ->
-                        BuildStudioStatus(
-                            message = formatOfflineColladaExportSuccess(resources, format, completedSummary),
-                            isError = false,
-                        )
-                    },
-                    onFailure = { err ->
-                        BuildStudioStatus(
-                            message = formatOfflineColladaExportError(resources, err),
-                            isError = true,
-                        )
-                    },
-                )
-            } finally {
-                // Also retire the stage if cancellation occurred before the IO block started.
-                withContext(NonCancellable + Dispatchers.IO) {
-                    OfflineColladaExportHelper.discardStagedFile(ctx.cacheDir, path)
-                    releaseActiveStagedExportProtection(path)
-                }
-                isExportingCollada = false
-            }
-        }
-    }
-
-    val exportDaeLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(OfflineColladaExportHelper.MIME_TYPE_DAE),
-    ) { uri ->
-        if (uri != null) {
-            launchColladaWrite(uri)
-        } else {
-            clearStagedExport(deleteFile = true)
-        }
-    }
-
-    val exportLodZipLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(OfflineColladaExportHelper.MIME_TYPE_ZIP),
-    ) { uri ->
-        if (uri != null) {
-            launchColladaWrite(uri)
-        } else {
-            clearStagedExport(deleteFile = true)
-        }
     }
 
     val openQueueOutboxDialog: () -> Unit = {
@@ -1084,9 +733,9 @@ internal fun OfflineBuildStudioScreen(
                     onClick = {
                         pendingPfsOverwriteAction = null
                         if (isRecover) {
-                            launchRecoverPfs(discardSessionEdits = true)
+                            fileLaunchers.launchRecoverPfs(true)
                         } else {
-                            launchOpenPfsPicker()
+                            fileLaunchers.launchOpenPfsPicker()
                         }
                     },
                     modifier = Modifier
@@ -1127,7 +776,7 @@ internal fun OfflineBuildStudioScreen(
         OfflineColladaExportDialog(
             allPrims = prims,
             selectedLocalIds = state.selectedLocalIds,
-            isExporting = isExportingCollada,
+            isExporting = fileLaunchers.isExportingCollada,
             meshBytesProvider = exportMeshBytesProvider,
             sculptBytesProvider = exportSculptBytesProvider,
             decodedMeshProvider = studioAssetResolver::peekMesh,
@@ -1140,78 +789,7 @@ internal fun OfflineBuildStudioScreen(
             onDismiss = { showColladaExportDialog = false },
             onConfirmExport = { targetPrims, format, policy ->
                 showColladaExportDialog = false
-                clearStagedExport(deleteFile = true)
-                isExportingCollada = true
-                statusBanner = null
-                val _ = scope.launch {
-                    val activeStreamingTier = AssetStreamingTier.fromDeviceTier(currentDeviceTier)
-                    val spaceProvider: (File) -> Long = colladaAvailableSpaceBytesProvider
-                        ?: { dir -> queryColladaExportAllocatableSpaceBytes(ctx, dir) }
-                    var producedStage: OfflineStagedColladaExport? = null
-                    val stagedResult = try {
-                        val staged = withContext(Dispatchers.IO) {
-                            OfflineColladaExportHelper.stageExportToCacheFile(
-                                prims = targetPrims,
-                                format = format,
-                                cacheDir = ctx.cacheDir,
-                                faceLimitPolicy = policy,
-                                localTextureExists = effectiveLocalAssetStore::hasPng,
-                                localTexturePngStreamer = effectiveLocalAssetStore::streamPngTo,
-                                availableSpaceBytesProvider = spaceProvider,
-                                meshBytesProvider = exportMeshBytesProvider,
-                                sculptBytesProvider = exportSculptBytesProvider,
-                                decodedMeshProvider = studioAssetResolver::peekMesh,
-                                decodedSculptProvider = studioAssetResolver::peekSculpt,
-                                baseMaterialProvider = exportBaseMaterialProvider,
-                                materialOverridesProvider = state.scene::overridesFor,
-                                maxMeshInflatedBytes = activeStreamingTier.meshMaxInflatedBytes,
-                                maxSculptSourcePixels = activeStreamingTier.sculptMaxSourcePixels,
-                            ).also { producedStage = it }
-                        }
-                        host?.activeColladaStagedExportPath = staged.file.absolutePath
-                        Result.success(staged)
-                    } catch (ce: CancellationException) {
-                        withContext(NonCancellable + Dispatchers.IO) {
-                            OfflineColladaExportHelper.discardStagedFile(ctx.cacheDir, producedStage?.file?.absolutePath)
-                        }
-                        throw ce
-                    } catch (t: Throwable) {
-                        Result.failure(t)
-                    } finally {
-                        isExportingCollada = false
-                    }
-                    stagedResult.fold(
-                        onSuccess = { staged ->
-                            stagedExportPath = staged.file.absolutePath
-                            pendingExportFormat = format
-                            stagedExportPrimCount = staged.summary.primCount
-                            stagedExportGeometryCount = staged.summary.geometryCount
-                            stagedExportTriangleCount = staged.summary.triangleCount
-                            stagedExportFileCount = staged.summary.fileCount
-                            stagedExportWarningsText = staged.summary.warnings
-                                .filter { it.isNotBlank() }
-                                .joinToString("\n")
-                            val filename = OfflineColladaExportHelper.suggestedFilename(format)
-                            val launcher = when (format) {
-                                OfflineColladaExportFormat.SINGLE_DAE -> exportDaeLauncher
-                                OfflineColladaExportFormat.LOD_ZIP_PACKAGE -> exportLodZipLauncher
-                            }
-                            val _ = launcher.safeLaunch(filename) {
-                                clearStagedExport(deleteFile = true)
-                                statusBanner = BuildStudioStatus(
-                                    message = ctx.getString(R.string.picker_file_unavailable),
-                                    isError = true,
-                                )
-                            }
-                        },
-                        onFailure = { err ->
-                            statusBanner = BuildStudioStatus(
-                                message = formatOfflineColladaExportError(resources, err),
-                                isError = true,
-                            )
-                        },
-                    )
-                }
+                fileLaunchers.startColladaExport(targetPrims, format, policy)
             },
         )
     }
@@ -1449,1025 +1027,54 @@ internal fun OfflineBuildStudioScreen(
     }
 
     val inspectorPane: @Composable (Modifier, Boolean) -> Unit = { paneModifier, ownVerticalScroll ->
-        Column(
-            modifier = paneModifier
-                .then(if (ownVerticalScroll) Modifier.verticalScroll(inspectorScrollState) else Modifier)
-                .testTag("offline_build_inspector_pane"),
-            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
-        ) {
-            // Header card with summary and unified scene Undo/Redo actions
-            ThemedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.World.BuildTools,
-                                contentDescription = null,
-                                tint = cs.primary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.offline_build_studio_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = cs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = stringResource(R.string.offline_build_studio_subtitle),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-
-                        ThemedUndoRedoHeaderActions(
-                            canUndo = undoRedoUi.canUndo,
-                            canRedo = undoRedoUi.canRedo,
-                            onUndo = {
-                                snack.currentSnackbarData?.dismiss()
-                                val entry = state.undo()
-                                if (entry != null) {
-                                    statusBanner = BuildStudioStatus(
-                                        message = formatOfflineHistoryStatus(resources, entry, isRedo = false),
-                                        isError = false,
-                                    )
-                                }
-                            },
-                            onRedo = {
-                                snack.currentSnackbarData?.dismiss()
-                                val entry = state.redo()
-                                if (entry != null) {
-                                    statusBanner = BuildStudioStatus(
-                                        message = formatOfflineHistoryStatus(resources, entry, isRedo = true),
-                                        isError = false,
-                                    )
-                                }
-                            },
-                            undoTestTag = "offline_build_undo_button",
-                            redoTestTag = "offline_build_redo_button",
-                            undoContentDescription = undoRedoUi.undoContentDesc,
-                            redoContentDescription = undoRedoUi.redoContentDesc,
-                        )
-                    }
-
-                    Text(
-                        text = pluralStringResource(
-                            R.plurals.offline_build_studio_prim_count,
-                            prims.size,
-                            prims.size,
-                            state.selectedLocalIds.size,
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
-                        modifier = Modifier.testTag("offline_build_prim_count"),
-                    )
-
-                    // Advisory Land Impact readout and budget/breakdown toggles
-                    val advisorySummaryText = if (budgetEvaluation != null) {
-                        stringResource(
-                            R.string.offline_build_advisory_li_summary_with_budget,
-                            advisoryEstimate.landImpact,
-                            budgetEvaluation.targetBudget,
-                        )
-                    } else {
-                        stringResource(
-                            R.string.offline_build_advisory_li_summary,
-                            advisoryEstimate.landImpact,
-                        )
-                    }
-                    Text(
-                        text = advisorySummaryText,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = if (budgetEvaluation?.isOverBudget == true) cs.error else cs.onSurface,
-                        modifier = Modifier.testTag("offline_build_advisory_li_summary"),
-                    )
-
-                    if (budgetEvaluation != null && !budgetEvaluation.isOverBudget) {
-                        Text(
-                            text = stringResource(
-                                R.string.offline_build_budget_remaining,
-                                budgetEvaluation.remainingBudget,
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.testTag("offline_build_budget_remaining"),
-                        )
-                    }
-
-                    ThemedFlowActionRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalSpacing = 6.dp,
-                    ) {
-                        ThemedChip(
-                            selected = showWeightBreakdown,
-                            onClick = { showWeightBreakdown = !showWeightBreakdown },
-                            label = {
-                                Text(
-                                    stringResource(
-                                        if (showWeightBreakdown) {
-                                            R.string.offline_build_li_breakdown_hide
-                                        } else {
-                                            R.string.offline_build_li_breakdown_show
-                                        },
-                                    ),
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("offline_build_li_breakdown_toggle"),
-                        )
-                        ThemedChip(
-                            selected = showBudgetControls || state.targetParcelBudget != null,
-                            onClick = {
-                                showBudgetControls = !showBudgetControls
-                                if (showBudgetControls) {
-                                    customBudgetInput = state.targetParcelBudget?.toString().orEmpty()
-                                }
-                            },
-                            label = {
-                                Text(
-                                    if (state.targetParcelBudget != null) {
-                                        stringResource(
-                                            R.string.offline_build_budget_button_active,
-                                            state.targetParcelBudget!!,
-                                        )
-                                    } else {
-                                        stringResource(R.string.offline_build_budget_button)
-                                    },
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("offline_build_budget_toggle"),
-                        )
-                    }
-
-                    if (budgetEvaluation?.isOverBudget == true) {
-                        ThemedInlineStatusBanner(
-                            message = stringResource(
-                                R.string.offline_build_budget_over_warning,
-                                budgetEvaluation.estimatedLandImpact,
-                                budgetEvaluation.targetBudget,
-                                budgetEvaluation.overBudgetBy,
-                            ),
-                            tone = StatusBadgeTone.WARNING,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("offline_build_budget_warning"),
-                        )
-                    }
-
-                    if (showWeightBreakdown) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("offline_build_li_breakdown"),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                        ) {
-                            ThemedFlowActionRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalSpacing = 12.dp,
-                            ) {
-                                Text(
-                                    text = stringResource(
-                                        R.string.offline_build_li_download,
-                                        LocaleFormatters.formatDecimal(advisoryEstimate.downloadWeight, decimals = 1),
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurface,
-                                    modifier = Modifier.testTag("offline_build_li_download"),
-                                )
-                                Text(
-                                    text = stringResource(
-                                        R.string.offline_build_li_physics,
-                                        LocaleFormatters.formatDecimal(advisoryEstimate.physicsWeight, decimals = 1),
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurface,
-                                    modifier = Modifier.testTag("offline_build_li_physics"),
-                                )
-                                Text(
-                                    text = stringResource(
-                                        R.string.offline_build_li_server,
-                                        LocaleFormatters.formatDecimal(advisoryEstimate.serverWeight, decimals = 1),
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurface,
-                                    modifier = Modifier.testTag("offline_build_li_server"),
-                                )
-                            }
-                            Text(
-                                text = stringResource(R.string.offline_build_advisory_li_note),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.testTag("offline_build_advisory_li_note"),
-                            )
-                        }
-                    }
-
-                    if (showBudgetControls) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("offline_build_budget_controls"),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.offline_build_budget_title),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = cs.onSurfaceVariant,
-                            )
-                            ThemedFlowActionRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalSpacing = 6.dp,
-                            ) {
-                                val quickPresets = listOf(
-                                    ParcelBudgetPreset.PARCEL_512,
-                                    ParcelBudgetPreset.PARCEL_1024,
-                                    ParcelBudgetPreset.PARCEL_2048,
-                                    ParcelBudgetPreset.PARCEL_4096,
-                                    ParcelBudgetPreset.PARCEL_FULL_REGION,
-                                )
-                                for (preset in quickPresets) {
-                                    ThemedChip(
-                                        selected = state.targetParcelBudget == preset.landImpactAllowance,
-                                        onClick = {
-                                            state.applyParcelBudgetPreset(preset)
-                                            customBudgetInput = preset.landImpactAllowance.toString()
-                                        },
-                                        label = {
-                                            Text(
-                                                stringResource(
-                                                    R.string.offline_build_budget_preset_label,
-                                                    LocaleFormatters.formatInteger(preset.areaSqm),
-                                                    preset.landImpactAllowance,
-                                                ),
-                                            )
-                                        },
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("offline_build_budget_preset_${preset.areaSqm}"),
-                                    )
-                                }
-                            }
-                            AdaptiveContentActionRow(
-                                horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-                                content = {
-                                    ThemedTextField(
-                                        value = customBudgetInput,
-                                        onValueChange = { input ->
-                                            customBudgetInput = input.filter { it.isDigit() }
-                                        },
-                                        label = { Text(stringResource(R.string.offline_build_budget_custom_label)) },
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .preserveBuildStudioFocus()
-                                            .testTag("offline_build_budget_custom_input"),
-                                    )
-                                },
-                                actions = {
-                                    val parsedCustomBudget = customBudgetInput.toIntOrNull()?.takeIf { it > 0 }
-                                    ThemedButton(
-                                        onClick = {
-                                            if (parsedCustomBudget != null) {
-                                                state.updateTargetParcelBudget(parsedCustomBudget)
-                                            }
-                                        },
-                                        enabled = parsedCustomBudget != null,
-                                        variant = ThemedButtonVariant.TONAL,
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("offline_build_budget_apply_button"),
-                                    ) {
-                                        Text(stringResource(R.string.offline_build_budget_apply))
-                                    }
-                                    ThemedButton(
-                                        onClick = {
-                                            state.clearTargetParcelBudget()
-                                            customBudgetInput = ""
-                                        },
-                                        enabled = state.targetParcelBudget != null,
-                                        variant = ThemedButtonVariant.OUTLINED,
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("offline_build_budget_clear_button"),
-                                    ) {
-                                        Text(stringResource(R.string.offline_build_budget_clear))
-                                    }
-                                },
-                            )
-                        }
-                    }
-
-                    // Shape preset chips for prim creation
-                    ThemedFlowActionRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectableGroup(),
-                        horizontalSpacing = 6.dp,
-                    ) {
-                        OfflinePrimShapePreset.entries.forEach { preset ->
-                            ThemedChip(
-                                selected = createPreset == preset,
-                                onClick = { createPreset = preset },
-                                label = { Text(stringResource(preset.labelRes)) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("offline_build_create_preset_${preset.testTagSuffix}"),
-                            )
-                        }
-                    }
-
-                    // Scene prim lifecycle toolbar
-                    ThemedFlowActionRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalSpacing = 8.dp,
-                    ) {
-                        ThemedButton(
-                            onClick = {
-                                val created = state.createPrim(preset = createPreset)
-                                cameraState = cameraState.focusOn(
-                                    center = created.position,
-                                    radiusMeters = OfflineBuildStudioState.computePrimFocusRadius(created),
-                                )
-                                statusBanner = null
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("offline_build_create_prim_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.offline_build_studio_create_prim))
-                        }
-
-                        ThemedButton(
-                            onClick = { runGuardedAction { state.selectAll() } },
-                            enabled = prims.isNotEmpty(),
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("offline_build_select_all_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.SelectAll,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.offline_build_studio_select_all))
-                        }
-
-                        ThemedButton(
-                            onClick = { showLinearArray = true },
-                            enabled = state.selectedLocalIds.isNotEmpty(),
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("offline_build_array_button"),
-                        ) {
-                            Text(stringResource(R.string.offline_array_title))
-                        }
-
-                        ThemedButton(
-                            onClick = { showColladaExportDialog = true },
-                            enabled = prims.isNotEmpty() && !isExportingCollada,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("offline_build_export_dae_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Inventory.Archive,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.offline_build_collada_export_button))
-                        }
-                    }
-
-                    ThemedHorizontalDivider()
-
-                    // Project .pfs persistence toolbar (Open / Save / Queue / Recover)
-                    val canQueueToOutbox = !isProjectBusy && hasSelectedAccount
-                    val hasPfsOverwriteRisk = prims.isNotEmpty() || state.canUndo || persistenceState.hasUnsavedChanges
-                    val showRecoverAction = controller != null && (
-                        persistenceState.showRecoveryBanner ||
-                            persistenceState.recoveryStatus.hasRecoveryData
-                        )
-                    if (showRecoverAction) {
-                        ThemedInlineStatusBanner(
-                            message = stringResource(R.string.offline_grid_pfs_recovery_available),
-                            tone = StatusBadgeTone.WARNING,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("offline_build_pfs_recovery_banner"),
-                        )
-                    }
-                    if (isProjectBusy || isExportingCollada) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("offline_build_toolbar_busy_indicator"),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    if (isExportingCollada) {
-                                        R.string.offline_build_collada_exporting_status
-                                    } else {
-                                        R.string.offline_grid_pfs_working_status
-                                    },
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                            ThemedLinearProgressIndicator(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("offline_build_toolbar_progress_bar"),
-                            )
-                        }
-                    }
-                    if (outboxStore != null && normalizedAccountScope == null) {
-                        Text(
-                            text = stringResource(R.string.offline_build_outbox_no_account_notice),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("offline_build_outbox_no_account_notice"),
-                        )
-                    }
-                    ThemedFlowActionRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalSpacing = 8.dp,
-                    ) {
-                        if (outboxStore != null) {
-                            ThemedButton(
-                                enabled = canQueueToOutbox,
-                                onClick = openQueueOutboxDialog,
-                                variant = ThemedButtonVariant.TONAL,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("offline_build_queue_outbox_button"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.UploadFile,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.world_build_rez_studio_plan_queue_offline_button))
-                            }
-                        }
-
-                        ThemedButton(
-                            enabled = !isProjectBusy,
-                            onClick = {
-                                if (hasPfsOverwriteRisk) {
-                                    pendingPfsOverwriteAction = PendingPfsOverwriteAction.OPEN
-                                } else {
-                                    launchOpenPfsPicker()
-                                }
-                            },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("offline_build_pfs_open_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Inventory.FolderOpen,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.offline_grid_pfs_open_btn))
-                        }
-
-                        ThemedButton(
-                            enabled = !isProjectBusy,
-                            onClick = {
-                                val _ = savePfsLauncher.safeLaunch("linkpoint-offline-studio.pfs") {
-                                    statusBanner = BuildStudioStatus(
-                                        message = ctx.getString(R.string.picker_file_unavailable),
-                                        isError = true,
-                                    )
-                                }
-                            },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("offline_build_pfs_save_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Save,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.offline_grid_pfs_save_btn))
-                        }
-
-                        if (showRecoverAction) {
-                            ThemedButton(
-                                enabled = !isProjectBusy,
-                                onClick = {
-                                    if (hasPfsOverwriteRisk) {
-                                        pendingPfsOverwriteAction = PendingPfsOverwriteAction.RECOVER
-                                    } else {
-                                        launchRecoverPfs()
-                                    }
-                                },
-                                variant = ThemedButtonVariant.TONAL,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("offline_build_pfs_recover_button"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.ResetUndo,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.offline_grid_pfs_recover_btn))
-                            }
-                        }
-                    }
-
-                    ThemedHorizontalDivider()
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        val canDelete = state.selectedLocalIds.isNotEmpty()
-                        val handleDeleteSelectedPrims: () -> Unit = {
-                            val deleteResult = state.deleteSelectedPrimsWithResult()
-                            val removed = deleteResult.deletedCount
-                            val skippedLocked = deleteResult.skippedLockedCount
-                            statusBanner = when {
-                                removed == 0 && skippedLocked > 0 -> BuildStudioStatus(
-                                    message = resources.getQuantityString(
-                                        R.plurals.offline_build_delete_blocked_locked,
-                                        skippedLocked,
-                                        skippedLocked,
-                                    ),
-                                    isError = true,
-                                )
-
-                                removed > 0 && skippedLocked > 0 -> BuildStudioStatus(
-                                    message = resources.getQuantityString(
-                                        R.plurals.offline_build_delete_partial_locked,
-                                        removed,
-                                        removed,
-                                        skippedLocked,
-                                    ),
-                                    isError = false,
-                                )
-
-                                else -> null
-                            }
-                            if (removed > 0) {
-                                val deleteEntryId = state.nextUndoEntry?.id
-                                val message = resources.getQuantityString(
-                                    R.plurals.offline_build_delete_snackbar_message,
-                                    removed,
-                                    removed,
-                                )
-                                val _ = scope.launch {
-                                    val _ = showUndoSnackbar(
-                                        hostState = snack,
-                                        message = message,
-                                    ) {
-                                        val restored = deleteEntryId?.let(state::undoIfTopEntry)
-                                        if (restored != null) {
-                                            statusBanner = BuildStudioStatus(
-                                                message = formatOfflineHistoryStatus(
-                                                    resources = resources,
-                                                    entry = restored,
-                                                    isRedo = false,
-                                                ),
-                                                isError = false,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        ThemedButton(
-                            onClick = handleDeleteSelectedPrims,
-                            enabled = canDelete,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                            border = LocalLinkpointLook.current.borderStroke(color = if (canDelete) cs.error else cs.outlineVariant),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("offline_build_delete_prim_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Trash,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.offline_build_studio_delete))
-                        }
-                    }
-                }
-            }
-
-            statusBanner?.let { banner ->
-                ThemedInlineStatusBanner(
-                    message = banner.message,
-                    tone = if (banner.isError) StatusBadgeTone.ERROR else StatusBadgeTone.POSITIVE,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("offline_build_status_banner"),
-                )
-            }
-
-            // Local scene collapsible linkset outliner
-            if (prims.isEmpty()) {
-                ThemedCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("offline_build_empty_scene"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.offline_build_studio_empty_scene),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
-            } else {
-                OfflineBuildStudioLinksetOutlinerSection(
-                    state = state,
-                    prims = prims,
-                    onSelectPart = { part ->
-                        runGuardedAction {
-                            val action = resolveOutlinerSelectionAction(
-                                part = part,
-                                editLinkedEnabled = state.editLinkedEnabled,
-                                multiSelectEnabled = state.multiSelectEnabled,
-                            )
-                            if (action.enableEditLinked) {
-                                state.toggleEditLinked(true)
-                            }
-                            if (action.toggleMultiSelect) {
-                                state.toggleSelectPrim(action.targetLocalId)
-                            } else {
-                                state.selectPrim(action.targetLocalId)
-                            }
-                        }
-                    },
-                    onFocusPart = { part ->
-                        val (focusCenter, focusRadius) = state.computeFocusTargetAndRadiusFor(part.localId)
-                        cameraState = cameraState.focusOn(focusCenter, focusRadius)
-                    },
-                    onDelinkPart = { part ->
-                        runGuardedAction {
-                            if (backend.delinkObjects(listOf(part.localId)) { err ->
-                                    statusBanner = BuildStudioStatus(err, isError = true)
-                                }
-                            ) {
-                                statusBanner = BuildStudioStatus(
-                                    message = resources.getString(R.string.world_build_studio_status_delink_requested),
-                                    isError = false,
-                                )
-                            }
-                        }
-                    },
-                )
-            }
-
-            OfflineBuildStudioEditLinkedBarHost(
-                state = state,
-                selectedPrim = selectedPrim,
-                runGuardedAction = runGuardedAction,
-            )
-
-            // Sub-tabs: all 8 BuildStudioTab tabs backed by OfflineSceneBuildBackend
-            ThemedFlowActionRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup()
-                    .testTag("offline_build_subtabs"),
-                horizontalSpacing = 8.dp,
-            ) {
-                for (tab in BuildStudioTab.entries) {
-                    val tabLabel = when (tab) {
-                        BuildStudioTab.CREATE -> stringResource(R.string.world_build_studio_tab_create)
-                        BuildStudioTab.OBJECT -> stringResource(R.string.world_build_studio_tab_object)
-                        BuildStudioTab.PERMISSIONS -> stringResource(R.string.world_build_studio_tab_perms)
-                        BuildStudioTab.SHAPE -> stringResource(R.string.world_build_studio_tab_shape)
-                        BuildStudioTab.TEXTURE -> stringResource(R.string.world_build_studio_tab_texture)
-                        BuildStudioTab.CONTENTS -> stringResource(R.string.world_build_studio_tab_contents)
-                        BuildStudioTab.FEATURES -> stringResource(R.string.world_build_studio_tab_features)
-                        BuildStudioTab.ALIGN -> stringResource(R.string.world_build_studio_tab_align)
-                    }
-                    ThemedChip(
-                        label = tabLabel,
-                        selected = activeTab == tab,
-                        role = Role.Tab,
-                        onClick = { if (tab != activeTab) runGuardedAction { activeTab = tab } },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("offline_build_tab_${tab.name.lowercase()}"),
-                    )
-                }
-            }
-
-            ThemedHorizontalDivider()
-
-            val foliageSelection = remember { FoliageRezzerSelectionState() }
-            when (activeTab) {
-                BuildStudioTab.CREATE -> BuildStudioCreateTab(
-                    backend = backend,
-                    selectedObject = selectedPrim,
-                    rlvaAllowsRez = true,
-                    multiSelectEnabled = state.multiSelectEnabled,
-                    canLink = state.selectedLocalIds.size >= 2,
-                    effectiveSelectedIds = state.selectedLocalIds.toList(),
-                    rootLocalId = state.primarySelectedId,
-                    onToggleMultiSelect = { enabled -> state.toggleMultiSelect(enabled) },
-                    onClearMultiSelect = {
-                        state.primarySelectedId?.let { state.selectPrim(it) }
-                    },
-                    onLinkSelected = {
-                        val distinct = state.selectedLocalIds.distinct()
-                        if (distinct.size >= 2) {
-                            state.selectPrim(distinct.last())
-                        }
-                    },
-                    onRequestDelete = {
-                        val deleteResult = state.deleteSelectedPrimsWithResult()
-                        val removed = deleteResult.deletedCount
-                        val skippedLocked = deleteResult.skippedLockedCount
-                        statusBanner = when {
-                            removed == 0 && skippedLocked > 0 -> BuildStudioStatus(
-                                message = resources.getQuantityString(
-                                    R.plurals.offline_build_delete_blocked_locked,
-                                    skippedLocked,
-                                    skippedLocked,
-                                ),
-                                isError = true,
-                            )
-
-                            removed > 0 && skippedLocked > 0 -> BuildStudioStatus(
-                                message = resources.getQuantityString(
-                                    R.plurals.offline_build_delete_partial_locked,
-                                    removed,
-                                    removed,
-                                    skippedLocked,
-                                ),
-                                isError = false,
-                            )
-
-                            else -> null
-                        }
-                    },
-                    onOpenRezStudioPlan = openQueueOutboxDialog,
-                    canQueueOfflineBuild = !isProjectBusy && hasSelectedAccount,
-                    foliageSelection = foliageSelection,
-                    selectionModes = BuildStudioSelectionModes(
-                        boxSelectEnabled = state.boxSelectEnabled,
-                        onToggleBoxSelect = { enabled -> state.toggleBoxSelect(enabled) },
-                        copySelectionEnabled = state.copySelectionEnabled,
-                        copySelectionKeepTool = state.copySelectionKeepTool,
-                        copySelectionCenterCopy = state.copySelectionCenterCopy,
-                        copySelectionRotateCopy = state.copySelectionRotateCopy,
-                        onToggleCopySelection = { enabled -> state.toggleCopySelection(enabled) },
-                        onToggleCopySelectionKeepTool = { enabled -> state.toggleCopySelectionKeepTool(enabled) },
-                        onToggleCopySelectionCenterCopy = { enabled -> state.toggleCopySelectionCenterCopy(enabled) },
-                        onToggleCopySelectionRotateCopy = { enabled -> state.toggleCopySelectionRotateCopy(enabled) },
-                    ),
-                    onStatus = setStatus,
-                )
-
-                BuildStudioTab.OBJECT -> if (selectedPrim != null && objectEditGuard.transformFields != null) {
-                    val offlineExtendedFields = remember(selectedPrim.localId, state.revision) {
-                        createBuildStudioExtendedFields(
-                            restoredSnapshot = null,
-                            baselineObject = selectedPrim,
-                            inspectInfo = selectedInspectInfo,
-                        )
-                    }
-                    BuildStudioObjectTab(
-                        backend = backend,
-                        selectedObject = selectedPrim,
-                        liveSelectedObject = selectedPrim,
-                        effectiveSelectedIds = state.selectedLocalIds.toList(),
-                        propsMap = propsMap,
-                        inspectInfo = selectedInspectInfo,
-                        gridSettings = state.gridSettings,
-                        posSizeDecimals = posSizeDecimals,
-                        rotDecimals = rotDecimals,
-                        isChildPrim = selectedPrim.parentId != 0L,
-                        isObjectLocked = state.isPrimLocked(selectedPrim.localId),
-                        transformFields = objectEditGuard.transformFields,
-                        extendedFields = offlineExtendedFields,
-                        onSelectTab = { tab -> if (tab != activeTab) runGuardedAction { activeTab = tab } },
-                        onRecordEditTransition = { _, _, _ -> },
-                        onStatus = setStatus,
-                        host = null,
-                        onUpdateGridSettings = { transform ->
-                            state.updateGridSettings(transform(state.gridSettings))
-                        },
-                        onBufferedMetadataDirtyChange = objectEditGuard.onBufferedMetadataDirtyChange,
-                        transformClipboard = activeTransformClipboard,
-                        onTransformClipboardChange = updateTransformClipboard,
-                    )
-                }
-
-                BuildStudioTab.PERMISSIONS -> if (selectedPrim != null) {
-                    BuildStudioPermissionsTab(
-                        backend = backend,
-                        selectedObject = selectedPrim,
-                        inspectInfo = selectedInspectInfo,
-                        groups = emptyList(),
-                        knownNames = emptyMap(),
-                        onOpenGroupPicker = {},
-                        onOpenDeedConfirm = {},
-                        onStatus = setStatus,
-                    )
-                }
-
-                BuildStudioTab.SHAPE -> if (selectedPrim != null) {
-                    var offlineShapeParams by remember(selectedPrim.localId, state.revision) {
-                        mutableStateOf(selectedPrim.params)
-                    }
-                    var offlineSculptInfo by remember(selectedPrim.localId, state.revision) {
-                        mutableStateOf(selectedPrim.sculpt)
-                    }
-                    BuildStudioShapeTab(
-                        backend = backend,
-                        selectedObject = selectedPrim,
-                        shapeParams = offlineShapeParams,
-                        onShapeParamsChange = { offlineShapeParams = it },
-                        sculptInfo = offlineSculptInfo,
-                        onSculptInfoChange = { offlineSculptInfo = it },
-                        shapeClipboard = copiedShape,
-                        onShapeClipboardChange = { copiedShape = it },
-                        canModifyObject = !state.isPrimLocked(selectedPrim.localId),
-                        assetDisplayNames = assetDisplayNames,
-                        historyRevision = state.revision.toInt(),
-                        onOpenAssetPicker = openOfflineAssetPicker,
-                        onRecordShapeEdit = { _, _ -> },
-                        onStatus = setStatus,
-                    )
-                }
-
-                BuildStudioTab.TEXTURE -> if (selectedPrim != null) {
-                    val offlineExtendedFields = remember(selectedPrim.localId, state.revision) {
-                        createBuildStudioExtendedFields(
-                            restoredSnapshot = null,
-                            baselineObject = selectedPrim,
-                            inspectInfo = selectedInspectInfo,
-                        )
-                    }
-                    BuildStudioTextureTab(
-                        backend = backend,
-                        swatchSession = swatchSession,
-                        selectedObject = selectedPrim,
-                        effectiveSelectedIds = state.selectedLocalIds.toList(),
-                        isTextureTabActive = activeTab == BuildStudioTab.TEXTURE,
-                        initialFaceIndex = state.selectedFaceIndex,
-                        onFaceIndexChange = { state.selectFace(it) },
-                        extendedFields = offlineExtendedFields,
-                        historyRevision = state.revision.toInt(),
-                        copiedFace = copiedFace,
-                        onCopiedFaceChange = { copiedFace = it },
-                        capabilities = emptyMap(),
-                        assetDisplayNames = assetDisplayNames,
-                        canModifyObject = !state.isPrimLocked(selectedPrim.localId),
-                        readOnlyMsg = stringResource(R.string.world_build_studio_features_read_only),
-                        onOpenAssetPicker = openOfflineAssetPicker,
-                        onRecordTextureEdit = { _, _ -> },
-                        onStartFaceDropper = { faceDropperActive = true },
-                        onStatus = setStatus,
-                        onClose = {},
-                        materialEnv = offlineMaterialEnv,
-                        onSceneVersionRefresh = { state.notifySceneVersionChanged() },
-                    )
-                }
-
-                BuildStudioTab.CONTENTS -> if (selectedPrim != null) {
-                    val offlineItems = state.taskInventoryFor(selectedPrim.localId)
-                    BuildStudioContentsTab(
-                        backend = backend,
-                        selectedObject = selectedPrim,
-                        inspectInfo = state.inspectInfoFor(selectedPrim.localId),
-                        items = offlineItems,
-                        loadState = TaskInventoryLoadState.Loaded(offlineItems),
-                        scriptStatusMap = emptyMap(),
-                        onRequestDeleteItem = { item ->
-                            val objId = selectedPrim.fullId ?: return@BuildStudioContentsTab
-                            if (backend.removeTaskInventoryItem(selectedPrim.localId, objId, item.itemId) {
-                                    setStatus(it, true)
-                                }
-                            ) {
-                                setStatus(
-                                    resources.getString(R.string.world_build_studio_status_removed_item, item.name),
-                                    false,
-                                )
-                            }
-                        },
-                        onStatus = setStatus,
-                    )
-                }
-
-                BuildStudioTab.FEATURES -> if (selectedPrim != null) {
-                    BuildStudioFeaturesTab(
-                        backend = backend,
-                        selectedObject = selectedPrim,
-                        inspectInfo = state.inspectInfoFor(selectedPrim.localId),
-                        assetDisplayNames = assetDisplayNames,
-                        capabilities = emptyMap(),
-                        onOpenAssetPicker = openOfflineAssetPicker,
-                        onStatus = setStatus,
-                    )
-                }
-
-                BuildStudioTab.ALIGN -> BuildStudioAlignTab(
-                    promotedRoots = promotedRoots,
-                    anchorRootId = anchorRootId,
-                    isConnected = backend.canMutate,
-                    onExecuteAlign = { mode, axis, edge, anchorToRoot ->
-                        val descriptor = formatAlignAxisDescriptor(resources, mode, axis, edge)
-                        val outcome = backend.applyAlign(
-                            selectedLocalIds = state.selectedLocalIds.toList(),
-                            mode = mode,
-                            axis = axis,
-                            edge = edge,
-                            anchorToLastRoot = anchorToRoot,
-                            onError = { setStatus(it, true) },
-                        )
-                        statusBanner = if (outcome.moves.isEmpty()) {
-                            if (outcome.skippedLockedCount > 0 && outcome.eligibleLinksetCount == 0) {
-                                BuildStudioStatus(
-                                    message = resources.getQuantityString(
-                                        R.plurals.world_build_align_all_locked,
-                                        outcome.skippedLockedCount,
-                                        outcome.skippedLockedCount,
-                                    ),
-                                    isError = true,
-                                )
-                            } else if (outcome.skippedLockedCount > 0) {
-                                BuildStudioStatus(
-                                    message = resources.getQuantityString(
-                                        R.plurals.world_build_align_already_aligned_with_skipped,
-                                        outcome.skippedLockedCount,
-                                        outcome.skippedLockedCount,
-                                    ),
-                                    isError = false,
-                                )
-                            } else {
-                                BuildStudioStatus(
-                                    message = resources.getString(R.string.world_build_align_already_aligned),
-                                    isError = false,
-                                )
-                            }
-                        } else {
-                            BuildStudioStatus(
-                                message = formatAlignResultMessage(
-                                    resources = resources,
-                                    mode = mode,
-                                    movedCount = outcome.moves.size,
-                                    skippedCount = outcome.skippedLockedCount,
-                                    axisDescriptor = descriptor,
-                                ),
-                                isError = false,
-                            )
-                        }
-                    },
-                )
-            }
-        }
+        OfflineBuildStudioInspectorPane(
+            modifier = paneModifier,
+            ownVerticalScroll = ownVerticalScroll,
+            scrollState = inspectorScrollState,
+            state = state,
+            hasUnsavedChanges = persistenceState.hasUnsavedChanges,
+            showRecoverAction = controller != null && (
+                persistenceState.showRecoveryBanner ||
+                    persistenceState.recoveryStatus.hasRecoveryData
+                ),
+            backend = backend,
+            swatchSession = swatchSession,
+            offlineMaterialEnv = offlineMaterialEnv,
+            prims = prims,
+            propsMap = propsMap,
+            selectedPrim = selectedPrim,
+            selectedInspectInfo = selectedInspectInfo,
+            posSizeDecimals = posSizeDecimals,
+            rotDecimals = rotDecimals,
+            objectEditGuard = objectEditGuard,
+            promotedRoots = promotedRoots,
+            anchorRootId = anchorRootId,
+            undoRedoUi = undoRedoUi,
+            assetDisplayNames = assetDisplayNames,
+            activeTransformClipboard = activeTransformClipboard,
+            onTransformClipboardChange = updateTransformClipboard,
+            statusBanner = statusBanner,
+            onStatusBannerChange = { statusBanner = it },
+            setStatus = setStatus,
+            isProjectBusy = isProjectBusy,
+            isExportingCollada = fileLaunchers.isExportingCollada,
+            outboxStore = outboxStore,
+            normalizedAccountScope = normalizedAccountScope,
+            hasSelectedAccount = hasSelectedAccount,
+            snack = snack,
+            onFocusCamera = { center, radius ->
+                cameraState = cameraState.focusOn(center = center, radiusMeters = radius)
+            },
+            onShowLinearArray = { showLinearArray = true },
+            onShowColladaExportDialog = { showColladaExportDialog = true },
+            onOpenQueueOutboxDialog = openQueueOutboxDialog,
+            onRequestPfsOverwrite = { pendingPfsOverwriteAction = it },
+            onLaunchOpenPfsPicker = fileLaunchers.launchOpenPfsPicker,
+            onLaunchSavePfsPicker = fileLaunchers.launchSavePfsPicker,
+            onLaunchRecoverPfs = { fileLaunchers.launchRecoverPfs(false) },
+            onOpenAssetPicker = openOfflineAssetPicker,
+            onStartFaceDropper = { faceDropperActive = true },
+        )
     }
 
     val posture = LocalWindowPosture.current
@@ -2840,30 +1447,5 @@ internal fun OfflineBuildViewportControlBar(
                     .testTag("offline_build_viewport_inspect_ar"),
             )
         }
-    }
-}
-
-@Composable
-private fun OfflineBuildStudioEditLinkedBarHost(
-    state: OfflineBuildStudioState,
-    selectedPrim: SimObject?,
-    runGuardedAction: (() -> Unit) -> Unit,
-) {
-    if (selectedPrim == null) return
-    val linksetMembers = remember(selectedPrim.localId, state.revision) {
-        state.scene.linksetMembers(selectedPrim)
-    }
-    if (linksetMembers.size >= 2) {
-        BuildStudioEditLinkedBar(
-            liveSelectedObject = selectedPrim,
-            linksetMembers = linksetMembers,
-            editLinkedEnabled = state.editLinkedEnabled,
-            onToggleEditLinked = { enabled ->
-                runGuardedAction { state.toggleEditLinked(enabled) }
-            },
-            onSelectObject = { next ->
-                runGuardedAction { state.selectPrim(next.localId) }
-            },
-        )
     }
 }

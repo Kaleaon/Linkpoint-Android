@@ -191,8 +191,8 @@ class ReflowAndOverflowUiTest {
         // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
         // Compact focusable strips must use LinkpointHorizontalScrollStrip (or ThemedFlowActionRow).
         val allowlist: Map<String, Int> = linkedMapOf(
-            // 1: Build studio feature tab horizontal strip
-            "BuildStudioFeaturesTab.kt" to 1,
+            // 1: Build studio PBR color recent swatches horizontal strip
+            "BuildStudioPbrColorCards.kt" to 1,
             // 1: Classic app shell navigation strip
             "ClassicAppShells.kt" to 1,
             // 2: Desktop chrome menu/dock strips

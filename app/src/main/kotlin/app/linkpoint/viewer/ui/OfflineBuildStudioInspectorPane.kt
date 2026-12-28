@@ -1,0 +1,1174 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.TaskInventoryLoadState
+import app.linkpoint.core.scene.ParcelBudgetPreset
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.BuildShapeClipboard
+import app.linkpoint.viewer.BuildTransformClipboard
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.OfflineOutboxStore
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+@Composable
+internal fun OfflineBuildStudioInspectorPane(
+    modifier: Modifier,
+    ownVerticalScroll: Boolean,
+    scrollState: ScrollState,
+    state: OfflineBuildStudioState,
+    hasUnsavedChanges: Boolean,
+    showRecoverAction: Boolean,
+    backend: OfflineSceneBuildBackend,
+    swatchSession: BuildStudioMaterialSwatchSession,
+    offlineMaterialEnv: BuildMaterialEnvironment.Offline,
+    prims: List<SimObject>,
+    propsMap: Map<UUID, ObjectInspectInfo>,
+    selectedPrim: SimObject?,
+    selectedInspectInfo: ObjectInspectInfo?,
+    posSizeDecimals: Int,
+    rotDecimals: Int,
+    objectEditGuard: OfflineBuildStudioObjectEditGuard,
+    promotedRoots: List<SimObject>,
+    anchorRootId: Long?,
+    undoRedoUi: OfflineBuildUndoRedoUiState,
+    assetDisplayNames: Map<UUID, String>,
+    activeTransformClipboard: BuildTransformClipboard,
+    onTransformClipboardChange: (BuildTransformClipboard) -> Unit,
+    statusBanner: BuildStudioStatus?,
+    onStatusBannerChange: (BuildStudioStatus?) -> Unit,
+    setStatus: (String, Boolean) -> Unit,
+    isProjectBusy: Boolean,
+    isExportingCollada: Boolean,
+    outboxStore: OfflineOutboxStore?,
+    normalizedAccountScope: String?,
+    hasSelectedAccount: Boolean,
+    snack: SnackbarHostState,
+    onFocusCamera: (Vec3, Float) -> Unit,
+    onShowLinearArray: () -> Unit,
+    onShowColladaExportDialog: () -> Unit,
+    onOpenQueueOutboxDialog: () -> Unit,
+    onRequestPfsOverwrite: (PendingPfsOverwriteAction) -> Unit,
+    onLaunchOpenPfsPicker: () -> Unit,
+    onLaunchSavePfsPicker: () -> Unit,
+    onLaunchRecoverPfs: () -> Unit,
+    onOpenAssetPicker: (Int, String, (UUID, String) -> Unit) -> Unit,
+    onStartFaceDropper: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val resources = LocalContext.current.resources
+    val scope = rememberCoroutineScope()
+    val runGuardedAction = objectEditGuard.runGuardedAction
+    val advisoryEstimate = state.advisoryLandImpactEstimate()
+    val budgetEvaluation = state.parcelBudgetEvaluation()
+
+    var activeTab by rememberSaveable { mutableStateOf(BuildStudioTab.OBJECT) }
+    var createPreset by rememberSaveable { mutableStateOf(OfflinePrimShapePreset.BOX) }
+    var showWeightBreakdown by rememberSaveable { mutableStateOf(false) }
+    var showBudgetControls by rememberSaveable { mutableStateOf(false) }
+    var customBudgetInput by rememberSaveable { mutableStateOf("") }
+    var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
+    var copiedShape by remember { mutableStateOf(BuildShapeClipboard()) }
+
+    Column(
+        modifier = modifier
+            .then(if (ownVerticalScroll) Modifier.verticalScroll(scrollState) else Modifier)
+            .testTag("offline_build_inspector_pane"),
+        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+    ) {
+        // Header card with summary and unified scene Undo/Redo actions
+        ThemedCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.World.BuildTools,
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column {
+                            Text(
+                                text = stringResource(R.string.offline_build_studio_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = stringResource(R.string.offline_build_studio_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    ThemedUndoRedoHeaderActions(
+                        canUndo = undoRedoUi.canUndo,
+                        canRedo = undoRedoUi.canRedo,
+                        onUndo = {
+                            snack.currentSnackbarData?.dismiss()
+                            val entry = state.undo()
+                            if (entry != null) {
+                                onStatusBannerChange(
+                                    BuildStudioStatus(
+                                        message = formatOfflineHistoryStatus(resources, entry, isRedo = false),
+                                        isError = false,
+                                    ),
+                                )
+                            }
+                        },
+                        onRedo = {
+                            snack.currentSnackbarData?.dismiss()
+                            val entry = state.redo()
+                            if (entry != null) {
+                                onStatusBannerChange(
+                                    BuildStudioStatus(
+                                        message = formatOfflineHistoryStatus(resources, entry, isRedo = true),
+                                        isError = false,
+                                    ),
+                                )
+                            }
+                        },
+                        undoTestTag = "offline_build_undo_button",
+                        redoTestTag = "offline_build_redo_button",
+                        undoContentDescription = undoRedoUi.undoContentDesc,
+                        redoContentDescription = undoRedoUi.redoContentDesc,
+                    )
+                }
+
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.offline_build_studio_prim_count,
+                        prims.size,
+                        prims.size,
+                        state.selectedLocalIds.size,
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.primary,
+                    modifier = Modifier.testTag("offline_build_prim_count"),
+                )
+
+                // Advisory Land Impact readout and budget/breakdown toggles
+                val advisorySummaryText = if (budgetEvaluation != null) {
+                    stringResource(
+                        R.string.offline_build_advisory_li_summary_with_budget,
+                        advisoryEstimate.landImpact,
+                        budgetEvaluation.targetBudget,
+                    )
+                } else {
+                    stringResource(
+                        R.string.offline_build_advisory_li_summary,
+                        advisoryEstimate.landImpact,
+                    )
+                }
+                Text(
+                    text = advisorySummaryText,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = if (budgetEvaluation?.isOverBudget == true) cs.error else cs.onSurface,
+                    modifier = Modifier.testTag("offline_build_advisory_li_summary"),
+                )
+
+                if (budgetEvaluation != null && !budgetEvaluation.isOverBudget) {
+                    Text(
+                        text = stringResource(
+                            R.string.offline_build_budget_remaining,
+                            budgetEvaluation.remainingBudget,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("offline_build_budget_remaining"),
+                    )
+                }
+
+                ThemedFlowActionRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalSpacing = 6.dp,
+                ) {
+                    ThemedChip(
+                        selected = showWeightBreakdown,
+                        onClick = { showWeightBreakdown = !showWeightBreakdown },
+                        label = {
+                            Text(
+                                stringResource(
+                                    if (showWeightBreakdown) {
+                                        R.string.offline_build_li_breakdown_hide
+                                    } else {
+                                        R.string.offline_build_li_breakdown_show
+                                    },
+                                ),
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("offline_build_li_breakdown_toggle"),
+                    )
+                    ThemedChip(
+                        selected = showBudgetControls || state.targetParcelBudget != null,
+                        onClick = {
+                            showBudgetControls = !showBudgetControls
+                            if (showBudgetControls) {
+                                customBudgetInput = state.targetParcelBudget?.toString().orEmpty()
+                            }
+                        },
+                        label = {
+                            Text(
+                                if (state.targetParcelBudget != null) {
+                                    stringResource(
+                                        R.string.offline_build_budget_button_active,
+                                        state.targetParcelBudget!!,
+                                    )
+                                } else {
+                                    stringResource(R.string.offline_build_budget_button)
+                                },
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("offline_build_budget_toggle"),
+                    )
+                }
+
+                if (budgetEvaluation?.isOverBudget == true) {
+                    ThemedInlineStatusBanner(
+                        message = stringResource(
+                            R.string.offline_build_budget_over_warning,
+                            budgetEvaluation.estimatedLandImpact,
+                            budgetEvaluation.targetBudget,
+                            budgetEvaluation.overBudgetBy,
+                        ),
+                        tone = StatusBadgeTone.WARNING,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("offline_build_budget_warning"),
+                    )
+                }
+
+                if (showWeightBreakdown) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("offline_build_li_breakdown"),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    ) {
+                        ThemedFlowActionRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalSpacing = 12.dp,
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.offline_build_li_download,
+                                    LocaleFormatters.formatDecimal(advisoryEstimate.downloadWeight, decimals = 1),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurface,
+                                modifier = Modifier.testTag("offline_build_li_download"),
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.offline_build_li_physics,
+                                    LocaleFormatters.formatDecimal(advisoryEstimate.physicsWeight, decimals = 1),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurface,
+                                modifier = Modifier.testTag("offline_build_li_physics"),
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.offline_build_li_server,
+                                    LocaleFormatters.formatDecimal(advisoryEstimate.serverWeight, decimals = 1),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurface,
+                                modifier = Modifier.testTag("offline_build_li_server"),
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.offline_build_advisory_li_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.testTag("offline_build_advisory_li_note"),
+                        )
+                    }
+                }
+
+                if (showBudgetControls) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("offline_build_budget_controls"),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.offline_build_budget_title),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                        ThemedFlowActionRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalSpacing = 6.dp,
+                        ) {
+                            val quickPresets = listOf(
+                                ParcelBudgetPreset.PARCEL_512,
+                                ParcelBudgetPreset.PARCEL_1024,
+                                ParcelBudgetPreset.PARCEL_2048,
+                                ParcelBudgetPreset.PARCEL_4096,
+                                ParcelBudgetPreset.PARCEL_FULL_REGION,
+                            )
+                            for (preset in quickPresets) {
+                                ThemedChip(
+                                    selected = state.targetParcelBudget == preset.landImpactAllowance,
+                                    onClick = {
+                                        state.applyParcelBudgetPreset(preset)
+                                        customBudgetInput = preset.landImpactAllowance.toString()
+                                    },
+                                    label = {
+                                        Text(
+                                            stringResource(
+                                                R.string.offline_build_budget_preset_label,
+                                                LocaleFormatters.formatInteger(preset.areaSqm),
+                                                preset.landImpactAllowance,
+                                            ),
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("offline_build_budget_preset_${preset.areaSqm}"),
+                                )
+                            }
+                        }
+                        AdaptiveContentActionRow(
+                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                            content = {
+                                ThemedTextField(
+                                    value = customBudgetInput,
+                                    onValueChange = { input ->
+                                        customBudgetInput = input.filter { it.isDigit() }
+                                    },
+                                    label = { Text(stringResource(R.string.offline_build_budget_custom_label)) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .preserveBuildStudioFocus()
+                                        .testTag("offline_build_budget_custom_input"),
+                                )
+                            },
+                            actions = {
+                                val parsedCustomBudget = customBudgetInput.toIntOrNull()?.takeIf { it > 0 }
+                                ThemedButton(
+                                    onClick = {
+                                        if (parsedCustomBudget != null) {
+                                            state.updateTargetParcelBudget(parsedCustomBudget)
+                                        }
+                                    },
+                                    enabled = parsedCustomBudget != null,
+                                    variant = ThemedButtonVariant.TONAL,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("offline_build_budget_apply_button"),
+                                ) {
+                                    Text(stringResource(R.string.offline_build_budget_apply))
+                                }
+                                ThemedButton(
+                                    onClick = {
+                                        state.clearTargetParcelBudget()
+                                        customBudgetInput = ""
+                                    },
+                                    enabled = state.targetParcelBudget != null,
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("offline_build_budget_clear_button"),
+                                ) {
+                                    Text(stringResource(R.string.offline_build_budget_clear))
+                                }
+                            },
+                        )
+                    }
+                }
+
+                // Shape preset chips for prim creation
+                ThemedFlowActionRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
+                    horizontalSpacing = 6.dp,
+                ) {
+                    OfflinePrimShapePreset.entries.forEach { preset ->
+                        ThemedChip(
+                            selected = createPreset == preset,
+                            onClick = { createPreset = preset },
+                            label = { Text(stringResource(preset.labelRes)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("offline_build_create_preset_${preset.testTagSuffix}"),
+                        )
+                    }
+                }
+
+                // Scene prim lifecycle toolbar
+                ThemedFlowActionRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalSpacing = 8.dp,
+                ) {
+                    ThemedButton(
+                        onClick = {
+                            val created = state.createPrim(preset = createPreset)
+                            onFocusCamera(
+                                created.position,
+                                OfflineBuildStudioState.computePrimFocusRadius(created),
+                            )
+                            onStatusBannerChange(null)
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("offline_build_create_prim_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.offline_build_studio_create_prim))
+                    }
+
+                    ThemedButton(
+                        onClick = { runGuardedAction { state.selectAll() } },
+                        enabled = prims.isNotEmpty(),
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("offline_build_select_all_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.SelectAll,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.offline_build_studio_select_all))
+                    }
+
+                    ThemedButton(
+                        onClick = onShowLinearArray,
+                        enabled = state.selectedLocalIds.isNotEmpty(),
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("offline_build_array_button"),
+                    ) {
+                        Text(stringResource(R.string.offline_array_title))
+                    }
+
+                    ThemedButton(
+                        onClick = onShowColladaExportDialog,
+                        enabled = prims.isNotEmpty() && !isExportingCollada,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("offline_build_export_dae_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Inventory.Archive,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.offline_build_collada_export_button))
+                    }
+                }
+
+                ThemedHorizontalDivider()
+
+                // Project .pfs persistence toolbar (Open / Save / Queue / Recover)
+                val canQueueToOutbox = !isProjectBusy && hasSelectedAccount
+                val hasPfsOverwriteRisk = prims.isNotEmpty() || state.canUndo || hasUnsavedChanges
+                if (showRecoverAction) {
+                    ThemedInlineStatusBanner(
+                        message = stringResource(R.string.offline_grid_pfs_recovery_available),
+                        tone = StatusBadgeTone.WARNING,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("offline_build_pfs_recovery_banner"),
+                    )
+                }
+                if (isProjectBusy || isExportingCollada) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("offline_build_toolbar_busy_indicator"),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (isExportingCollada) {
+                                    R.string.offline_build_collada_exporting_status
+                                } else {
+                                    R.string.offline_grid_pfs_working_status
+                                },
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                        ThemedLinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("offline_build_toolbar_progress_bar"),
+                        )
+                    }
+                }
+                if (outboxStore != null && normalizedAccountScope == null) {
+                    Text(
+                        text = stringResource(R.string.offline_build_outbox_no_account_notice),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("offline_build_outbox_no_account_notice"),
+                    )
+                }
+                ThemedFlowActionRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalSpacing = 8.dp,
+                ) {
+                    if (outboxStore != null) {
+                        ThemedButton(
+                            enabled = canQueueToOutbox,
+                            onClick = onOpenQueueOutboxDialog,
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("offline_build_queue_outbox_button"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.UploadFile,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.world_build_rez_studio_plan_queue_offline_button))
+                        }
+                    }
+
+                    ThemedButton(
+                        enabled = !isProjectBusy,
+                        onClick = {
+                            if (hasPfsOverwriteRisk) {
+                                onRequestPfsOverwrite(PendingPfsOverwriteAction.OPEN)
+                            } else {
+                                onLaunchOpenPfsPicker()
+                            }
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("offline_build_pfs_open_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Inventory.FolderOpen,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.offline_grid_pfs_open_btn))
+                    }
+
+                    ThemedButton(
+                        enabled = !isProjectBusy,
+                        onClick = onLaunchSavePfsPicker,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("offline_build_pfs_save_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Save,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.offline_grid_pfs_save_btn))
+                    }
+
+                    if (showRecoverAction) {
+                        ThemedButton(
+                            enabled = !isProjectBusy,
+                            onClick = {
+                                if (hasPfsOverwriteRisk) {
+                                    onRequestPfsOverwrite(PendingPfsOverwriteAction.RECOVER)
+                                } else {
+                                    onLaunchRecoverPfs()
+                                }
+                            },
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("offline_build_pfs_recover_button"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.ResetUndo,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.offline_grid_pfs_recover_btn))
+                        }
+                    }
+                }
+
+                ThemedHorizontalDivider()
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    val canDelete = state.selectedLocalIds.isNotEmpty()
+                    val handleDeleteSelectedPrims: () -> Unit = {
+                        val deleteResult = state.deleteSelectedPrimsWithResult()
+                        val removed = deleteResult.deletedCount
+                        val skippedLocked = deleteResult.skippedLockedCount
+                        onStatusBannerChange(
+                            when {
+                                removed == 0 && skippedLocked > 0 -> BuildStudioStatus(
+                                    message = resources.getQuantityString(
+                                        R.plurals.offline_build_delete_blocked_locked,
+                                        skippedLocked,
+                                        skippedLocked,
+                                    ),
+                                    isError = true,
+                                )
+
+                                removed > 0 && skippedLocked > 0 -> BuildStudioStatus(
+                                    message = resources.getQuantityString(
+                                        R.plurals.offline_build_delete_partial_locked,
+                                        removed,
+                                        removed,
+                                        skippedLocked,
+                                    ),
+                                    isError = false,
+                                )
+
+                                else -> null
+                            },
+                        )
+                        if (removed > 0) {
+                            val deleteEntryId = state.nextUndoEntry?.id
+                            val message = resources.getQuantityString(
+                                R.plurals.offline_build_delete_snackbar_message,
+                                removed,
+                                removed,
+                            )
+                            val _ = scope.launch {
+                                val _ = showUndoSnackbar(
+                                    hostState = snack,
+                                    message = message,
+                                ) {
+                                    val restored = deleteEntryId?.let(state::undoIfTopEntry)
+                                    if (restored != null) {
+                                        onStatusBannerChange(
+                                            BuildStudioStatus(
+                                                message = formatOfflineHistoryStatus(
+                                                    resources = resources,
+                                                    entry = restored,
+                                                    isRedo = false,
+                                                ),
+                                                isError = false,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ThemedButton(
+                        onClick = handleDeleteSelectedPrims,
+                        enabled = canDelete,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                        border = LocalLinkpointLook.current.borderStroke(color = if (canDelete) cs.error else cs.outlineVariant),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("offline_build_delete_prim_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Trash,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.offline_build_studio_delete))
+                    }
+                }
+            }
+        }
+
+        statusBanner?.let { banner ->
+            ThemedInlineStatusBanner(
+                message = banner.message,
+                tone = if (banner.isError) StatusBadgeTone.ERROR else StatusBadgeTone.POSITIVE,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("offline_build_status_banner"),
+            )
+        }
+
+        // Local scene collapsible linkset outliner
+        if (prims.isEmpty()) {
+            ThemedCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("offline_build_empty_scene"),
+            ) {
+                Text(
+                    text = stringResource(R.string.offline_build_studio_empty_scene),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        } else {
+            OfflineBuildStudioLinksetOutlinerSection(
+                state = state,
+                prims = prims,
+                onSelectPart = { part ->
+                    runGuardedAction {
+                        val action = resolveOutlinerSelectionAction(
+                            part = part,
+                            editLinkedEnabled = state.editLinkedEnabled,
+                            multiSelectEnabled = state.multiSelectEnabled,
+                        )
+                        if (action.enableEditLinked) {
+                            state.toggleEditLinked(true)
+                        }
+                        if (action.toggleMultiSelect) {
+                            state.toggleSelectPrim(action.targetLocalId)
+                        } else {
+                            state.selectPrim(action.targetLocalId)
+                        }
+                    }
+                },
+                onFocusPart = { part ->
+                    val (focusCenter, focusRadius) = state.computeFocusTargetAndRadiusFor(part.localId)
+                    onFocusCamera(focusCenter, focusRadius)
+                },
+                onDelinkPart = { part ->
+                    runGuardedAction {
+                        if (backend.delinkObjects(listOf(part.localId)) { err ->
+                                onStatusBannerChange(BuildStudioStatus(err, isError = true))
+                            }
+                        ) {
+                            onStatusBannerChange(
+                                BuildStudioStatus(
+                                    message = resources.getString(R.string.world_build_studio_status_delink_requested),
+                                    isError = false,
+                                ),
+                            )
+                        }
+                    }
+                },
+            )
+        }
+
+        OfflineBuildStudioEditLinkedBarHost(
+            state = state,
+            selectedPrim = selectedPrim,
+            runGuardedAction = runGuardedAction,
+        )
+
+        // Sub-tabs: all 8 BuildStudioTab tabs backed by OfflineSceneBuildBackend
+        ThemedFlowActionRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup()
+                .testTag("offline_build_subtabs"),
+            horizontalSpacing = 8.dp,
+        ) {
+            for (tab in BuildStudioTab.entries) {
+                val tabLabel = when (tab) {
+                    BuildStudioTab.CREATE -> stringResource(R.string.world_build_studio_tab_create)
+                    BuildStudioTab.OBJECT -> stringResource(R.string.world_build_studio_tab_object)
+                    BuildStudioTab.PERMISSIONS -> stringResource(R.string.world_build_studio_tab_perms)
+                    BuildStudioTab.SHAPE -> stringResource(R.string.world_build_studio_tab_shape)
+                    BuildStudioTab.TEXTURE -> stringResource(R.string.world_build_studio_tab_texture)
+                    BuildStudioTab.CONTENTS -> stringResource(R.string.world_build_studio_tab_contents)
+                    BuildStudioTab.FEATURES -> stringResource(R.string.world_build_studio_tab_features)
+                    BuildStudioTab.ALIGN -> stringResource(R.string.world_build_studio_tab_align)
+                }
+                ThemedChip(
+                    label = tabLabel,
+                    selected = activeTab == tab,
+                    role = Role.Tab,
+                    onClick = { if (tab != activeTab) runGuardedAction { activeTab = tab } },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_build_tab_${tab.name.lowercase()}"),
+                )
+            }
+        }
+
+        ThemedHorizontalDivider()
+
+        val foliageSelection = remember { FoliageRezzerSelectionState() }
+        when (activeTab) {
+            BuildStudioTab.CREATE -> BuildStudioCreateTab(
+                backend = backend,
+                selectedObject = selectedPrim,
+                rlvaAllowsRez = true,
+                multiSelectEnabled = state.multiSelectEnabled,
+                canLink = state.selectedLocalIds.size >= 2,
+                effectiveSelectedIds = state.selectedLocalIds.toList(),
+                rootLocalId = state.primarySelectedId,
+                onToggleMultiSelect = { enabled -> state.toggleMultiSelect(enabled) },
+                onClearMultiSelect = {
+                    state.primarySelectedId?.let { state.selectPrim(it) }
+                },
+                onLinkSelected = {
+                    val distinct = state.selectedLocalIds.distinct()
+                    if (distinct.size >= 2) {
+                        state.selectPrim(distinct.last())
+                    }
+                },
+                onRequestDelete = {
+                    val deleteResult = state.deleteSelectedPrimsWithResult()
+                    val removed = deleteResult.deletedCount
+                    val skippedLocked = deleteResult.skippedLockedCount
+                    onStatusBannerChange(
+                        when {
+                            removed == 0 && skippedLocked > 0 -> BuildStudioStatus(
+                                message = resources.getQuantityString(
+                                    R.plurals.offline_build_delete_blocked_locked,
+                                    skippedLocked,
+                                    skippedLocked,
+                                ),
+                                isError = true,
+                            )
+
+                            removed > 0 && skippedLocked > 0 -> BuildStudioStatus(
+                                message = resources.getQuantityString(
+                                    R.plurals.offline_build_delete_partial_locked,
+                                    removed,
+                                    removed,
+                                    skippedLocked,
+                                ),
+                                isError = false,
+                            )
+
+                            else -> null
+                        },
+                    )
+                },
+                onOpenRezStudioPlan = onOpenQueueOutboxDialog,
+                canQueueOfflineBuild = !isProjectBusy && hasSelectedAccount,
+                foliageSelection = foliageSelection,
+                selectionModes = BuildStudioSelectionModes(
+                    boxSelectEnabled = state.boxSelectEnabled,
+                    onToggleBoxSelect = { enabled -> state.toggleBoxSelect(enabled) },
+                    copySelectionEnabled = state.copySelectionEnabled,
+                    copySelectionKeepTool = state.copySelectionKeepTool,
+                    copySelectionCenterCopy = state.copySelectionCenterCopy,
+                    copySelectionRotateCopy = state.copySelectionRotateCopy,
+                    onToggleCopySelection = { enabled -> state.toggleCopySelection(enabled) },
+                    onToggleCopySelectionKeepTool = { enabled -> state.toggleCopySelectionKeepTool(enabled) },
+                    onToggleCopySelectionCenterCopy = { enabled -> state.toggleCopySelectionCenterCopy(enabled) },
+                    onToggleCopySelectionRotateCopy = { enabled -> state.toggleCopySelectionRotateCopy(enabled) },
+                ),
+                onStatus = setStatus,
+            )
+
+            BuildStudioTab.OBJECT -> if (selectedPrim != null && objectEditGuard.transformFields != null) {
+                val offlineExtendedFields = remember(selectedPrim.localId, state.revision) {
+                    createBuildStudioExtendedFields(
+                        restoredSnapshot = null,
+                        baselineObject = selectedPrim,
+                        inspectInfo = selectedInspectInfo,
+                    )
+                }
+                BuildStudioObjectTab(
+                    backend = backend,
+                    selectedObject = selectedPrim,
+                    liveSelectedObject = selectedPrim,
+                    effectiveSelectedIds = state.selectedLocalIds.toList(),
+                    propsMap = propsMap,
+                    inspectInfo = selectedInspectInfo,
+                    gridSettings = state.gridSettings,
+                    posSizeDecimals = posSizeDecimals,
+                    rotDecimals = rotDecimals,
+                    isChildPrim = selectedPrim.parentId != 0L,
+                    isObjectLocked = state.isPrimLocked(selectedPrim.localId),
+                    transformFields = objectEditGuard.transformFields,
+                    extendedFields = offlineExtendedFields,
+                    onSelectTab = { tab -> if (tab != activeTab) runGuardedAction { activeTab = tab } },
+                    onRecordEditTransition = { _, _, _ -> },
+                    onStatus = setStatus,
+                    host = null,
+                    onUpdateGridSettings = { transform ->
+                        state.updateGridSettings(transform(state.gridSettings))
+                    },
+                    onBufferedMetadataDirtyChange = objectEditGuard.onBufferedMetadataDirtyChange,
+                    transformClipboard = activeTransformClipboard,
+                    onTransformClipboardChange = onTransformClipboardChange,
+                )
+            }
+
+            BuildStudioTab.PERMISSIONS -> if (selectedPrim != null) {
+                BuildStudioPermissionsTab(
+                    backend = backend,
+                    selectedObject = selectedPrim,
+                    inspectInfo = selectedInspectInfo,
+                    groups = emptyList(),
+                    knownNames = emptyMap(),
+                    onOpenGroupPicker = {},
+                    onOpenDeedConfirm = {},
+                    onStatus = setStatus,
+                )
+            }
+
+            BuildStudioTab.SHAPE -> if (selectedPrim != null) {
+                var offlineShapeParams by remember(selectedPrim.localId, state.revision) {
+                    mutableStateOf(selectedPrim.params)
+                }
+                var offlineSculptInfo by remember(selectedPrim.localId, state.revision) {
+                    mutableStateOf(selectedPrim.sculpt)
+                }
+                BuildStudioShapeTab(
+                    backend = backend,
+                    selectedObject = selectedPrim,
+                    shapeParams = offlineShapeParams,
+                    onShapeParamsChange = { offlineShapeParams = it },
+                    sculptInfo = offlineSculptInfo,
+                    onSculptInfoChange = { offlineSculptInfo = it },
+                    shapeClipboard = copiedShape,
+                    onShapeClipboardChange = { copiedShape = it },
+                    canModifyObject = !state.isPrimLocked(selectedPrim.localId),
+                    assetDisplayNames = assetDisplayNames,
+                    historyRevision = state.revision.toInt(),
+                    onOpenAssetPicker = onOpenAssetPicker,
+                    onRecordShapeEdit = { _, _ -> },
+                    onStatus = setStatus,
+                )
+            }
+
+            BuildStudioTab.TEXTURE -> if (selectedPrim != null) {
+                val offlineExtendedFields = remember(selectedPrim.localId, state.revision) {
+                    createBuildStudioExtendedFields(
+                        restoredSnapshot = null,
+                        baselineObject = selectedPrim,
+                        inspectInfo = selectedInspectInfo,
+                    )
+                }
+                BuildStudioTextureTab(
+                    backend = backend,
+                    swatchSession = swatchSession,
+                    selectedObject = selectedPrim,
+                    effectiveSelectedIds = state.selectedLocalIds.toList(),
+                    isTextureTabActive = activeTab == BuildStudioTab.TEXTURE,
+                    initialFaceIndex = state.selectedFaceIndex,
+                    onFaceIndexChange = { state.selectFace(it) },
+                    extendedFields = offlineExtendedFields,
+                    historyRevision = state.revision.toInt(),
+                    copiedFace = copiedFace,
+                    onCopiedFaceChange = { copiedFace = it },
+                    capabilities = emptyMap(),
+                    assetDisplayNames = assetDisplayNames,
+                    canModifyObject = !state.isPrimLocked(selectedPrim.localId),
+                    readOnlyMsg = stringResource(R.string.world_build_studio_features_read_only),
+                    onOpenAssetPicker = onOpenAssetPicker,
+                    onRecordTextureEdit = { _, _ -> },
+                    onStartFaceDropper = onStartFaceDropper,
+                    onStatus = setStatus,
+                    onClose = {},
+                    materialEnv = offlineMaterialEnv,
+                    onSceneVersionRefresh = { state.notifySceneVersionChanged() },
+                )
+            }
+
+            BuildStudioTab.CONTENTS -> if (selectedPrim != null) {
+                val offlineItems = state.taskInventoryFor(selectedPrim.localId)
+                BuildStudioContentsTab(
+                    backend = backend,
+                    selectedObject = selectedPrim,
+                    inspectInfo = state.inspectInfoFor(selectedPrim.localId),
+                    items = offlineItems,
+                    loadState = TaskInventoryLoadState.Loaded(offlineItems),
+                    scriptStatusMap = emptyMap(),
+                    onRequestDeleteItem = { item ->
+                        val objId = selectedPrim.fullId ?: return@BuildStudioContentsTab
+                        if (backend.removeTaskInventoryItem(selectedPrim.localId, objId, item.itemId) {
+                                setStatus(it, true)
+                            }
+                        ) {
+                            setStatus(
+                                resources.getString(R.string.world_build_studio_status_removed_item, item.name),
+                                false,
+                            )
+                        }
+                    },
+                    onStatus = setStatus,
+                )
+            }
+
+            BuildStudioTab.FEATURES -> if (selectedPrim != null) {
+                BuildStudioFeaturesTab(
+                    backend = backend,
+                    selectedObject = selectedPrim,
+                    inspectInfo = state.inspectInfoFor(selectedPrim.localId),
+                    assetDisplayNames = assetDisplayNames,
+                    capabilities = emptyMap(),
+                    onOpenAssetPicker = onOpenAssetPicker,
+                    onStatus = setStatus,
+                )
+            }
+
+            BuildStudioTab.ALIGN -> BuildStudioAlignTab(
+                promotedRoots = promotedRoots,
+                anchorRootId = anchorRootId,
+                isConnected = backend.canMutate,
+                onExecuteAlign = { mode, axis, edge, anchorToRoot ->
+                    val descriptor = formatAlignAxisDescriptor(resources, mode, axis, edge)
+                    val outcome = backend.applyAlign(
+                        selectedLocalIds = state.selectedLocalIds.toList(),
+                        mode = mode,
+                        axis = axis,
+                        edge = edge,
+                        anchorToLastRoot = anchorToRoot,
+                        onError = { setStatus(it, true) },
+                    )
+                    onStatusBannerChange(
+                        if (outcome.moves.isEmpty()) {
+                            if (outcome.skippedLockedCount > 0 && outcome.eligibleLinksetCount == 0) {
+                                BuildStudioStatus(
+                                    message = resources.getQuantityString(
+                                        R.plurals.world_build_align_all_locked,
+                                        outcome.skippedLockedCount,
+                                        outcome.skippedLockedCount,
+                                    ),
+                                    isError = true,
+                                )
+                            } else if (outcome.skippedLockedCount > 0) {
+                                BuildStudioStatus(
+                                    message = resources.getQuantityString(
+                                        R.plurals.world_build_align_already_aligned_with_skipped,
+                                        outcome.skippedLockedCount,
+                                        outcome.skippedLockedCount,
+                                    ),
+                                    isError = false,
+                                )
+                            } else {
+                                BuildStudioStatus(
+                                    message = resources.getString(R.string.world_build_align_already_aligned),
+                                    isError = false,
+                                )
+                            }
+                        } else {
+                            BuildStudioStatus(
+                                message = formatAlignResultMessage(
+                                    resources = resources,
+                                    mode = mode,
+                                    movedCount = outcome.moves.size,
+                                    skippedCount = outcome.skippedLockedCount,
+                                    axisDescriptor = descriptor,
+                                ),
+                                isError = false,
+                            )
+                        },
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun OfflineBuildStudioEditLinkedBarHost(
+    state: OfflineBuildStudioState,
+    selectedPrim: SimObject?,
+    runGuardedAction: (() -> Unit) -> Unit,
+) {
+    if (selectedPrim == null) return
+    val linksetMembers = remember(selectedPrim.localId, state.revision) {
+        state.scene.linksetMembers(selectedPrim)
+    }
+    if (linksetMembers.size >= 2) {
+        BuildStudioEditLinkedBar(
+            liveSelectedObject = selectedPrim,
+            linksetMembers = linksetMembers,
+            editLinkedEnabled = state.editLinkedEnabled,
+            onToggleEditLinked = { enabled ->
+                runGuardedAction { state.toggleEditLinked(enabled) }
+            },
+            onSelectObject = { next ->
+                runGuardedAction { state.selectPrim(next.localId) }
+            },
+        )
+    }
+}
