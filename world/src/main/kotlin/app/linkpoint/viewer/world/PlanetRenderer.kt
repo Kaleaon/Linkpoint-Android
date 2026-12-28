@@ -26,6 +26,7 @@ import app.linkpoint.core.worlds.Quatd
 import app.linkpoint.core.worlds.Vec3d
 import app.linkpoint.core.worlds.WorldSession
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.world.shared.PresentationPacingPolicy
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import com.google.android.filament.Box
@@ -536,6 +537,7 @@ class PlanetRenderer(
     private var colorGrading: ColorGrading? = null
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
     private val vsyncController = AdaptiveVSyncController()
+    private val presentationPacing = PresentationPacingPolicy()
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
     private val performanceHintController = RenderPerformanceHintController.create(context)
     internal val skipFrameStats = FilamentSkipFrameStatsTracker()
@@ -900,6 +902,7 @@ class PlanetRenderer(
         vsyncDirty = false
         if (decisionChanged) {
             currentVSyncDecision = decision
+            presentationPacing.onVSyncDecisionChanged(decision)
             renderer.frameRateOptions = Renderer.FrameRateOptions(
                 decision.headRoomRatio,
                 decision.scaleRate,
@@ -1032,6 +1035,7 @@ class PlanetRenderer(
                 displayPowerMonitor.stop()
                 Choreographer.getInstance().removeFrameCallback(this)
                 surfaceFrameRateApplier.reset()
+                presentationPacing.reset()
                 attachedHolder = null
                 swapChainCoordinator.onSurfaceDestroyed()
                 trimDispatcher.onStopped()
@@ -1069,6 +1073,7 @@ class PlanetRenderer(
             )
         }
         surfaceFrameRateApplier.reset()
+        presentationPacing.reset()
         vsyncDirty = true
         syncVSyncAndDisplayInfo()
         Choreographer.getInstance().removeFrameCallback(this)
@@ -1093,6 +1098,7 @@ class PlanetRenderer(
         displayPowerMonitor.stop()
         Choreographer.getInstance().removeFrameCallback(this)
         surfaceFrameRateApplier.reset()
+        presentationPacing.reset()
         attachedHolder = null
         swapChainCoordinator.onSurfaceDestroyed()
         trimDispatcher.onStopped()
@@ -1153,9 +1159,21 @@ class PlanetRenderer(
         val look = st.position + st.up * 1.6
         camera.lookAt(camPos.x, camPos.y, camPos.z, look.x, look.y, look.z, st.up.x, st.up.y, st.up.z)
 
-        val sc = swapChainCoordinator.windowSwapChain ?: return
-        if (attachedHolder?.surface?.isValid != true || width <= 0 || height <= 0) return
+        val sc = swapChainCoordinator.windowSwapChain ?: run {
+            presentationPacing.reset()
+            return
+        }
+        if (attachedHolder?.surface?.isValid != true || width <= 0 || height <= 0) {
+            presentationPacing.reset()
+            return
+        }
         if (renderer.beginFrame(sc, frameTimeNs)) {
+            val telemetry = appliedDisplayTelemetry ?: displayPowerMonitor.telemetry.value
+            presentationPacing.computePresentationTimeNanos(
+                frameTimeNanos = frameTimeNs,
+                decision = currentVSyncDecision,
+                telemetry = telemetry,
+            )?.let(renderer::setPresentationTime)
             lastRenderedFrameNanos = frameTimeNs
             renderer.render(view)
             renderer.endFrame()
@@ -1181,6 +1199,7 @@ class PlanetRenderer(
         displayPowerMonitor.stop()
         performanceHintController.close()
         surfaceFrameRateApplier.reset()
+        presentationPacing.reset()
         Choreographer.getInstance().removeFrameCallback(this)
         attachedHolder?.removeCallback(this)
         attachedHolder = null

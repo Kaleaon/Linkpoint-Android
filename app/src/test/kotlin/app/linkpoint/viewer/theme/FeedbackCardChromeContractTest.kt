@@ -189,7 +189,10 @@ class FeedbackCardChromeContractTest {
 
             assertEquals("$tag: subtle icon fill preserved", cs.error.copy(alpha = 0.14f), chrome.iconBoxContainerColor)
             assertNull("$tag: non-Brutalist icon box border must remain null", chrome.iconBoxBorder)
-            assertEquals("$tag: icon tint preserved", cs.error, chrome.iconTint)
+            val compositedOnErrorContainer = ColorContrast.compositeOver(chrome.iconBoxContainerColor, cs.errorContainer)
+            val compositedOnSurfaceContainerHigh = ColorContrast.compositeOver(chrome.iconBoxContainerColor, cs.surfaceContainerHigh)
+            assertMinContrast("$tag icon tint vs errorContainer", chrome.iconTint, compositedOnErrorContainer, look.textFloor)
+            assertMinContrast("$tag icon tint vs surfaceContainerHigh", chrome.iconTint, compositedOnSurfaceContainerHigh, look.textFloor)
             assertEquals("$tag: header title style preserved", baseTitleStyle, chrome.headerTitleStyle)
             assertEquals("$tag: title case preserved", "Region Offline", chrome.formatTitle("Region Offline"))
 
@@ -208,6 +211,49 @@ class FeedbackCardChromeContractTest {
             } else if (look.cardBorder != null) {
                 val expectedBorder = look.borderStroke(color = cs.error.copy(alpha = 0.45f))
                 assertEquals("$tag: non-Brutalist bordered pack preserves border", expectedBorder, chrome.border)
+            }
+        }
+    }
+
+    @Test
+    fun nonBrutalistIconTintMeetsAaAndHighContrastFloorsAcrossAll64PalettesAnd20Packs() {
+        val nonBrutalistPacks = LayoutPacks.ALL.filter { it != LayoutPacks.BRUTALIST }
+        for (highContrast in listOf(false, true)) {
+            val expectedFloor = ColorContrast.textFloor(highContrast)
+            for (pack in nonBrutalistPacks) {
+                for (palette in Palettes.ALL) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, cs)
+                    val look = LookResolver.resolve(pack, cs, extra, palette.effects, highContrast = highContrast)
+
+                    for ((name, accent) in listOf(
+                        "primary" to cs.primary,
+                        "secondary" to cs.secondary,
+                        "tertiary" to cs.tertiary,
+                        "error" to cs.error,
+                        "ok" to extra.ok,
+                        "warn" to extra.warn,
+                    )) {
+                        val tag = "${palette.key}/${pack.key}[hc=$highContrast]/$name"
+                        val chrome = resolveFeedbackCardChrome(
+                            look = look,
+                            colorScheme = cs,
+                            accentColor = accent,
+                            isActive = true,
+                        )
+                        val compositedOnCard = ColorContrast.compositeOver(
+                            chrome.iconBoxContainerColor,
+                            look.cardContrastSurface,
+                        )
+                        val compositedOnHigh = ColorContrast.compositeOver(
+                            chrome.iconBoxContainerColor,
+                            cs.surfaceContainerHigh,
+                        )
+                        assertEquals("$tag: icon tint must be opaque", 1.0f, chrome.iconTint.alpha, 0.0001f)
+                        assertMinContrast("$tag vs cardContrastSurface", chrome.iconTint, compositedOnCard, expectedFloor)
+                        assertMinContrast("$tag vs surfaceContainerHigh", chrome.iconTint, compositedOnHigh, expectedFloor)
+                    }
+                }
             }
         }
     }

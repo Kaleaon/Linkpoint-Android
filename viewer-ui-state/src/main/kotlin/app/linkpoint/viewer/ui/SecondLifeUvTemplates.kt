@@ -91,34 +91,34 @@ object SecondLifeUvTemplates {
     )
 
     /**
-     * Classic Second Life Upper Body UV layout:
-     * - Front torso (left half) and Back torso (right half)
-     * - Neckline, shoulder seams, waist seam
-     * - Lower arm / forearm & hand UV islands
+     * Classic Second Life Upper Body UV layout (top-down canvas coordinates, `v = 1.0 - v_gl`):
+     * - Upper arm / forearm & hand UV islands along top half (`v = 0.02..0.42`)
+     * - Front torso (bottom-left) and Back torso (bottom-right) (`v = 0.46..0.96`)
+     * - Neckline, chest/shoulder-blade seams, waist seam
      */
     private val UPPER_POLYLINES: List<UvWireframePolyline> = listOf(
-        // Front torso island (upper-left quadrant)
-        poly(true, 0.06f, 0.10f, 0.46f, 0.10f, 0.48f, 0.54f, 0.04f, 0.54f),
-        // Front torso centerline & bust/chest guide
-        poly(false, 0.26f, 0.10f, 0.26f, 0.54f),
-        poly(false, 0.06f, 0.28f, 0.46f, 0.28f),
-        // Front neckline
-        poly(false, 0.18f, 0.10f, 0.26f, 0.17f, 0.34f, 0.10f),
-        // Back torso island (upper-right quadrant)
-        poly(true, 0.54f, 0.10f, 0.94f, 0.10f, 0.96f, 0.54f, 0.52f, 0.54f),
-        // Back torso centerline & shoulder blade guide
-        poly(false, 0.74f, 0.10f, 0.74f, 0.54f),
-        poly(false, 0.54f, 0.26f, 0.94f, 0.26f),
-        // Back neckline
-        poly(false, 0.66f, 0.10f, 0.74f, 0.14f, 0.82f, 0.10f),
-        // Arm / sleeve UV island (lower-left)
-        poly(true, 0.06f, 0.62f, 0.58f, 0.62f, 0.58f, 0.92f, 0.06f, 0.92f),
+        // Arm / sleeve UV island (upper-left)
+        poly(true, 0.04f, 0.02f, 0.60f, 0.02f, 0.60f, 0.42f, 0.04f, 0.42f),
         // Elbow & wrist seams on arm
-        poly(false, 0.28f, 0.62f, 0.28f, 0.92f),
-        poly(false, 0.48f, 0.62f, 0.48f, 0.92f),
-        // Hand UV island (lower-right)
-        poly(true, 0.66f, 0.62f, 0.94f, 0.62f, 0.94f, 0.92f, 0.66f, 0.92f),
-        poly(false, 0.80f, 0.62f, 0.80f, 0.92f),
+        poly(false, 0.28f, 0.02f, 0.28f, 0.42f),
+        poly(false, 0.48f, 0.02f, 0.48f, 0.42f),
+        // Hand UV island (upper-right)
+        poly(true, 0.64f, 0.02f, 0.96f, 0.02f, 0.96f, 0.42f, 0.64f, 0.42f),
+        poly(false, 0.80f, 0.02f, 0.80f, 0.42f),
+        // Front torso island (lower-left quadrant)
+        poly(true, 0.06f, 0.46f, 0.46f, 0.46f, 0.48f, 0.96f, 0.04f, 0.96f),
+        // Front torso centerline & bust/chest guide
+        poly(false, 0.26f, 0.46f, 0.26f, 0.96f),
+        poly(false, 0.06f, 0.66f, 0.46f, 0.66f),
+        // Front neckline
+        poly(false, 0.18f, 0.46f, 0.26f, 0.54f, 0.34f, 0.46f),
+        // Back torso island (lower-right quadrant)
+        poly(true, 0.54f, 0.46f, 0.94f, 0.46f, 0.96f, 0.96f, 0.52f, 0.96f),
+        // Back torso centerline & shoulder blade guide
+        poly(false, 0.74f, 0.46f, 0.74f, 0.96f),
+        poly(false, 0.54f, 0.64f, 0.94f, 0.64f),
+        // Back neckline
+        poly(false, 0.66f, 0.46f, 0.74f, 0.51f, 0.82f, 0.46f),
     )
 
     /**
@@ -143,7 +143,7 @@ object SecondLifeUvTemplates {
         poly(false, 0.54f, 0.24f, 0.94f, 0.24f),
         poly(false, 0.54f, 0.52f, 0.94f, 0.52f),
         // Left & right foot UV islands
-        poly(true, 0.08f, 0.82f, 0.44f, 0.82f, 0.44f, 0.95f, 0.08f, 0.95f),
-        poly(true, 0.56f, 0.82f, 0.92f, 0.82f, 0.92f, 0.95f, 0.56f, 0.95f),
+        poly(true, 0.08f, 0.82f, 0.44f, 0.82f, 0.44f, 0.99f, 0.08f, 0.99f),
+        poly(true, 0.56f, 0.82f, 0.92f, 0.82f, 0.92f, 0.99f, 0.56f, 0.99f),
     )
 }

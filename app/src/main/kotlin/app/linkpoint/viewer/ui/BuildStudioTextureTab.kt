@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -128,6 +129,10 @@ internal fun BuildStudioTextureTab(
     onSceneVersionRefresh: (() -> Unit)? = null,
     swatchSession: BuildStudioMaterialSwatchSession = remember(backend) { BuildStudioMaterialSwatchSession() },
     onFaceIndexChange: (Int) -> Unit = {},
+    onBufferedEditsDirtyChange: (Boolean) -> Unit = {},
+    onBufferedMediaDirtyChange: ((Boolean) -> Unit)? = null,
+    onGuardAction: ((() -> Unit) -> Unit) = { it() },
+    resetRevision: Int = 0,
 ) {
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
@@ -240,140 +245,198 @@ internal fun BuildStudioTextureTab(
         faceIdx,
         liveObject.localId,
         historyRevision,
+        resetRevision,
     ) { mutableStateOf(curFace.textureId.toString()) }
     var pickedLegacyTexName by remember(
         faceIdx,
         liveObject.localId,
         historyRevision,
+        resetRevision,
     ) { mutableStateOf<String?>(null) }
     var showLegacyManualUuid by remember(faceIdx, liveObject.localId) { mutableStateOf(false) }
     var legacyTexUuidError by remember(
         faceIdx,
         liveObject.localId,
         historyRevision,
+        resetRevision,
     ) { mutableStateOf<String?>(null) }
     var repU by remember(
         faceIdx,
         liveObject.localId,
         historyRevision,
+        resetRevision,
     ) { mutableStateOf(LocaleFormatters.formatDecimal(curFace.repeatU, decimals = 2)) }
     var repV by remember(
         faceIdx,
         liveObject.localId,
         historyRevision,
+        resetRevision,
     ) { mutableStateOf(LocaleFormatters.formatDecimal(curFace.repeatV, decimals = 2)) }
-    var repUError by remember(faceIdx, liveObject.localId, historyRevision) { mutableStateOf<String?>(null) }
-    var repVError by remember(faceIdx, liveObject.localId, historyRevision) { mutableStateOf<String?>(null) }
-    var offU by remember(faceIdx, liveObject.localId, historyRevision) { mutableFloatStateOf(curFace.offsetU) }
-    var offV by remember(faceIdx, liveObject.localId, historyRevision) { mutableFloatStateOf(curFace.offsetV) }
-    var rotationDeg by remember(faceIdx, liveObject.localId, curFace.rotation, historyRevision) {
+    var repUError by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) { mutableStateOf<String?>(null) }
+    var repVError by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) { mutableStateOf<String?>(null) }
+    var offU by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) { mutableFloatStateOf(curFace.offsetU) }
+    var offV by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) { mutableFloatStateOf(curFace.offsetV) }
+    var rotationDeg by remember(faceIdx, liveObject.localId, curFace.rotation, historyRevision, resetRevision) {
         mutableFloatStateOf(BuildStudioTextureLogic.radiansToNormalizedDegrees(curFace.rotation))
     }
-    var glow by remember(faceIdx, liveObject.localId, historyRevision) { mutableFloatStateOf(curFace.glow) }
-    var fullbright by remember(faceIdx, liveObject.localId, historyRevision) { mutableStateOf(curFace.fullbright) }
-    var texGen by remember(faceIdx, liveObject.localId, historyRevision) { mutableIntStateOf(curFace.texGen) }
-    var shininess by remember(faceIdx, liveObject.localId, historyRevision) { mutableIntStateOf(curFace.shininess) }
-    var bumpiness by remember(faceIdx, liveObject.localId, historyRevision) { mutableIntStateOf(curFace.bumpiness) }
-    var tintR by remember(faceIdx, liveObject.localId, historyRevision) {
+    var glow by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) { mutableFloatStateOf(curFace.glow) }
+    var fullbright by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) { mutableStateOf(curFace.fullbright) }
+    var texGen by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) { mutableIntStateOf(curFace.texGen) }
+    var shininess by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) { mutableIntStateOf(curFace.shininess) }
+    var bumpiness by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) { mutableIntStateOf(curFace.bumpiness) }
+    var tintR by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) {
         mutableFloatStateOf(curFace.color.getOrNull(0) ?: 1f)
     }
-    var tintG by remember(faceIdx, liveObject.localId, historyRevision) {
+    var tintG by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) {
         mutableFloatStateOf(curFace.color.getOrNull(1) ?: 1f)
     }
-    var tintB by remember(faceIdx, liveObject.localId, historyRevision) {
+    var tintB by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) {
         mutableFloatStateOf(curFace.color.getOrNull(2) ?: 1f)
     }
-    var alpha by remember(faceIdx, liveObject.localId, historyRevision) {
+    var alpha by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) {
         mutableFloatStateOf(curFace.color.getOrNull(3) ?: 1f)
     }
 
     // ---- Legacy Blinn-Phong material state (RenderMaterials) ----
-    var diffuseAlphaMode by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var diffuseAlphaMode by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableStateOf(curLegacyMaterial?.diffuseAlphaMode ?: LegacyAlphaMode.BLEND)
     }
-    var alphaMaskCutoff by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var alphaMaskCutoff by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableIntStateOf(curLegacyMaterial?.alphaMaskCutoff ?: 0)
     }
-    var normMapUuidStr by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var normMapUuidStr by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableStateOf(curLegacyMaterial?.normMap?.toString().orEmpty())
     }
-    var pickedNormMapName by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var pickedNormMapName by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableStateOf<String?>(null)
     }
     var showNormManualUuid by remember(faceIdx, liveObject.localId) { mutableStateOf(false) }
-    var normMapUuidError by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var normMapUuidError by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableStateOf<String?>(null)
     }
-    var normRepU by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var normRepU by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableStateOf(LocaleFormatters.formatDecimal(curLegacyMaterial?.normTransform?.scaleU ?: 1f, decimals = 2))
     }
-    var normRepV by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var normRepV by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableStateOf(LocaleFormatters.formatDecimal(curLegacyMaterial?.normTransform?.scaleV ?: 1f, decimals = 2))
     }
-    var normRepUError by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var normRepUError by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableStateOf<String?>(null)
     }
-    var normRepVError by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var normRepVError by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableStateOf<String?>(null)
     }
-    var normOffU by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var normOffU by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableFloatStateOf(curLegacyMaterial?.normTransform?.offsetU ?: 0f)
     }
-    var normOffV by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var normOffV by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableFloatStateOf(curLegacyMaterial?.normTransform?.offsetV ?: 0f)
     }
-    var normRotDeg by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var normRotDeg by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableFloatStateOf(
             BuildStudioTextureLogic.radiansToNormalizedDegrees(curLegacyMaterial?.normTransform?.rotation ?: 0f),
         )
     }
-    var specMapUuidStr by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var specMapUuidStr by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableStateOf(curLegacyMaterial?.specMap?.toString().orEmpty())
     }
-    var pickedSpecMapName by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var pickedSpecMapName by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableStateOf<String?>(null)
     }
     var showSpecManualUuid by remember(faceIdx, liveObject.localId) { mutableStateOf(false) }
-    var specMapUuidError by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var specMapUuidError by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableStateOf<String?>(null)
     }
-    var specRepU by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var specRepU by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableStateOf(LocaleFormatters.formatDecimal(curLegacyMaterial?.specTransform?.scaleU ?: 1f, decimals = 2))
     }
-    var specRepV by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var specRepV by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableStateOf(LocaleFormatters.formatDecimal(curLegacyMaterial?.specTransform?.scaleV ?: 1f, decimals = 2))
     }
-    var specRepUError by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var specRepUError by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableStateOf<String?>(null)
     }
-    var specRepVError by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var specRepVError by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableStateOf<String?>(null)
     }
-    var specOffU by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var specOffU by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableFloatStateOf(curLegacyMaterial?.specTransform?.offsetU ?: 0f)
     }
-    var specOffV by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var specOffV by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableFloatStateOf(curLegacyMaterial?.specTransform?.offsetV ?: 0f)
     }
-    var specRotDeg by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var specRotDeg by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableFloatStateOf(
             BuildStudioTextureLogic.radiansToNormalizedDegrees(curLegacyMaterial?.specTransform?.rotation ?: 0f),
         )
     }
-    var glossiness by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var glossiness by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableIntStateOf(curLegacyMaterial?.specExp ?: LegacyMaterial.DEFAULT_SPEC_EXP)
     }
-    var envIntensity by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var envIntensity by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableIntStateOf(curLegacyMaterial?.envIntensity ?: LegacyMaterial.DEFAULT_ENV_INTENSITY)
     }
-    var specR by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var specR by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableFloatStateOf(curLegacyMaterial?.specColorR ?: 1f)
     }
-    var specG by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var specG by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableFloatStateOf(curLegacyMaterial?.specColorG ?: 1f)
     }
-    var specB by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial) {
+    var specB by remember(faceIdx, liveObject.localId, historyRevision, curLegacyMaterial, resetRevision) {
         mutableFloatStateOf(curLegacyMaterial?.specColorB ?: 1f)
+    }
+    var hasBufferedMediaEdits by remember(liveObject.localId) { mutableStateOf(false) }
+    val hasBufferedLegacyEdits = hasBufferedLegacyTextureOrMaterialEdits(
+        baselineFace = curFace,
+        baselineMaterial = curLegacyMaterial,
+        texUuidStr = texUuidStr,
+        repU = repU,
+        repV = repV,
+        offU = offU,
+        offV = offV,
+        rotationDeg = rotationDeg,
+        glow = glow,
+        fullbright = fullbright,
+        texGen = texGen,
+        shininess = shininess,
+        bumpiness = bumpiness,
+        tintR = tintR,
+        tintG = tintG,
+        tintB = tintB,
+        alpha = alpha,
+        diffuseAlphaMode = diffuseAlphaMode,
+        alphaMaskCutoff = alphaMaskCutoff,
+        normMapUuidStr = normMapUuidStr,
+        normRepU = normRepU,
+        normRepV = normRepV,
+        normOffU = normOffU,
+        normOffV = normOffV,
+        normRotDeg = normRotDeg,
+        specMapUuidStr = specMapUuidStr,
+        specRepU = specRepU,
+        specRepV = specRepV,
+        specOffU = specOffU,
+        specOffV = specOffV,
+        specRotDeg = specRotDeg,
+        glossiness = glossiness,
+        envIntensity = envIntensity,
+        specR = specR,
+        specG = specG,
+        specB = specB,
+    )
+    val reportedTextureDirty = if (onBufferedMediaDirtyChange == null) {
+        hasBufferedLegacyEdits || hasBufferedMediaEdits
+    } else {
+        hasBufferedLegacyEdits
+    }
+    LaunchedEffect(reportedTextureDirty) {
+        onBufferedEditsDirtyChange(reportedTextureDirty)
+    }
+    DisposableEffect(liveObject.localId) {
+        onDispose {
+            onBufferedEditsDirtyChange(false)
+            onBufferedMediaDirtyChange?.invoke(false)
+        }
     }
 
     val pickTextureTitle = stringResource(R.string.world_build_studio_picker_title_texture)
@@ -420,14 +483,22 @@ internal fun BuildStudioTextureTab(
         faceIdx = faceIdx,
         faceCount = faceCount,
         onFaceSelect = { nextFace ->
-            faceIdx = nextFace
-            onFaceIndexChange(nextFace)
+            if (nextFace != faceIdx) {
+                onGuardAction {
+                    faceIdx = nextFace
+                    onFaceIndexChange(nextFace)
+                }
+            }
         },
     )
 
     TextureModeToggle(
         mode = textureMode,
-        onModeChange = { textureMode = it },
+        onModeChange = { nextMode ->
+            if (nextMode != textureMode) {
+                onGuardAction { textureMode = nextMode }
+            }
+        },
     )
 
     if (textureMode == TextureEditMode.LEGACY || textureMode == TextureEditMode.PBR) {
@@ -1236,6 +1307,7 @@ internal fun BuildStudioTextureTab(
                             updatedStatusMsg = resources.getString(R.string.world_build_studio_status_updated_texture),
                             onRecordTextureEdit = onRecordTextureEdit,
                             onStatus = onStatus,
+                            onApplied = { onBufferedEditsDirtyChange(false) },
                         )
                         return@ThemedButton
                     }
@@ -1334,6 +1406,7 @@ internal fun BuildStudioTextureTab(
                             updatedStatusMsg = resources.getString(R.string.world_build_studio_status_updated_texture),
                             onRecordTextureEdit = onRecordTextureEdit,
                             onStatus = onStatus,
+                            onApplied = { onBufferedEditsDirtyChange(false) },
                         )
                         return@ThemedButton
                     }
@@ -1383,6 +1456,7 @@ internal fun BuildStudioTextureTab(
                             if (matOk) {
                                 extendedFields.textureSnapshot = nextTexSnap
                                 extendedFields.legacyMaterialSnapshot = nextMatSnap
+                                onBufferedEditsDirtyChange(false)
                                 onRecordLegacyMaterialEdit(prevTexSnap, nextTexSnap, prevMatSnap, nextMatSnap)
                                 sceneVersion = backend.sceneVersion
                                 onSceneVersionRefresh?.invoke()
@@ -1455,6 +1529,11 @@ internal fun BuildStudioTextureTab(
                     onSceneVersionRefresh?.invoke()
                 },
                 materialEnv = materialEnv,
+                onBufferedEditsDirtyChange = { dirty ->
+                    hasBufferedMediaEdits = dirty
+                    onBufferedMediaDirtyChange?.invoke(dirty)
+                },
+                resetRevision = resetRevision,
             )
         }
     }
@@ -1536,12 +1615,14 @@ private fun applyLegacyTextureEntryUpdate(
     updatedStatusMsg: String,
     onRecordTextureEdit: (BuildTextureSnapshot, BuildTextureSnapshot) -> Unit,
     onStatus: (String, Boolean) -> Unit,
+    onApplied: () -> Unit = {},
 ) {
     val ok = backend.updateObjectTextureEntry(localId, updatedTe) { onStatus(it, true) }
     if (ok) {
         val prevTex = extendedFields.textureSnapshot
         val nextTex = BuildTextureSnapshot.from(updatedTe)
         extendedFields.textureSnapshot = nextTex
+        onApplied()
         onRecordTextureEdit(prevTex, nextTex)
         onStatus(updatedStatusMsg, false)
     }
