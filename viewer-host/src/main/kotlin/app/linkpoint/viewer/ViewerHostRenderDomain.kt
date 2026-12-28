@@ -54,6 +54,7 @@ import app.linkpoint.viewer.world.ExternalPresentationPolicy
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
+import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -231,7 +232,10 @@ interface ViewerHostRenderDomain {
     fun dismissPersistedRenderFallbackNotice()
     fun retryFilamentOrVulkanRenderer()
     fun currentGraphicsSnapshot(): GraphicsQualitySnapshot
-    fun applyGraphicsSnapshot(snapshot: GraphicsQualitySnapshot)
+    fun applyGraphicsSnapshot(
+        snapshot: GraphicsQualitySnapshot,
+        scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
+    )
     fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter)
     fun setHighlightTransparent(enabled: Boolean)
     fun setShowRenderStats(enabled: Boolean)
@@ -1524,8 +1528,11 @@ internal class ViewerHostRenderDomainImpl(
         currentGraphicsSnapshotImpl()
     }
 
-    override fun applyGraphicsSnapshot(snapshot: GraphicsQualitySnapshot) = with(host) {
-        applyGraphicsSnapshotImpl(snapshot)
+    override fun applyGraphicsSnapshot(
+        snapshot: GraphicsQualitySnapshot,
+        scope: GraphicsPresetApplyScope,
+    ) = with(host) {
+        applyGraphicsSnapshotImpl(snapshot, scope = scope)
     }
 
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {

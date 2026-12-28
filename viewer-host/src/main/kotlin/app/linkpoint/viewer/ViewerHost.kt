@@ -40,21 +40,26 @@ import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.security.LoginCredentialGateway
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.FilamentGraphicsApi
+import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderMemoryTrimmable
 import app.linkpoint.viewer.world.VulkanAutoFallbackLatchCategory
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import java.io.File
 import java.util.Locale
 import java.util.UUID
-
 
 /**
  * Application-scoped owner of the live session, so a rotation or a backgrounded activity does not
@@ -191,7 +196,7 @@ class ViewerHost private constructor(
 
     internal val appSearchSyncController by lazy { ViewerHostAppSearchSyncController(this) }
 
-    private val auroraWeatherController by lazy { ViewerHostAuroraWeatherController(this) }
+    internal val auroraWeatherController by lazy { ViewerHostAuroraWeatherController(this) }
 
     internal val avatarPoserController by lazy { ViewerHostAvatarPoserController(this) }
 
@@ -218,6 +223,45 @@ class ViewerHost private constructor(
     internal val teleportRallyController = ViewerHostTeleportRallyController(this)
 
     val activeTeleportRally: StateFlow<TeleportRallyState?> = teleportRallyController.activeTeleportRally
+
+    /**
+     * Canonical live snapshot of all 24 graphics settings derived from the backing setting flows.
+     * UI surfaces collect this flow directly so preset matching and status readouts never drift
+     * or omit fields.
+     */
+    val graphicsQualitySnapshot: StateFlow<GraphicsQualitySnapshot> = combine(
+        listOf(
+            drawDistanceMeters,
+            maxDrawnObjects,
+            lodFactor,
+            dynamicResolutionEnabled,
+            shadowDetail,
+            shadowResolutionScale,
+            glowOn,
+            bounceLightLevel,
+            adaptiveExposure,
+            dynamicSkyIbl,
+            gpuSkinningEnabled,
+            vramBudgetMb,
+            maxTextureDimension,
+            maxAvatarComplexity,
+            maxNonImpostorAvatars,
+            avatarPhysicsDetail,
+            antiAliasingMode,
+            ssaoQuality,
+            ssrEnabled,
+            keepWorldSceneInBackground,
+            predictiveTexturePreloading,
+            auroraSettings,
+            pbrMaterialsEnabled,
+        ),
+    ) {
+        currentGraphicsSnapshotImpl()
+    }.stateIn(
+        scope = CoroutineScope(SupervisorJob(scope.coroutineContext[Job]) + Dispatchers.Unconfined),
+        started = SharingStarted.Eagerly,
+        initialValue = currentGraphicsSnapshotImpl(),
+    )
 
     val mcpBridge = McpSessionBridgeImpl(this)
 
@@ -455,6 +499,7 @@ class ViewerHost private constructor(
 
     @JvmName("clearSessionTransientState")
     internal fun clearSessionTransientState(userInitiated: Boolean, clearTransientUserStores: Boolean = userInitiated) = runtime.clearSessionTransientState(userInitiated, clearTransientUserStores, true)
+
     @JvmName("clearSessionTransientState")
     internal fun clearSessionTransientState(userInitiated: Boolean, clearTransientUserStores: Boolean, clearOutboundChat: Boolean) = runtime.clearSessionTransientState(userInitiated, clearTransientUserStores, clearOutboundChat)
     internal fun syncLookAtPrivacyToSession() = runtime.syncLookAtPrivacyToSession()

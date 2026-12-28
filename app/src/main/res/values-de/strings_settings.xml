@@ -1650,6 +1650,7 @@
     <string name="settings_graphics_atmospheric_sky">Atmosphärische / dynamische Himmelsbeleuchtung</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Himmel, Reflexionen und IBL-Beleuchtung folgen dem EEP-Tageszyklus der Region</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Aus — flacher Himmel und klassisches Umgebungslicht</string>
+    <string name="settings_graphics_avatar_override_notice">Avatar-Einstellungen weichen von den %1$s-Standardwerten ab; nutze Zurücksetzen, um alle Felder wiederherzustellen.</string>
     <string name="settings_graphics_avatar_physics_label">Avatar-Physik</string>
     <string name="settings_graphics_avatar_physics_summary">Echtzeit-Federungs- und Schwingsimulation für Avatar-Physik-Wearables (Brust, Bauch, Gesäß).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Deaktiviert (0 %) — statische Kollisionsvolumen.</string>
@@ -1767,6 +1768,9 @@
     <string name="settings_graphics_predictive_preload_summary_constrained">Auf leistungsschwachen Geräten deaktiviert, um Textur-Uploads im Hintergrund im Budget zu halten</string>
     <string name="settings_graphics_predictive_preload_summary_off">Aus — Texturen werden erst geladen, nachdem Objekte den aktiven Sichtbereich betreten</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">Bei aktivem Überhitzungsschutz pausiert, um Textur-Uploads im Hintergrund zu reduzieren</string>
+    <string name="settings_graphics_preserve_avatar_summary_off">Voreinstellungswechsel wenden sowohl Welt- als auch Avatar-Einstellungen an.</string>
+    <string name="settings_graphics_preserve_avatar_summary_on">Voreinstellungswechsel ändern nur die Weltqualität; Avatar-Limits bleiben unverändert.</string>
+    <string name="settings_graphics_preserve_avatar_title">Benutzerdefinierte Avatar-Einstellungen behalten</string>
     <string name="settings_graphics_preset_high">Hoch</string>
     <string name="settings_graphics_preset_high_ultra">Hoch-Extrem</string>
     <string name="settings_graphics_preset_low">Niedrig</string>

@@ -75,7 +75,7 @@ import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
-import app.linkpoint.viewer.world.GraphicsQualitySnapshot
+import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
@@ -245,6 +245,7 @@ internal fun GraphicsSettingsPanel(
     }
 
     var selectedTab by rememberSaveable { mutableStateOf(GraphicsSettingsTab.GENERAL) }
+    var preserveAvatarOnPresetSwitch by rememberSaveable { mutableStateOf(true) }
     var showSavePresetDialog by remember { mutableStateOf(false) }
     var newPresetName by remember { mutableStateOf("") }
 
@@ -281,62 +282,24 @@ internal fun GraphicsSettingsPanel(
         ),
     )
 
-    val snapshot = remember(
-        drawDistanceMeters,
-        maxDrawnObjects,
-        lodFactor,
-        dynamicResolution,
-        shadowDetail,
-        shadowScale,
-        glowOn,
-        bounceLightLevel,
-        adaptiveExposure,
-        skyIbl,
-        gpuSkinning,
-        vramBudgetMb,
-        maxTextureDimension,
-        maxArc,
-        maxNonImpostorAvatars,
-        avatarPhysicsDetail,
-        antiAliasingMode,
-        ssaoQuality,
-        ssrEnabled,
-        keepWorldInBackground,
-        predictivePreloading,
-        auroraSettings.godRaysEnabled,
-        auroraSettings.skyAuroraEnabled,
-        pbrMaterialsEnabled,
-    ) {
-        GraphicsQualitySnapshot(
-            drawDistanceMeters = drawDistanceMeters,
-            maxDrawnObjects = maxDrawnObjects,
-            lodFactor = lodFactor,
-            dynamicResolutionEnabled = dynamicResolution,
-            shadowDetail = shadowDetail,
-            shadowResolutionScale = shadowScale,
-            glowOn = glowOn,
-            bounceLightLevel = bounceLightLevel,
-            adaptiveExposure = adaptiveExposure,
-            dynamicSkyIbl = skyIbl,
-            gpuSkinningEnabled = gpuSkinning,
-            vramBudgetMb = vramBudgetMb,
-            maxAvatarComplexity = maxArc,
-            maxNonImpostorAvatars = maxNonImpostorAvatars,
-            avatarPhysicsDetail = avatarPhysicsDetail,
-            antiAliasingMode = antiAliasingMode,
-            ssaoQuality = ssaoQuality,
-            ssrEnabled = ssrEnabled,
-            maxTextureDimension = maxTextureDimension,
-            keepWorldSceneInBackground = keepWorldInBackground,
-            predictiveTexturePreloading = predictivePreloading,
-            auroraGodRaysEnabled = auroraSettings.godRaysEnabled,
-            auroraSkyEnabled = auroraSettings.skyAuroraEnabled,
-            pbrMaterialsEnabled = pbrMaterialsEnabled,
-        )
-    }
+    val snapshot by host.graphicsQualitySnapshot.collectAsStateWithLifecycle()
 
     val exactPreset = remember(snapshot) { WorldRenderOptimization.matchingPreset(snapshot) }
-    val sliderLevel = remember(snapshot) { WorldRenderOptimization.nearestPresetLevel(snapshot) }
+    val worldPreset = remember(snapshot) {
+        WorldRenderOptimization.matchingPreset(snapshot, scope = GraphicsPresetApplyScope.WORLD_ONLY)
+    }
+    val sliderLevel = remember(snapshot) {
+        WorldRenderOptimization.nearestPresetLevel(snapshot, scope = GraphicsPresetApplyScope.WORLD_ONLY)
+    }
+    val activeWorldTier = worldPreset ?: GraphicsPreset.byLevel(sliderLevel)
+    val avatarDiffersFromWorldTier = remember(snapshot, activeWorldTier) {
+        !activeWorldTier.toSnapshot().approxEquals(snapshot, scope = GraphicsPresetApplyScope.AVATAR_ONLY)
+    }
+    val presetApplyScope = if (preserveAvatarOnPresetSwitch) {
+        GraphicsPresetApplyScope.WORLD_ONLY
+    } else {
+        GraphicsPresetApplyScope.ALL
+    }
     val activeSavedPreset = remember(snapshot, savedPresets) {
         savedPresets.firstOrNull { it.snapshot.approxEquals(snapshot) }
     }
@@ -533,7 +496,7 @@ internal fun GraphicsSettingsPanel(
         GraphicsQualityMasterSlider(
             exactPreset = exactPreset,
             sliderLevel = sliderLevel,
-            onApplyPreset = host::applyGraphicsPreset,
+            onApplyPreset = { preset -> host.applyGraphicsPreset(preset, scope = presetApplyScope) },
         )
 
         ThemedFlowActionRow(
@@ -546,10 +509,34 @@ internal fun GraphicsSettingsPanel(
                     selected = exactPreset == preset,
                     accent = panelAccent,
                     role = Role.RadioButton,
-                    onClick = { host.applyGraphicsPreset(preset) },
+                    onClick = { host.applyGraphicsPreset(preset, scope = presetApplyScope) },
                     modifier = Modifier.testTag("settings_graphics_preset_${preset.key}"),
                 )
             }
+        }
+
+        ThemedSwitchRow(
+            title = stringResource(R.string.settings_graphics_preserve_avatar_title),
+            summary = if (preserveAvatarOnPresetSwitch) {
+                stringResource(R.string.settings_graphics_preserve_avatar_summary_on)
+            } else {
+                stringResource(R.string.settings_graphics_preserve_avatar_summary_off)
+            },
+            checked = preserveAvatarOnPresetSwitch,
+            onCheckedChange = { preserveAvatarOnPresetSwitch = it },
+            modifier = Modifier.testTag("settings_graphics_preserve_avatar_toggle"),
+        )
+
+        if (avatarDiffersFromWorldTier) {
+            Text(
+                text = stringResource(
+                    R.string.settings_graphics_avatar_override_notice,
+                    stringResource(activeWorldTier.labelRes),
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.primary,
+                modifier = Modifier.testTag("settings_graphics_avatar_override_notice"),
+            )
         }
 
         // ---- 2. Saved Custom Graphics Presets (SL / Firestorm parity) ----

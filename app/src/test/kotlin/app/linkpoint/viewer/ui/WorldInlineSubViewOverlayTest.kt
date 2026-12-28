@@ -817,4 +817,54 @@ class WorldInlineSubViewOverlayTest {
             ),
         )
     }
+
+    @Test
+    fun inlineQualityTapAppliesWorldOnlyAndPreservesCustomAvatarOverrides() {
+        val host = createTestHost("inline_quality_world_only_test")
+        try {
+            host.applyGraphicsPreset(GraphicsPreset.LOW)
+            host.setGpuSkinningEnabled(false)
+            host.setMaxAvatarComplexity(95_000)
+            host.setMaxNonImpostorAvatars(14)
+            host.setAvatarPhysicsDetail(0.85f)
+
+            // Canonical host snapshot immediately reflects avatar edits including maxNonImpostorAvatars.
+            assertEquals(14, host.graphicsQualitySnapshot.value.maxNonImpostorAvatars)
+            assertEquals(95_000, host.graphicsQualitySnapshot.value.maxAvatarComplexity)
+            assertEquals(0.85f, host.graphicsQualitySnapshot.value.avatarPhysicsDetail, 0.001f)
+            assertFalse(host.graphicsQualitySnapshot.value.gpuSkinningEnabled)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    WorldInlineSubViewOverlayHost(
+                        host = host,
+                        worldSubView = "gfx",
+                        camMode = CameraMode.ORBIT,
+                        onSnapFront = {},
+                        onSelectOrbit = {},
+                        onSelectMouselook = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val qualityTile = composeRule.onNodeWithTag("world_inline_gfx_quality")
+            val _ = qualityTile.assertTextContains("Low", substring = true)
+
+            val _ = qualityTile.performClick()
+            composeRule.waitForIdle()
+
+            // World settings advance to LOW_MID while all 4 avatar settings stay untouched.
+            assertEquals(GraphicsPreset.LOW_MID.drawDistanceMeters, host.drawDistanceMeters.value, 0.01f)
+            assertEquals(GraphicsPreset.LOW_MID.maxDrawnObjects, host.maxDrawnObjects.value)
+            assertEquals(GraphicsPreset.LOW_MID.maxTextureDimension, host.maxTextureDimension.value)
+            assertFalse(host.gpuSkinningEnabled.value)
+            assertEquals(95_000, host.maxAvatarComplexity.value)
+            assertEquals(14, host.maxNonImpostorAvatars.value)
+            assertEquals(0.85f, host.avatarPhysicsDetail.value, 0.001f)
+            val _ = qualityTile.assertTextContains("Low-Mid", substring = true)
+        } finally {
+            host.close()
+        }
+    }
 }

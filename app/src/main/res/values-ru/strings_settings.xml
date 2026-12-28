@@ -1730,6 +1730,7 @@
     <string name="settings_graphics_atmospheric_sky">Атмосферное / динамическое освещение неба</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Небо, отражения и освещение IBL следуют суточному циклу EEP региона</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Выкл. — плоское небо и классическое фоновое освещение</string>
+    <string name="settings_graphics_avatar_override_notice">Настройки аватара отличаются от стандартных для уровня %1$s; используйте Сброс, чтобы восстановить все поля.</string>
     <string name="settings_graphics_avatar_physics_label">Физика аватара</string>
     <string name="settings_graphics_avatar_physics_summary">Симуляция упругости и покачивания в реальном времени для физики аватара (грудь, живот, ягодицы).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Отключено (0%) — статичные объёмы столкновений.</string>
@@ -1851,6 +1852,9 @@
     <string name="settings_graphics_predictive_preload_summary_constrained">Отключено на устройствах с ограниченными ресурсами, чтобы фоновая загрузка текстур оставалась в рамках бюджета</string>
     <string name="settings_graphics_predictive_preload_summary_off">Выкл. — текстуры загружаются только после попадания объектов в кадр</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">Приостановлено при активной тепловой защите для снижения фоновой загрузки текстур</string>
+    <string name="settings_graphics_preserve_avatar_summary_off">Смена пресета применяет настройки мира и аватара.</string>
+    <string name="settings_graphics_preserve_avatar_summary_on">Смена пресета обновляет только качество мира; лимиты аватара сохраняются.</string>
+    <string name="settings_graphics_preserve_avatar_title">Сохранять пользовательские настройки аватара</string>
     <string name="settings_graphics_preset_high">Высокое</string>
     <string name="settings_graphics_preset_high_ultra">Очень высокое</string>
     <string name="settings_graphics_preset_low">Низкое</string>

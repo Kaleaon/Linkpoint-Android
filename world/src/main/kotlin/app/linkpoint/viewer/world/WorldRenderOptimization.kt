@@ -1244,31 +1244,36 @@ object WorldRenderOptimization {
     }
 
     /**
-     * Detect which SL [GraphicsPreset] matches the current settings, or `null` if customized.
+     * Detect which SL [GraphicsPreset] matches the current settings under [scope],
+     * or `null` if customized.
+     *
+     * Under [GraphicsPresetApplyScope.ALL] (default), all 24 fields of [GraphicsQualitySnapshot]
+     * must match; under [GraphicsPresetApplyScope.WORLD_ONLY], only the 20 world fields are
+     * compared; under [GraphicsPresetApplyScope.AVATAR_ONLY], only the 4 avatar fields are compared.
      */
-    fun matchingPreset(snapshot: GraphicsQualitySnapshot): GraphicsPreset? = GraphicsPreset.entries.firstOrNull { preset ->
-        abs(preset.drawDistanceMeters - snapshot.drawDistanceMeters) < 1f &&
-            preset.maxDrawnObjects == snapshot.maxDrawnObjects &&
-            abs(preset.lodFactor - snapshot.lodFactor) < 0.05f &&
-            preset.dynamicResolutionEnabled == snapshot.dynamicResolutionEnabled &&
-            preset.shadowDetail == snapshot.shadowDetail &&
-            preset.glowOn == snapshot.glowOn &&
-            preset.dynamicSkyIbl == snapshot.dynamicSkyIbl &&
-            preset.antiAliasingMode == snapshot.antiAliasingMode &&
-            preset.ssaoQuality == snapshot.ssaoQuality &&
-            preset.ssrEnabled == snapshot.ssrEnabled &&
-            preset.maxTextureDimension == snapshot.maxTextureDimension
+    fun matchingPreset(
+        snapshot: GraphicsQualitySnapshot,
+        scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
+    ): GraphicsPreset? = GraphicsPreset.entries.firstOrNull { preset ->
+        preset.toSnapshot().approxEquals(snapshot, scope = scope)
     }
 
     /**
      * Estimate the nearest SL quality slider step (0..6) for display when settings are customized.
+     *
+     * Evaluates all 24 [GraphicsQualitySnapshot] fields under [GraphicsPresetApplyScope.ALL],
+     * the 20 world fields under [GraphicsPresetApplyScope.WORLD_ONLY], or the 4 avatar fields
+     * under [GraphicsPresetApplyScope.AVATAR_ONLY].
      */
-    fun nearestPresetLevel(snapshot: GraphicsQualitySnapshot): Int {
-        matchingPreset(snapshot)?.let { return it.level }
+    fun nearestPresetLevel(
+        snapshot: GraphicsQualitySnapshot,
+        scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
+    ): Int {
+        matchingPreset(snapshot, scope = scope)?.let { return it.level }
         var best = GraphicsPreset.MID
         var bestScore = Float.MAX_VALUE
         for (p in GraphicsPreset.entries) {
-            val score =
+            val worldScore = if (scope != GraphicsPresetApplyScope.AVATAR_ONLY) {
                 abs(p.drawDistanceMeters - snapshot.drawDistanceMeters) / 64f +
                     abs(p.maxDrawnObjects - snapshot.maxDrawnObjects) / 400f +
                     abs(p.lodFactor - snapshot.lodFactor) * 1.2f +
@@ -1279,7 +1284,28 @@ object WorldRenderOptimization {
                     (if (p.antiAliasingMode == snapshot.antiAliasingMode) 0f else 0.5f) +
                     abs(p.ssaoQuality.ordinal - snapshot.ssaoQuality.ordinal) * 0.4f +
                     (if (p.ssrEnabled == snapshot.ssrEnabled) 0f else 0.6f) +
-                    (if (p.maxTextureDimension == snapshot.maxTextureDimension) 0f else 0.5f)
+                    (if (p.maxTextureDimension == snapshot.maxTextureDimension) 0f else 0.5f) +
+                    abs(p.shadowResolutionScale - snapshot.shadowResolutionScale) * 0.2f +
+                    abs(p.bounceLightLevel - snapshot.bounceLightLevel) * 0.15f +
+                    (if (p.adaptiveExposure == snapshot.adaptiveExposure) 0f else 0.15f) +
+                    abs(p.vramBudgetMb - snapshot.vramBudgetMb) / 2048f +
+                    (if (p.keepWorldSceneInBackground == snapshot.keepWorldSceneInBackground) 0f else 0.08f) +
+                    (if (p.predictiveTexturePreloading == snapshot.predictiveTexturePreloading) 0f else 0.08f) +
+                    (if (p.auroraGodRaysEnabled == snapshot.auroraGodRaysEnabled) 0f else 0.08f) +
+                    (if (p.auroraSkyEnabled == snapshot.auroraSkyEnabled) 0f else 0.08f) +
+                    (if (p.pbrMaterialsEnabled == snapshot.pbrMaterialsEnabled) 0f else 0.10f)
+            } else {
+                0f
+            }
+            val avatarScore = if (scope != GraphicsPresetApplyScope.WORLD_ONLY) {
+                (if (p.gpuSkinningEnabled == snapshot.gpuSkinningEnabled) 0f else 0.10f) +
+                    abs(p.maxAvatarComplexity - snapshot.maxAvatarComplexity) / 1_000_000f +
+                    abs(p.avatarPhysicsDetail - snapshot.avatarPhysicsDetail) * 0.15f +
+                    (if (p.maxNonImpostorAvatars == snapshot.maxNonImpostorAvatars) 0f else 0.05f)
+            } else {
+                0f
+            }
+            val score = worldScore + avatarScore
             if (score < bestScore) {
                 bestScore = score
                 best = p

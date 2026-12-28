@@ -35,6 +35,7 @@ import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VulkanCapabilityInfo
@@ -886,5 +887,127 @@ class GraphicsSettingsTierComposeRobolectricTest {
             Shadows.shadowOf(powerManager).setIsPowerSaveMode(false)
             host.displayPowerMonitor.setThermalOverrideForTesting(null)
         }
+    }
+
+    @Test
+    fun graphicsSettingsPanelPreservesAvatarOverridesByDefaultAndSupportsFullApplyAndReset() {
+        val host = createHostForTier("graphics_scoped_preset_switch", DeviceTier.STANDARD)
+        host.applyGraphicsPreset(GraphicsPreset.MID)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Exact MID initially; preserve-avatar toggle is ON by default and override notice is hidden.
+        val _ = composeRule.onNodeWithText("Mid ·", substring = true).assertExists()
+        val preserveToggle = composeRule.onNodeWithTag("settings_graphics_preserve_avatar_toggle")
+        val _ = preserveToggle.performScrollTo()
+        val _ = preserveToggle.assertIsOn()
+        composeRule.onNodeWithTag("settings_graphics_avatar_override_notice").assertDoesNotExist()
+
+        // Editing maxNonImpostorAvatars immediately switches status to Custom (~Mid) and shows override notice.
+        composeRule.runOnUiThread {
+            host.setGpuSkinningEnabled(false)
+            host.setMaxAvatarComplexity(90_000)
+            host.setMaxNonImpostorAvatars(10)
+            host.setAvatarPhysicsDetail(0.8f)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Custom (~Mid) ·", substring = true).assertExists()
+        val overrideNotice = composeRule.onNodeWithTag("settings_graphics_avatar_override_notice")
+        val _ = overrideNotice.performScrollTo()
+        val _ = overrideNotice.assertTextContains("Mid", substring = true)
+
+        // Switching to HIGH chip with preserve-avatar ON updates world settings while keeping all 4 avatar fields.
+        val highChip = composeRule.onNodeWithTag("settings_graphics_preset_high")
+        val _ = highChip.performScrollTo()
+        val _ = highChip.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(GraphicsPreset.HIGH.drawDistanceMeters, host.drawDistanceMeters.value, 0.01f)
+        assertEquals(GraphicsPreset.HIGH.maxDrawnObjects, host.maxDrawnObjects.value)
+        assertFalse(host.gpuSkinningEnabled.value)
+        assertEquals(90_000, host.maxAvatarComplexity.value)
+        assertEquals(10, host.maxNonImpostorAvatars.value)
+        assertEquals(0.8f, host.avatarPhysicsDetail.value, 0.001f)
+        val _ = composeRule.onNodeWithText("Custom (~High) ·", substring = true).assertExists()
+
+        // Toggling preserve-avatar OFF and clicking LOW applies all 24 fields including avatar defaults.
+        val _ = preserveToggle.performScrollTo()
+        val _ = preserveToggle.performClick()
+        composeRule.waitForIdle()
+        val _ = preserveToggle.assertIsOff()
+
+        val lowChip = composeRule.onNodeWithTag("settings_graphics_preset_low")
+        val _ = lowChip.performScrollTo()
+        val _ = lowChip.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(GraphicsPreset.LOW.drawDistanceMeters, host.drawDistanceMeters.value, 0.01f)
+        assertEquals(GraphicsPreset.LOW.gpuSkinningEnabled, host.gpuSkinningEnabled.value)
+        assertEquals(GraphicsPreset.LOW.maxAvatarComplexity, host.maxAvatarComplexity.value)
+        assertEquals(RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO, host.maxNonImpostorAvatars.value)
+        assertEquals(GraphicsPreset.LOW.avatarPhysicsDetail, host.avatarPhysicsDetail.value, 0.001f)
+        val _ = composeRule.onNodeWithText("Low ·", substring = true).assertExists()
+        composeRule.onNodeWithTag("settings_graphics_avatar_override_notice").assertDoesNotExist()
+
+        // Re-enable preserve-avatar, customize avatar again, and verify Reset restores all 24 fields to recommended.
+        val _ = preserveToggle.performScrollTo()
+        val _ = preserveToggle.performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            host.setMaxNonImpostorAvatars(6)
+        }
+        composeRule.waitForIdle()
+
+        val resetBtn = composeRule.onNodeWithTag("settings_graphics_reset")
+        val _ = resetBtn.performScrollTo()
+        val _ = resetBtn.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(GraphicsPreset.MID, WorldRenderOptimization.matchingPreset(host.graphicsQualitySnapshot.value))
+        assertEquals(RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO, host.maxNonImpostorAvatars.value)
+    }
+
+    @Test
+    fun canonicalHostSnapshotReflectsMaxNonImpostorAvatarsAndAllPreviouslyOmittedWorldFlags() {
+        val host = createHostForTier("graphics_canonical_snapshot_flow", DeviceTier.STANDARD)
+        host.applyGraphicsPreset(GraphicsPreset.MID)
+        assertEquals(GraphicsPreset.MID, WorldRenderOptimization.matchingPreset(host.graphicsQualitySnapshot.value))
+
+        host.setMaxNonImpostorAvatars(12)
+        assertEquals(12, host.graphicsQualitySnapshot.value.maxNonImpostorAvatars)
+        assertEquals(null, WorldRenderOptimization.matchingPreset(host.graphicsQualitySnapshot.value))
+
+        host.applyGraphicsPreset(GraphicsPreset.MID)
+        host.setKeepWorldSceneInBackground(false)
+        assertFalse(host.graphicsQualitySnapshot.value.keepWorldSceneInBackground)
+        assertEquals(null, WorldRenderOptimization.matchingPreset(host.graphicsQualitySnapshot.value))
+
+        host.applyGraphicsPreset(GraphicsPreset.MID)
+        host.setPredictiveTexturePreloading(false)
+        assertFalse(host.graphicsQualitySnapshot.value.predictiveTexturePreloading)
+        assertEquals(null, WorldRenderOptimization.matchingPreset(host.graphicsQualitySnapshot.value))
+
+        host.applyGraphicsPreset(GraphicsPreset.MID)
+        host.setAuroraGodRaysEnabled(false)
+        assertFalse(host.graphicsQualitySnapshot.value.auroraGodRaysEnabled)
+        assertEquals(null, WorldRenderOptimization.matchingPreset(host.graphicsQualitySnapshot.value))
+
+        host.applyGraphicsPreset(GraphicsPreset.MID)
+        host.auroraWeather.setAuroraSkyEnabled(false)
+        assertFalse(host.graphicsQualitySnapshot.value.auroraSkyEnabled)
+        assertEquals(null, WorldRenderOptimization.matchingPreset(host.graphicsQualitySnapshot.value))
+
+        host.applyGraphicsPreset(GraphicsPreset.MID)
+        host.setPbrMaterialsEnabled(false)
+        assertFalse(host.graphicsQualitySnapshot.value.pbrMaterialsEnabled)
+        assertEquals(null, WorldRenderOptimization.matchingPreset(host.graphicsQualitySnapshot.value))
     }
 }
