@@ -132,5 +132,24 @@
     "WorldPhototoolsOverlay.kt": 1,
     "components/SkinNativeControlPalettes.kt": 3
   },
+  "circular_box_allowlist": {
+    "WorldRadialPieMenu.kt": 1,
+    "WorldViewportLabelsAndReticle.kt": 2,
+    "components/LiquidGlassShaders.kt": 1,
+    "components/SkinRadioControl.kt": 9,
+    "components/SkinSliderControl.kt": 1,
+    "components/SkinSwitchControl.kt": 2
+  },
+  "circle_shape_expression_allowlist": [
+    "VirtualTouchJoystick.kt",
+    "WorldRadialPieMenu.kt",
+    "WorldViewportLabelsAndReticle.kt",
+    "components/FrutigerAeroNativeControls.kt",
+    "components/LiquidGlassShaders.kt",
+    "components/SkinRadioControl.kt",
+    "components/SkinSliderControl.kt",
+    "components/SkinSwitchControl.kt",
+    "components/ThemedSurfacesAndCards.kt"
+  ],
   "tracked_live_regression_budgets": {}
 }

@@ -2367,6 +2367,130 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         self.assertEqual(len(fn_hits), 1)
         self.assertIn("CircleShape", fn_hits[0])
 
+    def test_ad_hoc_circle_shape_controls_box_expressions_and_stale_allowlists(self) -> None:
+        from dataclasses import replace
+        from pathlib import Path
+        import tempfile
+
+        from ui_semantic_token_invariants import (
+            UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+            find_ad_hoc_circle_shape_violations,
+            find_non_shell_circle_shape_expression_violations,
+            load_ui_token_exemption_manifest,
+        )
+
+        # Synthetic ThemedSurface, ThemedButton, and Box CircleShape fixtures must fail
+        surface_src = (
+            "import androidx.compose.foundation.shape.CircleShape\n"
+            "ThemedSurface(role = ThemedSurfaceRole.BADGE, shape = CircleShape) {}\n"
+        )
+        surface_hits = find_ad_hoc_circle_shape_violations(surface_src, "SampleSurface.kt", rel_ui="SampleSurface.kt")
+        self.assertEqual(len(surface_hits), 1)
+        self.assertIn("SampleSurface.kt:2:", surface_hits[0])
+        self.assertIn("ThemedSurface CircleShape", surface_hits[0])
+        self.assertIn("LocalLinkpointLook.current", surface_hits[0])
+
+        button_src = (
+            "ThemedButton(onClick = {}, shape = CircleShape) {}\n"
+        )
+        button_hits = find_ad_hoc_circle_shape_violations(button_src, "SampleButton.kt", rel_ui="SampleButton.kt")
+        self.assertEqual(len(button_hits), 1)
+        self.assertIn("SampleButton.kt:1:", button_hits[0])
+        self.assertIn("ThemedButton CircleShape", button_hits[0])
+
+        box_src = (
+            "Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(cs.primary))\n"
+        )
+        box_hits = find_ad_hoc_circle_shape_violations(box_src, "SampleDot.kt", rel_ui="SampleDot.kt")
+        self.assertEqual(len(box_hits), 1)
+        self.assertIn("SampleDot.kt:1:", box_hits[0])
+        self.assertIn("Box CircleShape", box_hits[0])
+        self.assertIn("statusDotShape", box_hits[0])
+
+        # Allowlisted Box file passes and records matched allowlist hit
+        matched_box: set[str] = set()
+        self.assertEqual(
+            find_ad_hoc_circle_shape_violations(
+                box_src,
+                "components/SkinRadioControl.kt",
+                rel_ui="components/SkinRadioControl.kt",
+                circular_box_allowlist={"components/SkinRadioControl.kt": 9},
+                matched_box_allowlist_files=matched_box,
+            ),
+            [],
+        )
+        self.assertEqual(matched_box, {"components/SkinRadioControl.kt"})
+
+        # Non-shell CircleShape expressions fail while comments and imports are ignored
+        expr_src = (
+            "import androidx.compose.foundation.shape.CircleShape\n"
+            "// CircleShape in comment is ignored\n"
+            "val dotShape = CircleShape\n"
+        )
+        expr_hits = find_non_shell_circle_shape_expression_violations(
+            expr_src, "SampleExpr.kt", rel_ui="SampleExpr.kt"
+        )
+        self.assertEqual(len(expr_hits), 1)
+        self.assertIn("SampleExpr.kt:3:", expr_hits[0])
+        self.assertIn("CircleShape expression", expr_hits[0])
+
+        matched_expr: set[str] = set()
+        self.assertEqual(
+            find_non_shell_circle_shape_expression_violations(
+                expr_src,
+                "VirtualTouchJoystick.kt",
+                rel_ui="VirtualTouchJoystick.kt",
+                expression_allowlist=frozenset({"VirtualTouchJoystick.kt"}),
+                matched_expression_allowlist_files=matched_expr,
+            ),
+            [],
+        )
+        self.assertEqual(matched_expr, {"VirtualTouchJoystick.kt"})
+
+        # Real manifest loads cleanly with both CircleShape allowlist fields
+        repo_root = Path(__file__).resolve().parents[2]
+        manifest, errors = load_ui_token_exemption_manifest(repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH)
+        self.assertEqual(errors, [])
+        self.assertIn("components/SkinRadioControl.kt", manifest.circular_box_allowlist)
+        self.assertIn("VirtualTouchJoystick.kt", manifest.circle_shape_expression_allowlist)
+
+        # check_ui_semantic_token_invariants catches synthetic violations and stale allowlists
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            custom_manifest = replace(
+                default_ui_token_exemption_manifest(),
+                raw_black_white_exempt_files=frozenset(),
+                raw_material3_control_exempt_files=frozenset(),
+                raw_dropdown_menu_exempt_files=frozenset(),
+                raw_snackbar_host_exempt_files=frozenset(),
+                verified_container_alpha_exemption_files=frozenset(),
+                core_chrome_wrapper_files=frozenset(),
+                core_divider_wrapper_files=frozenset(),
+                desktop_chrome_adaptive_height_files=(),
+                viewport_overlay_guarded_files=(),
+                circular_box_allowlist={"StaleBox.kt": 1},
+                circle_shape_expression_allowlist=frozenset({"StaleExpr.kt"}),
+            )
+            violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                {
+                    "BadSurface.kt": surface_src,
+                    "BadButton.kt": button_src,
+                    "BadDot.kt": box_src,
+                },
+                custom_manifest,
+                strict_manifest_checks=True,
+            )
+            self.assertTrue(any("BadSurface.kt:2:" in v and "ThemedSurface CircleShape" in v for v in violations))
+            self.assertTrue(any("BadButton.kt:1:" in v and "ThemedButton CircleShape" in v for v in violations))
+            self.assertTrue(any("BadDot.kt:1:" in v and "Box CircleShape" in v for v in violations))
+            self.assertTrue(any("stale circular_box_allowlist entry" in v and "StaleBox.kt" in v for v in violations))
+            self.assertTrue(
+                any("stale circle_shape_expression_allowlist entry" in v and "StaleExpr.kt" in v for v in violations)
+            )
+
     def test_raw_material3_controls_dropdown_snackbar_surface_border_divider(self) -> None:
         from ui_semantic_token_invariants import (
             find_raw_border_stroke_violations,

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolCategory
@@ -75,9 +77,14 @@ import app.linkpoint.core.model.ScriptDialogHistoryEntry
 import app.linkpoint.core.model.ScriptDialogHistoryOutcome
 import app.linkpoint.core.model.ScriptDialogRecordingState
 import app.linkpoint.core.model.TerraformAction
+import app.linkpoint.core.net.FlickrOAuthToken
 import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.scene.TurnaroundCapture
+import app.linkpoint.core.scene.TurnaroundPreset
 import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.core.tools.HopStopStatus
@@ -88,10 +95,14 @@ import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.FlickrAccountStore
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.OutfitColorPalette
 import app.linkpoint.viewer.data.PresetColorSwatch
 import app.linkpoint.viewer.data.RoleplayPersona
+import app.linkpoint.viewer.data.ShoppingWishlistItem
+import app.linkpoint.viewer.data.WishlistComparedItem
+import app.linkpoint.viewer.data.WishlistDecision
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.ChromeProfile
@@ -154,8 +165,14 @@ import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.resolveThemedDialogFooterChrome
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
+import app.linkpoint.viewer.world.ContactSheetTile
+import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.HudStableKey
 import app.linkpoint.viewer.world.HudTapMacro
+import app.linkpoint.viewer.world.SnapshotFramingMode
+import app.linkpoint.viewer.world.SnapshotMetadata
+import app.linkpoint.viewer.world.SnapshotResolution
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -2730,6 +2747,18 @@ class BrutalistLayoutContractRobolectricTest {
         }
     }
 
+    private fun extractSubtreeClipShapes(rootLayoutInfo: LayoutInfo): List<Shape> = collectSubtreeLayoutInfos(rootLayoutInfo).flatMap { layoutInfo ->
+        extractNodeClipShapes(layoutInfo)
+    }
+
+    private fun extractSubtreeBackgroundShapes(rootLayoutInfo: LayoutInfo): List<Shape> = collectSubtreeLayoutInfos(rootLayoutInfo).flatMap { layoutInfo ->
+        layoutInfo.getModifierInfo().mapNotNull { info ->
+            val modifier = info.modifier
+            if (modifier.javaClass.simpleName != "BackgroundElement") return@mapNotNull null
+            readFieldValue(modifier, "shape") as? Shape
+        }
+    }
+
     @Test
     fun scriptDialogModalControls_applyBrutalistTokensAndPreserveLiquidGlass() {
         val host = testHost()
@@ -3458,5 +3487,232 @@ class BrutalistLayoutContractRobolectricTest {
         val touchSlice = composeRule.onNodeWithTag("world_radial_slice_touch")
         val _ = touchSlice.assertIsDisplayed().requestFocus().assertIsFocused()
         assertEquals(RectangleShape, observedSliceFocusShape)
+    }
+
+    @Test
+    fun migratedControlsAndBadges_useRectangleShapeInBrutalistAndRoundedInPolished() {
+        val palette = Palettes.ALL.first()
+        val tileBitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+        val rig = CameraRig()
+        val plan = TurnaroundCapture.buildPlan(TurnaroundPreset.LOOKBOOK_4, rig.captureRailAnchorPose())
+        val tiles = plan.angles.take(2).map { angle ->
+            ContactSheetTile(index = angle.index, label = angle.label, pose = angle, bitmap = tileBitmap)
+        }
+        val wishlistItem = ShoppingWishlistItem(
+            id = "wish_1",
+            title = "Brutalist Trench Coat",
+            creatorName = "Grid Atelier",
+            priceLinden = 250,
+            regionName = "Raw Grid",
+            decision = WishlistDecision.CONSIDERING,
+        )
+        val compared = WishlistComparedItem(
+            item = wishlistItem,
+            deltaFromLowestLinden = 0,
+            savingsFromHighestLinden = 50,
+        )
+        var activePack by mutableStateOf(brutalistPack)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = activePack,
+            ) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    ContactSheetGridPreview(
+                        tiles = tiles,
+                        preset = TurnaroundPreset.LOOKBOOK_4,
+                        studioBackdrop = StudioBackdropMode.entries.first(),
+                        showAngleLabels = true,
+                        selectedTileIndex = 0,
+                        swapSourceIndex = null,
+                        retakingTileIndex = null,
+                        controlsEnabled = true,
+                        onTileTap = {},
+                        onRetakeTile = {},
+                        onToggleSwapTile = {},
+                    )
+                    ContactSheetGridSelectorRow(
+                        selectedPreset = TurnaroundPreset.LOOKBOOK_4,
+                        enabled = true,
+                        onSelectPreset = {},
+                    )
+                    ShoppingWishlistComparisonCard(
+                        compared = compared,
+                        groupItemCount = 2,
+                        onWearDemo = {},
+                        onOpenDemoPicker = {},
+                        onTeleport = {},
+                        onToggleDecision = { _, _ -> },
+                        onRemove = {},
+                    )
+                    RegionRestartCountdownBadge(
+                        remainingSeconds = 125L,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val migratedControlTags = listOf(
+            "contact_sheet_retake_tile_0",
+            "contact_sheet_swap_tile_0",
+            "contact_sheet_grid_lookbook_4",
+            "shopping_wishlist_decision_wish_1",
+            "region_restart_countdown",
+        )
+
+        for (tag in migratedControlTags) {
+            val info = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().layoutInfo
+            val borderShapes = extractSubtreeBorderShapes(info)
+            val clipShapes = extractSubtreeClipShapes(info)
+            assertTrue(
+                "Brutalist $tag must resolve at least one border or clip shape",
+                borderShapes.isNotEmpty() || clipShapes.isNotEmpty(),
+            )
+            assertTrue(
+                "Brutalist $tag borders must use RectangleShape, got $borderShapes",
+                borderShapes.all { it == RectangleShape },
+            )
+            assertTrue(
+                "Brutalist $tag clips must use RectangleShape, got $clipShapes",
+                clipShapes.all { it == RectangleShape },
+            )
+        }
+
+        // Switching to a rounded pack (POLISHED) preserves rounded non-sharp geometry on all migrated sites
+        activePack = LayoutPacks.POLISHED
+        composeRule.waitForIdle()
+
+        for (tag in migratedControlTags) {
+            val info = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().layoutInfo
+            val combinedShapes = extractSubtreeBorderShapes(info) + extractSubtreeClipShapes(info)
+            assertTrue(
+                "Polished $tag must preserve non-sharp rounded shape, got $combinedShapes",
+                combinedShapes.any { it != RectangleShape },
+            )
+        }
+    }
+
+    @Test
+    fun migratedStatusDots_useRectangleShapeInBrutalistAndCircleShapeInPolished() {
+        val host = testHost()
+        val palette = Palettes.ALL.first()
+        var activePack by mutableStateOf(brutalistPack)
+
+        val _ = FlickrAccountStore.saveAccount(
+            host.prefs,
+            FlickrOAuthToken(
+                accessToken = "test_access_token",
+                accessTokenSecret = "test_access_secret",
+                username = "brutalist_resident",
+            ),
+        )
+        try {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = activePack,
+                ) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        Box(modifier = Modifier.size(320.dp, 80.dp)) {
+                            BuildMarqueeOverlay(
+                                marqueeRect = null,
+                                boxSelectEnabled = true,
+                                copySelectionEnabled = false,
+                                selectedCount = 0,
+                            )
+                        }
+                        SnapshotPreviewFlickrSection(
+                            host = host,
+                            rawBitmap = null,
+                            effectiveResolution = SnapshotResolution.HD_1080P,
+                            effectiveCustomSize = CustomSnapshotSize(1920, 1080),
+                            framingMode = SnapshotFramingMode.entries.first(),
+                            showPostcardBadge = false,
+                            is360Panorama = false,
+                            deviceTier = DeviceTier.MID,
+                            snapshotMetadata = SnapshotMetadata(),
+                            includeLocation = false,
+                            onIncludeLocationChange = {},
+                            posting = false,
+                            onPostingChange = {},
+                            onActiveJobChange = {},
+                            enabled = true,
+                            inlineStatus = null,
+                            inlineStatusIsError = false,
+                            onInlineStatus = { _, _ -> },
+                            onStatusMessage = {},
+                        )
+                        AlphaBodyMapSheet(
+                            host = host,
+                            onDismiss = {},
+                            initialState = AlphaBodyMapState(
+                                hiddenZones = setOf(AlphaBodyZone.entries.first()),
+                            ),
+                            previewDispatcher = Dispatchers.Unconfined,
+                            onPushAlphaPreviewMasks = {},
+                            onClearAlphaPreviewMasks = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Brutalist: zero CircleShape on any of the three 8dp status dots
+            val brutalistBuildPillInfo = composeRule.onNodeWithTag("build_selection_mode_pill", useUnmergedTree = true)
+                .fetchSemanticsNode().layoutInfo
+            val brutalistBuildBgShapes = extractSubtreeBackgroundShapes(brutalistBuildPillInfo)
+            assertTrue(
+                "Brutalist build_selection_mode_pill status dot must use RectangleShape, got $brutalistBuildBgShapes",
+                brutalistBuildBgShapes.isNotEmpty() && brutalistBuildBgShapes.all { it == RectangleShape },
+            )
+
+            val brutalistFlickrCardInfo = composeRule.onNodeWithTag("snapshot_preview_flickr_account_card", useUnmergedTree = true)
+                .fetchSemanticsNode().layoutInfo
+            val brutalistFlickrClips = extractSubtreeClipShapes(brutalistFlickrCardInfo)
+            assertTrue(
+                "Brutalist Flickr status dot must clip with RectangleShape (no CircleShape), got $brutalistFlickrClips",
+                brutalistFlickrClips.isNotEmpty() && brutalistFlickrClips.all { it == RectangleShape },
+            )
+
+            val brutalistAlphaStripInfo = composeRule.onNodeWithTag("alpha_body_map_channel_strip", useUnmergedTree = true)
+                .fetchSemanticsNode().layoutInfo
+            val brutalistAlphaClips = extractSubtreeClipShapes(brutalistAlphaStripInfo)
+            assertTrue(
+                "Brutalist Alpha Body Map status dot must clip with RectangleShape (no CircleShape), got $brutalistAlphaClips",
+                brutalistAlphaClips.isNotEmpty() && brutalistAlphaClips.all { it == RectangleShape },
+            )
+
+            // Rounded pack (POLISHED): status dots preserve CircleShape
+            activePack = LayoutPacks.POLISHED
+            composeRule.waitForIdle()
+
+            val polishedBuildPillInfo = composeRule.onNodeWithTag("build_selection_mode_pill", useUnmergedTree = true)
+                .fetchSemanticsNode().layoutInfo
+            val polishedBuildBgShapes = extractSubtreeBackgroundShapes(polishedBuildPillInfo)
+            assertTrue(
+                "Polished build_selection_mode_pill status dot must preserve CircleShape, got $polishedBuildBgShapes",
+                CircleShape in polishedBuildBgShapes,
+            )
+
+            val polishedFlickrCardInfo = composeRule.onNodeWithTag("snapshot_preview_flickr_account_card", useUnmergedTree = true)
+                .fetchSemanticsNode().layoutInfo
+            val polishedFlickrClips = extractSubtreeClipShapes(polishedFlickrCardInfo)
+            assertTrue(
+                "Polished Flickr status dot must preserve CircleShape, got $polishedFlickrClips",
+                CircleShape in polishedFlickrClips,
+            )
+
+            val polishedAlphaStripInfo = composeRule.onNodeWithTag("alpha_body_map_channel_strip", useUnmergedTree = true)
+                .fetchSemanticsNode().layoutInfo
+            val polishedAlphaClips = extractSubtreeClipShapes(polishedAlphaStripInfo)
+            assertTrue(
+                "Polished Alpha Body Map status dot must preserve CircleShape, got $polishedAlphaClips",
+                CircleShape in polishedAlphaClips,
+            )
+        } finally {
+            FlickrAccountStore.disconnect(host.prefs)
+        }
     }
 }

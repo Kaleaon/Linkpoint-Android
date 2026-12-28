@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -80,7 +79,8 @@ internal fun AttachmentBudgetMeter(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
     val clampedCount = wornCount.coerceAtLeast(0)
     val safeMax = maxCount.coerceAtLeast(1)
     val fraction = (clampedCount.toFloat() / safeMax.toFloat()).coerceIn(0f, 1f)
@@ -136,7 +136,7 @@ internal fun AttachmentBudgetMeter(
                 modifier = Modifier
                     .weight(1f)
                     .height(6.dp)
-                    .clip(CircleShape)
+                    .clip(look.controlTrackShape)
                     .background(cs.surfaceContainerHigh)
                     .testTag("outfits_attachment_budget_bar"),
             ) {
@@ -145,7 +145,7 @@ internal fun AttachmentBudgetMeter(
                         modifier = Modifier
                             .fillMaxWidth(fraction)
                             .height(6.dp)
-                            .clip(CircleShape)
+                            .clip(look.controlTrackShape)
                             .background(accentColor),
                     )
                 }
@@ -600,7 +600,6 @@ private fun SlotPointHeaderRow(slot: AttachmentSlotOccupancy) {
         if (slot.isStacked) {
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
-                shape = CircleShape,
                 containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
                 borderColor = cs.tertiary,
                 modifier = Modifier.testTag("slot_point_stack_badge_${slot.pointId}"),
