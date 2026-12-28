@@ -871,6 +871,7 @@ class ThemedModalChromeContractTest {
         "PlacesDrawer.kt",
         "PlacesDrawerTabs.kt",
         "PlacesDrawerLandmarkComponents.kt",
+        "PlacesDrawerModalOverlay.kt",
         "AutoReplaceSettingsScreen.kt",
         "InventoryLinkManagerSheet.kt",
         "qr/QrPairingSheet.kt",
