@@ -54,6 +54,7 @@ open class FakeWorldRenderEngine(
     override var maxDrawnObjects: Int = 500
     override var lodFactor: Float = 1f
     override var avatarPhysicsDetail: Float = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL
+    override var maxNonImpostorAvatars: Int = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO
     override var dynamicResolutionEnabled: Boolean = true
     override var batterySaverEnabled: Boolean = false
     override var pictureInPictureMode: Boolean = false
@@ -80,13 +81,21 @@ open class FakeWorldRenderEngine(
     override var onCameraPoseUpdated: ((pose: CameraPose) -> Unit)? = null
     override var onSpatialPoseUpdated: ((pose: CameraPose, avatarPos: Vec3) -> Unit)? = null
     override var onWorldPick: ((PickHit) -> Unit)? = null
+    override var onWorldTerrainTap: ((Vec3) -> Unit)? = null
     override var buildModeSelectionActive: Boolean = false
     override var onHudMediaPick: ((PickHit) -> Unit)? = null
     override var onHudClickAction: ((PickHit, Int) -> Unit)? = null
     override var diagnosticPickMode: Boolean = false
     override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
     override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
-    override var showHoverTextLabels: Boolean = true
+    override var showWorldHoverTextLabels: Boolean = true
+    override var showHudHoverTextLabels: Boolean = true
+    override var showHoverTextLabels: Boolean
+        get() = showWorldHoverTextLabels && showHudHoverTextLabels
+        set(value) {
+            showWorldHoverTextLabels = value
+            showHudHoverTextLabels = value
+        }
     override var showAvatarNameplateLabels: Boolean = true
     override var allowAvatarNameplateLabels: Boolean = true
     override var showChatBubbleLabels: Boolean = true

@@ -39,7 +39,7 @@ class MultiAvatarPoserAndPhototoolsBridgeComposeTest {
     fun poserDrawerSupportsNearbyAvatarSelectionJellyDollNoticeSpatialSteppersAndGroupPresets() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.resetAllPoserAvatars()
+        host.avatarPoser.resetAllAvatars()
 
         val friendId = UUID.randomUUID()
         val jellyId = UUID.randomUUID()
@@ -102,7 +102,7 @@ class MultiAvatarPoserAndPhototoolsBridgeComposeTest {
     fun phototoolsStageAvatarsChipShowsStagedCountAndOpensPoserPreservingFreezeFrame() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.resetAllPoserAvatars()
+        host.avatarPoser.resetAllAvatars()
 
         val friendId = UUID.randomUUID()
         var freezeFrameEnabled by mutableStateOf(true)
@@ -129,9 +129,9 @@ class MultiAvatarPoserAndPhototoolsBridgeComposeTest {
             .assertTextContains("Stage Avatars")
 
         // Stage two avatars (self + friend) and verify count badge updates
-        host.nudgeAvatarSpatialOffset(deltaX = 0.2f)
-        host.selectPoserTargetAvatar(friendId)
-        host.nudgeAvatarSpatialOffset(deltaX = -0.2f)
+        host.avatarPoser.nudgeAvatarSpatialOffset(deltaX = 0.2f)
+        host.avatarPoser.selectTargetAvatar(friendId)
+        host.avatarPoser.nudgeAvatarSpatialOffset(deltaX = -0.2f)
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("phototools_stage_avatars")
@@ -142,6 +142,6 @@ class MultiAvatarPoserAndPhototoolsBridgeComposeTest {
         assertTrue("Tapping Stage Avatars should invoke onOpenPoser", openedPoser)
         assertTrue("Opening Poser from Phototools must preserve Freeze Frame state", freezeFrameEnabled)
 
-        host.resetAllPoserAvatars()
+        host.avatarPoser.resetAllAvatars()
     }
 }

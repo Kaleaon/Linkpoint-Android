@@ -23,7 +23,6 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -200,7 +199,7 @@ class BackgroundPowerProfileTest {
             FakeSim("ChildDefaultPowerSim", 1001, 1001).use { child ->
                 val caps = ScriptedCaps()
                 val fakeMono = FakeMonotonicClock(5_000L)
-                val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val sc = liveIoTestScope()
                 val createdCircuits = ConcurrentHashMap<Int, app.linkpoint.core.net.Circuit>()
                 val session = ViewerSession(
                     http = caps.http(),
@@ -281,7 +280,7 @@ class BackgroundPowerProfileTest {
             FakeSim("ChildPausedOnlySim", 1001, 1001).use { child ->
                 val caps = ScriptedCaps()
                 val fakeMono = FakeMonotonicClock(5_000L)
-                val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val sc = liveIoTestScope()
                 val session = ViewerSession(
                     http = caps.http(),
                     scope = sc,
@@ -352,7 +351,7 @@ class BackgroundPowerProfileTest {
             FakeSim("ChildPowerSim", 1001, 1001).use { child ->
                 val caps = ScriptedCaps()
                 val fakeMono = FakeMonotonicClock(5_000L)
-                val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val sc = liveIoTestScope()
                 val session = ViewerSession(
                     http = caps.http(),
                     scope = sc,
@@ -681,7 +680,7 @@ class BackgroundPowerProfileTest {
     @Test
     fun maxPendingWriteBytesTriggersSyncPutImmediateFallbackWithoutDroppingWrites(): Unit = runBlocking {
         val tempDir = Files.createTempDirectory("write-behind-cap-test").toFile()
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         val writerPaused = CountDownLatch(1)
         val allowWriterResume = CountDownLatch(1)
         val backgroundDiskKeys = ConcurrentHashMap.newKeySet<String>()
@@ -694,7 +693,7 @@ class BackgroundPowerProfileTest {
             val engine = BackgroundAssetCacheEngine(
                 cacheManager = manager,
                 scope = sc,
-                ioDispatcher = Dispatchers.Default,
+                ioDispatcher = liveIoTestDispatcher(),
                 sweepIntervalMs = 60_000L,
                 maxPendingWriteBytes = 4_096L,
             )
@@ -738,7 +737,7 @@ class BackgroundPowerProfileTest {
     @Test
     fun trimMemoryAggressiveDrainsQueuedWriteBehindCopies(): Unit = runBlocking {
         val tempDir = Files.createTempDirectory("write-behind-trim-test").toFile()
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         val writerPaused = CountDownLatch(1)
         val allowWriterResume = CountDownLatch(1)
         val diskWriteKeys = ConcurrentHashMap.newKeySet<String>()
@@ -751,7 +750,7 @@ class BackgroundPowerProfileTest {
             val engine = BackgroundAssetCacheEngine(
                 cacheManager = manager,
                 scope = sc,
-                ioDispatcher = Dispatchers.Default,
+                ioDispatcher = liveIoTestDispatcher(),
                 sweepIntervalMs = 60_000L,
                 maxPendingWriteBytes = 1024L * 1024L,
             )
@@ -813,7 +812,7 @@ class BackgroundPowerProfileTest {
     @Test
     fun startAvatarPrefetcherRespectsMaxAvatarsCap(): Unit = runBlocking {
         val tempDir = Files.createTempDirectory("prefetch-cap-test").toFile()
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         try {
             val manager = AssetCacheManager(
                 initialRootDir = tempDir,
@@ -823,7 +822,7 @@ class BackgroundPowerProfileTest {
             val engine = BackgroundAssetCacheEngine(
                 cacheManager = manager,
                 scope = sc,
-                ioDispatcher = Dispatchers.Default,
+                ioDispatcher = liveIoTestDispatcher(),
                 sweepIntervalMs = 60_000L,
             )
 
@@ -1040,7 +1039,7 @@ class BackgroundPowerProfileTest {
     @Test
     fun startAvatarPrefetcherZeroCapSkipsWorkAndNonZeroWarmsBodyLinksetsOnly(): Unit = runBlocking {
         val tempDir = Files.createTempDirectory("prefetch-zero-cap-test").toFile()
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         try {
             val manager = AssetCacheManager(
                 initialRootDir = tempDir,
@@ -1050,7 +1049,7 @@ class BackgroundPowerProfileTest {
             val engine = BackgroundAssetCacheEngine(
                 cacheManager = manager,
                 scope = sc,
-                ioDispatcher = Dispatchers.Default,
+                ioDispatcher = liveIoTestDispatcher(),
                 sweepIntervalMs = 60_000L,
             )
 

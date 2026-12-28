@@ -556,12 +556,12 @@ class OutfitsLookbookElevationRobolectricTest {
         val _ = composeRule.onNodeWithTag("outfit_wear_$outfitAId").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         val _ = composeRule.onNodeWithTag("outfit_add_$outfitAId").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         val _ = composeRule.onNodeWithTag("outfit_remove_$outfitAId").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        val _ = composeRule.onNodeWithTag("outfit_rename_$outfitAId").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
 
         val moreNode = composeRule.onNodeWithTag("outfit_more_$outfitAId")
         val _ = moreNode.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
         for ((tag, expected) in listOf(
             "outfit_refresh_thumb_$outfitAId" to "refresh",
-            "outfit_rename_$outfitAId" to "rename",
             "outfit_delete_$outfitAId" to "delete",
         )) {
             val _ = moreNode.performClick()
@@ -570,7 +570,7 @@ class OutfitsLookbookElevationRobolectricTest {
             composeRule.waitForIdle()
             assertEquals(expected, invoked.last())
         }
-        assertEquals(listOf("wear", "add", "remove", "refresh", "rename", "delete"), invoked)
+        assertEquals(listOf("wear", "add", "remove", "rename", "refresh", "delete"), invoked)
     }
 
     @Test

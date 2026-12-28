@@ -20,11 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,7 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -51,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.scale
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.AudioUploadTranscoder
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.inventory.NotecardParser
@@ -67,24 +62,26 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -212,7 +209,7 @@ internal suspend fun ingestBulkUriToItem(
             is BulkSpoolWriteResult.Error -> {
                 if (thumbnail != null && !thumbnail.isRecycled) thumbnail.recycle()
                 skippedItem(
-                    reason = writeResult.message?.takeIf { it.isNotBlank() }
+                    reason = writeResult.cause?.toUserFacingError(ctx, R.string.commerce_upload_error_load_selected_asset)
                         ?: ctx.getString(R.string.commerce_upload_error_load_selected_asset),
                     kind = kind,
                 )
@@ -388,7 +385,7 @@ internal suspend fun ingestBulkUriToItem(
                     },
                     onFailure = { err ->
                         skippedItem(
-                            reason = err.message ?: ctx.getString(R.string.commerce_upload_error_invalid_material_json),
+                            reason = err.toUserFacingError(ctx, R.string.commerce_upload_error_invalid_material_json),
                             kind = UploadAssetKind.MATERIAL,
                         )
                     },
@@ -429,10 +426,25 @@ internal suspend fun ingestBulkUriToItem(
         skippedItem(AssetUploadLogic.formatTooLargeError(errKind, tooLarge.maxBytes), resolvedKindForError)
     } catch (err: Exception) {
         skippedItem(
-            err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.commerce_upload_error_load_selected_asset),
+            err.toUserFacingError(ctx, R.string.commerce_upload_error_load_selected_asset),
             resolvedKindForError,
         )
     }
+}
+
+/**
+ * Returns the explicit batch `nextOwnerMask` when the user manually edited the permission chips,
+ * or `null` when untouched so each queued item resolves its own category defaults.
+ */
+internal fun resolveBulkBatchNextOwnerMask(
+    permManuallyEdited: Boolean,
+    permModify: Boolean,
+    permCopy: Boolean,
+    permTransfer: Boolean,
+): Int? = if (permManuallyEdited) {
+    AssetUploadLogic.nextOwnerPermissionsMask(permModify, permCopy, permTransfer)
+} else {
+    null
 }
 
 /** Request a step-1 `NewFileAgentInventory` upload fee quote for a single compatible [BulkUploadItem]. */
@@ -442,35 +454,53 @@ internal suspend fun requestQuoteForBulkItem(
     item: BulkUploadItem,
     description: String,
     targetFolderId: UUID?,
-    nextOwnerMask: Int,
+    nextOwnerMask: Int? = null,
+): AssetUploadQuote = requestQuoteForBulkItem(
+    session = host.session,
+    defaultAssetName = ctx.getString(R.string.commerce_upload_default_asset_name),
+    meshNotSupportedMsg = ctx.getString(R.string.upload_bulk_mesh_not_supported),
+    item = item,
+    description = description,
+    targetFolderId = targetFolderId,
+    nextOwnerMask = nextOwnerMask,
+)
+
+internal suspend fun requestQuoteForBulkItem(
+    session: ViewerSession,
+    defaultAssetName: String,
+    meshNotSupportedMsg: String,
+    item: BulkUploadItem,
+    description: String,
+    targetFolderId: UUID?,
+    nextOwnerMask: Int? = null,
 ): AssetUploadQuote {
     val cleanName = item.assetName
-        .ifBlank { ctx.getString(R.string.commerce_upload_default_asset_name) }
+        .ifBlank { defaultAssetName }
         .take(63)
     val cleanDesc = description.take(127)
     return when (item.kind) {
-        UploadAssetKind.IMAGE -> host.session.requestTextureUploadQuote(
+        UploadAssetKind.IMAGE -> session.requestTextureUploadQuote(
             name = cleanName,
             description = cleanDesc,
             targetFolderId = targetFolderId,
             nextOwnerMask = nextOwnerMask,
         )
 
-        UploadAssetKind.ANIMATION -> host.session.requestAnimationUploadQuote(
+        UploadAssetKind.ANIMATION -> session.requestAnimationUploadQuote(
             name = cleanName,
             description = cleanDesc,
             targetFolderId = targetFolderId,
             nextOwnerMask = nextOwnerMask,
         )
 
-        UploadAssetKind.SOUND -> host.session.requestSoundUploadQuote(
+        UploadAssetKind.SOUND -> session.requestSoundUploadQuote(
             name = cleanName,
             description = cleanDesc,
             targetFolderId = targetFolderId,
             nextOwnerMask = nextOwnerMask,
         )
 
-        UploadAssetKind.MATERIAL -> host.session.requestMaterialUploadQuote(
+        UploadAssetKind.MATERIAL -> session.requestMaterialUploadQuote(
             name = cleanName,
             description = cleanDesc,
             targetFolderId = targetFolderId,
@@ -480,14 +510,14 @@ internal suspend fun requestQuoteForBulkItem(
         UploadAssetKind.TEXT -> {
             val textInfo = item.inspection as? AssetInspection.Text
             if (textInfo?.isScript == true) {
-                host.session.requestScriptUploadQuote(
+                session.requestScriptUploadQuote(
                     name = cleanName,
                     description = cleanDesc,
                     targetFolderId = targetFolderId,
                     nextOwnerMask = nextOwnerMask,
                 )
             } else {
-                host.session.requestNotecardUploadQuote(
+                session.requestNotecardUploadQuote(
                     name = cleanName,
                     description = cleanDesc,
                     targetFolderId = targetFolderId,
@@ -496,7 +526,7 @@ internal suspend fun requestQuoteForBulkItem(
             }
         }
 
-        UploadAssetKind.MESH, null -> error(ctx.getString(R.string.upload_bulk_mesh_not_supported))
+        UploadAssetKind.MESH, null -> error(meshNotSupportedMsg)
     }
 }
 
@@ -517,146 +547,6 @@ internal fun bulkUploadConcurrencyForTier(tier: DeviceTier): Int = if (tier == D
     BULK_UPLOAD_CONCURRENCY_STANDARD
 }
 
-/**
- * Pure, JVM-testable bulk upload runner supporting sequential (`maxConcurrency = 1`) and
- * bounded parallel execution.
- *
- * Uploads compatible items with up to [maxConcurrency] concurrent workers, acquiring each
- * semaphore permit before [loadPayload] so peak memory stays bounded, automatically re-quoting
- * once when a simulator one-time uploader URL expires
- * ([app.linkpoint.core.model.UploadQuoteExpiredException]), preserving completed items when a
- * sibling item fails so failed items can be retried alone, and ordering [BulkUploadRunResult.succeededItemIds]
- * by input position.
- */
-internal object BulkUploadRunner {
-
-    suspend fun runSequentialBulkUpload(
-        items: List<BulkUploadItem>,
-        initialQuotes: Map<Int, AssetUploadQuote>,
-        requestFreshQuote: suspend (BulkUploadItem) -> AssetUploadQuote,
-        confirmUpload: suspend (AssetUploadQuote, ByteArray) -> AssetUploadResult,
-        loadPayload: suspend (BulkUploadItem) -> ByteArray? = { it.payloadBytes },
-        onItemUpdated: (itemId: Int, status: BulkUploadItemStatus, quote: AssetUploadQuote?, assetId: UUID?, error: String?) -> Unit = { _, _, _, _, _ -> },
-        onProgress: (completed: Int, total: Int, currentName: String?, succeeded: Int, failed: Int) -> Unit = { _, _, _, _, _ -> },
-        onItemUploaded: (BulkUploadItem, AssetUploadResult) -> Unit = { _, _ -> },
-        defaultFailureMessage: String = "Upload failed.",
-        missingPayloadMessage: String = "Encoded payload is missing or empty.",
-        maxConcurrency: Int = 1,
-    ): BulkUploadRunResult {
-        val uploadable = items.filter { it.isUploadableNow }
-        val total = uploadable.size
-        val permits = maxConcurrency.coerceAtLeast(1)
-        val semaphore = Semaphore(permits)
-        val mutex = Mutex()
-        val succeededByIndex = arrayOfNulls<Int>(total)
-        val failedByIndex = arrayOfNulls<Pair<Int, String>>(total)
-        val touchedFolders = linkedSetOf<UUID>()
-        var completedCount = 0
-        var succeededCount = 0
-        var failedCount = 0
-        var requotedCount = 0
-
-        coroutineScope {
-            val jobs = uploadable.mapIndexed { index, item ->
-                launch {
-                    semaphore.withPermit {
-                        mutex.withLock {
-                            onItemUpdated(
-                                item.id,
-                                BulkUploadItemStatus.UPLOADING,
-                                initialQuotes[item.id] ?: item.quote,
-                                null,
-                                null,
-                            )
-                            onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
-                        }
-
-                        try {
-                            val payload = loadPayload(item)
-                            if (payload == null || payload.isEmpty()) {
-                                mutex.withLock {
-                                    failedByIndex[index] = item.id to missingPayloadMessage
-                                    failedCount++
-                                    completedCount++
-                                    onItemUpdated(
-                                        item.id,
-                                        BulkUploadItemStatus.FAILED,
-                                        initialQuotes[item.id] ?: item.quote,
-                                        null,
-                                        missingPayloadMessage,
-                                    )
-                                    onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
-                                }
-                                return@withPermit
-                            }
-                            var activeQuote = initialQuotes[item.id] ?: item.quote ?: requestFreshQuote(item)
-                            val result = try {
-                                confirmUpload(activeQuote, payload)
-                            } catch (ce: CancellationException) {
-                                throw ce
-                            } catch (err: Exception) {
-                                if (AssetUploadLogic.isQuoteExpiredError(err)) {
-                                    mutex.withLock {
-                                        requotedCount++
-                                    }
-                                    activeQuote = requestFreshQuote(item)
-                                    mutex.withLock {
-                                        onItemUpdated(item.id, BulkUploadItemStatus.UPLOADING, activeQuote, null, null)
-                                    }
-                                    confirmUpload(activeQuote, payload)
-                                } else {
-                                    throw err
-                                }
-                            }
-                            mutex.withLock {
-                                succeededByIndex[index] = item.id
-                                succeededCount++
-                                completedCount++
-                                val _ = touchedFolders.add(result.folderId)
-                                onItemUpdated(item.id, BulkUploadItemStatus.UPLOADED, activeQuote, result.assetId, null)
-                                onItemUploaded(item, result)
-                                onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
-                            }
-                        } catch (ce: CancellationException) {
-                            throw ce
-                        } catch (err: Exception) {
-                            val message = err.message?.takeIf { it.isNotBlank() } ?: defaultFailureMessage
-                            mutex.withLock {
-                                failedByIndex[index] = item.id to message
-                                failedCount++
-                                completedCount++
-                                onItemUpdated(
-                                    item.id,
-                                    BulkUploadItemStatus.FAILED,
-                                    initialQuotes[item.id] ?: item.quote,
-                                    null,
-                                    message,
-                                )
-                                onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
-                            }
-                        }
-                    }
-                }
-            }
-            jobs.joinAll()
-        }
-
-        val orderedSucceededIds = ArrayList<Int>(succeededCount)
-        val orderedFailedErrors = LinkedHashMap<Int, String>(failedCount)
-        for (index in 0 until total) {
-            succeededByIndex[index]?.let { val _ = orderedSucceededIds.add(it) }
-            failedByIndex[index]?.let { (id, err) -> orderedFailedErrors[id] = err }
-        }
-
-        return BulkUploadRunResult(
-            succeededItemIds = orderedSucceededIds,
-            failedItemErrors = orderedFailedErrors,
-            touchedFolderIds = touchedFolders,
-            requotedCount = requotedCount,
-        )
-    }
-}
-
 /** Dual picker action bar matching the Bulk Upload Studio layout. */
 @Composable
 internal fun BulkUploadActionBar(
@@ -666,45 +556,30 @@ internal fun BulkUploadActionBar(
     modifier: Modifier = Modifier,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-    ) {
-        ThemedButton(
-            onClick = onAddPhotos,
-            enabled = !busy,
-            variant = ThemedButtonVariant.OUTLINED,
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("bulk_add_photos_btn"),
-        ) {
-            Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.upload_bulk_add_photos),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        ThemedButton(
-            onClick = onAddFiles,
-            enabled = !busy,
-            variant = ThemedButtonVariant.OUTLINED,
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("bulk_add_files_btn"),
-        ) {
-            Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.upload_bulk_add_files),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    AdaptiveCardActionBar(
+        actions = listOf(
+            AdaptiveCardButtonAction(
+                label = stringResource(R.string.upload_bulk_add_photos),
+                onClick = onAddPhotos,
+                enabled = !busy,
+                variant = ThemedButtonVariant.OUTLINED,
+                icon = LinkpointIcons.Media.PhotoLibrary,
+                testTag = "bulk_add_photos_btn",
+            ),
+            AdaptiveCardButtonAction(
+                label = stringResource(R.string.upload_bulk_add_files),
+                onClick = onAddFiles,
+                enabled = !busy,
+                variant = ThemedButtonVariant.OUTLINED,
+                icon = LinkpointIcons.Inventory.FolderOpen,
+                testTag = "bulk_add_files_btn",
+            ),
+        ),
+        modifier = modifier,
+        strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+        horizontalSpacing = densityTokens.listSpacing,
+        verticalSpacing = densityTokens.listSpacing,
+    )
 }
 
 /** Compact vertical list of typed bulk upload items with thumbnails, inline rename, skip toggle, and warning rows. */
@@ -838,9 +713,9 @@ private fun BulkUploadQueueRow(
     val canEdit = !busy && !isUploaded && item.skipReason == null && item.kind != null && item.kind != UploadAssetKind.MESH
 
     val rowBackground = when {
-        isSkipped -> cs.subtleContainerTint(ContainerTone.TERTIARY, alpha = 0.16f)
-        isFailed -> cs.subtleContainerTint(ContainerTone.ERROR, alpha = 0.18f)
-        isUploaded -> cs.subtleContainerTint(ContainerTone.SECONDARY, alpha = 0.10f)
+        isSkipped -> cs.themedSubtleContainerTint(ContainerTone.TERTIARY, alpha = 0.16f)
+        isFailed -> cs.themedSubtleContainerTint(ContainerTone.ERROR, alpha = 0.18f)
+        isUploaded -> cs.themedSubtleContainerTint(ContainerTone.SECONDARY, alpha = 0.10f)
         else -> cs.surfaceContainerLow
     }
 
@@ -994,60 +869,66 @@ private fun BulkQueueItemThumbnail(
         else -> cs.outlineVariant
     }
     val boxBg = when {
-        isSkipped -> cs.subtleContainerTint(ContainerTone.TERTIARY)
-        isFailed -> cs.subtleContainerTint(ContainerTone.ERROR)
+        isSkipped -> cs.themedSubtleContainerTint(ContainerTone.TERTIARY)
+        isFailed -> cs.themedSubtleContainerTint(ContainerTone.ERROR)
         else -> cs.surfaceContainerHigh
     }
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(shape)
-            .background(boxBg)
-            .themedBorder(color = borderColor, shape = shape),
-        contentAlignment = Alignment.Center,
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = shape,
+        containerColor = boxBg,
+        border = LocalLinkpointLook.current.borderStroke(borderColor, 1.dp),
+        useDefaultBorder = false,
+        applySurfaceTreatment = false,
+        modifier = Modifier.size(44.dp),
     ) {
-        when {
-            isSkipped -> Icon(
-                imageVector = LinkpointIcons.Status.Warning,
-                contentDescription = null,
-                tint = cs.tertiary,
-                modifier = Modifier.size(22.dp),
-            )
-
-            isFailed -> Icon(
-                imageVector = LinkpointIcons.Status.Warning,
-                contentDescription = null,
-                tint = cs.error,
-                modifier = Modifier.size(22.dp),
-            )
-
-            thumbnail != null && !thumbnail.isRecycled -> {
-                Image(
-                    bitmap = thumbnail.asImageBitmap(),
-                    contentDescription = item.assetName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                if (isUploaded) {
-                    Icon(
-                        imageVector = Icons.Filled.CheckCircle,
-                        contentDescription = stringResource(R.string.upload_bulk_status_uploaded),
-                        tint = lp.ok,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(2.dp)
-                            .size(16.dp),
-                    )
-                }
-            }
-
-            else -> {
-                Icon(
-                    imageVector = if (isUploaded) Icons.Filled.CheckCircle else bulkIconForKind(item.kind),
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                isSkipped -> Icon(
+                    imageVector = LinkpointIcons.Status.Warning,
                     contentDescription = null,
-                    tint = if (isUploaded) lp.ok else cs.primary,
+                    tint = cs.tertiary,
                     modifier = Modifier.size(22.dp),
                 )
+
+                isFailed -> Icon(
+                    imageVector = LinkpointIcons.Status.Warning,
+                    contentDescription = null,
+                    tint = cs.error,
+                    modifier = Modifier.size(22.dp),
+                )
+
+                thumbnail != null && !thumbnail.isRecycled -> {
+                    Image(
+                        bitmap = thumbnail.asImageBitmap(),
+                        contentDescription = item.assetName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    if (isUploaded) {
+                        Icon(
+                            imageVector = LinkpointIcons.Status.CheckCircle,
+                            contentDescription = stringResource(R.string.upload_bulk_status_uploaded),
+                            tint = lp.ok,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(2.dp)
+                                .size(16.dp),
+                        )
+                    }
+                }
+
+                else -> {
+                    Icon(
+                        imageVector = if (isUploaded) LinkpointIcons.Status.CheckCircle else bulkIconForKind(item.kind),
+                        contentDescription = null,
+                        tint = if (isUploaded) lp.ok else cs.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
     }
@@ -1055,7 +936,7 @@ private fun BulkQueueItemThumbnail(
 
 private fun bulkIconForKind(kind: UploadAssetKind?): ImageVector = when (kind) {
     UploadAssetKind.IMAGE -> LinkpointIcons.Inventory.Texture
-    UploadAssetKind.SOUND -> Icons.Filled.GraphicEq
+    UploadAssetKind.SOUND -> LinkpointIcons.Media.AudioEqualizer
     UploadAssetKind.ANIMATION -> LinkpointIcons.Avatar.Walk
     UploadAssetKind.MATERIAL -> LinkpointIcons.System.EffectsSparkle
     UploadAssetKind.TEXT -> LinkpointIcons.Inventory.Notecard
@@ -1166,7 +1047,7 @@ internal fun BulkUploadSharedSettingsCard(
                     if (initialFolderId != null) {
                         val folderLabel = currentFolderName?.takeIf { it.isNotBlank() }
                             ?: stringResource(R.string.upload_folder_current)
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.upload_bulk_dest_current, folderLabel),
                             selected = useCurrentFolder,
                             role = Role.RadioButton,
@@ -1174,7 +1055,7 @@ internal fun BulkUploadSharedSettingsCard(
                             modifier = Modifier.testTag("bulk_dest_current"),
                         )
                     }
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.upload_bulk_dest_default),
                         selected = !useCurrentFolder || initialFolderId == null,
                         role = Role.RadioButton,
@@ -1193,19 +1074,19 @@ internal fun BulkUploadSharedSettingsCard(
                     color = cs.onSurfaceVariant,
                 )
                 ThemedFlowActionRow(horizontalSpacing = 8.dp) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.upload_perm_modify),
                         checked = permModify,
                         onClick = onToggleModify,
                         modifier = Modifier.testTag("bulk_perm_modify"),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.upload_perm_copy),
                         checked = permCopy,
                         onClick = onToggleCopy,
                         modifier = Modifier.testTag("bulk_perm_copy"),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.upload_perm_transfer),
                         checked = permTransfer,
                         onClick = onToggleTransfer,
@@ -1420,7 +1301,7 @@ internal fun BulkUploadBottomTray(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("bulk_confirm_upload_btn"),
             ) {
-                Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(20.dp))
+                Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     text = ctaLabel,
@@ -1588,7 +1469,8 @@ internal suspend fun fetchBatchQuotes(
     for (index in targets.indices) {
         val quote = requireNotNull(results[index]) { "Missing quote for target index $index" }
         collectedQuotes[targets[index].id] = quote
-        totalFee += quote.uploadPrice
+        require(quote.uploadPrice >= 0) { "Invalid upload fee." }
+        totalFee = Math.addExact(totalFee, quote.uploadPrice)
     }
     return BatchUploadQuoteState.Quoted(
         itemQuotes = collectedQuotes,
@@ -1607,7 +1489,7 @@ internal suspend fun fetchBatchQuotesSequentially(
     targets: List<BulkUploadItem>,
     description: String,
     targetFolderId: UUID?,
-    nextOwnerMask: Int,
+    nextOwnerMask: Int? = null,
     onItemQuoting: (Int) -> Unit,
     onItemQuoted: (Int, AssetUploadQuote, Int, Int) -> Unit,
     maxConcurrency: Int = bulkUploadConcurrencyForTier(host.deviceTierState.value),
@@ -1908,7 +1790,7 @@ internal class BulkUploadController(
         assetDesc: String,
         targetFolderId: UUID?,
         resolvedDestLabel: String,
-        permMask: Int,
+        permMask: Int? = null,
         balanceLinden: Int?,
         onStartUploading: () -> Unit,
         onFinishUploading: () -> Unit,
@@ -1928,6 +1810,11 @@ internal class BulkUploadController(
         val maxConcurrency = bulkUploadConcurrencyForTier(host.deviceTierState.value)
 
         fun executeConfirmed(itemQuotes: Map<Int, AssetUploadQuote>) {
+            // Real server quotes always carry a scope ID. Unbound synthetic quotes are only
+            // supported by injected test upload collaborators; the live session rejects them.
+            fun batchScopeIsCurrent(): Boolean = itemQuotes.values.all { quote ->
+                quote.uploadScopeId == null || host.session.isAssetUploadQuoteCurrent(quote)
+            }
             onClearUploadError()
             onStartUploading()
             val itemsToRun = queue.filter { it.id in targetIds && it.isUploadableNow }
@@ -1952,8 +1839,15 @@ internal class BulkUploadController(
                                 }
                             }
                         },
+                        currentBalanceProvider = { host.session.balance.value ?: balanceLinden },
+                        defaultFailureMessage = ctx.getString(R.string.upload_failed_generic),
                         missingPayloadMessage = ctx.getString(R.string.upload_bulk_error_spool_missing),
+                        missingQuoteMessage = ctx.getString(R.string.upload_bulk_error_quote_missing),
+                        feeIncreasedMessage = ctx.getString(R.string.upload_bulk_error_fee_increased),
+                        insufficientBalanceMessage = ctx.getString(R.string.upload_bulk_error_insufficient_balance),
                         maxConcurrency = maxConcurrency,
+                        failureMessage = { it.toUserFacingError(ctx, R.string.upload_failed_generic) },
+                        quoteChangedMessage = ctx.getString(R.string.commerce_upload_cta_get_fee_quote_first),
                         onItemUpdated = { itemId, newStatus, updatedQuote, assetId, errMsg ->
                             queue = queue.map { entry ->
                                 if (entry.id == itemId) {
@@ -1995,18 +1889,20 @@ internal class BulkUploadController(
                                     entry
                                 }
                             }
-                            onReceiptAdded(
-                                UploadedAssetReceipt(
-                                    kind = uploadedItem.kind ?: UploadAssetKind.IMAGE,
-                                    name = uploadedItem.assetName,
-                                    assetId = result.assetId,
-                                    convertedFromCollada = false,
-                                ),
-                            )
+                            if (batchScopeIsCurrent()) {
+                                onReceiptAdded(
+                                    UploadedAssetReceipt(
+                                        kind = uploadedItem.kind ?: UploadAssetKind.IMAGE,
+                                        name = uploadedItem.assetName,
+                                        assetId = result.assetId,
+                                        convertedFromCollada = false,
+                                    ),
+                                )
+                            }
                         },
                     )
                     val foldersToSync = runResult.touchedFolderIds.filter { it != Messages.NULL_UUID }
-                    if (foldersToSync.isNotEmpty()) {
+                    if (foldersToSync.isNotEmpty() && batchScopeIsCurrent()) {
                         try {
                             syncFolders(foldersToSync)
                         } catch (ce: CancellationException) {
@@ -2042,13 +1938,13 @@ internal class BulkUploadController(
                     if (noPendingUploadWork && queue.none { !it.spooledPayloadPath.isNullOrBlank() }) {
                         deleteActiveSpoolDir()
                     }
-                    refreshBalance()
+                    if (batchScopeIsCurrent()) refreshBalance()
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (err: Exception) {
                     quoteState = BatchUploadQuoteState.Failed(
-                        message = err.message ?: ctx.getString(R.string.commerce_upload_error_quote_failed),
-                        reason = UploadQuoteFailureReason.UploadFailed(err.message),
+                        message = err.toUserFacingError(ctx, R.string.commerce_upload_error_quote_failed),
+                        reason = UploadQuoteFailureReason.UploadFailed(),
                     )
                 } finally {
                     onFinishUploading()
@@ -2126,8 +2022,8 @@ internal class BulkUploadController(
                     if (entry.status == BulkUploadItemStatus.QUOTING) entry.copy(status = BulkUploadItemStatus.READY) else entry
                 }
                 quoteState = BatchUploadQuoteState.Failed(
-                    message = err.message ?: ctx.getString(R.string.commerce_upload_error_quote_failed),
-                    reason = UploadQuoteFailureReason.QuoteFetchFailed(err.message),
+                    message = err.toUserFacingError(ctx, R.string.commerce_upload_error_quote_failed),
+                    reason = UploadQuoteFailureReason.QuoteFetchFailed(),
                 )
             }
         }

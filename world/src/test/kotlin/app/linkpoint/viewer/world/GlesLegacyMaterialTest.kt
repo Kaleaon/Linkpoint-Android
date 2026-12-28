@@ -291,6 +291,20 @@ class GlesLegacyMaterialTest {
                     es3.fragmentSource.contains("ao = mix(1.0, packedOcc, uOcclusionStrength);"),
             )
             assertTrue("${id.name} ES3 FS must track normalAlpha", es3.fragmentSource.contains("normalAlpha = normalSample.a;"))
+            assertTrue(
+                "${id.name} ES3 FS must decouple legacy gloss from specPeak",
+                es3.fragmentSource.contains("float gloss = clamp(uSpecExp * normalAlpha, 0.0, 1.0);"),
+            )
+            assertFalse(
+                "${id.name} ES3 FS must not multiply legacy gloss by specPeak",
+                es3.fragmentSource.contains("uSpecExp * normalAlpha * specPeak"),
+            )
+            assertTrue(
+                "${id.name} ES3 FS must keep specPeak in reflectance, f0Scalar, and specChroma",
+                es3.fragmentSource.contains("float reflectance = clamp(0.5 * specPeak + 0.5 * env, 0.0, 1.0);") &&
+                    es3.fragmentSource.contains("float f0Scalar = 0.16 * reflectance * reflectance;") &&
+                    es3.fragmentSource.contains("vec3 specChroma = (specPeak > 0.001) ? (specTint / specPeak) : vec3(1.0);"),
+            )
             assertTrue("${id.name} ES3 FS must emit albedoLin * tex.a", es3.fragmentSource.contains("emissive += albedoLin * tex.a;"))
 
             // ES 2.0 shaders omit vRawUv and ES 3.0-only PBR/legacy uniforms, while supporting uEmissiveMask.

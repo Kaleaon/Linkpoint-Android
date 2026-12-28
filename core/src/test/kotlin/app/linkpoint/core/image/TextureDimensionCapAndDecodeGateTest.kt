@@ -2,12 +2,11 @@ package app.linkpoint.core.image
 
 import app.linkpoint.core.awaitIdle
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.liveIoTestDispatcher
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
@@ -72,7 +71,7 @@ class TextureDimensionCapAndDecodeGateTest {
 
     @Test
     fun lowDwt1024TexturesAreCappedAt256AcrossUncompressedCompressedAndNormalPathsOnConstrainedTier() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val j2k1024Dwt0 = solidJ2k(1024, components = 3, levels = 0)
             val j2k1024Dwt1 = solidJ2k(1024, components = 3, levels = 1)
@@ -245,7 +244,7 @@ class TextureDimensionCapAndDecodeGateTest {
 
     @Test
     fun headerCodInspectionPreventsFalsePreviewFlagsAndRedundantRedecodesForLowDwtAssets() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val j2k1024Dwt1 = solidJ2k(1024, components = 3, levels = 1)
             val j2k1024Dwt0 = solidJ2k(1024, components = 3, levels = 0)
@@ -332,7 +331,7 @@ class TextureDimensionCapAndDecodeGateTest {
 
     @Test
     fun awaitTextureInCompressedModeRespectsWorldDecodeGateStagedBytesAndDimensionCap() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val cacheDir = File(System.getProperty("java.io.tmpdir"), "tex-await-gate-${UUID.randomUUID()}")
         try {
             val j2k1024Dwt0 = solidJ2k(1024, components = 3, levels = 0)
@@ -381,7 +380,7 @@ class TextureDimensionCapAndDecodeGateTest {
             try {
                 val ids = List(6) { UUID.randomUUID() }
                 val deferreds = ids.map { id ->
-                    async(Dispatchers.Default) { fetcher.awaitTexture(id) }
+                    async(liveIoTestDispatcher()) { fetcher.awaitTexture(id) }
                 }
                 assertTrue(
                     "2 CONSTRAINED awaitTexture decodes must enter worldDecodeGate",
@@ -433,7 +432,7 @@ class TextureDimensionCapAndDecodeGateTest {
                 }
                 val blockerId = UUID.randomUUID()
                 val queuedId = UUID.randomUUID()
-                val blockerJob = async(Dispatchers.Default) {
+                val blockerJob = async(liveIoTestDispatcher()) {
                     runCatching { fetcher.awaitTexture(blockerId) }
                 }
                 assertTrue(cancelEntered.await(5, TimeUnit.SECONDS))
@@ -441,7 +440,7 @@ class TextureDimensionCapAndDecodeGateTest {
                 holdCancel.countDown()
                 val _ = blockerJob.await()
                 // After clear(), a fresh awaitTexture with a bumped generation must also leave staged bytes at 0.
-                val postClearJob = async(Dispatchers.Default) {
+                val postClearJob = async(liveIoTestDispatcher()) {
                     try {
                         fetcher.awaitTexture(queuedId)
                     } catch (_: CancellationException) {
