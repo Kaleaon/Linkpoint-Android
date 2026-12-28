@@ -496,9 +496,7 @@ fun GridSearchScreen(host: ViewerHost) {
                 if (isDestinationsSubView) {
                     if (destinationsUrl.isBlank()) {
                         Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
+                            modifier = Modifier.weight(1f).fillMaxWidth()
                                 .then(if (LocalCompactChromeUnifiedScroll.current) Modifier else Modifier.verticalScroll(rememberScrollState()))
                                 .padding(
                                     top = LocalLinkpointDensity.current.menuItemVerticalPadding,

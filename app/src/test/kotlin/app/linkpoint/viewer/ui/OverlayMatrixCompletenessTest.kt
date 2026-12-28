@@ -739,8 +739,6 @@ class OverlayMatrixCompletenessTest {
                 "Private inline automation rule editor sheet helper scoped to RoutinesAndRulesScreen.",
             "SoundParcelStreamSection.kt#BookmarkEditDialog" to
                 "Private inline stream bookmark edit dialog helper scoped to SoundScreen.",
-            "SoundParcelVideoDialog.kt#ParcelVideoPlayerDialog" to
-                "Inline parcel video player dialog helper scoped to SoundScreen.",
             "InventoryDialogs.kt#ResidentPickerDialog" to
                 "Secondary resident picker dialog helper in InventoryDialogs.kt alongside InventoryPropertiesSheet.",
             "MediaFilterDialogs.kt#ManageMediaSitesDialog" to

@@ -3401,5 +3401,22 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
+        // 146. SoundParcelVideoDialog.kt
+        ConcreteOverlayEntry(
+            surfaceId = "sound_parcel_video_dialog",
+            displayName = "Parcel Video Player Dialog",
+            relativeFilePath = "SoundParcelVideoDialog.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "parcel_video_dialog",
+            rendersAsDialog = true,
+            content = { host ->
+                ParcelVideoPlayerDialog(
+                    host = host,
+                    url = "https://example.invalid/parcel-stream.mp4",
+                    volume = 0.75f,
+                    onDismiss = {},
+                )
+            },
+        ),
     )
 }

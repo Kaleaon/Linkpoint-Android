@@ -579,6 +579,7 @@ class CatalogScreenMatrixCompletenessTest {
             "ChatScreenTopBanners.kt",
             "MapScreenAccessibility.kt",
             "MapScreenDialogs.kt",
+            "MoreScreenResolvers.kt",
             "WorldScreenActiveContent.kt",
             "WorldScreenHudClusterLayout.kt",
             "WorldScreenHudTestHostAndSnapshot.kt",
