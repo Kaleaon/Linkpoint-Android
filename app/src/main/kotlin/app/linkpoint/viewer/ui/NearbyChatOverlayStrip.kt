@@ -476,7 +476,10 @@ internal fun NearbyChatOverlayStrip(
                         append(body)
                     }
                     Box(
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 7.dp),
+                        modifier = Modifier.padding(
+                            horizontal = LocalLinkpointDensity.current.screenPadding,
+                            vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                        ),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         Text(

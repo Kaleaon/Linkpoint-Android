@@ -601,7 +601,9 @@ def _extract_function_lines(raw_lines: Sequence[str], masked_lines: Sequence[str
 _DECLARATION_LINE_RE = re.compile(
     r"^(?:(?:private|internal|public|protected|override|inline|data|sealed|abstract|open)\s+)*(?:fun|class)\b"
 )
-_RAW_BLACK_WHITE_RE = re.compile(r"\bColor\.(White|Black)\b")
+_RAW_BLACK_WHITE_RE = re.compile(
+    r"\bColor\.(White|Black|DarkGray|Gray|LightGray|Red|Green|Blue|Yellow|Cyan|Magenta)\b"
+)
 _RAW_HEX_COLOR_RE = re.compile(r"\bColor\s*\(\s*0[xX][0-9A-Fa-f_]+[lL]?\s*\)")
 _INLINE_COLOR_EXEMPTION_RE = re.compile(r"//\s*guardrail-allow-hardcoded-color:\s*\S+")
 
@@ -734,7 +736,10 @@ _RAW_DIVIDER_CALL_RE = re.compile(r"(?<![A-Za-z0-9_.])(?:HorizontalDivider|Verti
 
 _ARRANGEMENT_SPACED_BY_RE = re.compile(r"\bArrangement\.spacedBy\s*\(")
 _LITERAL_SPACED_BY_RE = re.compile(
-    r"\bArrangement\.spacedBy\s*\(\s*(?:space\s*=\s*)?\d+(?:\.\d+)?\.dp\b"
+    r"\bArrangement\.spacedBy\s*\(\s*(?:space\s*=\s*)?"
+    r"(?:\d+(?:\.\d+)?\.dp\b"
+    r"|if\s*\((?:[^()]|\([^()]*\))*\)\s*(?:\{\s*)?"
+    r"(?:\d+(?:\.\d+)?\.dp\b|(?:[^,()]|\([^()]*\))+?\belse\s+(?:\{\s*)?\d+(?:\.\d+)?\.dp\b))"
 )
 _INLINE_LITERAL_SPACING_EXEMPTION_RE = re.compile(r"//\s*guardrail-allow-literal-spacing:\s*\S+")
 _DENSITY_TOKEN_REF_RE = re.compile(

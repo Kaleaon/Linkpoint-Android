@@ -347,7 +347,9 @@ class UiSemanticTokenGuardrailTest {
      */
     private val legacyUnshapedModalExemptFiles = emptySet<String>()
 
-    private val rawBlackWhiteRegex = Regex("""\bColor\.(White|Black)\b""")
+    private val rawBlackWhiteRegex = Regex(
+        """\bColor\.(White|Black|DarkGray|Gray|LightGray|Red|Green|Blue|Yellow|Cyan|Magenta)\b""",
+    )
     private val rawHexColorRegex = Regex("""\bColor\s*\(\s*0[xX][0-9A-Fa-f_]+[lL]?\s*\)""")
     private val inlineColorExemptionRegex = Regex("""//\s*guardrail-allow-hardcoded-color:\s*\S+""")
     private val semanticContainerCopyAlphaRegex = Regex(
@@ -546,7 +548,12 @@ class UiSemanticTokenGuardrailTest {
         """^(?:(?:private|internal|public|protected|override|inline|data|sealed|abstract|open)\s+)*(?:fun|class)\b""",
     )
     private val arrangementSpacedByRegex = Regex("""\bArrangement\.spacedBy\s*\(""")
-    private val literalSpacedByRegex = Regex("""\bArrangement\.spacedBy\s*\(\s*(?:space\s*=\s*)?\d+(?:\.\d+)?\.dp\b""")
+    private val literalSpacedByRegex = Regex(
+        """\bArrangement\.spacedBy\s*\(\s*(?:space\s*=\s*)?""" +
+            """(?:\d+(?:\.\d+)?\.dp\b""" +
+            """|if\s*\((?:[^()]|\([^()]*\))*\)\s*(?:\{\s*)?""" +
+            """(?:\d+(?:\.\d+)?\.dp\b|(?:[^,()]|\([^()]*\))+?\belse\s+(?:\{\s*)?\d+(?:\.\d+)?\.dp\b))""",
+    )
     private val inlineLiteralSpacingExemptionRegex = Regex("""//\s*guardrail-allow-literal-spacing:\s*\S+""")
     private val densityTokenRefRegex = Regex(
         """\b(?:LocalLinkpointDensity|densityTokens|microSpacing|compactSpacing|itemSpacing|listSpacing|sectionSpacing|spacingUnit)\b|layout\.look\.gap""",
@@ -2175,25 +2182,88 @@ class UiSemanticTokenGuardrailTest {
     }
 
     private fun findLiteralSpacedByViolations(relPath: String, lines: List<String>): List<String> {
-        val violations = mutableListOf<String>()
-        lines.forEachIndexed { idx, line ->
+        val codeLines = lines.map { line ->
             val trimmed = line.trim()
-            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
-            val codeOnly = inlineCommentStripRegex.replace(line, "")
-            var match = literalSpacedByRegex.find(codeOnly)
-            if (match != null) {
-                val prevLine = if (idx > 0) lines[idx - 1] else ""
-                val exempted = inlineLiteralSpacingExemptionRegex.find(line) != null ||
-                    inlineLiteralSpacingExemptionRegex.find(prevLine) != null
-                if (!exempted) {
-                    while (match != null) {
-                        violations += "$relPath:${idx + 1}: $trimmed"
-                        match = match.next()
-                    }
-                }
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) {
+                ""
+            } else {
+                inlineCommentStripRegex.replace(line, "")
             }
         }
+        val joined = codeLines.joinToString("\n")
+        val violations = mutableListOf<String>()
+        var match = literalSpacedByRegex.find(joined)
+        while (match != null) {
+            var idx = 0
+            for (pos in 0 until match.range.first) {
+                if (joined[pos] == '\n') idx++
+            }
+            val rawLine = lines[idx]
+            val prevLine = if (idx > 0) lines[idx - 1] else ""
+            val exempted = inlineLiteralSpacingExemptionRegex.find(rawLine) != null ||
+                inlineLiteralSpacingExemptionRegex.find(prevLine) != null
+            if (!exempted) {
+                violations += "$relPath:${idx + 1}: ${rawLine.trim()}"
+            }
+            match = match.next()
+        }
         return violations
+    }
+
+    @Test
+    fun hardcodedColorAndConditionalSpacedByGuardrailsRejectSyntheticRegressions() {
+        val colorSample = listOf(
+            "val c1 = Color.Black",
+            "val c2 = Color.DarkGray",
+            "val c3 = Color.Gray",
+            "val c4 = Color.LightGray",
+            "val c5 = Color.White",
+            "val c6 = Color.Red",
+            "val c7 = Color.Green",
+            "val c8 = Color.Blue",
+            "val c9 = Color.Yellow",
+            "val c10 = Color.Cyan",
+            "val c11 = Color.Magenta",
+            "val okTransparent = Color.Transparent",
+            "val okUnspecified = Color.Unspecified",
+            "val okExempt = Color.DarkGray // guardrail-allow-hardcoded-color: chart swatch",
+            "// Color.DarkGray in comment",
+        )
+        val colorViolations = findHardcodedColorViolations("SampleColors.kt", colorSample)
+        assertEquals(
+            "Expected all 11 opaque named Compose colors to be flagged while allowing Transparent/Unspecified/exempted, got: $colorViolations",
+            11,
+            colorViolations.size,
+        )
+        assertTrue(
+            "Expected Color.DarkGray violation on line 2, got: $colorViolations",
+            colorViolations.any { it.startsWith("SampleColors.kt:2:") },
+        )
+
+        val spacedBySample = listOf(
+            "Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {}",
+            "Row(horizontalArrangement = Arrangement.spacedBy(if (flag) 4.dp else 6.dp)) {}",
+            "Row(horizontalArrangement = Arrangement.spacedBy(if (flag) 4.dp else density.listSpacing)) {}",
+            "Row(horizontalArrangement = Arrangement.spacedBy(if (flag) density.listSpacing else 6.dp)) {}",
+            "Column(",
+            "    verticalArrangement = Arrangement.spacedBy(",
+            "        if (compactBanner) 2.dp else density.listSpacing,",
+            "    ),",
+            ") {}",
+            "Row(horizontalArrangement = Arrangement.spacedBy(if (flag) density.compactSpacing else density.listSpacing)) {}",
+            "Row(horizontalArrangement = Arrangement.spacedBy(if (flag) 4.dp else 6.dp)) {} // guardrail-allow-literal-spacing: optical alignment",
+            "// Row(horizontalArrangement = Arrangement.spacedBy(if (flag) 4.dp else 6.dp)) {}",
+        )
+        val spacedByViolations = findLiteralSpacedByViolations("SampleSpacing.kt", spacedBySample)
+        assertEquals(
+            "Expected exactly 5 literal/conditional Arrangement.spacedBy violations, got: $spacedByViolations",
+            5,
+            spacedByViolations.size,
+        )
+        assertTrue(
+            "Expected conditional spacedBy violation on line 2, got: $spacedByViolations",
+            spacedByViolations.any { it.startsWith("SampleSpacing.kt:2:") },
+        )
     }
 
     private fun findZeroContentPaddingViolations(relPath: String, lines: List<String>): List<String> {

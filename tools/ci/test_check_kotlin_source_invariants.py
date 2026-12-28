@@ -2301,15 +2301,28 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             "val a = Color.White\n"
             "val b = Color.Black\n"
             "val c = Color(0xFF123456)\n"
+            "val d = Color.DarkGray\n"
+            "val e = Color.Gray\n"
+            "val f = Color.LightGray\n"
+            "val g = Color.Red\n"
+            "val h = Color.Green\n"
+            "val i = Color.Blue\n"
+            "val j = Color.Yellow\n"
+            "val k = Color.Cyan\n"
+            "val l = Color.Magenta\n"
+            "val okTransparent = Color.Transparent\n"
+            "val okUnspecified = Color.Unspecified\n"
             "// Color.White in comment\n"
             'val s = "Color.Black in string"\n'
             "val exempt = Color(0xFFABCDEF) // guardrail-allow-hardcoded-color: chart swatch\n"
+            "val exemptNamed = Color.DarkGray // guardrail-allow-hardcoded-color: chart swatch\n"
         )
         hits = find_hardcoded_color_violations(bad, "Sample.kt")
-        self.assertEqual(len(hits), 3)
+        self.assertEqual(len(hits), 12)
         self.assertIn("Sample.kt:1:", hits[0])
         self.assertIn("Sample.kt:2:", hits[1])
         self.assertIn("Sample.kt:3:", hits[2])
+        self.assertIn("Sample.kt:4:", hits[3])
 
         # Exempt file is skipped when rel_ui matches exempt_files
         self.assertEqual(
@@ -2483,8 +2496,48 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         )
         self.assertEqual(len(find_literal_spaced_by_violations("Arrangement.spacedBy(12.dp)\n", "S.kt")), 1)
         self.assertEqual(
+            len(find_literal_spaced_by_violations("Arrangement.spacedBy(if (flag) 4.dp else 6.dp)\n", "S.kt")),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_literal_spaced_by_violations(
+                    "Arrangement.spacedBy(if (flag) 4.dp else density.listSpacing)\n", "S.kt"
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_literal_spaced_by_violations(
+                    "Arrangement.spacedBy(if (flag) density.listSpacing else 6.dp)\n", "S.kt"
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_literal_spaced_by_violations(
+                    "Arrangement.spacedBy(\n    if (compact) 2.dp else density.listSpacing,\n)\n", "S.kt"
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            find_literal_spaced_by_violations(
+                "Arrangement.spacedBy(if (flag) density.compactSpacing else density.listSpacing)\n", "S.kt"
+            ),
+            [],
+        )
+        self.assertEqual(
             find_literal_spaced_by_violations(
                 "Arrangement.spacedBy(12.dp) // guardrail-allow-literal-spacing: fixed grid\n", "S.kt"
+            ),
+            [],
+        )
+        self.assertEqual(
+            find_literal_spaced_by_violations(
+                "Arrangement.spacedBy(if (flag) 4.dp else 6.dp) // guardrail-allow-literal-spacing: optical\n", "S.kt"
             ),
             [],
         )

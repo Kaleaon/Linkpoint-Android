@@ -150,7 +150,13 @@ internal fun MapInspectorSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = if (isCompactPortrait) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.rowVerticalPadding),
-                verticalArrangement = Arrangement.spacedBy(if (isCompactPortrait) 6.dp else 10.dp),
+                verticalArrangement = Arrangement.spacedBy(
+                    if (isCompactPortrait) {
+                        LocalLinkpointDensity.current.compactSpacing
+                    } else {
+                        LocalLinkpointDensity.current.listSpacing
+                    },
+                ),
             ) {
                 if (isCompactPortrait) {
                     MapInspectorPeekHandle(

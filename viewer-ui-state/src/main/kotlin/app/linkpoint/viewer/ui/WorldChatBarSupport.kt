@@ -296,7 +296,7 @@ fun resolveNearbyChatToastSpacing(
 ): Dp = if (pack.navChrome == NavChrome.BRUTALIST) {
     look.densityTokens.listSpacing
 } else {
-    6.dp
+    look.densityTokens.compactSpacing
 }
 
 fun resolveNearbyChatToastSurfaceAlpha(

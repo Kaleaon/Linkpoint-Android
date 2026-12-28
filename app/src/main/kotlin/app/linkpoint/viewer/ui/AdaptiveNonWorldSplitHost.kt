@@ -1276,10 +1276,15 @@ internal fun PersistentRadarMapPane(
             }
         }
         val modeChipsRow: @Composable (Modifier) -> Unit = { chipsModifier ->
+            val density = LocalLinkpointDensity.current
             FlowRow(
                 modifier = chipsModifier,
-                horizontalArrangement = Arrangement.spacedBy(if (compactChrome) 4.dp else 8.dp),
-                verticalArrangement = Arrangement.spacedBy(if (compactChrome) 4.dp else 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(
+                    if (compactChrome) density.compactSpacing else density.listSpacing,
+                ),
+                verticalArrangement = Arrangement.spacedBy(
+                    if (compactChrome) density.microSpacing else density.compactSpacing,
+                ),
             ) {
                 if (PersistentSidePaneMode.BOTH in allowedModes) {
                     ThemedChip(
@@ -1329,17 +1334,20 @@ internal fun PersistentRadarMapPane(
                 refractionStrength = 0.95f,
             ) {
                 if (wideHeader) {
+                    val density = LocalLinkpointDensity.current
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(headerSurfaceModifier)
                             .padding(
-                                horizontal = if (compactChrome) LocalLinkpointDensity.current.textButtonHorizontalPadding else LocalLinkpointDensity.current.listSpacing,
-                                vertical = if (compactChrome) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.compactSpacing,
+                                horizontal = if (compactChrome) density.textButtonHorizontalPadding else density.listSpacing,
+                                vertical = if (compactChrome) density.microSpacing else density.compactSpacing,
                             )
                             .testTag("persistent_radar_map_header"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(if (compactChrome) 4.dp else 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            if (compactChrome) density.compactSpacing else density.listSpacing,
+                        ),
                     ) {
                         headerTitleBlock(Modifier.weight(1f))
                         if (allowedModes.size > 1) {
@@ -1350,21 +1358,26 @@ internal fun PersistentRadarMapPane(
                         }
                     }
                 } else {
+                    val density = LocalLinkpointDensity.current
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(headerSurfaceModifier)
                             .padding(
-                                horizontal = if (compactChrome) LocalLinkpointDensity.current.textButtonHorizontalPadding else LocalLinkpointDensity.current.listSpacing,
-                                vertical = if (compactChrome) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.compactSpacing,
+                                horizontal = if (compactChrome) density.textButtonHorizontalPadding else density.listSpacing,
+                                vertical = if (compactChrome) density.microSpacing else density.compactSpacing,
                             )
                             .testTag("persistent_radar_map_header"),
-                        verticalArrangement = Arrangement.spacedBy(if (compactChrome) 2.dp else 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(
+                            if (compactChrome) density.microSpacing else density.compactSpacing,
+                        ),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(if (compactChrome) 4.dp else 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(
+                                if (compactChrome) density.compactSpacing else density.listSpacing,
+                            ),
                         ) {
                             headerTitleBlock(Modifier.weight(1f))
                             if (onCollapseSidePane != null) {

@@ -652,7 +652,13 @@ private fun LcarsRailDestinationItem(
                     .padding(horizontal = itemHorizontalPadding, vertical = itemVerticalPadding)
                     .testTag("nav_tab_${dest.testTagKey}"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (isSlimRail) 2.dp else 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(
+                    if (isSlimRail) {
+                        LocalLinkpointDensity.current.microSpacing
+                    } else {
+                        LocalLinkpointDensity.current.compactSpacing
+                    },
+                ),
             ) {
                 if (active) {
                     Box(
