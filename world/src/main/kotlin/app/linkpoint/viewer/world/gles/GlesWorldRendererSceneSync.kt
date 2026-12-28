@@ -545,15 +545,22 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         forceSync = true
         retainedDrawCache.invalidate()
     }
-    val shouldRunSceneSync =
-        forceSync ||
-            cubemapCapture.needsSceneSync(activeFrameCubemapToken) ||
-            structuralVer != lastStructuralVersion ||
-            nowNanos - lastSyncNanos > 200_000_000L
+    val jellyDollStateVer = avatarTracker.jellyDollStateVersion
+    val shouldRunSceneSync = shouldRunGlesSceneSync(
+        forceSync = forceSync,
+        cubemapNeedsSync = cubemapCapture.needsSceneSync(activeFrameCubemapToken),
+        structuralVersion = structuralVer,
+        lastStructuralVersion = lastStructuralVersion,
+        jellyDollStateVersion = jellyDollStateVer,
+        lastJellyDollStateVersion = lastJellyDollStateVersion,
+        nowNanos = nowNanos,
+        lastSyncNanos = lastSyncNanos,
+    )
     hudStreamPollAllowed = shouldRunSceneSync
     glesTraceSection("Linkpoint.SceneSync") {
         if (shouldRunSceneSync) {
             lastStructuralVersion = structuralVer
+            lastJellyDollStateVersion = jellyDollStateVer
             lastSyncNanos = nowNanos
             forceSync = false
             syncSceneObjects(selfAv?.localId, nowNanos)
@@ -1705,3 +1712,21 @@ internal fun GlesWorldRenderer.stepParticles(dt: Float) {
     }
     stats = stats.copy(particles = result.totalSprites)
 }
+
+internal const val GLES_SCENE_SYNC_INTERVAL_NANOS: Long = 200_000_000L
+
+internal fun shouldRunGlesSceneSync(
+    forceSync: Boolean,
+    cubemapNeedsSync: Boolean,
+    structuralVersion: Long,
+    lastStructuralVersion: Long,
+    jellyDollStateVersion: Long,
+    lastJellyDollStateVersion: Long,
+    nowNanos: Long,
+    lastSyncNanos: Long,
+    syncIntervalNanos: Long = GLES_SCENE_SYNC_INTERVAL_NANOS,
+): Boolean = forceSync ||
+    cubemapNeedsSync ||
+    structuralVersion != lastStructuralVersion ||
+    jellyDollStateVersion != lastJellyDollStateVersion ||
+    nowNanos - lastSyncNanos > syncIntervalNanos
