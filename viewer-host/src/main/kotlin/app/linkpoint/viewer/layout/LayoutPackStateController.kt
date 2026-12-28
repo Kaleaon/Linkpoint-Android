@@ -32,17 +32,23 @@ class LayoutPackStateController(
         currentPaletteKey = initialPaletteKey,
     )
 
-    private val _shadedPanels = MutableStateFlow<Set<String>>(emptySet())
+    private val _shadedPanels = MutableStateFlow(shadedPanelIdsOf(canonicalState))
 
     /** Set of panel IDs currently rolled up (shaded) to their header bar in desktop floaters mode. */
     val shadedPanels: StateFlow<Set<String>> = _shadedPanels.asStateFlow()
 
     private val _layoutState = MutableStateFlow(
-        projectLocked(canonicalState, liveViewport, emptySet(), liveHeaderHeightDp),
+        projectLocked(canonicalState, liveViewport, _shadedPanels.value, liveHeaderHeightDp),
     )
 
     /** Live projected [LpLayoutState] for the currently active layout pack and viewport. */
     val layoutState: StateFlow<LpLayoutState> = _layoutState.asStateFlow()
+
+    private fun shadedPanelIdsOf(state: LpLayoutState): Set<String> = state.panels
+        .asSequence()
+        .filter { (_, panel) -> panel.open && panel.slot == LpDockSlot.FLOATING && panel.shaded }
+        .map { it.key }
+        .toSet()
 
     private fun projectLocked(
         state: LpLayoutState = canonicalState,
@@ -83,13 +89,7 @@ class LayoutPackStateController(
         saveOverrides(persisted)
         canonicalState = canonicalOutcome.state
         hasUnpersistedChanges = false
-        val nextShaded = if (canonicalOutcome.switched) {
-            _shadedPanels.value.filterNotTo(mutableSetOf()) {
-                LpLayoutModel.isSecondaryInventoryPanelId(it)
-            }
-        } else {
-            _shadedPanels.value
-        }
+        val nextShaded = shadedPanelIdsOf(canonicalState)
         _shadedPanels.value = nextShaded
         val projected = projectLocked(canonicalState, liveViewport, nextShaded, liveHeaderHeightDp)
         _layoutState.value = projected
@@ -122,7 +122,9 @@ class LayoutPackStateController(
                 hasUnpersistedChanges = true
             }
             canonicalState = updated
-            val projected = projectLocked(updated)
+            val nextShaded = shadedPanelIdsOf(updated)
+            _shadedPanels.value = nextShaded
+            val projected = projectLocked(updated, liveViewport, nextShaded, liveHeaderHeightDp)
             _layoutState.value = projected
             projected
         } else if (persist && hasUnpersistedChanges) {
@@ -199,7 +201,7 @@ class LayoutPackStateController(
         if (current == null && !LpLayoutModel.isSecondaryInventoryPanelId(panelId)) {
             return@synchronized _layoutState.value
         }
-        val isShaded = panelId in _shadedPanels.value
+        val isShaded = current?.shaded == true || panelId in _shadedPanels.value
         val candidateRect = rect ?: current?.floatRectDp ?: current?.prevFloatRectDp
         val nextCanonicalRect = candidateRect?.let { target ->
             if (hasMeasuredViewport) {
@@ -250,7 +252,9 @@ class LayoutPackStateController(
                 hasUnpersistedChanges = true
             }
             canonicalState = updated
-            val projected = projectLocked(updated, liveViewport, _shadedPanels.value, headerHeightDp)
+            val nextShaded = shadedPanelIdsOf(updated)
+            _shadedPanels.value = nextShaded
+            val projected = projectLocked(updated, liveViewport, nextShaded, headerHeightDp)
             _layoutState.value = projected
             projected
         } else if (persist && hasUnpersistedChanges) {
@@ -352,29 +356,23 @@ class LayoutPackStateController(
         val updated = raisePanelStackIndex(floated, targetId)
         persistLocked(updated)
         canonicalState = updated
-        _layoutState.value = projectLocked(updated)
+        val nextShaded = shadedPanelIdsOf(updated)
+        _shadedPanels.value = nextShaded
+        _layoutState.value = projectLocked(updated, liveViewport, nextShaded, liveHeaderHeightDp)
         targetId
     }
 
     /**
      * Closes every open inventory floating window (`inventory` and `inventory#2..#4`)
-     * and clears their transient shade states.
+     * and clears their shade states.
      */
-    fun closeAllInventoryFloaters(): LpLayoutState {
-        val updated = updateState { state ->
-            var next = state
-            val inventoryIds = state.panels.keys.filter { LpLayoutModel.isInventoryPanelId(it) }
-            for (id in inventoryIds) {
-                next = LpLayoutModel.closePanel(next, id)
-            }
-            next
+    fun closeAllInventoryFloaters(): LpLayoutState = updateState { state ->
+        var next = state
+        val inventoryIds = state.panels.keys.filter { LpLayoutModel.isInventoryPanelId(it) }
+        for (id in inventoryIds) {
+            next = LpLayoutModel.closePanel(next, id)
         }
-        synchronized(lock) {
-            _shadedPanels.value = _shadedPanels.value.filterNotTo(mutableSetOf()) {
-                LpLayoutModel.isInventoryPanelId(it)
-            }
-        }
-        return updated
+        next
     }
 
     /**
@@ -397,45 +395,58 @@ class LayoutPackStateController(
         raisePanelStackIndex(restored, panelId)
     }
 
-    /** Closes [panelId] via [LpLayoutModel.closePanel] and clears any transient shade state. */
-    fun closePanel(panelId: String): LpLayoutState {
-        val updated = updateState { state -> LpLayoutModel.closePanel(state, panelId) }
-        if (updated.panels[panelId]?.open != true) {
-            synchronized(lock) {
-                _shadedPanels.value = _shadedPanels.value - panelId
-            }
-        }
-        return updated
+    /** Closes [panelId] via [LpLayoutModel.closePanel] and clears any shade state. */
+    fun closePanel(panelId: String): LpLayoutState = updateState { state ->
+        LpLayoutModel.closePanel(state, panelId)
     }
 
-    /** Docks [panelId] into [slot] via [LpLayoutModel.dockPanel] and clears any transient shade state. */
-    fun dockPanel(panelId: String, slot: LpDockSlot): LpLayoutState = synchronized(lock) {
-        val updated = updateState { state -> LpLayoutModel.dockPanel(state, panelId, slot) }
-        if (panelId in _shadedPanels.value) {
-            val nextShaded = _shadedPanels.value - panelId
-            _shadedPanels.value = nextShaded
-            val projected = projectLocked(canonicalState, liveViewport, nextShaded, liveHeaderHeightDp)
-            _layoutState.value = projected
-            return@synchronized projected
-        }
-        updated
+    /** Docks [panelId] into [slot] via [LpLayoutModel.dockPanel] and clears any shade state. */
+    fun dockPanel(panelId: String, slot: LpDockSlot): LpLayoutState = updateState { state ->
+        LpLayoutModel.dockPanel(state, panelId, slot)
     }
 
     /** Sets whether [panelId] is rolled up (shaded) to its titlebar strip. */
     fun setPanelShaded(panelId: String, shaded: Boolean): Boolean = synchronized(lock) {
-        val next = if (shaded) _shadedPanels.value + panelId else _shadedPanels.value - panelId
-        _shadedPanels.value = next
-        _layoutState.value = projectLocked(canonicalState, liveViewport, next, liveHeaderHeightDp)
-        shaded
+        updatePanelShadedLocked(panelId = panelId, targetShaded = shaded)
     }
 
     /** Toggles the rolled-up (shaded) state for [panelId] and returns the new shaded state. */
     fun togglePanelShaded(panelId: String): Boolean = synchronized(lock) {
         val nextShaded = panelId !in _shadedPanels.value
-        val next = if (nextShaded) _shadedPanels.value + panelId else _shadedPanels.value - panelId
-        _shadedPanels.value = next
-        _layoutState.value = projectLocked(canonicalState, liveViewport, next, liveHeaderHeightDp)
-        nextShaded
+        updatePanelShadedLocked(panelId = panelId, targetShaded = nextShaded)
+    }
+
+    private fun updatePanelShadedLocked(panelId: String, targetShaded: Boolean): Boolean {
+        val state = canonicalState
+        val current = state.panels[panelId] ?: return false
+        if (panelId == "world_3d" || !current.open || current.slot != LpDockSlot.FLOATING) {
+            if (!current.shaded) return false
+            val cleared = state.copy(
+                panels = state.panels + (panelId to current.copy(shaded = false)),
+            )
+            if (!hasUnpersistedChanges && !LpLayoutModel.isSecondaryInventoryPanelId(panelId)) {
+                persistLocked(cleared)
+            }
+            canonicalState = cleared
+            val nextShaded = shadedPanelIdsOf(cleared)
+            _shadedPanels.value = nextShaded
+            _layoutState.value = projectLocked(cleared, liveViewport, nextShaded, liveHeaderHeightDp)
+            return false
+        }
+        if (current.shaded == targetShaded) {
+            return targetShaded
+        }
+        val updated = state.copy(
+            panels = state.panels + (panelId to current.copy(shaded = targetShaded)),
+        )
+        if (!hasUnpersistedChanges && !LpLayoutModel.isSecondaryInventoryPanelId(panelId)) {
+            persistLocked(updated)
+        }
+        canonicalState = updated
+        val nextShaded = shadedPanelIdsOf(updated)
+        _shadedPanels.value = nextShaded
+        _layoutState.value = projectLocked(updated, liveViewport, nextShaded, liveHeaderHeightDp)
+        return targetShaded
     }
 
     fun isPanelShaded(panelId: String): Boolean = panelId in _shadedPanels.value
@@ -469,8 +480,9 @@ class LayoutPackStateController(
         )
         canonicalState = reloadedCanonical
         hasUnpersistedChanges = false
-        _shadedPanels.value = emptySet()
-        val projected = projectLocked(reloadedCanonical, liveViewport, emptySet(), liveHeaderHeightDp)
+        val nextShaded = shadedPanelIdsOf(reloadedCanonical)
+        _shadedPanels.value = nextShaded
+        val projected = projectLocked(reloadedCanonical, liveViewport, nextShaded, liveHeaderHeightDp)
         _layoutState.value = projected
         projected
     }

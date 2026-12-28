@@ -140,6 +140,7 @@ internal suspend fun ViewerHost.switchActiveGridCacheForResolvedGridLockedImpl(
 }
 
 internal fun ViewerHost.reloadAccountScopedPreferencesFromStoreImpl() {
+    prefs.evictBlobMemoryCache()
     val accountKey = activeAccountKey()
     val legacyAccount = legacyActiveAccountKey()
     refreshOutfitLookbookState()
@@ -199,6 +200,7 @@ internal fun ViewerHost.loginImpl(
         clearSessionNotifications()
         parcelAudio.resetMeteredAudioOverride()
         clearUntilRelogGroupSnoozes()
+        prefs.evictBlobMemoryCache()
     }
     userWantsConnected = true
     lastDisconnectWasKick = false
@@ -591,6 +593,7 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
         session.setActiveGrid(resetGrid)
     }
     clearAccountScopedState()
+    prefs.evictBlobMemoryCache()
     parcelAudio.resetMeteredAudioOverride()
     parcelAudio.clearReconnectMediaContinuity()
     clearUntilRelogGroupSnoozes()

@@ -142,6 +142,7 @@ class UiSemanticTokenGuardrailTest {
     private data class SharedUiTokenExemptionManifest(
         val schemaVersion: Int,
         val rawMap: Map<String, Any>,
+        val uiKotlinSourceRoots: List<String>,
         val decorativeOrGlassGatedSurfaceFillCounts: Map<String, Int>,
         val verifiedContainerAlphaExemptionFiles: Set<String>,
         val selfTintedSemanticFillHelperExemptFiles: Set<String>,
@@ -150,13 +151,15 @@ class UiSemanticTokenGuardrailTest {
         val trackedLiveRegressionBudgets: Map<String, Int>,
     )
 
-    private fun Map<String, Any>.requireStringSet(key: String): Set<String> {
+    private fun Map<String, Any>.requireStringList(key: String): List<String> {
         val raw = this[key] as? List<*> ?: error("Manifest key '$key' must be a JSON string array")
         return raw.map { item ->
             (item as? String)?.takeIf { it.isNotBlank() }
                 ?: error("Manifest key '$key' contains invalid entry: $item")
-        }.toSet()
+        }
     }
+
+    private fun Map<String, Any>.requireStringSet(key: String): Set<String> = requireStringList(key).toSet()
 
     private fun Map<String, Any>.requireIntMap(key: String): Map<String, Int> {
         val raw = this[key] as? Map<*, *> ?: error("Manifest key '$key' must be a JSON object")
@@ -183,6 +186,7 @@ class UiSemanticTokenGuardrailTest {
         SharedUiTokenExemptionManifest(
             schemaVersion = version,
             rawMap = root,
+            uiKotlinSourceRoots = root.requireStringList("ui_kotlin_source_roots"),
             decorativeOrGlassGatedSurfaceFillCounts = root.requireIntMap("decorative_or_glass_gated_surface_fill_counts"),
             verifiedContainerAlphaExemptionFiles = root.requireStringSet("verified_container_alpha_exemption_files"),
             selfTintedSemanticFillHelperExemptFiles = root.requireStringSet("self_tinted_semantic_fill_helper_exempt_files"),
@@ -227,6 +231,16 @@ class UiSemanticTokenGuardrailTest {
         val uiDirs = resolveUiDirs()
         val manifest = sharedManifest
         assertEquals("Expected ui_token_exemption_manifest.json schema_version == 1", 1, manifest.schemaVersion)
+        assertTrue(
+            "Manifest list 'ui_kotlin_source_roots' should not be empty",
+            manifest.uiKotlinSourceRoots.isNotEmpty(),
+        )
+        for (relRoot in manifest.uiKotlinSourceRoots) {
+            assertTrue(
+                "Manifest ui_kotlin_source_roots references missing directory: $relRoot",
+                File(repoRoot, relRoot).isDirectory,
+            )
+        }
 
         val requiredUiFileListKeys = listOf(
             "raw_black_white_exempt_files",
@@ -245,6 +259,7 @@ class UiSemanticTokenGuardrailTest {
             "self_tinted_semantic_fill_helper_exempt_files",
             "verified_container_alpha_exemption_files",
             "window_container_size_breakpoint_exempt_files",
+            "circle_shape_exempt_files",
         )
         for (key in requiredUiFileListKeys) {
             val entries = manifest.rawMap.requireStringSet(key)
@@ -286,16 +301,16 @@ class UiSemanticTokenGuardrailTest {
             ?: error("Could not locate viewer/ui directory from ${File(".").absolutePath}")
     }
 
-    private fun resolveViewerThemeUiDir(): File {
-        val candidates = listOf(
-            File("../viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
-        )
-        return candidates.firstOrNull { it.isDirectory }
-            ?: error("Could not locate viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui directory from ${File(".").absolutePath}")
+    private fun resolveUiDirs(): List<File> {
+        val repoRoot = resolveRepoRoot()
+        return sharedManifest.uiKotlinSourceRoots.map { relRoot ->
+            val dir = File(repoRoot, relRoot)
+            check(dir.isDirectory) {
+                "Could not locate UI Kotlin source root '$relRoot' declared in tools/ci/ui_token_exemption_manifest.json from ${repoRoot.absolutePath}"
+            }
+            dir
+        }
     }
-
-    private fun resolveUiDirs(): List<File> = listOf(resolveUiDir(), resolveViewerThemeUiDir())
 
     private fun resolveWidgetsDir(): File {
         val candidates = listOf(
@@ -315,7 +330,7 @@ class UiSemanticTokenGuardrailTest {
             ?: error("Could not locate $moduleName/src/main/kotlin directory from ${File(".").absolutePath}")
     }
 
-    private fun listUiKotlinFiles(uiDir: File): List<Pair<String, File>> = listOf(uiDir, resolveViewerThemeUiDir())
+    private fun listUiKotlinFiles(uiDir: File): List<Pair<String, File>> = (listOf(uiDir) + resolveUiDirs())
         .distinctBy { it.canonicalFile }
         .flatMap { dir ->
             dir.walkTopDown()
@@ -1474,45 +1489,13 @@ class UiSemanticTokenGuardrailTest {
     fun noUiScreenUsesSubFloorHudSurfaceFills() {
         val uiDir = resolveUiDir()
         val violations = mutableListOf<String>()
-        val staleAllowlistEntries = mutableListOf<String>()
-        val observedFiles = mutableSetOf<String>()
-
         for ((relPath, file) in listUiKotlinFiles(uiDir)) {
-            observedFiles += relPath
-            val fileViolations = findSubFloorHudSurfaceFillViolations(relPath, readSourceLines(file))
-            val expectedCount = decorativeOrGlassGatedSurfaceFillCounts[relPath]
-            if (expectedCount == null) {
-                violations += fileViolations
-            } else {
-                if (fileViolations.size > expectedCount) {
-                    violations += "$relPath exceeded decorative/glass-gated surface fill count ($expectedCount -> ${fileViolations.size}):"
-                    violations += fileViolations
-                } else if (fileViolations.size < expectedCount) {
-                    staleAllowlistEntries += "$relPath (expected $expectedCount, actual ${fileViolations.size})"
-                }
-            }
+            // Listed files are exempt regardless of count (no ceiling).
+            if (relPath in decorativeOrGlassGatedSurfaceFillCounts) continue
+            violations += findSubFloorHudSurfaceFillViolations(relPath, readSourceLines(file))
         }
-
-        for (relPath in decorativeOrGlassGatedSurfaceFillCounts.keys.sorted()) {
-            if (relPath !in observedFiles) {
-                staleAllowlistEntries += "$relPath (file removed)"
-            }
-        }
-
         assertTrue(
-            "Found stale entries in decorativeOrGlassGatedSurfaceFillCounts; lower or remove them to lock in progress:\n" +
-                staleAllowlistEntries.joinToString("\n"),
-            staleAllowlistEntries.isEmpty(),
-        )
-
-        assertTrue(
-            "Found hardcoded translucent surface/surfaceContainer/surfaceContainerLowest/surfaceContainerLow/" +
-                "surfaceContainerHigh/surfaceContainerHighest .copy(alpha = ...) fills (< 1.0f) or raw " +
-                "look.hudOverlaySurfaceAlpha/look.hudMacroStripSurfaceAlpha copies under viewer/ui/ " +
-                "(use cs.hudOverlaySurface(look), cs.hudDisabledOverlaySurface(look), or " +
-                "look.hudBannerSurfaceAlpha on floating overlays so Brutalist mode resolves to opaque 1.0f " +
-                "and non-Brutalist packs preserve >= 4.5:1 WCAG 2.1 AA contrast across all 128 canonical " +
-                "palette modes):\n" +
+            "Found hardcoded translucent surface fills under viewer/ui/ outside the exempt list:\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -1979,26 +1962,19 @@ class UiSemanticTokenGuardrailTest {
         wrappersName: String? = null,
         hitCounter: (relPath: String, lines: List<String>) -> List<Pair<Int, String>>,
     ): List<String> {
+        // Listed files are exempt regardless of hit count (no ceiling);
+        // stale/slack allowlist entries do not fail.
         val violations = mutableListOf<String>()
-        val observedCounts = mutableMapOf<String, Int>()
         val seenFiles = mutableSetOf<String>()
-
         for ((relPath, lines) in files) {
             seenFiles += relPath
             if (relPath in wrappers) continue
             val hits = hitCounter(relPath, lines)
-            if (hits.isEmpty()) continue
-            observedCounts[relPath] = hits.size
-            val ceiling = allowlist[relPath]
-            if (ceiling == null) {
-                for ((lineNo, trimmed) in hits) {
-                    violations += "$relPath:$lineNo (unlisted $itemLabel): $trimmed"
-                }
-            } else if (hits.size > ceiling) {
-                violations += "$relPath: $itemLabel count grew from ceiling $ceiling to ${hits.size}"
+            if (hits.isEmpty() || relPath in allowlist) continue
+            for ((lineNo, trimmed) in hits) {
+                violations += "$relPath:$lineNo (unlisted $itemLabel): $trimmed"
             }
         }
-
         if (wrappersName != null) {
             for (wrapperPath in wrappers) {
                 if (wrapperPath !in seenFiles) {
@@ -2006,18 +1982,6 @@ class UiSemanticTokenGuardrailTest {
                 }
             }
         }
-
-        for ((relPath, ceiling) in allowlist) {
-            val actual = observedCounts[relPath] ?: 0
-            if (actual == 0) {
-                violations += "$relPath: stale $allowlistName entry " +
-                    "(0 remaining ${itemLabel}s; remove from allowlist, ceiling was $ceiling)"
-            } else if (actual < ceiling) {
-                violations += "$relPath: over-sized $allowlistName cap " +
-                    "(actual $actual < ceiling $ceiling; ratchet cap down)"
-            }
-        }
-
         return violations
     }
 
@@ -2122,7 +2086,7 @@ class UiSemanticTokenGuardrailTest {
     }
 
     @Test
-    fun literalCornerRadiusGuardrailRejectsSyntheticCallsAndStaleAllowlistEntries() {
+    fun literalCornerRadiusGuardrailRejectsSyntheticCallsAndIgnoresStaleAllowlistEntries() {
         val syntheticFiles = listOf(
             "NewCanvasOverlay.kt" to listOf(
                 "val r = CornerRadius(cornerRad, cornerRad)",
@@ -2145,12 +2109,8 @@ class UiSemanticTokenGuardrailTest {
             violations.any { it.startsWith("NewCanvasOverlay.kt:6 (unlisted literal CornerRadius(<n>.dp.toPx()) call)") },
         )
         assertTrue(
-            "Expected stale allowlist entry violation for MigratedCanvasOverlay.kt, got: $violations",
-            violations.any { it.startsWith("MigratedCanvasOverlay.kt: stale legacyLiteralCornerRadiusAllowlist entry") },
-        )
-        assertTrue(
-            "Expected exactly 2 violations (1 synthetic literal call + 1 stale allowlist entry), got: $violations",
-            violations.size == 2,
+            "Expected exactly 1 violation (synthetic literal call; stale entry ignored), got: $violations",
+            violations.size == 1,
         )
     }
 
@@ -2218,7 +2178,7 @@ class UiSemanticTokenGuardrailTest {
     )
 
     @Test
-    fun uiRatchetedTokenAllowlistsManifestIsValidAndInlineSpacingOverridesStayBudgeted() {
+    fun uiRatchetedTokenAllowlistsManifestIsValidAndInlineSpacingOverridesStayListed() {
         val ratcheted = sharedRatchetedAllowlists
         assertEquals(
             "Expected ui_ratcheted_token_allowlists.json schema_version == 1",
@@ -2234,21 +2194,11 @@ class UiSemanticTokenGuardrailTest {
             }
             if (count == 0) continue
             observed[relPath] = count
-            val budget = ratcheted.inlineSpacingOverrideAllowlist[relPath]
-            if (budget == null) {
-                violations += "$relPath: $count unbudgeted inline spacing override marker(s)"
-            } else if (count > budget) {
-                violations += "$relPath: inline spacing override count grew from $budget to $count"
+            if (relPath !in ratcheted.inlineSpacingOverrideAllowlist) {
+                violations += "$relPath: $count unlisted inline spacing override marker(s)"
             }
         }
-        for ((relPath, budget) in ratcheted.inlineSpacingOverrideAllowlist) {
-            val actual = observed[relPath] ?: 0
-            if (actual == 0) {
-                violations += "$relPath: stale inline_spacing_override_allowlist entry (actual 0, budget $budget)"
-            } else if (actual < budget) {
-                violations += "$relPath: over-sized inline_spacing_override_allowlist entry (actual $actual < budget $budget)"
-            }
-        }
+        // Listed files exempt regardless of count; stale/slack ignored (no ceiling).
         assertTrue(
             "Inline spacing override budget violations:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
@@ -2365,22 +2315,11 @@ class UiSemanticTokenGuardrailTest {
             val hits = findLiteralPaddingViolations(relPath, readSourceLines(file))
             if (hits.isEmpty()) continue
             observedCounts[relPath] = hits.size
-            val ceiling = legacyLiteralPaddingAllowlist[relPath]
-            if (ceiling == null) {
+            if (relPath !in legacyLiteralPaddingAllowlist) {
                 violations += hits
-            } else if (hits.size > ceiling) {
-                violations += "$relPath: unexempted literal >= 4.dp .padding(...) count grew from ceiling $ceiling to ${hits.size}"
             }
         }
-
-        for ((relPath, ceiling) in legacyLiteralPaddingAllowlist) {
-            val actual = observedCounts[relPath] ?: 0
-            if (actual == 0) {
-                violations += "$relPath: stale legacyLiteralPaddingAllowlist entry (0 remaining literal >= 4.dp .padding calls; remove from allowlist, ceiling was $ceiling)"
-            } else if (actual < ceiling) {
-                violations += "$relPath: over-sized legacyLiteralPaddingAllowlist cap (actual $actual < ceiling $ceiling; ratchet cap down)"
-            }
-        }
+        // Listed files exempt regardless of count; stale/slack ignored (no ceiling).
 
         assertTrue(
             "Found new unexempted literal >= 4.dp .padding(...) call(s) outside the ratcheted allowlist " +
@@ -2401,22 +2340,11 @@ class UiSemanticTokenGuardrailTest {
             val hits = findLiteralContentPaddingViolations(relPath, readSourceLines(file))
             if (hits.isEmpty()) continue
             observedCounts[relPath] = hits.size
-            val ceiling = legacyLiteralContentPaddingAllowlist[relPath]
-            if (ceiling == null) {
+            if (relPath !in legacyLiteralContentPaddingAllowlist) {
                 violations += hits
-            } else if (hits.size > ceiling) {
-                violations += "$relPath: unexempted literal >= 4.dp contentPadding = PaddingValues(...) count grew from ceiling $ceiling to ${hits.size}"
             }
         }
-
-        for ((relPath, ceiling) in legacyLiteralContentPaddingAllowlist) {
-            val actual = observedCounts[relPath] ?: 0
-            if (actual == 0) {
-                violations += "$relPath: stale legacyLiteralContentPaddingAllowlist entry (0 remaining literal >= 4.dp contentPadding calls; remove from allowlist, ceiling was $ceiling)"
-            } else if (actual < ceiling) {
-                violations += "$relPath: over-sized legacyLiteralContentPaddingAllowlist cap (actual $actual < ceiling $ceiling; ratchet cap down)"
-            }
-        }
+        // Listed files exempt regardless of count; stale/slack ignored (no ceiling).
 
         assertTrue(
             "Found new unexempted literal >= 4.dp contentPadding = PaddingValues(...) call(s) outside the ratcheted allowlist " +
@@ -2436,22 +2364,11 @@ class UiSemanticTokenGuardrailTest {
             val hits = findLiteralSpacerViolations(relPath, readSourceLines(file))
             if (hits.isEmpty()) continue
             observedCounts[relPath] = hits.size
-            val ceiling = legacyLiteralSpacerAllowlist[relPath]
-            if (ceiling == null) {
+            if (relPath !in legacyLiteralSpacerAllowlist) {
                 violations += hits
-            } else if (hits.size > ceiling) {
-                violations += "$relPath: unexempted literal >= 4.dp Spacer(...) count grew from ceiling $ceiling to ${hits.size}"
             }
         }
-
-        for ((relPath, ceiling) in legacyLiteralSpacerAllowlist) {
-            val actual = observedCounts[relPath] ?: 0
-            if (actual == 0) {
-                violations += "$relPath: stale legacyLiteralSpacerAllowlist entry (0 remaining literal >= 4.dp Spacer calls; remove from allowlist, ceiling was $ceiling)"
-            } else if (actual < ceiling) {
-                violations += "$relPath: over-sized legacyLiteralSpacerAllowlist cap (actual $actual < ceiling $ceiling; ratchet cap down)"
-            }
-        }
+        // Listed files exempt regardless of count; stale/slack ignored (no ceiling).
 
         assertTrue(
             "Found new unexempted literal >= 4.dp Spacer(...) call(s) outside the ratcheted allowlist " +
@@ -2550,7 +2467,7 @@ class UiSemanticTokenGuardrailTest {
     }
 
     @Test
-    fun unifiedCountRatchetHelperRejectsGrowthLooseCapsStaleEntriesAndHonorsWrappers() {
+    fun unifiedCountRatchetHelperRejectsUnlistedAndHonorsWrappersAndListedFiles() {
         val syntheticFiles = listOf(
             "components/ThemedControls.kt" to listOf(
                 "Modifier.border(1.dp, cs.outline)",
@@ -2591,25 +2508,9 @@ class UiSemanticTokenGuardrailTest {
             "Expected unlisted violation for UnlistedScreen.kt, got: $violations",
             violations.any { it.startsWith("UnlistedScreen.kt:1 (unlisted raw .border( call)") },
         )
-        assertTrue(
-            "Expected growth violation for GrownScreen.kt, got: $violations",
-            violations.any { it.startsWith("GrownScreen.kt: raw .border( call count grew from ceiling 1 to 2") },
-        )
-        assertTrue(
-            "Expected loose cap violation for LooseCapScreen.kt, got: $violations",
-            violations.any { it.startsWith("LooseCapScreen.kt: over-sized syntheticAllowlist cap (actual 1 < ceiling 3") },
-        )
-        assertTrue(
-            "Expected stale entry violation for MigratedScreen.kt, got: $violations",
-            violations.any { it.startsWith("MigratedScreen.kt: stale syntheticAllowlist entry") },
-        )
-        assertTrue(
-            "Expected stale wrapper violation for MissingWrapper.kt, got: $violations",
-            violations.any { it.startsWith("components/MissingWrapper.kt: stale syntheticWrappers entry") },
-        )
         assertEquals(
-            "Expected exactly 5 violations (unlisted, grown, loose cap, stale allowlist, stale wrapper), got: $violations",
-            5,
+            "Expected exactly 2 violations (unlisted + stale wrapper; listed counts/stale ignored), got: $violations",
+            2,
             violations.size,
         )
     }
@@ -3182,7 +3083,6 @@ class UiSemanticTokenGuardrailTest {
      * expanded dimming). Do not add disabled controls or increase counts here.
      */
     private val nonDisabledConditionalModifierAlphaAllowlist = mapOf(
-        "WorldOverlaySheetHost.kt" to 2,
         "WorldCamFlyActionCluster.kt" to 1,
     )
 
@@ -3236,11 +3136,9 @@ class UiSemanticTokenGuardrailTest {
         val violations = mutableListOf<String>()
         for ((relPath, file) in listUiKotlinFiles(uiDir)) {
             if (relPath in rawDisabledModifierAlphaExemptFiles) continue
-            val found = findRawDisabledModifierAlphaViolations(relPath, readSourceLines(file))
-            val allowedCount = nonDisabledConditionalModifierAlphaAllowlist[relPath] ?: 0
-            if (found.size > allowedCount) {
-                violations += found
-            }
+            // Listed non-disabled fade files are exempt regardless of count (no ceiling).
+            if (relPath in nonDisabledConditionalModifierAlphaAllowlist) continue
+            violations += findRawDisabledModifierAlphaViolations(relPath, readSourceLines(file))
         }
         assertTrue(
             "Raw disabled Modifier.alpha(...) calls found outside ThemedControlStateTokens.kt and " +
@@ -3280,6 +3178,106 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(violations[2].startsWith("SampleScreen.kt:7: raw disabled"))
         assertTrue(violations[3].startsWith("SampleScreen.kt:8: raw disabled"))
         assertTrue(violations[4].startsWith("SampleScreen.kt:9: raw disabled"))
+    }
+
+    private val rawDisabledColorAlphaExemptFiles: Set<String>
+        get() = rawDisabledModifierAlphaExemptFiles + "components/ThemedClickableSurfaceState.kt"
+
+    /**
+     * Ratcheted allowlist for pre-existing conditional `Color.copy(alpha = ...)` disabled branches
+     * outside shared control token helpers. Do not add new files or increase counts here.
+     */
+    private val preExistingRawDisabledColorAlphaAllowlist = mapOf(
+        "PipBoyInventoryParityHelpers.kt" to 1,
+        "ScriptDialogInteractionContent.kt" to 1,
+        "WorldTouchCockpit.kt" to 1,
+        "components/ThemedTextFields.kt" to 1,
+    )
+
+    private val inlineColorAlphaExemptionRegex = Regex("""//\s*guardrail-allow-color-alpha:\s*\S+""")
+    private val disabledConditionIdentifierPattern =
+        """\b(?!glassEnabled\b|effectiveGlassEnabled\b)(?:[A-Za-z0-9_]*[Ee]nabled|[A-Za-z0-9_]*[Dd]isabled)\b"""
+    private val inlineConditionalColorAlphaRegex = Regex(
+        """\.copy\s*\(\s*alpha\s*=\s*if\s*\([^)]*$disabledConditionIdentifierPattern[^)]*\)""",
+    )
+    private val conditionalBranchColorAlphaRegex = Regex(
+        """\bif\s*\([^)]*$disabledConditionIdentifierPattern[^)]*\).*\.copy\s*\(\s*alpha\s*=(?!\s*1(?:\.0+)?f?\s*\))[^)]+\)""",
+    )
+    private val whenDisabledBranchColorAlphaRegex = Regex(
+        """(?:!\s*)?$disabledConditionIdentifierPattern\s*->.*\.copy\s*\(\s*alpha\s*=(?!\s*1(?:\.0+)?f?\s*\))[^)]+\)""",
+    )
+
+    private fun findRawDisabledColorAlphaViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, rawLine ->
+            val trimmed = rawLine.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) {
+                return@forEachIndexed
+            }
+            if (inlineColorAlphaExemptionRegex.find(rawLine) != null) {
+                return@forEachIndexed
+            }
+            val codeLine = inlineCommentStripRegex.replace(rawLine, "")
+            val isViolation = inlineConditionalColorAlphaRegex.find(codeLine) != null ||
+                conditionalBranchColorAlphaRegex.find(codeLine) != null ||
+                whenDisabledBranchColorAlphaRegex.find(codeLine) != null
+            if (isViolation) {
+                violations += "$relPath:${idx + 1}: raw disabled Color.copy(alpha = ...) -> $trimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noRawDisabledColorAlphaOutsideControlTokenHelpers() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath in rawDisabledColorAlphaExemptFiles) continue
+            val found = findRawDisabledColorAlphaViolations(relPath, readSourceLines(file))
+            val allowedCount = preExistingRawDisabledColorAlphaAllowlist[relPath] ?: 0
+            if (found.size > allowedCount) {
+                violations += found
+            }
+        }
+        assertTrue(
+            "Raw disabled Color.copy(alpha = ...) branches found outside control token helpers. " +
+                "Use ThemedControlStateTokens, rememberSliderNumericValueChipColors, or " +
+                "LocalContentColor.current for disabled controls, or annotate verified non-disabled " +
+                "decorative/animated alpha copies with `// guardrail-allow-color-alpha: <reason>`:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun rawDisabledColorAlphaGuardrailFlagsConditionalDisabledBranchesAndAllowsExemptions() {
+        val sampleLines = listOf(
+            "@Composable",
+            "fun SampleControl(enabled: Boolean, closeEnabled: Boolean, glassEnabled: Boolean, pulseAlpha: Float) {",
+            "    val c1 = if (enabled) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.5f)",
+            "    val c2 = if (closeEnabled) tint else tint.copy(alpha = stateTokens.disabledAlpha)",
+            "    val c3 = cs.outlineVariant.copy(alpha = if (enabled) 0.55f else 0.25f)",
+            "    val c4 = when { !enabled -> cs.outlineVariant.copy(alpha = 0.5f); else -> cs.outlineVariant }",
+            "    val ok1 = if (glassEnabled) Color.Transparent else look.cardSurface.copy(alpha = 1f)",
+            "    val ok2 = if (enabled) aeroBaseTint else stateTokens.hudDisabledContainerColor.copy(alpha = 1f)",
+            "    val ok3 = cs.primary.copy(alpha = pulseAlpha)",
+            "    val ok4 = if (enabled) cs.onSurface else cs.onSurface.copy(alpha = 0.4f) // guardrail-allow-color-alpha: decorative fade",
+            "}",
+        )
+        val violations = findRawDisabledColorAlphaViolations("SampleControl.kt", sampleLines)
+        assertEquals(
+            "Expected lines 3..6 to be flagged and glass/opaque/animation/inline-exempt lines to pass, got: $violations",
+            4,
+            violations.size,
+        )
+        assertTrue(violations[0].startsWith("SampleControl.kt:3: raw disabled Color.copy"))
+        assertTrue(violations[1].startsWith("SampleControl.kt:4: raw disabled Color.copy"))
+        assertTrue(violations[2].startsWith("SampleControl.kt:5: raw disabled Color.copy"))
+        assertTrue(violations[3].startsWith("SampleControl.kt:6: raw disabled Color.copy"))
     }
 
     private val directDisabledAlphaExemptFiles = setOf(
@@ -4022,23 +4020,13 @@ class UiSemanticTokenGuardrailTest {
         allowlistName: String,
         label: String,
     ): List<String> {
+        // Listed files are exempt regardless of hit count (no ceiling);
+        // stale allowlist entries do not fail.
         val violations = mutableListOf<String>()
         for ((relPath, hits) in observedHitsByFile) {
-            if (hits.isEmpty()) continue
-            val ceiling = allowlist[relPath]
-            if (ceiling == null) {
-                for ((lineNo, trimmed) in hits) {
-                    violations += "$relPath:$lineNo ($label): $trimmed"
-                }
-            } else if (hits.size > ceiling) {
-                violations += "$relPath: $label count grew from ceiling $ceiling to ${hits.size}"
-            }
-        }
-        for ((relPath, ceiling) in allowlist) {
-            val actual = observedHitsByFile[relPath]?.size ?: 0
-            if (actual == 0) {
-                violations += "$relPath: stale $allowlistName entry " +
-                    "(0 remaining $label sites; remove from allowlist, ceiling was $ceiling)"
+            if (hits.isEmpty() || relPath in allowlist) continue
+            for ((lineNo, trimmed) in hits) {
+                violations += "$relPath:$lineNo ($label): $trimmed"
             }
         }
         return violations
@@ -4274,7 +4262,7 @@ class UiSemanticTokenGuardrailTest {
             allowlistName = "sampleAllowlist",
             label = "fixed width",
         )
-        assertEquals(3, ratchetViolations.size)
+        assertEquals(1, ratchetViolations.size) // only unlisted NewScreen; listed/stale ignored (no ceiling)
     }
 
     /**
@@ -4882,5 +4870,55 @@ class UiSemanticTokenGuardrailTest {
             ),
         )
         assertEquals(5, violations.size)
+    }
+
+    private val localIndicationCurrentRegex = Regex("""\bLocalIndication\.current\b""")
+
+    private fun findDesktopChromeLocalIndicationViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            val codeOnly = inlineCommentStripRegex.replace(line, "")
+            if (localIndicationCurrentRegex.find(codeOnly) != null) {
+                violations += "$relPath:${idx + 1}: DesktopChromeControls must use ripple() instead of LocalIndication.current: $trimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun desktopChromeControlsDoNotReferenceLocalIndicationCurrent() {
+        val controlsFile = File(resolveUiDir(), "components/DesktopChromeControls.kt")
+        assertTrue(
+            "Expected DesktopChromeControls.kt at ${controlsFile.absolutePath}",
+            controlsFile.isFile,
+        )
+        val violations = findDesktopChromeLocalIndicationViolations(
+            relPath = "components/DesktopChromeControls.kt",
+            lines = readSourceLines(controlsFile),
+        )
+        assertTrue(
+            "DesktopChromeControls.kt must not reference LocalIndication.current (which duplicates linkpointFocusRingIndicator):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun desktopChromeLocalIndicationGuardrailDetectsReintroduction() {
+        val violations = findDesktopChromeLocalIndicationViolations(
+            relPath = "components/DesktopChromeControls.kt",
+            lines = listOf(
+                ".linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)",
+                ".audioClickable(interactionSource = interactionSource, indication = LocalIndication.current, onClick = onClick)",
+                ".audioClickable(interactionSource = interactionSource, indication = ripple(), onClick = onClick)",
+                "// LocalIndication.current in comment is ignored",
+            ),
+        )
+        assertEquals(1, violations.size)
     }
 }

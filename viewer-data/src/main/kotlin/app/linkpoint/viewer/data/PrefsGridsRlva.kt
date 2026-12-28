@@ -85,6 +85,9 @@ fun Prefs.updateCustomGrid(existingKey: String, updatedGrid: Grid): List<Grid> {
         Grid.ALL.any { GridCacheKey.fromGrid(it) == oldScope }
     val keysToPurge = if (oldScope != incomingScope && !oldScopeInUse) {
         val purgeScopes = setOf(oldScope)
+        if (blobStore.isFileBacked) {
+            val _ = blobStore.deleteByGridScopes(purgeScopes)
+        }
         sp.all.keys.filter { storedKey -> matchesScopedGridPrefKey(storedKey, purgeScopes) }
     } else {
         emptyList()
@@ -191,6 +194,9 @@ fun Prefs.removeCustomGrid(key: String): List<Grid> {
             tosExactKeys.any { storedKey.equals(it, ignoreCase = true) } ||
             matchesScopedGridPrefKey(storedKey, scopes)
     }
+    if (blobStore.isFileBacked && scopes.isNotEmpty()) {
+        val _ = blobStore.deleteByGridScopes(scopes)
+    }
     val currentSavedAccounts = loadSavedAccounts()
     val filteredSavedAccounts = currentSavedAccounts.filterNot { profile ->
         val profileGrid = profile.gridKey.trim().lowercase(Locale.US)
@@ -223,6 +229,32 @@ fun Prefs.removeCustomGrid(key: String): List<Grid> {
 fun Prefs.loadContacts(gridScope: String = activeGridCacheKey): List<Contact> {
     val scope = resolveGridScope(gridScope)
     val canonicalKey = "${Prefs.KEY_CONTACTS_V2_PREFIX}$scope"
+    if (blobStore.isFileBacked) {
+        val stored = blobStore.read(PrefsBlobNamespace.CONTACTS, scope)
+        if (stored != null) {
+            if (sp.contains(canonicalKey)) {
+                editPrefs { remove(canonicalKey) }
+            }
+            return Contacts.decode(stored)
+        }
+        if (sp.contains(canonicalKey)) {
+            val raw = sp.getString(canonicalKey, null)
+            if (raw != null && blobStore.write(PrefsBlobNamespace.CONTACTS, scope, raw)) {
+                editPrefs { remove(canonicalKey) }
+            }
+            return Contacts.decode(raw)
+        }
+        if (sp.contains(Prefs.KEY_CONTACTS_LEGACY)) {
+            val decoded = Contacts.decode(sp.getString(Prefs.KEY_CONTACTS_LEGACY, null))
+            val wroteOrEmpty = decoded.isEmpty() ||
+                blobStore.write(PrefsBlobNamespace.CONTACTS, scope, Contacts.encode(decoded))
+            if (wroteOrEmpty) {
+                editPrefs { remove(Prefs.KEY_CONTACTS_LEGACY) }
+            }
+            return decoded
+        }
+        return emptyList()
+    }
     if (sp.contains(canonicalKey)) {
         return Contacts.decode(sp.getString(canonicalKey, null))
     }
@@ -245,8 +277,20 @@ fun Prefs.saveContacts(
 ) {
     val scope = resolveGridScope(gridScope)
     val canonicalKey = "${Prefs.KEY_CONTACTS_V2_PREFIX}$scope"
+    val encoded = Contacts.encode(list)
+    if (blobStore.isFileBacked) {
+        if (blobStore.write(PrefsBlobNamespace.CONTACTS, scope, encoded)) {
+            if (sp.contains(canonicalKey) || sp.contains(Prefs.KEY_CONTACTS_LEGACY)) {
+                editPrefs {
+                    remove(canonicalKey)
+                    remove(Prefs.KEY_CONTACTS_LEGACY)
+                }
+            }
+        }
+        return
+    }
     editPrefs {
-        putString(canonicalKey, Contacts.encode(list))
+        putString(canonicalKey, encoded)
         if (sp.contains(Prefs.KEY_CONTACTS_LEGACY)) {
             remove(Prefs.KEY_CONTACTS_LEGACY)
         }

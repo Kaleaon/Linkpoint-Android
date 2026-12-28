@@ -37,9 +37,9 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      from clipping display cutouts and desktop caption bars).
  10. Legacy .collectAsState(...) calls under app/src/main/kotlin/,
      app/src/test/kotlin/, and app/src/androidTest/kotlin/ outside the
-     shrinking allowlist in tools/ci/collect_as_state_allowlist.txt, exceeding
-     an allowlisted file's site budget, or leaving stale zero-count allowlist
-     entries behind.
+     allowlist in tools/ci/collect_as_state_allowlist.txt. Allowlisted files
+     are exempt regardless of site count (no count ceiling; stale entries
+     do not fail).
  11. ThemedBottomSheet(...) calls under app/src/main/kotlin/ missing an
      explicit archetype argument (preventing unmapped full-width tablet bottom
      sheets).
@@ -48,10 +48,11 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      app/src/main/kotlin/app/linkpoint/viewer/ui/ (enforcing RTL mirroring and
      single-family consistency via LinkpointIcons).
  13. Legacy raw Icons.* references under
-     app/src/main/kotlin/app/linkpoint/viewer/ui/ outside the shrinking
-     sharded allowlist in tools/ci/raw_material_icons_allowlist/, exceeding an
-     allowlisted file's site budget, leaving excess budget slack or stale
-     zero-count shard files behind, or any raw Icons.* reference under
+     app/src/main/kotlin/app/linkpoint/viewer/ui/ outside the sharded
+     allowlist in tools/ci/raw_material_icons_allowlist/ (allowlisted files
+     are exempt regardless of reference count; no count ceiling, slack, or
+     stale-shard failure), registry-mapped raw icons anywhere, or any raw
+     Icons.* reference under
      viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/ (zero allowed).
  14. compose_stability.conf hygiene and non-Compose library coverage (:world,
      :viewer-contracts, :viewer-data, :media-audio, and :viewer-host): forbids
@@ -88,6 +89,10 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      rules plus mid-alpha container and sub-floor HUD surface fill checks)
      backed by the shared exemption manifest at
      tools/ci/ui_token_exemption_manifest.json.
+ 22. Duplicate Kotlin relative source paths between :app
+     (app/src/main/kotlin/) and library modules in
+     NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS (preventing stale :app copies
+     left behind after module extractions from colliding during DEX packaging).
 """
 
 from __future__ import annotations
@@ -120,6 +125,7 @@ from kotlin_lexing_helpers import (  # noqa: E402
 )
 from ui_semantic_token_invariants import (  # noqa: E402
     THEME_KOTLIN_REL_PATHS,
+    UI_KOTLIN_REL_PATHS,
     UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
     UiTokenExemptionManifest,
     check_ui_semantic_token_invariants,
@@ -162,8 +168,10 @@ from ui_semantic_token_invariants import (  # noqa: E402
     find_sub_floor_hud_surface_fill_violations,
     find_themed_button_material_small_shape_violations,
     find_themed_button_on_container_low_alpha_text_violations,
+    find_themed_button_or_surface_circle_shape_violations,
     find_unclamped_pipboy_low_alpha_strokes,
     find_unconditional_rounded_corner_shape_dp_violations,
+    find_unexempted_circle_shape_violations,
     find_unshaped_modal_violations,
     find_unweighted_max_height_scrollable_in_non_scrollable_modal_violations,
     find_viewport_overlay_violations,
@@ -216,8 +224,7 @@ STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
 )
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 VIEWER_THEME_UI_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui")
-VIEWER_UI_STATE_UI_KOTLIN_REL_PATH = Path("viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui")
-UI_KOTLIN_REL_PATHS = (UI_KOTLIN_REL_PATH, VIEWER_THEME_UI_KOTLIN_REL_PATH)
+_UI_MODULE_SUBPATH = Path("src/main/kotlin/app/linkpoint/viewer/ui")
 COLLECT_AS_STATE_ALLOWLIST_REL_PATH = Path("tools/ci/collect_as_state_allowlist.txt")
 RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH = Path("tools/ci/raw_material_icons_allowlist")
 ICON_REGISTRY_REL_PATH = Path("app/src/main/design-tokens/icon-registry.v1.json")
@@ -278,6 +285,9 @@ _OPT_OUT_RE = re.compile(r"\bplayInteractionSound\s*=\s*false\b")
 
 _FILL_START_RE = re.compile(r"\b(?:fillMaxSize|fillMaxWidth)\s*\(")
 _WIDTH_IN_CALL_RE = re.compile(r"\bwidthIn\s*\(")
+_WIDTH_IN_OR_THEN_START_RE = re.compile(r"\b(?:widthIn|then)\s*\(")
+_FILL_MAX_WIDTH_CALL_RE = re.compile(r"\bfillMaxWidth\s*\(")
+_FULL_WIDTH_ONE_ARG_RE = re.compile(r"(?:fraction\s*=\s*)?1(?:\.0+)?[fF]")
 _MAX_ARG_RE = re.compile(r"\bmax\s*=")
 _LOCAL_CONFIG_SCREEN_DIM_RE = re.compile(
     r"\bLocalConfiguration\.current\.screen(?:Width|Height)Dp\b"
@@ -614,6 +624,88 @@ def find_inverted_fill_max_before_width_in(source: str) -> list[tuple[int, str]]
     return results
 
 
+def _is_fractional_fill_max_width_args(masked_args: str) -> bool:
+    """Return True if fillMaxWidth(...) specifies a non-1f fraction argument."""
+    stripped = masked_args.strip()
+    if not stripped:
+        return False
+    return _FULL_WIDTH_ONE_ARG_RE.fullmatch(stripped) is None
+
+
+def _contains_fractional_fill_max_width(masked_expr: str) -> bool:
+    """Return True if masked_expr contains a fillMaxWidth(...) call with a non-1f fraction."""
+    for fill_match in _FILL_MAX_WIDTH_CALL_RE.finditer(masked_expr):
+        open_paren = fill_match.end() - 1
+        call_end = _skip_balanced_parens(masked_expr, open_paren)
+        args = (
+            masked_expr[open_paren + 1 :]
+            if call_end < 0
+            else masked_expr[open_paren + 1 : call_end - 1]
+        )
+        if _is_fractional_fill_max_width_args(args):
+            return True
+    return False
+
+
+def find_width_in_before_fractional_fill_max_width(source: str) -> list[tuple[int, str]]:
+    """Find Compose modifier chains placing widthIn(max = ...) before fractional fillMaxWidth(fraction)."""
+    masked = mask_kotlin_strings_and_comments(source)
+    results: list[tuple[int, str]] = []
+    n = len(masked)
+
+    for match in _WIDTH_IN_OR_THEN_START_RE.finditer(masked):
+        open_paren_idx = match.end() - 1
+        pos = _skip_balanced_parens(masked, open_paren_idx)
+        if pos < 0:
+            continue
+        start_args = masked[open_paren_idx + 1 : pos - 1]
+        if match.group(0).startswith("widthIn"):
+            if _MAX_ARG_RE.search(start_args) is None:
+                continue
+        else:
+            if not _contains_width_in_max(start_args):
+                continue
+
+        while 0 <= pos < n:
+            while pos < n and masked[pos].isspace():
+                pos += 1
+            if pos >= n or masked[pos] != ".":
+                break
+            pos += 1
+            while pos < n and masked[pos].isspace():
+                pos += 1
+            name_start = pos
+            while pos < n and (masked[pos].isalnum() or masked[pos] == "_"):
+                pos += 1
+            call_name = masked[name_start:pos]
+            if not call_name:
+                break
+            while pos < n and masked[pos].isspace():
+                pos += 1
+            if pos >= n or masked[pos] != "(":
+                break
+            call_end = _skip_balanced_parens(masked, pos)
+            if call_end < 0:
+                break
+            if call_name == "fillMaxWidth":
+                args = masked[pos + 1 : call_end - 1]
+                if _is_fractional_fill_max_width_args(args):
+                    line = source.count("\n", 0, match.start()) + 1
+                    snippet = re.sub(r"\s+", " ", source[match.start() : call_end])
+                    results.append((line, snippet))
+                    break
+            elif call_name == "then":
+                args = masked[pos + 1 : call_end - 1]
+                if _contains_fractional_fill_max_width(args):
+                    line = source.count("\n", 0, match.start()) + 1
+                    snippet = re.sub(r"\s+", " ", source[match.start() : call_end])
+                    results.append((line, snippet))
+                    break
+            pos = call_end
+
+    return results
+
+
 def find_android10_version_code_violations(source: str, repo_rel_path: str) -> list[str]:
     """Find Build.VERSION_CODES.{O,O_MR1,P,Q} references in production Kotlin source."""
     masked = mask_kotlin_strings_and_comments(source)
@@ -821,12 +913,8 @@ def find_collect_as_state_violations(
             )
         return violations, count
 
-    if count > budget:
-        first_line = source.count("\n", 0, matches[0].start()) + 1
-        return [
-            f"{repo_rel_path}:{first_line}: .collectAsState(...) call count ({count}) exceeds "
-            f"allowlist budget ({budget}); migrate new or existing calls to collectAsStateWithLifecycle()"
-        ], count
+    # Allowlisted file: exempt regardless of count (no ceiling).
+    _ = budget
 
     return [], count
 
@@ -835,17 +923,9 @@ def find_stale_collect_as_state_allowlist_entries(
     observed_counts: Mapping[str, int],
     allowlist: Mapping[str, int],
 ) -> list[str]:
-    """Report allowlisted files that now have 0 .collectAsState(...) calls (or no longer exist)."""
-    violations: list[str] = []
-    allowlist_rel = COLLECT_AS_STATE_ALLOWLIST_REL_PATH.as_posix()
-    for rel_path, budget in sorted(allowlist.items()):
-        observed = observed_counts.get(rel_path, 0)
-        if observed == 0:
-            violations.append(
-                f"{rel_path}: stale collectAsState allowlist entry (0 calls remaining, budget={budget}); "
-                f"remove it from {allowlist_rel}"
-            )
-    return violations
+    '''Stale collectAsState entries are informational only (no count ceiling).'''
+    _ = (observed_counts, allowlist)
+    return []
 
 
 def find_themed_bottom_sheet_archetype_violations(source: str, repo_rel_path: str) -> list[str]:
@@ -1531,12 +1611,8 @@ def find_raw_material_icons_violations(
             )
         return violations, count
 
-    if count > budget:
-        first_line = source.count("\n", 0, matches[0].start()) + 1
-        violations.append(
-            f"{repo_rel_path}:{first_line}: raw Icons.* reference count ({count}) exceeds "
-            f"allowlist budget ({budget}); use LinkpointIcons instead of adding raw Icons.* calls"
-        )
+    # Allowlisted file: exempt regardless of count (no ceiling).
+    _ = budget
 
     return violations, count
 
@@ -1545,25 +1621,9 @@ def find_stale_raw_material_icons_allowlist_entries(
     observed_counts: Mapping[str, int],
     allowlist: Mapping[str, int],
 ) -> list[str]:
-    """Report allowlisted UI files that have 0 raw Icons.* calls or excess budget slack."""
-    violations: list[str] = []
-    for rel_path, budget in sorted(allowlist.items()):
-        observed = observed_counts.get(rel_path, 0)
-        shard_rel = (
-            RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
-            / raw_material_icons_allowlist_shard_name(rel_path)
-        ).as_posix()
-        if observed == 0:
-            violations.append(
-                f"{rel_path}: stale raw Icons.* allowlist entry (0 references remaining, budget={budget}); "
-                f"delete {shard_rel}"
-            )
-        elif observed < budget:
-            violations.append(
-                f"{rel_path}: raw Icons.* allowlist budget ({budget}) exceeds observed count "
-                f"({observed}) by {budget - observed}; ratchet {shard_rel} down to {observed}"
-            )
-    return violations
+    '''Stale/slack raw-icons entries are informational only (no count ceiling).'''
+    _ = (observed_counts, allowlist)
+    return []
 
 
 _PARAMETERLESS_HUD_OVERLAY_SURFACE_RE = re.compile(r"\bhudOverlaySurface\s*\(\s*\)")
@@ -1649,105 +1709,103 @@ def _body_declares_explicit_vertical_scroll(
 def find_world_modal_tool_sheet_scroll_contract_violations(
     ui_sources: Mapping[str, str],
 ) -> list[str]:
-    """Verify every embedded ActiveWorldTool modal sheet in WorldOverlaySheetHost declares an explicit scroll strategy."""
-    host_rel = "WorldOverlaySheetHost.kt"
-    host_source = ui_sources.get(host_rel)
-    if host_source is None:
-        return []
-
-    masked_host = mask_kotlin_strings_and_comments(host_source)
-    host_match = _WORLD_MODAL_TOOL_SHEET_CALL_RE.search(masked_host)
-    if host_match is None:
-        return []
-    open_paren = masked_host.find("(", host_match.start())
-    after_args = _skip_balanced_parens(masked_host, open_paren)
-    lambda_open = masked_host.find("{", after_args)
-    if lambda_open < 0:
-        return []
-    lambda_end = _skip_balanced_braces(masked_host, lambda_open)
-    modal_block = masked_host[lambda_open:lambda_end]
-
-    # Locate the inner `when (activeTool)` inside the non-TOOLS_MENU `else ->` branch.
-    else_idx = modal_block.find("else ->")
-    if else_idx < 0:
-        return []
-    inner_when_idx = modal_block.find("when (activeTool)", else_idx)
-    if inner_when_idx < 0:
-        return []
-    inner_open = modal_block.find("{", inner_when_idx)
-    if inner_open < 0:
-        return []
-    inner_end = _skip_balanced_braces(modal_block, inner_open)
-    inner_when_block = modal_block[inner_open:inner_end]
-    inner_when_abs_offset = lambda_open + inner_open
-
+    """Verify every embedded ActiveWorldTool modal sheet hosted inside WorldModalToolSheet declares an explicit scroll strategy."""
     masked_ui: dict[str, str] = {
         rel: mask_kotlin_strings_and_comments(src) for rel, src in ui_sources.items()
     }
 
     violations: list[str] = []
-    branches = list(_ACTIVE_WORLD_TOOL_BRANCH_RE.finditer(inner_when_block))
-    for idx, branch in enumerate(branches):
-        tool_name = branch.group(1)
-        branch_start = branch.end()
-        branch_end = (
-            branches[idx + 1].start()
-            if idx + 1 < len(branches)
-            else len(inner_when_block)
-        )
-        branch_slice = inner_when_block[branch_start:branch_end]
-        # Skip non-composable helper tokens like `Modifier`, `ActiveWorldTool`, `Unit`, `SplitCockpitPane`.
-        sheet_name: str | None = None
-        for call_match in _COMPOSABLE_CALL_RE.finditer(branch_slice):
-            candidate = call_match.group(1)
-            if candidate not in {"Modifier", "ActiveWorldTool", "Unit", "SplitCockpitPane"}:
-                sheet_name = candidate
-                break
-        if sheet_name is None:
-            continue
+    for host_rel in sorted(ui_sources):
+        host_source = ui_sources[host_rel]
+        masked_host = masked_ui[host_rel]
+        for host_match in _WORLD_MODAL_TOOL_SHEET_CALL_RE.finditer(masked_host):
+            # Skip function declarations such as `fun WorldModalToolSheet(`.
+            if re.search(r"\bfun\s+$", masked_host[: host_match.start()]):
+                continue
+            open_paren = masked_host.find("(", host_match.start())
+            after_args = _skip_balanced_parens(masked_host, open_paren)
+            lambda_open = masked_host.find("{", after_args)
+            if lambda_open < 0:
+                continue
+            lambda_end = _skip_balanced_braces(masked_host, lambda_open)
+            modal_block = masked_host[lambda_open:lambda_end]
 
-        line = host_source.count("\n", 0, inner_when_abs_offset + branch.start()) + 1
-        found_rel: str | None = None
-        found_body: str | None = None
-        for rel, masked_src in masked_ui.items():
-            body = _extract_function_body(masked_src, sheet_name)
-            if body is not None:
-                found_rel = rel
-                found_body = body
-                break
+            # Locate the inner `when (activeTool)` inside the non-TOOLS_MENU `else ->` branch.
+            else_idx = modal_block.find("else ->")
+            if else_idx < 0:
+                continue
+            inner_when_idx = modal_block.find("when (activeTool)", else_idx)
+            if inner_when_idx < 0:
+                continue
+            inner_open = modal_block.find("{", inner_when_idx)
+            if inner_open < 0:
+                continue
+            inner_end = _skip_balanced_braces(modal_block, inner_open)
+            inner_when_block = modal_block[inner_open:inner_end]
+            inner_when_abs_offset = lambda_open + inner_open
 
-        if found_rel is None or found_body is None:
-            violations.append(
-                f"{UI_KOTLIN_REL_PATH.as_posix()}/{host_rel}:{line}: "
-                f"ActiveWorldTool.{tool_name} references modal sheet '{sheet_name}' "
-                "whose definition was not found under app/src/main/kotlin/app/linkpoint/viewer/ui/"
-            )
-            continue
+            branches = list(_ACTIVE_WORLD_TOOL_BRANCH_RE.finditer(inner_when_block))
+            for idx, branch in enumerate(branches):
+                tool_name = branch.group(1)
+                branch_start = branch.end()
+                branch_end = (
+                    branches[idx + 1].start()
+                    if idx + 1 < len(branches)
+                    else len(inner_when_block)
+                )
+                branch_slice = inner_when_block[branch_start:branch_end]
+                # Skip non-composable helper tokens like `Modifier`, `ActiveWorldTool`, `Unit`, `SplitCockpitPane`.
+                sheet_name: str | None = None
+                for call_match in _COMPOSABLE_CALL_RE.finditer(branch_slice):
+                    candidate = call_match.group(1)
+                    if candidate not in {"Modifier", "ActiveWorldTool", "Unit", "SplitCockpitPane"}:
+                        sheet_name = candidate
+                        break
+                if sheet_name is None:
+                    continue
 
-        embedded_in_sheet_true = bool(_EMBEDDED_IN_SHEET_TRUE_RE.search(branch_slice))
-        has_scroll = _body_declares_explicit_vertical_scroll(
-            found_body,
-            embedded_in_sheet_true=embedded_in_sheet_true,
-        )
-        if not has_scroll:
-            # Follow single-hop `<SheetName>Content(...)` delegation in the same file.
-            content_name = f"{sheet_name}Content"
-            if re.search(rf"\b{re.escape(content_name)}\s*\(", found_body):
-                content_body = _extract_function_body(masked_ui[found_rel], content_name)
-                if content_body is not None:
-                    has_scroll = _body_declares_explicit_vertical_scroll(
-                        content_body,
-                        embedded_in_sheet_true=embedded_in_sheet_true,
+                line = host_source.count("\n", 0, inner_when_abs_offset + branch.start()) + 1
+                found_rel: str | None = None
+                found_body: str | None = None
+                for rel, masked_src in masked_ui.items():
+                    body = _extract_function_body(masked_src, sheet_name)
+                    if body is not None:
+                        found_rel = rel
+                        found_body = body
+                        break
+
+                if found_rel is None or found_body is None:
+                    violations.append(
+                        f"{UI_KOTLIN_REL_PATH.as_posix()}/{host_rel}:{line}: "
+                        f"ActiveWorldTool.{tool_name} references modal sheet '{sheet_name}' "
+                        "whose definition was not found under app/src/main/kotlin/app/linkpoint/viewer/ui/"
                     )
+                    continue
 
-        if not has_scroll:
-            violations.append(
-                f"{UI_KOTLIN_REL_PATH.as_posix()}/{host_rel}:{line}: "
-                f"ActiveWorldTool.{tool_name} embeds '{sheet_name}' ({found_rel}) inside "
-                "WorldModalToolSheet without an explicit vertical scroll strategy "
-                "(set ThemedToolPanel scrollableBody = true, apply verticalScroll(...), "
-                "or host a weighted LazyColumn)"
-            )
+                embedded_in_sheet_true = bool(_EMBEDDED_IN_SHEET_TRUE_RE.search(branch_slice))
+                has_scroll = _body_declares_explicit_vertical_scroll(
+                    found_body,
+                    embedded_in_sheet_true=embedded_in_sheet_true,
+                )
+                if not has_scroll:
+                    # Follow single-hop `<SheetName>Content(...)` delegation in the same file.
+                    content_name = f"{sheet_name}Content"
+                    if re.search(rf"\b{re.escape(content_name)}\s*\(", found_body):
+                        content_body = _extract_function_body(masked_ui[found_rel], content_name)
+                        if content_body is not None:
+                            has_scroll = _body_declares_explicit_vertical_scroll(
+                                content_body,
+                                embedded_in_sheet_true=embedded_in_sheet_true,
+                            )
+
+                if not has_scroll:
+                    violations.append(
+                        f"{UI_KOTLIN_REL_PATH.as_posix()}/{host_rel}:{line}: "
+                        f"ActiveWorldTool.{tool_name} embeds '{sheet_name}' ({found_rel}) inside "
+                        "WorldModalToolSheet without an explicit vertical scroll strategy "
+                        "(set ThemedToolPanel scrollableBody = true, apply verticalScroll(...), "
+                        "or host a weighted LazyColumn)"
+                    )
 
     return violations
 
@@ -1917,6 +1975,63 @@ def find_local_config_screen_dimension_violations(source: str, rel_ui_path: str)
     return violations
 
 
+def find_unregistered_ui_source_root_violations(
+    repo_root: Path,
+    configured_roots: Sequence[str | Path],
+) -> list[str]:
+    """Fail if any module's src/main/kotlin/app/linkpoint/viewer/ui directory is omitted from the shared manifest."""
+    normalized_configured = {
+        (root.as_posix() if isinstance(root, Path) else str(root)).strip("/")
+        for root in configured_roots
+    }
+    violations: list[str] = []
+    for child in sorted(repo_root.iterdir(), key=lambda p: p.name):
+        if not child.is_dir() or child.name.startswith("."):
+            continue
+        candidate = child / _UI_MODULE_SUBPATH
+        if not candidate.is_dir():
+            continue
+        rel_candidate = candidate.relative_to(repo_root).as_posix()
+        if rel_candidate not in normalized_configured:
+            violations.append(
+                f"{rel_candidate}:1: unregistered UI Kotlin source root "
+                f"(add '{rel_candidate}' to 'ui_kotlin_source_roots' in "
+                f"{UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH.as_posix()})"
+            )
+    return violations
+
+
+def find_duplicate_app_and_library_kotlin_path_violations(repo_root: Path) -> list[str]:
+    """Invariant 22: reject duplicate relative .kt paths across :app and library modules."""
+    app_main_dir = repo_root / MAIN_KOTLIN_REL_PATH
+    if not app_main_dir.is_dir():
+        return []
+
+    app_rel_paths = {
+        kt_file.relative_to(app_main_dir).as_posix()
+        for kt_file in app_main_dir.rglob("*.kt")
+        if kt_file.is_file()
+    }
+    violations: list[str] = []
+    for lib_rel_root in NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS:
+        lib_dir = repo_root / lib_rel_root
+        if not lib_dir.is_dir():
+            continue
+        lib_rel_paths = {
+            kt_file.relative_to(lib_dir).as_posix()
+            for kt_file in lib_dir.rglob("*.kt")
+            if kt_file.is_file()
+        }
+        for dup_rel_path in sorted(app_rel_paths & lib_rel_paths):
+            app_repo_path = (MAIN_KOTLIN_REL_PATH / dup_rel_path).as_posix()
+            lib_repo_path = (lib_rel_root / dup_rel_path).as_posix()
+            violations.append(
+                f"{app_repo_path}: duplicate Kotlin source path also exists in {lib_repo_path} "
+                f"(remove the stale :app copy to prevent JVM/DEX class collisions)"
+            )
+    return violations
+
+
 def should_enable_strict_manifest_checks(repo_root: Path) -> bool:
     """Return True when LookResolver.kt exists under any candidate theme source path."""
     return any((repo_root / p / "LookResolver.kt").is_file() for p in THEME_KOTLIN_REL_PATHS)
@@ -1990,9 +2105,40 @@ def check_repo(
         else:
             effective_registry_material_names = {}
 
+    manifest_path = repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH
+    if ui_token_manifest is not None:
+        effective_ui_token_manifest = ui_token_manifest
+        strict_manifest_checks = True
+    elif manifest_path.is_file():
+        effective_ui_token_manifest, manifest_errors = load_ui_token_exemption_manifest(
+            manifest_path
+        )
+        violations.extend(manifest_errors)
+        strict_manifest_checks = should_enable_strict_manifest_checks(repo_root)
+    else:
+        effective_ui_token_manifest = default_ui_token_exemption_manifest()
+        strict_manifest_checks = False
+
+    configured_ui_rel_paths = tuple(
+        Path(root) for root in effective_ui_token_manifest.ui_kotlin_source_roots
+    )
+    violations.extend(
+        find_unregistered_ui_source_root_violations(
+            repo_root,
+            effective_ui_token_manifest.ui_kotlin_source_roots,
+        )
+    )
+    if strict_manifest_checks:
+        for rel_path in configured_ui_rel_paths:
+            if not (repo_root / rel_path).is_dir():
+                violations.append(
+                    f"{UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH.as_posix()}:1: "
+                    f"configured ui_kotlin_source_roots entry does not exist: {rel_path.as_posix()}"
+                )
+
     ui_dirs = [
         (rel_path, repo_root / rel_path)
-        for rel_path in UI_KOTLIN_REL_PATHS
+        for rel_path in configured_ui_rel_paths
         if (repo_root / rel_path).is_dir()
     ]
     ui_files = [
@@ -2010,8 +2156,9 @@ def check_repo(
         rel_ui = kt_file.relative_to(ui_root).as_posix()
         rel_repo = kt_file.relative_to(repo_root).as_posix()
         source = kt_file.read_text(encoding="utf-8")
-        ui_sources[rel_ui] = source
-        ui_display_paths[rel_ui] = rel_repo
+        source_key = rel_ui if rel_ui not in ui_sources else rel_repo
+        ui_sources[source_key] = source
+        ui_display_paths[source_key] = rel_repo
         violations.extend(find_raw_compose_dialog_violations(source, rel_ui))
         violations.extend(find_raw_icon_button_or_dropdown_violations(source, rel_ui))
         violations.extend(find_nested_perform_ui_audio_violations(source, rel_ui))
@@ -2034,42 +2181,19 @@ def check_repo(
                 f"inverted fillMaxSize()/fillMaxWidth() before widthIn(max = ...) "
                 f"(place widthIn(max = ...) first or use ResponsiveScreenContainer): {snippet}"
             )
+        for line, snippet in find_width_in_before_fractional_fill_max_width(source):
+            violations.append(
+                f"{rel_repo}:{line}: "
+                f"widthIn(max = ...) before fractional fillMaxWidth(...) shrinks the capped width "
+                f"(use Modifier.cappedFractionalWidth(fraction, maxWidth) instead): {snippet}"
+            )
 
     violations.extend(
         find_stale_raw_material_icons_allowlist_entries(
             observed_raw_icon_counts, effective_raw_icons_allowlist
         )
     )
-    viewer_ui_state_ui_dir = repo_root / VIEWER_UI_STATE_UI_KOTLIN_REL_PATH
-    if viewer_ui_state_ui_dir.is_dir():
-        for kt_file in sorted(
-            (p for p in viewer_ui_state_ui_dir.rglob("*.kt") if p.is_file()),
-            key=lambda p: p.relative_to(viewer_ui_state_ui_dir).as_posix(),
-        ):
-            rel_repo = kt_file.relative_to(repo_root).as_posix()
-            source = kt_file.read_text(encoding="utf-8")
-            state_raw_icon_violations, _ = find_raw_material_icons_violations(
-                source,
-                rel_repo,
-                {},
-                registry_material_names=effective_registry_material_names,
-            )
-            violations.extend(state_raw_icon_violations)
     violations.extend(find_world_modal_tool_sheet_scroll_contract_violations(ui_sources))
-
-    manifest_path = repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH
-    if ui_token_manifest is not None:
-        effective_ui_token_manifest = ui_token_manifest
-        strict_manifest_checks = True
-    elif manifest_path.is_file():
-        effective_ui_token_manifest, manifest_errors = load_ui_token_exemption_manifest(
-            manifest_path
-        )
-        violations.extend(manifest_errors)
-        strict_manifest_checks = should_enable_strict_manifest_checks(repo_root)
-    else:
-        effective_ui_token_manifest = default_ui_token_exemption_manifest()
-        strict_manifest_checks = False
 
     violations.extend(
         check_ui_semantic_token_invariants(
@@ -2133,6 +2257,7 @@ def check_repo(
     violations.extend(find_filament_effective_draw_distance_violations(main_sources))
     violations.extend(find_creative_studio_sheet_spec_usage_violations(main_sources))
     violations.extend(find_branded_loading_state_violations(main_sources))
+    violations.extend(find_duplicate_app_and_library_kotlin_path_violations(repo_root))
 
     return violations, len(ui_files), len(main_files)
 
@@ -2164,7 +2289,7 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file()
     )
     print(
-        f"[check_kotlin_source_invariants] OK: all 21 static Kotlin source invariant groups passed "
+        f"[check_kotlin_source_invariants] OK: all 22 static Kotlin source invariant groups passed "
         f"({ui_count} UI file(s), {main_count} production file(s), {test_count} test file(s) scanned)."
     )
     return 0

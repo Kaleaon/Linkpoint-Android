@@ -22,6 +22,7 @@ import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -853,5 +854,60 @@ class EndpointPolicyAndTransportSecurityTest {
             }
         }
         assertTrue("Zero HTTP requests may leave device for non-loopback cleartext URLs", noOpHttp.requests.isEmpty())
+    }
+
+    @Test
+    fun tlsFingerprintNormalizationAndDecodingHandleValidAndMalformedInputs() {
+        val expectedBytes = ByteArray(32) { idx -> (idx * 8 + (idx % 8)).toByte() }
+        val bareLower = expectedBytes.toHexString()
+        val bareUpper = bareLower.uppercase()
+        val bareMixed = bareLower.mapIndexed { idx, ch -> if (idx % 2 == 0) ch.uppercaseChar() else ch }.joinToString("")
+        val expectedCanonical = expectedBytes.toHexString(
+            HexFormat {
+                upperCase = true
+                bytes.byteSeparator = ":"
+            },
+        )
+        val colonLower = expectedCanonical.lowercase()
+        val colonMixed = expectedCanonical.split(":").mapIndexed { idx, pair ->
+            if (idx % 2 == 0) pair.lowercase() else pair
+        }.joinToString(":")
+
+        for (valid in listOf(
+            bareLower,
+            bareUpper,
+            bareMixed,
+            "  $bareLower\t\n",
+            expectedCanonical,
+            colonLower,
+            colonMixed,
+            " \t$colonLower ",
+        )) {
+            assertEquals("Expected canonical fingerprint for '$valid'", expectedCanonical, EndpointPolicy.normalizeTlsFingerprint(valid))
+            assertArrayEquals("Expected decoded 32-byte digest for '$valid'", expectedBytes, EndpointPolicy.decodeTlsFingerprintBytes(valid))
+        }
+
+        val invalidInputs = listOf(
+            null,
+            "",
+            "   \t\n  ",
+            bareLower.dropLast(1), // 63 chars
+            bareLower + "0", // 65 chars
+            bareLower.dropLast(2) + "zz", // non-hex bare
+            expectedCanonical.dropLast(3), // 31 colon segments
+            "$expectedCanonical:00", // 33 colon segments
+            ":$expectedCanonical", // leading colon
+            "$expectedCanonical:", // trailing colon
+            expectedCanonical.replaceFirst(":", "::"), // empty segment
+            expectedCanonical.replaceFirst(":", ""), // 4-char segment
+            expectedCanonical.replaceFirst(expectedCanonical.substring(0, 2), "A"), // 1-char segment
+            expectedCanonical.replaceFirst(expectedCanonical.substring(0, 2), "GG"), // non-hex colon segment
+            "sha256:$bareLower", // prefix not allowed
+            bareLower.replaceRange(4, 5, " "), // internal whitespace
+        )
+        for (invalid in invalidInputs) {
+            assertNull("Expected normalizeTlsFingerprint to reject '$invalid'", EndpointPolicy.normalizeTlsFingerprint(invalid))
+            assertNull("Expected decodeTlsFingerprintBytes to reject '$invalid'", EndpointPolicy.decodeTlsFingerprintBytes(invalid))
+        }
     }
 }

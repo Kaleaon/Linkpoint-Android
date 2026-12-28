@@ -357,20 +357,17 @@ class EndpointPolicy private constructor(
             )
         }
 
+        private val TLS_FINGERPRINT_HEX_FORMAT = HexFormat {
+            upperCase = true
+            bytes.byteSeparator = ":"
+        }
+
         /**
          * Validates a SHA-256 certificate fingerprint (64 hex characters, with or without `:`
          * separators) and returns the canonical uppercase colon-separated form (`AA:BB:...`),
          * or `null` if [raw] is null, blank, or invalid.
          */
-        fun normalizeTlsFingerprint(raw: String?): String? {
-            val bytes = decodeTlsFingerprintBytes(raw) ?: return null
-            return bytes.joinToString(":") { b ->
-                val v = b.toInt() and 0xFF
-                val hi = HEX_DIGITS[v ushr 4]
-                val lo = HEX_DIGITS[v and 0x0F]
-                "$hi$lo"
-            }
-        }
+        fun normalizeTlsFingerprint(raw: String?): String? = decodeTlsFingerprintBytes(raw)?.toHexString(TLS_FINGERPRINT_HEX_FORMAT)
 
         /**
          * Decodes a SHA-256 certificate fingerprint (64 hex characters, optionally separated by
@@ -388,17 +385,8 @@ class EndpointPolicy private constructor(
                 if (trimmed.length != 64 || !trimmed.all(::isHexDigit)) return null
                 trimmed
             }
-            val out = ByteArray(32)
-            for (i in 0 until 32) {
-                val hi = Character.digit(hex[i * 2], 16)
-                val lo = Character.digit(hex[i * 2 + 1], 16)
-                if (hi < 0 || lo < 0) return null
-                out[i] = ((hi shl 4) or lo).toByte()
-            }
-            return out
+            return hex.hexToByteArray()
         }
-
-        private const val HEX_DIGITS = "0123456789ABCDEF"
 
         /**
          * True only for Linden Lab's own grid hostnames in [TrustedGridDomains.DOMAINS]

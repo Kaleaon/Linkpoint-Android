@@ -494,6 +494,32 @@ data class BodyShapeEditorState(
         this - key
     }
 
+    private fun resolveSliderParams(
+        slot: WearableType,
+        key: Pair<WearableType, UUID?>,
+        spec: ShapeSliderSpec,
+        normalized: Float,
+        currentParams: ByteArray,
+        existingWearable: LLWearable?,
+        savedMap: Map<Pair<WearableType, UUID?>, LLWearable>,
+        draftMap: Map<Pair<WearableType, UUID?>, LLWearable>,
+        dirtyKeys: Set<Pair<WearableType, UUID?>>,
+        orderMap: Map<WearableType, List<UUID?>>,
+    ): ByteArray = if (slot.allowsMultipleLayers && existingWearable != null) {
+        projectStackableParams(
+            slot = slot,
+            currentParams = currentParams,
+            slotBaseParams = baselineParams,
+            savedMap = savedMap,
+            draftMap = draftMap,
+            dirtyKeys = dirtyKeys,
+            orderMap = orderMap,
+            preferredActiveKey = key,
+        )
+    } else {
+        VisualParams.writeSlider(currentParams, spec, normalized)
+    }
+
     /**
      * Apply a continuous slider drag update. Captures [dragStartSnapshot] on the first drag tick
      * and clears [redoStack] / [comparingBaseline]; call [onSliderDragFinished] on pointer release
@@ -504,9 +530,9 @@ data class BodyShapeEditorState(
         normalized: Float,
         itemId: UUID? = null,
     ): BodyShapeEditorState {
-        val next = VisualParams.writeSlider(params, spec, normalized)
         val slot = spec.wearableType
-        val key = activeKeyFor(slot, itemId)
+        val resolvedItemId = if (slot.allowsMultipleLayers && itemId == null) activeLayerIds[slot] else itemId
+        val key = activeKeyFor(slot, resolvedItemId)
         val existingWearable = activeWearableFor(slot, key.second)
         val nextDraftWearables = existingWearable?.let { wearable ->
             draftWearables.putCanonical(slot, key, wearable.withSliderNormalized(spec, normalized))
@@ -523,16 +549,29 @@ data class BodyShapeEditorState(
         }
         val isShape = slot == WearableType.SHAPE
         val dragAnchor = if (isShape) dragStartSnapshot ?: currentHistorySnapshot() else dragStartSnapshot
+        val nextDirtySlots = dirtySlots.addCanonical(slot, key)
         val nextActiveLayerIds = if (slot.allowsMultipleLayers) activeLayerIds + (slot to key.second) else activeLayerIds
         val nextLayerOrder = if (slot.allowsMultipleLayers) {
             withLayerOrder(wornLayerOrder, slot, key.second)
         } else {
             wornLayerOrder
         }
+        val next = resolveSliderParams(
+            slot = slot,
+            key = key,
+            spec = spec,
+            normalized = normalized,
+            currentParams = params,
+            existingWearable = existingWearable,
+            savedMap = migratedSaved,
+            draftMap = nextDraftWearables,
+            dirtyKeys = nextDirtySlots,
+            orderMap = nextLayerOrder,
+        )
         return copy(
             params = next,
             dirty = true,
-            dirtySlots = dirtySlots.addCanonical(slot, key),
+            dirtySlots = nextDirtySlots,
             wearableLoadStates = migratedLoadStates,
             savedWearables = migratedSaved,
             draftWearables = nextDraftWearables,
@@ -567,17 +606,15 @@ data class BodyShapeEditorState(
         normalized: Float,
         itemId: UUID? = null,
     ): BodyShapeEditorState {
-        val isShape = spec.wearableType == WearableType.SHAPE
-        val settled = if (isShape) onSliderDragFinished() else this
-        val next = VisualParams.writeSlider(settled.params, spec, normalized)
         val slot = spec.wearableType
-        val key = settled.activeKeyFor(slot, itemId)
-        val nextDraftWearables = settled.activeWearableFor(slot, key.second)?.let { wearable ->
+        val isShape = slot == WearableType.SHAPE
+        val settled = if (isShape) onSliderDragFinished() else this
+        val resolvedItemId = if (slot.allowsMultipleLayers && itemId == null) settled.activeLayerIds[slot] else itemId
+        val key = settled.activeKeyFor(slot, resolvedItemId)
+        val existingWearable = settled.activeWearableFor(slot, key.second)
+        val nextDraftWearables = existingWearable?.let { wearable ->
             settled.draftWearables.putCanonical(slot, key, wearable.withSliderNormalized(spec, normalized))
         } ?: settled.draftWearables
-        if (next.contentEquals(settled.params) && nextDraftWearables == settled.draftWearables) {
-            return settled.copy(comparingBaseline = false)
-        }
         val migratedSaved = if (!slot.allowsMultipleLayers && key.second != null && key !in settled.savedWearables) {
             settled.savedWearables[slot to null]?.let { settled.savedWearables.putCanonical(slot, key, it) } ?: settled.savedWearables
         } else {
@@ -588,17 +625,33 @@ data class BodyShapeEditorState(
         } else {
             settled.wearableLoadStates
         }
-        val nextUndo = if (isShape) pushHistory(settled.undoStack, settled.currentHistorySnapshot()) else settled.undoStack
+        val nextDirtySlots = settled.dirtySlots.addCanonical(slot, key)
         val nextActiveLayerIds = if (slot.allowsMultipleLayers) settled.activeLayerIds + (slot to key.second) else settled.activeLayerIds
         val nextLayerOrder = if (slot.allowsMultipleLayers) {
             withLayerOrder(settled.wornLayerOrder, slot, key.second)
         } else {
             settled.wornLayerOrder
         }
+        val next = settled.resolveSliderParams(
+            slot = slot,
+            key = key,
+            spec = spec,
+            normalized = normalized,
+            currentParams = settled.params,
+            existingWearable = existingWearable,
+            savedMap = migratedSaved,
+            draftMap = nextDraftWearables,
+            dirtyKeys = nextDirtySlots,
+            orderMap = nextLayerOrder,
+        )
+        if (next.contentEquals(settled.params) && nextDraftWearables == settled.draftWearables) {
+            return settled.copy(comparingBaseline = false)
+        }
+        val nextUndo = if (isShape) pushHistory(settled.undoStack, settled.currentHistorySnapshot()) else settled.undoStack
         return settled.copy(
             params = next,
             dirty = true,
-            dirtySlots = settled.dirtySlots.addCanonical(slot, key),
+            dirtySlots = nextDirtySlots,
             wearableLoadStates = migratedLoadStates,
             savedWearables = migratedSaved,
             draftWearables = nextDraftWearables,

@@ -10,13 +10,13 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +58,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -92,6 +93,12 @@ internal fun ShoppingWishlistDrawerHost(
             ledger = ledgerEntries,
             config = spendGuardrails,
         )
+    }
+
+    LaunchedEffect(wishlistState.drawerOpen) {
+        if (wishlistState.drawerOpen) {
+            host.lindenLedger.ensureHydrated()
+        }
     }
 
     if (wishlistState.drawerOpen) {
@@ -355,9 +362,8 @@ internal fun ShoppingWishlistDrawerContent(
     ) {
         Column(
             modifier = Modifier
-                .weight(1f, fill = false)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+                .compactChromeAdaptiveVerticalScroll(columnScope = this),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
         ) {
             ShoppingWishlistBudgetCard(rollup = budgetRollup)
@@ -440,7 +446,7 @@ internal fun ShoppingWishlistDrawerContent(
                         containerWidth = maxWidth,
                         effectiveFontScale = fontScale,
                         maxColumns = 2,
-                        minTwoColumnWidth = 320.dp,
+                        minTwoColumnWidth = SHOPPING_WISHLIST_TWO_COLUMN_MIN_WIDTH,
                     )
                     Column(
                         modifier = Modifier.fillMaxWidth(),

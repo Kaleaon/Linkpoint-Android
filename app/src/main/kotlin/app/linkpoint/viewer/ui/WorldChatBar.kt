@@ -782,7 +782,7 @@ fun WorldChatBar(
                                     colorScheme = cs,
                                     surfaceBackground = chatBarSurfaceConfig.containerColor,
                                     inputFocused = inputFocused,
-                                    highContrast = look.highContrast,
+                                    highContrast = highContrast || look.highContrast,
                                 ),
                                 cutSize = pack.cornerSmall.coerceAtLeast(4.dp),
                             )
