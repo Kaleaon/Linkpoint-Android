@@ -13,12 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,12 +47,13 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
-import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -67,11 +63,9 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
-import app.linkpoint.viewer.ui.components.linkpointHeading
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -134,6 +128,9 @@ internal fun ExperiencesScreen(
     var activeFilter by rememberSaveable { mutableStateOf(ExperienceListFilter.ALLOWED) }
     var search by rememberSaveable { mutableStateOf("") }
     var actionError by remember { mutableStateOf<String?>(null) }
+    // Localized fallback for experience failures; raw exception text (ours
+    // or core's expState.error) must not reach the UI (UiErrorMapping).
+    val experienceErrorFallback = stringResource(R.string.core_error_generic)
     var pendingExperienceId by remember { mutableStateOf<UUID?>(null) }
     var selectedExperienceId by remember { mutableStateOf<UUID?>(null) }
 
@@ -173,8 +170,8 @@ internal fun ExperiencesScreen(
         val _ = coroutineScope.launch {
             try {
                 val res = host.session.refreshAgentExperiences(force = true)
-                res.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }?.let { msg ->
-                    actionError = msg
+                if (res.isFailure) {
+                    actionError = experienceErrorFallback
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -189,9 +186,8 @@ internal fun ExperiencesScreen(
         val _ = coroutineScope.launch {
             try {
                 val result = host.session.updateAgentExperience(experienceId, action)
-                val err = result.exceptionOrNull()
-                if (err != null) {
-                    actionError = err.message?.takeIf { it.isNotBlank() }
+                if (result.isFailure) {
+                    actionError = experienceErrorFallback
                 } else if (action == AgentExperienceAction.FORGET && selectedExperienceId == experienceId) {
                     selectedExperienceId = null
                 }
@@ -229,11 +225,17 @@ internal fun ExperiencesScreen(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    val rawUnsupportedBody = stringResource(R.string.experiences_unsupported_body)
+                    val unsupportedBody = if (currentEffectiveFontScale() >= 1.5f) {
+                        rawUnsupportedBody.replace("ExperiencePreferences", "Experience\u200BPreferences")
+                    } else {
+                        rawUnsupportedBody
+                    }
                     LinkpointStateBlock(
                         kind = StateBlockKind.EMPTY,
                         title = stringResource(R.string.experiences_unsupported_title),
-                        message = stringResource(R.string.experiences_unsupported_body),
-                        icon = Icons.Filled.Security,
+                        message = unsupportedBody,
+                        icon = LinkpointIcons.System.Security,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -312,7 +314,7 @@ internal fun ExperiencesScreen(
                                     .testTag("experiences_search_clear_button"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Clear,
+                                    imageVector = LinkpointIcons.Action.ClearInput,
                                     contentDescription = stringResource(R.string.experiences_clear_search_cd),
                                 )
                             }
@@ -324,37 +326,35 @@ internal fun ExperiencesScreen(
                         .testTag("experiences_search_input"),
                 )
 
-                val inlineError = actionError ?: expState.error
+                // expState.error carries raw core exception text; only its
+                // presence is shown, never its contents.
+                val inlineError = experienceErrorFallback.takeIf {
+                    !actionError.isNullOrBlank() || !expState.error.isNullOrBlank()
+                }
                 if (!inlineError.isNullOrBlank()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("experiences_error_banner"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    ) {
-                        Text(
-                            text = inlineError,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.error,
-                            modifier = Modifier
-                                .weight(1f)
-                                .linkpointAssertiveAlert(announcement = inlineError),
-                        )
-                        if (isConnected && expState.capabilitiesAvailable) {
-                            val retryLabel = stringResource(R.string.experiences_retry)
-                            ThemedButton(
-                                onClick = { triggerRefresh() },
-                                variant = ThemedButtonVariant.TEXT,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .semantics { contentDescription = retryLabel }
-                                    .testTag("experiences_retry_button"),
-                            ) {
-                                Text(retryLabel)
+                    ThemedInlineStatusBanner(
+                        message = inlineError,
+                        tone = StatusBadgeTone.ERROR,
+                        icon = LinkpointIcons.Status.ErrorOutline,
+                        modifier = Modifier.testTag("experiences_error_banner"),
+                        trailingAction = if (isConnected && expState.capabilitiesAvailable) {
+                            {
+                                val retryLabel = stringResource(R.string.experiences_retry)
+                                ThemedButton(
+                                    onClick = { triggerRefresh() },
+                                    variant = ThemedButtonVariant.TEXT,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .semantics { contentDescription = retryLabel }
+                                        .testTag("experiences_retry_button"),
+                                ) {
+                                    Text(retryLabel)
+                                }
                             }
-                        }
-                    }
+                        } else {
+                            null
+                        },
+                    )
                 }
             }
 
@@ -416,7 +416,7 @@ internal fun ExperiencesScreen(
                     LinkpointStateBlock(
                         kind = StateBlockKind.EMPTY,
                         message = emptyMessage,
-                        icon = Icons.Filled.Security,
+                        icon = LinkpointIcons.System.Security,
                         actionLabel = actionLabel,
                         onAction = onAction,
                         modifier = Modifier
@@ -433,7 +433,7 @@ internal fun ExperiencesScreen(
                             .testTag("experiences_list"),
                         contentPadding = PaddingValues(horizontal = density.screenPadding, vertical = density.rowVerticalPadding)
                             .withShellOverlayBottom(),
-                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                     ) {
                         items(
                             items = filteredItems,
@@ -466,15 +466,17 @@ internal fun ExperiencesScreen(
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ThemedBottomSheet(
             onDismissRequest = { selectedExperienceId = null },
-            paneTitleText = stringResource(R.string.experiences_detail_title),
+            title = stringResource(R.string.experiences_detail_title),
             sheetState = sheetState,
-            delegateHeaderFocus = true,
+            onClose = { selectedExperienceId = null },
+            closeTestTag = "experience_detail_close",
+            closeContentDescription = stringResource(R.string.experiences_detail_close_cd),
+            compactHeightScrollAdaptive = false,
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
             ExperienceDetailSheetContent(
                 item = detailItem,
                 actionsEnabled = isConnected && expState.canManage && pendingExperienceId == null,
-                onClose = { selectedExperienceId = null },
                 onForget = { submitAction(detailItem.experienceId, AgentExperienceAction.FORGET) },
                 onBlock = { submitAction(detailItem.experienceId, AgentExperienceAction.BLOCK) },
                 onAllow = { submitAction(detailItem.experienceId, AgentExperienceAction.ALLOW) },
@@ -598,14 +600,12 @@ private fun ExperienceRowCard(
 internal fun ExperienceDetailSheetContent(
     item: ExperienceDisplayItem,
     actionsEnabled: Boolean,
-    onClose: () -> Unit,
     onForget: () -> Unit,
     onBlock: () -> Unit,
     onAllow: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
-    val closeCd = stringResource(R.string.experiences_detail_close_cd)
     val forgetCd = stringResource(R.string.experiences_forget_cd, item.displayTitle)
     val blockCd = stringResource(R.string.experiences_block_cd, item.displayTitle)
     val allowCd = stringResource(R.string.experiences_allow_cd, item.displayTitle)
@@ -619,51 +619,9 @@ internal fun ExperienceDetailSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = density.screenPadding, vertical = density.rowVerticalPadding)
             .testTag("experience_detail_sheet"),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Security,
-                contentDescription = null,
-                tint = cs.primary,
-                modifier = Modifier.size(22.dp),
-            )
-            val headerFocusRequester = LocalPanelHeaderFocusRequester.current
-            Text(
-                text = stringResource(R.string.experiences_detail_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .weight(1f)
-                    .then(
-                        if (headerFocusRequester != null) {
-                            Modifier.linkpointFocusableHeader(headerFocusRequester)
-                        } else {
-                            Modifier.linkpointHeading()
-                        },
-                    ),
-            )
-            ThemedIconButton(
-                onClick = onClose,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = closeCd }
-                    .testTag("experience_detail_close"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Close,
-                    contentDescription = null,
-                )
-            }
-        }
-
         Text(
             text = item.displayTitle,
             style = MaterialTheme.typography.titleLarge,

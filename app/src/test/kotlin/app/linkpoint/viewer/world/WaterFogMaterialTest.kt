@@ -19,8 +19,8 @@ import kotlin.math.pow
  * Filament disables view fog underwater and has no fullscreen underwater
  * fog pass, the trunk applies per-material world-space water fog across
  * `prim_blend.mat`, `prim_lit.mat`, `prim_lit_mask.mat`, `prim_lit_blend.mat`,
- * and `terrain.mat`, while deliberately excluding `prim.mat` (opaque unlit /
- * HUD geometry).
+ * `terrain.mat`, and opaque/masked unlit prims. Both lit and unlit use spectral
+ * absorption on their respective output paths; HUD fog stays neutral through runtime binding.
  *
  * The materials dir is passed as `-Dlinkpoint.materials.dir=<repo>/materials`
  * by the sandbox verify script; Gradle runs resolve it relative to the module
@@ -58,9 +58,16 @@ class WaterFogMaterialTest {
     private val opaqueLit get() = mat("prim_lit.mat")
     private val opaqueUnlit get() = mat("prim.mat")
 
-    private val foggedMaterials get() = listOf(
+    private val maskedUnlit get() = mat("prim_mask.mat")
+
+    private val unlitFoggedMaterials get() = listOf(
+        "prim.mat" to opaqueUnlit,
+        "prim_mask.mat" to maskedUnlit,
         "prim_blend.mat" to blend,
         "prim_blend_2pass.mat" to blend2Pass,
+    )
+
+    private val spectralFoggedMaterials get() = listOf(
         "prim_lit.mat" to opaqueLit,
         "prim_lit_mask.mat" to masked,
         "prim_lit_blend.mat" to litBlend,
@@ -68,15 +75,16 @@ class WaterFogMaterialTest {
         "terrain.mat" to terrain,
     )
 
-    // The NoClip core (waterFogF.glsl:40-73) — the same six lines in all
-    // fogged materials; a changed constant moves a pinned value.
+    private val foggedMaterials get() = unlitFoggedMaterials + spectralFoggedMaterials
+
+    // The NoClip inscatter core (waterFogF.glsl:40-73) is shared across
+    // both unlit and lit materials; spectral application is asserted separately.
     private val noClipLines = listOf(
         "float t1 = -kd * pow(0.98, ks * e0);",
         "float t2 = kd + ks * es;",
         "float t3 = pow(0.98, t2 * l) - 1.0;",
         "float inscatter = abs(t2) < 1e-4 ? t1 * l * log(0.98) : t1 / t2 * t3;",
         "float L = pow(clamp(inscatter, 0.0, 1.0), 1.0 / 1.7);",
-        "float D = pow(0.98, l * kd);",
     )
 
     @Test fun fogParametersDeclaredInAllFoggedMaterials() {
@@ -95,6 +103,16 @@ class WaterFogMaterialTest {
             for (line in noClipLines) {
                 assertTrue("$name: $line", src.contains(line))
             }
+        }
+        for ((name, src) in unlitFoggedMaterials) {
+            assertTrue("$name: Beer-Lambert transmittance", src.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"))
+            assertFalse("$name: must not write an intermediate baseColor tint", src.contains("material.baseColor.rgb *= spectralTint;"))
+        }
+        for ((name, src) in spectralFoggedMaterials) {
+            assertTrue("$name: Beer-Lambert transmittance", src.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"))
+            assertTrue("$name: spectral transmittance maximum", src.contains("float D = max(beerTrans.r, max(beerTrans.g, beerTrans.b));"))
+            assertTrue("$name: spectral normalization", src.contains("vec3 spectralTint = beerTrans / max(D, 1e-4);"))
+            assertTrue("$name: spectral tint", src.contains("material.baseColor.rgb *= spectralTint;"))
         }
     }
 
@@ -169,13 +187,18 @@ class WaterFogMaterialTest {
     }
 
     @Test fun planeGateAndEyeTermsInAllFoggedMaterials() {
+        val requiredTerms = listOf(
+            "plane gate" to "fragPos.z > materialParams.uWaterHeight",
+            "es" to "float es = -view.z;",
+            "e0" to "float e0 = max(materialParams.uWaterHeight - eyePos.z, 0.0);",
+            "entry mix" to "mix(eyePos + view * t, eyePos, step(eyePos.z, materialParams.uWaterHeight))",
+            "path clamp" to "float l = max(depth, 0.1);",
+            "fog colour linearised" to "srgbToLinear(materialParams.uWaterFogColor)",
+        )
         for ((name, src) in foggedMaterials) {
-            assertTrue("$name: plane gate", src.contains("fragPos.z > materialParams.uWaterHeight"))
-            assertTrue("$name: es", src.contains("float es = -view.z;"))
-            assertTrue("$name: e0", src.contains("float e0 = max(materialParams.uWaterHeight - eyePos.z, 0.0);"))
-            assertTrue("$name: entry mix", src.contains("mix(eyePos + view * t, eyePos, step(eyePos.z, materialParams.uWaterHeight))"))
-            assertTrue("$name: path clamp", src.contains("float l = max(depth, 0.1);"))
-            assertTrue("$name: fog colour linearised", src.contains("srgbToLinear(materialParams.uWaterFogColor)"))
+            for ((label, snippet) in requiredTerms) {
+                assertTrue("$name: $label", src.contains(snippet))
+            }
         }
     }
 
@@ -184,11 +207,13 @@ class WaterFogMaterialTest {
         // linear scene-referred space, applying linearToSrgb only when
         // uOutputLinear <= 0.5 (post-off HUD view), then premultiplying by c.a.
         assertTrue(blend.contains("depthWrite : false"))
-        assertTrue(blend.contains("return color * D + srgbToLinear(materialParams.uWaterFogColor) * L;"))
         assertFalse(blend.contains("vec3(1.0 / 2.2)"))
-        assertTrue(blend.contains("vec3 fogged = waterFog(finalColor, getWorldPosition());"))
-        assertTrue(blend.contains("vec3 outColor = materialParams.uOutputLinear > 0.5 ? fogged : linearToSrgb(fogged);"))
-        assertTrue(blend.contains("material.baseColor = vec4(outColor * c.a, c.a);"))
+        assertTrue(blend.contains("vec3 fragPos = getWorldPosition();"))
+        assertFalse(blend.contains("vec3 waterFog("))
+        val fogIndex = blend.indexOf("finalColor = finalColor * beerTrans + srgbToLinear(materialParams.uWaterFogColor) * L;")
+        val outputIndex = blend.indexOf("vec3 outColor = materialParams.uOutputLinear > 0.5 ? finalColor : linearToSrgb(finalColor);")
+        val premultiplyIndex = blend.indexOf("material.baseColor = vec4(outColor * c.a, c.a);")
+        assertTrue("Unlit underwater fog precedes output conversion and premultiplication", fogIndex >= 0 && outputIndex > fogIndex && premultiplyIndex > outputIndex)
     }
 
     @Test fun transparentAndParticleMaterialsPremultiplyAlphaAndStaySyncedWithAssets() {
@@ -226,11 +251,9 @@ class WaterFogMaterialTest {
     @Test fun maskedAndLitBlendFogLiveInsideMaterialWithCorrectPostLightingBlending() {
         // Filament strips any custom `void postLighting(...)` fragment function;
         // underwater fog must execute inside `material(inout MaterialInputs)`.
-        assertFalse("prim_lit.mat must not define uninvoked postLighting()", opaqueLit.contains("void postLighting("))
-        assertFalse("prim_lit_mask.mat must not define uninvoked postLighting()", masked.contains("void postLighting("))
-        assertFalse("prim_lit_blend.mat must not define uninvoked postLighting()", litBlend.contains("void postLighting("))
-        assertFalse("prim_lit_blend_2pass.mat must not define uninvoked postLighting()", litBlend2Pass.contains("void postLighting("))
-        assertFalse("terrain.mat must not define uninvoked postLighting()", terrain.contains("void postLighting("))
+        for ((name, src) in spectralFoggedMaterials) {
+            assertFalse("$name must not define uninvoked postLighting()", src.contains("void postLighting("))
+        }
 
         // Opaque lit, masked lit, and terrain: postLightingBlending : transparent
         // blends `post.rgb + lit.rgb * (1 - post.a)` = `(lit + postAdd) * D + fogAdd`.
@@ -284,16 +307,17 @@ class WaterFogMaterialTest {
         }
     }
 
-    @Test fun opaqueMaterialsCarryNoFogTerm() {
-        // Opaque unlit / HUD geometry (`prim.mat`) deliberately carries no
-        // water fog term to avoid HUD fog regressions.
-        for ((name, src) in listOf("prim.mat" to opaqueUnlit)) {
-            assertFalse("$name: no fog colour param", src.contains("uWaterFogColor"))
-            assertFalse("$name: no fog density param", src.contains("uWaterFogDensity"))
-            assertFalse("$name: no fog KS param", src.contains("uWaterFogKS"))
-            assertFalse("$name: no fog height param", src.contains("uWaterFogHeight"))
-            assertFalse("$name: no fog term", src.contains("waterFog("))
-            assertFalse("$name: no NoClip core", src.contains("float t1 = -kd * pow(0.98, ks * e0);"))
+    @Test fun opaqueUnlitMaterialsUseSharedSpectralFogWithoutLitOnlyFields() {
+        // World opaque and masked unlit prims receive shared fog; HUDs using those shaders
+        // receive neutral uniforms at runtime (covered by ParticleAndUnlitPrimFogTest).
+        for ((name, src) in listOf("prim.mat" to opaqueUnlit, "prim_mask.mat" to maskedUnlit)) {
+            assertTrue("$name: fog colour param", src.contains("{ type : float3, name : uWaterFogColor }"))
+            assertTrue("$name: spectral fog transmittance", src.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"))
+            assertTrue("$name: underwater fog applied before output", src.contains("finalColor = finalColor * beerTrans + srgbToLinear(materialParams.uWaterFogColor) * L;"))
+            assertFalse("$name: no duplicated inline waterFog", src.contains("waterFog("))
+            assertFalse("$name: no lit-only amblit field", src.contains("materialParams.uAmblitLightDir"))
+            assertFalse("$name: no lit-only emissive field", src.contains("material.emissive"))
+            assertFalse("$name: no lit-only post-add term", src.contains("postAdd"))
         }
     }
 
@@ -305,18 +329,15 @@ class WaterFogMaterialTest {
         val f = candidates.firstOrNull { it.isFile }
             ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
         val files = when (f.name) {
-            "WorldRenderer.kt" -> listOf(
+            "WorldRenderer.kt" -> f.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(f)
+
+            "Materials.kt" -> listOf(
                 f,
-                File(f.parentFile, "WorldRendererPolicies.kt"),
-                File(f.parentFile, "WorldRendererHelpers.kt"),
-                File(f.parentFile, "WorldRendererHudDelegate.kt"),
-                File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(f.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+                File(f.parentFile, "MaterialBindingLogic.kt"),
+                File(f.parentFile, "MaterialLightingAndFog.kt"),
+                File(f.parentFile, "MaterialLifecycleLogic.kt"),
+                File(f.parentFile, "MaterialsFaceInstances.kt"),
+                File(f.parentFile, "MaterialsUniformsAndRetirement.kt"),
             )
 
             else -> listOf(f)
@@ -472,5 +493,42 @@ class WaterFogMaterialTest {
         assertTrue("500m Z skybox must have near-zero ground haze (< 0.01), got $skybox500mFog", skybox500mFog < 0.01)
         assertTrue("2000m Z skybox must have near-zero ground haze (< 1e-6), got $skybox2000mFog", skybox2000mFog < 1e-6)
         assertEquals("4000m Z skybox must have zero ground haze", 0.0, skybox4000mFog, 1e-9)
+    }
+
+    @Test fun waterSurfacesIncludeAerialFogAndRegisterWithMaterials() {
+        val requiredWaterSnippets = listOf(
+            "declares uAerialFogParams" to "{ type : float4, name : uAerialFogParams }",
+            "declares uAerialFogColor" to "{ type : float3, name : uAerialFogColor }",
+            "declares uAerialFogInscatterColor" to "{ type : float3, name : uAerialFogInscatterColor }",
+            "declares uAerialFogLightDirPower" to "{ type : float4, name : uAerialFogLightDirPower }",
+            "evaluates pbr_aerial_fog.glsl from vWorld.xyz" to "vec3 fragPos = vWorld.xyz;",
+            "evaluates shared aerial fog density gate" to "if (aerialDensity > 1e-5)",
+        )
+        for (name in listOf("water.mat", "water_lit.mat")) {
+            val expanded = mat(name)
+            val parsed = MatFileParser.parse(expanded)
+            for ((label, snippet) in requiredWaterSnippets) {
+                assertTrue("$name $label", expanded.contains(snippet))
+            }
+            assertTrue("$name filters unused Filament view fog variant", parsed.variantFilter.any { it == "fog" })
+            assertFalse("$name keeps ssr unfiltered", parsed.variantFilter.any { it == "ssr" })
+        }
+
+        val driverSrc = worldSource("WaterMaterialDriver.kt")
+        val requiredDriverCalls = listOf(
+            "WaterMaterialDriver must register waterMi in aerialFogOnlyInstances" to
+                "materials.registerAerialFogOnlyInstance(waterMi)",
+            "WaterMaterialDriver must register waterLitMi in aerialFogOnlyInstances" to
+                "materials.registerAerialFogOnlyInstance(litMi)",
+            "WaterMaterialDriver must unregister waterMi before destruction" to
+                "materials.unregisterAerialFogOnlyInstance(waterMi)",
+            "WaterMaterialDriver must unregister waterLitMi before destruction" to
+                "materials.unregisterAerialFogOnlyInstance(litMi)",
+            "WaterMaterialDriver must unregister nullable waterLitMi before destruction" to
+                "waterLitMi?.let { materials.unregisterAerialFogOnlyInstance(it) }",
+        )
+        for ((message, call) in requiredDriverCalls) {
+            assertTrue(message, driverSrc.contains(call))
+        }
     }
 }

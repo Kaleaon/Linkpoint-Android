@@ -204,6 +204,54 @@ class InventoryPickerOffloadAndIndexTest {
     }
 
     @Test
+    fun filterAddToTaskInventoryCandidatesEnforcesRequireTransferableForNonOwnedTargets() = runBlocking {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000681")
+        val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000682")
+        val transferableItem = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000683"),
+            parentId = objectsId,
+            name = "Shared Prop",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryItem.PERM_MODIFY or InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER,
+        )
+        val noTransferItem = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000684"),
+            parentId = objectsId,
+            name = "Personal HUD",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryItem.PERM_MODIFY or InventoryItem.PERM_COPY,
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                objectsId to InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+            ),
+            items = mapOf(objectsId to listOf(transferableItem, noTransferItem)),
+            loaded = setOf(rootId, objectsId),
+        )
+
+        val allItems = filterAddToTaskInventoryCandidates(state, "", requireTransferable = false)
+        assertEquals(listOf(noTransferItem, transferableItem), allItems)
+
+        val transferableOnly = filterAddToTaskInventoryCandidates(state, "", requireTransferable = true)
+        assertEquals(listOf(transferableItem), transferableOnly)
+
+        val asyncTransferableOnly = filterAddToTaskInventoryCandidatesOffMainThread(
+            inventoryState = state,
+            query = "",
+            requireTransferable = true,
+        )
+        assertEquals(listOf(transferableItem), asyncTransferableOnly)
+    }
+
+    @Test
     fun collectWardrobeCandidatesOffMainThreadMatchesSyncAndRunsOnWorkerThread() = runBlocking {
         val rootId = UUID.fromString("00000000-0000-4000-8000-000000000701")
         val clothingId = UUID.fromString("00000000-0000-4000-8000-000000000702")

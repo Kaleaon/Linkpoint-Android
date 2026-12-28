@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.data
 
-import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.scene.SharedSpatialPinEntry
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.SpatialPinCategory
@@ -49,6 +48,7 @@ object SpatialPinCodec {
         sb.append(HEADER_V1).append('\n')
         for (pin in pins) {
             val clean = pin.sanitized()
+            if (clean.id.mostSignificantBits == 0L && clean.id.leastSignificantBits == 0L) continue
             sb.append(clean.id).append('|')
                 .append(esc(clean.gridScope)).append('|')
                 .append(esc(clean.regionName)).append('|')
@@ -75,7 +75,9 @@ object SpatialPinCodec {
             if (line.isBlank() || line == HEADER_V1) continue
             val parts = line.split('|')
             if (parts.size < 13) continue
-            val id = runCatching { UUID.fromString(parts[0].trim()) }.getOrNull() ?: continue
+            val id = runCatching { UUID.fromString(parts[0].trim()) }.getOrNull()
+                ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+                ?: continue
             if (!seen.add(id)) continue
             val gridScope = unesc(parts[1]).trim()
             val regionName = unesc(parts[2]).trim()
@@ -91,6 +93,7 @@ object SpatialPinCodec {
             val updatedAt = parts[11].trim().toLongOrNull() ?: createdAt
             val linkedSnapshotId = parts[12].trim().takeIf { it.isNotEmpty() }?.let { token ->
                 runCatching { UUID.fromString(token) }.getOrNull()
+                    ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
             }
             out += SpatialPin(
                 id = id,
@@ -254,8 +257,7 @@ class SpatialPinStore(
     fun clearAccount(accountScope: String): Boolean {
         val scope = sanitizeScope(accountScope)
         val deleted = synchronized(lock) {
-            val dir = File(rootDir, scope)
-            if (dir.exists()) dir.deleteRecursively() else false
+            AccountGridStorageHelper.clearAccountDir(rootDir, File(rootDir, scope))
         }
         if (deleted) {
             _revision.value += 1L
@@ -267,31 +269,22 @@ class SpatialPinStore(
     fun clearGrid(gridScope: String): Int {
         if (gridScope.isBlank()) return 0
         val deleted = synchronized(lock) {
-            if (!rootDir.isDirectory) return@synchronized 0
-            val safeGrid = sanitizeScope(gridScope)
-            val canonicalGrid = GridCacheKey.sanitize(gridScope)
-            val prefix = "${safeGrid}_"
-            var count = 0
-            rootDir.listFiles()?.forEach { child ->
-                if (!child.isDirectory) return@forEach
-                val parsedCanonical = ChatLogStore.parseCanonicalAccountScope(child.name)
-                val matches = if (parsedCanonical != null) {
-                    parsedCanonical.first == canonicalGrid
-                } else {
-                    child.name == safeGrid ||
-                        child.name.startsWith(prefix) ||
-                        GridCacheKey.sanitize(child.name) == canonicalGrid
-                }
-                if (matches && child.deleteRecursively()) {
-                    count++
-                }
-            }
-            count
+            AccountGridStorageHelper.clearFlatGridDirs(
+                rootDir = rootDir,
+                gridKey = gridScope,
+                rejectBlank = true,
+                sanitizeScope = ::sanitizeScope,
+            )
         }
         if (deleted > 0) {
             _revision.value += 1L
         }
         return deleted
+    }
+
+    /** Per-grid bytes currently occupied by persisted spatial pin files grouped by canonical grid key. */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir, targetFileName = INDEX_FILE_NAME)
     }
 
     private fun readPinsLocked(accountDir: File): List<SpatialPin> {

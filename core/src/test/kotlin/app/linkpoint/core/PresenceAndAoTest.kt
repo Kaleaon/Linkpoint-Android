@@ -1440,6 +1440,7 @@ class PresenceAndAoTest {
         )
         assertEquals(listOf(stand.assetId to true), uStart)
         assertEquals(stand.assetId, rStart.playingAssetId)
+        assertEquals(2_500L, rStart.nextReconciliationAtMs)
 
         // Within grace window (elapsed 1_499 ms): simulator has not confirmed yet -> zero duplicate packets.
         val (uGrace, rGrace) = controller.evaluate(
@@ -1460,6 +1461,7 @@ class PresenceAndAoTest {
         )
         assertTrue(uConfirmed.isEmpty())
         assertEquals(stand.assetId, rConfirmed.playingAssetId)
+        assertNull(rConfirmed.nextReconciliationAtMs)
 
         // External script stops the confirmed clip -> single immediate restart packet, no redundant stop packet.
         val (uRestart, rRestart) = controller.evaluate(
@@ -1508,6 +1510,7 @@ class PresenceAndAoTest {
         assertTrue("Second consecutive stop must back off instead of immediately restarting", uStop2.isEmpty())
         assertNull("AoRuntimeState.playingAssetId must clear immediately when stopped", rStop2.playingAssetId)
         assertNull(rStop2.playingName)
+        assertEquals(4_000L, rStop2.nextReconciliationAtMs)
 
         // Still inside 1_000 ms backoff at t=3_999 -> silent.
         assertTrue(controller.evaluate(profile, AoLocomotionState(), nowMs = 3_999L, simulatorActiveAnimations = emptySet()).first.isEmpty())
@@ -1516,12 +1519,14 @@ class PresenceAndAoTest {
         val (uRetry2, rRetry2) = controller.evaluate(profile, AoLocomotionState(), nowMs = 4_000L, simulatorActiveAnimations = emptySet())
         assertEquals(listOf(stand.assetId to true), uRetry2)
         assertEquals(stand.assetId, rRetry2.playingAssetId)
+        assertEquals(5_500L, rRetry2.nextReconciliationAtMs)
 
         // Confirmed at t=4_200, then stopped again at t=4_500 -> stop #3 -> 2_000 ms exponential backoff.
         assertTrue(controller.evaluate(profile, AoLocomotionState(), nowMs = 4_200L, simulatorActiveAnimations = setOf(stand.assetId)).first.isEmpty())
         val (uStop3, rStop3) = controller.evaluate(profile, AoLocomotionState(), nowMs = 4_500L, simulatorActiveAnimations = emptySet())
         assertTrue(uStop3.isEmpty())
         assertNull(rStop3.playingAssetId)
+        assertEquals(6_500L, rStop3.nextReconciliationAtMs)
 
         // Still in 2_000 ms backoff at t=6_499 -> silent; at t=6_500 -> retry 3 emitted.
         assertTrue(controller.evaluate(profile, AoLocomotionState(), nowMs = 6_499L, simulatorActiveAnimations = emptySet()).first.isEmpty())
@@ -1534,6 +1539,7 @@ class PresenceAndAoTest {
         val (uStop4, rStop4) = controller.evaluate(profile, AoLocomotionState(), nowMs = 7_000L, simulatorActiveAnimations = emptySet())
         assertTrue(uStop4.isEmpty())
         assertNull(rStop4.playingAssetId)
+        assertNull(rStop4.nextReconciliationAtMs)
 
         // Even far in the future, auto-restart stays paused for this slot & clip.
         val (uPaused, rPaused) = controller.evaluate(profile, AoLocomotionState(), nowMs = 1_000_000L, simulatorActiveAnimations = emptySet())

@@ -44,13 +44,12 @@ class ViewerSessionLureReplyTest {
             scope = backgroundScope,
             clock = { 123_456L },
         )
-        val handler = ViewerSessionChatHandler(session)
         val aliceId = UUID.fromString("11111111-1111-1111-1111-111111111111")
         val bobId = UUID.fromString("22222222-2222-2222-2222-222222222222")
         val lureSessionId = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 
         val acceptDeferred = async(start = CoroutineStart.UNDISPATCHED) { session.lureReplyEvents.first() }
-        handler.onInstantMessage(
+        session.onInstantMessage(
             Incoming.InstantMessage(
                 fromGroup = false,
                 fromAgentId = aliceId,
@@ -75,7 +74,7 @@ class ViewerSessionLureReplyTest {
         assertEquals(123_456L, acceptEvent.timestampMs)
 
         val denyDeferred = async(start = CoroutineStart.UNDISPATCHED) { session.lureReplyEvents.first() }
-        handler.onInstantMessage(
+        session.onInstantMessage(
             Incoming.InstantMessage(
                 fromGroup = false,
                 fromAgentId = bobId,

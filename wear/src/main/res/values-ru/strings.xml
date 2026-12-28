@@ -14,6 +14,11 @@
     <string name="wear_action_sync">Синхр. телефон</string>
     <string name="wear_action_teleport_home">Телепорт домой</string>
     <string name="wear_action_unmute">Вкл. микрофон</string>
+    <string name="wear_audio_phone_muted">Отключено на телефоне</string>
+    <string name="wear_audio_sounds_muted">Звуки часов отключены</string>
+    <string name="wear_audio_sounds_on">Звуки часов включены</string>
+    <string name="wear_audio_tap_to_mute">Нажмите для отключения</string>
+    <string name="wear_audio_tap_to_unmute">Нажмите для включения</string>
     <string name="wear_camera_capturing">Съемка…</string>
     <string name="wear_camera_countdown">Съемка через %1$d…</string>
     <string name="wear_camera_error_viewport">Сначала откройте 3D-вид на телефоне</string>

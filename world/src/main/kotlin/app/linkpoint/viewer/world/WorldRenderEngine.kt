@@ -5,6 +5,7 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
+import app.linkpoint.core.diagnostics.TextureConsoleSnapshot
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.WeatherSettings
@@ -31,7 +32,6 @@ import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import com.google.android.filament.Engine
-import com.google.android.filament.filamat.MaterialBuilder
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -86,9 +86,9 @@ enum class FilamentBackendApi(
         OPENGL_ES -> Engine.Backend.OPENGL
     }
 
-    fun toMaterialTargetApi(): MaterialBuilder.TargetApi = when (this) {
-        VULKAN -> MaterialBuilder.TargetApi.VULKAN
-        OPENGL_ES -> MaterialBuilder.TargetApi.OPENGL
+    fun toMaterialTargetApi(): MaterialTargetApi = when (this) {
+        VULKAN -> MaterialTargetApi.VULKAN
+        OPENGL_ES -> MaterialTargetApi.OPENGL
     }
 }
 
@@ -96,7 +96,9 @@ enum class FilamentBackendApi(
  * Shared contract implemented by both Linkpoint's Filament renderer ([WorldRenderer])
  * and the Lumiya-inspired OpenGL ES 3.0/2.0 renderer (`GlesWorldRenderer`).
  */
-interface WorldRenderEngine : RenderMemoryTrimmable {
+interface WorldRenderEngine :
+    RenderMemoryTrimmable,
+    GpuCacheInvalidatable {
     val backend: RenderEngineBackend
     val cameraRig: CameraRig
     var yaw: Float
@@ -131,6 +133,12 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var drawDistanceMeters: Float
     var maxDrawnObjects: Int
     var lodFactor: Float
+    var avatarPhysicsDetail: Float
+        get() = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL
+        set(_) {}
+    var maxNonImpostorAvatars: Int
+        get() = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO
+        set(_) {}
     var dynamicResolutionEnabled: Boolean
     var batterySaverEnabled: Boolean
     var pictureInPictureMode: Boolean
@@ -187,6 +195,15 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var buildModeSelectionActive: Boolean
         get() = false
         set(_) {}
+    var boxSelectModeEnabled: Boolean
+        get() = false
+        set(_) {}
+    var onMarqueeRectChanged: ((app.linkpoint.viewer.world.shared.MarqueeSelectionRect?) -> Unit)?
+        get() = null
+        set(_) {}
+    var onMarqueeSelectionResult: ((List<Long>) -> Unit)?
+        get() = null
+        set(_) {}
     var buildPickCandidateFilter: ((SimObject, Vec3) -> Boolean)?
         get() = null
         set(_) {}
@@ -201,6 +218,9 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
         set(_) {}
     var sharedMediaEnabled: Boolean
     var onWorldDoubleTap: ((Vec3) -> Unit)?
+        get() = null
+        set(_) {}
+    var onWorldTerrainTap: ((Vec3) -> Unit)?
         get() = null
         set(_) {}
     var onWorldSecondaryPick: ((PickHit) -> Unit)?
@@ -219,11 +239,34 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
         get() = emptySet()
         set(_) {}
     var showHoverTextLabels: Boolean
+    var showWorldHoverTextLabels: Boolean
+        get() = showHoverTextLabels
+        set(value) {
+            showHoverTextLabels = value
+        }
+    var showHudHoverTextLabels: Boolean
+        get() = showHoverTextLabels
+        set(value) {
+            showHoverTextLabels = value
+        }
     var showAvatarNameplateLabels: Boolean
     var allowAvatarNameplateLabels: Boolean
+    var avatarNameplateConfig: app.linkpoint.viewer.world.shared.AvatarNameplateRenderConfig
+        get() = app.linkpoint.viewer.world.shared.AvatarNameplateRenderConfig.DEFAULT
+        set(_) = Unit
+    fun revealAvatarNameplate(avatarId: UUID, nowMs: Long = System.currentTimeMillis()) = Unit
     var showComplexityXRay: Boolean
         get() = false
         set(_) = Unit
+    var showObjectBudgetXRay: Boolean
+        get() = false
+        set(_) = Unit
+    var objectBudgetBadges: Map<Long, app.linkpoint.viewer.world.shared.ObjectBudgetBadgeData>
+        get() = emptyMap()
+        set(_) = Unit
+
+    /** Thread-safe resident GPU bytes for texture [id], or `null` when not currently resident. */
+    fun residentBytesForTexture(id: UUID): Long? = null
     var showLookAtCrosshairs: Boolean
         get() = false
         set(_) {}
@@ -280,6 +323,8 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun setGizmoCallbacks(callbacks: ViewportGizmoCallbacks?) = Unit
 
     fun onGizmoStylusHover(action: Int, xPx: Float, yPx: Float): GizmoHandleId? = null
+
+    fun triggerTerrainReticleAction(sampleOverride: Boolean? = null): Boolean = false
 
     /**
      * True exactly while the renderer is reducing the client-only studio
@@ -448,6 +493,19 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
      */
     fun setViewportTouchSuppressed(suppressed: Boolean) = Unit
 
+    /**
+     * Cancel any in-flight hover pick, clear [hoveredWorldTarget], and reset the attached
+     * [WorldSurfaceView] cursor state on the main thread.
+     */
+    fun clearViewportHover() = Unit
+
+    /**
+     * Suppress or re-enable 3D viewport mouse hover picking and cursor updates (for example,
+     * while an overlay is open, in PiP, inactive, or in 2D HUD layout edit mode). Enabling
+     * suppression also clears any active hover target and resets the cursor icon.
+     */
+    fun setViewportHoverSuppressed(suppressed: Boolean) = Unit
+
     /** True when this renderer supports presenting onto a secondary Android `Presentation` display. */
     val supportsExternalPresentationDisplay: Boolean
         get() = false
@@ -514,16 +572,25 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun stop()
     fun trimMemory(aggressive: Boolean)
     override fun trimMemory(tier: MemoryTrimTier) = trimMemory(tier.isAggressive)
-    fun invalidateGpuCaches(
-        flushTextures: Boolean = true,
-        flushGeometry: Boolean = true,
-        flushMedia: Boolean = false,
-    )
 
     /** Schedule GPU eviction of specific texture UUIDs on the owning render/GL thread. */
     fun evictTextures(ids: Collection<UUID>) = Unit
 
+    /**
+     * Thread-safe, bounded per-texture diagnostics snapshot combining GPU residency and active
+     * streamer metadata for the live Texture Console without acquiring render-thread locks.
+     */
+    fun textureConsoleSnapshot(
+        maxEntries: Int = TextureConsoleSnapshot.DEFAULT_MAX_ENTRIES,
+    ): TextureConsoleSnapshot = TextureConsoleSnapshot.EMPTY
+
     /** Schedule GPU eviction of all synthetic Local Texture UUIDs on the owning render/GL thread. */
     fun evictLocalTextures() = Unit
+
+    /** Schedule GPU eviction of specific mesh UUIDs (static & rigged) on the owning render/GL thread. */
+    fun evictMeshes(ids: Collection<UUID>) = Unit
+
+    /** Schedule GPU eviction of all synthetic Local Mesh UUIDs on the owning render/GL thread. */
+    fun evictLocalMeshes() = Unit
     fun destroy()
 }

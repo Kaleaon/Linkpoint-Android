@@ -10,6 +10,7 @@ import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.ResolvedContactSetInfo
+import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.MessageTranslationState
@@ -21,6 +22,12 @@ import app.linkpoint.viewer.ui.components.TranscriptSearchState
 import app.linkpoint.viewer.ui.components.computeTranscriptSearchMatches
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import java.util.UUID
+
+internal enum class TranscriptChatChannel {
+    LOCAL,
+    IM,
+    GROUP,
+}
 
 internal data class TranscriptMessage(
     val id: Long,
@@ -34,6 +41,8 @@ internal data class TranscriptMessage(
     val isHistorical: Boolean,
     val isSystem: Boolean = false,
     val namesHidden: Boolean = false,
+    val chatType: Int = 1,
+    val channel: TranscriptChatChannel = TranscriptChatChannel.LOCAL,
 )
 
 internal fun ChatEntry.toTranscriptMessage(
@@ -49,12 +58,22 @@ internal fun ChatEntry.toTranscriptMessage(
             fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID }
         }
     val isObject = kind == ChatKind.OBJECT_IM
+    val isSystem = kind == ChatKind.SYSTEM
+    val isGenericSystemSender = isSystem && (
+        fromName.isBlank() ||
+            fromName.equals("System", ignoreCase = true) ||
+            fromName.equals(labels.systemNotice, ignoreCase = true)
+        )
+    val isResidentDerivedSystem = isSystem && (
+        !isGenericSystemSender ||
+            PrivacyShieldPolicy.isResidentDerivedSystemChat(text)
+        )
     val displaySender = NearbyChatNamePolicy.displaySender(
         name = fromName,
         senderId = sanitizedSenderId,
         selfId = selfId,
         isObject = isObject,
-        canShowNames = !hideNames || kind == ChatKind.SYSTEM,
+        canShowNames = !hideNames || isGenericSystemSender,
         localizedFallback = localizedFallback,
     )
     val senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(
@@ -62,68 +81,147 @@ internal fun ChatEntry.toTranscriptMessage(
         outgoing = outgoing,
         labels = labels,
     )
+    val formattedBody = AccessibleControlsDefaults.formatChatBodyText(this, labels)
+    val bodyText = if (isSystem && hideNames) {
+        PrivacyShieldPolicy.redactSystemChatText(
+            rawText = formattedBody,
+            hideNames = true,
+            residentFallback = localizedFallback,
+        )
+    } else {
+        formattedBody
+    }
     return TranscriptMessage(
         id = id,
         timestampMs = timestampMs,
         outgoing = outgoing,
         senderHeader = senderHeader,
-        bodyText = AccessibleControlsDefaults.formatChatBodyText(this, labels),
+        bodyText = bodyText,
         senderId = sanitizedSenderId,
         actionSenderName = displaySender,
         isObject = isObject,
         isHistorical = isHistorical,
-        isSystem = kind == ChatKind.SYSTEM,
-        namesHidden = hideNames && kind != ChatKind.SYSTEM && !isObject &&
-            sanitizedSenderId != selfId,
+        isSystem = isSystem,
+        namesHidden = hideNames && !isObject &&
+            (selfId == null || sanitizedSenderId != selfId) &&
+            (!isSystem || isResidentDerivedSystem),
+        chatType = this.chatType,
+        channel = if (kind == ChatKind.IM) TranscriptChatChannel.IM else TranscriptChatChannel.LOCAL,
     )
 }
 
 internal fun GroupChatEntry.toTranscriptMessage(
     labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
     residentFallback: String = "Resident",
+    hideNames: Boolean = false,
+    selfId: UUID? = null,
 ): TranscriptMessage {
-    val trimmedSender = fromName.trim()
+    val sanitizedSenderId = fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID }
+    val displaySender = if (outgoing) {
+        fromName.trim().ifBlank { labels.youSender }
+    } else {
+        NearbyChatNamePolicy.displaySender(
+            name = fromName,
+            senderId = sanitizedSenderId,
+            selfId = selfId,
+            isObject = false,
+            canShowNames = !hideNames,
+            localizedFallback = residentFallback,
+        )
+    }
     return TranscriptMessage(
         id = id,
         timestampMs = timestampMs,
         outgoing = outgoing,
         senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(
-            fromName = fromName,
+            fromName = displaySender,
             outgoing = outgoing,
             labels = labels,
         ),
         bodyText = text,
-        senderId = fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID },
-        actionSenderName = trimmedSender.ifBlank {
-            if (outgoing) labels.youSender else residentFallback
-        },
+        senderId = sanitizedSenderId,
+        actionSenderName = displaySender,
         isObject = false,
         isHistorical = isHistorical,
+        namesHidden = hideNames && !outgoing && sanitizedSenderId != selfId,
+        channel = TranscriptChatChannel.GROUP,
     )
 }
 
 internal fun ConferenceChatEntry.toTranscriptMessage(
     labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
     residentFallback: String = "Resident",
+    hideNames: Boolean = false,
+    selfId: UUID? = null,
 ): TranscriptMessage {
-    val trimmedSender = fromName.trim()
+    val sanitizedSenderId = fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID }
+    val displaySender = if (outgoing) {
+        fromName.trim().ifBlank { labels.youSender }
+    } else {
+        NearbyChatNamePolicy.displaySender(
+            name = fromName,
+            senderId = sanitizedSenderId,
+            selfId = selfId,
+            isObject = false,
+            canShowNames = !hideNames,
+            localizedFallback = residentFallback,
+        )
+    }
     return TranscriptMessage(
         id = id,
         timestampMs = timestampMs,
         outgoing = outgoing,
         senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(
-            fromName = fromName,
+            fromName = displaySender,
             outgoing = outgoing,
             labels = labels,
         ),
         bodyText = text,
-        senderId = fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID },
-        actionSenderName = trimmedSender.ifBlank {
-            if (outgoing) labels.youSender else residentFallback
-        },
+        senderId = sanitizedSenderId,
+        actionSenderName = displaySender,
         isObject = false,
         isHistorical = false,
+        namesHidden = hideNames && !outgoing && sanitizedSenderId != selfId,
+        channel = TranscriptChatChannel.IM,
     )
+}
+
+internal fun redactPeerDisplayName(
+    name: String?,
+    peerId: UUID?,
+    selfId: UUID?,
+    hideNames: Boolean,
+    residentFallback: String = "Resident",
+): String = NearbyChatNamePolicy.displaySender(
+    name = name,
+    senderId = peerId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID },
+    selfId = selfId,
+    isObject = false,
+    canShowNames = !hideNames,
+    localizedFallback = residentFallback,
+)
+
+internal fun formatRedactedChatPreview(
+    fromName: String?,
+    fromId: UUID?,
+    outgoing: Boolean,
+    text: String,
+    selfId: UUID?,
+    hideNames: Boolean,
+    residentFallback: String = "Resident",
+): String {
+    val sender = if (outgoing) {
+        fromName?.trim().orEmpty().ifBlank { residentFallback }
+    } else {
+        redactPeerDisplayName(
+            name = fromName,
+            peerId = fromId,
+            selfId = selfId,
+            hideNames = hideNames,
+            residentFallback = residentFallback,
+        )
+    }
+    return "$sender: $text"
 }
 
 internal fun canSendImForMessage(
@@ -144,8 +242,9 @@ internal fun openDirectImThread(
     host: ViewerHost,
     id: UUID,
     name: String,
+    residentFallback: String = "Resident",
 ) {
-    host.imTarget.value = id to name.ifBlank { "Resident" }
+    host.imTarget.value = id to name.ifBlank { residentFallback }
     host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
 }
 
@@ -182,6 +281,7 @@ internal fun rememberTranscriptSearchMatchesForMessages(
     resolveContactSet: ((id: UUID, isBlocked: Boolean) -> ResolvedContactSetInfo)?,
     searchState: TranscriptSearchState,
     listState: LazyListState,
+    leadingLayoutItems: Int = 0,
 ): List<TranscriptSearchMatch> {
     ChatDraftRecompositionHooks.onTranscriptSearchMatchesEvaluated?.invoke()
     val reducedMotion = rememberReducedMotionEnabled()
@@ -224,13 +324,14 @@ internal fun rememberTranscriptSearchMatchesForMessages(
         searchState.syncMatches(matches)
     }
     val activeMatch = matches.getOrNull(searchState.activeMatchIndex)
-    LaunchedEffect(searchState.isOpen, searchState.navigationRevision, activeMatch?.messageIndex) {
+    LaunchedEffect(searchState.isOpen, searchState.navigationRevision, activeMatch?.messageIndex, leadingLayoutItems) {
         val targetIndex = activeMatch?.messageIndex ?: return@LaunchedEffect
         if (searchState.isOpen && targetIndex in messages.indices) {
+            val layoutIndex = targetIndex + leadingLayoutItems
             if (reducedMotion) {
-                listState.scrollToItem(targetIndex)
+                listState.scrollToItem(layoutIndex)
             } else {
-                listState.animateScrollToItem(targetIndex)
+                listState.animateScrollToItem(layoutIndex)
             }
         }
     }

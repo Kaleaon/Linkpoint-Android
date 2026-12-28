@@ -115,6 +115,10 @@ class VerifyApkNativeAlignmentTest(unittest.TestCase):
                 "lib/arm64-v8a/libfilament-jni.so": build_minimal_elf64([0x10000]),
                 "lib/armeabi-v7a/liblinkpoint_texcomp.so": build_minimal_elf32(),
                 "lib/armeabi-v7a/libfilament-jni.so": build_minimal_elf32(),
+                **{
+                    f"assets/materials/{source.stem}.filamat": b"bundled"
+                    for source in verifier.FILAMENT_MATERIAL_SOURCE_DIR.glob("*.mat")
+                },
             },
         )
         fake_zipalign = create_stub_executable(tmpdir / "zipalign")
@@ -574,6 +578,155 @@ class VerifyApkNativeAlignmentTest(unittest.TestCase):
             verifier.main(["--zipalign", str(bad_zipalign), "--allow-no-native-libs", str(apk)]),
             1,
         )
+
+    def test_filament_apk_rejects_missing_empty_and_duplicate_material_bundles(self) -> None:
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        material_sources = sorted(verifier.FILAMENT_MATERIAL_SOURCE_DIR.glob("*.mat"))
+        self.assertGreaterEqual(len(material_sources), 3)
+        missing, empty, duplicate = (
+            f"assets/materials/{source.stem}.filamat" for source in material_sources[:3]
+        )
+        bundles = {f"assets/materials/{source.stem}.filamat": b"bundled" for source in material_sources}
+        del bundles[missing]
+        bundles[empty] = b""
+        apk = create_apk(
+            tmpdir / "app-release.apk",
+            {
+                "lib/arm64-v8a/libfilament-jni.so": build_minimal_elf64([0x4000]),
+                "lib/armeabi-v7a/libfilament-jni.so": build_minimal_elf32(),
+                **bundles,
+            },
+        )
+        with self.assertWarnsRegex(UserWarning, "Duplicate name"):
+            with zipfile.ZipFile(apk, "a") as zf:
+                zf.writestr(duplicate, b"ambiguous")
+        fake_zipalign = create_stub_executable(tmpdir / "zipalign")
+        _, fake_runner = self._make_passing_runner()
+        result = verifier.verify_apk(
+            apk,
+            zipalign_override=fake_zipalign,
+            runner=fake_runner,  # type: ignore[arg-type]
+        )
+        self.assertFalse(result.ok)
+        self.assertIn(f"Missing precompiled Filament material bundle: {missing}", result.errors)
+        self.assertIn(f"Empty precompiled Filament material bundle: {empty}", result.errors)
+        self.assertIn(f"Duplicate precompiled Filament material bundle: {duplicate}", result.errors)
+
+    def test_fails_when_libfilamat_jni_is_packaged(self) -> None:
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        apk = create_apk(
+            tmpdir / "app-release.apk",
+            {
+                "lib/arm64-v8a/libfilament-jni.so": build_minimal_elf64([0x4000]),
+                "lib/arm64-v8a/libfilamat-jni.so": build_minimal_elf64([0x4000]),
+                "lib/armeabi-v7a/libfilament-jni.so": build_minimal_elf32(),
+                "lib/armeabi-v7a/libfilamat-jni.so": build_minimal_elf32(),
+            },
+        )
+        fake_zipalign = create_stub_executable(tmpdir / "zipalign")
+        _, fake_runner = self._make_passing_runner()
+
+        result = verifier.verify_apk(
+            apk,
+            expected_abis=("arm64-v8a", "armeabi-v7a"),
+            zipalign_override=fake_zipalign,
+            runner=fake_runner,  # type: ignore[arg-type]
+        )
+
+        self.assertFalse(result.ok)
+        self.assertTrue(
+            any("lib/arm64-v8a/libfilamat-jni.so" in err for err in result.errors),
+            msg=result.errors,
+        )
+        self.assertTrue(
+            any("lib/armeabi-v7a/libfilamat-jni.so" in err for err in result.errors),
+            msg=result.errors,
+        )
+        self.assertEqual(
+            verifier.main(
+                [
+                    "--zipalign",
+                    str(fake_zipalign),
+                    "--expected-abis",
+                    "arm64-v8a,armeabi-v7a",
+                    str(apk),
+                ]
+            ),
+            1,
+        )
+
+    def test_fails_when_bundled_mlkit_ocr_or_language_id_libs_are_packaged(self) -> None:
+        for disallowed_lib in ("libmlkit_google_ocr_pipeline.so", "liblanguage_id_l2c_jni.so"):
+            with self.subTest(disallowed_lib=disallowed_lib):
+                tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+                apk = create_apk(
+                    tmpdir / "app-release.apk",
+                    {
+                        "lib/arm64-v8a/libfilament-jni.so": build_minimal_elf64([0x4000]),
+                        f"lib/arm64-v8a/{disallowed_lib}": build_minimal_elf64([0x4000]),
+                        "lib/armeabi-v7a/libfilament-jni.so": build_minimal_elf32(),
+                        f"lib/armeabi-v7a/{disallowed_lib}": build_minimal_elf32(),
+                    },
+                )
+                fake_zipalign = create_stub_executable(tmpdir / "zipalign")
+                _, fake_runner = self._make_passing_runner()
+
+                result = verifier.verify_apk(
+                    apk,
+                    expected_abis=("arm64-v8a", "armeabi-v7a"),
+                    zipalign_override=fake_zipalign,
+                    runner=fake_runner,  # type: ignore[arg-type]
+                )
+
+                self.assertFalse(result.ok)
+                self.assertTrue(
+                    any(f"lib/arm64-v8a/{disallowed_lib}" in err for err in result.errors),
+                    msg=result.errors,
+                )
+                self.assertTrue(
+                    any(f"lib/armeabi-v7a/{disallowed_lib}" in err for err in result.errors),
+                    msg=result.errors,
+                )
+
+    def test_fails_when_mlkit_mediapipe_or_crashlytics_ndk_libs_are_packaged(self) -> None:
+        disallowed_libs = (
+            "libxeno_native.so",
+            "libcrashlytics.so",
+            "libcrashlytics-common.so",
+            "libcrashlytics-handler.so",
+            "libcrashlytics-trampoline.so",
+        )
+        for disallowed_lib in disallowed_libs:
+            with self.subTest(disallowed_lib=disallowed_lib):
+                tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+                apk = create_apk(
+                    tmpdir / "app-release.apk",
+                    {
+                        "lib/arm64-v8a/libfilament-jni.so": build_minimal_elf64([0x4000]),
+                        f"lib/arm64-v8a/{disallowed_lib}": build_minimal_elf64([0x4000]),
+                        "lib/armeabi-v7a/libfilament-jni.so": build_minimal_elf32(),
+                        f"lib/armeabi-v7a/{disallowed_lib}": build_minimal_elf32(),
+                    },
+                )
+                fake_zipalign = create_stub_executable(tmpdir / "zipalign")
+                _, fake_runner = self._make_passing_runner()
+
+                result = verifier.verify_apk(
+                    apk,
+                    expected_abis=("arm64-v8a", "armeabi-v7a"),
+                    zipalign_override=fake_zipalign,
+                    runner=fake_runner,  # type: ignore[arg-type]
+                )
+
+                self.assertFalse(result.ok)
+                self.assertTrue(
+                    any(f"lib/arm64-v8a/{disallowed_lib}" in err for err in result.errors),
+                    msg=result.errors,
+                )
+                self.assertTrue(
+                    any(f"lib/armeabi-v7a/{disallowed_lib}" in err for err in result.errors),
+                    msg=result.errors,
+                )
 
 
 if __name__ == "__main__":
