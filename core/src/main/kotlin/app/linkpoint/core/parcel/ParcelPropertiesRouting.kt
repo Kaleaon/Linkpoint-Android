@@ -3,6 +3,7 @@ package app.linkpoint.core.parcel
 import app.linkpoint.core.SynchronizedLruMap
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
+import app.linkpoint.core.model.ParcelBudgetFootprint
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ParcelMedia
@@ -259,6 +260,7 @@ internal fun parseParcelPropertiesEvent(
             ?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
         seeAvatars = seeAvatars,
         haveNewParcelLimitData = haveNewParcelLimitData,
+        budgetFootprint = ParcelBudgetFootprint.fromBitmap(d["Bitmap"] as? ByteArray),
     )
     return ParsedParcelProperties(
         sequenceId = ParcelPropertiesProtocol.extractSequenceId(eventBody, d),

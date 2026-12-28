@@ -1581,6 +1581,7 @@ class PipBoyVisualSnapshotTest {
                                     paneMode = PersistentSidePaneMode.BOTH,
                                     onCyclePaneMode = {},
                                     onSelectPaneMode = {},
+                                    sidePaneVisible = true,
                                 ) {
                                     Text("Inventory Primary")
                                 }

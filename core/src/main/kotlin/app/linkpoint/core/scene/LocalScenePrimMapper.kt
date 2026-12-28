@@ -204,6 +204,15 @@ object LocalScenePrimMapper {
     }
 
     /**
+     * Returns true when [asset] is a synthetic local PNG texture managed by [StudioLocalAssetStore].
+     * Non-local textures and non-PNG assets (e.g. J2K) must be retained in project metadata rather
+     * than delegated to [StudioLocalAssetStore].
+     */
+    fun isManagedLocalPngTexture(id: UUID, asset: PfsBundledAsset): Boolean = LocalTextureRegistry.isLocalTextureId(id) &&
+        asset.kind == PfsAssetKind.TEXTURE &&
+        asset.extension.equals("png", ignoreCase = true)
+
+    /**
      * Re-register extracted local texture PNG entries from [project] into [assetStore], preserving
      * their synthetic local texture UUIDs so restored prim faces resolve immediately.
      *
@@ -215,10 +224,7 @@ object LocalScenePrimMapper {
     ): Int {
         var restored = 0
         for ((id, asset) in project.assets) {
-            if (!LocalTextureRegistry.isLocalTextureId(id)) continue
-            val isPngTexture = asset.kind == PfsAssetKind.TEXTURE ||
-                asset.extension.equals("png", ignoreCase = true)
-            if (!isPngTexture || asset.bytes.isEmpty()) continue
+            if (!isManagedLocalPngTexture(id, asset) || asset.bytes.isEmpty()) continue
             val displayName = "Local ${id.toString().take(8)}"
             val entry = assetStore.importBundledPng(
                 id = id,
