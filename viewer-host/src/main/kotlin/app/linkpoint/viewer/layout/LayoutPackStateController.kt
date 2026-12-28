@@ -176,10 +176,11 @@ class LayoutPackStateController(
     }
 
     /**
-     * Floats [panelId] at [rect] (or its existing/default cascaded floating rectangle when null),
-     * enforcing minimum floater dimensions ([MIN_FLOATER_WIDTH_DP] x [MIN_FLOATER_HEIGHT_DP]) and
-     * clamping within the live viewport via [LpLayoutModel.enforceFloaterRect]. Also raises the
-     * panel to the top of the z-order stack when newly floated or opened.
+     * Floats [panelId] at [rect] (or its existing saved floating rectangle when null, leaving
+     * `floatRectDp` as `null` for untouched panels so desktop quadrant defaults apply), enforcing
+     * minimum floater dimensions ([MIN_FLOATER_WIDTH_DP] x [MIN_FLOATER_HEIGHT_DP]) and clamping
+     * within the live viewport once measured via [LpLayoutModel.enforceFloaterRect]. Also raises
+     * the panel to the top of the z-order stack when newly floated or opened.
      *
      * Only [panelId] is modified in canonical state; all untouched panels keep their canonical
      * desktop rectangles and dock slots. Pass `persist = false` during continuous drag/resize
@@ -199,27 +200,30 @@ class LayoutPackStateController(
             return@synchronized _layoutState.value
         }
         val isShaded = panelId in _shadedPanels.value
-        val nextCanonicalRect = if (rect != null) {
-            enforceFloaterRect(
-                rect = rect,
-                viewport = liveViewport,
-                shaded = isShaded,
-                headerHeightDp = headerHeightDp,
-            )
-        } else {
-            current?.floatRectDp
-                ?: current?.prevFloatRectDp
-                ?: defaultCascadedFloatRect(
-                    state = state,
+        val candidateRect = rect ?: current?.floatRectDp ?: current?.prevFloatRectDp
+        val nextCanonicalRect = candidateRect?.let { target ->
+            if (hasMeasuredViewport) {
+                enforceFloaterRect(
+                    rect = target,
                     viewport = liveViewport,
-                    panelId = panelId,
+                    shaded = isShaded,
+                    headerHeightDp = headerHeightDp,
                 )
+            } else {
+                target.copy(
+                    widthDp = target.widthDp.coerceAtLeast(MIN_FLOATER_WIDTH_DP),
+                    heightDp = target.heightDp.coerceAtLeast(MIN_FLOATER_HEIGHT_DP),
+                )
+            }
         }
+        val geometry = LpLayoutModel.geometryFor(state.packKey)
+        val defaultW = geometry.floatingDefaultWidthDp.coerceAtLeast(MIN_FLOATER_WIDTH_DP)
+        val defaultH = geometry.floatingDefaultHeightDp.coerceAtLeast(MIN_FLOATER_HEIGHT_DP)
         val basePanel = current ?: LpPanelState(
             open = false,
             slot = LpDockSlot.HIDDEN,
-            widthDp = nextCanonicalRect.widthDp,
-            heightDp = nextCanonicalRect.heightDp,
+            widthDp = nextCanonicalRect?.widthDp ?: defaultW,
+            heightDp = nextCanonicalRect?.heightDp ?: defaultH,
             floatRectDp = null,
             stackIndex = 0,
         )
@@ -228,8 +232,8 @@ class LayoutPackStateController(
                 panelId to basePanel.copy(
                     open = true,
                     slot = LpDockSlot.FLOATING,
-                    widthDp = nextCanonicalRect.widthDp,
-                    heightDp = nextCanonicalRect.heightDp,
+                    widthDp = nextCanonicalRect?.widthDp ?: defaultW,
+                    heightDp = nextCanonicalRect?.heightDp ?: defaultH,
                     floatRectDp = nextCanonicalRect,
                     minimised = false,
                     prevSlot = null,
@@ -258,9 +262,41 @@ class LayoutPackStateController(
     }
 
     /**
+     * Clears any saved floating rectangle for [panelId] back to `null` in canonical state so
+     * desktop floaters return to their responsive quadrant defaults, while keeping the panel open
+     * in [LpDockSlot.FLOATING] and raising it to the front.
+     */
+    fun resetPanelFloatRect(panelId: String): LpLayoutState = updateState { state ->
+        val panelDef = LpLayoutModel.def(panelId) ?: return@updateState state
+        if (!panelDef.canFloat || panelDef.id == "world_3d") return@updateState state
+        val current = state.panels[panelId] ?: return@updateState state
+        val geometry = LpLayoutModel.geometryFor(state.packKey)
+        val defaultW = geometry.floatingDefaultWidthDp.coerceAtLeast(MIN_FLOATER_WIDTH_DP)
+        val defaultH = geometry.floatingDefaultHeightDp.coerceAtLeast(MIN_FLOATER_HEIGHT_DP)
+        val reset = state.copy(
+            panels = state.panels + (
+                panelId to current.copy(
+                    open = true,
+                    slot = LpDockSlot.FLOATING,
+                    widthDp = defaultW,
+                    heightDp = defaultH,
+                    floatRectDp = null,
+                    minimised = false,
+                    prevSlot = null,
+                    prevFloatRectDp = null,
+                )
+                ),
+        )
+        raisePanelStackIndex(reset, panelId)
+    }
+
+    /**
      * Opens a new desktop inventory floating window (`inventory`, then `inventory#2..#4`),
      * enforcing [LpLayoutModel.MAX_INVENTORY_FLOATERS]. Returns the opened panel id, or
      * `null` if the maximum number of concurrent inventory floaters is already open.
+     *
+     * Leaves `floatRectDp` as `null` for unmoved primary and secondary inventory windows so
+     * desktop quadrant and secondary-offset defaults remain responsive to viewport changes.
      */
     fun openNewInventoryFloater(): String? = synchronized(lock) {
         val state = canonicalState
@@ -272,13 +308,30 @@ class LayoutPackStateController(
         } else {
             LpLayoutModel.nextSecondaryInventoryPanelId(state)
         } ?: return@synchronized null
-        val targetRect = defaultInventoryFloaterRect(state, liveViewport, targetId)
-        val clamped = enforceFloaterRect(targetRect, liveViewport)
-        val basePanel = state.panels[targetId] ?: LpPanelState(
+        val existing = state.panels[targetId]
+        val savedRect = if (targetId == LpLayoutModel.INVENTORY_PANEL_ID) {
+            existing?.floatRectDp ?: existing?.prevFloatRectDp
+        } else {
+            null
+        }
+        val nextCanonicalRect = savedRect?.let { rect ->
+            if (hasMeasuredViewport) {
+                enforceFloaterRect(rect, liveViewport)
+            } else {
+                rect.copy(
+                    widthDp = rect.widthDp.coerceAtLeast(MIN_FLOATER_WIDTH_DP),
+                    heightDp = rect.heightDp.coerceAtLeast(MIN_FLOATER_HEIGHT_DP),
+                )
+            }
+        }
+        val geometry = LpLayoutModel.geometryFor(state.packKey)
+        val defaultW = geometry.floatingDefaultWidthDp.coerceAtLeast(MIN_FLOATER_WIDTH_DP)
+        val defaultH = geometry.floatingDefaultHeightDp.coerceAtLeast(MIN_FLOATER_HEIGHT_DP)
+        val basePanel = existing ?: LpPanelState(
             open = false,
             slot = LpDockSlot.HIDDEN,
-            widthDp = clamped.widthDp,
-            heightDp = clamped.heightDp,
+            widthDp = nextCanonicalRect?.widthDp ?: defaultW,
+            heightDp = nextCanonicalRect?.heightDp ?: defaultH,
             floatRectDp = null,
             stackIndex = 0,
         )
@@ -287,9 +340,9 @@ class LayoutPackStateController(
                 targetId to basePanel.copy(
                     open = true,
                     slot = LpDockSlot.FLOATING,
-                    widthDp = clamped.widthDp,
-                    heightDp = clamped.heightDp,
-                    floatRectDp = clamped,
+                    widthDp = nextCanonicalRect?.widthDp ?: defaultW,
+                    heightDp = nextCanonicalRect?.heightDp ?: defaultH,
+                    floatRectDp = nextCanonicalRect,
                     minimised = false,
                     prevSlot = null,
                     prevFloatRectDp = null,
@@ -471,73 +524,6 @@ class LayoutPackStateController(
         if (target.stackIndex > maxOther) return state
         return state.copy(
             panels = state.panels + (panelId to target.copy(stackIndex = maxOther + 1)),
-        )
-    }
-
-    private fun defaultInventoryFloaterRect(
-        state: LpLayoutState,
-        viewport: LpViewport,
-        panelId: String,
-    ): LpRect {
-        val geometry = LpLayoutModel.geometryFor(state.packKey)
-        val defaultW = geometry.floatingDefaultWidthDp.coerceAtLeast(MIN_FLOATER_WIDTH_DP)
-        val defaultH = geometry.floatingDefaultHeightDp.coerceAtLeast(MIN_FLOATER_HEIGHT_DP)
-        val instanceNumber = LpLayoutModel.inventoryInstanceNumber(panelId) ?: 1
-        if (instanceNumber <= 1) {
-            val existing = state.panels[panelId]
-            return existing?.floatRectDp
-                ?: existing?.prevFloatRectDp
-                ?: defaultCascadedFloatRect(state = state, viewport = viewport, panelId = panelId)
-        }
-        val primaryRect = state.panels[LpLayoutModel.INVENTORY_PANEL_ID]?.floatRectDp
-        val offsetIndex = instanceNumber - 1
-        val candidate = if (primaryRect != null) {
-            // Place Inventory #2 side-by-side when viewport width allows; otherwise stagger.
-            val sideBySideX = primaryRect.xDp + primaryRect.widthDp + 16
-            if (instanceNumber == 2 && sideBySideX + primaryRect.widthDp <= viewport.width) {
-                LpRect(
-                    xDp = sideBySideX,
-                    yDp = primaryRect.yDp,
-                    widthDp = primaryRect.widthDp,
-                    heightDp = primaryRect.heightDp,
-                )
-            } else {
-                val step = offsetIndex * LpLayoutModel.FLOAT_CASCADE_DP
-                LpRect(
-                    xDp = primaryRect.xDp + step,
-                    yDp = primaryRect.yDp + step,
-                    widthDp = primaryRect.widthDp,
-                    heightDp = primaryRect.heightDp,
-                )
-            }
-        } else {
-            val step = offsetIndex * LpLayoutModel.FLOAT_CASCADE_DP
-            LpRect(
-                xDp = 48 + step,
-                yDp = 48 + step,
-                widthDp = defaultW,
-                heightDp = defaultH,
-            )
-        }
-        return enforceFloaterRect(candidate, viewport)
-    }
-
-    private fun defaultCascadedFloatRect(
-        state: LpLayoutState,
-        viewport: LpViewport,
-        panelId: String,
-    ): LpRect {
-        val geometry = LpLayoutModel.geometryFor(state.packKey)
-        val defaultW = geometry.floatingDefaultWidthDp.coerceAtLeast(MIN_FLOATER_WIDTH_DP)
-        val defaultH = geometry.floatingDefaultHeightDp.coerceAtLeast(MIN_FLOATER_HEIGHT_DP)
-        val openFloaterCount = state.panels.values.count { it.open && it.slot == LpDockSlot.FLOATING }
-        val registryIndex = LpLayoutModel.REGISTRY.indexOfFirst { it.id == panelId }.coerceAtLeast(0)
-        val step = ((openFloaterCount + registryIndex) % 8) * LpLayoutModel.FLOAT_CASCADE_DP
-        val baseX = 32 + step
-        val baseY = 32 + step
-        return enforceFloaterRect(
-            LpRect(xDp = baseX, yDp = baseY, widthDp = defaultW, heightDp = defaultH),
-            viewport,
         )
     }
 

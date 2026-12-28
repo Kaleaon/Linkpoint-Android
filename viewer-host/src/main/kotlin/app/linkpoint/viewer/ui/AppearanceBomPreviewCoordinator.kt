@@ -74,6 +74,7 @@ class AppearanceBomPreviewCoordinator(
     private val activeTokens = HashMap<Int, Long>()
     private val loadingSlotsByBaked = HashMap<Int, Set<Int>>()
     private val fetchedWearableCache = LinkedHashMap<WearableCacheKey, LLWearable>()
+    private val ephemeralAlphaMasks = LinkedHashMap<Int, J2kImage>()
 
     private val _loadingTextureSlots = MutableStateFlow<Set<Int>>(emptySet())
 
@@ -181,6 +182,65 @@ class AppearanceBomPreviewCoordinator(
     }
 
     /**
+     * Push ephemeral client-only BoM alpha mask overlays (keyed by alpha `ETextureIndex`, e.g.,
+     * `HEAD_ALPHA`, `UPPER_ALPHA`, `LOWER_ALPHA`, `EYES_ALPHA`, `HAIR_ALPHA`) into the live BoM
+     * composite preview without mutating authoritative avatar appearance or user-managed Studio
+     * BoM bindings.
+     *
+     * Channels whose ephemeral alpha mask is removed are cleanly restored (re-composited if
+     * another dirty wearable draft targets that channel, or cleared and evicted otherwise).
+     */
+    fun setEphemeralAlphaMaskPreviews(masksByTeIndex: Map<Int, J2kImage>) {
+        val validMasks = LinkedHashMap<Int, J2kImage>()
+        val nextBakedToLoading = LinkedHashMap<Int, LinkedHashSet<Int>>()
+        for ((teIndex, image) in masksByTeIndex) {
+            val slot = AvatarTextureSlots.slotByIndex(teIndex) ?: continue
+            if (!slot.isAlphaMask) continue
+            validMasks[teIndex] = image
+            val _ = nextBakedToLoading.getOrPut(slot.bakedIndex) { LinkedHashSet() }.add(teIndex)
+        }
+
+        val previousBakedIndices: Set<Int>
+        synchronized(lock) {
+            previousBakedIndices = ephemeralAlphaMasks.keys
+                .mapNotNullTo(LinkedHashSet()) { te -> AvatarTextureSlots.slotByIndex(te)?.bakedIndex }
+            ephemeralAlphaMasks.clear()
+            ephemeralAlphaMasks.putAll(validMasks)
+        }
+
+        val editorState = editorStateProvider()
+        val allAffectedBakedIndices = LinkedHashSet<Int>().apply {
+            val _ = addAll(previousBakedIndices)
+            val _ = addAll(nextBakedToLoading.keys)
+        }
+        for (bakedIndex in allAffectedBakedIndices) {
+            val bakedLayer = BakedTextureLayer.fromBakeIndex(bakedIndex) ?: continue
+            val loadingIndices = nextBakedToLoading[bakedIndex]
+            if (!loadingIndices.isNullOrEmpty()) {
+                scheduleComposite(
+                    bakedLayer = bakedLayer,
+                    loadingTeIndices = loadingIndices,
+                )
+            } else if (hasOtherDirtyWearableForBakedSlot(editorState, bakedLayer.textureEntrySlot)) {
+                scheduleComposite(
+                    bakedLayer = bakedLayer,
+                    loadingTeIndices = emptySet(),
+                )
+            } else {
+                clearBakedSlot(bakedLayer.textureEntrySlot)
+            }
+        }
+    }
+
+    /**
+     * Clear all ephemeral alpha mask overlays and restore affected baked channels without touching
+     * user-managed Studio BoM bindings.
+     */
+    fun clearEphemeralAlphaMaskPreviews() {
+        setEphemeralAlphaMaskPreviews(emptyMap())
+    }
+
+    /**
      * Observe [draftState] and clear all owned BoM preview overrides whenever
      * [BodyShapeEditorState.dirtySlots] becomes empty while this coordinator still holds owned
      * previews or in-flight composite jobs (for example, on `selfId` changes, `reset`,
@@ -191,7 +251,8 @@ class AppearanceBomPreviewCoordinator(
     fun attachDraftLifecycleObserver(draftState: StateFlow<BodyShapeEditorState>) {
         val _ = scope.launch {
             draftState.collect { state ->
-                if (state.dirtySlots.isEmpty()) {
+                val hasAlphaMasks = synchronized(lock) { ephemeralAlphaMasks.isNotEmpty() }
+                if (state.dirtySlots.isEmpty() && !hasAlphaMasks) {
                     if (hasOwnedPreviews()) {
                         clearAll()
                     }
@@ -205,7 +266,9 @@ class AppearanceBomPreviewCoordinator(
                     }
                 }
                 for (bakedSlot in trackedBakedSlots) {
-                    if (!hasOtherDirtyWearableForBakedSlot(state, bakedSlot)) {
+                    if (!hasOtherDirtyWearableForBakedSlot(state, bakedSlot) &&
+                        !hasEphemeralAlphaMaskForBakedSlot(bakedSlot)
+                    ) {
                         clearBakedSlot(bakedSlot)
                     }
                 }
@@ -266,6 +329,7 @@ class AppearanceBomPreviewCoordinator(
             ownedSnapshot = ownedPreviewIds.entries.map { it.key to it.value }
             ownedPreviewIds.clear()
             fetchedWearableCache.clear()
+            ephemeralAlphaMasks.clear()
             publishLoadingSlotsLocked()
         }
         for (job in jobsToCancel) {
@@ -430,6 +494,20 @@ class AppearanceBomPreviewCoordinator(
                         ),
                     )
                 }
+            }
+        }
+        val alphaSlotsForBaked = bakedLayer.textureSlotsFor(WearableType.ALPHA)
+        if (alphaSlotsForBaked.isNotEmpty()) {
+            val activeEphemeralMasks = synchronized(lock) {
+                alphaSlotsForBaked.mapNotNull { slotEntry -> ephemeralAlphaMasks[slotEntry.teIndex] }
+            }
+            for (maskImage in activeEphemeralMasks) {
+                val _ = inputs.add(
+                    AvatarLayerCompositor.LayerInput(
+                        image = maskImage,
+                        isAlphaMask = true,
+                    ),
+                )
             }
         }
         return LayerInputCollectionOutcome.Ready(inputs)
@@ -600,6 +678,13 @@ class AppearanceBomPreviewCoordinator(
         bakedSlot: Int,
     ): Boolean = editorState.dirtySlots.any { (dirtyType, _) ->
         bakedSlot in AvatarTextureSlots.affectedBakedSlots(dirtyType)
+    }
+
+    private fun hasEphemeralAlphaMaskForBakedSlot(bakedSlot: Int): Boolean = synchronized(lock) {
+        ephemeralAlphaMasks.keys.any { teIndex ->
+            val bakedIndex = AvatarTextureSlots.slotByIndex(teIndex)?.bakedIndex ?: return@any false
+            AvatarTextureSlots.bakedIndexToSlot(bakedIndex) == bakedSlot
+        }
     }
 
     private fun publishLoadingSlotsLocked() {
