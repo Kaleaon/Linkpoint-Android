@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -103,7 +103,7 @@ internal fun AutomationRuleCard(
                 ThemedButton(
                     onClick = onEdit,
                     variant = ThemedButtonVariant.TEXT,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                    contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("automation_rule_edit_${rule.id}"),
@@ -114,7 +114,7 @@ internal fun AutomationRuleCard(
                 ThemedButton(
                     onClick = onDelete,
                     variant = ThemedButtonVariant.TEXT,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                    contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("automation_rule_delete_${rule.id}"),

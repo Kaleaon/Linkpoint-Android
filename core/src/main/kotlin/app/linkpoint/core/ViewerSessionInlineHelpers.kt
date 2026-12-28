@@ -336,6 +336,13 @@ internal fun ViewerSession.setMaxBandwidthKbpsImpl(kbps: Int) {
     }
 }
 
+internal fun ViewerSession.isTouchGrabActiveImpl(localId: Long): Boolean = synchronized(touchGrabLock) {
+    activeTouchGrab?.localId == localId
+}
+
+internal fun ViewerSession.hasAbuseReportScreenshotCapabilityImpl(): Boolean = _state.value == ConnectionState.CONNECTED &&
+    !_capabilities.value["SendUserReportWithScreenshot"].isNullOrBlank()
+
 // ---- Extracted companion helper implementations ----------------------------------------------
 
 internal fun chunkObjectDetachIdsImpl(
