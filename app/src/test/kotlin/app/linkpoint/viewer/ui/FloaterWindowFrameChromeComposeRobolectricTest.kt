@@ -90,6 +90,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -1742,6 +1743,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         var isShaded by mutableStateOf(false)
         var capturedChrome: ResolvedFloaterChrome? = null
         var capturedRootView: View? = null
+        var capturedDensity: Density? = null
 
         composeRule.setContent {
             LinkpointTheme(
@@ -1749,6 +1751,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                 layout = LayoutPacks.RULE_RAIL,
             ) {
                 capturedRootView = LocalView.current
+                capturedDensity = LocalDensity.current
                 capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
                     isActive = isFocused,
                     isShaded = isShaded,
@@ -1777,6 +1780,9 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         }
 
         val rootView = requireNotNull(capturedRootView)
+        val density = requireNotNull(capturedDensity)
+        var focusedExpandedCorners: List<Int>? = null
+        var unfocusedExpandedCorners: List<Int>? = null
         for ((focusedState, shadedState) in listOf(
             true to false,
             false to false,
@@ -1795,6 +1801,35 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("floater_art_deco_frame_art_deco_states").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("floater_titlebar_art_deco_states").assertIsDisplayed()
 
+            val frameSamples = captureArtDecoFramePixelSamples(
+                rootView = rootView,
+                tag = "floater_art_deco_frame_art_deco_states",
+                density = density,
+                shaded = shadedState,
+            )
+            val stateLabel = "focused=$focusedState, shaded=$shadedState"
+            frameSamples.cornerPixels.forEachIndexed { index, pixel ->
+                assertNotEquals(
+                    "Art Deco stepped corner bracket #$index ($stateLabel) must differ from interior surface fill",
+                    frameSamples.interiorFill,
+                    pixel,
+                )
+            }
+            frameSamples.perimeterPixels.forEachIndexed { index, pixel ->
+                assertNotEquals(
+                    "Art Deco outer perimeter edge #$index ($stateLabel) must differ from interior surface fill",
+                    frameSamples.interiorFill,
+                    pixel,
+                )
+            }
+            if (!shadedState) {
+                if (focusedState) {
+                    focusedExpandedCorners = frameSamples.cornerPixels
+                } else {
+                    unfocusedExpandedCorners = frameSamples.cornerPixels
+                }
+            }
+
             if (shadedState) {
                 composeRule.onNodeWithTag("floater_art_deco_divider_art_deco_states").assertDoesNotExist()
                 composeRule.onNodeWithTag("floater_body_art_deco_states").assertDoesNotExist()
@@ -1804,15 +1839,23 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
 
                 // Expanded titlebar must not paint a duplicate 2dp bottom rule above ArtDecoRuleHeaderDivider.
                 val titlebarBitmap = captureNodeBitmap(rootView, "floater_titlebar_art_deco_states")
-                val midX = titlebarBitmap.width / 2
-                val bottomPx = titlebarBitmap.getPixel(midX, titlebarBitmap.height - 1)
-                assertEquals(
-                    "Expanded Art Deco titlebar (focused=$focusedState) must not draw a duplicate bottom stroke",
-                    chrome.titleBarBackground.toArgb(),
-                    bottomPx,
-                )
+                try {
+                    val midX = titlebarBitmap.width / 2
+                    val bottomPx = titlebarBitmap.getPixel(midX, titlebarBitmap.height - 1)
+                    assertEquals(
+                        "Expanded Art Deco titlebar (focused=$focusedState) must not draw a duplicate bottom stroke",
+                        chrome.titleBarBackground.toArgb(),
+                        bottomPx,
+                    )
+                } finally {
+                    titlebarBitmap.recycle()
+                }
             }
         }
+        assertTrue(
+            "Focused expanded Art Deco corner brackets must differ from unfocused expanded state",
+            requireNotNull(focusedExpandedCorners) != requireNotNull(unfocusedExpandedCorners),
+        )
     }
 
     @Test
@@ -4015,5 +4058,65 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
         val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
         return Bitmap.createBitmap(fullBitmap, left, top, width, height)
+    }
+
+    private data class ArtDecoFramePixelSamples(
+        val topLeftCorner: Int,
+        val topRightCorner: Int,
+        val bottomLeftCorner: Int,
+        val bottomRightCorner: Int,
+        val topPerimeter: Int,
+        val bottomPerimeter: Int,
+        val leftPerimeter: Int,
+        val rightPerimeter: Int,
+        val interiorFill: Int,
+    ) {
+        val cornerPixels: List<Int>
+            get() = listOf(topLeftCorner, topRightCorner, bottomLeftCorner, bottomRightCorner)
+
+        val perimeterPixels: List<Int>
+            get() = listOf(topPerimeter, bottomPerimeter, leftPerimeter, rightPerimeter)
+    }
+
+    private fun captureArtDecoFramePixelSamples(
+        rootView: View,
+        tag: String,
+        density: Density,
+        shaded: Boolean,
+    ): ArtDecoFramePixelSamples {
+        val bitmap = captureNodeBitmap(rootView, tag)
+        return try {
+            with(density) {
+                val w = bitmap.width.toFloat()
+                val h = bitmap.height.toFloat()
+                val bracketPx = 1.5.dp.toPx().coerceIn(1f, 2.dp.toPx())
+                val halfBracket = bracketPx / 2f
+                val maxCornerSpan = (minOf(w, h) * 0.22f).coerceAtLeast(2f)
+                val outerLen = 10.dp.toPx().coerceAtMost(maxCornerSpan)
+                val insetPx = 3.dp.toPx().coerceAtMost(maxCornerSpan * 0.45f)
+                val armOffset = (halfBracket + minOf(outerLen * 0.5f, insetPx.coerceAtLeast(1f)))
+                    .roundToInt()
+                    .coerceIn(1, (bitmap.width / 2 - 1).coerceAtLeast(1))
+                val topEdgeY = (halfBracket * 0.5f).toInt().coerceIn(0, bitmap.height - 1)
+                val bottomEdgeY = (bitmap.height - 1 - topEdgeY).coerceIn(0, bitmap.height - 1)
+                val leftEdgeX = (halfBracket * 0.5f).toInt().coerceIn(0, bitmap.width - 1)
+                val rightEdgeX = (bitmap.width - 1 - leftEdgeX).coerceIn(0, bitmap.width - 1)
+                val interiorY = if (shaded) bitmap.height / 2 else (bitmap.height * 3) / 4
+
+                ArtDecoFramePixelSamples(
+                    topLeftCorner = bitmap.getPixel(armOffset, topEdgeY),
+                    topRightCorner = bitmap.getPixel(bitmap.width - 1 - armOffset, topEdgeY),
+                    bottomLeftCorner = bitmap.getPixel(armOffset, bottomEdgeY),
+                    bottomRightCorner = bitmap.getPixel(bitmap.width - 1 - armOffset, bottomEdgeY),
+                    topPerimeter = bitmap.getPixel(bitmap.width / 2, topEdgeY),
+                    bottomPerimeter = bitmap.getPixel(bitmap.width / 2, bottomEdgeY),
+                    leftPerimeter = bitmap.getPixel(leftEdgeX, bitmap.height / 2),
+                    rightPerimeter = bitmap.getPixel(rightEdgeX, bitmap.height / 2),
+                    interiorFill = bitmap.getPixel(bitmap.width / 2, interiorY),
+                )
+            }
+        } finally {
+            bitmap.recycle()
+        }
     }
 }
