@@ -685,9 +685,7 @@ class StudioPlanRezCoordinator(
                             updatedAtUtc = Instant.now().toString(),
                         )
                         manifestDirty = true
-                        if (!applyResult.hasDeferredMaterials) {
-                            persistManifestSnapshot()
-                        }
+                        persistManifestSnapshot()
                     }
                 } else {
                     onProgress(
@@ -772,6 +770,23 @@ class StudioPlanRezCoordinator(
                     }
 
                     val liveBeforeApply = session.scene.get(assignedLocalId)
+                    val preApplyFullId = liveBeforeApply?.fullId
+                    if (preApplyFullId != null &&
+                        session.hasObjectMediaCapability &&
+                        prim.mediaEntries.any { it != null }
+                    ) {
+                        manifestPrims[prim.localId] = StudioBuildSyncPrimRecord(
+                            localPrimId = prim.localId,
+                            gridFullId = preApplyFullId.toString(),
+                            lastGridLocalId = assignedLocalId,
+                            lastSyncedPropertyHash = "",
+                            lastLivePropertyHash = null,
+                            isLinksetRoot = isRoot,
+                            updatedAtUtc = Instant.now().toString(),
+                        )
+                        manifestDirty = true
+                        persistManifestSnapshot()
+                    }
                     val applyResult = propertyApplier.applyPrimProperties(
                         localId = assignedLocalId,
                         fullId = liveBeforeApply?.fullId,
@@ -823,9 +838,7 @@ class StudioPlanRezCoordinator(
                             updatedAtUtc = Instant.now().toString(),
                         )
                         manifestDirty = true
-                        if (!applyResult.hasDeferredMaterials) {
-                            persistManifestSnapshot()
-                        }
+                        persistManifestSnapshot()
                     }
                     completedSteps += 1
                 }
@@ -837,6 +850,31 @@ class StudioPlanRezCoordinator(
                 val flushResult = propertyApplier.flushPendingMaterials(
                     pendingMaterials = pendingMaterials,
                     expectedRegionId = regionId,
+                    onChunkFlushed = { touchedProjectPrimIds ->
+                        var chunkChanged = false
+                        for (projectPrimId in touchedProjectPrimIds) {
+                            val existingRecord = manifestPrims[projectPrimId] ?: continue
+                            val liveObj = liveLocalIdsByProjectPrim[projectPrimId]?.let { session.scene.get(it) } ?: continue
+                            val cachedProps = liveObj.fullId?.let { session.objectProperties.value[it] }
+                            val refreshedProps = resolveAppliedObjectPropertiesOrCached(
+                                fullId = liveObj.fullId,
+                                prim = projectPrimsById[projectPrimId],
+                                cachedProps = cachedProps,
+                            )
+                            val refreshedLiveHash = computeLiveObjectHash(liveObj, session.scene, refreshedProps)
+                            if (existingRecord.lastLivePropertyHash != refreshedLiveHash) {
+                                manifestPrims[projectPrimId] = existingRecord.copy(
+                                    lastLivePropertyHash = refreshedLiveHash,
+                                    updatedAtUtc = Instant.now().toString(),
+                                )
+                                manifestDirty = true
+                                chunkChanged = true
+                            }
+                        }
+                        if (chunkChanged) {
+                            persistManifestSnapshot()
+                        }
+                    },
                 )
                 when (flushResult) {
                     MaterialBatchFlushResult.Disconnected -> {

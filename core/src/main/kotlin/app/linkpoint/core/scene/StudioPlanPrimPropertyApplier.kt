@@ -345,6 +345,7 @@ internal class StudioPlanPrimPropertyApplier(
     suspend fun flushPendingMaterials(
         pendingMaterials: PendingMaterialBatches,
         expectedRegionId: String,
+        onChunkFlushed: suspend (touchedProjectPrimIds: Set<Long>) -> Unit = {},
     ): MaterialBatchFlushResult {
         val failedMaterialPrimIds = HashSet<Long>()
         for (chunk in pendingMaterials.pbrApplies.chunked(MAX_MATERIAL_UPDATES)) {
@@ -362,8 +363,12 @@ internal class StudioPlanPrimPropertyApplier(
                     val _ = failedMaterialPrimIds.add(entry.projectPrimId)
                 }
             }
-            if (chunkQueuedPrimIds.isNotEmpty() && !session.flushMaterialUpdates()) {
-                val _ = failedMaterialPrimIds.addAll(chunkQueuedPrimIds)
+            if (chunkQueuedPrimIds.isNotEmpty()) {
+                if (session.flushMaterialUpdates()) {
+                    onChunkFlushed(chunkQueuedPrimIds)
+                } else {
+                    val _ = failedMaterialPrimIds.addAll(chunkQueuedPrimIds)
+                }
             }
         }
 
@@ -382,8 +387,12 @@ internal class StudioPlanPrimPropertyApplier(
                     val _ = failedMaterialPrimIds.add(entry.projectPrimId)
                 }
             }
-            if (chunkQueuedPrimIds.isNotEmpty() && !session.flushMaterialUpdates()) {
-                val _ = failedMaterialPrimIds.addAll(chunkQueuedPrimIds)
+            if (chunkQueuedPrimIds.isNotEmpty()) {
+                if (session.flushMaterialUpdates()) {
+                    onChunkFlushed(chunkQueuedPrimIds)
+                } else {
+                    val _ = failedMaterialPrimIds.addAll(chunkQueuedPrimIds)
+                }
             }
         }
 
@@ -398,6 +407,14 @@ internal class StudioPlanPrimPropertyApplier(
             if (!committed) {
                 for (itemEntry in chunk) {
                     val _ = failedMaterialPrimIds.add(itemEntry.projectPrimId)
+                }
+            } else {
+                val chunkPrimIds = LinkedHashSet<Long>(chunk.size)
+                for (itemEntry in chunk) {
+                    val _ = chunkPrimIds.add(itemEntry.projectPrimId)
+                }
+                if (chunkPrimIds.isNotEmpty()) {
+                    onChunkFlushed(chunkPrimIds)
                 }
             }
         }
