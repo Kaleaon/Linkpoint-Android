@@ -287,6 +287,8 @@ class GlesWorldRenderer(
     internal val riggedCompactedActiveJoints = HashMap<GlesRiggedMeshCacheKey, List<IntArray?>>()
     internal val riggedMeshCompactedActiveJoints = HashMap<GlesRiggedMeshCacheKey, IntArray>()
     internal var jellyDollSilhouetteBufs: List<GlesMeshBuffer>? = null
+    internal val pendingRetiredJellyDollSilhouetteBufs: MutableSet<GlesMeshBuffer> =
+        DeferredSharedBufferRetirement.newPendingSet()
     internal val riggedMeshCache = BoundedGpuGeometryCache<GlesRiggedMeshCacheKey, GlesMeshBuffer>(
         maxEntries = memoryBudgetProfile.gpuRiggedMeshCacheEntries,
         maxEstimatedBytes = memoryBudgetProfile.gpuRiggedMeshCacheBytes,

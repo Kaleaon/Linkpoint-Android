@@ -152,7 +152,7 @@ internal class ViewerSessionHoverHeightSync(
             return
         }
 
-        if (!isSelfAppearancePopulatedForLegacyHover(session.scene.avatarAppearance(myId))) {
+        if (!isSelfAppearancePopulatedForLegacySync(session.scene.avatarAppearance(myId))) {
             val populated = awaitPopulatedSelfAppearance(
                 myId = myId,
                 expectedGeneration = expectedGeneration,
@@ -180,7 +180,7 @@ internal class ViewerSessionHoverHeightSync(
                     generation != expectedGeneration ||
                     session.circuit !== expectedCircuit -> false
 
-                isSelfAppearancePopulatedForLegacyHover(appearance) -> true
+                isSelfAppearancePopulatedForLegacySync(appearance) -> true
 
                 else -> null
             }
@@ -198,6 +198,6 @@ internal class ViewerSessionHoverHeightSync(
          * legacy `AgentSetAppearance` never transmits `VisualParams.defaultParams()` or
          * `IMG_DEFAULT_AVATAR` for a cleared or hover-only scene entry.
          */
-        fun isSelfAppearancePopulatedForLegacyHover(appearance: AvatarAppearanceState?): Boolean = appearance != null && appearance.persistedVisualParams.isNotEmpty()
+        fun isSelfAppearancePopulatedForLegacyHover(appearance: AvatarAppearanceState?): Boolean = isSelfAppearancePopulatedForLegacySync(appearance)
     }
 }

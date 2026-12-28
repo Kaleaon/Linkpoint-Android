@@ -407,7 +407,10 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     foliageCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
     meshCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
     riggedMeshCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
-    jellyDollSilhouetteBufs = null
+    DeferredSharedBufferRetirement.clearWithoutDestroy(
+        pendingRetirement = pendingRetiredJellyDollSilhouetteBufs,
+        setCurrent = { jellyDollSilhouetteBufs = it },
+    )
     sculptCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
     waterPrimRenderer.resetAfterContextLoss()
     waterPrimSyncCache.markDirty()
@@ -974,6 +977,7 @@ internal fun GlesWorldRenderer.drainPendingTrim(fromStoppedHandler: Boolean = fa
             meshCache.sweepPending(activeBuffers) { it.destroy() }
             riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
             sculptCache.sweepPending(activeBuffers) { it.destroy() }
+            val _ = sweepRetiredJellyDollSilhouetteBuffers(activeBuffers)
             if (!renderDebugFilter.showWireframe) {
                 evictWireframeBuffersAndIndices(activeBuffers)
             }
@@ -1277,6 +1281,7 @@ internal fun GlesWorldRenderer.evictInactiveCachesOnRegionChange() {
             meshCache.sweepPending(activeBuffers) { it.destroy() }
             riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
             sculptCache.sweepPending(activeBuffers) { it.destroy() }
+            val _ = sweepRetiredJellyDollSilhouetteBuffers(activeBuffers)
         },
         clearSculptFaceCache = { pickingSupport.clearSculptFaceCache() },
         evictInactiveTextures = { textures?.evictInactiveOnRegionChange() },
@@ -1300,17 +1305,19 @@ internal fun GlesWorldRenderer.invalidateGeometryCachesMissingWireframeIndices()
     val _ = sculptCache.evictMatchingFaces(lacksWireframeIndices)
     val _ = meshCache.evictMatchingFaces(lacksWireframeIndices)
     val _ = riggedMeshCache.evictMatchingFaces(lacksWireframeIndices)
+    val _ = DeferredSharedBufferRetirement.retireIfMatching(
+        current = jellyDollSilhouetteBufs,
+        pendingRetirement = pendingRetiredJellyDollSilhouetteBufs,
+        predicate = lacksWireframeIndices,
+        setCurrent = { jellyDollSilhouetteBufs = it },
+    )
     val activeBuffers = collectActiveMeshBuffers()
-    val currentJellyBufs = jellyDollSilhouetteBufs
-    if (currentJellyBufs != null && lacksWireframeIndices(currentJellyBufs) && currentJellyBufs.none { it in activeBuffers }) {
-        for (buf in currentJellyBufs) buf.destroy()
-        jellyDollSilhouetteBufs = null
-    }
     val _ = primCache.sweepPending(activeBuffers) { it.destroy() }
     val _ = foliageCache.sweepPending(activeBuffers) { it.destroy() }
     val _ = sculptCache.sweepPending(activeBuffers) { it.destroy() }
     val _ = meshCache.sweepPending(activeBuffers) { it.destroy() }
     val _ = riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
+    val _ = sweepRetiredJellyDollSilhouetteBuffers(activeBuffers)
 }
 
 /** Releases lazily-allocated wireframe IBO/VAOs and retained CPU triangle indices across all active and cached mesh buffers. */
@@ -1323,7 +1330,11 @@ internal fun GlesWorldRenderer.evictWireframeBuffersAndIndices(
     foliageCache.collectAllFaces(allBuffers)
     meshCache.collectAllFaces(allBuffers)
     riggedMeshCache.collectAllFaces(allBuffers)
-    jellyDollSilhouetteBufs?.let { allBuffers.addAll(it) }
+    DeferredSharedBufferRetirement.collectAll(
+        current = jellyDollSilhouetteBufs,
+        pendingRetirement = pendingRetiredJellyDollSilhouetteBufs,
+        out = allBuffers,
+    )
     sculptCache.collectAllFaces(allBuffers)
     for (buf in allBuffers) {
         buf.destroyWireframeBuffers()
@@ -1380,21 +1391,31 @@ internal fun GlesWorldRenderer.touchDrawnTextures(d: GlesDrawnObject) {
     for (id in d.appliedSpecularColorIds) if (id != null) tex.touch(id)
 }
 
+internal fun GlesWorldRenderer.sweepRetiredJellyDollSilhouetteBuffers(
+    activeBuffers: Set<GlesMeshBuffer>,
+): Int = DeferredSharedBufferRetirement.sweepPending(
+    current = jellyDollSilhouetteBufs,
+    pendingRetirement = pendingRetiredJellyDollSilhouetteBufs,
+    activeFaces = activeBuffers,
+) { it.destroy() }
+
 internal fun GlesWorldRenderer.reclaimRetiredGeometry() {
     if (primCache.pendingRetirementCount == 0 &&
         foliageCache.pendingRetirementCount == 0 &&
         meshCache.pendingRetirementCount == 0 &&
         riggedMeshCache.pendingRetirementCount == 0 &&
-        sculptCache.pendingRetirementCount == 0
+        sculptCache.pendingRetirementCount == 0 &&
+        pendingRetiredJellyDollSilhouetteBufs.isEmpty()
     ) {
         return
     }
     val activeBuffers = collectActiveMeshBuffers()
-    primCache.sweepPending(activeBuffers) { it.destroy() }
-    foliageCache.sweepPending(activeBuffers) { it.destroy() }
-    meshCache.sweepPending(activeBuffers) { it.destroy() }
-    riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
-    sculptCache.sweepPending(activeBuffers) { it.destroy() }
+    val _ = primCache.sweepPending(activeBuffers) { it.destroy() }
+    val _ = foliageCache.sweepPending(activeBuffers) { it.destroy() }
+    val _ = meshCache.sweepPending(activeBuffers) { it.destroy() }
+    val _ = riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
+    val _ = sculptCache.sweepPending(activeBuffers) { it.destroy() }
+    val _ = sweepRetiredJellyDollSilhouetteBuffers(activeBuffers)
 }
 
 internal fun GlesWorldRenderer.createTouchController(): ViewportTouchController {
@@ -1518,8 +1539,11 @@ internal fun GlesWorldRenderer.destroyImpl() {
         foliageCache.destroyAll { it.destroy() }
         meshCache.destroyAll { it.destroy() }
         riggedMeshCache.destroyAll { it.destroy() }
-        jellyDollSilhouetteBufs?.forEach { it.destroy() }
-        jellyDollSilhouetteBufs = null
+        DeferredSharedBufferRetirement.destroyAll(
+            current = jellyDollSilhouetteBufs,
+            pendingRetirement = pendingRetiredJellyDollSilhouetteBufs,
+            setCurrent = { jellyDollSilhouetteBufs = it },
+        ) { it.destroy() }
         sculptCache.destroyAll { it.destroy() }
         waterPrimRenderer.destroy()
         parcelOverlayRenderer.destroy()

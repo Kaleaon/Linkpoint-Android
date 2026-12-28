@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
@@ -43,6 +45,7 @@ import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertFalse
@@ -53,6 +56,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import kotlin.math.abs
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -611,5 +615,64 @@ class CompactChromeScrollContractModalRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("gesture_editor_name_input").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("gesture_editor_trigger_input").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun viewportBoundedAspectRatioWithFractionalWidthDoesNotDoubleShrink() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .viewportBoundedAspectRatio(
+                                    ratio = 16f / 9f,
+                                    compactHeightFraction = SHARED_MEDIA_COMPACT_HEIGHT_FRACTION,
+                                    minHeight = SHARED_MEDIA_COMPACT_MIN_HEIGHT,
+                                    widthFraction = sharedMediaCanvasWidthFraction(twoColumn = true),
+                                )
+                                .testTag("bounded_canvas_capped"),
+                        )
+                    }
+                    Box(Modifier.width(360.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .viewportBoundedAspectRatio(
+                                    ratio = 16f / 9f,
+                                    compactHeightFraction = SHARED_MEDIA_COMPACT_HEIGHT_FRACTION,
+                                    minHeight = SHARED_MEDIA_COMPACT_MIN_HEIGHT,
+                                    widthFraction = sharedMediaCanvasWidthFraction(twoColumn = true),
+                                )
+                                .testTag("bounded_canvas_below_cap"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // On 640x360 landscape: maxHeight = max(360 * 0.50, 140) = 180.dp, maxWidth = 180 * 16/9 = 320.dp.
+        // With availableWidth = 640.dp and widthFraction = 0.75f: minOf(480.dp, 320.dp) = 320.dp (not 240.dp).
+        val cappedBounds = composeRule.onNodeWithTag("bounded_canvas_capped")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected capped viewportBoundedAspectRatio width to reach 320.dp without double shrinking, got ${cappedBounds.width}",
+            abs(cappedBounds.width.value - 320f) <= 1.5f,
+        )
+        assertTrue(
+            "Expected capped viewportBoundedAspectRatio height to match 180.dp, got ${cappedBounds.height}",
+            abs(cappedBounds.height.value - 180f) <= 1.5f,
+        )
+
+        // With availableWidth = 360.dp and widthFraction = 0.75f: minOf(270.dp, 320.dp) = 270.dp.
+        val belowCapBounds = composeRule.onNodeWithTag("bounded_canvas_below_cap")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected below-cap viewportBoundedAspectRatio width to honor 0.75f (270.dp), got ${belowCapBounds.width}",
+            abs(belowCapBounds.width.value - 270f) <= 1.5f,
+        )
     }
 }
