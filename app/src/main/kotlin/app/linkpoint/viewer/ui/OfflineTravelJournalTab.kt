@@ -5,7 +5,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,10 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -63,9 +58,12 @@ import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
-import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
-import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -76,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -195,7 +194,7 @@ internal fun OfflineTravelJournalTab(
                             .testTag("offline_hub_journal_search_clear"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Clear,
+                            imageVector = LinkpointIcons.Action.ClearInput,
                             contentDescription = stringResource(R.string.offline_hub_journal_clear_search_cd),
                         )
                     }
@@ -227,9 +226,9 @@ internal fun OfflineTravelJournalTab(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
-                        contentAlignment = Alignment.Center,
+                        contentAlignment = Alignment.TopStart,
                     ) {
-                        LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline)
+                        SkeletonCardList(modifier = Modifier.fillMaxWidth())
                     }
                 }
 
@@ -255,12 +254,14 @@ internal fun OfflineTravelJournalTab(
                 }
 
                 else -> {
+                    val look = LocalLinkpointLook.current
+                    val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
                             .testTag("offline_hub_field_notes_list"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                         contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
                     ) {
                         for (group in groupedPinRegions) {
@@ -268,7 +269,10 @@ internal fun OfflineTravelJournalTab(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 4.dp)
+                                        .padding(
+                                            top = LocalLinkpointDensity.current.microSpacing,
+                                            bottom = headerExtraBottomSpace,
+                                        )
                                         .testTag("offline_hub_field_notes_group_${group.regionName}"),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -355,9 +359,9 @@ internal fun OfflineTravelJournalTab(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
-                        contentAlignment = Alignment.Center,
+                        contentAlignment = Alignment.TopStart,
                     ) {
-                        LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline)
+                        SkeletonCardList(modifier = Modifier.fillMaxWidth())
                     }
                 }
 
@@ -383,12 +387,14 @@ internal fun OfflineTravelJournalTab(
                 }
 
                 else -> {
+                    val look = LocalLinkpointLook.current
+                    val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
                             .testTag("offline_hub_journal_list"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                         contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
                     ) {
                         for (group in groupedRegions) {
@@ -399,7 +405,7 @@ internal fun OfflineTravelJournalTab(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 4.dp)
+                                        .padding(top = 4.dp, bottom = headerExtraBottomSpace)
                                         .testTag("offline_hub_journal_group_$headerKey"),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -544,8 +550,17 @@ private fun OfflineSpatialPinCard(
     onDeletePin: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val accent = Color(pin.color.argb)
-    val density = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val cardSurface = if (look.cardSurface == Color.Transparent) cs.surface else look.cardSurface
+    val accent = remember(pin.color, cardSurface, cs, look.surfaceTreatment) {
+        resolveSpatialPinBadgeAccentColor(
+            pinColor = pin.color,
+            containerSurface = cardSurface,
+            colorScheme = cs,
+            isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS,
+        )
+    }
+    val density = look.densityTokens
     val slurl = remember(pin) { SlurlParser.buildSpatialPinSlurl(pin) }
 
     ThemedCard(
@@ -562,14 +577,14 @@ private fun OfflineSpatialPinCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Box(
                     modifier = Modifier
                         .size(32.dp)
-                        .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.18f))
-                        .border(1.5.dp, accent, CircleShape),
+                        .clip(look.badgeShape)
+                        .background(accent.copy(alpha = SPATIAL_PIN_BADGE_FILL_ALPHA))
+                        .themedBorder(width = 1.5.dp, color = accent, shape = look.badgeShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -640,45 +655,37 @@ private fun OfflineSpatialPinCard(
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (landmarkItem != null) {
-                    ThemedButton(
-                        onClick = { onConnectAndTeleport(landmarkItem) },
-                        variant = ThemedButtonVariant.PRIMARY,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("offline_hub_field_note_tp_${pin.id}"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.offline_hub_landmarks_connect_teleport),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+            val connectTeleportLabel = stringResource(R.string.offline_hub_landmarks_connect_teleport)
+            val sharePinLabel = stringResource(R.string.spatial_pin_share_pin)
+            val actionSpacing = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding
+            AdaptiveCardActionBar(
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = actionSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                actions = buildList {
+                    if (landmarkItem != null) {
+                        add(
+                            AdaptiveCardButtonAction(
+                                label = connectTeleportLabel,
+                                onClick = { onConnectAndTeleport(landmarkItem) },
+                                variant = ThemedButtonVariant.PRIMARY,
+                                testTag = "offline_hub_field_note_tp_${pin.id}",
+                            ),
                         )
                     }
-                }
-                if (slurl.isNotBlank()) {
-                    ThemedButton(
-                        onClick = { onSharePin(slurl) },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("offline_hub_field_note_share_${pin.id}"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Share,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
+                    if (slurl.isNotBlank()) {
+                        add(
+                            AdaptiveCardButtonAction(
+                                label = sharePinLabel,
+                                onClick = { onSharePin(slurl) },
+                                icon = LinkpointIcons.Action.Share,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                testTag = "offline_hub_field_note_share_${pin.id}",
+                            ),
                         )
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.spatial_pin_share_pin), maxLines = 1)
                     }
-                }
-            }
+                },
+            )
         }
     }
 }
@@ -832,53 +839,31 @@ private fun OfflineJournalEntryCard(
                 }
 
                 if (landmarkItem != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ThemedButton(
-                            onClick = { onCopySlurl(landmarkItem.slurl) },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("offline_hub_journal_copy_slurl_${entry.id}"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Copy,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.offline_hub_landmarks_copy_slurl),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        ThemedButton(
-                            onClick = { onShareSlurl(landmarkItem.slurl) },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("offline_hub_journal_share_slurl_${entry.id}"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Share,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.offline_hub_journal_share_slurl),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                    val actionPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
+                    val actionSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                    AdaptiveCardActionBar(
+                        strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                        horizontalSpacing = actionSpacing,
+                        verticalSpacing = actionSpacing,
+                        actions = listOf(
+                            AdaptiveCardButtonAction(
+                                label = stringResource(R.string.offline_hub_landmarks_copy_slurl),
+                                onClick = { onCopySlurl(landmarkItem.slurl) },
+                                icon = LinkpointIcons.Action.Copy,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                contentPadding = actionPadding,
+                                testTag = "offline_hub_journal_copy_slurl_${entry.id}",
+                            ),
+                            AdaptiveCardButtonAction(
+                                label = stringResource(R.string.offline_hub_journal_share_slurl),
+                                onClick = { onShareSlurl(landmarkItem.slurl) },
+                                icon = LinkpointIcons.Action.Share,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                contentPadding = actionPadding,
+                                testTag = "offline_hub_journal_share_slurl_${entry.id}",
+                            ),
+                        ),
+                    )
 
                     ThemedButton(
                         onClick = { onConnectAndTeleport(landmarkItem) },
@@ -918,7 +903,7 @@ private fun OfflineJournalEntryCard(
                         .testTag("offline_hub_journal_remove_${entry.id}"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.DeleteOutline,
+                        imageVector = LinkpointIcons.Action.DeleteOutline,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )

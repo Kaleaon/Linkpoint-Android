@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.AvatarComplexitySeverity
+import app.linkpoint.core.scene.ParcelBudgetSeverity
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
@@ -24,6 +27,8 @@ import app.linkpoint.viewer.theme.hudRecessedOverlayContentColor
 import app.linkpoint.viewer.theme.hudRecessedOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
@@ -33,9 +38,13 @@ import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.hudChipFrostedGlassAlpha
 import app.linkpoint.viewer.ui.components.hudChipUsesShaderBackdrop
+import app.linkpoint.viewer.ui.components.resolveFrostedControlSurface
+import app.linkpoint.viewer.ui.components.resolveFrostedIconButtonBorderColor
 import app.linkpoint.viewer.ui.components.resolveHudChipBorderPolicy
 import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
 import app.linkpoint.viewer.ui.components.resolveHudIconButtonTokens
+import app.linkpoint.viewer.ui.components.resolveNestedFrostedIconButtonBorder
+import app.linkpoint.viewer.ui.components.resolveNestedFrostedInsetEnvelope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -291,10 +300,12 @@ class HudOverlayContrastAndSafeAreaTest {
             extra = extra,
             look = look,
         )
+        // Packed sRGB Color alpha quantizes to 8 bits (0.45f -> 115/255), so
+        // tolerance is half an alpha step, still far from the 0.65f HC token.
         assertEquals(
             ThemedControlStateTokens.DISABLED_ALPHA,
             standard.shutterPhotoCapturingFill.alpha,
-            0.0001f,
+            0.002f,
         )
 
         val highContrast = resolveViewportOverlayScrimColors(
@@ -306,7 +317,7 @@ class HudOverlayContrastAndSafeAreaTest {
         assertEquals(
             ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA,
             highContrast.shutterPhotoCapturingFill.alpha,
-            0.0001f,
+            0.002f,
         )
     }
 
@@ -1194,48 +1205,112 @@ class HudOverlayContrastAndSafeAreaTest {
     fun minimapRadarLayersMaintainChromeContrastAcrossAll128PaletteModes() {
         assertEquals(64, Palettes.ALL.size)
         val modes = listOf(
-            "standard" to LayoutPacks.DEFAULT,
-            "void" to LayoutPacks.LCARS,
+            Triple("standard", LayoutPacks.DEFAULT, false),
+            Triple("void", LayoutPacks.LCARS, false),
+            Triple("high_contrast", LayoutPacks.DEFAULT, true),
+            Triple("void_high_contrast", LayoutPacks.LCARS, true),
         )
         for (palette in Palettes.ALL) {
-            for ((modeName, layout) in modes) {
-                val cs = buildLinkpointColorScheme(palette, layout)
-                val extra = buildLinkpointExtraColors(palette, layout)
+            for ((modeName, layout, highContrast) in modes) {
+                val cs = buildLinkpointColorScheme(palette, layout, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, layout, scheme = cs)
                 val mapPalette = extra.mapCartographicPalette()
-                val radar = resolveMinimapRadarContrastColors(cs, extra, mapPalette)
+                val radar = resolveMinimapRadarContrastColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    mapPalette = mapPalette,
+                    highContrast = highContrast,
+                )
+                val minRatio = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
                 val washFill = mapPalette.overlayScrim.copy(alpha = MINIMAP_OVERLAY_SCRIM_ALPHA)
                 val tag = "${palette.key}+$modeName"
+
+                assertEquals(
+                    "$tag minimap FOV cone fill alpha must remain translucent",
+                    0.22f,
+                    radar.fovConeFillColor.alpha,
+                    0.005f,
+                )
 
                 assertDualLayerSceneContrast(
                     "$tag minimap property line",
                     radar.propertyLineColor,
                     radar.propertyLineHalo,
                     baseFill = washFill,
+                    minRatio = minRatio,
                 )
                 assertDualLayerSceneContrast(
                     "$tag minimap object dot",
                     radar.objectDotColor,
                     radar.objectDotHalo,
                     baseFill = washFill,
+                    minRatio = minRatio,
                 )
                 assertDualLayerSceneContrast(
                     "$tag minimap shout ring",
                     radar.shoutRingColor,
                     radar.shoutRingHalo,
                     baseFill = washFill,
+                    minRatio = minRatio,
                 )
                 assertDualLayerSceneContrast(
                     "$tag minimap chat ring",
                     radar.chatRingColor,
                     radar.chatRingHalo,
                     baseFill = washFill,
+                    minRatio = minRatio,
                 )
                 assertDualLayerSceneContrast(
                     "$tag minimap whisper ring",
                     radar.whisperRingColor,
                     radar.whisperRingHalo,
                     baseFill = washFill,
+                    minRatio = minRatio,
                 )
+                assertDualLayerSceneContrast(
+                    "$tag minimap FOV cone outline",
+                    radar.fovConeOutlineColor,
+                    radar.fovConeOutlineHalo,
+                    baseFill = washFill,
+                    minRatio = minRatio,
+                )
+                assertDualLayerSceneContrast(
+                    "$tag minimap waypoint line",
+                    radar.waypointLineColor,
+                    radar.waypointLineHalo,
+                    baseFill = washFill,
+                    minRatio = minRatio,
+                )
+
+                val surfaceBackdrop = cs.surfaceContainerLow.copy(alpha = 1f)
+                val surfacePairs = listOf(
+                    "FOV cone outline" to (radar.fovConeOutlineColor to radar.fovConeOutlineHalo),
+                    "waypoint line" to (radar.waypointLineColor to radar.waypointLineHalo),
+                )
+                for ((layerName, pair) in surfacePairs) {
+                    val (fg, halo) = pair
+                    val fgVsSurface = ColorContrast.contrastRatio(fg, surfaceBackdrop)
+                    assertTrue(
+                        "$tag minimap $layerName vs surfaceContainerLow contrast $fgVsSurface < $minRatio",
+                        fgVsSurface >= minRatio,
+                    )
+                    val underHalo = compositeOver(washFill, surfaceBackdrop)
+                    val renderedHalo = compositeOver(halo, underHalo)
+                    val renderedFg = compositeOver(fg, renderedHalo)
+                    val fgVsHalo = ColorContrast.contrastRatio(renderedFg, renderedHalo)
+                    assertTrue(
+                        "$tag minimap $layerName over surfaceContainerLow: fg vs halo contrast $fgVsHalo < $minRatio",
+                        fgVsHalo >= minRatio,
+                    )
+                    val bestOverSurface = maxOf(
+                        ColorContrast.contrastRatio(renderedFg, surfaceBackdrop),
+                        ColorContrast.contrastRatio(renderedHalo, surfaceBackdrop),
+                    )
+                    assertTrue(
+                        "$tag minimap $layerName over surfaceContainerLow: best contrast $bestOverSurface < $minRatio",
+                        bestOverSurface >= minRatio,
+                    )
+                }
             }
         }
     }
@@ -1334,6 +1409,83 @@ class HudOverlayContrastAndSafeAreaTest {
         assertEquals(
             180.dp,
             computeHudBottomClearance(measuredBottomHudHeight = 172.dp, bottomColumnVisible = true),
+        )
+    }
+
+    @Test
+    fun computeVoiceLiveCaptionBottomPaddingClearsMeasuredChatChromeAndReturnsToBaseline() {
+        // Before measurement (0.dp), falls back to chatBarMinHeight + 12.dp + extraHudPadBottom
+        assertEquals(
+            60.dp,
+            computeVoiceLiveCaptionBottomPadding(
+                measuredChatChromeHeightDp = 0.dp,
+                chatBarMinHeight = 48.dp,
+                extraHudPadBottom = 0.dp,
+            ),
+        )
+        // Single strip (~116.dp combined) shifts captions above the full persistent chrome
+        assertEquals(
+            136.dp,
+            computeVoiceLiveCaptionBottomPadding(
+                measuredChatChromeHeightDp = 116.dp,
+                chatBarMinHeight = 48.dp,
+                extraHudPadBottom = 8.dp,
+            ),
+        )
+        // Dual strips (~184.dp combined) shifts captions above both strips
+        assertEquals(
+            204.dp,
+            computeVoiceLiveCaptionBottomPadding(
+                measuredChatChromeHeightDp = 184.dp,
+                chatBarMinHeight = 48.dp,
+                extraHudPadBottom = 8.dp,
+            ),
+        )
+        // Returning to bare input bar (48.dp) restores baseline offset
+        assertEquals(
+            68.dp,
+            computeVoiceLiveCaptionBottomPadding(
+                measuredChatChromeHeightDp = 48.dp,
+                chatBarMinHeight = 48.dp,
+                extraHudPadBottom = 8.dp,
+            ),
+        )
+    }
+
+    @Test
+    fun computeMeasuredBottomHudHeightAndClearanceScaleWithPersistentChatChromeStrips() {
+        val bareInput = computeMeasuredBottomHudHeight(
+            liveCaptionHeightDp = 0.dp,
+            chatInputBarHeightDp = 52.dp,
+            extraBottomPadding = 4.dp,
+        )
+        val singleStrip = computeMeasuredBottomHudHeight(
+            liveCaptionHeightDp = 0.dp,
+            chatInputBarHeightDp = 116.dp,
+            extraBottomPadding = 4.dp,
+        )
+        val dualStripWithCaptions = computeMeasuredBottomHudHeight(
+            liveCaptionHeightDp = 56.dp,
+            chatInputBarHeightDp = 184.dp,
+            extraBottomPadding = 4.dp,
+        )
+        assertTrue(singleStrip > bareInput)
+        assertTrue(dualStripWithCaptions > singleStrip)
+        assertEquals(
+            singleStrip + HUD_SLOT_VERTICAL_GUTTER,
+            computeHudBottomClearance(
+                measuredBottomHudHeight = singleStrip,
+                bottomColumnVisible = true,
+                extraBottomPadding = 4.dp,
+            ),
+        )
+        assertEquals(
+            dualStripWithCaptions + HUD_SLOT_VERTICAL_GUTTER,
+            computeHudBottomClearance(
+                measuredBottomHudHeight = dualStripWithCaptions,
+                bottomColumnVisible = true,
+                extraBottomPadding = 4.dp,
+            ),
         )
     }
 
@@ -1657,11 +1809,15 @@ class HudOverlayContrastAndSafeAreaTest {
 
     @Test
     fun hudOverlaySurfaceRequiresResolvedLookWithNoParameterlessOverload() {
-        val themeKt = Class.forName("app.linkpoint.viewer.theme.ThemeKt")
+        // hudOverlaySurface lives in HudOverlayThemeColors.kt (moved out of Theme.kt).
+        val themeKt = Class.forName("app.linkpoint.viewer.theme.HudOverlayThemeColorsKt")
         val methods = themeKt.declaredMethods.filter { it.name.startsWith("hudOverlaySurface") }
         assertTrue(
-            "Expected ThemeKt to declare look-aware ColorScheme.hudOverlaySurface(ResolvedLook)",
-            methods.any { it.parameterCount == 2 },
+            "Expected HudOverlayThemeColorsKt to declare look-aware ColorScheme.hudOverlaySurface(ResolvedLook)",
+            methods.any {
+                it.parameterCount == 2 &&
+                    it.parameterTypes[1].name == "app.linkpoint.viewer.theme.ResolvedLook"
+            },
         )
         assertTrue(
             "Parameterless ColorScheme.hudOverlaySurface() must not exist; all overlays must pass ResolvedLook",
@@ -1801,6 +1957,551 @@ class HudOverlayContrastAndSafeAreaTest {
         assertTrue(
             "Brutalist/non-Brutalist overlay alpha & WCAG AA contract failures:\n" +
                 failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun brutalistProjected3dOverlaysHonorResolvedLookTokensAndContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST, cs)
+            val look = LookResolver.resolve(LayoutPacks.BRUTALIST, cs, extra)
+            val tag = "${palette.key}+brutalist"
+
+            // 1. Shared surface alpha helper returns 1.0f in Brutalist even with glassEnabled=true.
+            val surfaceAlpha = resolveProjectedOverlaySurfaceAlpha(
+                look = look,
+                glassEnabled = true,
+                translucentAlpha = 0.80f,
+            )
+            if (surfaceAlpha != 1f) {
+                failures += "$tag/surfaceAlpha: expected 1f, got $surfaceAlpha"
+            }
+
+            // 2. Projected world label frame style (nameplates & hover text).
+            val frameStyle = resolveProjectedWorldLabelFrameStyle(
+                layout = LayoutPacks.BRUTALIST,
+                look = look,
+                colorScheme = cs,
+                extraColors = extra,
+                glassEnabled = true,
+            )
+            if (frameStyle.cornerStyle != HudOverlayCornerStyle.SHARP) {
+                failures += "$tag/worldLabel: expected SHARP cornerStyle, got ${frameStyle.cornerStyle}"
+            }
+            if (frameStyle.nameplateFill.alpha != 1f) {
+                failures += "$tag/worldLabel: nameplateFill alpha ${frameStyle.nameplateFill.alpha} != 1f"
+            }
+            if (frameStyle.hoverFill.alpha != 1f) {
+                failures += "$tag/worldLabel: hoverFill alpha ${frameStyle.hoverFill.alpha} != 1f"
+            }
+            if (frameStyle.borderColor.alpha != 1f) {
+                failures += "$tag/worldLabel: borderColor alpha ${frameStyle.borderColor.alpha} != 1f"
+            }
+            if (frameStyle.borderWidthDp != 1.dp) {
+                failures += "$tag/worldLabel: borderWidthDp ${frameStyle.borderWidthDp} != 1.dp"
+            }
+            val labelBorderRatio = ColorContrast.contrastRatio(frameStyle.borderColor, frameStyle.nameplateFill)
+            if (labelBorderRatio < look.chromeFloor) {
+                failures += "$tag/worldLabel: border contrast $labelBorderRatio < ${look.chromeFloor}"
+            }
+
+            // 3. Projected chat & voice bubble chrome colors.
+            val bubbleChrome = resolveProjectedBubbleChromeColors(
+                frameStyle = frameStyle,
+                colorScheme = cs,
+                extraColors = extra,
+                look = look,
+                clampedBubbleOpacity = 0.78f,
+                glassEnabled = true,
+            )
+            if (bubbleChrome.chatBubbleBaseFill.alpha != 1f) {
+                failures += "$tag/chatBubble: fill alpha ${bubbleChrome.chatBubbleBaseFill.alpha} != 1f"
+            }
+            if (bubbleChrome.voiceBubbleBaseFill.alpha != 1f) {
+                failures += "$tag/voiceBubble: fill alpha ${bubbleChrome.voiceBubbleBaseFill.alpha} != 1f"
+            }
+            if (bubbleChrome.chatBubbleBorderBaseColor.alpha != 1f) {
+                failures += "$tag/chatBubble: border alpha ${bubbleChrome.chatBubbleBorderBaseColor.alpha} != 1f"
+            }
+            if (bubbleChrome.voiceBubbleLiveBorderColor.alpha != 1f) {
+                failures += "$tag/voiceBubble: live border alpha ${bubbleChrome.voiceBubbleLiveBorderColor.alpha} != 1f"
+            }
+            if (bubbleChrome.voiceBubbleRecentBorderColor.alpha != 1f) {
+                failures += "$tag/voiceBubble: recent border alpha ${bubbleChrome.voiceBubbleRecentBorderColor.alpha} != 1f"
+            }
+            if (ColorContrast.contrastRatio(bubbleChrome.chatBubbleTextColor, bubbleChrome.chatBubbleBaseFill) < look.textFloor) {
+                failures += "$tag/chatBubble: text contrast < ${look.textFloor}"
+            }
+            if (ColorContrast.contrastRatio(bubbleChrome.voiceBubbleTextColor, bubbleChrome.voiceBubbleBaseFill) < look.textFloor) {
+                failures += "$tag/voiceBubble: text contrast < ${look.textFloor}"
+            }
+            if (ColorContrast.contrastRatio(bubbleChrome.chatBubbleBorderBaseColor, bubbleChrome.chatBubbleBaseFill) < look.chromeFloor) {
+                failures += "$tag/chatBubble: border contrast < ${look.chromeFloor}"
+            }
+
+            // 4. Projected LookAt crosshair name pills inherit opaque 1.0f fill & border.
+            val lookAtStyle = resolveProjectedLookAtFrameStyle(
+                layout = LayoutPacks.BRUTALIST,
+                look = look,
+                colorScheme = cs,
+                extraColors = extra,
+                glassEnabled = true,
+            )
+            if (lookAtStyle.cornerStyle != HudOverlayCornerStyle.SHARP) {
+                failures += "$tag/lookAt: expected SHARP cornerStyle, got ${lookAtStyle.cornerStyle}"
+            }
+            if (lookAtStyle.fillColor.alpha != 1f) {
+                failures += "$tag/lookAt: fillColor alpha ${lookAtStyle.fillColor.alpha} != 1f"
+            }
+            if (lookAtStyle.borderColor.alpha != 1f) {
+                failures += "$tag/lookAt: borderColor alpha ${lookAtStyle.borderColor.alpha} != 1f"
+            }
+            if (lookAtStyle.borderWidthDp != 1.dp) {
+                failures += "$tag/lookAt: borderWidthDp ${lookAtStyle.borderWidthDp} != 1.dp"
+            }
+            if (ColorContrast.contrastRatio(lookAtStyle.borderColor, lookAtStyle.fillColor) < look.chromeFloor) {
+                failures += "$tag/lookAt: border contrast < ${look.chromeFloor}"
+            }
+
+            // 5. Spatial pin & voice/X-Ray emphasis border tokens enforce 1.dp and 1.0f alpha.
+            for (selected in listOf(false, true)) {
+                val pinWidth = resolveProjectedSpatialPinBorderWidth(look, isSelected = selected)
+                val pinAlpha = resolveProjectedSpatialPinBorderAlpha(look, isSelected = selected)
+                if (pinWidth != 1.dp) {
+                    failures += "$tag/spatialPin(selected=$selected): borderWidth $pinWidth != 1.dp"
+                }
+                if (pinAlpha != 1f) {
+                    failures += "$tag/spatialPin(selected=$selected): borderAlpha $pinAlpha != 1f"
+                }
+            }
+            val emphasisWidth = resolveProjectedEmphasisBorderWidth(look, preferredWidth = 1.5.dp)
+            if (emphasisWidth != 1.dp) {
+                failures += "$tag/emphasisBorderWidth: $emphasisWidth != 1.dp"
+            }
+
+            // 6. ARC complexity badges and object-budget badges use opaque blended containers with >= 4.5:1 text.
+            for (severity in AvatarComplexitySeverity.entries) {
+                val arcColors = resolveOverlayArcBadgeColors(
+                    colorScheme = cs,
+                    lpColors = extra,
+                    severity = severity,
+                    pillFill = frameStyle.nameplateFill,
+                    look = look,
+                    glassEnabled = true,
+                )
+                if (arcColors.badgeContainerColor.alpha != 1f) {
+                    failures += "$tag/arcBadge($severity): container alpha ${arcColors.badgeContainerColor.alpha} != 1f"
+                }
+                val textRatio = ColorContrast.contrastRatio(arcColors.badgeTextColor, arcColors.badgeContainerColor)
+                if (textRatio < look.textFloor) {
+                    failures += "$tag/arcBadge($severity): text contrast $textRatio < ${look.textFloor}"
+                }
+                val borderRatio = ColorContrast.contrastRatio(arcColors.badgeBorderColor, frameStyle.nameplateFill)
+                if (borderRatio < look.chromeFloor) {
+                    failures += "$tag/arcBadge($severity): border contrast $borderRatio < ${look.chromeFloor}"
+                }
+            }
+            for (severity in ParcelBudgetSeverity.entries) {
+                val budgetColors = resolveProjectedBudgetBadgeColors(
+                    severityColor = Color(severity.badgeArgb),
+                    surfaceContainer = cs.surfaceContainer,
+                    pillFill = frameStyle.nameplateFill,
+                    defaultTextColor = cs.onSurface,
+                    look = look,
+                    glassEnabled = true,
+                )
+                if (budgetColors.containerColor.alpha != 1f) {
+                    failures += "$tag/budgetBadge($severity): container alpha ${budgetColors.containerColor.alpha} != 1f"
+                }
+                val textRatio = ColorContrast.contrastRatio(budgetColors.textColor, budgetColors.containerColor)
+                if (textRatio < look.textFloor) {
+                    failures += "$tag/budgetBadge($severity): text contrast $textRatio < ${look.textFloor}"
+                }
+                val borderRatio = ColorContrast.contrastRatio(budgetColors.borderColor, frameStyle.nameplateFill)
+                if (borderRatio < look.chromeFloor) {
+                    failures += "$tag/budgetBadge($severity): border contrast $borderRatio < ${look.chromeFloor}"
+                }
+            }
+        }
+
+        assertTrue(
+            "Brutalist projected 3D overlay contract failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun nonBrutalistProjected3dOverlaysPreserveTranslucentFillsAndPackBorderWidths() {
+        val palette = Palettes.ALL.first()
+        for (pack in listOf(
+            LayoutPacks.DEFAULT,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.CYBERPUNK,
+        )) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val look = LookResolver.resolve(pack, cs, extra)
+
+            assertEquals(
+                "${pack.key}: surfaceAlpha should preserve translucentAlpha when glassEnabled=true",
+                0.80f,
+                resolveProjectedOverlaySurfaceAlpha(look, glassEnabled = true, translucentAlpha = 0.80f),
+                0.0001f,
+            )
+            assertEquals(
+                "${pack.key}: selected spatial pin border should remain 2.dp",
+                2.dp,
+                resolveProjectedSpatialPinBorderWidth(look, isSelected = true),
+            )
+            assertEquals(
+                "${pack.key}: unselected spatial pin border should remain 1.25.dp",
+                1.25.dp,
+                resolveProjectedSpatialPinBorderWidth(look, isSelected = false),
+            )
+            assertEquals(
+                "${pack.key}: unselected spatial pin border alpha should remain 0.85f",
+                0.85f,
+                resolveProjectedSpatialPinBorderAlpha(look, isSelected = false),
+                0.0001f,
+            )
+            assertEquals(
+                "${pack.key}: emphasis border width should remain 1.5.dp",
+                1.5.dp,
+                resolveProjectedEmphasisBorderWidth(look, preferredWidth = 1.5.dp),
+            )
+            val arcColors = resolveOverlayArcBadgeColors(
+                colorScheme = cs,
+                lpColors = extra,
+                severity = AvatarComplexitySeverity.OVER_LIMIT,
+                pillFill = cs.surfaceContainer.copy(alpha = NAMEPLATE_PILL_ALPHA),
+                look = look,
+                glassEnabled = true,
+            )
+            assertEquals(
+                "${pack.key}: ARC badge container alpha should remain 0.94f",
+                0.94f,
+                arcColors.badgeContainerColor.alpha,
+                0.0001f,
+            )
+            val budgetContainer = resolveProjectedSeverityBadgeContainerColor(
+                severityColor = Color(ParcelBudgetSeverity.HIGH.badgeArgb),
+                surfaceContainer = cs.surfaceContainer,
+                look = look,
+                glassEnabled = true,
+            )
+            assertEquals(
+                "${pack.key}: budget badge container alpha should remain 0.28f",
+                0.28f,
+                budgetContainer.alpha,
+                0.0001f,
+            )
+        }
+    }
+
+    @Test
+    fun frostedHudIconButtonBorderForwardingPreservesWcagAaContrastAcrossAllPalettesAndFrostedPacks() {
+        assertEquals(64, Palettes.ALL.size)
+        val frostedPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+            LayoutPacks.LIQUID_GLASS,
+        )
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (pack in frostedPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack, cs)
+                val look = LookResolver.resolve(pack, cs, extra)
+                assertEquals(SurfaceTreatment.FROSTED, look.surfaceTreatment)
+
+                // Default callers omitting frostedBorderColor preserve cs.outlineVariant and resolveFrostedInsetBorder.
+                assertEquals(
+                    cs.outlineVariant,
+                    resolveFrostedIconButtonBorderColor(Color.Unspecified, cs),
+                )
+                assertEquals(
+                    resolveFrostedInsetBorder(look = look, colorScheme = cs),
+                    resolveNestedFrostedIconButtonBorder(
+                        frostedBorderColor = Color.Unspecified,
+                        look = look,
+                        colorScheme = cs,
+                        isLight = extra.isLight,
+                    ),
+                )
+
+                val insetFill = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = extra.isLight)
+                val nestedEnvelope = resolveNestedFrostedInsetEnvelope(
+                    look = look,
+                    colorScheme = cs,
+                    isLight = extra.isLight,
+                    insetColor = insetFill,
+                )
+
+                for (active in listOf(false, true)) {
+                    val tokens = resolveHudIconButtonTokens(
+                        active = active,
+                        accent = cs.primary,
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                        recessed = false,
+                    )
+                    val tag = "${palette.key}/${pack.key}(active=$active)"
+                    if (tokens.drawExplicitBorder) {
+                        failures += "$tag: frosted non-recessed HUD icon button must keep drawExplicitBorder=false"
+                    }
+                    val rawBorder = resolveFrostedIconButtonBorderColor(tokens.borderColor, cs)
+                    if (rawBorder != tokens.borderColor) {
+                        failures += "$tag: expected forwarded tokens.borderColor ($tokens.borderColor), got $rawBorder"
+                    }
+
+                    // 1. Standalone frosted glass rim contrast against full liquid glass composite envelope.
+                    val standaloneSpec = resolveFrostedControlSurface(
+                        baseContainer = tokens.containerColor,
+                        alpha = 0.80f,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                        rawBorderColor = rawBorder,
+                        look = look,
+                        highlight = extra.specularHighlight,
+                        isLight = extra.isLight,
+                    )
+                    val standaloneMinRatio = standaloneSpec.compositeEnvelope.minOf { bg ->
+                        ColorContrast.contrastRatio(standaloneSpec.rimBorderColor, bg)
+                    }
+                    if (standaloneMinRatio < ColorContrast.WCAG_AA_CHROME - epsilon) {
+                        failures += "$tag standalone rim contrast ${"%.2f".format(standaloneMinRatio)}:1 < 3.0:1"
+                    }
+
+                    // 2. Nested frosted inset border contrast against nested frosted inset composite envelope.
+                    val nestedStroke = resolveNestedFrostedIconButtonBorder(
+                        frostedBorderColor = tokens.borderColor,
+                        look = look,
+                        colorScheme = cs,
+                        isLight = extra.isLight,
+                        insetColor = insetFill,
+                    )
+                    val nestedBrush = nestedStroke.brush as? SolidColor
+                    if (nestedBrush == null) {
+                        failures += "$tag nested border brush is not SolidColor"
+                    } else {
+                        val nestedMinRatio = nestedEnvelope.minOf { bg ->
+                            ColorContrast.contrastRatio(nestedBrush.value, bg)
+                        }
+                        if (nestedMinRatio < look.chromeFloor - epsilon) {
+                            failures += "$tag nested rim contrast ${"%.2f".format(nestedMinRatio)}:1 < ${look.chromeFloor}:1"
+                        }
+                    }
+                }
+
+                // 3. Extreme bright and dark frostedBorderColor overrides still clamp to >= 3.0:1 chrome contrast.
+                for ((overrideName, overrideColor) in listOf("white" to Color.White, "black" to Color.Black)) {
+                    val extremeStandalone = resolveFrostedControlSurface(
+                        baseContainer = cs.primaryContainer,
+                        alpha = 0.80f,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                        rawBorderColor = resolveFrostedIconButtonBorderColor(overrideColor, cs),
+                        look = look,
+                        highlight = extra.specularHighlight,
+                        isLight = extra.isLight,
+                    )
+                    val standaloneMin = extremeStandalone.compositeEnvelope.minOf { bg ->
+                        ColorContrast.contrastRatio(extremeStandalone.rimBorderColor, bg)
+                    }
+                    if (standaloneMin < ColorContrast.WCAG_AA_CHROME - epsilon) {
+                        failures += "${palette.key}/${pack.key} ($overrideName override) standalone rim ${"%.2f".format(standaloneMin)}:1 < 3.0:1"
+                    }
+                    val extremeNested = resolveNestedFrostedIconButtonBorder(
+                        frostedBorderColor = overrideColor,
+                        look = look,
+                        colorScheme = cs,
+                        isLight = extra.isLight,
+                        insetColor = insetFill,
+                    ).brush as SolidColor
+                    val nestedMin = nestedEnvelope.minOf { bg ->
+                        ColorContrast.contrastRatio(extremeNested.value, bg)
+                    }
+                    if (nestedMin < look.chromeFloor - epsilon) {
+                        failures += "${palette.key}/${pack.key} ($overrideName override) nested rim ${"%.2f".format(nestedMin)}:1 < ${look.chromeFloor}:1"
+                    }
+                }
+
+                // 4. Explicit border rendering stays intact when recessed=true or glassEnabled=false.
+                val recessedTokens = resolveHudIconButtonTokens(
+                    active = true,
+                    accent = cs.primary,
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    recessed = true,
+                )
+                if (!recessedTokens.drawExplicitBorder) {
+                    failures += "${palette.key}/${pack.key}: recessed=true must preserve drawExplicitBorder=true"
+                }
+                val glassOffTokens = resolveHudIconButtonTokens(
+                    active = true,
+                    accent = cs.primary,
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    recessed = false,
+                )
+                if (!glassOffTokens.drawExplicitBorder) {
+                    failures += "${palette.key}/${pack.key}: glassEnabled=false must preserve drawExplicitBorder=true"
+                }
+            }
+        }
+
+        assertTrue(
+            "Frosted HUD icon button border forwarding contrast failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun frostedHudOverlayHelpersAndCallersResolveOpaqueWhenGlassDisabled() {
+        val frostedPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.FROSTED
+        }
+        assertTrue("Expected at least one FROSTED layout pack", frostedPacks.isNotEmpty())
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (pack in frostedPacks) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra)
+                val tag = "${pack.key}/${palette.key}"
+
+                // 1. hudRecessedOverlaySurface
+                val recessedSurfaceOff = cs.hudRecessedOverlaySurface(look, glassEnabled = false)
+                if (recessedSurfaceOff.alpha != 1f) {
+                    failures += "$tag: hudRecessedOverlaySurface(glass=false) alpha=${recessedSurfaceOff.alpha} != 1.0f"
+                }
+                val recessedSurfaceOn = cs.hudRecessedOverlaySurface(look, glassEnabled = true)
+                if (look.hudOverlaySurfaceAlpha < 1f && recessedSurfaceOn.alpha >= 1f) {
+                    failures += "$tag: hudRecessedOverlaySurface(glass=true) should stay translucent, got ${recessedSurfaceOn.alpha}"
+                }
+
+                // 2. hudRecessedOverlayColors (opaque surface + WCAG contrast preserved)
+                val recessedColorsOff = cs.hudRecessedOverlayColors(look, glassEnabled = false)
+                if (recessedColorsOff.surface.alpha != 1f) {
+                    failures += "$tag: hudRecessedOverlayColors(glass=false).surface alpha=${recessedColorsOff.surface.alpha} != 1.0f"
+                }
+                val contentRatio = ColorContrast.contrastRatio(recessedColorsOff.content, recessedColorsOff.surface)
+                if (contentRatio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                    failures += "$tag: recessed content contrast ${"%.2f".format(contentRatio)}:1 < 4.5:1"
+                }
+                val secondaryRatio = ColorContrast.contrastRatio(recessedColorsOff.secondaryContent, recessedColorsOff.surface)
+                if (secondaryRatio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                    failures += "$tag: recessed secondaryContent contrast ${"%.2f".format(secondaryRatio)}:1 < 4.5:1"
+                }
+                val borderRatio = ColorContrast.compositedContrastRatio(recessedColorsOff.border, recessedColorsOff.surface)
+                if (borderRatio < ColorContrast.WCAG_AA_CHROME - epsilon) {
+                    failures += "$tag: recessed border contrast ${"%.2f".format(borderRatio)}:1 < 3.0:1"
+                }
+
+                // 3. ThemedControlStateTokens.resolve hudDisabledContainerColor
+                val tokensOff = ThemedControlStateTokens.resolve(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                )
+                if (tokensOff.hudDisabledContainerColor.alpha != 1f) {
+                    failures += "$tag: hudDisabledContainerColor(glass=false) alpha=${tokensOff.hudDisabledContainerColor.alpha} != 1.0f"
+                }
+                val tokensOn = ThemedControlStateTokens.resolve(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                )
+                if (look.hudOverlaySurfaceAlpha < 1f && tokensOn.hudDisabledContainerColor.alpha >= 1f) {
+                    failures += "$tag: hudDisabledContainerColor(glass=true) should stay translucent, got ${tokensOn.hudDisabledContainerColor.alpha}"
+                }
+
+                // 4. resolveHudIconButtonTokens (recessed & non-recessed)
+                val recessedBtnOff = resolveHudIconButtonTokens(
+                    active = false,
+                    accent = cs.primary,
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    recessed = true,
+                )
+                if (recessedBtnOff.containerColor.alpha != 1f) {
+                    failures += "$tag: resolveHudIconButtonTokens(recessed, glass=false) alpha=${recessedBtnOff.containerColor.alpha} != 1.0f"
+                }
+                val recessedBtnOn = resolveHudIconButtonTokens(
+                    active = false,
+                    accent = cs.primary,
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    recessed = true,
+                )
+                if (look.hudOverlaySurfaceAlpha < 1f && recessedBtnOn.containerColor.alpha >= 1f) {
+                    failures += "$tag: resolveHudIconButtonTokens(recessed, glass=true) should stay translucent, got ${recessedBtnOn.containerColor.alpha}"
+                }
+
+                // 5. resolveWorldChatBarSurfaceConfig (recessed)
+                val chatBarOff = resolveWorldChatBarSurfaceConfig(
+                    navChrome = pack.navChrome,
+                    look = look,
+                    inputFocused = false,
+                    glassEnabled = false,
+                    colorScheme = cs,
+                    recessed = true,
+                )
+                if (chatBarOff.containerColor.alpha != 1f) {
+                    failures += "$tag: resolveWorldChatBarSurfaceConfig(recessed, glass=false) alpha=${chatBarOff.containerColor.alpha} != 1.0f"
+                }
+                val chatBarOn = resolveWorldChatBarSurfaceConfig(
+                    navChrome = pack.navChrome,
+                    look = look,
+                    inputFocused = false,
+                    glassEnabled = true,
+                    colorScheme = cs,
+                    recessed = true,
+                )
+                if (look.hudOverlaySurfaceAlpha < 1f && chatBarOn.containerColor.alpha >= 1f) {
+                    failures += "$tag: resolveWorldChatBarSurfaceConfig(recessed, glass=true) should stay translucent, got ${chatBarOn.containerColor.alpha}"
+                }
+
+                // 6. resolveNotificationBellFloatingColors
+                val bellOff = resolveNotificationBellFloatingColors(
+                    colorScheme = cs,
+                    look = look,
+                    hasCaution = false,
+                    glassEnabled = false,
+                )
+                if (bellOff.container.alpha != 1f) {
+                    failures += "$tag: resolveNotificationBellFloatingColors(glass=false) alpha=${bellOff.container.alpha} != 1.0f"
+                }
+                val bellOn = resolveNotificationBellFloatingColors(
+                    colorScheme = cs,
+                    look = look,
+                    hasCaution = false,
+                    glassEnabled = true,
+                )
+                if (look.hudOverlaySurfaceAlpha < 1f && bellOn.container.alpha >= 1f) {
+                    failures += "$tag: resolveNotificationBellFloatingColors(glass=true) should stay translucent, got ${bellOn.container.alpha}"
+                }
+            }
+        }
+
+        assertTrue(
+            "Frosted HUD overlay opaque fallback failures (${failures.size}):\n" +
+                failures.take(20).joinToString("\n"),
             failures.isEmpty(),
         )
     }

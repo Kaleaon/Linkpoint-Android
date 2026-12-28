@@ -1,9 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Contract & guardrail tests for the linkpoint-design D219/D220 expansion:
@@ -15,24 +15,11 @@ import java.io.File
  * - World HUD, Radar sweep, Login screen, and More hub adaptation
  */
 class LinkpointDesignExpansionTest {
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(
-            File(relPath),
-            File("app", relPath),
-            File("../viewer-data", relPath),
-            File("viewer-data", relPath),
-            File("../media-audio", relPath),
-            File("media-audio", relPath),
-        )
-        val file =
-            candidates.firstOrNull { it.exists() }
-                ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun designPackShellsExposeAllFourNewShellsAndCrtOverlayWithoutHardcodedHex() {
-        val shells = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt")
+        val shells = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("Must define CrtScanlineOverlay", shells.contains("fun CrtScanlineOverlay("))
         assertTrue("Must expose pipboy_crt_scanline_overlay testTag", shells.contains("pipboy_crt_scanline_overlay"))
         assertTrue("Must define PipBoyConsoleShell", shells.contains("fun PipBoyConsoleShell("))
@@ -56,20 +43,20 @@ class LinkpointDesignExpansionTest {
 
     @Test
     fun rootAndHostWireCrtPreferenceAndRouteAllFourNewNavChromes() {
-        val prefs = readAppSource("src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt")
+        val prefs = loadPackage("viewer-data", "app.linkpoint.viewer.data")
         assertTrue("Prefs must persist crtEffectsEnabled", prefs.contains("var crtEffectsEnabled: Boolean"))
 
-        val host = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+        val host = loadPackage("viewer-host", "app.linkpoint.viewer")
         assertTrue(
             "ViewerHost must expose crtEffectsEnabled StateFlow",
             host.contains("val crtEffectsEnabled = MutableStateFlow("),
         )
         assertTrue("ViewerHost must expose setCrtEffectsEnabled", host.contains("fun setCrtEffectsEnabled("))
 
-        val theme = readAppSource("src/main/kotlin/app/linkpoint/viewer/theme/Theme.kt")
+        val theme = loadPackage("app", "app.linkpoint.viewer.theme")
         assertTrue("Theme must provide LocalCrtEffectsEnabled", theme.contains("val LocalCrtEffectsEnabled"))
 
-        val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val root = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("Root must collect host.uiEffectsState", root.contains("host.uiEffectsState.collectAsStateWithLifecycle()"))
         assertTrue(
             "Root must route NavChrome.PIP_BOY",
@@ -91,7 +78,7 @@ class LinkpointDesignExpansionTest {
 
     @Test
     fun appearanceStudioIncludesLivePreviewFeaturedCombosAndCrtSwitch() {
-        val picker = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt")
+        val picker = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("Must expose appearance_live_preview_card", picker.contains("appearance_live_preview_card"))
         assertTrue("Must expose appearance_featured_combos", picker.contains("appearance_featured_combos"))
         assertTrue("Must expose appearance_crt_scanlines_switch", picker.contains("appearance_crt_scanlines_switch"))
@@ -104,13 +91,19 @@ class LinkpointDesignExpansionTest {
 
     @Test
     fun radarLoginMoreAndWorldHudAdaptToAllFourNewDesignPacks() {
-        val radar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt") +
-            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/RadarFilterSortLogic.kt")
-        assertTrue("RadarScreen must style PIP_BOY scope", radar.contains("NavChrome.PIP_BOY"))
-        // Radar styling is resolved to perimeter/crosshair style tokens in
-        // LookResolver (NavChrome.STARGATE_COMMAND -> STARGATE_CHEVRONS /
-        // STARGATE_RETICLE, LIQUID_GLASS -> LIQUID_GLASS_HALO); the radar
-        // surfaces render those tokens rather than branching on NavChrome.
+        val radar = loadPackage("app", "app.linkpoint.viewer.ui") +
+            "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
+        // Radar styling is resolved to perimeter/crosshair/ring style tokens in
+        // LookResolver (NavChrome.PIP_BOY -> PIP_BOY_SCOPE / PIP_BOY_DELEGATED /
+        // PIP_BOY, STARGATE_COMMAND -> STARGATE_CHEVRONS / STARGATE_RETICLE,
+        // LIQUID_GLASS -> LIQUID_GLASS_HALO, M3_EXPRESSIVE -> M3_SUBTLE_FILL);
+        // the radar surfaces render those tokens rather than branching on NavChrome.
+        assertTrue(
+            "RadarScreen must style PIP_BOY scope",
+            "RadarPerimeterStyle.PIP_BOY_SCOPE" in radar &&
+                "RadarCrosshairStyle.PIP_BOY_DELEGATED" in radar &&
+                "RadarRingStyle.PIP_BOY" in radar,
+        )
         assertTrue(
             "RadarScreen must style STARGATE_COMMAND scope",
             "RadarCrosshairStyle.STARGATE_RETICLE" in radar &&
@@ -120,9 +113,9 @@ class LinkpointDesignExpansionTest {
             "RadarScreen must style LIQUID_GLASS scope",
             "RadarPerimeterStyle.LIQUID_GLASS_HALO" in radar,
         )
-        assertTrue("RadarScreen must style M3_EXPRESSIVE scope", radar.contains("NavChrome.M3_EXPRESSIVE"))
+        assertTrue("RadarScreen must style M3_EXPRESSIVE scope", radar.contains("RadarPerimeterStyle.M3_SUBTLE_FILL"))
 
-        val login = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
+        val login = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("LoginScreen must adapt header for PIP_BOY", login.contains("login_header_pipboy"))
         assertTrue("LoginScreen must adapt header for STARGATE_COMMAND", login.contains("login_header_stargate"))
         assertTrue("LoginScreen must adapt header for LIQUID_GLASS", login.contains("login_header_liquid_glass"))
@@ -132,15 +125,19 @@ class LinkpointDesignExpansionTest {
             login.contains("CrtScanlineOverlay(enabled = crtEnabled)"),
         )
 
-        val more = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
+        val more = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("MoreScreen must adapt cards for PIP_BOY", more.contains("NavChrome.PIP_BOY"))
         assertTrue("MoreScreen must adapt cards for STARGATE_COMMAND", more.contains("NavChrome.STARGATE_COMMAND"))
         assertTrue("MoreScreen must adapt cards for LIQUID_GLASS", more.contains("NavChrome.LIQUID_GLASS"))
         assertTrue("MoreScreen must adapt cards for M3_EXPRESSIVE", more.contains("NavChrome.M3_EXPRESSIVE"))
 
-        val chrome = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
+        val chrome = loadPackage("app", "app.linkpoint.viewer.ui.components")
         assertTrue("ThemedToolChrome must adapt for PIP_BOY", chrome.contains("NavChrome.PIP_BOY"))
-        assertTrue("ThemedToolChrome must adapt for STARGATE_COMMAND", chrome.contains("NavChrome.STARGATE_COMMAND"))
+        assertTrue(
+            "ThemedToolChrome must adapt for STARGATE_COMMAND",
+            chrome.contains("StargateTacticalColors") &&
+                chrome.contains("resolveStargateTacticalFrameColors("),
+        )
         assertTrue("ThemedToolChrome must adapt for LIQUID_GLASS", chrome.contains("NavChrome.LIQUID_GLASS"))
         // M3/PSP chrome is token-resolved (LookResolver leading badge /
         // section indicator) and rendered by ThemedToolChrome badge slots.
@@ -158,7 +155,7 @@ class LinkpointDesignExpansionTest {
 
     @Test
     fun liquidGlassAgslShadersAndToggleAreWiredWithoutHardcodedHex() {
-        val shaders = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/LiquidGlassShaders.kt")
+        val shaders = loadPackage("app", "app.linkpoint.viewer.ui.components")
         assertTrue(
             "Must define REFRACTIVE_GLASS_AGSL shader source",
             shaders.contains("const val REFRACTIVE_GLASS_AGSL"),
@@ -182,20 +179,20 @@ class LinkpointDesignExpansionTest {
             Regex("""Color\(\s*0x[0-9A-Fa-f]+""").containsMatchIn(shaders),
         )
 
-        val prefs = readAppSource("src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt")
+        val prefs = loadPackage("viewer-data", "app.linkpoint.viewer.data")
         assertTrue("Prefs must persist glassEffectsEnabled", prefs.contains("var glassEffectsEnabled: Boolean"))
 
-        val host = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+        val host = loadPackage("viewer-host", "app.linkpoint.viewer")
         assertTrue(
             "ViewerHost must expose glassEffectsEnabled StateFlow",
             host.contains("val glassEffectsEnabled = MutableStateFlow("),
         )
         assertTrue("ViewerHost must expose setGlassEffectsEnabled", host.contains("fun setGlassEffectsEnabled("))
 
-        val theme = readAppSource("src/main/kotlin/app/linkpoint/viewer/theme/Theme.kt")
+        val theme = loadPackage("app", "app.linkpoint.viewer.theme")
         assertTrue("Theme must provide LocalGlassEffectsEnabled", theme.contains("val LocalGlassEffectsEnabled"))
 
-        val picker = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt")
+        val picker = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "Appearance Studio must expose appearance_glass_effects_switch",
             picker.contains("appearance_glass_effects_switch"),
@@ -204,7 +201,7 @@ class LinkpointDesignExpansionTest {
 
     @Test
     fun classicAppShellsAndSkinNativeControlsCoverAllFiveClassicSkins() {
-        val classic = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt")
+        val classic = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("Must define WinampClassicShell", classic.contains("fun WinampClassicShell("))
         assertTrue("Must expose shell_winamp_root testTag", classic.contains("shell_winamp_root"))
         assertTrue("Must define Win95ClassicShell", classic.contains("fun Win95ClassicShell("))
@@ -224,7 +221,7 @@ class LinkpointDesignExpansionTest {
             classic.contains("CircularProgressIndicator"),
         )
 
-        val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val root = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "Root must route WINAMP_CLASSIC",
             Regex("""NavChrome\.WINAMP_CLASSIC\s*->\s*\{?\s*WinampClassicShell\(""").containsMatchIn(root),
@@ -246,7 +243,7 @@ class LinkpointDesignExpansionTest {
             Regex("""NavChrome\.MAC_AQUA\s*->\s*\{?\s*MacAquaShell\(""").containsMatchIn(root),
         )
 
-        val controls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt")
+        val controls = loadPackage("app", "app.linkpoint.viewer.ui.components")
         assertTrue("Must define SkinSwitchIndicator", controls.contains("fun SkinSwitchIndicator("))
         assertTrue("Must define SkinCheckboxIndicator", controls.contains("fun SkinCheckboxIndicator("))
         assertTrue("Must define SkinRadioIndicator", controls.contains("fun SkinRadioIndicator("))
@@ -256,7 +253,7 @@ class LinkpointDesignExpansionTest {
             Regex("""Color\(\s*0x[0-9A-Fa-f]+""").containsMatchIn(controls),
         )
 
-        val accessible = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt")
+        val accessible = loadPackage("app", "app.linkpoint.viewer.ui.components")
         assertTrue(
             "AccessibleControls must delegate to SkinSwitchIndicator",
             accessible.contains("SkinSwitchIndicator("),
@@ -268,7 +265,7 @@ class LinkpointDesignExpansionTest {
         assertTrue("AccessibleControls must delegate to SkinRadioIndicator", accessible.contains("SkinRadioIndicator("))
         assertTrue("AccessibleControls must delegate to SkinSlider", accessible.contains("SkinSlider("))
 
-        val login = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
+        val login = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("LoginScreen must adapt header for WINAMP_CLASSIC", login.contains("login_header_winamp"))
         assertTrue("LoginScreen must adapt header for WIN95_CLASSIC", login.contains("login_header_win95"))
         assertTrue("LoginScreen must adapt header for FRUTIGER_AERO", login.contains("login_header_frutiger_aero"))

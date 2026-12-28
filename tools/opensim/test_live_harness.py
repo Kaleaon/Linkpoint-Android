@@ -3,6 +3,7 @@
 import hashlib
 import io
 import os
+import re
 import sys
 import tarfile
 import tempfile
@@ -387,7 +388,9 @@ class LiveHarnessTest(unittest.TestCase):
                 )
 
     def test_opensim_live_workflow_preflights_big_oar_before_toolchain_setup(self):
-        wf_path = os.path.join(live.ROOT, ".github", "workflows", "opensim-live.yml")
+        wf_path = os.path.join(live.ROOT, ".github", "workflows", "reusable-opensim-live.yml")
+        if not os.path.isfile(wf_path) and os.path.isfile(os.path.join(live.ROOT, "SYNC_MANIFEST.json")):
+            self.skipTest(".github/workflows/reusable-opensim-live.yml is omitted from split tests-only exports")
         with open(wf_path, encoding="utf-8") as f:
             wf = f.read()
 
@@ -579,6 +582,93 @@ class ReportJunitTest(unittest.TestCase):
 
 
 class WorkloadProfileHarnessTest(unittest.TestCase):
+    _SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+
+    def _assert_sha256_hex(self, value, label):
+        self.assertIsInstance(value, str, f"{label} must be a 64-character lowercase hex SHA-256 string")
+        self.assertRegex(
+            value,
+            self._SHA256_HEX_RE,
+            f"{label} must be a 64-character lowercase hex SHA-256 string (got {value!r})",
+        )
+
+    def _assert_tier_fingerprint_map(self, fingerprints, expected_keys, label):
+        self.assertIsInstance(fingerprints, dict, f"{label} must be a JSON object")
+        self.assertEqual(
+            set(fingerprints.keys()),
+            set(expected_keys),
+            f"{label} keys must match canonical manifest tiers exactly",
+        )
+        for tier_id, digest in fingerprints.items():
+            self._assert_sha256_hex(digest, f"{label}[{tier_id!r}]")
+
+    def _assert_valid_workload_contract(
+        self,
+        contract,
+        expected_manifest_sha,
+        expected_fingerprints,
+        *,
+        source="<baseline>",
+    ):
+        self.assertIsInstance(contract, dict, f"{source} missing workloadContract metadata")
+        self.assertEqual(contract.get("manifest"), "tools/ci/canonical_workloads.json")
+        schema_version = contract.get("schemaVersion")
+        self.assertFalse(isinstance(schema_version, bool), f"{source} schemaVersion must be an integer")
+        self.assertEqual(schema_version, 1)
+
+        manifest_sha = contract.get("manifestSha256")
+        self._assert_sha256_hex(manifest_sha, f"{source} workloadContract.manifestSha256")
+
+        tier_fingerprints = contract.get("tierFingerprints")
+        self._assert_tier_fingerprint_map(
+            tier_fingerprints,
+            expected_fingerprints.keys(),
+            f"{source} workloadContract.tierFingerprints",
+        )
+
+        if "pendingCalibration" not in contract:
+            self.assertEqual(manifest_sha, expected_manifest_sha)
+            self.assertEqual(tier_fingerprints, expected_fingerprints)
+            return
+
+        pending = contract.get("pendingCalibration")
+        self.assertIsInstance(
+            pending,
+            dict,
+            f"{source} workloadContract.pendingCalibration must be a JSON object",
+        )
+        reason = pending.get("reason")
+        self.assertIsInstance(
+            reason,
+            str,
+            f"{source} workloadContract.pendingCalibration.reason must be a non-empty string",
+        )
+        self.assertTrue(
+            reason.strip(),
+            f"{source} workloadContract.pendingCalibration.reason must be non-empty",
+        )
+
+        target_manifest_sha = pending.get("targetManifestSha256")
+        self._assert_sha256_hex(
+            target_manifest_sha,
+            f"{source} workloadContract.pendingCalibration.targetManifestSha256",
+        )
+        self.assertEqual(target_manifest_sha, expected_manifest_sha)
+
+        target_fingerprints = pending.get("targetTierFingerprints")
+        self._assert_tier_fingerprint_map(
+            target_fingerprints,
+            expected_fingerprints.keys(),
+            f"{source} workloadContract.pendingCalibration.targetTierFingerprints",
+        )
+        self.assertEqual(target_fingerprints, expected_fingerprints)
+
+        self.assertFalse(
+            manifest_sha == expected_manifest_sha and tier_fingerprints == expected_fingerprints,
+            f"{source} workloadContract.pendingCalibration is stale because measured hashes already match "
+            "tools/ci/canonical_workloads.json; remove pendingCalibration",
+        )
+
     def test_resolve_profile_spec_for_all_canonical_profiles(self):
         self.assertEqual(
             live.CANONICAL_WORKLOAD_PROFILES,
@@ -611,6 +701,9 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
             self.assertEqual(len(spec["regions"]), tier["regionCount"])
             self.assertEqual(len(spec["accounts"]), tier["opensimAccountCount"])
             self.assertEqual(spec["tier"], tier)
+            self.assertEqual(tier["textureDimensions"], [256, 512])
+        self.assertEqual(live.EXECUTION_MODE_HEADLESS_JVM_PROTOCOL, "headless-jvm-protocol")
+        self.assertEqual(live.EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING, "android-device-frame-timing")
 
         # Updating manifest counts dynamically updates resolve_profile_spec without hardcoded Python tables.
         mutated = {
@@ -629,7 +722,8 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
         self.assertEqual([r["udp_port"] for r in custom["regions"]], [9400, 9401, 9402, 9403])
         self.assertEqual(len(custom["accounts"]), 5)
 
-        # Baseline files must record matching tier fingerprints from canonical_workloads.json.
+        # Baseline files must record matching tier fingerprints from canonical_workloads.json
+        # (or explicitly acknowledge pending calibration targets against the current manifest).
         expected_fingerprints = live.compute_tier_fingerprints(manifest)
         expected_manifest_sha = live.compute_manifest_sha256(manifest)
         for rel_baseline in (
@@ -640,12 +734,325 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
             baseline_path = os.path.join(live.ROOT, rel_baseline)
             with open(baseline_path, encoding="utf-8") as fh:
                 baseline_doc = live.json.load(fh)
-            contract = baseline_doc.get("workloadContract")
-            self.assertIsInstance(contract, dict, f"{rel_baseline} missing workloadContract metadata")
-            self.assertEqual(contract.get("manifest"), "tools/ci/canonical_workloads.json")
-            self.assertEqual(contract.get("schemaVersion"), 1)
-            self.assertEqual(contract.get("manifestSha256"), expected_manifest_sha)
-            self.assertEqual(contract.get("tierFingerprints"), expected_fingerprints)
+            self._assert_valid_workload_contract(
+                baseline_doc.get("workloadContract"),
+                expected_manifest_sha,
+                expected_fingerprints,
+                source=rel_baseline,
+            )
+
+    def test_workload_contract_validation_accepts_aligned_and_valid_pending_calibration(self):
+        expected_manifest_sha = "a" * 64
+        expected_fingerprints = {
+            "sparse-baseline": "1" * 64,
+            "dense-pbr": "2" * 64,
+        }
+        aligned = {
+            "manifest": "tools/ci/canonical_workloads.json",
+            "schemaVersion": 1,
+            "manifestSha256": expected_manifest_sha,
+            "tierFingerprints": dict(expected_fingerprints),
+        }
+        self._assert_valid_workload_contract(
+            aligned,
+            expected_manifest_sha,
+            expected_fingerprints,
+            source="aligned.json",
+        )
+
+        pending = {
+            "manifest": "tools/ci/canonical_workloads.json",
+            "schemaVersion": 1,
+            "manifestSha256": "b" * 64,
+            "tierFingerprints": {
+                "sparse-baseline": "1" * 64,
+                "dense-pbr": "3" * 64,
+            },
+            "pendingCalibration": {
+                "targetManifestSha256": expected_manifest_sha,
+                "targetTierFingerprints": dict(expected_fingerprints),
+                "reason": "Pending recalibration after workload update.",
+            },
+        }
+        self._assert_valid_workload_contract(
+            pending,
+            expected_manifest_sha,
+            expected_fingerprints,
+            source="pending.json",
+        )
+
+    def test_workload_contract_validation_rejects_unacknowledged_drift(self):
+        expected_manifest_sha = "a" * 64
+        expected_fingerprints = {
+            "sparse-baseline": "1" * 64,
+            "dense-pbr": "2" * 64,
+        }
+        drifted_manifest = {
+            "manifest": "tools/ci/canonical_workloads.json",
+            "schemaVersion": 1,
+            "manifestSha256": "b" * 64,
+            "tierFingerprints": dict(expected_fingerprints),
+        }
+        with self.assertRaises(AssertionError):
+            self._assert_valid_workload_contract(
+                drifted_manifest,
+                expected_manifest_sha,
+                expected_fingerprints,
+                source="drifted-manifest.json",
+            )
+
+        drifted_tier = {
+            "manifest": "tools/ci/canonical_workloads.json",
+            "schemaVersion": 1,
+            "manifestSha256": expected_manifest_sha,
+            "tierFingerprints": {
+                "sparse-baseline": "1" * 64,
+                "dense-pbr": "3" * 64,
+            },
+        }
+        with self.assertRaises(AssertionError):
+            self._assert_valid_workload_contract(
+                drifted_tier,
+                expected_manifest_sha,
+                expected_fingerprints,
+                source="drifted-tier.json",
+            )
+
+        drifted_pending_target = {
+            "manifest": "tools/ci/canonical_workloads.json",
+            "schemaVersion": 1,
+            "manifestSha256": "b" * 64,
+            "tierFingerprints": {
+                "sparse-baseline": "1" * 64,
+                "dense-pbr": "3" * 64,
+            },
+            "pendingCalibration": {
+                "targetManifestSha256": "c" * 64,
+                "targetTierFingerprints": dict(expected_fingerprints),
+                "reason": "Pending recalibration.",
+            },
+        }
+        with self.assertRaises(AssertionError):
+            self._assert_valid_workload_contract(
+                drifted_pending_target,
+                expected_manifest_sha,
+                expected_fingerprints,
+                source="drifted-pending-target.json",
+            )
+
+    def test_report_benchmarks_write_baseline_emits_valid_workload_contract_without_pending_calibration(self):
+        import contextlib
+
+        ci_dir = os.path.join(live.ROOT, "tools", "ci")
+        if ci_dir not in sys.path:
+            sys.path.insert(0, ci_dir)
+        has_report_benchmarks = os.path.isfile(os.path.join(ci_dir, "report_benchmarks.py"))
+        is_split_export = os.path.isfile(os.path.join(live.ROOT, "SYNC_MANIFEST.json"))
+        if not has_report_benchmarks and is_split_export:
+            self.skipTest("report_benchmarks.py is excluded from split-export branches")
+        import report_benchmarks
+
+        manifest = live.load_canonical_workloads()
+        expected_fingerprints = live.compute_tier_fingerprints(manifest)
+        expected_manifest_sha = live.compute_manifest_sha256(manifest)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            reports_dir = os.path.join(tmp, "reports")
+            os.makedirs(reports_dir)
+            for tier_id in live.CANONICAL_WORKLOAD_PROFILES:
+                with open(os.path.join(reports_dir, f"{tier_id}.json"), "w", encoding="utf-8") as fh:
+                    live.json.dump(
+                        {
+                            "manifestVersion": manifest["schemaVersion"],
+                            "tierId": tier_id,
+                            "executionMode": live.EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
+                            "profile": tier_id,
+                            "loginDurationMs": 850.0,
+                            "streamSettleDurationMs": 220.0,
+                            "primGeometryBuildMs": 18.5,
+                            "textureDecodeTotalMs": 140.0,
+                            "heapDeltaMb": 14.2,
+                        },
+                        fh,
+                    )
+
+            out_baseline = os.path.join(tmp, "opensim_workload_baseline_candidate.json")
+            existing_baseline = os.path.join(live.ROOT, "tools", "ci", "opensim_workload_baseline.json")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc = report_benchmarks.main(
+                    [
+                        "--results-dir",
+                        reports_dir,
+                        "--baseline",
+                        existing_baseline,
+                        "--write-baseline",
+                        out_baseline,
+                        "--provenance-workflow",
+                        "OpenSim Workload Baseline Refresh",
+                        "--provenance-run-id",
+                        "51999999999",
+                    ]
+                )
+            self.assertIn(rc, (0, 1))
+            with open(out_baseline, encoding="utf-8") as fh:
+                generated = live.json.load(fh)
+
+            contract = generated.get("workloadContract")
+            self.assertIsInstance(contract, dict)
+            self.assertNotIn("pendingCalibration", contract)
+            self._assert_valid_workload_contract(
+                contract,
+                expected_manifest_sha,
+                expected_fingerprints,
+                source=out_baseline,
+            )
+
+    def test_workload_contract_validation_rejects_malformed_hashes_and_missing_reason(self):
+        expected_manifest_sha = "a" * 64
+        expected_fingerprints = {
+            "sparse-baseline": "1" * 64,
+            "dense-pbr": "2" * 64,
+        }
+        invalid_cases = [
+            (
+                "uppercase-manifest-sha",
+                {
+                    "manifest": "tools/ci/canonical_workloads.json",
+                    "schemaVersion": 1,
+                    "manifestSha256": "A" * 64,
+                    "tierFingerprints": dict(expected_fingerprints),
+                },
+            ),
+            (
+                "short-tier-sha",
+                {
+                    "manifest": "tools/ci/canonical_workloads.json",
+                    "schemaVersion": 1,
+                    "manifestSha256": "b" * 64,
+                    "tierFingerprints": {
+                        "sparse-baseline": "1" * 63,
+                        "dense-pbr": "2" * 64,
+                    },
+                    "pendingCalibration": {
+                        "targetManifestSha256": expected_manifest_sha,
+                        "targetTierFingerprints": dict(expected_fingerprints),
+                        "reason": "Pending recalibration.",
+                    },
+                },
+            ),
+            (
+                "missing-tier-key",
+                {
+                    "manifest": "tools/ci/canonical_workloads.json",
+                    "schemaVersion": 1,
+                    "manifestSha256": "b" * 64,
+                    "tierFingerprints": {"sparse-baseline": "1" * 64},
+                    "pendingCalibration": {
+                        "targetManifestSha256": expected_manifest_sha,
+                        "targetTierFingerprints": dict(expected_fingerprints),
+                        "reason": "Pending recalibration.",
+                    },
+                },
+            ),
+            (
+                "missing-reason",
+                {
+                    "manifest": "tools/ci/canonical_workloads.json",
+                    "schemaVersion": 1,
+                    "manifestSha256": "b" * 64,
+                    "tierFingerprints": {
+                        "sparse-baseline": "1" * 64,
+                        "dense-pbr": "3" * 64,
+                    },
+                    "pendingCalibration": {
+                        "targetManifestSha256": expected_manifest_sha,
+                        "targetTierFingerprints": dict(expected_fingerprints),
+                    },
+                },
+            ),
+            (
+                "blank-reason",
+                {
+                    "manifest": "tools/ci/canonical_workloads.json",
+                    "schemaVersion": 1,
+                    "manifestSha256": "b" * 64,
+                    "tierFingerprints": {
+                        "sparse-baseline": "1" * 64,
+                        "dense-pbr": "3" * 64,
+                    },
+                    "pendingCalibration": {
+                        "targetManifestSha256": expected_manifest_sha,
+                        "targetTierFingerprints": dict(expected_fingerprints),
+                        "reason": "   ",
+                    },
+                },
+            ),
+            (
+                "non-dict-pending-calibration",
+                {
+                    "manifest": "tools/ci/canonical_workloads.json",
+                    "schemaVersion": 1,
+                    "manifestSha256": "b" * 64,
+                    "tierFingerprints": {
+                        "sparse-baseline": "1" * 64,
+                        "dense-pbr": "3" * 64,
+                    },
+                    "pendingCalibration": None,
+                },
+            ),
+            (
+                "malformed-target-manifest-sha",
+                {
+                    "manifest": "tools/ci/canonical_workloads.json",
+                    "schemaVersion": 1,
+                    "manifestSha256": "b" * 64,
+                    "tierFingerprints": {
+                        "sparse-baseline": "1" * 64,
+                        "dense-pbr": "3" * 64,
+                    },
+                    "pendingCalibration": {
+                        "targetManifestSha256": "not-a-sha",
+                        "targetTierFingerprints": dict(expected_fingerprints),
+                        "reason": "Pending recalibration.",
+                    },
+                },
+            ),
+        ]
+        for label, contract in invalid_cases:
+            with self.subTest(case=label):
+                with self.assertRaises(AssertionError):
+                    self._assert_valid_workload_contract(
+                        contract,
+                        expected_manifest_sha,
+                        expected_fingerprints,
+                        source=f"{label}.json",
+                    )
+
+    def test_workload_contract_validation_rejects_stale_pending_calibration(self):
+        expected_manifest_sha = "a" * 64
+        expected_fingerprints = {
+            "sparse-baseline": "1" * 64,
+            "dense-pbr": "2" * 64,
+        }
+        stale = {
+            "manifest": "tools/ci/canonical_workloads.json",
+            "schemaVersion": 1,
+            "manifestSha256": expected_manifest_sha,
+            "tierFingerprints": dict(expected_fingerprints),
+            "pendingCalibration": {
+                "targetManifestSha256": expected_manifest_sha,
+                "targetTierFingerprints": dict(expected_fingerprints),
+                "reason": "Leftover pending calibration block after recalibration.",
+            },
+        }
+        with self.assertRaises(AssertionError) as ctx:
+            self._assert_valid_workload_contract(
+                stale,
+                expected_manifest_sha,
+                expected_fingerprints,
+                source="stale.json",
+            )
+        self.assertIn("stale", str(ctx.exception))
 
     def test_configure_writes_all_regions_for_teleport_churn_profile(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -841,7 +1248,13 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
         ci_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "ci"))
         if ci_dir not in sys.path:
             sys.path.insert(0, ci_dir)
-        import report_benchmarks
+        has_report_benchmarks = os.path.isfile(os.path.join(ci_dir, "report_benchmarks.py"))
+        is_split_export = os.path.isfile(os.path.join(live.ROOT, "SYNC_MANIFEST.json"))
+        report_benchmarks = None
+        if has_report_benchmarks or not is_split_export:
+            import report_benchmarks as _report_benchmarks
+
+            report_benchmarks = _report_benchmarks
 
         with tempfile.TemporaryDirectory() as tmp:
             report_dir = os.path.join(tmp, "reports")
@@ -895,13 +1308,14 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
             for idx in range(1, 4):
                 self.assertTrue(os.path.isfile(os.path.join(report_path, f"sample-{idx}.json")))
 
-            records, errors, file_count = report_benchmarks.parse_benchmark_reports([report_path])
-            self.assertEqual(errors, [])
-            self.assertEqual(file_count, 3)
-            self.assertEqual(records["sparse-baseline::loginDurationMs"]["sampleCount"], 3)
-            self.assertEqual(records["sparse-baseline::loginDurationMs"]["median"], 1500.0)
-            self.assertEqual(records["sparse-baseline::heapDeltaMb"]["sampleCount"], 3)
-            self.assertAlmostEqual(records["sparse-baseline::heapDeltaMb"]["median"], 3.6, places=3)
+            if report_benchmarks is not None:
+                records, errors, file_count = report_benchmarks.parse_benchmark_reports([report_path])
+                self.assertEqual(errors, [])
+                self.assertEqual(file_count, 3)
+                self.assertEqual(records["sparse-baseline::loginDurationMs"]["sampleCount"], 3)
+                self.assertEqual(records["sparse-baseline::loginDurationMs"]["median"], 1500.0)
+                self.assertEqual(records["sparse-baseline::heapDeltaMb"]["sampleCount"], 3)
+                self.assertAlmostEqual(records["sparse-baseline::heapDeltaMb"]["median"], 3.6, places=3)
 
             bad_args = live.build_arg_parser().parse_args([
                 "--profile", "sparse-baseline",
