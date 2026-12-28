@@ -281,6 +281,8 @@ internal fun LcarsTopHeaderBand(ctx: LcarsSplitFrameContext) {
                         )
                         .testTag("shell_lcars_top_bar_frame"),
                     applyStatusBarsPadding = false,
+                    clampToBookLeadingPane = false,
+                    availableWidthDpOverride = bookTopHeaderMaxWidthDp,
                 ) {
                     if (compactPolicy.collapseHeaderToSingleLine) {
                         ShellHeaderRow(
