@@ -362,6 +362,7 @@ internal fun OfflineBuildStudioScreen(
     val deviceTier by (host?.deviceTierState ?: fallbackDeviceTierFlow).collectAsStateWithLifecycle()
     val requestedBackend by (host?.renderEngineBackend ?: fallbackBackendFlow).collectAsStateWithLifecycle()
     val filamentApiPreference by (host?.filamentGraphicsApi ?: fallbackApiFlow).collectAsStateWithLifecycle()
+    val renderSettings = rememberHostStudioRenderSettings(host)
     val fallbackMemoryBudget = remember {
         MemoryBudgetProfile.forDevice(
             maxHeapBytes = 512L * 1024L * 1024L,
@@ -1456,6 +1457,7 @@ internal fun OfflineBuildStudioScreen(
                     forceFallback = force2DFallback,
                     requestedBackend = requestedBackend,
                     filamentApiPreference = filamentApiPreference,
+                    renderSettings = renderSettings,
                     trimEventFlow = host?.buildStudioTrimEvent,
                     registerAsActiveEngine = registerAsActiveEngine,
                     unregisterAsActiveEngine = unregisterAsActiveEngine,

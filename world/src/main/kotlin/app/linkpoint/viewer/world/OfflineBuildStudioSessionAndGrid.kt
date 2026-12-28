@@ -712,6 +712,8 @@ interface BuildStudioViewportRenderer :
 
     fun setPaused(paused: Boolean)
 
+    fun updateSettings(settings: StudioRenderSettings) {}
+
     fun updateCamera(next: BuildStudioCameraState)
 
     fun setLightingPreset(preset: DressingRoomLightingPreset)

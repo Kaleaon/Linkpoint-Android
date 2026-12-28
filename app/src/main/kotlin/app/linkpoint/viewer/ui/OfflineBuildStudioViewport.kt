@@ -39,6 +39,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
@@ -55,14 +56,18 @@ import app.linkpoint.viewer.world.BuildStudioPreFlightDecision
 import app.linkpoint.viewer.world.BuildStudioViewportRenderer
 import app.linkpoint.viewer.world.DressingRoomLightingPreset
 import app.linkpoint.viewer.world.FilamentGraphicsApi
+import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.OfflineBuildStudioRenderer
 import app.linkpoint.viewer.world.OfflineBuildStudioSession
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderMemoryTrimmable
+import app.linkpoint.viewer.world.StudioRenderSettings
+import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.evaluateBuildStudioPreFlight
 import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import java.util.UUID
@@ -70,6 +75,36 @@ import kotlin.math.hypot
 
 internal val ViewerHost.buildStudioTrimEvent: StateFlow<ViewerHost.MemoryTrimEvent>
     get() = dressingRoomTrimEvent
+
+internal fun initialStudioRenderSettings(host: ViewerHost?): StudioRenderSettings = if (host == null) {
+    StudioRenderSettings()
+} else {
+    StudioRenderSettings(
+        batterySaverEnabled = host.batterySaverEnabled.value,
+        frameRateCap = host.frameRateCap.value,
+        vsyncMode = host.vsyncMode.value,
+    )
+}
+
+@Composable
+internal fun rememberHostStudioRenderSettings(host: ViewerHost?): StudioRenderSettings {
+    val fallbackBatterySaverFlow = remember { MutableStateFlow(false) }
+    val fallbackFrameRateCapFlow = remember { MutableStateFlow(FrameRateCap.AUTO) }
+    val fallbackVsyncModeFlow = remember { MutableStateFlow(VSyncMode.ADAPTIVE) }
+    val batterySaverFlow = host?.batterySaverEnabled ?: fallbackBatterySaverFlow
+    val frameRateCapFlow = host?.frameRateCap ?: fallbackFrameRateCapFlow
+    val vsyncModeFlow = host?.vsyncMode ?: fallbackVsyncModeFlow
+    val batterySaverEnabled by batterySaverFlow.collectAsStateWithLifecycle()
+    val frameRateCap by frameRateCapFlow.collectAsStateWithLifecycle()
+    val vsyncMode by vsyncModeFlow.collectAsStateWithLifecycle()
+    return remember(batterySaverEnabled, frameRateCap, vsyncMode) {
+        StudioRenderSettings(
+            batterySaverEnabled = batterySaverEnabled,
+            frameRateCap = frameRateCap,
+            vsyncMode = vsyncMode,
+        )
+    }
+}
 
 internal fun handleBuildStudioTrimEvent(
     tier: MemoryTrimTier,
@@ -125,6 +160,7 @@ internal fun OfflineBuildStudioViewport(
     forceFallback: Boolean = false,
     requestedBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
     filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
+    renderSettings: StudioRenderSettings = StudioRenderSettings(),
     trimEventFlow: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
     registerAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = null,
     unregisterAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = null,
@@ -179,6 +215,7 @@ internal fun OfflineBuildStudioViewport(
                         gridKey = gridKey,
                         requestedFilamentApi = preFlight.activeFilamentApi,
                         filamentApiPreference = filamentApiPreference,
+                        settings = renderSettings,
                         session = session,
                         projectBaseMaterialProvider = projectBaseMaterialProvider ?: { null },
                         projectMeshBytesProvider = projectMeshBytesProvider ?: { null },
@@ -254,6 +291,9 @@ internal fun OfflineBuildStudioViewport(
 
     LaunchedEffect(activeRenderer, deviceTier) {
         activeRenderer?.applyDeviceTier(deviceTier)
+    }
+    LaunchedEffect(activeRenderer, renderSettings) {
+        activeRenderer?.updateSettings(renderSettings)
     }
     LaunchedEffect(activeRenderer, cameraState) {
         activeRenderer?.updateCamera(cameraState)
