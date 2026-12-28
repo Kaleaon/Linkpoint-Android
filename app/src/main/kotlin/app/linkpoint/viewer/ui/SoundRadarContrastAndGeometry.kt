@@ -13,9 +13,13 @@ import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.CornerProfile
+import app.linkpoint.viewer.theme.FrutigerAeroAccessibilityPolicy
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SoundRadarReticleStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
@@ -227,7 +231,7 @@ internal fun resolveSoundRadarContrastColors(
         cyberpunkDiagonalTick = cyberpunkDiagonalTickBase,
         cyberpunkTickHalo = guideHalo,
         aeroFrontTick = stargatePrimaryBase.copy(alpha = SOUND_RADAR_FRONT_TICK_ALPHA),
-        aeroSideTick = stargateSecondaryBase.copy(alpha = SOUND_RADAR_SIDE_TICK_ALPHA),
+        aeroSideTick = stargateSecondaryBase.copy(alpha = if (highContrast) 1f else SOUND_RADAR_SIDE_TICK_ALPHA),
         aeroTickHalo = guideHalo,
         aeroRingRim = stargateSecondaryBase,
         artDecoOuterPerimeter = artDecoOuterPerimeterBase,
@@ -550,3 +554,26 @@ internal fun hitTestSoundRadarBlip(
     }
     return bestBlip
 }
+
+/**
+ * Resolves the annular base fill for the Frutiger Aero peripheral sound radar ring, enforcing an
+ * opaque `alpha = 1f` fill whenever [FrutigerAeroAccessibilityPolicy.forceOpaqueContainer] is active.
+ */
+internal fun resolveSoundRadarAeroRingBase(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    policy: FrutigerAeroAccessibilityPolicy,
+): Color {
+    val surface = colorScheme.hudOverlaySurface(look, glassEnabled = policy.allowOrbGloss)
+    return if (policy.forceOpaqueContainer) surface.copy(alpha = 1f) else surface
+}
+
+/**
+ * Returns `true` when [SoundRadarOverlay] should render the translucent Frutiger Aero orb gloss
+ * band instead of the high-contrast / reduced-effects solid perimeter.
+ */
+internal fun shouldDrawSoundRadarAeroOrbGloss(
+    navChrome: NavChrome,
+    policy: FrutigerAeroAccessibilityPolicy,
+): Boolean = LookResolver.radarChromeProfileFor(navChrome).soundRadarReticleStyle == SoundRadarReticleStyle.FRUTIGER_AERO_ORB &&
+    policy.allowOrbGloss

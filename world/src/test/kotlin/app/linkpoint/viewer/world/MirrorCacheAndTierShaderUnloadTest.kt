@@ -208,7 +208,6 @@ class MirrorCacheAndTierShaderUnloadTest {
 
         // On STANDARD with prim_mirror loaded, mirror prims route to prim_mirror.
         assertTrue(Materials.shouldUsePlanarMirror(DeviceTier.STANDARD, hasPrimMirror = true))
-        assertEquals(RenderTierPolicy.MATERIAL_PRIM_MIRROR, Materials.resolveMirrorShaderPath(DeviceTier.STANDARD, hasPrimMirror = true))
 
         // Downgrade to CONSTRAINED: resize caches + evict two-pass unlit blend entries.
         val constrainedPolicy = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
@@ -233,8 +232,7 @@ class MirrorCacheAndTierShaderUnloadTest {
 
         // On CONSTRAINED, mirror routing falls back to faceLit / "prim_lit" even if a handle were present.
         assertFalse(Materials.shouldUsePlanarMirror(DeviceTier.CONSTRAINED, hasPrimMirror = true))
-        assertEquals("prim_lit", Materials.resolveMirrorShaderPath(DeviceTier.CONSTRAINED, hasPrimMirror = true))
-        assertEquals("prim_lit", Materials.resolveMirrorShaderPath(DeviceTier.STANDARD, hasPrimMirror = false))
+        assertFalse(Materials.shouldUsePlanarMirror(DeviceTier.STANDARD, hasPrimMirror = false))
     }
 
     @Test

@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.FrutigerAeroAccessibilityPolicy
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SoundRadarReticleStyle
@@ -368,6 +370,7 @@ internal fun DrawScope.drawSoundRadarRing(
     aeroGlossColors: FrutigerAeroGlossColors? = null,
     aeroRingBase: Color = Color.Transparent,
     glassEnabled: Boolean = true,
+    aeroPolicy: FrutigerAeroAccessibilityPolicy? = null,
     selectedBlipId: String? = null,
     focusedBlipId: String? = null,
 ) {
@@ -502,10 +505,12 @@ internal fun DrawScope.drawSoundRadarRing(
         }
 
         SoundRadarReticleStyle.FRUTIGER_AERO_ORB -> {
-            if (aeroGlossColors != null) {
-                val bandHalfWidth = 3.5.dp.toPx()
-                val outerBandRadius = radius + bandHalfWidth
-                val innerBandRadius = (radius - bandHalfWidth).coerceAtLeast(4f)
+            val allowAeroOrbGloss = aeroPolicy?.allowOrbGloss ?: glassEnabled
+            val aeroMinRimRatio = aeroPolicy?.chromeFloor ?: ColorContrast.WCAG_AA_CHROME
+            val bandHalfWidth = 3.5.dp.toPx()
+            val outerBandRadius = radius + bandHalfWidth
+            val innerBandRadius = (radius - bandHalfWidth).coerceAtLeast(4f)
+            if (allowAeroOrbGloss && aeroGlossColors != null) {
                 drawFrutigerAeroOrbGloss(
                     center = center,
                     radius = outerBandRadius,
@@ -513,12 +518,46 @@ internal fun DrawScope.drawSoundRadarRing(
                     base = aeroRingBase,
                     accent = aeroGlossColors.accent,
                     highlight = aeroGlossColors.highlight,
-                    glassEnabled = glassEnabled,
+                    glassEnabled = true,
                     borderColor = colors.aeroRingRim,
                     borderWidthPx = guideStrokePx,
-                    drawBase = !glassEnabled,
+                    drawBase = false,
                     drawRim = true,
                     drawOuterRim = true,
+                    minRimRatio = aeroMinRimRatio,
+                )
+            } else {
+                val ringWidth = outerBandRadius - innerBandRadius
+                val midRadius = (outerBandRadius + innerBandRadius) * 0.5f
+                drawCircle(
+                    color = aeroRingBase.copy(alpha = 1f),
+                    radius = midRadius,
+                    center = center,
+                    style = Stroke(width = ringWidth),
+                )
+                drawCircle(
+                    color = colors.aeroTickHalo,
+                    radius = outerBandRadius,
+                    center = center,
+                    style = Stroke(width = guideStrokePx + guideHaloPadPx),
+                )
+                drawCircle(
+                    color = colors.aeroRingRim,
+                    radius = outerBandRadius,
+                    center = center,
+                    style = Stroke(width = guideStrokePx),
+                )
+                drawCircle(
+                    color = colors.aeroTickHalo,
+                    radius = innerBandRadius,
+                    center = center,
+                    style = Stroke(width = guideStrokePx + guideHaloPadPx),
+                )
+                drawCircle(
+                    color = colors.aeroRingRim,
+                    radius = innerBandRadius,
+                    center = center,
+                    style = Stroke(width = guideStrokePx),
                 )
             }
             val cardinalAnglesDeg = floatArrayOf(-90f, 0f, 90f, 180f)
