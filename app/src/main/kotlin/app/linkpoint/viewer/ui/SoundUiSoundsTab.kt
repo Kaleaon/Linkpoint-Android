@@ -598,6 +598,9 @@ internal fun UiSoundInventoryPickerDialog(
     effect: UiSoundEffect,
     onSelectSound: (UUID) -> Unit,
     onDismiss: () -> Unit,
+    onFetchFolders: suspend (List<UUID>) -> Unit = { folderIds ->
+        val _ = host.session.fetchInventoryFoldersBatch(folderIds, requireAllRequested = false)
+    },
 ) {
     val density = LocalLinkpointDensity.current
     val inventory by host.session.inventory.collectAsStateWithLifecycle()
@@ -615,9 +618,9 @@ internal fun UiSoundInventoryPickerDialog(
         val soundFolderIds = inventory.folders.values
             .filter { it.typeDefault == InventoryActionLogic.ASSET_SOUND && it.id !in inventory.loaded }
             .map { it.id }
-        for (folderId in soundFolderIds) {
+        if (soundFolderIds.isNotEmpty()) {
             try {
-                host.session.fetchInventoryFolder(folderId)
+                onFetchFolders(soundFolderIds)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

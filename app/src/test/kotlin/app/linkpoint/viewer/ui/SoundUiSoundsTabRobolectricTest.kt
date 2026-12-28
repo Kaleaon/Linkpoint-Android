@@ -10,11 +10,17 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -23,6 +29,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.IOException
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -123,5 +130,83 @@ class SoundUiSoundsTabRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("sound_ui_picker_empty").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("linkpoint_state_block_empty").assertIsDisplayed()
+    }
+
+    @Test
+    fun uiSoundInventoryPickerDialogBatchesUnloadedSoundFoldersAndToleratesFailure() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rootId = UUID.randomUUID()
+        val libRootId = UUID.randomUUID()
+        val loadedSoundsId = UUID.randomUUID()
+        val unloadedSounds1 = UUID.randomUUID()
+        val unloadedSounds2 = UUID.randomUUID()
+        val unloadedLibSounds = UUID.randomUUID()
+        val unloadedTexturesId = UUID.randomUUID()
+        val cachedAssetId = UUID.fromString("22345678-1234-4123-8123-123456789abc")
+        val cachedSound = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = loadedSoundsId,
+            name = "Cached Bell",
+            assetType = InventoryActionLogic.ASSET_SOUND,
+            invType = 1,
+            description = "Loaded sound",
+            assetId = cachedAssetId,
+        )
+        val initialInventory = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                loadedSoundsId to InventoryFolder(loadedSoundsId, rootId, "Loaded Sounds", InventoryActionLogic.ASSET_SOUND, 1),
+                unloadedSounds1 to InventoryFolder(unloadedSounds1, rootId, "Sounds A", InventoryActionLogic.ASSET_SOUND, 1),
+                unloadedSounds2 to InventoryFolder(unloadedSounds2, rootId, "Sounds B", InventoryActionLogic.ASSET_SOUND, 1),
+                unloadedLibSounds to InventoryFolder(unloadedLibSounds, libRootId, "Library Sounds", InventoryActionLogic.ASSET_SOUND, 1),
+                unloadedTexturesId to InventoryFolder(unloadedTexturesId, rootId, "Textures", InventoryActionLogic.ASSET_TEXTURE, 1),
+            ),
+            items = mapOf(loadedSoundsId to listOf(cachedSound)),
+            loaded = setOf(rootId, libRootId, loadedSoundsId),
+        )
+        setInventory(app.host, initialInventory)
+
+        val fetchedBatches = mutableListOf<List<UUID>>()
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    UiSoundInventoryPickerDialog(
+                        host = app.host,
+                        effect = UiSoundEffect.MONEY_INCREASE,
+                        onSelectSound = {},
+                        onDismiss = {},
+                        onFetchFolders = { folderIds ->
+                            fetchedBatches += folderIds
+                            throw IOException("best-effort sound folder load failed")
+                        },
+                    )
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = 3_000L) { fetchedBatches.isNotEmpty() }
+            composeRule.waitForIdle()
+
+            assertEquals("Expected one batched fetch call instead of F serial calls", 1, fetchedBatches.size)
+            assertEquals(
+                setOf(unloadedSounds1, unloadedSounds2, unloadedLibSounds),
+                fetchedBatches.single().toSet(),
+            )
+            val _ = composeRule.onNodeWithTag("sound_ui_picker_item_$cachedAssetId").assertIsDisplayed()
+        } finally {
+            setInventory(app.host, InventoryState())
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setInventory(host: ViewerHost, state: InventoryState) {
+        val flow = runCatching {
+            ViewerSession::class.java.getDeclaredField("_inventory").apply { isAccessible = true }.get(host.session)
+        }.getOrElse {
+            val invState = ViewerSession::class.java.getDeclaredField("inventoryState").apply { isAccessible = true }.get(host.session)
+            invState.javaClass.getDeclaredField("_inventory").apply { isAccessible = true }.get(invState)
+        } as MutableStateFlow<InventoryState>
+        flow.value = state
     }
 }

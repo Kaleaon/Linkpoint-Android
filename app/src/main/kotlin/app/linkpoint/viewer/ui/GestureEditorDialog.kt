@@ -340,6 +340,7 @@ fun GestureEditorDialog(
     onSaved: () -> Unit,
     onDismiss: () -> Unit,
     filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    onFetchFolders: suspend (List<UUID>) -> Unit = { folderIds -> host.session.fetchInventoryFolders(folderIds) },
 ) {
     if (rememberRlvaInventoryLocked(host)) {
         val lockedTitle = when (mode) {
@@ -402,19 +403,15 @@ fun GestureEditorDialog(
             return
         }
         onState(AssetPickerLoadState(loading = true, error = null))
-        var firstError: String? = null
-        for (folderId in foldersToLoad) {
-            try {
-                host.session.fetchInventoryFolder(folderId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (firstError == null) {
-                    firstError = e.message?.takeIf { it.isNotBlank() } ?: fallbackError
-                }
-            }
+        val errorMessage = try {
+            onFetchFolders(foldersToLoad)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.message?.takeIf { it.isNotBlank() } ?: fallbackError
         }
-        onState(AssetPickerLoadState(loading = false, error = firstError))
+        onState(AssetPickerLoadState(loading = false, error = errorMessage))
     }
 
     // Preload Animations (typeDefault == 20) and Sounds (typeDefault == 1) folders for pickers.
