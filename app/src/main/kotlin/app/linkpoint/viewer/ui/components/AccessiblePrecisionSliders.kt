@@ -202,8 +202,11 @@ fun ThemedLabeledSlider(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // Weight 2 vs the value's capped weight 1 below: an
+                    // unweighted value sibling measured first starved this
+                    // label into mid-word wraps at large font scales.
                     Row(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(2f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -227,6 +230,7 @@ fun ThemedLabeledSlider(
                         Box(
                             contentAlignment = Alignment.CenterEnd,
                             modifier = Modifier
+                                .weight(1f, fill = false)
                                 .defaultMinSize(
                                     minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                                     minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
@@ -278,6 +282,8 @@ fun ThemedLabeledSlider(
                                     text = formattedValue,
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = if (enabled) cs.primary else cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                                 )
                             }
@@ -287,6 +293,9 @@ fun ThemedLabeledSlider(
                             text = formattedValue,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (enabled) cs.primary else cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                     }
                 }
