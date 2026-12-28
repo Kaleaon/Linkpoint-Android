@@ -35,6 +35,7 @@ class UiErrorMappingGuardrailTest {
             "DestinationScreens.kt",
             "OfflineGridScreen.kt",
             "MeshUploadDialog.kt",
+            "MeshUploadImageIngestion.kt",
             "BuildStudioContentsTab.kt",
             "SnapshotPreviewSheet.kt",
             "GroupAdminPanels.kt",
