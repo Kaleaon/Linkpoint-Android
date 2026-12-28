@@ -440,7 +440,7 @@ jobs:
 
   android-spotless:
     name: Android Spotless
-    needs: [detect-changes, repo-guardrails]
+    needs: [detect-changes]
     if: needs.detect-changes.outputs.android_spotless == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -554,7 +554,7 @@ jobs:
 
   app-compile-debug:
     name: Android App Debug Compile Warm-Up
-    needs: [detect-changes, repo-guardrails]
+    needs: [detect-changes]
     if: needs.detect-changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -716,8 +716,8 @@ jobs:
 
   app-checks:
     name: Android App Checks & Library Unit Tests
-    needs: [detect-changes, repo-guardrails, app-compile-debug]
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.detect-changes.outputs.app == 'true' || needs.detect-changes.outputs.filament_matc == 'true') }}
+    needs: [detect-changes, app-compile-debug]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.detect-changes.outputs.app == 'true' || needs.detect-changes.outputs.filament_matc == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -933,7 +933,7 @@ jobs:
 
   app-unit-tests:
     name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/3)
-    needs: [detect-changes, repo-guardrails, app-compile-debug]
+    needs: [detect-changes, app-compile-debug]
     if: needs.detect-changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -1078,7 +1078,7 @@ jobs:
 
   app-roborazzi:
     name: Android App Roborazzi Snapshots
-    needs: [detect-changes, repo-guardrails, app-compile-debug]
+    needs: [detect-changes, app-compile-debug]
     if: needs.detect-changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -1216,7 +1216,7 @@ jobs:
 
   app-lint-debug:
     name: Android App Debug Lint
-    needs: [detect-changes, repo-guardrails, app-compile-debug]
+    needs: [detect-changes, app-compile-debug]
     if: needs.detect-changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -1398,7 +1398,7 @@ jobs:
 
   lib-lint-debug:
     name: Android Library Debug Lint
-    needs: [detect-changes, repo-guardrails, app-compile-debug]
+    needs: [detect-changes, app-compile-debug]
     if: needs.detect-changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -2468,7 +2468,7 @@ jobs:
 
   wear-test-and-lint:
     name: Wear OS Unit Tests & Lint
-    needs: [detect-changes, repo-guardrails]
+    needs: [detect-changes]
     if: needs.detect-changes.outputs.wear == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30

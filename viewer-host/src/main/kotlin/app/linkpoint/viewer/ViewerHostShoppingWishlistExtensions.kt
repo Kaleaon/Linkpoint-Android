@@ -22,6 +22,10 @@ val ViewerHost.shoppingWishlistController: ShoppingWishlistController
         }
     }
 
+internal fun ViewerHost.shoppingWishlistControllerIfCreated(): ShoppingWishlistController? = synchronized(shoppingWishlistControllersLock) {
+    shoppingWishlistControllers[this]
+}
+
 /** Opens the dedicated Shopping Wishlist bottom-sheet drawer. */
 fun ViewerHost.openShoppingWishlist() {
     shoppingWishlistController.openDrawer()

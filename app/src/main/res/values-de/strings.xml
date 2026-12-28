@@ -163,6 +163,7 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">Tauschen</string>
     <string name="contact_sheet_swap_pick_prompt">Tippe auf eine andere Kachel zum Tauschen mit %1$s</string>
+    <string name="contact_sheet_swap_source_state">Zum Tauschen ausgewählt</string>
     <string name="contact_sheet_switch_angle_labels">Winkelbeschriftungen</string>
     <string name="contact_sheet_switch_postcard_footer">Postkarten-Fußzeile</string>
     <string name="contact_sheet_switch_transparent_cutout">Transparenter Ausschnitt</string>
@@ -2680,6 +2681,7 @@
     <string name="service_action_skip_readout">Vorlesen überspringen</string>
     <string name="service_action_unmute_readout">Vorlesen einschalten</string>
     <string name="service_channel">Anschluss</string>
+    <string name="service_live_updates_channel">Live-Aktualisierungen</string>
     <string name="service_title">Linkpoint ist verbunden</string>
     <string name="settings_backup_auto_backup_summary">Nicht-geheime Viewer-Einstellungen in verschlüsselte Android-Auto-Sicherung und Geräteübertragung einbeziehen. Deaktivieren, um Einstellungen lokal zu behalten und den manuellen Export weiterhin zu nutzen.</string>
     <string name="settings_backup_auto_backup_title">Automatische Android-Einstellungssicherung</string>
