@@ -2285,6 +2285,106 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun dockedViewportDetentMathScalesCompactLandscapeFloorsAndPreservesPortraitDetents() {
+        // Portrait heights (>= 480dp) remain unchanged.
+        assertEquals(112.dp, DockedViewportDetentMath.heightForDetent(DockedViewportDetent.PEEK, 891.dp))
+        assertEquals(891.dp * 0.36f, DockedViewportDetentMath.heightForDetent(DockedViewportDetent.COMPACT, 891.dp))
+        assertEquals(891.dp * 0.56f, DockedViewportDetentMath.heightForDetent(DockedViewportDetent.EXPANDED, 891.dp))
+        assertEquals(915.dp * 0.36f, DockedViewportDetentMath.heightForDetent(DockedViewportDetent.COMPACT, 915.dp))
+        assertEquals(915.dp * 0.56f, DockedViewportDetentMath.heightForDetent(DockedViewportDetent.EXPANDED, 915.dp))
+
+        // Compact landscape viewports (320dp, 360dp, 412dp) stay near 36% compact and 56% expanded.
+        for (viewportHeight in listOf(320.dp, 360.dp, 412.dp)) {
+            val compactH = DockedViewportDetentMath.heightForDetent(DockedViewportDetent.COMPACT, viewportHeight)
+            val expandedH = DockedViewportDetentMath.heightForDetent(DockedViewportDetent.EXPANDED, viewportHeight)
+            assertTrue(
+                "COMPACT ($compactH) on $viewportHeight must stay near 36% (<= 40%)",
+                compactH.value / viewportHeight.value <= 0.40f,
+            )
+            assertTrue(
+                "COMPACT ($compactH) on $viewportHeight must preserve readable floor (>= 112dp)",
+                compactH >= 112.dp,
+            )
+            assertEquals(
+                "EXPANDED on $viewportHeight should match nominal 56% proportion",
+                viewportHeight.value * 0.56f,
+                expandedH.value,
+                0.5f,
+            )
+        }
+
+        // Strict ordering PEEK <= COMPACT <= EXPANDED <= viewportHeight on all positive viewports.
+        for (viewportHeight in listOf(50.dp, 100.dp, 200.dp, 280.dp, 320.dp, 360.dp, 412.dp, 480.dp, 891.dp, 915.dp)) {
+            val peekH = DockedViewportDetentMath.heightForDetent(DockedViewportDetent.PEEK, viewportHeight)
+            val compactH = DockedViewportDetentMath.heightForDetent(DockedViewportDetent.COMPACT, viewportHeight)
+            val expandedH = DockedViewportDetentMath.heightForDetent(DockedViewportDetent.EXPANDED, viewportHeight)
+            assertTrue("Expected PEEK ($peekH) <= COMPACT ($compactH) at $viewportHeight", peekH <= compactH)
+            assertTrue("Expected COMPACT ($compactH) <= EXPANDED ($expandedH) at $viewportHeight", compactH <= expandedH)
+            assertTrue("Expected EXPANDED ($expandedH) <= viewport ($viewportHeight)", expandedH <= viewportHeight)
+        }
+    }
+
+    @Test
+    fun dockedViewportDetentMathResolveDragOutcomeSupportsSingleSwipeDismissAndStepDownSnap() {
+        for (viewportHeight in listOf(320.dp, 360.dp, 891.dp)) {
+            val peekH = DockedViewportDetentMath.heightForDetent(DockedViewportDetent.PEEK, viewportHeight)
+            val compactH = DockedViewportDetentMath.heightForDetent(DockedViewportDetent.COMPACT, viewportHeight)
+            val expandedH = DockedViewportDetentMath.heightForDetent(DockedViewportDetent.EXPANDED, viewportHeight)
+
+            // Dragging past PEEK by DISMISS_DRAG_THRESHOLD_DP dismisses in one gesture even at zero velocity.
+            assertEquals(
+                DockedViewportDragOutcome.Dismiss,
+                DockedViewportDetentMath.resolveDragOutcome(
+                    startDetent = DockedViewportDetent.COMPACT,
+                    dragDeltaDp = (compactH - peekH) + DockedViewportDetentMath.DISMISS_DRAG_THRESHOLD_DP.dp,
+                    velocityPxPerSec = 0f,
+                    viewportHeight = viewportHeight,
+                ),
+            )
+            assertEquals(
+                DockedViewportDragOutcome.Dismiss,
+                DockedViewportDetentMath.resolveDragOutcome(
+                    startDetent = DockedViewportDetent.EXPANDED,
+                    dragDeltaDp = (expandedH - peekH) + DockedViewportDetentMath.DISMISS_DRAG_THRESHOLD_DP.dp,
+                    velocityPxPerSec = 0f,
+                    viewportHeight = viewportHeight,
+                ),
+            )
+
+            // Fast downward dismiss fling dismisses in one gesture from COMPACT or EXPANDED.
+            assertEquals(
+                DockedViewportDragOutcome.Dismiss,
+                DockedViewportDetentMath.resolveDragOutcome(
+                    startDetent = DockedViewportDetent.COMPACT,
+                    dragDeltaDp = 24.dp,
+                    velocityPxPerSec = DockedViewportDetentMath.DISMISS_FLING_VELOCITY_THRESHOLD_PX_PER_SEC,
+                    viewportHeight = viewportHeight,
+                ),
+            )
+            assertEquals(
+                DockedViewportDragOutcome.Dismiss,
+                DockedViewportDetentMath.resolveDragOutcome(
+                    startDetent = DockedViewportDetent.EXPANDED,
+                    dragDeltaDp = 24.dp,
+                    velocityPxPerSec = DockedViewportDetentMath.DISMISS_FLING_VELOCITY_THRESHOLD_PX_PER_SEC,
+                    viewportHeight = viewportHeight,
+                ),
+            )
+
+            // Moderate downward fling from EXPANDED preserves step-down snap to COMPACT.
+            assertEquals(
+                DockedViewportDragOutcome.Snap(DockedViewportDetent.COMPACT),
+                DockedViewportDetentMath.resolveDragOutcome(
+                    startDetent = DockedViewportDetent.EXPANDED,
+                    dragDeltaDp = 16.dp,
+                    velocityPxPerSec = 900f,
+                    viewportHeight = viewportHeight,
+                ),
+            )
+        }
+    }
+
+    @Test
     fun oneHandedHudSettingsPersistModeSwapHandAndPreserveCustomClusterPositions() {
         val customPos = mapOf(
             Hud2dClusterId.MOVEMENT_PAD to Hud2dClusterPosition(0.15f, 0.80f),

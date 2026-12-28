@@ -1184,14 +1184,14 @@ private fun Modifier.lcarsActivePrimaryBorderModifier(
     // and paints over the outer half of the wider inner separator stroke.
     return if (hasSeparator) {
         themedBorder(
-                border = look.borderStroke(
-                    color = blockColors.borderColor,
-                    width = outerWidth,
-                    enforceContrast = false,
-                ),
-                shape = shape,
+            border = look.borderStroke(
+                color = blockColors.borderColor,
+                width = outerWidth,
                 enforceContrast = false,
-            )
+            ),
+            shape = shape,
+            enforceContrast = false,
+        )
             .themedBorder(
                 border = look.borderStroke(
                     color = blockColors.borderSeparatorColor,
