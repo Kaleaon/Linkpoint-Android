@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CancellationException
 import java.util.Locale
@@ -52,6 +54,8 @@ internal data class TriageBatchExecutionResult(
     val failedCount: Int = 0,
     val failureDetails: List<String> = emptyList(),
     val recordedUndoCommand: InventoryUndoCommand? = null,
+    val folderMoveFailed: Boolean = false,
+    val scopeChanged: Boolean = false,
 ) {
     val hasChanges: Boolean
         get() = movedFolderCount > 0 || trashedCount > 0
@@ -267,8 +271,11 @@ internal object PostUnpackTriageLogic {
         trashItemIds: Collection<UUID>,
         executor: InventoryUndoExecutor,
         undoCoordinator: InventoryUndoCoordinator,
+        context: Context? = null,
     ): TriageBatchExecutionResult {
+        val scopeGeneration = undoCoordinator.state.value.scopeGeneration
         val subCommands = ArrayList<InventoryUndoCommand>()
+        var folderMoveFailed = false
         var movedFolders = 0
         var trashedCount = 0
         var failedCount = 0
@@ -302,8 +309,11 @@ internal object PostUnpackTriageLogic {
             } catch (err: Exception) {
                 failedCount += 1
                 errors.add(
-                    err.message?.takeIf { it.isNotBlank() }
-                        ?: "Could not move \"${single.name}\" to Trash.",
+                    triageFailureDetail(
+                        err,
+                        context,
+                        context?.getString(R.string.split_detail_inventory_trash_failed, single.name),
+                    ),
                 )
             }
         } else if (validTrashItems.size > 1) {
@@ -314,7 +324,7 @@ internal object PostUnpackTriageLogic {
                 )
                 trashedCount += bulk.succeeded
                 failedCount += bulk.failed
-                errors.addAll(bulk.errors)
+                if (bulk.failed > 0) context?.getString(R.string.world_action_error_request_failed)?.let(errors::add)
                 val failedSet = bulk.failedIds
                 val succeededEntries = validTrashItems
                     .filter { it.id !in failedSet }
@@ -335,10 +345,28 @@ internal object PostUnpackTriageLogic {
             } catch (err: Exception) {
                 failedCount += validTrashItems.size
                 errors.add(
-                    err.message?.takeIf { it.isNotBlank() }
-                        ?: "Could not move selected items to Trash.",
+                    triageFailureDetail(
+                        err,
+                        context,
+                        context?.getString(R.string.world_action_error_request_failed),
+                    ),
                 )
             }
+        }
+
+        fun recordConfirmedChanges(): InventoryUndoCommand? {
+            val command = when (subCommands.size) {
+                0 -> null
+                1 -> subCommands.first()
+                else -> InventoryUndoCommand.Batch(commands = subCommands.toList())
+            }
+            return command?.takeIf { undoCoordinator.recordIfCurrent(it, scopeGeneration) }
+        }
+
+        // A disconnect or grid/account switch must not dispatch the remaining operation or
+        // register the previous account's Trash actions in the next account's undo history.
+        if (undoCoordinator.state.value.scopeGeneration != scopeGeneration) {
+            return TriageBatchExecutionResult(scopeChanged = true)
         }
 
         // 2. Move the unpacked folder to the chosen destination wardrobe folder (if changed).
@@ -351,6 +379,7 @@ internal object PostUnpackTriageLogic {
             val mutabilityError = folderMutabilityError(inv, folder)
             if (mutabilityError != null) {
                 failedCount += 1
+                folderMoveFailed = true
                 errors.add(mutabilityError)
             } else if (prevParentId == null ||
                 !inv.isValidDestinationFolder(
@@ -360,6 +389,7 @@ internal object PostUnpackTriageLogic {
                 )
             ) {
                 failedCount += 1
+                folderMoveFailed = true
                 errors.add("Cannot move folder \"${folder.name}\" into the selected destination.")
             } else {
                 val destName = inv.folders[destinationFolderId]?.name.orEmpty()
@@ -381,24 +411,29 @@ internal object PostUnpackTriageLogic {
                         ),
                     )
                 } catch (err: CancellationException) {
+                    // The previous Trash operation already returned successfully. Keep its undo
+                    // in the original scope even if the later folder move is cancelled.
+                    val _ = recordConfirmedChanges()
                     throw err
                 } catch (err: Exception) {
+                    // Do not claim an unsuccessful/unconfirmed folder move, but do retain
+                    // confirmed Trash operations and surface the failure to the user.
                     failedCount += 1
+                    folderMoveFailed = true
                     errors.add(
-                        err.message?.takeIf { it.isNotBlank() }
-                            ?: "Could not move folder \"${folder.name}\".",
+                        triageFailureDetail(
+                            err,
+                            context,
+                            context?.getString(R.string.world_action_error_request_failed),
+                        ),
                     )
                 }
             }
         }
 
-        val recorded = when (subCommands.size) {
-            0 -> null
-            1 -> subCommands.first()
-            else -> InventoryUndoCommand.Batch(commands = subCommands.toList())
-        }
-        if (recorded != null) {
-            undoCoordinator.record(recorded)
+        val recorded = recordConfirmedChanges()
+        if (undoCoordinator.state.value.scopeGeneration != scopeGeneration) {
+            return TriageBatchExecutionResult(scopeChanged = true)
         }
         return TriageBatchExecutionResult(
             movedFolderCount = movedFolders,
@@ -406,6 +441,7 @@ internal object PostUnpackTriageLogic {
             failedCount = failedCount,
             failureDetails = errors.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
             recordedUndoCommand = recorded,
+            folderMoveFailed = folderMoveFailed,
         )
     }
 
@@ -419,6 +455,7 @@ internal object PostUnpackTriageLogic {
         destinationFolderId: UUID,
         executor: InventoryUndoExecutor,
         undoCoordinator: InventoryUndoCoordinator,
+        context: Context? = null,
     ): TriageBatchExecutionResult {
         val eligible = ArrayList<InventoryFolder>()
         var precheckFailed = 0
@@ -485,10 +522,11 @@ internal object PostUnpackTriageLogic {
             } catch (err: CancellationException) {
                 throw err
             } catch (err: Exception) {
-                val allErrors = precheckErrors + (
-                    err.message?.takeIf { it.isNotBlank() }
-                        ?: "Could not move folder \"${single.name}\"."
-                    )
+                val allErrors = precheckErrors + triageFailureDetail(
+                    err,
+                    context,
+                    context?.getString(R.string.world_action_error_request_failed),
+                )
                 TriageBatchExecutionResult(
                     movedFolderCount = 0,
                     failedCount = precheckFailed + 1,
@@ -527,16 +565,19 @@ internal object PostUnpackTriageLogic {
                 TriageBatchExecutionResult(
                     movedFolderCount = bulk.succeeded,
                     failedCount = precheckFailed + bulk.failed,
-                    failureDetails = normalizeFailureDetails(precheckErrors + bulk.errors),
+                    failureDetails = normalizeFailureDetails(
+                        precheckErrors + if (bulk.failed > 0) listOfNotNull(context?.getString(R.string.world_action_error_request_failed)) else emptyList(),
+                    ),
                     recordedUndoCommand = command,
                 )
             } catch (err: CancellationException) {
                 throw err
             } catch (err: Exception) {
-                val allErrors = precheckErrors + (
-                    err.message?.takeIf { it.isNotBlank() }
-                        ?: "Could not move selected folders."
-                    )
+                val allErrors = precheckErrors + triageFailureDetail(
+                    err,
+                    context,
+                    context?.getString(R.string.world_action_error_request_failed),
+                )
                 TriageBatchExecutionResult(
                     movedFolderCount = 0,
                     failedCount = precheckFailed + eligible.size,
@@ -555,6 +596,7 @@ internal object PostUnpackTriageLogic {
         folderIds: Collection<UUID>,
         executor: InventoryUndoExecutor,
         undoCoordinator: InventoryUndoCoordinator,
+        context: Context? = null,
     ): TriageBatchExecutionResult {
         val eligible = ArrayList<InventoryFolder>()
         var precheckFailed = 0
@@ -607,10 +649,11 @@ internal object PostUnpackTriageLogic {
             } catch (err: CancellationException) {
                 throw err
             } catch (err: Exception) {
-                val allErrors = precheckErrors + (
-                    err.message?.takeIf { it.isNotBlank() }
-                        ?: "Could not move folder \"${single.name}\" to Trash."
-                    )
+                val allErrors = precheckErrors + triageFailureDetail(
+                    err,
+                    context,
+                    context?.getString(R.string.split_detail_inventory_trash_failed, single.name),
+                )
                 TriageBatchExecutionResult(
                     trashedCount = 0,
                     failedCount = precheckFailed + 1,
@@ -644,16 +687,19 @@ internal object PostUnpackTriageLogic {
                 TriageBatchExecutionResult(
                     trashedCount = bulk.succeeded,
                     failedCount = precheckFailed + bulk.failed,
-                    failureDetails = normalizeFailureDetails(precheckErrors + bulk.errors),
+                    failureDetails = normalizeFailureDetails(
+                        precheckErrors + if (bulk.failed > 0) listOfNotNull(context?.getString(R.string.world_action_error_request_failed)) else emptyList(),
+                    ),
                     recordedUndoCommand = command,
                 )
             } catch (err: CancellationException) {
                 throw err
             } catch (err: Exception) {
-                val allErrors = precheckErrors + (
-                    err.message?.takeIf { it.isNotBlank() }
-                        ?: "Could not move selected folders to Trash."
-                    )
+                val allErrors = precheckErrors + triageFailureDetail(
+                    err,
+                    context,
+                    context?.getString(R.string.world_action_error_request_failed),
+                )
                 TriageBatchExecutionResult(
                     trashedCount = 0,
                     failedCount = precheckFailed + eligible.size,
@@ -661,6 +707,26 @@ internal object PostUnpackTriageLogic {
                 )
             }
         }
+    }
+
+    /**
+     * User-facing failure detail for a triage batch error. With a [context] the
+     * throwable is classified/localized via [Throwable.toUserFacingError] and
+     * [fallback] is the localized operation copy; without one (pure-JVM tests)
+     * no raw exception text or hardcoded English is surfaced.
+     */
+    private fun triageFailureDetail(
+        err: Exception,
+        context: Context?,
+        fallback: String?,
+    ): String = if (context != null) {
+        err.toUserFacingError(
+            context,
+            fallbackMessage = fallback
+                ?: context.getString(R.string.world_action_error_request_failed),
+        )
+    } else {
+        fallback.orEmpty()
     }
 
     private fun folderMutabilityError(inv: InventoryState, folder: InventoryFolder): String? {

@@ -67,12 +67,17 @@ REQUIRED_IMPORT_BUILD_FILES: tuple[str, ...] = (
     "gradle.properties",
     "gradle/libs.versions.toml",
     "gradlew",
+    "wear-contract/build.gradle.kts",
     "core/build.gradle.kts",
     "viewer-contracts/build.gradle.kts",
     "world/build.gradle.kts",
     "viewer-data/build.gradle.kts",
     "media-audio/build.gradle.kts",
+    "viewer-host/build.gradle.kts",
+    "viewer-theme/build.gradle.kts",
+    "viewer-ui-state/build.gradle.kts",
     "app/build.gradle.kts",
+    "app/google-services.json",
     "tools/compile_materials.sh",
     "tools/ci/filament_matc.sha256",
     "tools/ci/setup_filament_matc.sh",
@@ -85,6 +90,7 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "app/src/benchmarkTest/",
     "app/src/main/design-tokens/",
     "build-logic/src/test/",
+    "wear-contract/src/test/",
     "core/src/test/",
     "core/src/testFixtures/",
     "core/src/liveTest/",
@@ -98,6 +104,9 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "viewer-data/src/benchmarkTest/",
     "media-audio/src/test/",
     "media-audio/src/benchmarkTest/",
+    "viewer-host/src/test/",
+    "viewer-theme/src/test/",
+    "viewer-ui-state/src/test/",
     "macrobenchmark/",
     "mockgrid/",
     "test-vectors/",
@@ -108,16 +117,26 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
 
 TESTS_ONLY_EXACT_FILES: frozenset[str] = frozenset(
     {
+        "tools/ci/app_test_shard_timings.json",
+        "tools/ci/baseline_common.py",
         "tools/ci/benchmark_baseline.json",
+        "tools/ci/canonical_workloads.json",
         "tools/ci/collect_as_state_allowlist.txt",
+        "tools/ci/device_baseline_ratchet.json",
         "tools/ci/macrobenchmark_baseline.json",
         "tools/ci/macrobenchmark_baseline_physical.json",
         "tools/ci/opensim_live_latency_baseline.json",
         "tools/ci/opensim_workload_baseline.json",
         "tools/ci/pss_soak_baseline.json",
+        "tools/ci/pss_soak_baseline_physical.json",
         "tools/ci/real_dispatcher_test_baseline.txt",
+        "tools/ci/report_junit.py",
         "tools/ci/source_scraping_test_allowlist.txt",
+        "tools/ci/strict_json.py",
         "tools/ci/thermal_stability_baseline.json",
+        "tools/ci/thermal_stability_baseline_physical.json",
+        "tools/ci/ui_ratcheted_token_allowlists.json",
+        "tools/ci/ui_token_exemption_manifest.json",
         "tools/ci/wall_clock_polling_baseline.txt",
     }
 )
@@ -306,7 +325,7 @@ def directory_bucket(rel_path: str) -> str:
     if len(parts) == 1:
         return "<root>"
     if (
-        parts[0] in {"app", "core", "media-audio", "viewer-contracts", "viewer-data", "wear", "world"}
+        parts[0] in {"app", "core", "media-audio", "viewer-contracts", "viewer-data", "viewer-host", "viewer-theme", "viewer-ui-state", "wear", "wear-contract", "world"}
         and len(parts) >= 3
         and parts[1] == "src"
     ):
@@ -733,6 +752,7 @@ def _mirror_tests_only_to_external_repo(
         mirror_repo.mkdir(parents=True, exist_ok=True)
 
         env = os.environ.copy()
+        env.pop("GIT_ASKPASS", None)
         env.update(
             {
                 "GIT_AUTHOR_NAME": author_name,

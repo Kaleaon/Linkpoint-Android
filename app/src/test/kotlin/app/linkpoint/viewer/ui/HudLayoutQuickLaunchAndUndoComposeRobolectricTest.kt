@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -22,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
@@ -137,7 +137,7 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
 
         composeRule.setContent {
             val scope = rememberCoroutineScope()
-            val layout by host.hudOverlayLayoutSettings.collectAsState()
+            val layout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.byKey("ink")) {
                 CompositionLocalProvider(LocalSnackbarHostState provides snackbarHost) {
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -223,7 +223,7 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
 
         composeRule.setContent {
             capturedScope = rememberCoroutineScope()
-            val layout by host.hudOverlayLayoutSettings.collectAsState()
+            val layout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.byKey("ink")) {
                 Hud2dLayoutEditBanner(
                     hasCustomPositions = layout.hasCustomClusterPositions,
@@ -362,7 +362,7 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
         val snackbarHost = SnackbarHostState()
         composeRule.setContent {
             val scope = rememberCoroutineScope()
-            val layout by host.hudOverlayLayoutSettings.collectAsState()
+            val layout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.byKey("ink")) {
                 CompositionLocalProvider(LocalSnackbarHostState provides snackbarHost) {
                     Box(modifier = Modifier.fillMaxSize()) {

@@ -2,9 +2,9 @@ package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
 import android.graphics.ColorSpace
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -22,6 +22,7 @@ import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldSurfaceView
+import app.linkpoint.viewer.world.captureWindowBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
@@ -31,7 +32,6 @@ import kotlinx.coroutines.withContext
  * probing and mounts [WorldScreenActiveContent] directly with an injected [WorldRenderEngine]
  * (such as `FakeWorldRenderEngine` under Robolectric).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WorldScreenHudTestHost(
     host: ViewerHost,
@@ -45,12 +45,14 @@ internal fun WorldScreenHudTestHost(
     onOpenMoreDestination: (String) -> Unit = {},
     onOpenWorldMap: () -> Unit = {},
     isSplitCockpitDocked: Boolean = false,
+    isDesktopFloatersActive: Boolean = false,
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null,
     onFirstViewportFrameReady: () -> Unit = {},
     desktopCameraHudVisible: Boolean? = null,
     hasDesktopTaskbar: Boolean = false,
     onToggleDesktopCameraHud: (() -> Unit)? = null,
     onDismissDesktopCameraHud: (() -> Unit)? = null,
+    desktopCameraHudOverlayBridge: DesktopCameraHudOverlayBridge? = null,
 ) {
     val ctx = LocalContext.current.applicationContext
     val focusManager = LocalFocusManager.current
@@ -100,12 +102,14 @@ internal fun WorldScreenHudTestHost(
             onOpenMoreDestination = onOpenMoreDestination,
             onOpenWorldMap = onOpenWorldMap,
             isSplitCockpitDocked = isSplitCockpitDocked,
+            isDesktopFloatersActive = isDesktopFloatersActive,
             onOpenDockedPane = onOpenDockedPane,
             onFirstViewportFrameReady = onFirstViewportFrameReady,
             desktopCameraHudVisible = effectiveDesktopCameraHudVisible,
             hasDesktopTaskbar = hasDesktopTaskbar,
             onToggleDesktopCameraHud = effectiveToggleDesktopCameraHud,
             onDismissDesktopCameraHud = effectiveDismissDesktopCameraHud,
+            desktopCameraHudOverlayBridge = desktopCameraHudOverlayBridge,
         )
     }
 }
@@ -115,7 +119,6 @@ internal const val STEP_TURN_RAD = 0.28f
 internal const val KEY_TAP_PULSE_MS = 160L
 internal const val KEY_TAP_TURN_RAD = 0.08f
 
-@OptIn(ExperimentalMaterial3Api::class)
 internal suspend fun captureViewportSnapshotBitmap(
     sv: WorldSurfaceView,
     renderer: WorldRenderEngine,
@@ -124,27 +127,42 @@ internal suspend fun captureViewportSnapshotBitmap(
     passthroughCameraBackgroundProvider: (suspend () -> Bitmap?)? = null,
     thermalProtectionActive: Boolean = false,
     maxLongEdgePx: Int = 0,
+    showUiInSnapshot: Boolean = false,
+    hostWindowView: View? = null,
 ): Bitmap? {
     val preferredColorSpace = if (renderer.isDisplayP3OutputActive) {
         ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
     } else {
         null
     }
-    val bmp = if (passthroughCameraBackgroundProvider != null) {
-        SnapshotCapture.capturePassthroughCompositeBitmap(
-            surfaceView = sv,
-            cameraBackgroundProvider = passthroughCameraBackgroundProvider,
-            preferredColorSpace = preferredColorSpace,
-            maxLongEdgePx = maxLongEdgePx,
-        )
-    } else {
-        SnapshotCapture.captureSurfaceBitmap(
-            surfaceView = sv,
-            preferredColorSpace = preferredColorSpace,
-            maxLongEdgePx = maxLongEdgePx,
-        )
+    val bmp = when {
+        passthroughCameraBackgroundProvider != null -> {
+            SnapshotCapture.capturePassthroughCompositeBitmap(
+                surfaceView = sv,
+                cameraBackgroundProvider = passthroughCameraBackgroundProvider,
+                preferredColorSpace = preferredColorSpace,
+                maxLongEdgePx = maxLongEdgePx,
+            )
+        }
+
+        showUiInSnapshot && hostWindowView != null -> {
+            SnapshotCapture.captureWindowBitmap(
+                surfaceView = sv,
+                hostWindowView = hostWindowView,
+                preferredColorSpace = preferredColorSpace,
+                maxLongEdgePx = maxLongEdgePx,
+            )
+        }
+
+        else -> {
+            SnapshotCapture.captureSurfaceBitmap(
+                surfaceView = sv,
+                preferredColorSpace = preferredColorSpace,
+                maxLongEdgePx = maxLongEdgePx,
+            )
+        }
     } ?: return null
-    if (requestHdr && renderer.isHdrSnapshotEligible(batterySaver, thermalProtectionActive)) {
+    if (!showUiInSnapshot && requestHdr && renderer.isHdrSnapshotEligible(batterySaver, thermalProtectionActive)) {
         val hdrFrame = renderer.captureHdrLinearFrame()
         if (hdrFrame != null) {
             val _ = withContext(Dispatchers.Default) {

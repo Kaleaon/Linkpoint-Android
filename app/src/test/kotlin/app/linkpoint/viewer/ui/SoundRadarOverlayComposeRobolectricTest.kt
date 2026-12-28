@@ -1,26 +1,43 @@
 package app.linkpoint.viewer.ui
 
+import android.view.KeyEvent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.isFocusable
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -28,11 +45,21 @@ import app.linkpoint.core.audio.SoundSourceOverrides
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.audio.SoundRadarMode
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
+import app.linkpoint.viewer.ui.components.resolveMacAquaPorcelainEnvelope
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -515,11 +542,12 @@ class SoundRadarOverlayComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("obstacle_radar_viewport").performClick()
         assertEquals(1, viewportClicks)
 
-        // 2D HUD edit mode suppresses both canvases.
+        // 2D HUD edit mode keeps a live preview: resolveSoundRadarOverlaySuppressed
+        // deliberately does not suppress for hud2dEditLayoutMode.
         composeRule.runOnIdle { hud2dEditLayoutMode = true }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertDoesNotExist()
-        composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertIsDisplayed()
 
         // AR passthrough suppresses both canvases.
         composeRule.runOnIdle {
@@ -706,8 +734,60 @@ class SoundRadarOverlayComposeRobolectricTest {
         // Re-open and verify outside tap dismisses popover.
         val _ = blipTarget.performClick()
         val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_DISMISS_TEST_TAG).performClick()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_DISMISS_TEST_TAG).performTouchInput { click(Offset(2f, 2f)) }
         composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun quickMuteDismissesWhenSelectedSourceDisappearsAndDoesNotReviveOnReplacement() {
+        val oldSource = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000099")
+        val newSource = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000099")
+        val original = SoundRadarBlip(
+            id = "sound:reused",
+            kind = SoundRadarBlipKind.OBJECT_SOUND,
+            azimuthRad = 0f,
+            elevationRad = 0f,
+            distanceMeters = 4f,
+            intensity = 0.8f,
+            label = "Previous source",
+            sourceId = oldSource,
+            mixerSourceKey = oldSource,
+        )
+        val blipsFlow = MutableStateFlow(listOf(original))
+        val actions = mutableListOf<UUID>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                    SoundRadarOverlay(
+                        blipsFlow = blipsFlow,
+                        visible = true,
+                        hudTopClearance = 80.dp,
+                        hudBottomClearance = 120.dp,
+                        onToggleSessionMute = { actions += it },
+                    )
+                }
+            }
+        }
+        val _ = composeRule.onNodeWithTag("sound_radar_blip_hit_$oldSource").performClick()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertIsDisplayed()
+
+        // A reused display identifier with a different mixer identity cannot inherit selection.
+        composeRule.runOnIdle {
+            blipsFlow.value = listOf(original.copy(sourceId = newSource, mixerSourceKey = newSource, label = "Replacement"))
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("sound_radar_blip_hit_$newSource").performClick()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertIsDisplayed()
+
+        // Disconnect/region transitions publish an empty list.
+        composeRule.runOnIdle { blipsFlow.value = emptyList() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
+        composeRule.runOnIdle { blipsFlow.value = listOf(original.copy(sourceId = newSource, mixerSourceKey = newSource)) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
+        assertTrue(actions.isEmpty())
     }
 
     @Test
@@ -757,5 +837,400 @@ class SoundRadarOverlayComposeRobolectricTest {
         val cyberpunkStyle = resolveSoundRadarEditPreviewLaneStyle(requireNotNull(observedLook))
         assertEquals(0.dp, cyberpunkStyle.cornerRadius)
         assertEquals(requireNotNull(observedLook).hudOverlayBorderWidth, cyberpunkStyle.strokeWidth)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun quickMutePopoverHostsModalFocusRestoresBlipFocusAndClosesOnEscapeOrRightSoftKey() {
+        val boomboxId = UUID.fromString("aaaaaaaa-0000-4000-8000-0000000000aa")
+        val softKeyHost = SoftKeyHost()
+        var chatSoftKeyInvocations = 0
+        val overridesFlow = MutableStateFlow(SoundSourceOverrides())
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "sound:boombox_focus",
+                    kind = SoundRadarBlipKind.OBJECT_SOUND,
+                    azimuthRad = 0f,
+                    elevationRad = 0f,
+                    distanceMeters = 4.5f,
+                    intensity = 0.8f,
+                    label = "DJ Boombox",
+                    sourceId = boomboxId,
+                    mixerSourceKey = boomboxId,
+                    looping = true,
+                ),
+            ),
+        )
+        val keypadState = KeypadModeState(
+            hasNoTouchscreen = true,
+            hasDpadNavigation = true,
+            has12KeyKeyboard = true,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalKeypadMode provides keypadState,
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    RegisterSoftKeys(
+                        right = SoftKeyAction(
+                            label = "Chat",
+                            sound = null,
+                            onInvoke = { chatSoftKeyInvocations++ },
+                        ),
+                    )
+                    Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                        SoundRadarOverlay(
+                            blipsFlow = blipsFlow,
+                            visible = true,
+                            hudTopClearance = 80.dp,
+                            hudBottomClearance = 120.dp,
+                            sourceOverridesFlow = overridesFlow,
+                            onSetSourceGain = { key, gain ->
+                                overridesFlow.value = overridesFlow.value.copy(
+                                    gains = overridesFlow.value.gains + (key to gain),
+                                    muted = overridesFlow.value.muted - key,
+                                )
+                            },
+                            onToggleSessionMute = { key ->
+                                val nextMuted = if (key in overridesFlow.value.muted) {
+                                    overridesFlow.value.muted - key
+                                } else {
+                                    overridesFlow.value.muted + key
+                                }
+                                overridesFlow.value = overridesFlow.value.copy(muted = nextMuted)
+                            },
+                            onOpenMixer = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Focus the interactive radar blip and open the quick-mute popover.
+        val blipTarget = composeRule.onNodeWithTag("sound_radar_blip_hit_$boomboxId")
+        val _ = blipTarget.assert(isFocusable())
+        val _ = blipTarget.requestFocus()
+        composeRule.waitForIdle()
+        val _ = blipTarget.assertIsFocused()
+
+        val _ = blipTarget.performClick()
+        composeRule.waitForIdle()
+
+        // Popover renders inside AccessibleModalOverlayHost with paneTitle, focusable heading, and Close right soft key.
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG)
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Focused))
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_DISMISS_TEST_TAG)
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Focused))
+        val _ = composeRule.onNode(
+            SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "DJ Boombox"),
+        ).assertIsDisplayed()
+        val titleHeading = composeRule.onNodeWithText("DJ Boombox")
+        val _ = titleHeading.assertIsDisplayed().assert(isHeading()).assertIsFocused()
+        val _ = composeRule.onNodeWithTag("modal_soft_key_right").assertTextContains("Close")
+
+        // Tapping empty space inside the popover card must not dismiss it.
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).performTouchInput { click(Offset(2f, 2f)) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertIsDisplayed()
+
+        // Right soft key closes the popover without invoking background Chat and restores focus to the triggering blip.
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        composeRule.waitForIdle()
+        assertEquals(0, chatSoftKeyInvocations)
+        composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
+        val _ = blipTarget.assertIsFocused()
+
+        // Re-open and verify hardware Escape dismisses the popover and restores focus to the triggering blip.
+        val _ = blipTarget.performClick()
+        composeRule.waitForIdle()
+        val _ = titleHeading.assertIsDisplayed().assertIsFocused()
+        val _ = titleHeading.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
+        val _ = blipTarget.assertIsFocused()
+    }
+
+    @Test
+    fun macAquaCaptionPillsMeetWcagContrastAcrossAllPalettesAndGlassModes() {
+        val aquaPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.AQUA_PORCELAIN
+        }
+        assertTrue("Expected at least one AQUA_PORCELAIN layout pack", aquaPacks.isNotEmpty())
+        val failures = mutableListOf<String>()
+
+        for (pack in aquaPacks) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra)
+
+                for (glassEnabled in listOf(true, false)) {
+                    val tag = "${pack.key}/${palette.key}(glass=$glassEnabled)"
+                    val pillColors = resolveSoundRadarCaptionPillContrastColors(
+                        colorScheme = cs,
+                        extra = extra,
+                        look = look,
+                        glassEnabled = glassEnabled,
+                    )
+                    if (!glassEnabled && pillColors.fill.alpha != 1f) {
+                        failures += "$tag: expected opaque alpha 1.0f, got ${pillColors.fill.alpha}"
+                    }
+                    val porcelainHighlight = if (extra.isLight) cs.surfaceContainerLowest else extra.specularHighlight
+                    val gel = resolveMacAquaGelStyle(
+                        containerColor = pillColors.fill,
+                        primary = cs.primary,
+                        scrim = cs.scrim,
+                        specularHighlight = extra.specularHighlight,
+                        foreground = cs.onSurface,
+                        alternateForeground = cs.onPrimaryContainer,
+                        minContrastRatio = ColorContrast.WCAG_AA_TEXT,
+                    )
+                    val envelope = resolveMacAquaPorcelainEnvelope(
+                        fill = pillColors.fill,
+                        highlight = porcelainHighlight,
+                        shadow = cs.scrim,
+                        specularPeak = gel.specularPeakSurface,
+                        isLight = extra.isLight,
+                        glassEnabled = glassEnabled,
+                    )
+                    for ((idx, bg) in envelope.withIndex()) {
+                        val liveRatio = ColorContrast.contrastRatio(pillColors.borderLive, bg)
+                        if (liveRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                            failures += "$tag/env[$idx]: borderLive=${"%.2f".format(liveRatio)}:1 < 3.0:1"
+                        }
+                        val recentRatio = ColorContrast.contrastRatio(pillColors.borderRecent, bg)
+                        if (recentRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                            failures += "$tag/env[$idx]: borderRecent=${"%.2f".format(recentRatio)}:1 < 3.0:1"
+                        }
+                        val speakerRatio = ColorContrast.contrastRatio(pillColors.speakerText, bg)
+                        if (speakerRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                            failures += "$tag/env[$idx]: speakerText=${"%.2f".format(speakerRatio)}:1 < 4.5:1"
+                        }
+                        val distanceRatio = ColorContrast.contrastRatio(pillColors.distanceText, bg)
+                        if (distanceRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                            failures += "$tag/env[$idx]: distanceText=${"%.2f".format(distanceRatio)}:1 < 4.5:1"
+                        }
+                        val captionRatio = ColorContrast.contrastRatio(pillColors.captionText, bg)
+                        if (captionRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                            failures += "$tag/env[$idx]: captionText=${"%.2f".format(captionRatio)}:1 < 4.5:1"
+                        }
+                        val chevronRatio = ColorContrast.contrastRatio(pillColors.chevron, bg)
+                        if (chevronRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                            failures += "$tag/env[$idx]: chevron=${"%.2f".format(chevronRatio)}:1 < 3.0:1"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Mac Aqua sound radar caption pill contrast failures (${failures.size}):\n" +
+                failures.take(20).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun macAquaSoundRadarRendersCaptionPillsWithGlassEnabledAndDisabled() {
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "voice:aqua-live",
+                    kind = SoundRadarBlipKind.VOICE,
+                    sourceId = UUID.randomUUID(),
+                    azimuthRad = (PI / 2.0).toFloat(),
+                    elevationRad = 0f,
+                    distanceMeters = 9f,
+                    intensity = 0.9f,
+                    label = "Aqua Speaker",
+                    captionText = "Testing Mac OS Aqua porcelain caption pill",
+                    captionIsLive = true,
+                    captionTimestampMs = 1_000L,
+                ),
+                SoundRadarBlip(
+                    id = "voice:aqua-recent",
+                    kind = SoundRadarBlipKind.VOICE,
+                    sourceId = UUID.randomUUID(),
+                    azimuthRad = -(PI / 2.0).toFloat(),
+                    elevationRad = 0f,
+                    distanceMeters = 14f,
+                    intensity = 0.4f,
+                    label = "Recent Speaker",
+                    captionText = "Recent caption over 3D viewport",
+                    captionIsLive = false,
+                    captionTimestampMs = 900L,
+                ),
+            ),
+        )
+        var glassEnabled by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.MAC_AQUA,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                        SoundRadarOverlay(
+                            blipsFlow = blipsFlow,
+                            visible = true,
+                            hudTopClearance = 80.dp,
+                            hudBottomClearance = 120.dp,
+                            extraHudPadH = 12.dp,
+                            showEdgeVoiceCaptionPills = true,
+                            allowVoiceSpeakerNames = true,
+                            allowVoiceCaptions = true,
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_OVERLAY_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertIsDisplayed()
+
+        glassEnabled = false
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_OVERLAY_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun quickMutePopoverEmitsSingleSemanticAudioCuePerAction() {
+        val boomboxId = UUID.fromString("aaaaaaaa-0000-4000-8000-0000000000bb")
+        val captured = mutableListOf<UiInteractionSound>()
+        var openMixerCalls = 0
+        var provideOpenMixer by mutableStateOf(true)
+        val overridesFlow = MutableStateFlow(SoundSourceOverrides())
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "sound:boombox_audio",
+                    kind = SoundRadarBlipKind.OBJECT_SOUND,
+                    azimuthRad = 0f,
+                    elevationRad = 0f,
+                    distanceMeters = 3.5f,
+                    intensity = 0.85f,
+                    label = "Audio Boombox",
+                    sourceId = boomboxId,
+                    mixerSourceKey = boomboxId,
+                    looping = true,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                        SoundRadarOverlay(
+                            blipsFlow = blipsFlow,
+                            visible = true,
+                            hudTopClearance = 80.dp,
+                            hudBottomClearance = 120.dp,
+                            sourceOverridesFlow = overridesFlow,
+                            onSetSourceGain = { key, gain ->
+                                overridesFlow.value = overridesFlow.value.copy(
+                                    gains = overridesFlow.value.gains + (key to gain),
+                                    muted = overridesFlow.value.muted - key,
+                                )
+                            },
+                            onToggleSessionMute = { key ->
+                                val nextMuted = if (key in overridesFlow.value.muted) {
+                                    overridesFlow.value.muted - key
+                                } else {
+                                    overridesFlow.value.muted + key
+                                }
+                                overridesFlow.value = overridesFlow.value.copy(muted = nextMuted)
+                            },
+                            onOpenMixer = if (provideOpenMixer) {
+                                { openMixerCalls++ }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val blipTarget = composeRule.onNodeWithTag("sound_radar_blip_hit_$boomboxId")
+
+        // 1. Tapping a radar blip emits only DRAWER_OPEN (no BUTTON_TAP).
+        captured.clear()
+        val _ = blipTarget.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertIsDisplayed()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        // 2. Tapping Mute Session emits TOGGLE_ON, and tapping Unmute emits TOGGLE_OFF.
+        val muteBtn = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_BUTTON_TEST_TAG)
+        captured.clear()
+        val _ = muteBtn.performClick()
+        composeRule.waitForIdle()
+        assertTrue(overridesFlow.value.isMuted(boomboxId))
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), captured)
+
+        captured.clear()
+        val _ = muteBtn.performClick()
+        composeRule.waitForIdle()
+        assertTrue(!overridesFlow.value.isMuted(boomboxId))
+        assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
+
+        // 3. Tapping popover Close emits only DRAWER_CLOSE (no BUTTON_TAP).
+        captured.clear()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_CLOSE_TEST_TAG).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
+
+        // 4. Tapping Open Mixer with a non-null callback clears the popover quietly so only the mixer sheet plays DRAWER_OPEN.
+        captured.clear()
+        val _ = blipTarget.performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        captured.clear()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_OPEN_MIXER_TEST_TAG).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, openMixerCalls)
+        composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+
+        // 5. Tapping Open Mixer when onOpenMixer is null falls back to dismissOverlay and emits DRAWER_CLOSE.
+        composeRule.runOnUiThread { provideOpenMixer = false }
+        composeRule.waitForIdle()
+        captured.clear()
+        val _ = blipTarget.performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        captured.clear()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_OPEN_MIXER_TEST_TAG).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
+
+        // 6. Tapping backdrop scrim still emits DRAWER_CLOSE.
+        captured.clear()
+        val _ = blipTarget.performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        captured.clear()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_DISMISS_TEST_TAG)
+            .performTouchInput { click(Offset(2f, 2f)) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
     }
 }

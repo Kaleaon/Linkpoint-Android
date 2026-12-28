@@ -73,10 +73,9 @@ data class SpatialPin(
     val linkedSnapshotId: UUID? = null,
 ) {
     /** Formatted integer coordinate string matching Second Life region coordinates. */
-    fun coordinatesLabel(): String =
-        "$regionName · ${SpatialPinLimits.roundedCoordinate(x, 128f, SpatialPinLimits.MIN_XY, SpatialPinLimits.MAX_XY)}, " +
-            "${SpatialPinLimits.roundedCoordinate(y, 128f, SpatialPinLimits.MIN_XY, SpatialPinLimits.MAX_XY)}, " +
-            "${SpatialPinLimits.roundedCoordinate(z, 25f, SpatialPinLimits.MIN_Z, SpatialPinLimits.MAX_Z)}"
+    fun coordinatesLabel(): String = "$regionName · ${SpatialPinLimits.roundedCoordinate(x, 128f, SpatialPinLimits.MIN_XY, SpatialPinLimits.MAX_XY)}, " +
+        "${SpatialPinLimits.roundedCoordinate(y, 128f, SpatialPinLimits.MIN_XY, SpatialPinLimits.MAX_XY)}, " +
+        "${SpatialPinLimits.roundedCoordinate(z, 25f, SpatialPinLimits.MIN_Z, SpatialPinLimits.MAX_Z)}"
 
     /** Converts this pin into a standard [SlurlDestination] for teleport or World Map handoff. */
     fun toSlurlDestination(gridHost: String? = null): SlurlDestination = SlurlDestination(
@@ -135,10 +134,9 @@ data class SharedSpatialPinEntry(
     val color: SpatialPinColor = SpatialPinColor.defaultForCategory(category),
     val gridHost: String? = null,
 ) {
-    fun coordinatesLabel(): String =
-        "$regionName · ${SpatialPinLimits.roundedCoordinate(x, 128f, SpatialPinLimits.MIN_XY, SpatialPinLimits.MAX_XY)}, " +
-            "${SpatialPinLimits.roundedCoordinate(y, 128f, SpatialPinLimits.MIN_XY, SpatialPinLimits.MAX_XY)}, " +
-            "${SpatialPinLimits.roundedCoordinate(z, 25f, SpatialPinLimits.MIN_Z, SpatialPinLimits.MAX_Z)}"
+    fun coordinatesLabel(): String = "$regionName · ${SpatialPinLimits.roundedCoordinate(x, 128f, SpatialPinLimits.MIN_XY, SpatialPinLimits.MAX_XY)}, " +
+        "${SpatialPinLimits.roundedCoordinate(y, 128f, SpatialPinLimits.MIN_XY, SpatialPinLimits.MAX_XY)}, " +
+        "${SpatialPinLimits.roundedCoordinate(z, 25f, SpatialPinLimits.MIN_Z, SpatialPinLimits.MAX_Z)}"
 
     fun toSpatialPin(
         gridScope: String,
@@ -209,7 +207,9 @@ object SpatialPinLimits {
             val pairLength = when {
                 ch.isHighSurrogate() ->
                     if (index + 1 < raw.length && raw[index + 1].isLowSurrogate()) 2 else 0
+
                 ch.isLowSurrogate() -> 0
+
                 else -> 1
             }
             if (pairLength == 0) {

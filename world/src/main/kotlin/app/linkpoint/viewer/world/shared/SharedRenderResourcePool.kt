@@ -95,6 +95,7 @@ sealed interface SharedGeometryKey {
             const val AVATAR_BODY_LOD: String = "body"
         }
     }
+    data object AvatarJellyDollSilhouette : SharedGeometryKey
 }
 
 /**
@@ -144,6 +145,7 @@ class PackedFilamentMeshFace(
     val indexBuffer: ByteBuffer,
     val boundsCenter: FloatArray,
     val boundsHalfExtents: FloatArray,
+    val vertexLayout: FilamentVertexLayout = FilamentVertexLayout.FLOAT,
 ) {
     val byteSize: Long =
         vertexBuffer.capacity().toLong() +
@@ -285,20 +287,24 @@ class SharedRenderResourcePool(
         is SharedGeometryKey.RiggedMesh -> isNonFetchableTextureId(key.assetId)
         is SharedGeometryKey.Prim -> false
         is SharedGeometryKey.Foliage -> false
+        SharedGeometryKey.AvatarJellyDollSilhouette -> false
     }
 
-    /** Shared bounded LRU background cache for CPU-packed split `KHR_materials_specular` textures. */
-    val splitSpecularPackCache: SplitSpecularPackCache = SplitSpecularPackCache(
+    /** Shared worker permit limiter bounding combined concurrent CPU split-pack jobs across caches. */
+    internal val splitPackWorkerPermitLimiter: SplitPackWorkerPermitLimiter = SplitPackWorkerPermitLimiter(
         initialMaxConcurrentWorkers = SharedTextureStreamer.workerCountForDeviceTier(
             if (isLowRamDevice) DeviceTier.CONSTRAINED else DeviceTier.STANDARD,
         ),
     )
 
+    /** Shared bounded LRU background cache for CPU-packed split `KHR_materials_specular` textures. */
+    val splitSpecularPackCache: SplitSpecularPackCache = SplitSpecularPackCache(
+        workerPermitLimiter = splitPackWorkerPermitLimiter,
+    )
+
     /** Shared bounded LRU background cache for CPU-packed linear RG transmission/thickness textures. */
     val splitTransmissionThicknessPackCache: SplitTransmissionThicknessPackCache = SplitTransmissionThicknessPackCache(
-        initialMaxConcurrentWorkers = SharedTextureStreamer.workerCountForDeviceTier(
-            if (isLowRamDevice) DeviceTier.CONSTRAINED else DeviceTier.STANDARD,
-        ),
+        workerPermitLimiter = splitPackWorkerPermitLimiter,
     )
 
     internal fun currentTextureEpoch(): Long = textureEpoch.get()
@@ -420,12 +426,11 @@ class SharedRenderResourcePool(
             newMaxEntries = profile.splitSpecularPackCacheEntries,
             newMaxBytes = profile.splitSpecularPackCacheBytes,
         )
-        splitSpecularPackCache.updateWorkerConcurrency(profile.deviceTier)
         splitTransmissionThicknessPackCache.resize(
-            newMaxEntries = profile.splitSpecularPackCacheEntries,
-            newMaxBytes = profile.splitSpecularPackCacheBytes,
+            newMaxEntries = profile.splitTransmissionThicknessPackCacheEntries,
+            newMaxBytes = profile.splitTransmissionThicknessPackCacheBytes,
         )
-        splitTransmissionThicknessPackCache.updateWorkerConcurrency(profile.deviceTier)
+        splitPackWorkerPermitLimiter.updateConcurrency(profile.deviceTier)
         textureStreamer.updateWorkerConcurrency(profile.deviceTier)
         textureStreamer.updateMaxReadyForGpuBytes(SharedTextureStreamer.capForTexturePoolBytes(nextTexCap))
         synchronized(geometryLock) {

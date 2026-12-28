@@ -57,11 +57,20 @@ class LitShaderContractTest {
         "prim_lit_mask",
         "prim_lit_blend",
         "prim_lit_ext",
+        "prim_lit_ext_instanced",
         "prim_lit_ext_mask",
+        "prim_lit_ext_mask_instanced",
         "prim_lit_ext_blend",
         "prim_lit_ext_probe",
+        "prim_lit_ext_probe_instanced",
         "prim_lit_ext_probe_mask",
+        "prim_lit_ext_probe_mask_instanced",
         "prim_lit_ext_probe_blend",
+        "prim_lit_ext_proj",
+        "prim_lit_ext_proj_instanced",
+        "prim_lit_ext_proj_mask",
+        "prim_lit_ext_proj_mask_instanced",
+        "prim_lit_ext_proj_blend",
         "prim_lit_refract",
         "prim",
         "prim_mask",
@@ -69,17 +78,23 @@ class LitShaderContractTest {
     )
 
     private val ssrLitMaterials = setOf(
+        "prim_lit_instanced",
+        "prim_lit_mask_instanced",
         "prim_lit",
         "prim_lit_mask",
         "prim_lit_ext",
+        "prim_lit_ext_instanced",
         "prim_lit_ext_mask",
+        "prim_lit_ext_mask_instanced",
         "prim_lit_ext_probe",
+        "prim_lit_ext_probe_instanced",
         "prim_lit_ext_probe_mask",
-        "avatar_skin_sss",
-        "avatar_skin_sss_mask",
-        "terrain",
+        "prim_lit_ext_probe_mask_instanced",
+        "prim_lit_ext_proj",
+        "prim_lit_ext_proj_instanced",
+        "prim_lit_ext_proj_mask",
+        "prim_lit_ext_proj_mask_instanced",
         "prim_mirror",
-        "water_lit",
     )
 
     private fun materialsDir(): File {
@@ -469,28 +484,33 @@ class LitShaderContractTest {
     }
 
     @Test
-    fun allFiveLitMaterialsDeclareScreenspaceReflectionsInHeader() {
+    fun ssrMaterialHeadersMatchExplicitReflectionContract() {
         val dir = materialsDir()
         val reflectionsPattern = Regex("""\breflections\s*:\s*screenspace\b""")
-        for (name in ssrLitMaterials) {
-            val matFile = File(dir, "$name.mat")
-            assertTrue("$name.mat missing under $dir", matFile.isFile)
+        val matFiles = dir.listFiles { file -> file.isFile && file.extension == "mat" }.orEmpty()
+        val seenSsr = mutableSetOf<String>()
+        for (matFile in matFiles) {
+            val name = matFile.nameWithoutExtension
+            val expectsSsr = name in ssrLitMaterials
             val header = extractMaterialHeaderBlock(matFile.readText())
-            assertTrue(
-                "$name.mat: material { ... } header must declare 'reflections : screenspace'",
+            assertEquals(
+                "$name.mat: material header must match the explicit SSR classification",
+                expectsSsr,
                 reflectionsPattern.containsMatchIn(header),
             )
-            val parsed = MatFileParser.parse(mat("$name.mat"))
+            val parsed = MatFileParser.parse(mat(matFile.name))
             assertEquals(
-                "$name.mat: MatFileParser must parse reflections as screenspace",
-                "screenspace",
+                "$name.mat: MatFileParser must match the explicit SSR classification",
+                if (expectsSsr) "screenspace" else "default",
                 parsed.reflections,
             )
+            if (expectsSsr) seenSsr += name
         }
+        assertEquals("All SSR material sources must exist", ssrLitMaterials, seenSsr)
     }
 
     @Test
-    fun litFilamatBinariesEncodeScreenSpaceReflectionsAndUnlitRemainDefault() {
+    fun filamatBinariesEncodeExplicitScreenSpaceReflectionContract() {
         val assetDir = assetsMaterialsDir()
         val filamatFiles = assetDir.listFiles { file -> file.isFile && file.extension == "filamat" }
             ?.sortedBy { it.name }
@@ -498,7 +518,7 @@ class LitShaderContractTest {
         assertTrue("Expected compiled .filamat assets under $assetDir", filamatFiles.isNotEmpty())
 
         val seenLit = mutableSetOf<String>()
-        var unlitCount = 0
+        var defaultReflectionCount = 0
         for (filamat in filamatFiles) {
             val name = filamat.nameWithoutExtension
             val chunks = parseFilamatChunks(filamat.readBytes())
@@ -513,16 +533,16 @@ class LitShaderContractTest {
                     refl[0],
                 )
             } else {
-                unlitCount++
+                defaultReflectionCount++
                 assertEquals(
-                    "$name.filamat (non-lit) must preserve MAT_REFL=0x00 (ReflectionMode::DEFAULT)",
+                    "$name.filamat (non-SSR) must preserve MAT_REFL=0x00 (ReflectionMode::DEFAULT)",
                     0x00.toByte(),
                     refl[0],
                 )
             }
         }
-        assertEquals("All five SSR lit .filamat bundles must exist", ssrLitMaterials, seenLit)
-        assertTrue("Expected non-lit .filamat assets to be verified", unlitCount >= 15)
+        assertEquals("All SSR lit .filamat bundles must exist", ssrLitMaterials, seenLit)
+        assertTrue("Expected non-SSR .filamat assets to be verified", defaultReflectionCount >= 15)
     }
 
     @Test
@@ -605,15 +625,48 @@ class LitShaderContractTest {
     fun extendedPbrShadersStayWithinFeatureLevelOneSamplerBudget() {
         for (name in listOf(
             "prim_lit_ext",
+            "prim_lit_ext_instanced",
             "prim_lit_ext_mask",
+            "prim_lit_ext_mask_instanced",
             "prim_lit_ext_blend",
+            "prim_lit_ext_blend_2pass",
             "prim_lit_ext_probe",
+            "prim_lit_ext_probe_instanced",
             "prim_lit_ext_probe_mask",
+            "prim_lit_ext_probe_mask_instanced",
             "prim_lit_ext_probe_blend",
+            "prim_lit_ext_probe_blend_2pass",
+            "prim_lit_ext_proj",
+            "prim_lit_ext_proj_instanced",
+            "prim_lit_ext_proj_mask",
+            "prim_lit_ext_proj_mask_instanced",
+            "prim_lit_ext_proj_blend",
+            "prim_lit_ext_proj_blend_2pass",
         )) {
             val header = extractMaterialHeaderBlock(mat("$name.mat"))
             val samplerCount = Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(header).count()
             assertEquals("$name.mat must retain exactly nine user samplers", 9, samplerCount)
+        }
+    }
+
+    @Test
+    fun twoPassExtendedPbrBlendShadersDeclareTwoPassesTwoSidesAndDoubleSidedTrue() {
+        for (name in listOf(
+            "prim_lit_ext_blend_2pass",
+            "prim_lit_ext_probe_blend_2pass",
+            "prim_lit_ext_proj_blend_2pass",
+        )) {
+            val src = mat("$name.mat")
+            val parsed = MatFileParser.parse(src)
+            assertEquals("$name.mat name must match", name, parsed.name)
+            assertEquals("$name.mat must use lit shadingModel", "lit", parsed.shadingModel)
+            assertEquals("$name.mat must use transparent blending", "transparent", parsed.blending)
+            assertEquals("$name.mat must disable depthWrite", false, parsed.depthWrite)
+            assertEquals("$name.mat must declare transparency : twoPassesTwoSides", "twoPassesTwoSides", parsed.transparency)
+            assertTrue("$name.mat must declare doubleSided : true", parsed.doubleSided)
+            assertEquals("$name.mat must use additive postLightingBlending", "add", parsed.postLightingBlending)
+            assertEquals("$name.mat must keep default reflections", "default", parsed.reflections)
+            assertEquals("$name.mat must keep variantFilter = [stereo, fog]", listOf("stereo", "fog"), parsed.variantFilter)
         }
     }
 
@@ -631,11 +684,23 @@ class LitShaderContractTest {
             "prim_lit_blend",
             "prim_lit_blend_2pass",
             "prim_lit_ext",
+            "prim_lit_ext_instanced",
             "prim_lit_ext_mask",
+            "prim_lit_ext_mask_instanced",
             "prim_lit_ext_blend",
+            "prim_lit_ext_blend_2pass",
             "prim_lit_ext_probe",
+            "prim_lit_ext_probe_instanced",
             "prim_lit_ext_probe_mask",
+            "prim_lit_ext_probe_mask_instanced",
             "prim_lit_ext_probe_blend",
+            "prim_lit_ext_probe_blend_2pass",
+            "prim_lit_ext_proj",
+            "prim_lit_ext_proj_instanced",
+            "prim_lit_ext_proj_mask",
+            "prim_lit_ext_proj_mask_instanced",
+            "prim_lit_ext_proj_blend",
+            "prim_lit_ext_proj_blend_2pass",
             "prim_lit_refract",
             "avatar_skin_sss",
             "avatar_skin_sss_mask",
@@ -673,11 +738,23 @@ class LitShaderContractTest {
             "prim_lit_blend",
             "prim_lit_blend_2pass",
             "prim_lit_ext",
+            "prim_lit_ext_instanced",
             "prim_lit_ext_mask",
+            "prim_lit_ext_mask_instanced",
             "prim_lit_ext_blend",
+            "prim_lit_ext_blend_2pass",
             "prim_lit_ext_probe",
+            "prim_lit_ext_probe_instanced",
             "prim_lit_ext_probe_mask",
+            "prim_lit_ext_probe_mask_instanced",
             "prim_lit_ext_probe_blend",
+            "prim_lit_ext_probe_blend_2pass",
+            "prim_lit_ext_proj",
+            "prim_lit_ext_proj_instanced",
+            "prim_lit_ext_proj_mask",
+            "prim_lit_ext_proj_mask_instanced",
+            "prim_lit_ext_proj_blend",
+            "prim_lit_ext_proj_blend_2pass",
             "prim_lit_refract",
             "avatar_skin_sss",
             "avatar_skin_sss_mask",
@@ -999,6 +1076,19 @@ class LitShaderContractTest {
 
         for (spec in litShaders) {
             val src = mat(spec.fileName)
+            if (spec.fileName == "prim_lit_refract.mat") {
+                val parsed = MatFileParser.parse(src)
+                val parameterNames = parsed.parameters.map { it.name }.toSet()
+                assertTrue(
+                    "Refractive variant must reserve the box probe slot for packed transmission/thickness",
+                    "#define PBR_LIT_SKIP_LOCAL_BOX_PROBE 1" in src &&
+                        "#if !defined(TERRAIN_SKIP_LOCAL_BOX_PROBE) && !defined(PBR_LIT_SKIP_LOCAL_BOX_PROBE)" in src &&
+                        "uTransmissionThicknessMap" in parameterNames &&
+                        parameterNames.none { it.startsWith("uLocalProbe") || it.startsWith("uIblDiffuseSh") },
+                )
+                assertEquals(9, Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(src).count())
+                continue
+            }
             assertTrue(
                 "${spec.fileName}: must declare 2-band diffuse SH irradiance uniforms uIblDiffuseSh0..3",
                 src.contains("name : uIblDiffuseSh0") &&
@@ -1051,7 +1141,7 @@ class LitShaderContractTest {
                 )
             } else {
                 assertFalse(
-                    "${spec.fileName}: transparent prim shader must omit reflections : screenspace",
+                    "${spec.fileName}: non-SSR prim shader must omit reflections : screenspace",
                     Regex("""reflections\s*:\s*screenspace\b""").containsMatchIn(src),
                 )
             }
@@ -1069,7 +1159,7 @@ class LitShaderContractTest {
                 val refractSamplerCount = Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(src).count()
                 assertTrue(
                     "prim_lit_refract.mat must stay within 9 user samplers (got $refractSamplerCount)",
-                    refractSamplerCount <= 9,
+                    refractSamplerCount == 9,
                 )
                 assertTrue(
                     "prim_lit_refract.mat must declare refractionMode : screenspace, refractionType : solid, and transmission/volume uniforms",
@@ -1080,8 +1170,16 @@ class LitShaderContractTest {
                         src.contains("name : uAbsorption") &&
                         src.contains("#define PBR_LIT_REFRACTIVE 1") &&
                         src.contains("material.ior = clampedIor;") &&
-                        src.contains("material.transmission = clamp(materialParams.uTransmission, 0.0, 1.0);") &&
-                        src.contains("material.thickness = max(materialParams.uThickness, 0.0);") &&
+                        src.contains("float transmission = clamp(materialParams.uTransmission, 0.0, 1.0);") &&
+                        src.contains("float thickness = max(materialParams.uThickness, 0.0);") &&
+                        src.contains("bool useTransmissionMap = mod(ttMask, 2.0) > 0.5;") &&
+                        src.contains("bool useThicknessMap = ttMask >= 1.5;") &&
+                        src.contains("transmission *= ttTex.r;") &&
+                        src.contains("thickness *= ttTex.g;") &&
+                        src.contains("transmission *= texture(materialParams_uTransmissionThicknessMap, transUv).r;") &&
+                        src.contains("thickness *= texture(materialParams_uTransmissionThicknessMap, thickUv).g;") &&
+                        src.contains("material.transmission = clamp(transmission, 0.0, 1.0);") &&
+                        src.contains("material.thickness = max(thickness, 0.0);") &&
                         src.contains("material.absorption = max(materialParams.uAbsorption, vec3(0.0));"),
                 )
             } else {
@@ -1143,12 +1241,41 @@ class LitShaderContractTest {
                 qualityHighPattern.containsMatchIn(header),
             )
             val parsed = MatFileParser.parse(mat("$name.mat"))
+            assertEquals(
+                "$name.mat must keep default material quality",
+                "default",
+                parsed.quality,
+            )
             val paramsByName = parsed.parameters.associateBy { it.name }
             for (paramName in highpProjectorParams) {
                 assertEquals(
                     "$name.mat must parse precision : high on $paramName",
                     "high",
                     paramsByName[paramName]?.precision,
+                )
+            }
+        }
+
+        for (name in listOf("prim_lit_low", "prim_lit_mask_low", "terrain_low")) {
+            val parsed = MatFileParser.parse(mat("$name.mat"))
+            assertEquals(
+                "$name.mat must declare quality : low for DeviceTier.CONSTRAINED",
+                "low",
+                parsed.quality,
+            )
+            val paramsByName = parsed.parameters.associateBy { it.name }
+            for (paramName in highpProjectorParams) {
+                assertEquals(
+                    "$name.mat must preserve precision : high on $paramName under quality : low",
+                    "high",
+                    paramsByName[paramName]?.precision,
+                )
+            }
+            if (name == "terrain_low") {
+                assertEquals(
+                    "terrain_low.mat must preserve precision : high on uComposition under quality : low",
+                    "high",
+                    paramsByName["uComposition"]?.precision,
                 )
             }
         }

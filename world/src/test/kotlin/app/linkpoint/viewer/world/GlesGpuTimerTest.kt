@@ -25,8 +25,11 @@ class GlesGpuTimerTest {
         var nextId: Int = 1
         var activeQueryId: Int = 0
         var endCalls: Int = 0
+        var checkDisjointCalls: Int = 0
+        var setDisjointOnPollQueryId: Int = 0
         val completedResults = HashMap<Int, Long>()
         val deletedIds = ArrayList<Int>()
+        var onPollQuery: ((Int) -> Unit)? = null
 
         override fun resolveEntryPoints(): Boolean = entryPointsAvailable
 
@@ -46,9 +49,17 @@ class GlesGpuTimerTest {
             activeQueryId = 0
         }
 
-        override fun pollQueryResultNanos(queryId: Int): Long = completedResults[queryId] ?: -1L
+        override fun pollQueryResultNanos(queryId: Int): Long {
+            if (setDisjointOnPollQueryId == queryId) {
+                disjointFlag = true
+                setDisjointOnPollQueryId = 0
+            }
+            onPollQuery?.invoke(queryId)
+            return completedResults[queryId] ?: -1L
+        }
 
         override fun checkAndClearDisjoint(): Boolean {
+            checkDisjointCalls++
             val wasDisjoint = disjointFlag
             disjointFlag = false
             return wasDisjoint
@@ -177,32 +188,125 @@ class GlesGpuTimerTest {
     }
 
     @Test
-    fun `GlesGpuTimerRing pollCompleted consumes each completed sample at most once and eviction clears cached state`() {
+    fun `GlesGpuTimerRing invalidates batch when GL_GPU_DISJOINT_EXT fires during query polling`() {
+        val backend = FakeGlesGpuTimerBackend()
+        val ring = GlesGpuTimerRing(maxSlots = 4, backend = backend)
+        assertTrue(ring.configure(extensionSupported = true))
+
+        // Establish a valid prior measurement first.
+        assertTrue(ring.beginFrameQuery()) // ID 1
+        ring.endFrameQuery()
+        backend.completedResults[1] = 4_500_000L
+        assertEquals(4_500_000L, ring.pollCompleted(nowNanos = 100_000_000L))
+        assertEquals(4_500_000L, ring.consumeFreshGpuExecutionNanos())
+
+        // Queue two queries: ID 1 completes, ID 2 is still pending, and disjoint flips DURING poll of ID 1.
+        backend.completedResults.clear()
+        assertTrue(ring.beginFrameQuery()) // reuses ID 1
+        ring.endFrameQuery()
+        assertTrue(ring.beginFrameQuery()) // allocates ID 2
+        ring.endFrameQuery()
+        backend.completedResults[1] = 9_000_000L
+        backend.onPollQuery = { queryId ->
+            if (queryId == 1) {
+                backend.disjointFlag = true
+            }
+        }
+
+        val drained = ArrayList<Long>()
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.pollCompleted(nowNanos = 116_000_000L) { elapsedNanos -> drained.add(elapsedNanos) },
+        )
+        assertTrue("Post-poll disjoint must not emit any samples to consumer", drained.isEmpty())
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.consumeFreshGpuExecutionNanos(),
+        )
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.consumeFreshTelemetryGpuDurationNanos(),
+        )
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.lastMeasuredGpuNanos,
+        )
+        assertEquals(0, ring.activePendingCount)
+        assertTrue("Remaining pending query ID 2 must be deleted on post-poll disjoint", 2 in backend.deletedIds)
+    }
+
+    @Test
+    fun `GlesGpuTimerRing emits fresh completions once for telemetry and evicts stale cached durations`() {
+        val backend = FakeGlesGpuTimerBackend()
+        val ring = GlesGpuTimerRing(
+            maxSlots = 4,
+            backend = backend,
+            maxSampleAgeNanos = 100_000_000L,
+            maxStalePolls = 2,
+        )
+        assertTrue(ring.configure(extensionSupported = true))
+
+        // Frame 1 completes with 7.2ms.
+        assertTrue(ring.beginFrameQuery()) // ID 1
+        ring.endFrameQuery()
+        backend.completedResults[1] = 7_200_000L
+        assertEquals(7_200_000L, ring.pollCompleted(nowNanos = 100_000_000L))
+        assertEquals(7_200_000L, ring.consumeFreshGpuExecutionNanos())
+        // Consuming a second time in the same frame returns UNMEASURED.
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.consumeFreshGpuExecutionNanos(),
+        )
+
+        // Frame 2: query ID 1 is submitted again but not yet completed.
+        backend.completedResults.clear()
+        assertTrue(ring.beginFrameQuery())
+        ring.endFrameQuery()
+        // Poll 1 without completion: cached duration available for ADPF/pacing, but fresh telemetry is UNMEASURED.
+        assertEquals(7_200_000L, ring.pollCompleted(nowNanos = 116_000_000L))
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.consumeFreshGpuExecutionNanos(),
+        )
+        // Poll 2 without completion: still within maxStalePolls (2) and maxSampleAgeNanos (100ms).
+        assertEquals(7_200_000L, ring.pollCompleted(nowNanos = 132_000_000L))
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.consumeFreshGpuExecutionNanos(),
+        )
+        // Poll 3 without completion: exceeds maxStalePolls -> cached duration evicted to UNMEASURED.
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.pollCompleted(nowNanos = 148_000_000L),
+        )
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.consumeFreshGpuExecutionNanos(),
+        )
+    }
+
+    @Test
+    fun `GlesGpuTimerRing eviction in beginFrameQuery clears cached state`() {
         val backend = FakeGlesGpuTimerBackend()
         val ring = GlesGpuTimerRing(maxSlots = 2, backend = backend)
         assertTrue(ring.configure(extensionSupported = true))
 
-        // Frame 1 completes with 7.5ms -> returned once, then UNMEASURED on second poll with empty ring.
+        // Frame 1 completes with 7.5ms.
         assertTrue(ring.beginFrameQuery())
         ring.endFrameQuery()
         backend.completedResults[1] = 7_500_000L
         assertEquals(7_500_000L, ring.pollCompleted())
         assertEquals(7_500_000L, ring.lastMeasuredGpuNanos)
+        assertEquals(7_500_000L, ring.consumeFreshGpuExecutionNanos())
         assertEquals(
             SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
-            ring.pollCompleted(),
+            ring.consumeFreshGpuExecutionNanos(),
         )
 
-        // Queue a new uncompleted query -> polling while still in flight returns UNMEASURED, not stale 7.5ms.
+        // Fill all slots with uncompleted queries and trigger eviction in beginFrameQuery() -> cached state is cleared.
         backend.completedResults.clear()
         assertTrue(ring.beginFrameQuery())
         ring.endFrameQuery()
-        assertEquals(
-            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
-            ring.pollCompleted(),
-        )
-
-        // Fill remaining slot and trigger eviction in beginFrameQuery() -> cached lastMeasuredGpuNanos is cleared.
         assertTrue(ring.beginFrameQuery())
         ring.endFrameQuery()
         assertEquals(2, ring.activePendingCount)
@@ -215,6 +319,67 @@ class GlesGpuTimerTest {
         assertEquals(
             SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
             ring.pollCompleted(),
+        )
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.consumeFreshGpuExecutionNanos(),
+        )
+    }
+
+    @Test
+    fun `GlesGpuTimerRing does not duplicate stale samples in telemetry and expires cached pacing duration`() {
+        val backend = FakeGlesGpuTimerBackend()
+        val ring = GlesGpuTimerRing(
+            maxSlots = 4,
+            backend = backend,
+            maxSampleAgeFrames = 2,
+            maxSampleAgeNanos = 100_000_000L,
+        )
+        assertTrue(ring.configure(extensionSupported = true))
+
+        // Frame 1 completes with 6.5ms.
+        assertTrue(ring.beginFrameQuery()) // ID 1
+        ring.endFrameQuery()
+        backend.completedResults[1] = 6_500_000L
+        assertEquals(6_500_000L, ring.pollCompleted(nowNanos = 10_000_000L))
+        assertEquals(6_500_000L, ring.latestGpuExecutionNanos())
+        assertEquals(6_500_000L, ring.consumeFreshTelemetryGpuDurationNanos())
+        // Second consume on same frame must return UNMEASURED.
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.consumeFreshTelemetryGpuDurationNanos(),
+        )
+
+        // Frame 2 & Frame 3: query ID 1 is queued again but not ready yet.
+        // Cached pacing value stays available within staleness bound, while telemetry gets UNMEASURED.
+        backend.completedResults.clear()
+        assertTrue(ring.beginFrameQuery()) // ID 1
+        ring.endFrameQuery()
+        assertEquals(6_500_000L, ring.pollCompleted(nowNanos = 26_000_000L))
+        assertEquals(6_500_000L, ring.latestGpuExecutionNanos())
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.consumeFreshTelemetryGpuDurationNanos(),
+        )
+        assertEquals(6_500_000L, ring.pollCompleted(nowNanos = 42_000_000L))
+        assertEquals(6_500_000L, ring.latestGpuExecutionNanos())
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.consumeFreshTelemetryGpuDurationNanos(),
+        )
+
+        // Frame 4: exceeds maxSampleAgeFrames (2) -> cached pacing value expires to UNMEASURED.
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.pollCompleted(nowNanos = 58_000_000L),
+        )
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.latestGpuExecutionNanos(),
+        )
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.consumeFreshTelemetryGpuDurationNanos(),
         )
     }
 
@@ -417,5 +582,143 @@ class GlesGpuTimerTest {
             FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED,
             snap.gpuDurationSource,
         )
+    }
+
+    @Test
+    fun `GlesGpuTimerRing drainCompleted deletes staged and pending queries when GL_GPU_DISJOINT_EXT fires during pollQueryResultNanos`() {
+        val backend = FakeGlesGpuTimerBackend()
+        val ring = GlesGpuTimerRing(maxSlots = 4, backend = backend)
+        assertTrue(ring.configure(extensionSupported = true))
+
+        // Record a valid prior sample first.
+        assertTrue(ring.beginFrameQuery()) // ID 1
+        ring.endFrameQuery()
+        backend.completedResults[1] = 4_500_000L
+        val out = LongArray(4) { -99L }
+        assertEquals(1, ring.drainCompleted(out, nowNanos = 100_000_000L))
+        assertEquals(4_500_000L, out[0])
+        assertEquals(4_500_000L, ring.lastMeasuredGpuNanos)
+
+        // Queue two queries: ID 1 completes and raises disjoint during pollQueryResultNanos; ID 2 stays pending.
+        backend.completedResults.clear()
+        assertTrue(ring.beginFrameQuery()) // reuses ID 1
+        ring.endFrameQuery()
+        assertTrue(ring.beginFrameQuery()) // allocates ID 2
+        ring.endFrameQuery()
+        backend.completedResults[1] = 9_000_000L
+        backend.onPollQuery = { queryId ->
+            if (queryId == 1) {
+                backend.disjointFlag = true
+            }
+        }
+
+        out.fill(-99L)
+        assertEquals(0, ring.drainCompleted(out, nowNanos = 116_000_000L))
+        assertTrue("outDurationsNanos must remain untouched on post-poll disjoint", out.all { it == -99L })
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.lastMeasuredGpuNanos,
+        )
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.consumeFreshGpuExecutionNanos(),
+        )
+        assertEquals(0, ring.activePendingCount)
+        assertEquals(
+            "Both staged query ID 1 and remaining pending query ID 2 must be deleted on post-poll disjoint",
+            listOf(1, 2),
+            backend.deletedIds,
+        )
+    }
+
+    @Test
+    fun `GlesGpuTimerRing beginFrameQuery clears stale idle GL_GPU_DISJOINT_EXT latch when no queries are pending`() {
+        val backend = FakeGlesGpuTimerBackend()
+        val ring = GlesGpuTimerRing(maxSlots = 4, backend = backend)
+        assertTrue(ring.configure(extensionSupported = true))
+
+        // Simulate a sticky disjoint event raised during an idle/pause period while pendingCount == 0.
+        backend.disjointFlag = true
+        assertEquals(0, ring.activePendingCount)
+
+        assertTrue(ring.beginFrameQuery()) // ID 1
+        assertFalse("beginFrameQuery must clear stale disjoint latch when pendingCount == 0", backend.disjointFlag)
+        ring.endFrameQuery()
+
+        backend.completedResults[1] = 6_500_000L
+        val out = LongArray(4)
+        assertEquals(1, ring.drainCompleted(out, nowNanos = 200_000_000L))
+        assertEquals(6_500_000L, out[0])
+        assertEquals(6_500_000L, ring.lastMeasuredGpuNanos)
+        assertTrue("Valid resumed query ID should be recycled, not deleted", backend.deletedIds.isEmpty())
+    }
+
+    @Test
+    fun `GlesGpuTimerRing releaseQueries clears sticky GL_GPU_DISJOINT_EXT latch only when contextValid and enabled`() {
+        val backend = FakeGlesGpuTimerBackend()
+        val ring = GlesGpuTimerRing(maxSlots = 4, backend = backend)
+
+        // Disabled ring must not call checkAndClearDisjoint even when contextValid = true.
+        backend.disjointFlag = true
+        val callsBeforeDisabledRelease = backend.checkDisjointCalls
+        ring.releaseQueries(contextValid = true)
+        assertEquals(callsBeforeDisabledRelease, backend.checkDisjointCalls)
+        assertTrue(backend.disjointFlag)
+
+        assertTrue(ring.configure(extensionSupported = true))
+
+        // Context-loss release (contextValid = false) must NOT touch GL or clear disjoint.
+        assertTrue(ring.beginFrameQuery()) // ID 1
+        backend.disjointFlag = true
+        val callsBeforeContextLost = backend.checkDisjointCalls
+        ring.releaseQueries(contextValid = false)
+        assertEquals(callsBeforeContextLost, backend.checkDisjointCalls)
+        assertTrue("releaseQueries(contextValid = false) must not call checkAndClearDisjoint", backend.disjointFlag)
+
+        // Valid-context release (pause/detach) clears the sticky disjoint latch so resume starts clean.
+        assertTrue(ring.beginFrameQuery()) // ID 2 (also clears prior idle latch)
+        ring.endFrameQuery()
+        backend.disjointFlag = true
+        val callsBeforeValidRelease = backend.checkDisjointCalls
+        ring.releaseQueries(contextValid = true)
+        assertEquals(callsBeforeValidRelease + 1, backend.checkDisjointCalls)
+        assertFalse("releaseQueries(contextValid = true) must clear sticky disjoint latch", backend.disjointFlag)
+    }
+
+    @Test
+    fun `GlesGpuTimerRing beginFrameQuery preserves in-flight GL_GPU_DISJOINT_EXT flag when pendingCount is positive`() {
+        val backend = FakeGlesGpuTimerBackend()
+        val ring = GlesGpuTimerRing(maxSlots = 4, backend = backend)
+        assertTrue(ring.configure(extensionSupported = true))
+
+        // Frame 1 is in flight (pendingCount == 1).
+        assertTrue(ring.beginFrameQuery()) // ID 1
+        ring.endFrameQuery()
+        assertEquals(1, ring.activePendingCount)
+
+        // Disjoint occurs while frame 1 is in flight.
+        backend.disjointFlag = true
+
+        // Starting frame 2 while pendingCount > 0 must preserve the in-flight disjoint flag.
+        assertTrue(ring.beginFrameQuery()) // ID 2
+        assertTrue(
+            "beginFrameQuery must not clear disjoint flag while pending queries are in flight",
+            backend.disjointFlag,
+        )
+        ring.endFrameQuery()
+        assertEquals(2, ring.activePendingCount)
+
+        // Subsequent drain must observe the preserved disjoint flag, discard both queries, and return 0.
+        backend.completedResults[1] = 4_000_000L
+        backend.completedResults[2] = 5_000_000L
+        val out = LongArray(4) { -1L }
+        assertEquals(0, ring.drainCompleted(out, nowNanos = 300_000_000L))
+        assertTrue(out.all { it == -1L })
+        assertEquals(0, ring.activePendingCount)
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.lastMeasuredGpuNanos,
+        )
+        assertEquals(listOf(1, 2), backend.deletedIds)
     }
 }
