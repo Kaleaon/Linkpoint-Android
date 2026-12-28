@@ -100,8 +100,17 @@ class All21ShellsRailChromeBudgetContractTest(
 
             NavChrome.LCARS_SPLIT_FRAME -> {
                 val railBaseGap = (listSpacing * 0.5f).coerceIn(2.dp, 4.dp)
-                val baseHeader = resolveLcarsRailBaseHeaderHeight(mergeHeaderIntoRail)
+                val baseHeader = resolveLcarsRailBaseHeaderHeight(
+                    mergeHeaderIntoRail = mergeHeaderIntoRail,
+                    effectiveFontScale = fontScale,
+                )
                 val minHeader = if (mergeHeaderIntoRail) baseHeader else SHELL_FIT_RAIL_MIN_HEADER_HEIGHT
+                val safeScale = fontScale.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+                val expectedBadgeHeight = maxOf(
+                    LCARS_RAIL_MERGED_BADGE_HEIGHT,
+                    (LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP * safeScale).dp +
+                        (LCARS_RAIL_MERGED_BADGE_VERTICAL_PADDING * 2),
+                )
                 ShellRailBudgetSpec(
                     itemCount = defaultItemCount,
                     baseItemHeight = 58.dp,
@@ -110,7 +119,11 @@ class All21ShellsRailChromeBudgetContractTest(
                     baseHeaderHeight = baseHeader,
                     minHeaderHeight = minHeader,
                     extraFixedHeight = 0.dp,
-                    expectedMinChromeHeight = if (mergeHeaderIntoRail) SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT else 0.dp,
+                    expectedMinChromeHeight = if (mergeHeaderIntoRail) {
+                        expectedBadgeHeight + SHELL_COMPACT_RAIL_HEADER_STACK_GAP + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
+                    } else {
+                        0.dp
+                    },
                 )
             }
 
@@ -1027,6 +1040,82 @@ class All21ShellsRailChromeBudgetContractTest(
                 assertEquals(20.dp, subScale.baseHeaderHeight)
                 assertEquals(20.dp, subScale.minHeaderHeight)
                 assertEquals(0.dp, subScale.extraFixedHeight)
+            }
+
+            NavChrome.LCARS_SPLIT_FRAME -> {
+                val unmerged10 = resolveSpec(mergeHeaderIntoRail = false, fontScale = 1.0f)
+                val unmerged15 = resolveSpec(mergeHeaderIntoRail = false, fontScale = 1.5f)
+                val unmerged20 = resolveSpec(mergeHeaderIntoRail = false, fontScale = 2.0f)
+                assertEquals(0.dp, unmerged10.baseHeaderHeight)
+                assertEquals(0.dp, unmerged15.baseHeaderHeight)
+                assertEquals(0.dp, unmerged20.baseHeaderHeight)
+
+                val merged10 = resolveSpec(mergeHeaderIntoRail = true, fontScale = 1.0f)
+                val merged15 = resolveSpec(mergeHeaderIntoRail = true, fontScale = 1.5f)
+                val merged20 = resolveSpec(mergeHeaderIntoRail = true, fontScale = 2.0f)
+                assertEquals(72.dp, merged10.baseHeaderHeight)
+                assertEquals(72.dp, merged10.minHeaderHeight)
+                assertEquals(80.dp, merged15.baseHeaderHeight)
+                assertEquals(80.dp, merged15.minHeaderHeight)
+                assertEquals(88.dp, merged20.baseHeaderHeight)
+                assertEquals(88.dp, merged20.minHeaderHeight)
+
+                // Large Type (22.sp labelSmall line height): 26/37/48dp badge + 4dp gap + 48dp trigger.
+                assertEquals(
+                    78.dp,
+                    resolveLcarsRailBaseHeaderHeight(
+                        mergeHeaderIntoRail = true,
+                        effectiveFontScale = 1.0f,
+                        labelSmallLineHeightSp = 22f,
+                    ),
+                )
+                assertEquals(
+                    89.dp,
+                    resolveLcarsRailBaseHeaderHeight(
+                        mergeHeaderIntoRail = true,
+                        effectiveFontScale = 1.5f,
+                        labelSmallLineHeightSp = 22f,
+                    ),
+                )
+                assertEquals(
+                    100.dp,
+                    resolveLcarsRailBaseHeaderHeight(
+                        mergeHeaderIntoRail = true,
+                        effectiveFontScale = 2.0f,
+                        labelSmallLineHeightSp = 22f,
+                    ),
+                )
+
+                // Sanitization for non-finite, sub-unity, or non-positive inputs.
+                for (invalidScale in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, 0.5f, -1f)) {
+                    assertEquals(
+                        72.dp,
+                        resolveLcarsRailBaseHeaderHeight(
+                            mergeHeaderIntoRail = true,
+                            effectiveFontScale = invalidScale,
+                        ),
+                    )
+                }
+                for (invalidLineHeight in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, 0f, -12f)) {
+                    assertEquals(
+                        80.dp,
+                        resolveLcarsRailBaseHeaderHeight(
+                            mergeHeaderIntoRail = true,
+                            effectiveFontScale = 1.5f,
+                            labelSmallLineHeightSp = invalidLineHeight,
+                        ),
+                    )
+                }
+                for (invalidPadding in listOf((-4).dp, Dp.Unspecified, Dp.Infinity)) {
+                    assertEquals(
+                        72.dp,
+                        resolveLcarsRailBaseHeaderHeight(
+                            mergeHeaderIntoRail = true,
+                            effectiveFontScale = 1.0f,
+                            badgeVerticalPadding = invalidPadding,
+                        ),
+                    )
+                }
             }
 
             NavChrome.CYBERPUNK -> {

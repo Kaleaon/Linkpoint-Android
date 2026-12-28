@@ -877,6 +877,7 @@ internal fun ShellVerticalRailItemContent(
     labelStyle: TextStyle = MaterialTheme.typography.labelSmall,
     labelFontWeight: FontWeight? = null,
     labelMaxLines: Int = 2,
+    compressedLabelMaxLines: Int = 1,
     labelSoftWrap: Boolean = true,
     leadingChrome: (@Composable () -> Unit)? = null,
     trailingChrome: (@Composable () -> Unit)? = null,
@@ -921,7 +922,7 @@ internal fun ShellVerticalRailItemContent(
                 color = labelColor,
                 textAlign = TextAlign.Center,
                 softWrap = labelSoftWrap,
-                maxLines = if (isCompressed) 1 else labelMaxLines,
+                maxLines = if (isCompressed) compressedLabelMaxLines else labelMaxLines,
                 overflow = TextOverflow.Ellipsis,
                 modifier = labelModifier,
             )
