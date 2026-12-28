@@ -238,11 +238,11 @@ internal fun WorldScreenState.WorldStandardHudOverlayHost(
             state = resolvedState,
             keypadActive = keypadActive,
         )
+        WorldSideToolbarDockRails(boxScope = this, state = resolvedState)
         WorldDockedOverlayBand(boxScope = this, metrics = metrics)
         WorldHopItineraryClusterSlot(boxScope = this, state = resolvedState)
         WorldModalToolSheetHost(boxScope = this, metrics = metrics)
         WorldMacroAndDesktopCameraClusters(boxScope = this, state = resolvedState)
-        WorldSideToolbarDockRails(boxScope = this, state = resolvedState)
     }
 }
 
@@ -253,7 +253,18 @@ private fun WorldScreenState.WorldSideToolbarDockRails(
 ) {
     val base = state.base
     val metrics = state.metrics
-    if (zenMode || base.pick != null || metrics.isOneHandedActive || hud2dEditLayoutMode) return
+    if (!shouldShowWorldSideToolbarDockRails(
+            zenMode = zenMode,
+            hasSelectedPick = base.pick != null,
+            isOneHandedActive = metrics.isOneHandedActive,
+            hud2dEditLayoutMode = hud2dEditLayoutMode,
+            showArPassthroughHud = base.showArPassthroughHud,
+            anyOverlayOpen = anyOverlayOpen,
+            dockedViewportHostActive = base.dockedViewportHostActive,
+        )
+    ) {
+        return
+    }
     val leftButtons = hudToolbarLayout.buttonsFor(HudToolbarDockEdge.LEFT)
     val rightButtons = hudToolbarLayout.buttonsFor(HudToolbarDockEdge.RIGHT)
     if (leftButtons.isEmpty() && rightButtons.isEmpty()) return
@@ -297,7 +308,11 @@ private fun WorldScreenState.WorldSideToolbarDockRails(
     }
     val edgePadding = LocalLinkpointDensity.current.screenPadding + base.extraHudPadH
     val topClearance = hudTopClearance + base.extraHudPadTop
-    val bottomClearance = maxOf(base.hudBottomClearance, base.extraHudPadBottom)
+    val bottomClearance = computeWorldSideToolbarDockRailBottomClearanceDp(
+        hudBottomClearanceDp = base.hudBottomClearance,
+        extraHudPadBottomDp = base.extraHudPadBottom,
+        unconsumedHudImeBottomInsetDp = base.unconsumedHudImeBottomInsetDp,
+    )
 
     if (leftButtons.isNotEmpty()) {
         WorldHudToolbarDockSlot(
