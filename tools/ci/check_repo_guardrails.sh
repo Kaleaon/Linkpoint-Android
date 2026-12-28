@@ -2449,6 +2449,33 @@ else
         errors << "reusable-verify.yml (job app-checks, step app-checks): must pass --continue so all test and guardrail tasks run before failing"
       end
     end
+    save_config_idx = app_checks_steps.index { |s| s.is_a?(Hash) && s["name"] == "Save Gradle configuration cache (app-checks)" }
+    warmup_idx = app_checks_steps.index { |s| s.is_a?(Hash) && s["id"] == "warmup-verification-dependencies" }
+    if warmup_idx.nil?
+      errors << "reusable-verify.yml (job app-checks): must define a warmup-verification-dependencies step to populate gradle-dependencies-v2-* with Roborazzi and Android Lint artifacts"
+    else
+      warmup_step = app_checks_steps[warmup_idx]
+      warmup_if = warmup_step["if"].to_s
+      unless warmup_if.include?("needs.detect-changes.outputs.app == 'true'") && warmup_if.include?("github.event_name != 'pull_request'")
+        errors << "reusable-verify.yml (job app-checks, step warmup-verification-dependencies): if condition must gate on needs.detect-changes.outputs.app == 'true' and github.event_name != 'pull_request' (got #{warmup_if.inspect})"
+      end
+      if !save_config_idx.nil? && warmup_idx <= save_config_idx
+        errors << "reusable-verify.yml (job app-checks, step warmup-verification-dependencies): must run after Save Gradle configuration cache (app-checks) to keep the app-checks config cache isolated"
+      end
+      warmup_run = warmup_step["run"].to_s
+      unless warmup_run.match?(/(?:^|\s):app:resolveVerificationDependencies(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-checks, step warmup-verification-dependencies): must invoke :app:resolveVerificationDependencies"
+      end
+      unless warmup_run.match?(/(?:^|\s)--dependency-verification=strict(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-checks, step warmup-verification-dependencies): must pass --dependency-verification=strict"
+      end
+      unless warmup_run.match?(/(?:^|\s)--no-daemon(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-checks, step warmup-verification-dependencies): must pass --no-daemon"
+      end
+      unless warmup_run.match?(/(?:^|\s)--no-configuration-cache(?:\s|$)/) && warmup_run.include?("-Dorg.gradle.unsafe.isolated-projects=false")
+        errors << "reusable-verify.yml (job app-checks, step warmup-verification-dependencies): must pass --no-configuration-cache and -Dorg.gradle.unsafe.isolated-projects=false"
+      end
+    end
   end
 
   app_unit_tests_job = reusable_jobs["app-unit-tests"]
@@ -2753,7 +2780,7 @@ dynamic_ci_tasks = active_verification_job_ids.flat_map do |job_id|
     next [] unless step.is_a?(Hash)
 
     run_script = step["run"].to_s
-    next [] if run_script.empty? || run_script.include?("--dry-run") || run_script.include?("-Dorg.gradle.unsafe.isolated-projects=true")
+    next [] if run_script.empty? || run_script.include?("--dry-run") || run_script.include?("-Dorg.gradle.unsafe.isolated-projects=true") || step["id"] == "warmup-verification-dependencies"
 
     run_script.gsub(/\\\r?\n/, " ").scan(/(?:^|[\s(])(:[A-Za-z0-9_-]+:[A-Za-z0-9_-]+)\b/).flatten
   end
