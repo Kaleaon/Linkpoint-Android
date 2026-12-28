@@ -3837,32 +3837,31 @@ class AppearanceBakingPipelineTest {
                 )
                 setInventoryItems(session, mapOf(cofId to emptyList()))
 
-                val goodUniversal = InventoryItem(
-                    UUID.randomUUID(),
-                    rootId,
-                    "Good BoM Universal",
-                    5,
-                    18,
-                    "",
-                    goodUniversalAssetId,
-                    flags = WearableType.UNIVERSAL.code,
+                val goodUniversalItemId = UUID.randomUUID()
+                val badUniversalItemId = UUID.randomUUID()
+                sim.inject(
+                    Outgoing(
+                        Msg.AgentWearablesUpdate,
+                        WireWriter()
+                            .uuid(sim.agent)
+                            .uuid(sim.sessionId)
+                            .u32(2L)
+                            .u8(2)
+                            .uuid(goodUniversalItemId)
+                            .uuid(goodUniversalAssetId)
+                            .u8(WearableType.UNIVERSAL.code)
+                            .uuid(badUniversalItemId)
+                            .uuid(badUniversalAssetId)
+                            .u8(WearableType.UNIVERSAL.code)
+                            .toByteArray(),
+                        true,
+                    ),
                 )
-                val badUniversal = InventoryItem(
-                    UUID.randomUUID(),
-                    rootId,
-                    "Bad BoM Universal",
-                    5,
-                    18,
-                    "",
-                    badUniversalAssetId,
-                    flags = WearableType.UNIVERSAL.code,
-                )
-                assertTrue(session.wearItem(goodUniversal, replace = false))
-                assertTrue(session.wearItem(badUniversal, replace = false))
 
                 val _ = session.appearanceSyncState.awaitState(timeoutMs = 5_000, what = "Failed on partial universal fetch failure") {
                     it is app.linkpoint.core.model.AppearanceSyncState.Failed
                 }
+                assertEquals(2, session.wornWearables.value[WearableType.UNIVERSAL]?.size)
                 val syncState = session.appearanceSyncState.value
                 assertTrue(
                     "Expected retryable Failed state when one of multiple UNIVERSAL wearables fails, got $syncState",
