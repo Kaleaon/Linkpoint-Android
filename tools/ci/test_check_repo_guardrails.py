@@ -24,6 +24,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_DIRS = (
     ".githooks",
     ".github",
+    "core/src/liveTest",
     "gradle/wrapper",
     "tools/ci",
 )
@@ -53,6 +54,7 @@ FIXTURE_FILES = (
     "app/src/test/resources/robolectric.properties",
     "compose_stability.conf",
     "core/build.gradle.kts",
+    "core/src/testFixtures/kotlin/app/linkpoint/core/LiveLatencyMetrics.kt",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
     "gradle.properties",
@@ -96,6 +98,24 @@ STUB_ALLOWLIST_HEADER = (
     "# Allowlist of legacy Android unit tests that read production .kt source files\n"
     "# Format: <repo-relative-path> <max_scraping_checks>\n"
 )
+
+
+def _stub_polling_guardrail_test(module_name: str, package_name: str) -> str:
+    return (
+        f"package {package_name}\n"
+        "\n"
+        "import app.linkpoint.core.WallClockPollingScanner\n"
+        "\n"
+        "class NoWallClockPollingGuardrailTest {\n"
+        "    fun verifyGuardrails() {\n"
+        f'        WallClockPollingScanner.verifyModuleAgainstBaseline("{module_name}")\n'
+        f'        WallClockPollingScanner.verifyRealDispatcherBaseline("{module_name}")\n'
+        "    }\n"
+        "}\n"
+    )
+
+
+STUB_POLLING_GUARDRAIL_TEST = _stub_polling_guardrail_test("app", "app.linkpoint.viewer")
 
 
 def _set_tree_writable(root: Path, *, writable: bool) -> None:
@@ -148,18 +168,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (root / "app/src/test/kotlin/app/linkpoint/viewer/ui").mkdir(
                 parents=True, exist_ok=True
             )
-            (
+            polling_guardrail_stub = (
                 root / "app/src/test/kotlin/app/linkpoint/viewer/NoWallClockPollingGuardrailTest.kt"
-            ).write_text(
-                "package app.linkpoint.viewer\n\n"
-                "class NoWallClockPollingGuardrailTest {\n"
-                '    fun stub() {\n'
-                '        WallClockPollingScanner.verifyModuleAgainstBaseline("app")\n'
-                '        WallClockPollingScanner.verifyRealDispatcherBaseline("app")\n'
-                "    }\n"
-                "}\n",
-                encoding="utf-8",
             )
+            polling_guardrail_stub.write_text(STUB_POLLING_GUARDRAIL_TEST, encoding="utf-8")
             (root / "app/src/main/kotlin/app/linkpoint/viewer/ui").mkdir(
                 parents=True, exist_ok=True
             )
@@ -5392,7 +5404,15 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         with self.subTest(case="android_library_module_with_src_test_omits_limiter"):
             fixture = self._create_repo_fixture()
-            (fixture / "world/src/test/kotlin").mkdir(parents=True, exist_ok=True)
+            world_guardrail_stub = (
+                fixture
+                / "world/src/test/kotlin/app/linkpoint/viewer/world/NoWallClockPollingGuardrailTest.kt"
+            )
+            world_guardrail_stub.parent.mkdir(parents=True, exist_ok=True)
+            world_guardrail_stub.write_text(
+                _stub_polling_guardrail_test("world", "app.linkpoint.viewer.world"),
+                encoding="utf-8",
+            )
             world_gradle = fixture / "world/build.gradle.kts"
             content = world_gradle.read_text(encoding="utf-8")
             target = '    id("linkpoint.android-library")\n'
@@ -5461,8 +5481,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
             result = self._run_guardrails(fixture)
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("check_android_string_escapes error:", result.stderr)
+            self.assertIn("check_android_string_escaping error:", result.stderr)
             self.assertIn("app/src/main/res/values-fr/strings_shell.xml:3", result.stderr)
+            self.assertIn("even_backslash_apostrophe", result.stderr)
 
         with self.subTest(case="rejects_unescaped_apostrophe_in_wear_strings"):
             fixture = self._create_repo_fixture(writable_dirs=("wear/src/main/res",))
@@ -5478,8 +5499,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
             result = self._run_guardrails(fixture)
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("check_android_string_escapes error:", result.stderr)
+            self.assertIn("check_android_string_escaping error:", result.stderr)
             self.assertIn("wear/src/main/res/values/strings.xml:4", result.stderr)
+            self.assertIn("unescaped_apostrophe", result.stderr)
 
         with self.subTest(case="allows_single_escaped_quoted_and_typographic_apostrophes"):
             fixture = self._create_repo_fixture(writable_dirs=("app/src/main/res",))
@@ -7864,6 +7886,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "    if: github.ref == 'refs/heads/main'\n",
                 "",
             ),
+            (
+                "dependency-submission.yml",
+                "submit-gradle-dependencies",
+                "    if: github.ref == 'refs/heads/main'\n",
+                "",
+            ),
+            (
+                "sync-branches.yml",
+                "sync-branches",
+                "    if: github.ref == 'refs/heads/main'\n",
+                "",
+            ),
         )
         for wf_name, job_id, target, replacement in unguarded_cases:
             with self.subTest(case="unguarded-write-job", workflow=wf_name, job=job_id):
@@ -7999,8 +8033,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_parallel_scanners_emit_deterministic_order_and_propagate_failures(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
-        first_scanner = fixture / "tools/ci/check_android_string_escapes.py"
-        second_scanner = fixture / "tools/ci/check_android_string_escaping.py"
+        first_scanner = fixture / "tools/ci/check_android_string_escaping.py"
+        second_scanner = fixture / "tools/ci/check_revyl_config.py"
         first_scanner.write_text(
             "#!/usr/bin/env python3\n"
             "import time\n"
@@ -8033,6 +8067,27 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         invalid_workers = self._run_guardrails(fixture, env_overrides={"GUARDRAIL_SCANNER_WORKERS": "0"})
         self.assertEqual(invalid_workers.returncode, 2)
         self.assertIn("GUARDRAIL_SCANNER_WORKERS", invalid_workers.stderr)
+
+    def test_fails_when_polling_guardrail_coverage_is_missing(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin",))
+        guardrail_test = (
+            fixture / "app/src/test/kotlin/app/linkpoint/viewer/NoWallClockPollingGuardrailTest.kt"
+        )
+        self.assertTrue(guardrail_test.is_file())
+        guardrail_test.unlink()
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "Module 'app' (app/src/test/kotlin) is missing "
+            "WallClockPollingScanner.verifyModuleAgainstBaseline coverage.",
+            result.stderr,
+        )
+        self.assertIn(
+            "Module 'app' (app/src/test/kotlin) is missing "
+            "WallClockPollingScanner.verifyRealDispatcherBaseline coverage.",
+            result.stderr,
+        )
 
 
 def load_tests(

@@ -41,7 +41,6 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.util.Collections
-import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -644,7 +643,13 @@ class McpServerAndPolicyTest {
                 ) {
                     val leaf = chain?.firstOrNull() ?: throw SecurityException("Missing server certificate")
                     val digest = MessageDigest.getInstance("SHA-256").digest(leaf.encoded)
-                    val actualFp = digest.joinToString(":") { b -> "%02X".format(Locale.US, b.toInt() and 0xFF) }
+                    val actualFp =
+                        digest.toHexString(
+                            HexFormat {
+                                upperCase = true
+                                bytes.byteSeparator = ":"
+                            },
+                        )
                     if (actualFp != expectedSha256Fingerprint) {
                         throw SecurityException(
                             "Fingerprint mismatch: expected $expectedSha256Fingerprint, got $actualFp",
