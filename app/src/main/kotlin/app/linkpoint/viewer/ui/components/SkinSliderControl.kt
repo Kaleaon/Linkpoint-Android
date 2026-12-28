@@ -138,6 +138,7 @@ fun SkinSlider(
             thumb = {
                 Box(
                     modifier = Modifier
+                        .testTag("skin_slider_thumb_overlay")
                         .themedEnabledState(enabled, stateTokens.disabledAlpha)
                         .themedInteractiveStateOverlay(
                             tokens = stateTokens,
@@ -147,6 +148,7 @@ fun SkinSlider(
                             pressed = isPressed,
                             dragged = isDragged,
                             borderWidth = resolved.controlBorderWidth,
+                            drawBorder = resolved.shouldDrawInteractiveBorder(),
                         ),
                 ) {
                     when (profile.sliderThumbStyle) {

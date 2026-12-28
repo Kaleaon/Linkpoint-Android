@@ -54,6 +54,7 @@ fun SkinCheckboxIndicator(
             pressed = pressed,
             dragged = dragged,
             borderWidth = resolved.controlBorderWidth,
+            drawBorder = resolved.shouldDrawInteractiveBorder(),
         ),
         stateTokens = stateTokens,
     )
