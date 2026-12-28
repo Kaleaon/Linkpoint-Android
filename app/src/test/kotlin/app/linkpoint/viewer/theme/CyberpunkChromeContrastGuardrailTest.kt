@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.modalChromeTokens
@@ -14,6 +15,7 @@ import app.linkpoint.viewer.ui.components.resolveCyberpunkCheckboxColors
 import app.linkpoint.viewer.ui.components.resolveCyberpunkRadioColors
 import app.linkpoint.viewer.ui.components.resolveCyberpunkSliderThumbColors
 import app.linkpoint.viewer.ui.components.resolveCyberpunkSwitchColors
+import app.linkpoint.viewer.ui.components.resolveCyberpunkTelemetryCardColors
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarBackdropColor
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderColors
 import app.linkpoint.viewer.ui.components.resolveHudSurfaceTopStripColor
@@ -1960,6 +1962,86 @@ class CyberpunkChromeContrastGuardrailTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun cyberpunkTelemetryCardColorsMeetContrastAgainstBothFillAndBackdropAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val layout = LayoutPacks.CYBERPUNK
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val extra = buildLinkpointExtraColors(palette, layout)
+            for (highContrast in listOf(false, true)) {
+                val resolved = LookResolver.resolve(layout, cs, extra, highContrast = highContrast)
+                val chromeFloor = ColorContrast.chromeFloor(highContrast)
+                val backingSurface = resolved.cardContrastSurface.copy(alpha = 1f)
+                val tag = "${palette.key} (hc=$highContrast)"
+
+                // 1. Opaque telemetry card fill over cardContrastSurface
+                val opaqueColors = resolveCyberpunkTelemetryCardColors(
+                    colorScheme = cs,
+                    containerColor = cs.surfaceContainerLow,
+                    backdropColor = backingSurface,
+                    accentColor = cs.primary,
+                    highContrast = highContrast,
+                )
+                checkContrast(failures, "$tag opaque card border vs fill", opaqueColors.border, cs.surfaceContainerLow, chromeFloor)
+                checkContrast(failures, "$tag opaque card border vs backdrop", opaqueColors.border, backingSurface, chromeFloor)
+                checkContrast(failures, "$tag opaque card tick vs fill", opaqueColors.tick, cs.surfaceContainerLow, chromeFloor)
+                checkContrast(failures, "$tag opaque card tick vs backdrop", opaqueColors.tick, backingSurface, chromeFloor)
+
+                // 2. Translucent status-tinted fills (Lag Meter causes / bottleneck tiles / AvatarHealthSheet)
+                val tints = listOf(
+                    "warn" to AccessibleControlsDefaults.resolveTintedSurfaceColors(
+                        parentSurface = backingSurface,
+                        tintSource = extra.warn,
+                        blendFraction = 0.14f,
+                        highContrast = highContrast,
+                    ),
+                    "error" to AccessibleControlsDefaults.resolveTintedSurfaceColors(
+                        parentSurface = backingSurface,
+                        tintSource = cs.error,
+                        blendFraction = 0.14f,
+                        highContrast = highContrast,
+                    ),
+                )
+                for ((tintLabel, tinted) in tints) {
+                    val compositedFill = ColorContrast.compositeOver(tinted.containerColor, backingSurface)
+                    for ((mode, explicitBorder) in listOf("explicit" to tinted.borderColor, "implicit" to null)) {
+                        val cardColors = resolveCyberpunkTelemetryCardColors(
+                            colorScheme = cs,
+                            containerColor = tinted.containerColor,
+                            backdropColor = backingSurface,
+                            accentColor = tinted.iconTint,
+                            borderColor = explicitBorder,
+                            highContrast = highContrast,
+                        )
+                        checkContrast(failures, "$tag $tintLabel $mode border vs fill", cardColors.border, compositedFill, chromeFloor)
+                        checkContrast(failures, "$tag $tintLabel $mode border vs backdrop", cardColors.border, backingSurface, chromeFloor)
+                        checkContrast(failures, "$tag $tintLabel $mode tick vs fill", cardColors.tick, compositedFill, chromeFloor)
+                        checkContrast(failures, "$tag $tintLabel $mode tick vs backdrop", cardColors.tick, backingSurface, chromeFloor)
+                    }
+                }
+
+                // 3. Transparent container / Unspecified backdrop fallback
+                val fallbackColors = resolveCyberpunkTelemetryCardColors(
+                    colorScheme = cs,
+                    containerColor = Color.Transparent,
+                    backdropColor = Color.Unspecified,
+                    accentColor = cs.primary,
+                    highContrast = highContrast,
+                )
+                checkContrast(failures, "$tag fallback border vs surface", fallbackColors.border, cs.surface, chromeFloor)
+                checkContrast(failures, "$tag fallback tick vs surface", fallbackColors.tick, cs.surface, chromeFloor)
+            }
+        }
+
+        assertTrue(
+            "Cyberpunk ThemedTelemetryCard contrast failures (${failures.size}):\n${failures.take(30).joinToString("\n")}",
+            failures.isEmpty(),
+        )
     }
 
     private fun checkContrast(
