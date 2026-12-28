@@ -764,6 +764,7 @@
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">업로드 수수료(L$%1$d)가 승인된 L$ 한도를 초과합니다. 대기 항목을 편집하여 승인하세요.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">대기 중인 .pfs 빌드 파일을 읽을 수 없습니다.</string>
     <string name="offline_outbox_sync_error_build_interrupted">빌드 동기화가 중단되었습니다. 프림 중복 없이 재개하려면 다시 시도하세요.</string>
+    <string name="offline_outbox_sync_error_build_linkset_warnings">링크셋 경고가 발생한 상태로 빌드가 레즈되었습니다. 일부 프림을 정상적으로 링크하거나 링크 해제하지 못했습니다. 인월드에서 확인하거나 다시 시도하세요.</string>
     <string name="offline_outbox_sync_error_build_parcel_mismatch">이 대기 중인 빌드의 대상 구획에 있지 않습니다.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">구획 권한, 랜드 임팩트 또는 RLVa가 이 빌드를 차단했습니다.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">이 대기 빌드의 대상 지역에 있지 않습니다.</string>
@@ -1702,7 +1703,6 @@
     <string name="shell_login_sgc_dialing_console_grid_link">SGC 다이얼링 콘솔 // 그리드 링크</string>
     <string name="shell_login_show_password_cd">비밀번호 표시</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · 그리드 로그인</string>
-    <string name="shell_login_sound">사운드</string>
     <string name="shell_login_start_at">시작하다</string>
     <string name="shell_login_start_custom_placeholder">사용자 지정 리전 또는 SLurl</string>
     <string name="shell_login_start_favorites">즐겨찾기</string>
@@ -2149,11 +2149,9 @@
     <string name="tab_friends">친구</string>
     <string name="tab_groups">그룹</string>
     <string name="tab_inventory">인벤토리</string>
-    <string name="tab_inventory_rail">보관함</string>
     <string name="tab_map">지도</string>
     <string name="tab_more">더보기</string>
     <string name="tab_mute_list">차단 목록</string>
-    <string name="tab_mute_list_rail">음소거됨</string>
     <string name="tab_objects">오브젝트</string>
     <string name="tab_outfits">의상</string>
     <string name="tab_parcel">구획</string>

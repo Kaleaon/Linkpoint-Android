@@ -61,7 +61,8 @@ class AsyncSplitPackCacheTest {
 
         val _ = cache.getOrEnqueue("key", onReady = { completed += "fresh" }) { freshPack.await() }
         runCurrent()
-        assertEquals(2, limiter.activeWorkerCount)
+        // Aggressive trim calls clear(), which cancels the stale job and releases its permit immediately.
+        assertEquals(1, limiter.activeWorkerCount)
         val _ = oldPack.complete("old")
         runCurrent()
         assertEquals(1, limiter.activeWorkerCount)

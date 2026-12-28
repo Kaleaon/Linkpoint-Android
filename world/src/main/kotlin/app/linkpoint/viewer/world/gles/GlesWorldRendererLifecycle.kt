@@ -1404,10 +1404,10 @@ internal fun GlesWorldRenderer.createTouchController(): ViewportTouchController 
         tapMaxDurationMs = ViewportTapDetector.DEFAULT_TAP_MAX_DURATION_MS,
         doubleTapTimeoutMs = ViewConfiguration.getDoubleTapTimeout().toLong().coerceAtLeast(150L),
         doubleTapSlopPx = doubleTapSlop,
-        isHudEditActive = hudControls::isHudEditActive,
+        isHudEditActive = { !gizmoController.isMeasureMode && hudControls.isHudEditActive() },
         onHudPinch = hudControls::onHudPinch,
         onHudPan = hudControls::onHudPan,
-        onHudGrabDown = hudControls::onHudGrabDown,
+        onHudGrabDown = { view, x, y -> !gizmoController.isMeasureMode && hudControls.onHudGrabDown(view, x, y) },
         onHudGrabMove = hudControls::onHudGrabMove,
         onHudGrabUp = hudControls::onHudGrabUp,
         onHudGrabCancel = hudControls::onHudGrabCancel,
@@ -1417,12 +1417,12 @@ internal fun GlesWorldRenderer.createTouchController(): ViewportTouchController 
         onGizmoGrabCancel = gizmoController::onGizmoGrabCancel,
         onGizmoPressureUpdate = gizmoController::updatePointerPressure,
         canHandoffGizmoToTwoFingerCamera = { gizmoController.isTerrainSculptActive },
-        onWorldGrabHold = worldTouchGrab::onWorldGrabHold,
+        onWorldGrabHold = { view, x, y -> !gizmoController.isMeasureMode && worldTouchGrab.onWorldGrabHold(view, x, y) },
         onWorldGrabMove = worldTouchGrab::onWorldGrabMove,
         onWorldGrabUp = worldTouchGrab::onWorldGrabUp,
         onWorldGrabCancel = worldTouchGrab::onWorldGrabCancel,
         isHapticsEnabled = { hapticsEnabled },
-        isDoubleTapEnabled = { doubleTapLandEnabled && !diagnosticPickMode },
+        isDoubleTapEnabled = { doubleTapLandEnabled && !diagnosticPickMode && !gizmoController.isMeasureMode },
         onFallbackTap = { view, x, y -> val _ = dispatchViewportTap(view, x, y) },
         onFallbackDoubleTap = { view, x, y -> val _ = dispatchViewportDoubleTap(view, x, y) },
         onStylusPrimaryButton = { view, x, y ->
@@ -1436,7 +1436,7 @@ internal fun GlesWorldRenderer.createTouchController(): ViewportTouchController 
         onAltPrimaryFocusDown = { view, x, y ->
             viewportPicker.dispatchAltFocusPick(view, x, y)
         },
-        isHudLoupeModeEnabled = { hudLoupeModeEnabled },
+        isHudLoupeModeEnabled = { hudLoupeModeEnabled && !gizmoController.isMeasureMode },
         canStartHudLoupeAt = { view, x, y ->
             onHudLoupeStart != null && hudControls.canStartHudLoupeAt(view, x, y)
         },

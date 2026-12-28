@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.NoteAdd
-import androidx.compose.material.icons.filled.Face
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -149,7 +146,7 @@ internal fun InventoryCreateMenuBottomSheet(
                         )
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.inventory_create_new_notecard)) },
-                            leadingContent = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
+                            leadingContent = { Icon(LinkpointIcons.Inventory.NoteAdd, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .themedEnabledState(actionsEnabled)
@@ -206,7 +203,7 @@ internal fun InventoryCreateMenuBottomSheet(
                         )
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.inventory_create_new_body_parts)) },
-                            leadingContent = { Icon(Icons.Filled.Face, contentDescription = null) },
+                            leadingContent = { Icon(LinkpointIcons.Avatar.Face, contentDescription = null) },
                             trailingContent = {
                                 Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = null)
                             },
@@ -270,7 +267,7 @@ internal fun InventoryCreateMenuBottomSheet(
                         bodyPartTypes.forEach { wearableType ->
                             SafeListItem(
                                 headlineContent = { Text(stringResource(wearableType.labelRes())) },
-                                leadingContent = { Icon(Icons.Filled.Face, contentDescription = null) },
+                                leadingContent = { Icon(LinkpointIcons.Avatar.Face, contentDescription = null) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .themedEnabledState(actionsEnabled)
