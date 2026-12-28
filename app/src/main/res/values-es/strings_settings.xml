@@ -81,8 +81,8 @@
     <string name="bom_layer_cat_body_parts">Partes del cuerpo</string>
     <string name="bom_layer_cat_bom">Capas BoM</string>
     <string name="bom_layer_cat_clothing">Ropa</string>
-    <string name="bom_layer_channel_baked_texture">Textura horneada: %1$s…</string>
-    <string name="bom_layer_channel_baked_texture_pending">Textura horneada: Pendiente / Respaldo clásico</string>
+    <string name="bom_layer_channel_baked_texture">Textura generada: %1$s…</string>
+    <string name="bom_layer_channel_baked_texture_pending">Textura generada: Pendiente / Respaldo clásico</string>
     <string name="bom_layer_channel_composite_none">Pila compuesta: Ninguna</string>
     <string name="bom_layer_channel_composite_stack">Compuesto (Piel → Arriba): %1$s</string>
     <string name="bom_layer_channel_mesh_active">BoM en malla activo (Clásico oculto)</string>
@@ -572,7 +572,7 @@
     <string name="region_debug_console_unavailable_disconnected">Conéctate a un simulador para usar la consola de depuración de región.</string>
     <string name="region_debug_console_unavailable_permissions">Se requieren permisos de administrador de finca o propietario de región para ejecutar comandos de consola del simulador.</string>
     <string name="region_debug_console_unknown_region">—</string>
-    <string name="render_engine_filament_subtitle">Materiales PBR de base física, cielo IBL, sombras de sol cascadas, y florecer</string>
+    <string name="render_engine_filament_subtitle">Materiales PBR basados en física, cielo IBL, sombras solares en cascada y bloom</string>
     <string name="render_engine_gles_subtitle">Motor ligero de shaders y listas de dibujo GLES 3.0 (con respaldo ES 2.0) inspirado en Lumiya</string>
     <string name="settings_abandon_land_confirm">Abandonar terreno</string>
     <string name="settings_abandon_land_message">¿Abandonar permanentemente \"%1$s\" (%2$s m²)? La propiedad volverá de inmediato a Governor Linden o al propietario de la finca. Esta acción no se puede deshacer.</string>
@@ -1196,14 +1196,14 @@
     <string name="settings_controls_settings_invert_look_y_pitch">Invertir Mira Y (Pitch)</string>
     <string name="settings_controls_settings_is_already_assigned_to_reassign">%1$s ya está asignado a “%2$s”. ¿Reasignarlo?</string>
     <string name="settings_controls_settings_keyboard_stick_turn_speed">Teclado / Stick Turn Speed: %1$s</string>
-    <string name="settings_controls_settings_left_stick_moves_right_stick">Movimientos del palo izquierdo, el bastón derecho gira la cámara, un salto, la cuerda B, la mosca Y, zoom LT/RT</string>
+    <string name="settings_controls_settings_left_stick_moves_right_stick">Stick izquierdo mueve, stick derecho gira la cámara, A saltar, B agacharse, Y volar, LT/RT zoom</string>
     <string name="settings_controls_settings_listening_for_hardware_input">Escuchando la entrada de hardware…</string>
     <string name="settings_controls_settings_overwrite">Sobreescritura</string>
     <string name="settings_controls_settings_rebind">Rebinado %1$s</string>
     <string name="settings_controls_settings_reset_sl_defaults">Restablecer valores SL</string>
     <string name="settings_controls_settings_stick_deadzone">Zona muerta del stick: %1$s%%</string>
     <string name="settings_controls_settings_tap_any_key_or_controller">Pulse cualquier tecla o botón del controlador para rebinar</string>
-    <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / Los flechas se mueven, Estrato Shift+A/D, salto/crouch E/C, mosca F, M mouselook</string>
+    <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / Flechas mueven, Shift+A/D desplazamiento lateral, E/C saltar/agacharse, F volar, M vista de ratón</string>
     <string name="settings_controls_stick_deadzone">Zona muerta del joystick</string>
     <string name="settings_controls_subtitle_gamepad">%1$s · Mando %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Háptica táctil activa · Controles SL %1$s</string>
@@ -2255,7 +2255,7 @@
     <string name="settings_outfit_bom_dialogs_save_and_wear_shape">Guardar y vestir</string>
     <string name="settings_outfit_bom_dialogs_save_current_outfit">Guardar el ajuste actual</string>
     <string name="settings_outfit_bom_dialogs_save_outfit">Ahorro</string>
-    <string name="settings_outfit_bom_dialogs_save_shape_desc">Crea una nueva forma modificable que se puede usar en piezas corporales, la usa y solicita un pastel de Apariencia de Servidor-Side.</string>
+    <string name="settings_outfit_bom_dialogs_save_shape_desc">Crea una nueva forma modificable en Partes del cuerpo, la viste y solicita un bake de apariencia en el servidor.</string>
     <string name="settings_outfit_bom_dialogs_save_shape_title">Guardar como nueva forma</string>
     <string name="settings_outfit_bom_dialogs_shape_name">Nombre de la forma</string>
     <string name="settings_outfit_bom_dialogs_take_off">Quítate.</string>
@@ -2338,7 +2338,7 @@
     <string name="settings_outfits_appearance_save_as_new_shape">Guardar como nueva forma</string>
     <string name="settings_outfits_appearance_save_copy_dialog_title">Guardar %1$s como copia</string>
     <string name="settings_outfits_appearance_saved">Guardado</string>
-    <string name="settings_outfits_appearance_saving_wearable">Salvar el desgaste…</string>
+    <string name="settings_outfits_appearance_saving_wearable">Guardando prenda…</string>
     <string name="settings_outfits_appearance_shape_baking">Solicitando panadería…</string>
     <string name="settings_outfits_appearance_shape_category_arms">Brazos</string>
     <string name="settings_outfits_appearance_shape_category_body">Cuerpo</string>

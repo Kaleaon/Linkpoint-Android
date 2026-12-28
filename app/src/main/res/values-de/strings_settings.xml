@@ -76,8 +76,8 @@
     <string name="bom_layer_cat_body_parts">Körperteile</string>
     <string name="bom_layer_cat_bom">BoM-Ebenen</string>
     <string name="bom_layer_cat_clothing">Kleidung</string>
-    <string name="bom_layer_channel_baked_texture">Gebackene Textur: %1$s…</string>
-    <string name="bom_layer_channel_baked_texture_pending">Gebackene Textur: Ausstehend / Klassischer Fallback</string>
+    <string name="bom_layer_channel_baked_texture">Bake-Textur: %1$s…</string>
+    <string name="bom_layer_channel_baked_texture_pending">Bake-Textur: Ausstehend / Klassischer Fallback</string>
     <string name="bom_layer_channel_composite_none">Kompositstapel: Keiner</string>
     <string name="bom_layer_channel_composite_stack">Komposit (Haut → Oben): %1$s</string>
     <string name="bom_layer_channel_mesh_active">Mesh-BoM aktiv (Klassisch ausgeblendet)</string>
@@ -96,7 +96,7 @@
     <string name="bom_layer_error_clear_slot">%1$s konnte nicht geleert werden</string>
     <string name="bom_layer_error_detach">%1$s konnte nicht abgenommen werden</string>
     <string name="bom_layer_error_equip">%1$s konnte nicht angelegt werden</string>
-    <string name="bom_layer_error_rebake_unavailable">Neu backen nicht verfügbar</string>
+    <string name="bom_layer_error_rebake_unavailable">Rebake nicht verfügbar</string>
     <string name="bom_layer_error_refresh_cof">Ordner „Aktuelles Outfit“ konnte nicht aktualisiert werden.</string>
     <string name="bom_layer_error_remove">%1$s kann nicht entfernt werden</string>
     <string name="bom_layer_error_reorder">Ebene konnte nicht neu angeordnet werden</string>
@@ -110,7 +110,7 @@
     <string name="bom_layer_order_base">#1 Basis</string>
     <string name="bom_layer_order_single">Einzeln</string>
     <string name="bom_layer_order_top">%1$s Oben</string>
-    <string name="bom_layer_rebake_bom">BoM neu backen</string>
+    <string name="bom_layer_rebake_bom">BoM-Rebake</string>
     <string name="bom_layer_refresh_cd">Ebenen und BoM-Status aktualisieren</string>
     <string name="bom_layer_slot_category_bakes">%1$s · Kanäle: %2$s</string>
     <string name="bom_layer_slot_required_body_part">Erforderliches Basis-Körperteil</string>
@@ -562,7 +562,7 @@
     <string name="region_debug_console_unavailable_disconnected">Verbinde dich mit einem Simulator, um die Regions-Debug-Konsole zu verwenden.</string>
     <string name="region_debug_console_unavailable_permissions">Zum Ausführen von Simulator-Konsolenbefehlen sind Berechtigungen als Estate-Verwalter oder Regionsbesitzer erforderlich.</string>
     <string name="region_debug_console_unknown_region">—</string>
-    <string name="render_engine_filament_subtitle">Physikalisch basierte PBR-Materialien, Himmel IBL, kaskadierte Sonnenschatten und Blüte</string>
+    <string name="render_engine_filament_subtitle">Physikalisch basierte PBR-Materialien, Himmel-IBL, kaskadierte Sonnenschatten und Bloom</string>
     <string name="render_engine_gles_subtitle">Leichtgewichtiger GLES 3.0 (mit ES 2.0 Fallback) Shader &amp; Drawlist-Motor nach Lumiya</string>
     <string name="settings_abandon_land_confirm">Land aufgeben</string>
     <string name="settings_abandon_land_message">\"%1$s\" (%2$s m²) dauerhaft aufgeben? Das Eigentum fällt sofort an Governor Linden oder den Estate-Eigentümer zurück. Dies kann nicht rückgängig gemacht werden.</string>
@@ -2281,7 +2281,7 @@
     <string name="settings_outfits_appearance_save_as_copy">Speichern Sie als Kopie</string>
     <string name="settings_outfits_appearance_save_as_new_shape">Sparen Sie als neue Form</string>
     <string name="settings_outfits_appearance_save_copy_dialog_title">Speichern Sie %1$s als Kopie</string>
-    <string name="settings_outfits_appearance_saved">Gerettet</string>
+    <string name="settings_outfits_appearance_saved">Gespeichert</string>
     <string name="settings_outfits_appearance_saving_wearable">Wearable sparen…</string>
     <string name="settings_outfits_appearance_shape_baking">Anfordern von Grid Bake…</string>
     <string name="settings_outfits_appearance_shape_category_arms">Arme</string>

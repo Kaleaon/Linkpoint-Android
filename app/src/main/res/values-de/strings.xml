@@ -113,7 +113,7 @@
     <string name="chat_link_open_specific_link">Link öffnen: %1$s</string>
     <string name="chat_logs_channels_more_cd">Weitere Protokollkanäle (%1$d)</string>
     <string name="contacts_open_link_failed">Keine App zum Öffnen dieses Links verfügbar.</string>
-    <string name="core_appearance_bake_in_progress">Aussehen wird gebacken…</string>
+    <string name="core_appearance_bake_in_progress">Aussehen-Bake läuft…</string>
     <string name="core_appearance_bake_requesting">Grid-Aussehens-Bake wird angefordert…</string>
     <string name="core_appearance_bake_syncing_shape">Körperform wird mit dem Grid synchronisiert…</string>
     <string name="core_appearance_failed_grid_bake_http">Grid-Bake fehlgeschlagen (HTTP %1$d)</string>
@@ -139,14 +139,14 @@
     <string name="core_appearance_failed_worn_shape_no_modify">Getragene Form ist nicht änderbar — stattdessen „Als neu speichern“ verwenden</string>
     <string name="core_appearance_save_new_shape">Neue Form wird im Inventar gespeichert…</string>
     <string name="core_appearance_save_new_wearable">Neue %1$s wird gespeichert…</string>
-    <string name="core_appearance_success_baked_on_grid">Aussehen im Grid gebacken</string>
+    <string name="core_appearance_success_baked_on_grid">Aussehen-Bake im Grid abgeschlossen</string>
     <string name="core_appearance_success_saved_and_equipped_new_shape">Neue Form \'%1$s\' gespeichert und angelegt</string>
     <string name="core_appearance_success_saved_and_synced_shape">Form gespeichert und mit dem Grid synchronisiert</string>
     <string name="core_appearance_success_saved_body_shape">Körperform \'%1$s\' gespeichert und mit dem Grid synchronisiert</string>
-    <string name="core_appearance_success_saved_new_shape_baked">Neue Form \'%1$s\' gespeichert und im Grid gebacken</string>
+    <string name="core_appearance_success_saved_new_shape_baked">Neue Form \'%1$s\' gespeichert und im Grid verarbeitet</string>
     <string name="core_appearance_success_saved_new_shape_synced">Neue Form \'%1$s\' gespeichert und mit dem Grid synchronisiert</string>
     <string name="core_appearance_success_saved_wearable">%1$s \'%2$s\' gespeichert</string>
-    <string name="core_appearance_success_saved_wearable_copy_baked">Kopie \'%1$s\' gespeichert und im Grid gebacken</string>
+    <string name="core_appearance_success_saved_wearable_copy_baked">Kopie \'%1$s\' gespeichert und im Grid verarbeitet</string>
     <string name="core_appearance_success_synced_body_shape">Körperform mit dem Grid synchronisiert</string>
     <string name="core_appearance_success_synced_to_grid">Aussehen mit dem Grid synchronisiert</string>
     <string name="core_appearance_upload_shape">Form wird ins Grid hochgeladen…</string>
@@ -1209,7 +1209,7 @@
     <string name="inventory_bulk_verb_restoring">Wiederherstellung läuft</string>
     <string name="inventory_bulk_verb_sharing">Teilung</string>
     <string name="inventory_bulk_verb_wearing">Tragen</string>
-    <string name="inventory_bulk_wear_add">Abnutzung/Zufügen</string>
+    <string name="inventory_bulk_wear_add">Anziehen / Hinzufügen</string>
     <string name="inventory_clear_filters">Filter zurücksetzen</string>
     <string name="inventory_clipboard_bar_item">Zwischenablage: %1$s</string>
     <string name="inventory_clipboard_clear">Leeren</string>
@@ -2075,7 +2075,7 @@
     <string name="phototools_action_hide_hud">Verstecken HUD</string>
     <string name="phototools_action_locked_rlva">Verriegelt (RLVa)</string>
     <string name="phototools_action_my_environments">Meine Umgebungen</string>
-    <string name="phototools_action_saving">Rettung…</string>
+    <string name="phototools_action_saving">Speichern…</string>
     <string name="phototools_action_stitching">Heften…</string>
     <string name="phototools_action_upload_sl">Upload auf SL</string>
     <string name="phototools_action_uploading">Hochladen…</string>
@@ -2470,7 +2470,7 @@
     <string name="snapshot_preview_encoding_quote">Codierung von JPEG2000 &amp; Anforderung von Gebührenangebot…</string>
     <string name="snapshot_preview_fee_free">Gebühr: kostenlos</string>
     <string name="snapshot_preview_fee_paid">Bezahlt: L$%1$d</string>
-    <string name="snapshot_preview_fee_pending">Fee: Zitat zum Upload</string>
+    <string name="snapshot_preview_fee_pending">Gebühr: Angebot beim Upload</string>
     <string name="snapshot_preview_fee_quoted">Gebühr: L$%1$d</string>
     <string name="snapshot_preview_flickr_api_key_label">Flickr-API-Schlüssel</string>
     <string name="snapshot_preview_flickr_api_keys_action">API-Schlüssel</string>

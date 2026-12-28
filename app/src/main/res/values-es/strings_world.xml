@@ -3861,7 +3861,7 @@
     <string name="world_lsl_script_editor_retry">Reintentar</string>
     <string name="world_lsl_script_editor_running">Corriendo</string>
     <string name="world_lsl_script_editor_save_compile">Guardar y compilar</string>
-    <string name="world_lsl_script_editor_saving">Salvando…</string>
+    <string name="world_lsl_script_editor_saving">Guardando…</string>
     <string name="world_lsl_script_editor_signature_hint_cd">Firma de parámetros: %1$s</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua no es compatible con esta región</string>
@@ -3878,7 +3878,7 @@
     <string name="world_lsl_script_editor_status_inventory">Guion de inventario · %1$s</string>
     <string name="world_lsl_script_editor_status_reset_sent">Reiniciamiento de script enviado</string>
     <string name="world_lsl_script_editor_status_running">Corrección · %1$s</string>
-    <string name="world_lsl_script_editor_status_save_failed">Salvar falló.</string>
+    <string name="world_lsl_script_editor_status_save_failed">Error al guardar</string>
     <string name="world_lsl_script_editor_status_stopped">Detenido · %1$s</string>
     <string name="world_lsl_script_editor_stopped">Detenido.</string>
     <string name="world_lsl_script_editor_symbol_insert_cd">Insertar %1$s</string>

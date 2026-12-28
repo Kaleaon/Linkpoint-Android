@@ -1564,7 +1564,7 @@
     <string name="world_avatar_health_complexity_unavailable">Die Avatar-Komplexität ist erst verfügbar, wenn die Regionsszene geladen ist.</string>
     <string name="world_avatar_health_experiences_subtitle">Erlaubte Erlebnisse prüfen oder widerrufen, die deinen Avatar animieren oder teleportieren</string>
     <string name="world_avatar_health_experiences_title">Erlebnisse verwalten</string>
-    <string name="world_avatar_health_force_appearance_subtitle">Bakes-on-Mesh-Ebenen und klassische Kleidung neu backen</string>
+    <string name="world_avatar_health_force_appearance_subtitle">Rebake für Bakes-on-Mesh-Ebenen und klassische Kleidung</string>
     <string name="world_avatar_health_force_appearance_title">Aussehen neu laden</string>
     <string name="world_avatar_health_full_reset_button">Vollständiger Avatar-Reset</string>
     <string name="world_avatar_health_offline_hint">Offline — Skelett-Reset erfolgt lokal; zum Widerrufen von Skripten oder Neubacken verbinden</string>
@@ -3705,7 +3705,7 @@
     <string name="world_lsl_script_editor_retry">Erneut versuchen</string>
     <string name="world_lsl_script_editor_running">Laufen</string>
     <string name="world_lsl_script_editor_save_compile">Speichern und Kompilieren</string>
-    <string name="world_lsl_script_editor_saving">Rettung…</string>
+    <string name="world_lsl_script_editor_saving">Speichern…</string>
     <string name="world_lsl_script_editor_signature_hint_cd">Parametersignatur: %1$s</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua wird in dieser Region nicht unterstützt</string>
@@ -3744,7 +3744,7 @@
     <string name="world_map_beacon_cleared">Markierung gelöscht</string>
     <string name="world_map_beacon_set_at">Markierung gesetzt bei %1$s (%2$d, %3$d)</string>
     <string name="world_map_bookmark">Lesezeichen</string>
-    <string name="world_map_bookmark_dialog_title">Landmarken retten</string>
+    <string name="world_map_bookmark_dialog_title">Landmarke speichern</string>
     <string name="world_map_bookmark_name_label">Landmark-Name</string>
     <string name="world_map_bookmark_pin_to_favorites">Pin zu den Favoriten</string>
     <string name="world_map_bookmark_save">Speichern</string>

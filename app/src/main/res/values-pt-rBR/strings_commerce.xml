@@ -757,7 +757,7 @@
     <string name="upload_folder_default">Padrão (%1$s)</string>
     <string name="upload_grid_no_cap">O carregamento de ativos não está disponível nesta região.</string>
     <string name="upload_grid_offline">Não conectado a uma grade - você ainda pode converter .dae → glTF 2.0 e salvar .glb localmente.</string>
-    <string name="upload_grid_ready">Grelha pronta · Carregar ativo · Alvo: %1$s</string>
+    <string name="upload_grid_ready">Grid pronto · Upload ativo · Alvo: %1$s</string>
     <string name="upload_local_texture_promoted_banner">Promovendo a textura local \"%1$s\" — o upload confirmado substituirá a pré-visualização local nas faces de prim vinculadas.</string>
     <plurals name="upload_local_texture_promoted_status">
         <item quantity="one">\"%1$s\" enviado e %2$d prim atualizado com o UUID da textura do servidor.</item>

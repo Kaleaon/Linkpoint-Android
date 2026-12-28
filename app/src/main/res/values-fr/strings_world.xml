@@ -4510,7 +4510,7 @@
     <string name="world_phototools_aurora_dynamic_weather">Météo dynamique Aurora</string>
     <string name="world_phototools_bloom_lens_flare">Reflet d\'objectif du bloom</string>
     <string name="world_phototools_bloom_lens_flare_summary">Ajoute des reflets anamorphiques cinématographiques aux hautes lumières.</string>
-    <string name="world_phototools_bloom_strength">Résistance à la floraison</string>
+    <string name="world_phototools_bloom_strength">Intensité du bloom</string>
     <string name="world_phototools_camera_preset_name">Nom du préréglage de caméra</string>
     <string name="world_phototools_camera_roll">Roule-photo</string>
     <string name="world_phototools_cinematic_look_studio">Look &amp; Studio de cinéma</string>

@@ -12,7 +12,7 @@
     <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">جارٍ تحويل هندسة Collada XML والمتجهات العمودية وإحداثيات UV والمواد إلى ملف glTF 2.0 ثنائي (.glb)…</string>
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">الشبكة جاهزة (%1$s مثلث)</string>
     <string name="commerce_asset_upload_preview_c_re_convert_to_gltf">إعادة التحويل إلى glTF</string>
-    <string name="commerce_asset_upload_preview_c_save_glb">انقذوا</string>
+    <string name="commerce_asset_upload_preview_c_save_glb">حفظ .glb</string>
     <string name="commerce_balance_dialog_open_transactions">فتح المعاملات</string>
     <string name="commerce_balance_dialog_subtitle">رصيد المنطقة المباشر وتحويلات الجلسة</string>
     <string name="commerce_balance_dialog_title">رصيد &#x2066;L$&#x2069; والمدفوعات</string>
@@ -250,7 +250,7 @@
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">محتوى بطاقة الملاحظات</string>
     <string name="commerce_inventory_shopping_too_notecard_title">عنوان المذكرة</string>
     <string name="commerce_inventory_shopping_too_retry">إعادة المحاولة</string>
-    <string name="commerce_inventory_shopping_too_saving">إنقاذ…</string>
+    <string name="commerce_inventory_shopping_too_saving">جارٍ الحفظ…</string>
     <string name="commerce_ledger_amount">المبلغ</string>
     <string name="commerce_ledger_projected_balance">الرصيد المتوقع</string>
     <string name="commerce_ledger_projected_balance_on_sale">الرصيد المتوقع عند البيع</string>

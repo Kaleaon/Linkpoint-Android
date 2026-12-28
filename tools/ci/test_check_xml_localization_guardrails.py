@@ -571,6 +571,106 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
 
+    def test_second_life_domain_glossary_rules_and_arabic_diacritic_stripping(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            bad_cases = [
+                ("bad_ar_bake_diacritic", "Baking appearance…", "values-ar", "جارٍ خَبز المظهر…", "glossary_bake_culinary_mistranslation"),
+                ("bad_de_bake", "Baking appearance…", "values-de", "Aussehen wird gebacken…", "glossary_bake_culinary_mistranslation"),
+                ("bad_es_bake", "Baking appearance…", "values-es", "Horneando apariencia…", "glossary_bake_culinary_mistranslation"),
+                ("bad_fr_bake", "Baking appearance…", "values-fr", "Cuisson de l\\'apparence…", "glossary_bake_culinary_mistranslation"),
+                ("bad_pt_bake_grid", "Requesting grid bake…", "values-pt-rBR", "Solicitando grelha de bolo…", "glossary_bake_culinary_mistranslation"),
+                ("bad_zh_bake", "Requesting grid bake…", "values-zh-rCN", "正在请求网格烘烤…", "glossary_bake_culinary_mistranslation"),
+                ("bad_ar_save_diacritic", "Save to Device", "values-ar", "أنقذْ الجهاز", "glossary_save_rescue_mistranslation"),
+                ("bad_ar_saved_diacritic", "Clear saved passwords?", "values-ar", "مسح كلمات السر المُنقذة؟", "glossary_save_rescue_mistranslation"),
+                ("bad_de_save", "Saving…", "values-de", "Rettung…", "glossary_save_rescue_mistranslation"),
+                ("bad_es_save_wear", "Saving wearable…", "values-es", "Salvar el desgaste…", "glossary_save_rescue_mistranslation"),
+                ("bad_de_wear", "Wear / Add", "values-de", "Abnutzung/Zufügen", "glossary_wear_abrasion_mistranslation"),
+                ("bad_fr_wear", "Outfits, wear &amp; shape", "values-fr", "Combinaisons, usure et forme", "glossary_wear_abrasion_mistranslation"),
+                ("bad_ja_wear", "Wear / Add", "values-ja", "摩耗/加えて下さい", "glossary_wear_abrasion_mistranslation"),
+                ("bad_pt_wear", "New Wearable Name", "values-pt-rBR", "Novo nome de desgaste", "glossary_wear_abrasion_mistranslation"),
+                ("bad_zh_wear", "No worn wearables or attachments found.", "values-zh-rCN", "未找到已磨损的可穿戴物或附件。", "glossary_wear_abrasion_mistranslation"),
+                ("bad_es_grid", "Grid Access", "values-es", "Acceso a la parrilla", "glossary_grid_grill_mistranslation"),
+                ("bad_pt_grid", "Grid", "values-pt-rBR", "Grelha", "glossary_grid_grill_mistranslation"),
+                ("bad_ar_bio", "About Bio (Second Life · %1$s/511)", "values-ar", "بشأن البيولوجي (Second Life · %1$s/511)", "glossary_bio_biology_mistranslation"),
+                ("bad_fr_bio", "First Life Bio (%1$s/254)", "values-fr", "Premier cycle biologique (%1$s/254)", "glossary_bio_biology_mistranslation"),
+                ("bad_ko_bio", "First Life Bio (%1$s/254)", "values-ko", "첫번째 생활 생물 (%1$s/254)", "glossary_bio_biology_mistranslation"),
+                ("bad_zh_bio", "First Life Bio (%1$s/254)", "values-zh-rCN", "第一生命生物(%1$s/254)", "glossary_bio_biology_mistranslation"),
+                ("bad_ar_bloom", "Physically based PBR materials and bloom", "values-ar", "مواد PBR وزهرة", "glossary_bloom_flower_mistranslation"),
+                ("bad_de_bloom", "Physically based PBR materials and bloom", "values-de", "PBR-Materialien und Blüte", "glossary_bloom_flower_mistranslation"),
+                ("bad_es_bloom", "Physically based PBR materials and bloom", "values-es", "Materiales PBR y florecer", "glossary_bloom_flower_mistranslation"),
+                ("bad_fr_bloom", "Bloom Strength", "values-fr", "Résistance à la floraison", "glossary_bloom_flower_mistranslation"),
+                ("bad_ja_bloom", "Physically based PBR materials and bloom", "values-ja", "PBRマテリアルおよび花", "glossary_bloom_flower_mistranslation"),
+                ("bad_pt_bloom", "Physically based PBR materials and bloom", "values-pt-rBR", "Materiais PBR e florescer", "glossary_bloom_flower_mistranslation"),
+                ("bad_es_fly", "F fly", "values-es", "F mosca", "glossary_fly_insect_mistranslation"),
+                ("bad_fr_fly", "F fly", "values-fr", "F mouche", "glossary_fly_insect_mistranslation"),
+                ("bad_pt_fly", "F fly", "values-pt-rBR", "F mosca", "glossary_fly_insect_mistranslation"),
+                ("bad_ar_quote", "Encoding JPEG2000 &amp; requesting fee quote…", "values-ar", "ترميز JPEG2000 وطلب الاقتباس من الرسوم…", "glossary_quote_citation_mistranslation"),
+                ("bad_de_quote", "Fee: Quote on upload", "values-de", "Gebühr: Zitat zum Upload", "glossary_quote_citation_mistranslation"),
+                ("bad_fr_quote", "Fee: Quote on upload", "values-fr", "Frais : Citation lors du téléversement", "glossary_quote_citation_mistranslation"),
+                ("bad_zh_quote", "Fee: Quote on upload", "values-zh-rCN", "费用：上传时引用", "glossary_quote_citation_mistranslation"),
+            ]
+            for name, base_text, target_locale, bad_text, _ in bad_cases:
+                append_string("values", name, base_text)
+                append_string(target_locale, name, bad_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            for name, _, target_locale, _, expected_category in bad_cases:
+                self.assertIn(f"[{expected_category}]", result.stderr)
+                self.assertIn(f"{target_locale}/strings.xml:string:{name}", result.stderr)
+            # Double-category strings hit both categories at once.
+            self.assertIn(
+                "[glossary_grid_grill_mistranslation] values-pt-rBR/strings.xml:string:bad_pt_bake_grid",
+                result.stderr,
+            )
+            self.assertIn(
+                "[glossary_wear_abrasion_mistranslation] values-es/strings.xml:string:bad_es_save_wear",
+                result.stderr,
+            )
+
+        # Standard 3D graphics terms (烘焙, запекание, 굽기) and valid domain translations must pass.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            good_cases = [
+                ("ok_zh_3d_bake", "Baking appearance…", "values-zh-rCN", "正在烘焙外观…"),
+                ("ok_ru_3d_bake", "Baking appearance…", "values-ru", "Запекание внешности…"),
+                ("ok_ko_3d_bake", "Baking appearance…", "values-ko", "외형 굽기 중…"),
+                ("ok_ar_bake", "Baking appearance…", "values-ar", "جارٍ معالجة المظهر…"),
+                ("ok_ar_save", "Save to Device", "values-ar", "حفظ على الجهاز"),
+                ("ok_pt_grid_bake", "Requesting grid bake…", "values-pt-rBR", "Solicitando bake no grid…"),
+                ("ok_de_wear", "Wear / Add", "values-de", "Anziehen / Hinzufügen"),
+                ("ok_es_fly", "F fly", "values-es", "F volar"),
+                ("ok_fr_bloom", "Bloom Strength", "values-fr", "Intensité du bloom"),
+                ("ok_zh_quote", "Fee: Quote on upload", "values-zh-rCN", "费用：上传时报价"),
+            ]
+            for name, base_text, target_locale, good_text in good_cases:
+                append_string("values", name, base_text)
+                append_string(target_locale, name, good_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
     def test_passes_on_real_repository(self) -> None:
         result = self._run("--repo-root", str(REPO_ROOT), "--require-tier1")
         self.assertEqual(result.returncode, 0, msg=result.stderr)
