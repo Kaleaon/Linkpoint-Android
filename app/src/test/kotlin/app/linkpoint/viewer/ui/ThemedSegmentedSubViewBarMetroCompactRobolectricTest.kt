@@ -8,7 +8,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -21,6 +23,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
@@ -51,6 +55,7 @@ class ThemedSegmentedSubViewBarMetroCompactRobolectricTest {
     val composeRule = createComposeRule()
 
     @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
     fun metroCompactPivotUsesLowercaseLabelsMin48dpTouchTargetsAndSmallerHeightThanStandard() {
         val entries = listOf(
             SubViewEntry(id = "sim_info", label = "Sim Info"),
@@ -61,25 +66,29 @@ class ThemedSegmentedSubViewBarMetroCompactRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.METRO) {
-                Column(Modifier.width(360.dp)) {
-                    ThemedSegmentedSubViewBar(
-                        entries = entries,
-                        selectedId = selectedStandard,
-                        onSelect = { selectedStandard = it },
-                        compact = false,
-                        hideOnLcars = false,
-                        rowTestTag = "standard_pivot_row",
-                        testTagProvider = { entry -> "standard_tab_${entry.id}" },
-                    )
-                    ThemedSegmentedSubViewBar(
-                        entries = entries,
-                        selectedId = selectedCompact,
-                        onSelect = { selectedCompact = it },
-                        compact = true,
-                        hideOnLcars = false,
-                        rowTestTag = "compact_pivot_row",
-                        testTagProvider = { entry -> "compact_tab_${entry.id}" },
-                    )
+                Column(Modifier.width(840.dp)) {
+                    Box(Modifier.testTag("standard_pivot_bar")) {
+                        ThemedSegmentedSubViewBar(
+                            entries = entries,
+                            selectedId = selectedStandard,
+                            onSelect = { selectedStandard = it },
+                            compact = false,
+                            hideOnLcars = false,
+                            rowTestTag = "standard_pivot_row",
+                            testTagProvider = { entry -> "standard_tab_${entry.id}" },
+                        )
+                    }
+                    Box(Modifier.testTag("compact_pivot_bar")) {
+                        ThemedSegmentedSubViewBar(
+                            entries = entries,
+                            selectedId = selectedCompact,
+                            onSelect = { selectedCompact = it },
+                            compact = true,
+                            hideOnLcars = false,
+                            rowTestTag = "compact_pivot_row",
+                            testTagProvider = { entry -> "compact_tab_${entry.id}" },
+                        )
+                    }
                 }
             }
         }
@@ -95,12 +104,29 @@ class ThemedSegmentedSubViewBarMetroCompactRobolectricTest {
         val _ = composeRule.onNodeWithTag("compact_tab_landmarks").assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("standard_tab_sim_info").assertHeightIsAtLeast(48.dp)
 
-        val compactBounds = composeRule.onNodeWithTag("compact_pivot_row").getUnclippedBoundsInRoot()
-        val standardBounds = composeRule.onNodeWithTag("standard_pivot_row").getUnclippedBoundsInRoot()
+        val compactBounds = composeRule.onNodeWithTag("compact_pivot_bar").getUnclippedBoundsInRoot()
+        val standardBounds = composeRule.onNodeWithTag("standard_pivot_bar").getUnclippedBoundsInRoot()
         assertTrue(
-            "Expected compact pivot height (${compactBounds.height}) <= standard pivot height (${standardBounds.height})",
-            compactBounds.height <= standardBounds.height,
+            "Expected compact pivot height (${compactBounds.height}) < standard pivot height (${standardBounds.height})",
+            compactBounds.height < standardBounds.height,
         )
+
+        val standardLayouts = mutableListOf<TextLayoutResult>()
+        val compactLayouts = mutableListOf<TextLayoutResult>()
+        val standardLayoutAction = composeRule.onNodeWithTag("standard_tab_sim_info")
+            .fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        val compactLayoutAction = composeRule.onNodeWithTag("compact_tab_sim_info")
+            .fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        assertTrue("Expected TextLayoutResult on standard pivot tab", standardLayoutAction?.invoke(standardLayouts) == true && standardLayouts.isNotEmpty())
+        assertTrue("Expected TextLayoutResult on compact pivot tab", compactLayoutAction?.invoke(compactLayouts) == true && compactLayouts.isNotEmpty())
+        val standardStyle = standardLayouts.first().layoutInput.style
+        val compactStyle = compactLayouts.first().layoutInput.style
+        assertTrue(
+            "Expected standard Metro pivot fontSize (${standardStyle.fontSize}) > compact fontSize (${compactStyle.fontSize})",
+            standardStyle.fontSize.value > compactStyle.fontSize.value,
+        )
+        assertEquals(FontWeight.Normal, standardStyle.fontWeight)
+        assertEquals(FontWeight.SemiBold, compactStyle.fontWeight)
 
         // Click selection works on compact pivot tabs
         val _ = composeRule.onNodeWithTag("compact_tab_landmarks").performClick()

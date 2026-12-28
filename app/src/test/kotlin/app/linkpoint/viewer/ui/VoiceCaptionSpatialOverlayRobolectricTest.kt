@@ -261,7 +261,7 @@ class VoiceCaptionSpatialOverlayRobolectricTest {
         val positionedId = UUID.randomUUID()
         val unpositionedId = UUID.randomUUID()
         var layoutMode by mutableStateOf(VoiceCaptionLayoutMode.BOTH)
-        var positionedIds by mutableStateOf(setOf(positionedId))
+        var positionedIds by mutableStateOf(SpeakerIdSet(setOf(positionedId)))
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -302,7 +302,7 @@ class VoiceCaptionSpatialOverlayRobolectricTest {
         assertEquals(0, composeRule.onAllNodesWithTag("voice_captions_lines").fetchSemanticsNodes().size)
 
         // When speaker is NOT positioned (e.g. off-region / no 3D position), fallback line reappears.
-        composeRule.runOnIdle { positionedIds = setOf(unpositionedId) }
+        composeRule.runOnIdle { positionedIds = SpeakerIdSet(setOf(unpositionedId)) }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("voice_caption_line_1").assertIsDisplayed()
     }

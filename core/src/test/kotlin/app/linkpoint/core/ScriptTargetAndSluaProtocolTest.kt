@@ -15,9 +15,6 @@ import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -78,6 +75,9 @@ class ScriptTargetAndSluaProtocolTest {
         buf.putLong(itemId.leastSignificantBits)
         buf.put(1.toByte()) // running = true
         buf.put(0.toByte()) // mono = false
+
+        val udp = Messages.parse(Msg.ScriptRunningReply, buf.array().copyOf(33)) as Incoming.ScriptRunningReply
+        assertEquals(Incoming.ScriptRunningReply(objectId, itemId, running = true, mono = false), udp)
 
         val decoded = Messages.parse(Msg.ScriptRunningReply, buf.array())
         assertTrue(decoded is Incoming.ScriptRunningReply)
@@ -173,7 +173,7 @@ class ScriptTargetAndSluaProtocolTest {
         }
 
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = createTestViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 val loginResult = LoginResult(

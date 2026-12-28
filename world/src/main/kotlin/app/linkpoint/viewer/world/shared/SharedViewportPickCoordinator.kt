@@ -64,6 +64,7 @@ class SharedViewportPickCoordinator(
     private val buildPickCandidateFilterProvider: () -> ((SimObject, Vec3) -> Boolean)? = { null },
     private val onBuildPickFilteredOutProvider: () -> ((PickHit) -> Unit)? = { null },
     private val isBuildModeSelectionActive: () -> Boolean = { false },
+    private val isReadOnlyMeasureMode: () -> Boolean = { false },
     private val isSharedMediaInteractiveOnFirstClick: (PickHit, SimObject) -> Boolean = { _, _ -> false },
 ) {
     constructor(
@@ -96,6 +97,7 @@ class SharedViewportPickCoordinator(
         onBuildPickFilteredOutProvider: () -> ((PickHit) -> Unit)? = { null },
         sharedMediaEnabledProvider: () -> Boolean = { true },
         isBuildModeSelectionActive: () -> Boolean = { false },
+        isReadOnlyMeasureMode: () -> Boolean = { false },
     ) : this(
         scene = session.scene,
         cameraRig = cameraRig,
@@ -130,6 +132,7 @@ class SharedViewportPickCoordinator(
         buildPickCandidateFilterProvider = buildPickCandidateFilterProvider,
         onBuildPickFilteredOutProvider = onBuildPickFilteredOutProvider,
         isBuildModeSelectionActive = isBuildModeSelectionActive,
+        isReadOnlyMeasureMode = isReadOnlyMeasureMode,
         isSharedMediaInteractiveOnFirstClick = { hit, liveObj ->
             val targetId = hit.fullId ?: liveObj.fullId
             val mediaImpl = targetId?.let { session.mediaImplFor(it, hit.faceIndex) }
@@ -171,8 +174,11 @@ class SharedViewportPickCoordinator(
         postToMainThread: (() -> Unit) -> Unit,
     ): Boolean {
         if (viewWidth <= 0 || viewHeight <= 0) return false
-        val isDiagPick = isDiagnosticPickMode()
-        hudControls.dispatchHudTap(hostView, tapX, tapY, viewWidth, viewHeight, isDiagPick)?.let { return it }
+        val measureMode = isReadOnlyMeasureMode()
+        val isDiagPick = isDiagnosticPickMode() && !measureMode
+        if (!measureMode) {
+            hudControls.dispatchHudTap(hostView, tapX, tapY, viewWidth, viewHeight, isDiagPick)?.let { return it }
+        }
         val pose = lastCameraPoseProvider()
         val fov = fovDegreesProvider()
         val stereoEyes = resolveStereoEyes(viewWidth)
@@ -229,8 +235,9 @@ class SharedViewportPickCoordinator(
                 aspect = eyeMap.aspect,
             )
             val blacklist = assetBlacklistProvider()
-            val activeBuildFilter = buildPickCandidateFilterProvider()
-            val buildModeSelectionActive = isBuildModeSelectionActive() || activeBuildFilter != null
+            // Measurement is not edit selection; locked/unowned objects remain measurable.
+            val activeBuildFilter = if (measureMode) null else buildPickCandidateFilterProvider()
+            val buildModeSelectionActive = measureMode || isBuildModeSelectionActive() || activeBuildFilter != null
             val candidateFilter: ((SimObject) -> Boolean)? = activeBuildFilter?.let { filter ->
                 { obj -> obj.isAvatar || filter(obj, ray.origin) }
             }
@@ -253,9 +260,11 @@ class SharedViewportPickCoordinator(
                     val anchoredHit = normalizeWorldPickHit(
                         hit = hit.copy(screenX = tapX, screenY = tapY),
                         bypassAvatarPromotion = buildModeSelectionActive,
-                    )
+                    ) ?: return@execute
                     postToMainThread {
-                        if (!isDestroyed()) onWorldPickProvider()?.invoke(anchoredHit)
+                        if (!isDestroyed() && isReadOnlyMeasureMode() == measureMode && pickGeneration.get() == gen && isLiveResolvedHit(anchoredHit)) {
+                            onWorldPickProvider()?.invoke(anchoredHit)
+                        }
                     }
                 } else {
                     val filteredHit = if (candidateFilter != null) {
@@ -277,7 +286,7 @@ class SharedViewportPickCoordinator(
                     if (filteredHit != null) {
                         val anchoredFiltered = filteredHit.copy(screenX = tapX, screenY = tapY)
                         postToMainThread {
-                            if (!isDestroyed()) onBuildPickFilteredOutProvider()?.invoke(anchoredFiltered)
+                            if (!isDestroyed() && !isReadOnlyMeasureMode()) onBuildPickFilteredOutProvider()?.invoke(anchoredFiltered)
                         }
                     } else {
                         val terrainPoint = if (onWorldTerrainTapProvider() != null) {
@@ -286,13 +295,79 @@ class SharedViewportPickCoordinator(
                             null
                         }
                         postToMainThread {
-                            if (!isDestroyed()) {
+                            if (!isDestroyed() && isReadOnlyMeasureMode() == measureMode) {
                                 if (terrainPoint != null) {
                                     onWorldTerrainTapProvider()?.invoke(terrainPoint)
                                 }
-                                onEmptyWorldTap()
+                                if (!measureMode) onEmptyWorldTap()
                             }
                         }
+                    }
+                }
+            }
+        }
+        return true
+    }
+
+    /**
+     * Project candidate objects in [SceneStore] against the 2D marquee rectangle
+     * ([startX], [startY])..([endX], [endY]) on the background pick executor and deliver
+     * filtered, root-promoted local IDs (capped at 255) to [onResult] on the main thread.
+     */
+    fun dispatchMarqueeSelect(
+        hostView: View,
+        startX: Float,
+        startY: Float,
+        endX: Float,
+        endY: Float,
+        onResult: (List<Long>) -> Unit,
+    ): Boolean = dispatchMarqueeSelect(
+        startX = startX,
+        startY = startY,
+        endX = endX,
+        endY = endY,
+        viewWidth = hostView.width,
+        viewHeight = hostView.height,
+        postToMainThread = { action -> hostView.post(action) },
+        onResult = onResult,
+    )
+
+    fun dispatchMarqueeSelect(
+        startX: Float,
+        startY: Float,
+        endX: Float,
+        endY: Float,
+        viewWidth: Int,
+        viewHeight: Int,
+        postToMainThread: (() -> Unit) -> Unit,
+        onResult: (List<Long>) -> Unit,
+    ): Boolean {
+        if (viewWidth <= 0 || viewHeight <= 0) return false
+        val pose = lastCameraPoseProvider()
+        val fov = fovDegreesProvider()
+        val rect = MarqueeSelectionRect(startX = startX, startY = startY, endX = endX, endY = endY)
+        val ignoreId = effectiveIgnoreLocalId()
+        val gen = pickGeneration.incrementAndGet()
+        pickExecutor.execute {
+            if (isDestroyed() || pickGeneration.get() != gen) return@execute
+            val blacklist = assetBlacklistProvider()
+            val activeBuildFilter = buildPickCandidateFilterProvider()
+            val selectedIds = MarqueeSelectionProjector.selectRootsInMarquee(
+                rect = rect,
+                viewWidth = viewWidth,
+                viewHeight = viewHeight,
+                pose = pose,
+                fovDegrees = fov,
+                scene = scene,
+                ignoreLocalId = ignoreId,
+                derenderedIds = blacklist.objectAndAvatarIds,
+                transformProvider = pickingSupport::pickTransformForObject,
+                candidateFilter = activeBuildFilter,
+            )
+            if (!isDestroyed() && pickGeneration.get() == gen) {
+                postToMainThread {
+                    if (!isDestroyed() && pickGeneration.get() == gen) {
+                        onResult(selectedIds)
                     }
                 }
             }
@@ -326,14 +401,14 @@ class SharedViewportPickCoordinator(
         postToMainThread: (() -> Unit) -> Unit,
         onHit: (PickHit) -> Unit,
     ): Boolean {
-        if (viewWidth <= 0 || viewHeight <= 0) return false
+        if (isReadOnlyMeasureMode() || viewWidth <= 0 || viewHeight <= 0) return false
         val gen = pickGeneration.incrementAndGet()
         pickExecutor.execute {
             if (isDestroyed() || pickGeneration.get() != gen) return@execute
             val hit = pickAtScreen(xPx, yPx, viewWidth, viewHeight) ?: return@execute
             if (!isDestroyed() && pickGeneration.get() == gen) {
                 postToMainThread {
-                    if (!isDestroyed()) onHit(hit)
+                    if (!isDestroyed() && !isReadOnlyMeasureMode()) onHit(hit)
                 }
             }
         }
@@ -367,7 +442,7 @@ class SharedViewportPickCoordinator(
         postToMainThread: (() -> Unit) -> Unit,
     ): Boolean {
         if (viewWidth <= 0 || viewHeight <= 0) return false
-        if (isDiagnosticPickMode() || hudControls.isHudEditActive()) return false
+        if (isReadOnlyMeasureMode() || isDiagnosticPickMode() || hudControls.isHudEditActive() || cameraRig.mode == CameraMode.MOUSELOOK) return false
         if (hudControls.hitsVisibleHud(tapX, tapY, viewWidth, viewHeight)) return false
         val pose = lastCameraPoseProvider()
         val fov = fovDegreesProvider()
@@ -385,7 +460,7 @@ class SharedViewportPickCoordinator(
         val gen = pickGeneration.incrementAndGet()
         val ignoreId = ownLocalIdProvider()
         pickExecutor.execute {
-            if (isDestroyed() || pickGeneration.get() != gen) return@execute
+            if (isDestroyed() || pickGeneration.get() != gen || cameraRig.mode == CameraMode.MOUSELOOK) return@execute
             val ray = WorldPicker.screenToRay(
                 normX = eyeMap.normX,
                 normY = eyeMap.normY,
@@ -420,9 +495,16 @@ class SharedViewportPickCoordinator(
 
                 else -> null
             }
-            if (resolvedPoint != null && !isDestroyed() && pickGeneration.get() == gen) {
+            if (
+                resolvedPoint != null &&
+                !isDestroyed() &&
+                pickGeneration.get() == gen &&
+                cameraRig.mode != CameraMode.MOUSELOOK
+            ) {
                 postToMainThread {
-                    if (!isDestroyed()) onWorldDoubleTapProvider()?.invoke(resolvedPoint)
+                    if (!isDestroyed() && !isReadOnlyMeasureMode() && cameraRig.mode != CameraMode.MOUSELOOK) {
+                        onWorldDoubleTapProvider()?.invoke(resolvedPoint)
+                    }
                 }
             }
         }
@@ -584,7 +666,8 @@ class SharedViewportPickCoordinator(
         viewHeight: Int,
         postToMainThread: (() -> Unit) -> Unit,
     ): Boolean {
-        if (hudControls.isHudEditActive() || viewWidth <= 0 || viewHeight <= 0 || isDestroyed()) return false
+        if (isReadOnlyMeasureMode() || hudControls.isHudEditActive() || viewWidth <= 0 || viewHeight <= 0 || isDestroyed()) return false
+        val gen = pickGeneration.incrementAndGet()
         val hudHit = hudControls.pickVisibleHudAt(tapX, tapY, viewWidth, viewHeight)
         if (hudHit != null) {
             val hudObj = scene.get(hudHit.pick.localId) ?: scene.get(hudHit.hudRootId)
@@ -605,7 +688,7 @@ class SharedViewportPickCoordinator(
                     screenY = tapY,
                 )
                 postToMainThread {
-                    if (!isDestroyed()) {
+                    if (!isDestroyed() && !isReadOnlyMeasureMode() && !hudControls.isHudEditActive() && pickGeneration.get() == gen) {
                         (onWorldSecondaryPickProvider() ?: onWorldPickProvider())?.invoke(anchoredHit)
                     }
                 }
@@ -625,7 +708,6 @@ class SharedViewportPickCoordinator(
             stereoEyes = stereoEyes,
         )
         val activePose = eyeMap.pose
-        val gen = pickGeneration.incrementAndGet()
         val ignoreId = effectiveIgnoreLocalId()
         val selfVisibility = resolveMouselookSelfVisibilitySnapshot()
         pickExecutor.execute {
@@ -653,9 +735,9 @@ class SharedViewportPickCoordinator(
                 mouselookSelfVisibility = selfVisibility,
             )
             if (hit != null && !isDestroyed() && pickGeneration.get() == gen) {
-                val anchoredHit = normalizeWorldPickHit(hit.copy(screenX = tapX, screenY = tapY))
+                val anchoredHit = normalizeWorldPickHit(hit.copy(screenX = tapX, screenY = tapY)) ?: return@execute
                 postToMainThread {
-                    if (!isDestroyed()) {
+                    if (!isDestroyed() && !isReadOnlyMeasureMode() && !hudControls.isHudEditActive() && pickGeneration.get() == gen && isLiveResolvedHit(anchoredHit)) {
                         (onWorldSecondaryPickProvider() ?: onWorldPickProvider())?.invoke(anchoredHit)
                     }
                 }
@@ -687,7 +769,7 @@ class SharedViewportPickCoordinator(
         viewHeight: Int,
         postToMainThread: (() -> Unit) -> Unit,
     ): Boolean {
-        if (hudControls.isHudEditActive() || cameraRig.isMouselookForced()) return false
+        if (isDestroyed() || hudControls.isHudEditActive() || cameraRig.isMouselookForced()) return false
         val ignoreId = effectiveIgnoreLocalId()
         val selfVisibility = resolveMouselookSelfVisibilitySnapshot()
         cameraRig.enterCameraOnlyOrbit()
@@ -741,7 +823,7 @@ class SharedViewportPickCoordinator(
                     fullId = hit.fullId ?: hit.obj.fullId,
                 )
                 postToMainThread {
-                    if (!isDestroyed() && focusGeneration.get() == gen) {
+                    if (!isDestroyed() && !hudControls.isHudEditActive() && !cameraRig.isMouselookForced() && focusGeneration.get() == gen) {
                         cameraRig.focusOn(target, focusDistance = focusDist)
                     }
                 }
@@ -764,7 +846,13 @@ class SharedViewportPickCoordinator(
         resolveWorldLabel: (PickHit) -> String,
         postToMainThread: (() -> Unit) -> Unit,
         onHoverTarget: (ViewportHoverTarget?) -> Unit,
+        isHoverSuppressed: () -> Boolean = { false },
     ) {
+        if (isHoverSuppressed()) {
+            clearHover()
+            onHoverTarget(null)
+            return
+        }
         if (viewWidth <= 0 || viewHeight <= 0 || isDestroyed()) {
             onHoverTarget(null)
             return
@@ -773,6 +861,11 @@ class SharedViewportPickCoordinator(
         if (!hudControls.hudEditLayoutMode) {
             val hudHit = hudControls.pickVisibleHudAt(hoverX, hoverY, viewWidth, viewHeight)
             if (hudHit != null) {
+                if (isHoverSuppressed()) {
+                    clearHover()
+                    onHoverTarget(null)
+                    return
+                }
                 val label = resolveHudLabel(hudHit.pick.localId, hudHit.hudRootId)
                 onHoverTarget(
                     ViewportHoverTarget(
@@ -803,7 +896,7 @@ class SharedViewportPickCoordinator(
         val ignoreId = effectiveIgnoreLocalId()
         val selfVisibility = resolveMouselookSelfVisibilitySnapshot()
         pickExecutor.execute {
-            if (isDestroyed() || hoverGeneration.get() != gen) return@execute
+            if (isDestroyed() || isHoverSuppressed() || hoverGeneration.get() != gen) return@execute
             val ray = WorldPicker.screenToRay(
                 normX = eyeMap.normX,
                 normY = eyeMap.normY,
@@ -828,12 +921,13 @@ class SharedViewportPickCoordinator(
                 mouselookSelfVisibility = selfVisibility,
                 ignoreClickActionIgnore = !buildModeSelectionActive,
             )
-            if (!isDestroyed() && hoverGeneration.get() == gen) {
+            if (!isDestroyed() && !isHoverSuppressed() && hoverGeneration.get() == gen) {
                 val target = hit?.let { rawHit ->
-                    val resolvedHit = normalizeWorldPickHit(
+                    normalizeWorldPickHit(
                         hit = rawHit,
                         bypassAvatarPromotion = buildModeSelectionActive,
                     )
+                }?.let { resolvedHit ->
                     ViewportHoverTarget(
                         label = resolveWorldLabel(resolvedHit),
                         screenX = hoverX,
@@ -844,7 +938,7 @@ class SharedViewportPickCoordinator(
                     )
                 }
                 postToMainThread {
-                    if (!isDestroyed() && hoverGeneration.get() == gen) {
+                    if (!isDestroyed() && !isHoverSuppressed() && hoverGeneration.get() == gen) {
                         onHoverTarget(target)
                     }
                 }
@@ -915,7 +1009,8 @@ class SharedViewportPickCoordinator(
     private fun normalizeWorldPickHit(
         hit: PickHit,
         bypassAvatarPromotion: Boolean = isBuildModeSelectionActive(),
-    ): PickHit {
+    ): PickHit? {
+        if (AttachmentPickResolver.liveObjectForHit(hit, scene) == null) return null
         if (bypassAvatarPromotion) return hit
         return AttachmentPickResolver.resolvePickHit(
             hit = hit,
@@ -923,7 +1018,16 @@ class SharedViewportPickCoordinator(
             selfAvatarLocalId = ownLocalIdProvider(),
             selfAvatarId = selfAvatarIdProvider(),
             hasInteractiveSharedMedia = isSharedMediaInteractiveOnFirstClick,
-        )
+        ).takeIf(::isLiveResolvedHit)
+    }
+
+    private fun isLiveResolvedHit(hit: PickHit): Boolean {
+        if (AttachmentPickResolver.liveObjectForHit(hit, scene) == null) return false
+        val source = hit.sourceAttachmentHit
+        val expectedWearer = if (source != null) hit.obj else hit.wearingAvatar ?: return true
+        val liveSource = AttachmentPickResolver.liveObjectForHit(source ?: hit, scene) ?: return false
+        val wearer = scene.wearingAvatar(liveSource) ?: return false
+        return wearer.localId == expectedWearer.localId && wearer.fullId == expectedWearer.fullId
     }
 
     private fun resolveStereoEyes(viewWidth: Int): Pair<CameraPose, CameraPose>? = if (isStereoPreviewEnabled() && viewWidth >= 2) {

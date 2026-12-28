@@ -136,6 +136,7 @@ internal fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                     camMode = camMode,
                     movementControlStyle = movementControlStyle,
                     joystickHorizontalMode = joystickHorizontalMode,
+                    thumbstickPlacement = thumbstickPlacement,
                     parcelAllowsFly = parcelAllowsFly,
                     rlvaCanFly = rlvaCanFly,
                     rlvaCanAlwaysRun = rlvaCanAlwaysRun,
@@ -201,19 +202,23 @@ internal fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
             )
         }
     }
-    if (showSnapshotPreview && !isInPip) {
+    if (showSnapshotPreview && !isInPip && !isHidingCaptureOverlaysForSnapshot) {
+        val showHudInSnapshot by host.showHudInSnapshot.collectAsStateWithLifecycle()
+        val showUiInSnapshot by host.showUiInSnapshot.collectAsStateWithLifecycle()
         SnapshotPreviewSheet(
             host = host,
             rawBitmap = snapshotPreviewBitmap,
             selectedFormat = selectedSnapshotFormat,
             selectedResolution = selectedSnapshotResolution,
-            hideHudBeforeCapture = hideHudBeforeSnapshotCapture,
+            showHudInSnapshot = showHudInSnapshot,
+            onShowHudInSnapshotChange = host::setShowHudInSnapshot,
+            showUiInSnapshot = showUiInSnapshot,
+            onShowUiInSnapshotChange = host::setShowUiInSnapshot,
             retaking = retakingSnapshotPreview,
             onSelectFormat = { selectedSnapshotFormat = it },
             onSelectResolution = { selectedSnapshotResolution = it },
             customSnapshotSize = customSnapshotSize,
             onCustomSnapshotSizeChange = { customSnapshotSize = it },
-            onHideHudBeforeCaptureChange = { hideHudBeforeSnapshotCapture = it },
             freezeFrameEnabled = freezeFrameEnabled,
             onFreezeFrameEnabledChange = { enabled ->
                 performHaptic(HapticEffect.CHIP_TAP)

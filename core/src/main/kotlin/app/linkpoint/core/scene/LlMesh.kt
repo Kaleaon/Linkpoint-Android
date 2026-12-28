@@ -83,6 +83,36 @@ object LlMesh {
     private const val MIN_INFLATE_BUFFER_BYTES: Int = 4096
 
     /**
+     * Computes the material slot span (`max(faceIndex) + 1`, at least `faces.size`) bounded to
+     * `0..MAX_TES`. Returns `0` for empty lists.
+     *
+     * Sparse meshes omit `NoGeometry` submeshes while preserving each remaining face's original
+     * slot index in [MeshFace.faceIndex]; downstream `0 until faceCount` loops need this slot
+     * span so trailing material slots are not skipped.
+     */
+    fun faceSlotCount(faces: List<MeshFace>): Int = faceSlotCountOf(faces) { it.faceIndex }
+
+    /**
+     * Generic material slot-span helper for any face list whose elements expose a `faceIndex`.
+     *
+     * Returns `0` for empty lists, falls back to `faces.size` when all indices are negative,
+     * avoids `Int` overflow on huge indices, and clamps the result to [MAX_TES].
+     */
+    inline fun <T> faceSlotCountOf(faces: List<T>, faceIndexOf: (T) -> Int): Int {
+        if (faces.isEmpty()) return 0
+        var span = faces.size.coerceAtMost(MAX_TES)
+        for (i in faces.indices) {
+            val idx = faceIndexOf(faces[i])
+            if (idx >= 0) {
+                if (idx >= MAX_TES - 1) return MAX_TES
+                val candidate = idx + 1
+                if (candidate > span) span = candidate
+            }
+        }
+        return span
+    }
+
+    /**
      * Minimum share of total vertex skinning weight on head-region joints (`mHead` and descendants)
      * required to classify a decoded rigged mesh as a head-region attachment.
      */

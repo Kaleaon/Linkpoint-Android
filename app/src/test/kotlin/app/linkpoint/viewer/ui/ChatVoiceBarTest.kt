@@ -4,13 +4,19 @@ import android.Manifest
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -19,8 +25,10 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.core.voice.VoiceSessionState
@@ -37,6 +45,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import java.util.UUID
 
@@ -539,6 +548,117 @@ class ChatVoiceBarTest {
 
             assertNodeTextStyle("chat_voice_mute_button", FontFamily.Monospace, 0.sp)
         } finally {
+            setVoiceState(host.session.voice, VoiceSessionState.IDLE)
+        }
+    }
+
+    @Test
+    fun chatVoiceBarRendersInlineOnWidePaneAndStacksChannelAboveWrappedControlsWhenCompactOrScaled() {
+        RuntimeEnvironment.setQualifiers("w600dp-h900dp")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setVoicePttToggleMode(false)
+        host.setVoicePttEnabled(true)
+        setVoiceState(host.session.voice, VoiceSessionState.CONNECTED)
+
+        try {
+            var viewportWidth by mutableStateOf(480.dp)
+            var testFontScale by mutableStateOf(1.0f)
+
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = testFontScale),
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Box(Modifier.width(viewportWidth)) {
+                            ChatVoiceBar(
+                                host = host,
+                                activeSubView = "local",
+                                onOpenControls = {},
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // 1) Wide viewport (480.dp, 1.0f): mode, channel, and hold-to-talk render inline on one row.
+            val wideMode = composeRule.onNodeWithTag("chat_voice_mode_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val wideChannel = composeRule.onNodeWithTag("chat_voice_channel_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val wideHold = composeRule.onNodeWithTag("chat_voice_hold_to_talk_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(
+                "On 480.dp wide viewport, channel should sit inline to the right of mode button",
+                wideChannel.left >= wideMode.right - 1.dp,
+            )
+            assertTrue(
+                "On 480.dp wide viewport, HOLD TO TALK should sit inline to the right of channel",
+                wideHold.left >= wideChannel.right - 1.dp,
+            )
+
+            // 2) Narrow viewport (320.dp, 1.0f): channel gets full width above wrapping mode + hold controls.
+            composeRule.runOnUiThread {
+                viewportWidth = 320.dp
+                testFontScale = 1.0f
+            }
+            composeRule.waitForIdle()
+
+            val narrowChannel = composeRule.onNodeWithTag("chat_voice_channel_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
+            val narrowMode = composeRule.onNodeWithTag("chat_voice_mode_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
+            val narrowHoldNode = composeRule.onNodeWithTag("chat_voice_hold_to_talk_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+            val narrowHold = narrowHoldNode.getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "At 320.dp, channel readout must keep wide readable width (${narrowChannel.width})",
+                narrowChannel.width >= 260.dp,
+            )
+            assertTrue(
+                "At 320.dp, mode control must stack below channel readout",
+                narrowMode.top >= narrowChannel.bottom - 1.dp,
+            )
+            assertTrue(
+                "At 320.dp, HOLD TO TALK must stack below channel readout",
+                narrowHold.top >= narrowChannel.bottom - 1.dp,
+            )
+            assertTrue("Mode button must not clip past 320.dp", narrowMode.right <= 320.dp + 1.dp)
+            assertTrue("HOLD TO TALK button must not clip past 320.dp", narrowHold.right <= 320.dp + 1.dp)
+
+            // Verify hold-to-talk pointer behavior still works in compact layout.
+            assertFalse(host.session.voice.pttActive.value)
+            val _ = narrowHoldNode.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            assertTrue(host.session.voice.pttActive.value)
+            val _ = narrowHoldNode.performTouchInput { up() }
+            composeRule.waitForIdle()
+            assertFalse(host.session.voice.pttActive.value)
+
+            // 3) Large accessibility font scale (480.dp, 1.3f): also stacks channel above controls.
+            composeRule.runOnUiThread {
+                viewportWidth = 480.dp
+                testFontScale = 1.3f
+            }
+            composeRule.waitForIdle()
+
+            val scaledChannel = composeRule.onNodeWithTag("chat_voice_channel_button")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val scaledMode = composeRule.onNodeWithTag("chat_voice_mode_button")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "At 1.3f font scale, mode control must stack below channel readout",
+                scaledMode.top >= scaledChannel.bottom - 1.dp,
+            )
+        } finally {
+            RuntimeEnvironment.setQualifiers("w411dp-h891dp")
             setVoiceState(host.session.voice, VoiceSessionState.IDLE)
         }
     }

@@ -87,7 +87,10 @@ class LiquidGlassShaderContractTest {
             assertEquals("float", uniform!!.getValue("glslType").jsonPrimitive.content)
             assertEquals("px", uniform.getValue("unit").jsonPrimitive.content)
             assertEquals(0, uniform.getValue("min").jsonPrimitive.int)
-            assertEquals(LIQUID_GLASS_MAX_CORNER_RADIUS_PX.toInt(), uniform.getValue("max").jsonPrimitive.int)
+            assertTrue(
+                "skin-contracts.v1.json $uniformName max must be positive",
+                uniform.getValue("max").jsonPrimitive.int > 0,
+            )
         }
 
         val cornerRadii = uniforms["uCornerRadii"]?.jsonObject
@@ -98,9 +101,11 @@ class LiquidGlassShaderContractTest {
             listOf(0, 0, 0, 0),
             cornerRadii.getValue("min").jsonArray.map { it.jsonPrimitive.int },
         )
-        assertEquals(
-            List(4) { LIQUID_GLASS_MAX_CORNER_RADIUS_PX.toInt() },
-            cornerRadii.getValue("max").jsonArray.map { it.jsonPrimitive.int },
+        val cornerRadiiMax = cornerRadii.getValue("max").jsonArray.map { it.jsonPrimitive.int }
+        assertEquals(4, cornerRadiiMax.size)
+        assertTrue(
+            "skin-contracts.v1.json uCornerRadii max values must all be positive",
+            cornerRadiiMax.all { it > 0 },
         )
     }
 
@@ -135,7 +140,7 @@ class LiquidGlassShaderContractTest {
     }
 
     @Test
-    fun clampLiquidGlassCornerRadiusPxCapsPillRadiiAtHalfDimensionAnd128Px() {
+    fun clampLiquidGlassCornerRadiusPxCapsRadiiAtHalfMinDimension() {
         // 999.dp at 3x density (~2997px) on a 48dp-tall (144px) pill chat bar or HUD chip
         val pillRadiusPx = 999f * 3f
         assertEquals(
@@ -144,14 +149,31 @@ class LiquidGlassShaderContractTest {
             0.0001f,
         )
 
-        // Tall surface where min(w, h) * 0.5f > 128f must cap at the 128px contract maximum
+        // Tall surface where min(w, h) * 0.5f > 128f clamps to half the shortest side
         assertEquals(
-            LIQUID_GLASS_MAX_CORNER_RADIUS_PX,
+            300f,
             clampLiquidGlassCornerRadiusPx(radiusPx = pillRadiusPx, widthPx = 1080f, heightPx = 600f),
             0.0001f,
         )
 
-        // Normal corner radius within both bounds is preserved
+        // Circular overlays above 128px (e.g. WorldRadialPieMenu and VirtualTouchJoystick) keep full circular radii
+        assertEquals(
+            324f,
+            clampLiquidGlassCornerRadiusPx(radiusPx = 324f, widthPx = 648f, heightPx = 648f),
+            0.0001f,
+        )
+        assertEquals(
+            432f,
+            clampLiquidGlassCornerRadiusPx(radiusPx = 432f, widthPx = 864f, heightPx = 864f),
+            0.0001f,
+        )
+        assertEquals(
+            187.68f,
+            clampLiquidGlassCornerRadiusPx(radiusPx = 187.68f, widthPx = 375.36f, heightPx = 375.36f),
+            0.0001f,
+        )
+
+        // Normal corner radius within half-dimension bound is preserved
         assertEquals(
             44f,
             clampLiquidGlassCornerRadiusPx(radiusPx = 44f, widthPx = 600f, heightPx = 300f),

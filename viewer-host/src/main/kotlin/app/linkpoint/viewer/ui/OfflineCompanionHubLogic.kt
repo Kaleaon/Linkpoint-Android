@@ -10,6 +10,7 @@ import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CachedImPeer
@@ -29,6 +30,7 @@ import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.data.SpatialPinStore
+import app.linkpoint.viewer.data.loadCachedFavoriteLandmarks
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.search.LandmarkIndexEntry
 import app.linkpoint.viewer.security.GateDecision
@@ -679,6 +681,7 @@ object OfflineCompanionHubLogic {
         snapshot: OfflineInventorySnapshot?,
         cachedNotecards: List<CachedNotecardIndexEntry>,
         hasCachedAssetBytes: (assetId: String) -> Boolean,
+        locale: Locale = Locale.getDefault(),
     ): OfflineInventoryIndex {
         if (snapshot == null && cachedNotecards.isEmpty()) return OfflineInventoryIndex.EMPTY
 
@@ -698,9 +701,12 @@ object OfflineCompanionHubLogic {
             val parentKey = folder.parentId?.takeIf { it in foldersById } ?: rootId
             childFoldersMutable.getOrPut(parentKey) { ArrayList() } += folder
         }
+        val nameComparator = LocaleCollation.stringComparator(locale)
+        val folderComparator = compareBy<OfflineInventoryFolder, String>(nameComparator) { it.name }
+            .thenBy { it.id }
         val childFoldersByParent = LinkedHashMap<String?, List<OfflineInventoryFolder>>(childFoldersMutable.size)
         for ((parentId, children) in childFoldersMutable) {
-            children.sortBy { it.name.lowercase(Locale.ROOT) }
+            children.sortWith(folderComparator)
             childFoldersByParent[parentId] = children
         }
 
@@ -793,9 +799,11 @@ object OfflineCompanionHubLogic {
             entriesByFolderMutable.getOrPut(targetFolder) { ArrayList() } += entry
         }
 
+        val entryComparator = compareBy<OfflineInventorySearchEntry, String>(nameComparator) { it.item.name }
+            .thenBy { it.item.id }
         val entriesByFolder = LinkedHashMap<String, List<OfflineInventorySearchEntry>>(entriesByFolderMutable.size)
         for ((folderId, list) in entriesByFolderMutable) {
-            list.sortBy { it.lowerName }
+            list.sortWith(entryComparator)
             entriesByFolder[folderId] = list
         }
 
@@ -851,6 +859,7 @@ object OfflineCompanionHubLogic {
         index: OfflineInventoryIndex,
         query: String,
         filter: OfflineInventoryAssetFilter,
+        locale: Locale = Locale.getDefault(),
     ): List<OfflineInventorySearchEntry> {
         val trimmed = query.trim().lowercase(Locale.ROOT)
         val hasQuery = trimmed.isNotEmpty()
@@ -868,10 +877,12 @@ object OfflineCompanionHubLogic {
             out += entry
         }
         if (filter == OfflineInventoryAssetFilter.NOTECARDS) {
+            val nameComparator = LocaleCollation.stringComparator(locale)
             out.sortWith(
                 compareByDescending<OfflineInventorySearchEntry> { it.isNotecardCached }
                     .thenByDescending { it.lastReadAtMs ?: 0L }
-                    .thenBy { it.lowerName },
+                    .thenBy(nameComparator) { it.item.name }
+                    .thenBy { it.item.id },
             )
         }
         return out

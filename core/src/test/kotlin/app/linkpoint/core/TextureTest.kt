@@ -79,7 +79,7 @@ class TextureTest {
         val bad = UUID.randomUUID()
         val bytes = fixture("rev5.j2k")
         val http = FakeHttp { url, _ -> if (url.contains(good.toString())) HttpResponse(200, bytes) else HttpResponse(404, ByteArray(0)) }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val f = TextureFetcher(http, scope, { "https://sim/gettexture" })
         assertTrue(f.request(good))
         assertTrue(f.request(bad))
@@ -98,7 +98,7 @@ class TextureTest {
     @Test fun fetcherDownscalesLargeTextures() = runBlocking {
         val id = UUID.randomUUID()
         val http = FakeHttp { _, _ -> HttpResponse(200, fixture("rev5.j2k")) }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val f = TextureFetcher(http, scope, { "https://sim/t" }, maxDimension = 20)
         val _ = f.request(id)
         scope.awaitIdle(timeoutMs = 5_000L, what = "downscaled texture")
@@ -110,7 +110,7 @@ class TextureTest {
     @Test fun fetcherEnforcesDecodedByteBudgetAndTrimMemory() = runBlocking {
         val bytes = fixture("rev5.j2k")
         val http = FakeHttp { _, _ -> HttpResponse(200, bytes) }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         // rev5.j2k is 61x37 -> ~12 KB decoded with mips; cap at 16 KB so only 1 texture fits in RAM.
         val f = TextureFetcher(
             http = http,
@@ -264,7 +264,7 @@ class TextureTest {
 
     @Test fun updateMaxDimensionClampsAndReconcilesCachesWithoutExtraHttp() = runBlocking {
         val tempDir = java.nio.file.Files.createTempDirectory("linkpoint-tex-cap-test").toFile()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val diskCache = app.linkpoint.core.cache.DiskByteCache(tempDir, initialMaxBytes = 4L * 1024 * 1024)
             val checker128 = javaClass.getResourceAsStream("/mock/checker.j2k")!!.readBytes()
@@ -326,7 +326,7 @@ class TextureTest {
 
     @Test fun capIncreaseReDecodesCompletedFullCacheEntryFromDiskCache() = runBlocking {
         val tempDir = java.nio.file.Files.createTempDirectory("linkpoint-tex-cap-upgrade-test").toFile()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val diskCache = app.linkpoint.core.cache.DiskByteCache(tempDir, initialMaxBytes = 4L * 1024 * 1024)
             val checker128 = javaClass.getResourceAsStream("/mock/checker.j2k")!!.readBytes()

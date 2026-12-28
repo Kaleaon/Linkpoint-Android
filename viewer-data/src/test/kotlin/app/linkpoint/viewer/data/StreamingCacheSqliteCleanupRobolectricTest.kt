@@ -441,4 +441,83 @@ class StreamingCacheSqliteCleanupRobolectricTest {
             httpClient.connectionPool.evictAll()
         }
     }
+
+    @Test
+    fun clearStreamingCacheAllowsImmediateFreshSimpleCacheOpenDuringStalledTrashDelete() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val cacheRoot = File(tempRoot, "grid-concurrent-reopen").apply { val _ = mkdirs() }
+        val streamingDir = File(cacheRoot, "streaming")
+        val payload1 = ByteArray(14 * 1024) { index -> (index % 223).toByte() }
+        val payload2 = ByteArray(10 * 1024) { index -> ((index + 19) % 223).toByte() }
+
+        val server = startLoopbackServer(
+            mapOf(
+                "/old.mp3" to payload1,
+                "/fresh.mp3" to payload2,
+            ),
+        )
+        val httpClient = OkHttpClient()
+        val controller = newController(context, cacheRoot)
+        val deleteEntered = CountDownLatch(1)
+        val releaseDelete = CountDownLatch(1)
+        val defaultDelete = controller.simpleCacheDeleteAction
+        val clearThread = Thread {
+            controller.clearStreamingCache()
+        }
+        try {
+            val baseUrl = "http://127.0.0.1:${server.address.port}"
+
+            // 1. Cache payload1 in real SimpleCache.
+            assertArrayEquals(payload1, fetchThroughStreamingCache(controller, httpClient, "$baseUrl/old.mp3"))
+            val uid1 = singleUidHex(streamingDir)
+
+            // 2. Stall simpleCacheDeleteAction during clearStreamingCache() after atomic staging.
+            controller.simpleCacheDeleteAction = { dir ->
+                deleteEntered.countDown()
+                val _ = releaseDelete.await(5, TimeUnit.SECONDS)
+                defaultDelete(dir)
+            }
+            clearThread.start()
+            assertTrue(
+                "clearStreamingCache must reach simpleCacheDeleteAction on staged trash dir",
+                deleteEntered.await(5, TimeUnit.SECONDS),
+            )
+
+            // 3. While trash deletion is stalled, buildMediaDataSourceFactory immediately opens a fresh SimpleCache.
+            assertArrayEquals(payload2, fetchThroughStreamingCache(controller, httpClient, "$baseUrl/fresh.mp3"))
+            val uid2 = singleUidHex(streamingDir)
+            assertNotEquals("Fresh SimpleCache must allocate a new UID", uid1, uid2)
+
+            // 4. Finish stalled trash deletion and verify old SQLite tables are dropped while new ones remain intact.
+            releaseDelete.countDown()
+            clearThread.join(5_000L)
+            assertFalse("clearStreamingCache thread must finish cleanly", clearThread.isAlive)
+
+            val tablesAfter = queryExoPlayerCacheTables(context)
+            assertFalse(
+                "Old ExoPlayerCacheIndex$uid1 must be dropped, found $tablesAfter",
+                tablesAfter.contains("ExoPlayerCacheIndex$uid1"),
+            )
+            assertFalse(
+                "Old ExoPlayerCacheFileMetadata$uid1 must be dropped, found $tablesAfter",
+                tablesAfter.contains("ExoPlayerCacheFileMetadata$uid1"),
+            )
+            assertTrue(
+                "Fresh ExoPlayerCacheIndex$uid2 must remain intact, found $tablesAfter",
+                tablesAfter.contains("ExoPlayerCacheIndex$uid2"),
+            )
+            assertTrue(
+                "Fresh ExoPlayerCacheFileMetadata$uid2 must remain intact, found $tablesAfter",
+                tablesAfter.contains("ExoPlayerCacheFileMetadata$uid2"),
+            )
+            assertTrue(controller.streamingBytesUsed() >= payload2.size.toLong())
+        } finally {
+            releaseDelete.countDown()
+            clearThread.join(5_000L)
+            controller.release()
+            server.stop(0)
+            httpClient.dispatcher.executorService.shutdown()
+            httpClient.connectionPool.evictAll()
+        }
+    }
 }

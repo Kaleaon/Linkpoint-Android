@@ -308,7 +308,7 @@ class MlKitChatTranslationEngineGovernanceTest {
     }
 
     @Test
-    fun identifyLanguageReturnsNullWithoutInitializingClientWhenPlayServicesUnavailable() = runTest {
+    fun languageDetectionReportsTranslationErrorWithoutClientWhenPlayServicesUnavailable() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val backend = FakeRemoteModelBackend(initialModels = setOf("en", "es"))
         var identifierCreated = false
@@ -325,7 +325,7 @@ class MlKitChatTranslationEngineGovernanceTest {
         )
 
         val detected = engine.identifyLanguage("Hola mundo")
-        val skipped = engine.translate(
+        val unavailable = engine.translate(
             text = "Hola mundo",
             targetLanguage = "en",
             sourceLanguageHint = null,
@@ -339,7 +339,13 @@ class MlKitChatTranslationEngineGovernanceTest {
 
         assertNull(detected)
         assertFalse(identifierCreated)
-        assertEquals(TranslationResult.Skipped(TranslationSkipReason.UNDETERMINED_LANGUAGE), skipped)
+        assertEquals(
+            TranslationResult.Error(
+                message = ChatTranslationError.LANGUAGE_DETECTION_UNAVAILABLE.defaultMessage,
+                kind = TranslationResult.Error.Kind.LANGUAGE_DETECTION_UNAVAILABLE,
+            ),
+            unavailable,
+        )
         assertTrue(translatedWithHint is TranslationResult.Translated)
         assertEquals("[es->en] Hola mundo", (translatedWithHint as TranslationResult.Translated).translatedText)
     }
@@ -413,9 +419,105 @@ class MlKitChatTranslationEngineGovernanceTest {
         )
 
         val detected = engine.identifyLanguage("Hola mundo")
+        val unavailable = engine.translate("Hola mundo", targetLanguage = "en")
         engine.close()
 
         assertNull(detected)
+        assertEquals(
+            TranslationResult.Error(
+                message = ChatTranslationError.LANGUAGE_DETECTION_UNAVAILABLE.defaultMessage,
+                kind = TranslationResult.Error.Kind.LANGUAGE_DETECTION_UNAVAILABLE,
+            ),
+            unavailable,
+        )
         assertEquals(0, identifyCalls)
+    }
+
+    @Test
+    fun genuinelyUndeterminedLanguageStillSkipsAndDoesNotReportUnavailable() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val fakeIdentifier = Proxy.newProxyInstance(
+            LanguageIdentifier::class.java.classLoader,
+            arrayOf(LanguageIdentifier::class.java),
+        ) { _, method, _ ->
+            when (method.name) {
+                "identifyLanguage" -> ImmediateSuccessTask(LanguageIdentifier.UNDETERMINED_LANGUAGE_TAG)
+                else -> null
+            }
+        } as LanguageIdentifier
+        val engine = MlKitChatTranslationEngine(
+            context = ContextWrapper(null),
+            ioDispatcher = dispatcher,
+            remoteModelBackend = FakeRemoteModelBackend(),
+            gmsAvailabilityChecker = GmsAvailabilityChecker { true },
+            languageIdentifierFactory = { fakeIdentifier },
+            languageIdModuleAvailabilityChecker = { _, _ -> true },
+        )
+
+        assertEquals(
+            TranslationResult.Skipped(TranslationSkipReason.UNDETERMINED_LANGUAGE),
+            engine.translate("Hola mundo", targetLanguage = "en"),
+        )
+        engine.close()
+    }
+
+    @Test
+    fun updateLimitsClosesExcessEldestTranslatorsShrinksCacheAndPreservesDownloadedPacks() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val cache = BoundedTranslationCache(maxEntries = 10)
+        val backend = FakeRemoteModelBackend(initialModels = setOf("en", "es", "fr", "de", "ja"))
+        val created = mutableListOf<FakeTranslatorHandle>()
+        val engine = MlKitChatTranslationEngine(
+            cache = cache,
+            ioDispatcher = dispatcher,
+            maxCachedTranslators = 4,
+            remoteModelBackend = backend,
+            translatorFactory = { src, dst ->
+                FakeTranslatorHandle(src to dst).also { created += it }.translator
+            },
+        )
+
+        val _ = engine.translate(text = "Hola", targetLanguage = "en", sourceLanguageHint = "es")
+        val _ = engine.translate(text = "Bonjour", targetLanguage = "en", sourceLanguageHint = "fr")
+        val _ = engine.translate(text = "Hallo", targetLanguage = "en", sourceLanguageHint = "de")
+        val _ = engine.translate(text = "Konnichiwa", targetLanguage = "en", sourceLanguageHint = "ja")
+        // Touch es->en so LRU order is fr->en, de->en, ja->en, es->en.
+        val _ = engine.translate(text = "Adios", targetLanguage = "en", sourceLanguageHint = "es")
+
+        assertEquals(4, engine.currentMaxCachedTranslators)
+        assertEquals(10, engine.currentMaxCacheEntries)
+        assertEquals(4, engine.cachedTranslatorCount())
+        assertEquals(5, cache.size())
+
+        engine.updateLimits(maxCachedTranslators = 2, maxCacheEntries = 2)
+
+        assertEquals(2, engine.currentMaxCachedTranslators)
+        assertEquals(2, engine.currentMaxCacheEntries)
+        assertEquals(2, engine.cachedTranslatorCount())
+        assertEquals(2, cache.size())
+        assertFalse("MRU translator (es->en) must remain open", created[0].closed)
+        assertTrue("Eldest translator (fr->en) must be closed", created[1].closed)
+        assertTrue("Second-eldest translator (de->en) must be closed", created[2].closed)
+        assertFalse("Second-MRU translator (ja->en) must remain open", created[3].closed)
+        assertEquals(setOf("en", "es", "fr", "de", "ja"), backend.downloaded)
+
+        // Subsequent translations stay bounded by the lowered cap of 2.
+        val _ = engine.translate(text = "Salut", targetLanguage = "en", sourceLanguageHint = "fr")
+        assertEquals(2, engine.cachedTranslatorCount())
+        assertTrue("ja->en must be evicted when new pair exceeds lowered cap", created[3].closed)
+
+        // Upward expansion raises caps without closing open translators or clearing valid cache entries.
+        val cacheSizeBeforeUpgrade = cache.size()
+        engine.updateLimits(maxCachedTranslators = 6, maxCacheEntries = 8)
+        assertEquals(6, engine.currentMaxCachedTranslators)
+        assertEquals(8, engine.currentMaxCacheEntries)
+        assertEquals(2, engine.cachedTranslatorCount())
+        assertEquals(cacheSizeBeforeUpgrade, cache.size())
+        assertFalse(created[0].closed)
+        assertFalse(created.last().closed)
+
+        assertTrue(runCatching { engine.updateLimits(0, 8) }.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(runCatching { engine.updateLimits(2, 0) }.exceptionOrNull() is IllegalArgumentException)
+        engine.close()
     }
 }

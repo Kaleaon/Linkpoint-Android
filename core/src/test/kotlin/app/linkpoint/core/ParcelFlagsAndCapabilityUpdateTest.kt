@@ -15,8 +15,8 @@ import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.voice.VoiceModeration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -28,6 +28,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.Executors
 
 class ParcelFlagsAndCapabilityUpdateTest {
     private val selfId = UUID.fromString("11111111-1111-1111-1111-111111111111")
@@ -175,7 +176,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(
@@ -299,7 +300,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(
@@ -461,7 +462,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(
@@ -618,7 +619,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(
@@ -747,7 +748,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(
@@ -835,7 +836,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(
@@ -970,7 +971,8 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(
@@ -1039,6 +1041,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 session.logout()
                 eqQueue.close()
                 scope.cancel()
+                dispatcher.close()
             }
         }
     }
@@ -1095,7 +1098,8 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(
@@ -1146,6 +1150,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 session.logout()
                 eqQueue.close()
                 scope.cancel()
+                dispatcher.close()
             }
         }
     }

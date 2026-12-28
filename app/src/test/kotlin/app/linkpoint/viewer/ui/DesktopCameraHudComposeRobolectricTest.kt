@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +30,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -36,11 +42,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
@@ -49,8 +60,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
@@ -63,6 +77,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.CardStyle
@@ -102,6 +117,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import android.view.KeyEvent as AndroidKeyEvent
 
 @RunWith(RobolectricTestRunner::class)
 class DesktopCameraHudComposeRobolectricTest {
@@ -1521,21 +1537,158 @@ class DesktopCameraHudComposeRobolectricTest {
             polishedElevations.none { it > 0f },
         )
 
-        // Sharp-bevel themes (WIN95) pass shadowElevationOverride = null to retain ThemedHudSurface bevel fallback
-        composeRule.runOnIdle { activePack = LayoutPacks.WIN95 }
-        composeRule.waitForIdle()
+        // Sharp-bevel themes (WIN95 and WINAMP) keep Material shadowElevation at 0.dp so blurred
+        // Material elevation does not stack with the 2.dp hard-offset Modifier.desktopShadow.
+        for (sharpPack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+            composeRule.runOnIdle { activePack = sharpPack }
+            composeRule.waitForIdle()
 
-        val win95Modifiers = composeRule
-            .onNodeWithTag("desktop_camera_hud", useUnmergedTree = true)
-            .fetchSemanticsNode()
-            .layoutInfo
-            .getModifierInfo()
-            .map { it.modifier }
-        val win95Elevations = extractModifierShadowElevations(win95Modifiers)
-        assertTrue(
-            "Sharp-bevel DesktopCameraHud (WIN95) must keep positive ThemedHudSurface fallback shadowElevation, got $win95Elevations",
-            win95Elevations.any { it > 0f },
-        )
+            val sharpModifiers = composeRule
+                .onNodeWithTag("desktop_camera_hud", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+            val sharpElevations = extractModifierShadowElevations(sharpModifiers)
+            assertTrue(
+                "Sharp-bevel DesktopCameraHud (${sharpPack.key}) must keep Material shadowElevation at 0.dp, got $sharpElevations",
+                sharpElevations.none { it > 0f },
+            )
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopCameraHud_rendersHardOffsetDesktopShadowForWin95AndWinampAndSuppressesWhenFlat() {
+        var activePack by mutableStateOf(LayoutPacks.WIN95)
+        var flatOverlayChrome by mutableStateOf(false)
+        var hostView: View? = null
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                    val baseLook = LocalLinkpointLook.current
+                    val effectiveLook = if (flatOverlayChrome) {
+                        baseLook.copy(flatOverlayChrome = true)
+                    } else {
+                        baseLook
+                    }
+                    CompositionLocalProvider(LocalLinkpointLook provides effectiveLook) {
+                        Box(
+                            modifier = Modifier
+                                .size(480.dp)
+                                .background(Color.White)
+                                .testTag("camera_hud_shadow_canvas"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            DesktopCameraHud(
+                                camMode = CameraMode.ORBIT,
+                                onAction = {},
+                                onClose = {},
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        for (pack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+            val expectedChrome = LookResolver.resolveDesktopCameraHudChrome(
+                desktopAdaptation = pack.desktopAdaptation,
+                isSharpBevel = LookResolver.isSharpBevel(pack),
+                flatOverlayChrome = false,
+                isChamfer = pack.look.card == CardStyle.CHAMFER,
+            )
+            assertTrue(
+                "${pack.key} cameraHud shadow must be enabled with 2.dp hard-offset and 0.dp blur",
+                expectedChrome.shadow.enabled &&
+                    expectedChrome.shadow.offsetX == 2.dp &&
+                    expectedChrome.shadow.offsetY == 2.dp &&
+                    expectedChrome.shadow.blurRadius == 0.dp &&
+                    expectedChrome.shadow.color.alpha > 0f,
+            )
+            assertEquals(
+                "${pack.key} LookResolver cameraHud shadowElevation must remain 0.dp for sharp-bevel",
+                0.dp,
+                expectedChrome.shadowElevation,
+            )
+
+            composeRule.runOnIdle {
+                activePack = pack
+                flatOverlayChrome = false
+            }
+            composeRule.waitForIdle()
+
+            val rootView = requireNotNull(hostView)
+            val canvasBounds = composeRule.onNodeWithTag("camera_hud_shadow_canvas").fetchSemanticsNode().boundsInRoot
+            val hudBounds = composeRule.onNodeWithTag("desktop_camera_hud").fetchSemanticsNode().boundsInRoot
+            val relLeft = (hudBounds.left - canvasBounds.left).roundToInt()
+            val relTop = (hudBounds.top - canvasBounds.top).roundToInt()
+            val relRight = (hudBounds.right - canvasBounds.left).roundToInt()
+            val relBottom = (hudBounds.bottom - canvasBounds.top).roundToInt()
+            val midX = (relLeft + relRight) / 2
+            val midY = (relTop + relBottom) / 2
+
+            val expectedShadowColor = expectedChrome.shadow.color.compositeOver(Color.White)
+            val shadowBitmap = captureNodeBitmap(rootView, "camera_hud_shadow_canvas")
+
+            val bottomShadowPixel = Color(shadowBitmap.getPixel(midX, relBottom + 1))
+            val rightShadowPixel = Color(shadowBitmap.getPixel(relRight + 1, midY))
+            val pastBottomEdgePixel = Color(shadowBitmap.getPixel(midX, relBottom + 4))
+            val pastRightEdgePixel = Color(shadowBitmap.getPixel(relRight + 4, midY))
+            val topOppositePixel = Color(shadowBitmap.getPixel(midX, relTop - 2))
+            val leftOppositePixel = Color(shadowBitmap.getPixel(relLeft - 2, midY))
+
+            assertTrue(
+                "${pack.key} Camera HUD must render 2.dp hard-offset shadow below bottom bevel edge (expected ~$expectedShadowColor, got $bottomShadowPixel)",
+                abs(bottomShadowPixel.red - expectedShadowColor.red) < 0.08f &&
+                    abs(bottomShadowPixel.green - expectedShadowColor.green) < 0.08f &&
+                    abs(bottomShadowPixel.blue - expectedShadowColor.blue) < 0.08f,
+            )
+            assertTrue(
+                "${pack.key} Camera HUD must render 2.dp hard-offset shadow outside right bevel edge (expected ~$expectedShadowColor, got $rightShadowPixel)",
+                abs(rightShadowPixel.red - expectedShadowColor.red) < 0.08f &&
+                    abs(rightShadowPixel.green - expectedShadowColor.green) < 0.08f &&
+                    abs(rightShadowPixel.blue - expectedShadowColor.blue) < 0.08f,
+            )
+            assertEquals(
+                "${pack.key} hard-offset shadow must not blur past 2.dp bottom edge",
+                Color.White,
+                pastBottomEdgePixel,
+            )
+            assertEquals(
+                "${pack.key} hard-offset shadow must not blur past 2.dp right edge",
+                Color.White,
+                pastRightEdgePixel,
+            )
+            assertEquals(
+                "${pack.key} top edge opposite positive shadow offset must remain white",
+                Color.White,
+                topOppositePixel,
+            )
+            assertEquals(
+                "${pack.key} left edge opposite positive shadow offset must remain white",
+                Color.White,
+                leftOppositePixel,
+            )
+
+            // Under flatOverlayChrome = true, the 2.dp hard-offset shadow must disappear.
+            composeRule.runOnIdle { flatOverlayChrome = true }
+            composeRule.waitForIdle()
+            val flatBitmap = captureNodeBitmap(rootView, "camera_hud_shadow_canvas")
+            assertEquals(
+                "${pack.key} flatOverlayChrome must suppress bottom hard-offset shadow",
+                Color.White,
+                Color(flatBitmap.getPixel(midX, relBottom + 1)),
+            )
+            assertEquals(
+                "${pack.key} flatOverlayChrome must suppress right hard-offset shadow",
+                Color.White,
+                Color(flatBitmap.getPixel(relRight + 1, midY)),
+            )
+        }
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -1688,7 +1841,7 @@ class DesktopCameraHudComposeRobolectricTest {
 
     @Test
     fun desktopCameraHudAndTaskbarToggleScaleWithActionClusterScaleAndPreserveTouchTargets() {
-        var hudScale by mutableStateOf(1.0f)
+        var hudScale by mutableFloatStateOf(1.0f)
         val maxWidthCap = 300.dp
 
         composeRule.setContent {
@@ -1767,6 +1920,198 @@ class DesktopCameraHudComposeRobolectricTest {
             "Expected 1.40x DesktopCameraHudTaskbarToggle width (${toggleBounds140.width}) to grow above 1.0x (${toggleBounds100.width})",
             toggleBounds140.width > toggleBounds100.width + 1.dp,
         )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopCameraHudExposesOverlayPaneTraversalAndDismissesOnEscape() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expectedTitle = context.getString(R.string.desktop_camera_hud_title)
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var hudVisible by mutableStateOf(true)
+        var closeCount = 0
+        var parentEscapeCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .onKeyEvent { event ->
+                                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                                    parentEscapeCount++
+                                    true
+                                } else {
+                                    false
+                                }
+                            },
+                    ) {
+                        if (hudVisible) {
+                            DesktopCameraHud(
+                                camMode = CameraMode.ORBIT,
+                                onAction = {},
+                                onClose = {
+                                    closeCount++
+                                    hudVisible = false
+                                },
+                                modifier = Modifier.align(Alignment.BottomEnd),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud")
+            .assertIsDisplayed()
+            .assert(
+                SemanticsMatcher("paneTitle == '$expectedTitle' and isTraversalGroup == true") { node ->
+                    node.config.getOrNull(SemanticsProperties.PaneTitle) == expectedTitle &&
+                        node.config.getOrNull(SemanticsProperties.IsTraversalGroup) == true
+                },
+            )
+
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_orbit_up")
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+            .assertIsFocused()
+            .performKeyInput {
+                pressKey(Key.Escape)
+            }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
+        assertEquals(1, closeCount)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), capturedSounds)
+        assertEquals(0, parentEscapeCount)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopCameraHudIgnoresNonEscapeKeysAndEscapeKeyUp() {
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var closeCount = 0
+        var hostView: View? = null
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    Box(Modifier.fillMaxSize()) {
+                        DesktopCameraHud(
+                            camMode = CameraMode.ORBIT,
+                            onAction = {},
+                            onClose = { closeCount++ },
+                            modifier = Modifier.align(Alignment.BottomEnd),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_orbit_up")
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+            .assertIsFocused()
+            .performKeyInput {
+                pressKey(Key.DirectionRight)
+                pressKey(Key.Tab)
+                pressKey(Key.Back)
+            }
+        composeRule.runOnIdle {
+            val _ = requireNotNull(hostView).dispatchKeyEvent(
+                AndroidKeyEvent(AndroidKeyEvent.ACTION_UP, AndroidKeyEvent.KEYCODE_ESCAPE),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+        assertEquals(0, closeCount)
+        assertTrue("Expected no audio feedback for non-Escape keys or Escape KeyUp, got $capturedSounds", capturedSounds.isEmpty())
+
+        // Verify a full Escape KeyDown + KeyUp press while still mounted only fires onClose once (ignoring KeyUp).
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_orbit_up")
+            .performKeyInput {
+                pressKey(Key.Escape)
+            }
+        composeRule.waitForIdle()
+
+        assertEquals(1, closeCount)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), capturedSounds)
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun hoistedDesktopCameraHudRendersAndDeliversClicksAboveBottomRightInventoryFloater() {
+        assertTrue(shouldHoistDesktopCameraHud(hasOverlayBridge = true, isDesktopFloatersActive = true, hud2dEditLayoutMode = false))
+        assertFalse(shouldHoistDesktopCameraHud(hasOverlayBridge = true, isDesktopFloatersActive = true, hud2dEditLayoutMode = true))
+        assertFalse(shouldHoistDesktopCameraHud(hasOverlayBridge = true, isDesktopFloatersActive = false, hud2dEditLayoutMode = false))
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val prevCamHud = host.desktopCameraHudVisible.value
+        val prevZen = host.layoutState.value.zen
+        host.setDesktopCameraHudVisible(false)
+        val _ = host.layoutPackController.setZen(false)
+        host.floatLayoutPanel("inventory")
+        val engine = FakeWorldRenderEngine().apply { cameraRig.resetToDefault(0f) }
+        val initYaw = engine.cameraRig.yaw
+        val initPitch = engine.cameraRig.pitch
+        var invClicks = 0
+        var modalOpen by mutableStateOf(false)
+        try {
+            composeRule.setContent {
+                HoistedDesktopCameraHudTestHarness(
+                    host = host,
+                    engine = engine,
+                    modalOpen = modalOpen,
+                    onDismissModal = { modalOpen = false },
+                    onInventoryBodyClick = { invClicks++ },
+                )
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_floater_inventory").assertIsDisplayed()
+            val _ = composeRule.onAllNodesWithTag("desktop_camera_hud").assertCountEquals(0)
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onAllNodesWithTag("desktop_camera_hud").assertCountEquals(1)
+            val hudBounds = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val invBounds = composeRule.onNodeWithTag("desktop_floater_inventory").getUnclippedBoundsInRoot()
+            assertTrue(hudBounds.right > invBounds.left && hudBounds.bottom > invBounds.top)
+            for (tag in listOf("desktop_camera_hud_orbit_up", "desktop_camera_hud_orbit_left", "desktop_camera_hud_mode_toggle")) {
+                val _ = composeRule.onNodeWithTag(tag).performClick()
+            }
+            composeRule.waitForIdle()
+            assertTrue(abs(engine.cameraRig.pitch - initPitch) > 0.01f)
+            assertTrue(abs(engine.cameraRig.yaw - initYaw) > 0.01f)
+            assertEquals(CameraMode.MOUSELOOK, engine.cameraRig.mode)
+            assertEquals(0, invClicks)
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud_reset").performClick()
+            composeRule.waitForIdle()
+            assertEquals(CameraMode.ORBIT, engine.cameraRig.mode)
+            composeRule.runOnIdle {
+                val _ = host.layoutPackController.setZen(true)
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onAllNodesWithTag("desktop_camera_hud").assertCountEquals(0)
+            composeRule.runOnIdle {
+                val _ = host.layoutPackController.setZen(false)
+                modalOpen = true
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_modal_overlay_dialog").assertIsDisplayed()
+            composeRule.runOnIdle { modalOpen = false }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud_close").performClick()
+            composeRule.waitForIdle()
+            assertFalse(host.desktopCameraHudVisible.value)
+            val _ = composeRule.onAllNodesWithTag("desktop_camera_hud").assertCountEquals(0)
+        } finally {
+            host.closeLayoutPanel("inventory")
+            val _ = host.layoutPackController.setZen(prevZen)
+            host.setDesktopCameraHudVisible(prevCamHud)
+        }
     }
 
     private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->

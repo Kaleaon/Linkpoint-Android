@@ -700,7 +700,10 @@ suspend fun executeInventoryFolderFetch(
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {
-    context?.let { ViewerHostBridge.formatExceptionUserFacing(it, e) } ?: fallbackError
+    val normalizedFallback = fallbackError.ifBlank { "Could not load inventory folder." }
+    context?.let { ViewerHostBridge.formatExceptionUserFacing(it, e) }
+        ?.takeIf { it.isNotBlank() }
+        ?: normalizedFallback
 }
 
 const val SAVED_OUTFIT_PREFETCH_BATCH_SIZE = 8
@@ -756,15 +759,17 @@ fun selectSavedOutfitFoldersToPrefetch(
 }
 
 /**
- * Batches the Current Outfit, My Outfits, and optional expanded outfit folder fetches into a
- * single `FetchInventoryDescendents2` request. When [loadedFolders] is provided, already-loaded
- * folders are skipped; when `null`, all non-null folders are refreshed.
+ * Batches the Current Outfit, My Outfits, optional active/breadcrumb category folders, and
+ * optional expanded outfit folder fetches into a single `FetchInventoryDescendents2` request.
+ * When [loadedFolders] is provided, already-loaded folders are skipped; when `null`, all non-null
+ * folders are refreshed.
  */
 suspend fun fetchOutfitScreenFolders(
     cofId: UUID?,
     myOutfitsId: UUID?,
     loadedFolders: Set<UUID>?,
     expandedOutfitIds: Collection<UUID> = emptyList(),
+    categoryFolderIds: Collection<UUID> = emptyList(),
     fallbackError: String = "Could not load outfit folders.",
     context: android.content.Context? = null,
     fetchFolders: suspend (List<UUID>) -> Unit,
@@ -772,7 +777,12 @@ suspend fun fetchOutfitScreenFolders(
     val folderIds =
         buildList {
             if (cofId != null && (loadedFolders == null || cofId !in loadedFolders)) add(cofId)
-            if (myOutfitsId != null && (loadedFolders == null || myOutfitsId !in loadedFolders)) add(myOutfitsId)
+            if (myOutfitsId != null && myOutfitsId !in this && (loadedFolders == null || myOutfitsId !in loadedFolders)) add(myOutfitsId)
+            for (categoryId in categoryFolderIds) {
+                if (categoryId !in this && (loadedFolders == null || categoryId !in loadedFolders)) {
+                    add(categoryId)
+                }
+            }
             for (outfitId in expandedOutfitIds) {
                 if (outfitId !in this && (loadedFolders == null || outfitId !in loadedFolders)) {
                     add(outfitId)

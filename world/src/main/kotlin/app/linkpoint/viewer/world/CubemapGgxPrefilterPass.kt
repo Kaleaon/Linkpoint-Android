@@ -69,6 +69,10 @@ class CubemapGgxPrefilterPass(
     val isAvailable: Boolean
         get() = !initFailed && materialProvider() != null
 
+    /** Resident GPU vertex/index buffer bytes for the fullscreen prefilter triangle, or `0L` when unallocated. */
+    val estimatedGeometryBytes: Long
+        get() = if (resources != null) FULLSCREEN_TRIANGLE_GEOMETRY_BYTES else 0L
+
     private fun retireTexture(texture: Texture) {
         if (textureDestroyer != null) {
             textureDestroyer.enqueue(texture)
@@ -477,6 +481,9 @@ class CubemapGgxPrefilterPass(
     }
 
     companion object {
+        /** Fullscreen prefilter triangle: 3 FLOAT3 vertices (36 B) + 3 USHORT indices (6 B). */
+        internal const val FULLSCREEN_TRIANGLE_GEOMETRY_BYTES: Long = 3L * 12L + 3L * 2L
+
         /**
          * Usage flags for GPU GGX prefilter output cubemaps: rendered per-mip via color attachment
          * and sampled by `IndirectLight`, `Skybox`, and water shaders (no CPU `setImage` upload).

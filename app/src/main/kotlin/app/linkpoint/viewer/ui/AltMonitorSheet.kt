@@ -64,10 +64,9 @@ import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -168,7 +167,6 @@ fun AltMonitorSheetContent(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val layout = LocalLinkpointLayout.current
     val density = look.densityTokens
     val selectedAlt = alts.firstOrNull { it.accountScope == selectedAccountScope } ?: alts.firstOrNull()
     val currentSelectedScope by rememberUpdatedState(selectedAlt?.accountScope)
@@ -305,13 +303,12 @@ fun AltMonitorSheetContent(
                         ThemedSurface(
                             shape = MaterialTheme.shapes.medium,
                             containerColor = if (isSelected) {
-                                cs.subtleContainerTint(ContainerTone.PRIMARY)
+                                cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
                             } else {
                                 cs.surfaceContainer
                             },
                             border = look.borderStroke(
                                 color = if (isSelected) cs.primary else cs.outlineVariant,
-                                width = layout.borderWidth,
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -366,7 +363,10 @@ fun AltMonitorSheetContent(
     }
 
     BoxWithConstraints(modifier = modifier) {
-        val scrollTabsWithFeed = constraints.hasBoundedHeight && maxHeight < 380.dp
+        val scrollTabsWithFeed = shouldScrollAltMonitorTabsWithFeed(
+            hasBoundedHeight = constraints.hasBoundedHeight,
+            availableHeight = maxHeight,
+        )
 
         ViewportBoundedSheetBody(
             modifier = Modifier.testTag("alt_monitor_sheet_content"),
@@ -458,7 +458,7 @@ fun AltMonitorSheetContent(
                             ThemedSurface(
                                 shape = MaterialTheme.shapes.medium,
                                 containerColor = cs.surfaceContainer,
-                                border = look.borderStroke(color = cs.outlineVariant, width = layout.borderWidth),
+                                border = look.borderStroke(color = cs.outlineVariant),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("alt_monitor_action_bar"),
@@ -792,7 +792,6 @@ fun AltMonitorSheetContent(
 private fun PaymentInboxCard(item: CompanionInboxItem.Payment) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val layout = LocalLinkpointLayout.current
     val density = look.densityTokens
     val notice = item.notice
     val isIncoming = notice.direction == PaymentDirection.INCOMING
@@ -816,8 +815,8 @@ private fun PaymentInboxCard(item: CompanionInboxItem.Payment) {
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.large,
-        containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
-        border = look.borderStroke(color = cs.secondary, width = layout.borderWidth),
+        containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY),
+        border = look.borderStroke(color = cs.secondary),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("alt_monitor_payment_${notice.id}"),
@@ -833,7 +832,7 @@ private fun PaymentInboxCard(item: CompanionInboxItem.Payment) {
                 modifier = Modifier
                     .size(40.dp)
                     .clip(LocalLinkpointLook.current.badgeShape)
-                    .background(cs.subtleContainerTint(ContainerTone.SECONDARY)),
+                    .background(cs.themedSubtleContainerTint(ContainerTone.SECONDARY)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -882,7 +881,6 @@ private fun InventoryOfferInboxCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val layout = LocalLinkpointLayout.current
     val density = look.densityTokens
     val offer = item.offer
 
@@ -890,7 +888,7 @@ private fun InventoryOfferInboxCard(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.large,
         containerColor = cs.surfaceContainer,
-        border = look.borderStroke(color = cs.outlineVariant, width = layout.borderWidth),
+        border = look.borderStroke(color = cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("alt_monitor_offer_${offer.id}"),
@@ -906,7 +904,7 @@ private fun InventoryOfferInboxCard(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(LocalLinkpointLook.current.badgeShape)
-                    .background(cs.subtleContainerTint(ContainerTone.PRIMARY)),
+                    .background(cs.themedSubtleContainerTint(ContainerTone.PRIMARY)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -967,7 +965,6 @@ private fun InventoryOfferInboxCard(
 private fun GroupNoticeInboxCard(item: CompanionInboxItem.GroupNoticeItem) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val layout = LocalLinkpointLayout.current
     val density = look.densityTokens
     val notice = item.notice
 
@@ -975,7 +972,7 @@ private fun GroupNoticeInboxCard(item: CompanionInboxItem.GroupNoticeItem) {
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.large,
         containerColor = cs.surfaceContainer,
-        border = look.borderStroke(color = cs.outlineVariant, width = layout.borderWidth),
+        border = look.borderStroke(color = cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("alt_monitor_notice_${notice.id}"),
@@ -1053,20 +1050,18 @@ private fun InstantMessageInboxCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val layout = LocalLinkpointLayout.current
     val density = look.densityTokens
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.large,
         containerColor = when {
-            item.isOutgoing -> cs.subtleContainerTint(ContainerTone.PRIMARY)
+            item.isOutgoing -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
             isSelectedReplyTarget -> cs.surfaceContainerHigh
             else -> cs.surfaceContainer
         },
         border = look.borderStroke(
             color = if (isSelectedReplyTarget || item.isOutgoing) cs.primary else cs.outlineVariant,
-            width = layout.borderWidth,
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -1087,7 +1082,7 @@ private fun InstantMessageInboxCard(
                     .clip(LocalLinkpointLook.current.badgeShape)
                     .background(
                         if (item.isOutgoing) {
-                            cs.subtleContainerTint(ContainerTone.PRIMARY)
+                            cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
                         } else {
                             cs.surfaceContainerHigh
                         },

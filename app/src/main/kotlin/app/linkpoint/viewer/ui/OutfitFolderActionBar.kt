@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
@@ -28,12 +26,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 
 internal enum class OutfitFolderActionBarLayout {
     /**
@@ -136,7 +134,7 @@ internal fun OutfitFolderActionBar(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = primaryLabel,
                     icon = primaryIcon,
                     active = true,
@@ -191,7 +189,7 @@ internal fun OutfitFolderActionBar(
                             text = { Text(removeLabel) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.RemoveCircleOutline,
+                                    imageVector = LinkpointIcons.Action.RemoveCircle,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -268,7 +266,7 @@ internal fun OutfitFolderActionBar(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = primaryLabel,
                     icon = primaryIcon,
                     active = true,
@@ -280,7 +278,7 @@ internal fun OutfitFolderActionBar(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag(wearTestTag),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = addLabel,
                     icon = LinkpointIcons.Layout.Layers,
                     enabled = enabled,
@@ -290,9 +288,9 @@ internal fun OutfitFolderActionBar(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag(addTestTag),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = removeLabel,
-                    icon = Icons.Filled.RemoveCircleOutline,
+                    icon = LinkpointIcons.Action.RemoveCircle,
                     enabled = enabled,
                     accessibilityLabel = resolvedRemoveA11y,
                     onClick = onRemove,
@@ -301,7 +299,7 @@ internal fun OutfitFolderActionBar(
                         .testTag(removeTestTag),
                 )
                 if (onRename != null) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = renameLabel,
                         icon = LinkpointIcons.Action.Edit,
                         enabled = enabled,

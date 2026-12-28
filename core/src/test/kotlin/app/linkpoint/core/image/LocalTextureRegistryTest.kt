@@ -3,6 +3,7 @@ package app.linkpoint.core.image
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitIdle
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -202,6 +203,44 @@ class LocalTextureRegistryTest {
         assertEquals(Llsd.NIL_UUID, unboundSanitized.face(0).textureId)
         assertEquals(Llsd.NIL_UUID, unboundSanitized.face(1).textureId)
         assertEquals(allowedGridFace2Id, unboundSanitized.face(2).textureId)
+    }
+
+    @Test
+    fun `sanitizeForSimulator never reintroduces a disallowed recorded fallback`() {
+        val registry = LocalTextureRegistry()
+        val (entry, _) = registry.register("Preview", 16, 16, solidRgba(16, 16), false, byteArrayOf(1))
+        val blocked = UUID.fromString("33333333-4444-4555-8666-777777777777")
+        val blockedFallback = UUID.fromString("33333333-4444-4555-8666-777777777778")
+        val safeFallback = UUID.fromString("33333333-4444-4555-8666-777777777779")
+        val genuine = UUID.fromString("33333333-4444-4555-8666-777777777780")
+        val disallowed = setOf(blocked, blockedFallback)
+        val face = FaceAppearance(blocked, floatArrayOf(1f, 1f, 1f, 1f), 2f, 3f, 0.25f)
+        val te = TextureEntry(face, mapOf(0 to face, 1 to face.copy(textureId = entry.id), 2 to face.copy(textureId = genuine)))
+
+        // Original server IDs are not synthetic but are now known to the caller as bundled/local.
+        // Skip a forbidden default/explicit fallback, while retaining the next valid candidate.
+        assertTrue(registry.bindFace(100L, -1, entry.id, blockedFallback))
+        assertTrue(registry.bindFace(100L, 0, entry.id, safeFallback))
+        assertTrue(registry.bindFace(100L, 1, entry.id, blockedFallback))
+        val safe = registry.sanitizeForSimulator(100L, te, disallowed)
+        assertEquals(safeFallback, safe.default.textureId)
+        assertEquals(safeFallback, safe.face(0).textureId)
+        assertEquals(safeFallback, safe.face(1).textureId)
+        assertEquals(genuine, safe.face(2).textureId)
+        assertEquals(3f, safe.face(1).repeatV, 0.001f)
+        assertEquals(0.25f, safe.face(1).glow, 0.001f)
+
+        // No permitted fallback anywhere: never substitute another disallowed ID.
+        assertTrue(registry.bindFace(101L, -1, entry.id, blockedFallback))
+        assertTrue(registry.bindFace(101L, 0, entry.id, blocked))
+        assertTrue(registry.bindFace(101L, 1, entry.id, blockedFallback))
+        val nil = registry.sanitizeForSimulator(101L, te, disallowed)
+        assertEquals(Llsd.NIL_UUID, nil.default.textureId)
+        assertEquals(Llsd.NIL_UUID, nil.face(0).textureId)
+        assertEquals(Llsd.NIL_UUID, nil.face(1).textureId)
+        assertEquals(genuine, nil.face(2).textureId)
+        assertTrue(nil.explicitFaces.none { nil.face(it).textureId in disallowed })
+        assertFalse(LocalTextureRegistry.containsSyntheticUuid(nil))
     }
 
     @Test
@@ -731,7 +770,7 @@ class LocalTextureRegistryTest {
             opaqueFormat = TexturePixelFormat.ASTC_4X4,
             alphaFormat = TexturePixelFormat.ASTC_4X4,
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = TextureFetcher(
                 http = http,
@@ -820,7 +859,7 @@ class LocalTextureRegistryTest {
         val fakeCompressor = TextureBlockCompressor { _, width, height, _, _ ->
             listOf(ByteArray(((width + 3) / 4) * ((height + 3) / 4) * 8))
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val constrainedFetcher = TextureFetcher.forMemoryTier(
                 tier = TextureMemoryTier.CONSTRAINED,
@@ -991,5 +1030,123 @@ class LocalTextureRegistryTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun `isFullyTransparent is computed from finalRgba alpha bytes across transparent, partial, opaque, and downsampled buffers`() {
+        val registry = LocalTextureRegistry(maxDimension = 32)
+
+        // All-zero-alpha with hasAlpha = true (classic alpha wearable BoM composite) -> fully transparent.
+        val (clearAlphaEntry, _) = registry.register(
+            displayName = "Clear Alpha BoM",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = solidRgba(16, 16, r = 210, g = 160, b = 130, a = 0),
+            hasAlpha = true,
+            pngBytes = ByteArray(0),
+        )
+        assertTrue(clearAlphaEntry.textureData.hasAlpha)
+        assertTrue(clearAlphaEntry.textureData.isFullyTransparent)
+
+        // All-zero-alpha with hasAlpha = false -> must remain false.
+        val (noAlphaFlagEntry, _) = registry.register(
+            displayName = "Opaque Flagged Zero Alpha",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = solidRgba(16, 16, r = 210, g = 160, b = 130, a = 0),
+            hasAlpha = false,
+            pngBytes = ByteArray(0),
+        )
+        assertFalse(noAlphaFlagEntry.textureData.hasAlpha)
+        assertFalse(noAlphaFlagEntry.textureData.isFullyTransparent)
+
+        // Partially transparent (single pixel with non-zero alpha) -> must remain false for BLEND eyelashes/makeup.
+        val partialRgba = solidRgba(16, 16, r = 210, g = 160, b = 130, a = 0)
+        partialRgba[(16 * 16 - 1) * 4 + 3] = 128.toByte()
+        val (partialEntry, _) = registry.register(
+            displayName = "Partial Alpha",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = partialRgba,
+            hasAlpha = true,
+            pngBytes = ByteArray(0),
+        )
+        assertTrue(partialEntry.textureData.hasAlpha)
+        assertFalse(partialEntry.textureData.isFullyTransparent)
+
+        // Opaque buffer -> false regardless of hasAlpha flag.
+        val (opaqueEntry, _) = registry.register(
+            displayName = "Opaque Skin",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = solidRgba(16, 16, r = 210, g = 160, b = 130, a = 255),
+            hasAlpha = true,
+            pngBytes = ByteArray(0),
+        )
+        assertFalse(opaqueEntry.textureData.isFullyTransparent)
+
+        // Downsampled oversized all-zero-alpha buffer -> scanned after downsampling and marked fully transparent.
+        val (downsampledEntry, _) = registry.register(
+            displayName = "Downsampled Clear Alpha",
+            width = 64,
+            height = 64,
+            rgbaBottomUp = solidRgba(64, 64, r = 180, g = 120, b = 90, a = 0),
+            hasAlpha = true,
+            pngBytes = ByteArray(0),
+        )
+        assertEquals(32, downsampledEntry.textureData.width)
+        assertEquals(32, downsampledEntry.textureData.height)
+        assertTrue(downsampledEntry.textureData.isFullyTransparent)
+    }
+
+    @Test
+    fun `updatePixels hot-reload recomputes isFullyTransparent across transitions`() {
+        val registry = LocalTextureRegistry()
+        val (initial, _) = registry.register(
+            displayName = "Live BoM Slot",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = solidRgba(16, 16, a = 255),
+            hasAlpha = false,
+            pngBytes = ByteArray(0),
+        )
+        assertFalse(initial.textureData.isFullyTransparent)
+
+        // Transition to alpha-cleared BoM preview.
+        val clearResult = registry.updatePixels(
+            localTextureId = initial.id,
+            width = 16,
+            height = 16,
+            rgbaBottomUp = solidRgba(16, 16, a = 0),
+            hasAlpha = true,
+        )
+        assertNotNull(clearResult)
+        assertTrue(clearResult!!.first.textureData.isFullyTransparent)
+        assertTrue(registry.resolveTextureData(initial.id)!!.isFullyTransparent)
+
+        // Transition to semi-transparent makeup/eyelash layer.
+        val partialRgba = solidRgba(16, 16, a = 0)
+        partialRgba[3] = 64.toByte()
+        val partialResult = registry.updatePixels(
+            localTextureId = initial.id,
+            width = 16,
+            height = 16,
+            rgbaBottomUp = partialRgba,
+            hasAlpha = true,
+        )
+        assertNotNull(partialResult)
+        assertFalse(partialResult!!.first.textureData.isFullyTransparent)
+        assertFalse(registry.resolveTextureData(initial.id)!!.isFullyTransparent)
+
+        // Transition with hasAlpha = false even if alpha bytes are zero.
+        val opaqueFlaggedResult = registry.updatePixels(
+            localTextureId = initial.id,
+            width = 16,
+            height = 16,
+            rgbaBottomUp = solidRgba(16, 16, a = 0),
+            hasAlpha = false,
+        )
+        assertNotNull(opaqueFlaggedResult)
+        assertFalse(opaqueFlaggedResult!!.first.textureData.isFullyTransparent)
     }
 }

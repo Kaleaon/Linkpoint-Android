@@ -16,6 +16,7 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.notifyEventReminders
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.notifications.EventReminderBootReceiver
 import app.linkpoint.viewer.notifications.EventReminderReceiver
