@@ -136,6 +136,8 @@ NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE = re.compile(
     r"\b(?:white\s+balance|to\s+balance\b|dynamically\s+balances\b|balances?\s+(?:sharpness|frame\s+latency))",
     re.IGNORECASE,
 )
+PARCEL_BASE_RE = re.compile(r"\bparcels?\b", re.IGNORECASE)
+PARCEL_PACKAGE_BASE_EXCLUDE_RE = re.compile(r"\b(?:packets?|packages?)\b", re.IGNORECASE)
 DIRECT_OPEN_CALL_RE = re.compile(
     r"(?:\b(?:File|Paths\.get|Path\.of|resolveAppFile|readAppFile|readAppSource|readResFile|readResXml|read)\s*\(|\.\s*resolve\s*\()"
 )
@@ -404,6 +406,56 @@ GLOSSARY_RULES: tuple[GlossaryRule, ...] = (
         base_pattern=FINANCIAL_BALANCE_BASE_RE,
         banned_pattern=re.compile(r"توازن"),
         base_exclude_pattern=NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE,
+    ),
+    # Postal-package mistranslations for Second Life land parcels across Tier-1 locales
+    GlossaryRule(
+        locale_dir_name="values-de",
+        category="glossary_parcel_mistranslation",
+        base_pattern=PARCEL_BASE_RE,
+        banned_pattern=re.compile(r"paket|päckchen", re.IGNORECASE),
+        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ko",
+        category="glossary_parcel_mistranslation",
+        base_pattern=PARCEL_BASE_RE,
+        banned_pattern=re.compile(r"소포|택배|꾸러미"),
+        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ja",
+        category="glossary_parcel_mistranslation",
+        base_pattern=PARCEL_BASE_RE,
+        banned_pattern=re.compile(r"小包|宅配"),
+        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_parcel_mistranslation",
+        base_pattern=PARCEL_BASE_RE,
+        banned_pattern=re.compile(r"包裹|邮包"),
+        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-fr",
+        category="glossary_parcel_mistranslation",
+        base_pattern=PARCEL_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:colis|paquets?)\b", re.IGNORECASE),
+        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-es",
+        category="glossary_parcel_mistranslation",
+        base_pattern=PARCEL_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:paquetes?|encomiendas?)\b", re.IGNORECASE),
+        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-pt-rBR",
+        category="glossary_parcel_mistranslation",
+        base_pattern=PARCEL_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:encomendas?|pacotes?)\b", re.IGNORECASE),
+        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
     ),
 )
 

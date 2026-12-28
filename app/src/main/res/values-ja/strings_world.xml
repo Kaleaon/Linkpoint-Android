@@ -2755,12 +2755,12 @@
     <string name="world_drop_target_out_of_range">対象のプリムは範囲外です。</string>
     <string name="world_drop_wearing_item">%1$s を着用中。</string>
     <string name="world_eep_editor_4_phase_day_cycle">4相日帰りサイクル</string>
-    <string name="world_eep_editor_apply_to_parcel">小包に適用して下さい</string>
+    <string name="world_eep_editor_apply_to_parcel">区画に適用</string>
     <string name="world_eep_editor_apply_to_region">地域への適用</string>
     <string name="world_eep_editor_confirm_apply">申し込み</string>
     <string name="world_eep_editor_confirm_cancel">キャンセル</string>
-    <string name="world_eep_editor_confirm_parcel_body">EEP環境を「%1$s」に上書きしますか?この小包の他の住民はすぐにこの変更が表示されます。</string>
-    <string name="world_eep_editor_confirm_parcel_title">小包に適用しますか?</string>
+    <string name="world_eep_editor_confirm_parcel_body">区画「%1$s」のEEP環境を上書きしますか？この区画の他の住民にもこの変更がすぐに表示されます。</string>
+    <string name="world_eep_editor_confirm_parcel_title">区画に適用しますか？</string>
     <string name="world_eep_editor_confirm_region_body">地域「%1$s」のEEP環境を上書きしますか?この地域の全ての住民はすぐにこの変化を見ていきます。</string>
     <string name="world_eep_editor_confirm_region_title">地域に申し込む?</string>
     <string name="world_eep_editor_default_asset_name">Linkpoint 環境</string>

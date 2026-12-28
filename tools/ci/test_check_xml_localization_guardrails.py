@@ -571,6 +571,71 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
 
+    def test_parcel_glossary_rejects_postal_packages_and_allows_land_terms(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            bad_cases = [
+                ("bad_de_parcel_compound_suffix", "Loading parcel details…", "values-de", "Angaben zum Ladepaket …"),
+                ("bad_de_parcel_compound_prefix", "Waiting for parcel data from the region…", "values-de", "Warten auf Paketdaten aus der Region…"),
+                ("bad_ko_parcel", "Loading parcel details…", "values-ko", "선적 소포 세부사항…"),
+                ("bad_ja_parcel", "Loading parcel details…", "values-ja", "積み荷の小包の細部…"),
+                ("bad_zh_parcel", "Loading parcel details…", "values-zh-rCN", "正在装入包裹细节…"),
+                ("bad_fr_parcel", "Loading parcel details…", "values-fr", "Chargement des détails du colis…"),
+                ("bad_es_parcel", "Loading parcel details…", "values-es", "Cargando detalles del paquete…"),
+                ("bad_pt_parcel_encomenda", "Loading parcel details…", "values-pt-rBR", "Carregando detalhes de encomendas…"),
+                ("bad_pt_parcel_pacote", "You do not have permission to edit this parcel.", "values-pt-rBR", "Você não tem permissão para editar este pacote."),
+            ]
+            for name, base_text, target_locale, bad_text in bad_cases:
+                append_string("values", name, base_text)
+                append_string(target_locale, name, bad_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[glossary_parcel_mistranslation]", result.stderr)
+            for name, _, target_locale, _ in bad_cases:
+                self.assertIn(f"{target_locale}/strings.xml:string:{name}", result.stderr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            good_cases = [
+                ("ok_de_parcel", "Loading parcel details…", "values-de", "Parzellendetails werden geladen…"),
+                ("ok_ko_parcel", "Loading parcel details…", "values-ko", "구획 세부 정보 불러오는 중…"),
+                ("ok_ja_parcel", "Loading parcel details…", "values-ja", "区画の詳細を読み込み中…"),
+                ("ok_zh_parcel", "Loading parcel details…", "values-zh-rCN", "正在加载地块详情…"),
+                ("ok_fr_parcel", "Loading parcel details…", "values-fr", "Chargement des détails de la parcelle…"),
+                ("ok_es_parcel", "Loading parcel details…", "values-es", "Cargando detalles de la parcela…"),
+                ("ok_pt_parcel", "Loading parcel details…", "values-pt-rBR", "Carregando detalhes da parcela…"),
+                ("ok_de_parcel_packet", "UDP packet rate for parcel updates", "values-de", "UDP-Paketrate für Parzellenaktualisierungen"),
+                ("ok_es_parcel_packet", "UDP packet rate for parcel updates", "values-es", "Tasa de paquetes UDP para actualizaciones de la parcela"),
+                ("ok_pt_parcel_package", "Install package for parcel tools", "values-pt-rBR", "Instalar pacote para ferramentas da parcela"),
+            ]
+            for name, base_text, target_locale, good_text in good_cases:
+                append_string("values", name, base_text)
+                append_string(target_locale, name, good_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
     def test_rejects_unbalanced_or_inverted_parentheses_and_allows_valid_clarifications(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
