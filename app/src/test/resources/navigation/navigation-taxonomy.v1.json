@@ -5,7 +5,6 @@
   "wideRailIds": [
     "Chat",
     "Friends",
-    "Radar",
     "Groups",
     "Map",
     "3D View",
@@ -17,11 +16,10 @@
     "Mute List",
     "More"
   ],
-  "compactTabIds": ["Chat", "Friends", "Radar", "Map", "3D View", "More"],
+  "compactTabIds": ["Chat", "Friends", "Map", "3D View", "Inventory", "More"],
   "compactPivotSections": [
     { "id": "3d", "screen": "3D View" },
     { "id": "chat", "screen": "Chat" },
-    { "id": "radar", "screen": "Radar" },
     { "id": "people", "screen": "Friends" },
     { "id": "inventory", "screen": "Inventory" }
   ],
@@ -38,8 +36,8 @@
       "platforms": ["android", "apple", "design"]
     },
     {
-      "id": "Teleport",
-      "label": "Teleport",
+      "id": "Places",
+      "label": "Places",
       "category": "World and Assets",
       "platforms": ["android", "design"]
     },
@@ -150,12 +148,6 @@
       "label": "Controls",
       "category": "World and Assets",
       "platforms": ["android", "apple"]
-    },
-    {
-      "id": "DESTINATIONS",
-      "label": "Destinations",
-      "category": "World and Assets",
-      "platforms": ["android"]
     },
     {
       "id": "SOUND",

@@ -139,7 +139,7 @@ class InSessionDestinationsTest {
     fun slurlWebViewSecurityAndInSessionWiringGuardrailsHold() {
         val splashSrc = loadPackage("app", "app.linkpoint.viewer.ui", symbolName = "SlurlWebView")
         val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer", symbolName = "ViewerHost")
-        val placesSrc = loadPackage("app", "app.linkpoint.viewer.ui", symbolName = "PlacesDrawer")
+        val placesSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val moreSrc = loadPackage("app", "app.linkpoint.viewer.ui", symbolName = "MoreScreen")
         val dialogSrc = loadPackage("app", "app.linkpoint.viewer.ui", symbolName = "ExternalTeleportConfirmDialog")
 

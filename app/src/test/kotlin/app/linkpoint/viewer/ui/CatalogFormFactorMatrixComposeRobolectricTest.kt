@@ -1915,6 +1915,39 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun foldableBook600dpCollapsedAll23CanonicalScreensRespectHingeAndSplitHost() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_book_600dp_collapsed",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                sidePaneVisible = false,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun flat600dpAll23CanonicalScreensRenderWithoutViolations() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "flat_600dp",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w600dp-h800dp-port")
     fun foldableTabletop600dpAll23CanonicalScreensRespectHorizontalHinge() {
         runMatrixAcrossAll23CanonicalScreens(
@@ -2732,9 +2765,9 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             viewportWidthDp = 600f,
             viewportHeightDp = 900f,
             postureKind = DevicePostureKind.BOOK,
-            screenIds = listOf("chat", "world"),
+            screenIds = listOf("chat", "world", "inventory", "more"),
             fontScale = 1.5f,
-            checkMidWordWrap = false,
+            checkMidWordWrap = true,
         )
     }
 
@@ -3354,6 +3387,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "compact_phone_360dp_shell_chrome_lcars_compact",
             "tablet_1024dp_shell_chrome_terminal_standard",
             "foldable_book_600dp",
+            "foldable_book_600dp_collapsed",
             "foldable_book_600dp_font_scale_1.5x",
             "foldable_book_600dp_orbital_hud",
             "foldable_book_600dp_polished_glass",
@@ -3363,6 +3397,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "foldable_tabletop_840dp",
             "foldable_tabletop_840dp_orbital_hud",
             "foldable_tabletop_840dp_polished_glass",
+            "flat_600dp",
             "flat_foldable_720dp",
             "unfolded_foldable_768dp_font_scale_1.5x",
             "unfolded_foldable_768dp_shell_chrome_ime_open",

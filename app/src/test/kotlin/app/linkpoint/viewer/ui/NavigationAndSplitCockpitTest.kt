@@ -21,13 +21,12 @@ class NavigationAndSplitCockpitTest {
     }
 
     @Test
-    fun navDestination_hasCanonicalThirteenItemsAndSixCompactItems() {
-        assertEquals(13, NavDestination.ALL_ITEMS.size)
+    fun navDestination_hasCanonicalTwelveItemsAndSixCompactItems() {
+        assertEquals(12, NavDestination.ALL_ITEMS.size)
         assertEquals(
             listOf(
                 NavDestination.CHAT,
                 NavDestination.FRIENDS,
-                NavDestination.RADAR,
                 NavDestination.GROUPS,
                 NavDestination.MAP,
                 NavDestination.WORLD,
@@ -47,9 +46,9 @@ class NavigationAndSplitCockpitTest {
             listOf(
                 NavDestination.CHAT,
                 NavDestination.FRIENDS,
-                NavDestination.RADAR,
                 NavDestination.MAP,
                 NavDestination.WORLD,
+                NavDestination.INVENTORY,
                 NavDestination.MORE,
             ),
             NavDestination.PRIMARY_ITEMS,
@@ -64,23 +63,22 @@ class NavigationAndSplitCockpitTest {
             listOf(
                 NavDestination.CHAT,
                 NavDestination.FRIENDS,
-                NavDestination.RADAR,
                 NavDestination.MAP,
                 NavDestination.WORLD,
+                NavDestination.INVENTORY,
                 NavDestination.MORE,
             ),
             NavDestination.COMPACT_ITEMS,
         )
-        assertTrue(NavDestination.RADAR.isCompactPrimary)
-        assertFalse(NavDestination.INVENTORY.isCompactPrimary)
+        assertFalse(NavDestination.RADAR.isCompactPrimary)
+        assertTrue(NavDestination.INVENTORY.isCompactPrimary)
         assertFalse(NavDestination.GROUPS.isCompactPrimary)
 
-        assertEquals(5, NavDestination.COMPACT_PIVOT_ITEMS.size)
+        assertEquals(4, NavDestination.COMPACT_PIVOT_ITEMS.size)
         assertEquals(
             listOf(
                 NavDestination.WORLD,
                 NavDestination.CHAT,
-                NavDestination.RADAR,
                 NavDestination.FRIENDS,
                 NavDestination.INVENTORY,
             ),
@@ -93,8 +91,7 @@ class NavigationAndSplitCockpitTest {
         NavDestination.COMPACT_ITEMS.forEach { primary ->
             assertEquals(primary, primary.compactSelection())
         }
-        assertEquals(NavDestination.RADAR, NavDestination.RADAR.compactSelection())
-        assertEquals(NavDestination.MORE, NavDestination.INVENTORY.compactSelection())
+        assertEquals(NavDestination.FRIENDS, NavDestination.RADAR.compactSelection())
         assertEquals(NavDestination.MORE, NavDestination.GROUPS.compactSelection())
         assertNull(NavDestination.RADAR.toCompatMoreSubscreen())
         assertEquals("GROUPS", NavDestination.GROUPS.toCompatMoreSubscreen())
@@ -133,9 +130,9 @@ class NavigationAndSplitCockpitTest {
             listOf(
                 NavDestination.CHAT,
                 NavDestination.FRIENDS,
-                NavDestination.RADAR,
                 NavDestination.GROUPS,
                 NavDestination.WORLD,
+                NavDestination.INVENTORY,
                 NavDestination.MORE,
             ),
             swappedMap,
@@ -143,11 +140,11 @@ class NavigationAndSplitCockpitTest {
         assertEquals(NavDestination.GROUPS, NavDestination.GROUPS.compactSelection(swappedMap))
         assertEquals(NavDestination.MORE, NavDestination.MAP.compactSelection(swappedMap))
 
-        val swappedRadar = NavDestination.resolveCompactItems(NavDestination.RADAR)
-        assertEquals(NavDestination.FRIENDS, NavDestination.RADAR.compactSelection(swappedRadar))
+        val swappedFriends = NavDestination.resolveCompactItems(NavDestination.FRIENDS)
+        assertEquals(NavDestination.MORE, NavDestination.RADAR.compactSelection(swappedFriends))
 
-        assertEquals(NavDestination.ALL_ITEMS.toSet(), LCARS_DESTINATION_CODES.keys)
-        assertEquals(NavDestination.ALL_ITEMS.size, LCARS_DESTINATION_CODES.values.toSet().size)
+        assertTrue(LCARS_DESTINATION_CODES.keys.containsAll(NavDestination.ALL_ITEMS))
+        assertEquals(NavDestination.entries.size, LCARS_DESTINATION_CODES.values.toSet().size)
         LCARS_DESTINATION_CODES.values.forEach { code -> assertTrue(code.isNotBlank()) }
     }
 
@@ -380,6 +377,8 @@ class NavigationAndSplitCockpitTest {
             "RootLcarsShell.kt",
             "RootOrbitalShell.kt",
             "DesignPackShells.kt",
+            "PipBoyConsoleShell.kt",
+            "StargateCommandShell.kt",
             "ClassicAppShells.kt",
             "CanonicalPackShells.kt",
         ).forEach { fileName ->
@@ -421,7 +420,7 @@ class NavigationAndSplitCockpitTest {
 
         val moreSrc = uiSource("MoreScreens.kt")
         assertTrue(moreSrc.contains("MoreScreen.TRANSACTIONS"))
-        assertTrue(moreSrc.contains("MoreScreen.TELEPORT"))
+        assertTrue(moreSrc.contains("MoreScreen.PLACES"))
         assertTrue(moreSrc.contains("MoreScreen.OFFLINE_GRID"))
         assertTrue(moreSrc.contains("MoreScreen.GRID_CONSOLE"))
 

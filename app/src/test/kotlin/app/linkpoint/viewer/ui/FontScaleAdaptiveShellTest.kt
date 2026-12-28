@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.effectiveFontScale
@@ -28,6 +29,8 @@ class FontScaleAdaptiveShellTest {
     }
 
     private fun uiFile(relativePath: String): String = File(repoRoot(), "app/src/main/kotlin/app/linkpoint/viewer/ui/$relativePath").readText()
+
+    private fun uiPackageSource(): String = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
     private fun sliceFunction(
         src: String,
@@ -406,7 +409,7 @@ class FontScaleAdaptiveShellTest {
         val rootNav = uiFile("RootNavChromeShells.kt")
         val rootOrbital = uiFile("RootOrbitalShell.kt")
         val canonical = uiFile("CanonicalPackShells.kt")
-        val design = uiFile("DesignPackShells.kt")
+        val design = uiPackageSource()
         val classic = uiFile("ClassicAppShells.kt")
 
         val expectedCompactBarShells =
@@ -508,7 +511,7 @@ class FontScaleAdaptiveShellTest {
         val lcarsSections = uiFile("LcarsSplitFrameSections.kt")
         val rootOrbital = uiFile("RootOrbitalShell.kt")
         val canonical = uiFile("CanonicalPackShells.kt")
-        val design = uiFile("DesignPackShells.kt")
+        val design = uiPackageSource()
         val classic = uiFile("ClassicAppShells.kt")
 
         val shellsWithAdaptiveRails =
@@ -905,7 +908,7 @@ class FontScaleAdaptiveShellTest {
         val rootNav = uiFile("RootNavChromeShells.kt")
         val rootOrbital = uiFile("RootOrbitalShell.kt")
         val lcarsSections = uiFile("LcarsSplitFrameSections.kt")
-        val design = uiFile("DesignPackShells.kt")
+        val design = uiPackageSource()
         val classic = uiFile("ClassicAppShells.kt")
 
         val frostedAndModernShells = listOf(
@@ -928,8 +931,9 @@ class FontScaleAdaptiveShellTest {
 
         val pspXmbBody = sliceFunction(classic, "internal fun PspXmbShell(")
         assertTrue(
-            "PspXmbShell must keep portrait pivot strip visibility gated on !compactPolicy.collapseHeaderToSingleLine",
-            "!compactPolicy.useStartRail && !compactPolicy.collapseHeaderToSingleLine" in pspXmbBody,
+            "PspXmbShell must gate portrait pivot strip visibility via RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT using compactPolicy.collapseHeaderToSingleLine",
+            "RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT" in pspXmbBody &&
+                "compactPolicy.collapseHeaderToSingleLine" in pspXmbBody,
         )
     }
 }

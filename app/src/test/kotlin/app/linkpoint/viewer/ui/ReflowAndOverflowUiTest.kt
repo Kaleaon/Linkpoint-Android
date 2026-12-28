@@ -100,15 +100,9 @@ class ReflowAndOverflowUiTest {
         val src = listOf("RootHeaderActions.kt", "RootLcarsShell.kt").joinToString("\n", transform = ::uiFile)
         val lcarsPrimitivesSrc = uiFile("components/LcarsPrimitives.kt")
         assertTrue(src.contains("shouldCollapseHeaderActions("))
-        assertTrue(src.contains("topbar_sound_button"))
-        assertTrue(src.contains("topbar_account_hub_button"))
-        assertTrue(src.contains("account_hub_balance_button"))
-        assertTrue(src.contains("account_hub_appearance_button"))
-        assertTrue(src.contains("sound_sheet_master_mute_toggle"))
-        assertFalse(
-            "HeaderActionIcons must not render a standalone balance pill or overflow menu button",
-            src.contains("topbar_balance_pill") || src.contains("topbar_more_actions_button"),
-        )
+        // Three-slot header tags (topbar_sound_button, topbar_account_hub_button, account_hub_*,
+        // sound_sheet_master_mute_toggle) and removal of legacy topbar_balance_pill /
+        // topbar_more_actions_button are verified behaviorally in HeaderThreeSlotAndSixTabRailContractTest.
         assertTrue(lcarsPrimitivesSrc.contains(".height(IntrinsicSize.Min)"))
         assertFalse(
             "LcarsSplitFrameShell must not hard-clip its top bar to .height(58.dp)",
@@ -139,7 +133,11 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun voiceAndErrorRecoveryPanelsAvoidNestedScrollTraps() {
-        val voiceSrc = uiFile("VoiceUi.kt")
+        val voiceSrc = listOf(
+            "VoiceUi.kt",
+            "VoiceControlsSheet.kt",
+            "ChatVoiceBar.kt",
+        ).joinToString("\n") { uiFile(it) }
         assertTrue(voiceSrc.contains("scrollableBody = true"))
         assertFalse(
             "VoiceControlsSheet must not nest a LazyColumn inside a vertically scrollable panel",

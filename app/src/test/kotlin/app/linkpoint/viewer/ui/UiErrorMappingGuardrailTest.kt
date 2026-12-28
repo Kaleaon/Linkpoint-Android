@@ -38,6 +38,8 @@ class UiErrorMappingGuardrailTest {
             "MeshUploadImageIngestion.kt",
             "BuildStudioContentsTab.kt",
             "SnapshotPreviewSheet.kt",
+            "SnapshotPreviewSections.kt",
+            "SnapshotPreviewMediaSupport.kt",
             "GroupAdminPanels.kt",
             "CameraTextureCaptureDialog.kt",
             "BomLayerManagerTab.kt",

@@ -74,6 +74,11 @@ class PhototoolsCompositionAndCustomResolutionComposeTest {
             }
         }
 
+        // Expand Format & Resolution and Composition Guides accordions
+        val _ = composeRule.onNodeWithTag("phototools_accordion_capture_format").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("phototools_accordion_capture_guides").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
         // Guide chips toggle state cleanly
         val _ = composeRule.onNodeWithTag("phototools_guide_off").performScrollTo().assertIsSelected()
         val _ = composeRule.onNodeWithTag("phototools_guide_rule_of_thirds").performScrollTo().performClick()
@@ -311,6 +316,11 @@ class PhototoolsCompositionAndCustomResolutionComposeTest {
         val _ = composeRule.onNodeWithTag("phototools_mode_video").performClick()
         composeRule.waitForIdle()
         assertEquals(PhototoolsCaptureMode.VIDEO, captureMode)
+
+        // Expand Composition Guides and Video & Replay accordions
+        val _ = composeRule.onNodeWithTag("phototools_accordion_capture_guides").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("phototools_accordion_capture_video").performScrollTo().performClick()
+        composeRule.waitForIdle()
 
         // Aspect frame mask toggle and composition guides are visible in VIDEO mode
         val _ = composeRule.onNodeWithTag("phototools_frame_mask_chip")

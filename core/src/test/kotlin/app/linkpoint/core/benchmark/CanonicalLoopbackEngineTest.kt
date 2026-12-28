@@ -2,6 +2,8 @@ package app.linkpoint.core.benchmark
 
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyMaterialCodec
 import app.linkpoint.core.scene.LlMesh
@@ -10,6 +12,7 @@ import app.linkpoint.core.scene.ObjectDecoder
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -199,6 +202,40 @@ class CanonicalLoopbackEngineTest {
             assertEquals(tier.id, contract.tierId)
             assertEquals(manifestSha, contract.manifestSha256)
             assertEquals(fingerprints[tier.id], contract.tierFingerprint)
+        }
+    }
+
+    @Test
+    fun teleportChurnFixturePositionsAreFramedAtPortraitAndSquareAspects() {
+        val tier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID)
+        val positions = CanonicalLoopbackEngine.fixtureObjectPositions(tier)
+        assertEquals(tier.totalPrimCount + tier.remoteAvatarCount, positions.size)
+
+        val avatar = Vec3(122f, 122f, 26f)
+        val defaultFrustum = FrustumCuller.fromCamera(CameraRig().resolveMono(avatar), aspect = 0.5f)
+        assertTrue(
+            "Default avatar-centered view should exclude some canonical soak objects",
+            positions.any { !defaultFrustum.intersectsSphere(it, 2f) },
+        )
+
+        val center = Vec3(
+            (positions.minOf { it.x } + positions.maxOf { it.x }) * 0.5f,
+            (positions.minOf { it.y } + positions.maxOf { it.y }) * 0.5f,
+            (positions.minOf { it.z } + positions.maxOf { it.z }) * 0.5f,
+        )
+        val rig = CameraRig()
+        rig.focusOn(center, focusDistance = 40f)
+        rig.yaw = (Math.PI / 2.0).toFloat()
+        rig.pitch = 1.1f
+        rig.fovDegrees = 60f
+        rig.rollDegrees = 0f
+
+        for (aspect in listOf(0.5f, 1f)) {
+            val frustum = FrustumCuller.fromCamera(rig.resolveMono(avatar), aspect = aspect)
+            assertTrue(
+                "Framed view must include all ${positions.size} teleport-churn objects at aspect $aspect",
+                positions.all { frustum.intersectsSphere(it, 0f) },
+            )
         }
     }
 }
