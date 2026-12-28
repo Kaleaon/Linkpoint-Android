@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -59,11 +60,13 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -346,15 +349,13 @@ fun AvatarHealthSheet(
         val displayStatus = statusMessage ?: if (!isConnected) offlineHint else null
         val displayStatusIsError = if (statusMessage != null) statusIsError else !isConnected
         if (displayStatus != null) {
-            Text(
-                text = displayStatus,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (displayStatusIsError) cs.error else cs.onSurfaceVariant,
-                textAlign = TextAlign.Center,
+            ThemedInlineStatusBanner(
+                message = displayStatus,
+                tone = if (displayStatusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.NEUTRAL,
+                textStyle = MaterialTheme.typography.labelMedium,
+                liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier
-                    .fillMaxWidth()
                     .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
-                    .linkpointPoliteStatus()
                     .testTag("avatar_health_status"),
             )
         }

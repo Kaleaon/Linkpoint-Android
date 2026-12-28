@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -242,6 +243,7 @@ internal fun FolderGridCard(
     onOpenActions: () -> Unit,
     onToggleSelect: () -> Unit = {},
     onEnterMultiSelect: () -> Unit = {},
+    onFocused: (() -> Unit)? = null,
 ) {
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
     val isPipBoyFocused = isPipBoy && isFocused
@@ -263,6 +265,11 @@ internal fun FolderGridCard(
     val isUserProtected = inv.isUserProtectedFolder(folder.id)
     val showSuitcaseBadge = isOpenSimGrid && folder.isSuitcase
     val highlightTagModifier = if (isHighlighted) Modifier.testTag("inventory_highlighted_row") else Modifier
+    val focusModifier = if (isPipBoy && !isMultiSelectMode && !busy && onFocused != null) {
+        Modifier.onFocusChanged { state -> if (state.isFocused) onFocused() }
+    } else {
+        Modifier
+    }
     val interactionModifier = if (isMultiSelectMode) {
         Modifier.audioToggleable(
             value = isSelected,
@@ -301,6 +308,7 @@ internal fun FolderGridCard(
         contentPadding = LocalLinkpointDensity.current.cardContentPadding,
         modifier = Modifier
             .fillMaxWidth()
+            .then(focusModifier)
             .then(interactionModifier)
             .testTag("inventory_grid_folder_${folder.id}"),
     ) {

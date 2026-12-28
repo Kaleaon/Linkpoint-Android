@@ -2400,6 +2400,10 @@ class ViewerHost(
 
     @Volatile internal var activeSessionResidentName: String = prefs.rememberedName
 
+    /** Bumps even when two consecutive logins reach the same named region/grid. */
+    val spatialPinAccountEpoch = MutableStateFlow(0L)
+    @Volatile internal var spatialPinLoginResidentId: UUID? = null
+
     internal val sessionPersistenceScopeTracker = SessionPersistenceScopeTracker()
 
     /** Monotonic revision bumped whenever per-account cached favorites are updated or cleared. */
@@ -2634,6 +2638,7 @@ class ViewerHost(
     ).also { groupNoticeDigestCacheStoreRef = it }
     internal val groupNoticeDigestMemoryLock = Any()
     private var digestScopeGeneration = 0L
+
     @Volatile
     internal var loadedDigestConnection: DigestConnectionScope? = null
         private set
@@ -4267,6 +4272,7 @@ class ViewerHost(
     val companionSessionManager: CompanionSessionManager = CompanionSessionManager(
         parentScope = scope,
         activePrimaryAccountScope = ::activePrimaryCompanionScope,
+        activePrimaryCanonicalAccountScope = ::activePrimaryCanonicalCompanionScope,
         endpointPolicyForGrid = ::endpointPolicyForGrid,
         sessionFactory = { grid, _, gridPolicy, sessionScope ->
             val (compCapHttp, compEqHttp) = companionHttpClientsFor(grid, gridPolicy)
@@ -4302,7 +4308,10 @@ class ViewerHost(
                 criticalRead = true,
             )
             val result = LoginClient.login(compCapHttp, req, endpointPolicy = gridPolicy)
-            result.mfaHash?.let { prefs.saveMfaHash(grid.key, profile.residentName, it) }
+            val currentGrid = Grid.byKey(profile.gridKey, customGrids.value)
+            if (sameCompanionGridEndpoint(grid, currentGrid)) {
+                result.mfaHash?.let { prefs.saveMfaHash(grid.key, profile.residentName, it) }
+            }
             result
         },
         listener = object : CompanionEventListener {
@@ -4414,12 +4423,20 @@ class ViewerHost(
         autoReconnectEnabledProvider = { autoReconnect.value },
         credentialsProvider = { profile ->
             val targetGrid = Grid.byKey(profile.gridKey, customGrids.value)
-            CompanionReconnectCredentials(
-                grid = targetGrid,
-                password = prefs.savedPassword(profile.gridKey, profile.residentName),
-                mfaHash = prefs.mfaHash(profile.gridKey, profile.residentName),
-                tosAccepted = prefs.tosAccepted(targetGrid.key),
-            )
+            // Grid.byKey intentionally defaults to Agni for UI selection. Never use
+            // that fallback to transmit a removed custom grid's saved credentials.
+            if (profile.gridKey != targetGrid.key &&
+                !(profile.gridKey == Grid.LEGACY_MOCK_KEY && targetGrid.key == Grid.LOCAL.key)
+            ) {
+                null
+            } else {
+                CompanionReconnectCredentials(
+                    grid = targetGrid,
+                    password = prefs.savedPassword(profile.gridKey, profile.residentName),
+                    mfaHash = prefs.mfaHash(profile.gridKey, profile.residentName),
+                    tosAccepted = prefs.tosAccepted(targetGrid.key),
+                )
+            }
         },
         withWakeLock = { reason, block ->
             powerAndWifiLocks.withWakeLock(reason) {
@@ -6348,8 +6365,7 @@ class ViewerHost(
         }
     }
 
-    private fun filterDigestSnapshotForMembership(snapshot: GroupNoticeDigestSnapshot?): GroupNoticeDigestSnapshot? =
-        snapshot?.forEligibleGroups(session.groups.value.filter { it.acceptNotices }.mapTo(HashSet()) { it.id })
+    private fun filterDigestSnapshotForMembership(snapshot: GroupNoticeDigestSnapshot?): GroupNoticeDigestSnapshot? = snapshot?.forEligibleGroups(session.groups.value.filter { it.acceptNotices }.mapTo(HashSet()) { it.id })
 
     fun isDigestSnapshotCurrent(snapshot: GroupNoticeDigestSnapshot?): Boolean = synchronized(groupNoticeDigestMemoryLock) {
         val connection = currentDigestConnectionScope() ?: return@synchronized false
@@ -9368,6 +9384,18 @@ class ViewerHost(
 
     fun activeSpatialPinAccountScope(): String = resolveActiveSpatialPinAccountScope()
 
+    /** Only a currently connected account and matching grid namespace may publish world pins. */
+    fun currentSpatialPinRenderScope(): SpatialPinRenderScope? = resolveSpatialPinRenderScope(
+        connected = session.state.value == ConnectionState.CONNECTED,
+        expectedResidentId = spatialPinLoginResidentId,
+        residentId = session.selfId,
+        accountScope = resolveActiveAccountScopeOrNull(),
+        sessionGrid = prefs.canonicalGridCacheKey(activeSessionGridKey, prefs.loadCustomGrids()),
+        activeGrid = activeGridCacheKey.value,
+        region = session.region.value,
+        accountEpoch = spatialPinAccountEpoch.value,
+    )
+
     fun updateMiniMapRegionPins(pins: List<SpatialPin>) {
         val mapped = pins.map { pin ->
             MiniMapSpatialPin(
@@ -10653,6 +10681,8 @@ class ViewerHost(
     fun activeAccountKey(): String = activeAccountKeyImpl()
 
     internal fun activePrimaryCompanionScope(): String = activePrimaryCompanionScopeImpl()
+
+    internal fun activePrimaryCanonicalCompanionScope(): String = activePrimaryCanonicalCompanionScopeImpl()
 
     /** Load and apply the persisted custom Favorites order for the active avatar and grid. */
     fun syncFavoriteLandmarkOrderFromPrefs() = syncFavoriteLandmarkOrderFromPrefsImpl()
