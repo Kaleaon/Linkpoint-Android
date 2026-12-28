@@ -1588,6 +1588,40 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             for idx, s in enumerate(checks_steps)
             if isinstance(s, dict) and s.get("name") == "Save Gradle configuration cache (app-checks)"
         )
+        self.assertIn("warmup-verification-dependencies", checks_by_id)
+        warmup_idx, warmup_step = checks_by_id["warmup-verification-dependencies"]
+        self.assertGreater(
+            warmup_idx,
+            save_config_idx,
+            "Dependency warm-up step must run after saving app-checks Gradle configuration cache",
+        )
+        warmup_if = str(warmup_step.get("if") or "")
+        self.assertEqual(
+            warmup_if,
+            "needs.detect-changes.outputs.app == 'true' && github.event_name != 'pull_request'",
+        )
+        self.assertTrue(_excludes_pull_request(warmup_if))
+        warmup_run = str(warmup_step.get("run") or "")
+        for flag in (
+            "--init-script tools/ci/gradle-cache-retention.init.gradle.kts",
+            ":app:resolveVerificationDependencies",
+            "-Plinkpoint.enableSpotless=false",
+            "-Dorg.gradle.unsafe.isolated-projects=false",
+            "--no-configuration-cache",
+            "--dependency-verification=strict",
+            "--no-daemon",
+        ):
+            self.assertIn(flag, warmup_run)
+        restore_config_step = next(
+            s
+            for s in checks_steps
+            if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-gradle-config-cache"
+        )
+        self.assertNotIn(
+            ":app:resolveVerificationDependencies",
+            str((restore_config_step.get("with") or {}).get("task-signature") or ""),
+            "app-checks config-cache task-signature must stay isolated from the non-PR dependency warm-up step",
+        )
         isolated_steps = [
             (idx, s)
             for idx, s in enumerate(checks_steps)
