@@ -154,7 +154,7 @@ class PhototoolsTierCapsComposeTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         val previousLook = host.cinematicLook.value
-        host.updateCinematicLook(CinematicLookSettings.DEFAULT)
+        host.auroraWeather.updateCinematicLook(CinematicLookSettings.DEFAULT)
         try {
             composeRule.setContent {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -182,7 +182,7 @@ class PhototoolsTierCapsComposeTest {
             val _ = composeRule.onNodeWithTag("phototools_vignette_roundness").performScrollTo().assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("phototools_vignette_feather").performScrollTo().assertIsDisplayed()
         } finally {
-            host.updateCinematicLook(previousLook)
+            host.auroraWeather.updateCinematicLook(previousLook)
         }
     }
 }

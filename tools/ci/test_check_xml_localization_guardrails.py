@@ -275,9 +275,665 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
 
+    def test_rejects_direct_split_catalog_open_in_app_tests(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_minimal_valid_repo(root)
+            bad_test = root / "app/src/test/kotlin/app/linkpoint/viewer/ui/BadCatalogTest.kt"
+            bad_test.parent.mkdir(parents=True, exist_ok=True)
+            bad_test.write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "import java.io.File\n"
+                "class BadCatalogTest {\n"
+                '    fun load() = File(File("app/src/main/res/values"), "strings_shell.xml").readText()\n'
+                '    fun load2() = resolveAppFile("src/main/res/values/strings_world.xml").readText()\n'
+                "}\n",
+                encoding="utf-8",
+            )
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[direct-split-catalog-open]", result.stderr)
+            self.assertIn(
+                "app/src/test/kotlin/app/linkpoint/viewer/ui/BadCatalogTest.kt:4",
+                result.stderr,
+            )
+            self.assertIn(
+                "app/src/test/kotlin/app/linkpoint/viewer/ui/BadCatalogTest.kt:5",
+                result.stderr,
+            )
+
+    def test_allows_shared_helper_comments_and_synthetic_writes_in_app_tests(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_minimal_valid_repo(root)
+            good_test = root / "app/src/test/kotlin/app/linkpoint/viewer/ui/GoodCatalogTest.kt"
+            good_test.parent.mkdir(parents=True, exist_ok=True)
+            good_test.write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "class GoodCatalogTest {\n"
+                "    // Loaded from values-de/strings_shell.xml\n"
+                '    fun ok1(resDir: File) = resolveLocaleCatalogFile(resDir, "values", "strings_shell.xml").readText()\n'
+                '    fun ok2() = resolveAppLocaleCatalogFile("src/main/res/values/strings_world.xml").readText()\n'
+                '    fun ok3() = readAppLocaleCatalogText("src/main/res/values/strings_settings.xml")\n'
+                '    fun ok4(tmpDir: File) = File(tmpDir, "strings_example.xml").writeText("<resources/>")\n'
+                "}\n",
+                encoding="utf-8",
+            )
+            helper_file = root / guard.SHARED_LOCALE_CATALOG_HELPER_REL_PATH
+            helper_file.parent.mkdir(parents=True, exist_ok=True)
+            helper_file.write_text(
+                "package app.linkpoint.viewer\n"
+                'fun helperTest(dir: File) = File(dir, "strings_shell.xml")\n',
+                encoding="utf-8",
+            )
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
+    def test_rejects_dropped_sentence_in_multi_sentence_warning(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            base_xml = res_dir / "values/strings.xml"
+            base_xml.write_text(
+                base_xml.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    '    <string name="rotate_token_warning">Immediately invalidates the current Bearer token. '
+                    "Connected MCP clients will need the new token to reconnect.</string>\n</resources>",
+                ),
+                encoding="utf-8",
+            )
+            valid_by_locale = {
+                "values-es": "Invalida inmediatamente el token Bearer actual. Los clientes conectados necesitarán el nuevo token.",
+                "values-pt-rBR": "Os clientes conectados do MCP precisarão do novo token para se reconectar.",
+                "values-fr": "Invalide immédiatement le jeton Bearer actuel. Les clients connectés auront besoin du nouveau jeton.",
+                "values-de": "Macht das aktuelle Bearer-Token sofort ungültig. Verbundene Clients benötigen das neue Token.",
+                "values-it": "Invalida immediatamente il token Bearer attuale. I client connessi avranno bisogno del nuovo token.",
+                "values-ru": "Немедленно аннулирует текущий Bearer-токен. Подключённым клиентам потребуется новый токен.",
+                "values-ja": "現在のBearerトークンを即座に無効化します。接続されたクライアントは新しいトークンが必要です。",
+                "values-ko": "현재 Bearer 토큰을 즉시 무효화합니다. 연결된 클라이언트는 새 토큰이 필요합니다.",
+                "values-zh-rCN": "立即使当前 Bearer 令牌失效。已连接的客户端需要新令牌才能重新连接。",
+                "values-ar": "يُبطل رمز Bearer الحالي فورًا. سيحتاج العملاء المتصلون إلى الرمز الجديد لإعادة الاتصال.",
+            }
+            for loc, val in valid_by_locale.items():
+                loc_xml = res_dir / loc / "strings.xml"
+                loc_xml.write_text(
+                    loc_xml.read_text(encoding="utf-8").replace(
+                        "</resources>",
+                        f'    <string name="rotate_token_warning">{val}</string>\n</resources>',
+                    ),
+                    encoding="utf-8",
+                )
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[truncated_translation]", result.stderr)
+            self.assertIn("values-pt-rBR/strings.xml:string:rotate_token_warning", result.stderr)
+
+    def test_rejects_short_long_prose_and_allows_concise_cjk_translations(self) -> None:
+        base_long = (
+            "Active during spatial voice when Push-to-Talk is enabled. "
+            "Headset Button works in the background; Volume Down and Volume Up work in the foreground only, "
+            "and the other volume button keeps normal system volume."
+        )
+        # Concise Japanese and Simplified Chinese full translations pass script-family ratio thresholds.
+        self.assertIsNone(
+            guard.find_truncation_reason(
+                "values-ja",
+                "social_voice_hardware_ptt_hint",
+                base_long,
+                "プッシュツートーク有効時の空間音声で使用されます。ヘッドセットボタンはバックグラウンドでも動作します。音量下と音量上はフォアグラウンドでのみ動作し、もう一方の音量ボタンは通常のシステム音量を維持します。",
+            )
+        )
+        self.assertIsNone(
+            guard.find_truncation_reason(
+                "values-zh-rCN",
+                "social_voice_hardware_ptt_hint",
+                base_long,
+                "启用按键通话时在空间语音中生效。耳机按键在后台也可用；音量减和音量加仅在前台生效，另一个音量键保持正常的系统音量控制。",
+            )
+        )
+        # Stale shorter translations fail in both Latin and CJK locales.
+        self.assertIsNotNone(
+            guard.find_truncation_reason(
+                "values-fr",
+                "social_voice_hardware_ptt_hint",
+                base_long,
+                "Actif pendant la voix spatiale lorsque Pousser pour parler est activé. "
+                "L\\'autre bouton de volume conserve le volume normal du système.",
+            )
+        )
+        self.assertIsNotNone(
+            guard.find_truncation_reason(
+                "values-zh-rCN",
+                "social_voice_hardware_ptt_hint",
+                base_long,
+                "启用按键通话时在空间语音中生效。另一个音量键保持正常的系统音量控制。",
+            )
+        )
+
+    def test_sentence_counter_ignores_urls_decimals_ellipses_and_placeholders(self) -> None:
+        self.assertEqual(
+            guard.count_sentences("Connect to https://grid.example.com:8002/login via 127.0.0.1 for %1$s..."),
+            1,
+        )
+        self.assertEqual(
+            guard.count_sentences("Requires OpenGL ES 3.0+ (est. ~1.5 ms). Tap Retry to continue."),
+            2,
+        )
+        self.assertEqual(
+            guard.count_sentences("1. Uses scoped TLS only for *.lovense.club endpoints."),
+            1,
+        )
+        self.assertEqual(
+            guard.count_sentences("Wear Firestorm LSL Bridge or name the prim #Linkpoint LSL Bridge v1.0."),
+            1,
+        )
+
+    def test_rejects_arabic_hallucinated_prefix_and_glossary_mistranslations(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            cases = [
+                ("bad_ar_prefix", "Anti-aliasing modes require Filament PBR", "values-ar", "(أ) تتطلب أوضاع تنعيم الحواف محرك Filament PBR"),
+                ("bad_ar_aa", "Anti-aliasing modes require Filament PBR", "values-ar", "وسائل مكافحة التأشيرات تتطلب محرك Filament PBR"),
+                ("bad_ar_sim", "Waiting for simulator confirmation…", "values-ar", "في انتظار تأكيد المحفز…"),
+                ("bad_ar_parcel", "You do not have permission to edit this parcel.", "values-ar", "ليس لديك إذن لتحرير هذا الطرد"),
+                ("bad_ar_cache", "Deletes all cached files.", "values-ar", "تحذف جميع الملفات المخبأة."),
+                ("bad_zh_uv", "Converting geometries and UVs to glTF", "values-zh-rCN", "将几何美图和紫外线转换为 glTF"),
+                ("bad_ja_free_orbit", "Free Orbit", "values-ja", "無料の軌道"),
+                ("bad_ko_free_orbit", "Free Orbit", "values-ko", "무료 궤도"),
+                ("bad_fr_headroom", "Minimum Free Disk Space Headroom: %1$s", "values-fr", "Salle de tête d\\'espace disque libre minimum: %1$s"),
+            ]
+            for name, base_text, target_locale, bad_text in cases:
+                append_string("values", name, base_text)
+                append_string(target_locale, name, bad_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[arabic_hallucinated_alif_prefix]", result.stderr)
+            self.assertIn("[glossary_jargon_mistranslation]", result.stderr)
+            self.assertIn("[glossary_ar_domain_mistranslation]", result.stderr)
+            self.assertIn("[glossary_free_or_headroom_mistranslation]", result.stderr)
+            for name, _, target_locale, _ in cases:
+                self.assertIn(f"{target_locale}/strings.xml:string:{name}", result.stderr)
+
+    def test_allows_valid_domain_terms_and_non_corrupt_contextual_uses(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            # Legitimate contextual uses that must NOT trigger false positives:
+            # 1. Arabic "طرد" for "Eject ... on parcels"
+            # 2. Arabic "مجاني" for "Free Upload" (cost-free, not free storage/orbit)
+            # 3. Arabic "المخبأ" when English does not mention cache
+            # 4. Chinese "紫外线" when English says ultraviolet (not UV coordinates)
+            good_cases = [
+                ("ar_eject_parcel", "Eject and freeze residents on parcels", "values-ar", "طرد وتجميد المقيمين في القطع"),
+                ("ar_free_upload", "Free Upload", "values-ar", "رفع مجاني"),
+                ("ar_secret_hideout", "Discover the secret hideout", "values-ar", "اكتشف المخبأ السري"),
+                ("zh_ultraviolet", "Ambient ultraviolet intensity", "values-zh-rCN", "环境紫外线强度"),
+            ]
+            for name, base_text, target_locale, good_text in good_cases:
+                append_string("values", name, base_text)
+                append_string(target_locale, name, good_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
+    def test_financial_balance_glossary_rejects_equilibrium_and_allows_non_financial(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            bad_cases = [
+                ("bad_de_balance", "Insufficient balance: you need %1$s but have %2$s.", "values-de", "Unzureichendes Gleichgewicht: Sie benötigen %1$s, haben aber %2$s."),
+                ("bad_es_balance", "Insufficient balance: short by L$ %1$s", "values-es", "Equilibrio insuficiente: faltan L$ %1$s"),
+                ("bad_fr_balance", "Refresh Balance", "values-fr", "Restaurer l\\'équilibre"),
+                ("bad_pt_balance", "Balance: %1$s", "values-pt-rBR", "Equilíbrio: %1$s"),
+                ("bad_zh_balance", "Live balance &amp; session transfer log", "values-zh-rCN", "实时平衡与会话转账日志"),
+                ("bad_ar_balance", "Insufficient balance: you need %1$s but have %2$s.", "values-ar", "توازن غير كاف: تحتاج إلى %1$s ولكن لديك %2$s."),
+            ]
+            for name, base_text, target_locale, bad_text in bad_cases:
+                append_string("values", name, base_text)
+                append_string(target_locale, name, bad_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[glossary_financial_balance_mistranslation]", result.stderr)
+            for name, _, target_locale, _ in bad_cases:
+                self.assertIn(f"{target_locale}/strings.xml:string:{name}", result.stderr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            good_cases = [
+                ("ok_zh_white_balance", "White Balance", "values-zh-rCN", "白平衡"),
+                ("ok_ar_white_balance", "White Balance", "values-ar", "توازن اللون الأبيض"),
+                (
+                    "ok_fr_sharpness_balance",
+                    "Caps decoded texture size to balance sharpness and memory",
+                    "values-fr",
+                    "Limite la taille des textures pour équilibrer netteté et mémoire",
+                ),
+                (
+                    "ok_zh_sharpness_balance",
+                    "Caps decoded texture size to balance sharpness and memory",
+                    "values-zh-rCN",
+                    "限制纹理尺寸以平衡清晰度与内存占用",
+                ),
+                (
+                    "ok_fr_vsync_balance",
+                    "Dynamically balances frame latency and tearing prevention",
+                    "values-fr",
+                    "Équilibre dynamiquement latence et anti-déchirement",
+                ),
+            ]
+            for name, base_text, target_locale, good_text in good_cases:
+                append_string("values", name, base_text)
+                append_string(target_locale, name, good_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
+    def test_parcel_glossary_rejects_postal_packages_and_allows_land_terms(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            bad_cases = [
+                ("bad_de_parcel_compound_suffix", "Loading parcel details…", "values-de", "Angaben zum Ladepaket …"),
+                ("bad_de_parcel_compound_prefix", "Waiting for parcel data from the region…", "values-de", "Warten auf Paketdaten aus der Region…"),
+                ("bad_ko_parcel", "Loading parcel details…", "values-ko", "선적 소포 세부사항…"),
+                ("bad_ja_parcel", "Loading parcel details…", "values-ja", "積み荷の小包の細部…"),
+                ("bad_zh_parcel", "Loading parcel details…", "values-zh-rCN", "正在装入包裹细节…"),
+                ("bad_fr_parcel", "Loading parcel details…", "values-fr", "Chargement des détails du colis…"),
+                ("bad_es_parcel", "Loading parcel details…", "values-es", "Cargando detalles del paquete…"),
+                ("bad_pt_parcel_encomenda", "Loading parcel details…", "values-pt-rBR", "Carregando detalhes de encomendas…"),
+                ("bad_pt_parcel_pacote", "You do not have permission to edit this parcel.", "values-pt-rBR", "Você não tem permissão para editar este pacote."),
+            ]
+            for name, base_text, target_locale, bad_text in bad_cases:
+                append_string("values", name, base_text)
+                append_string(target_locale, name, bad_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[glossary_parcel_mistranslation]", result.stderr)
+            for name, _, target_locale, _ in bad_cases:
+                self.assertIn(f"{target_locale}/strings.xml:string:{name}", result.stderr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            good_cases = [
+                ("ok_de_parcel", "Loading parcel details…", "values-de", "Parzellendetails werden geladen…"),
+                ("ok_ko_parcel", "Loading parcel details…", "values-ko", "구획 세부 정보 불러오는 중…"),
+                ("ok_ja_parcel", "Loading parcel details…", "values-ja", "区画の詳細を読み込み中…"),
+                ("ok_zh_parcel", "Loading parcel details…", "values-zh-rCN", "正在加载地块详情…"),
+                ("ok_fr_parcel", "Loading parcel details…", "values-fr", "Chargement des détails de la parcelle…"),
+                ("ok_es_parcel", "Loading parcel details…", "values-es", "Cargando detalles de la parcela…"),
+                ("ok_pt_parcel", "Loading parcel details…", "values-pt-rBR", "Carregando detalhes da parcela…"),
+                ("ok_de_parcel_packet", "UDP packet rate for parcel updates", "values-de", "UDP-Paketrate für Parzellenaktualisierungen"),
+                ("ok_es_parcel_packet", "UDP packet rate for parcel updates", "values-es", "Tasa de paquetes UDP para actualizaciones de la parcela"),
+                ("ok_pt_parcel_package", "Install package for parcel tools", "values-pt-rBR", "Instalar pacote para ferramentas da parcela"),
+            ]
+            for name, base_text, target_locale, good_text in good_cases:
+                append_string("values", name, base_text)
+                append_string(target_locale, name, good_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
+    def test_second_life_domain_glossary_rules_and_arabic_diacritic_stripping(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            bad_cases = [
+                ("bad_ar_bake_diacritic", "Baking appearance…", "values-ar", "جارٍ خَبز المظهر…", "glossary_bake_culinary_mistranslation"),
+                ("bad_de_bake", "Baking appearance…", "values-de", "Aussehen wird gebacken…", "glossary_bake_culinary_mistranslation"),
+                ("bad_es_bake", "Baking appearance…", "values-es", "Horneando apariencia…", "glossary_bake_culinary_mistranslation"),
+                ("bad_fr_bake", "Baking appearance…", "values-fr", "Cuisson de l\\'apparence…", "glossary_bake_culinary_mistranslation"),
+                ("bad_pt_bake_grid", "Requesting grid bake…", "values-pt-rBR", "Solicitando grelha de bolo…", "glossary_bake_culinary_mistranslation"),
+                ("bad_zh_bake", "Requesting grid bake…", "values-zh-rCN", "正在请求网格烘烤…", "glossary_bake_culinary_mistranslation"),
+                ("bad_ar_save_diacritic", "Save to Device", "values-ar", "أنقذْ الجهاز", "glossary_save_rescue_mistranslation"),
+                ("bad_ar_saved_diacritic", "Clear saved passwords?", "values-ar", "مسح كلمات السر المُنقذة؟", "glossary_save_rescue_mistranslation"),
+                ("bad_de_save", "Saving…", "values-de", "Rettung…", "glossary_save_rescue_mistranslation"),
+                ("bad_es_save_wear", "Saving wearable…", "values-es", "Salvar el desgaste…", "glossary_save_rescue_mistranslation"),
+                ("bad_de_wear", "Wear / Add", "values-de", "Abnutzung/Zufügen", "glossary_wear_abrasion_mistranslation"),
+                ("bad_fr_wear", "Outfits, wear &amp; shape", "values-fr", "Combinaisons, usure et forme", "glossary_wear_abrasion_mistranslation"),
+                ("bad_ja_wear", "Wear / Add", "values-ja", "摩耗/加えて下さい", "glossary_wear_abrasion_mistranslation"),
+                ("bad_pt_wear", "New Wearable Name", "values-pt-rBR", "Novo nome de desgaste", "glossary_wear_abrasion_mistranslation"),
+                ("bad_zh_wear", "No worn wearables or attachments found.", "values-zh-rCN", "未找到已磨损的可穿戴物或附件。", "glossary_wear_abrasion_mistranslation"),
+                ("bad_es_grid", "Grid Access", "values-es", "Acceso a la parrilla", "glossary_grid_grill_mistranslation"),
+                ("bad_pt_grid", "Grid", "values-pt-rBR", "Grelha", "glossary_grid_grill_mistranslation"),
+                ("bad_ar_bio", "About Bio (Second Life · %1$s/511)", "values-ar", "بشأن البيولوجي (Second Life · %1$s/511)", "glossary_bio_biology_mistranslation"),
+                ("bad_fr_bio", "First Life Bio (%1$s/254)", "values-fr", "Premier cycle biologique (%1$s/254)", "glossary_bio_biology_mistranslation"),
+                ("bad_ko_bio", "First Life Bio (%1$s/254)", "values-ko", "첫번째 생활 생물 (%1$s/254)", "glossary_bio_biology_mistranslation"),
+                ("bad_zh_bio", "First Life Bio (%1$s/254)", "values-zh-rCN", "第一生命生物(%1$s/254)", "glossary_bio_biology_mistranslation"),
+                ("bad_ar_bloom", "Physically based PBR materials and bloom", "values-ar", "مواد PBR وزهرة", "glossary_bloom_flower_mistranslation"),
+                ("bad_de_bloom", "Physically based PBR materials and bloom", "values-de", "PBR-Materialien und Blüte", "glossary_bloom_flower_mistranslation"),
+                ("bad_es_bloom", "Physically based PBR materials and bloom", "values-es", "Materiales PBR y florecer", "glossary_bloom_flower_mistranslation"),
+                ("bad_fr_bloom", "Bloom Strength", "values-fr", "Résistance à la floraison", "glossary_bloom_flower_mistranslation"),
+                ("bad_ja_bloom", "Physically based PBR materials and bloom", "values-ja", "PBRマテリアルおよび花", "glossary_bloom_flower_mistranslation"),
+                ("bad_pt_bloom", "Physically based PBR materials and bloom", "values-pt-rBR", "Materiais PBR e florescer", "glossary_bloom_flower_mistranslation"),
+                ("bad_es_fly", "F fly", "values-es", "F mosca", "glossary_fly_insect_mistranslation"),
+                ("bad_fr_fly", "F fly", "values-fr", "F mouche", "glossary_fly_insect_mistranslation"),
+                ("bad_pt_fly", "F fly", "values-pt-rBR", "F mosca", "glossary_fly_insect_mistranslation"),
+                ("bad_ar_quote", "Encoding JPEG2000 &amp; requesting fee quote…", "values-ar", "ترميز JPEG2000 وطلب الاقتباس من الرسوم…", "glossary_quote_citation_mistranslation"),
+                ("bad_de_quote", "Fee: Quote on upload", "values-de", "Gebühr: Zitat zum Upload", "glossary_quote_citation_mistranslation"),
+                ("bad_fr_quote", "Fee: Quote on upload", "values-fr", "Frais : Citation lors du téléversement", "glossary_quote_citation_mistranslation"),
+                ("bad_zh_quote", "Fee: Quote on upload", "values-zh-rCN", "费用：上传时引用", "glossary_quote_citation_mistranslation"),
+            ]
+            for name, base_text, target_locale, bad_text, _ in bad_cases:
+                append_string("values", name, base_text)
+                append_string(target_locale, name, bad_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            for name, _, target_locale, _, expected_category in bad_cases:
+                self.assertIn(f"[{expected_category}]", result.stderr)
+                self.assertIn(f"{target_locale}/strings.xml:string:{name}", result.stderr)
+            # Double-category strings hit both categories at once.
+            self.assertIn(
+                "[glossary_grid_grill_mistranslation] values-pt-rBR/strings.xml:string:bad_pt_bake_grid",
+                result.stderr,
+            )
+            self.assertIn(
+                "[glossary_wear_abrasion_mistranslation] values-es/strings.xml:string:bad_es_save_wear",
+                result.stderr,
+            )
+
+        # Standard 3D graphics terms (烘焙, запекание, 굽기) and valid domain translations must pass.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            good_cases = [
+                ("ok_zh_3d_bake", "Baking appearance…", "values-zh-rCN", "正在烘焙外观…"),
+                ("ok_ru_3d_bake", "Baking appearance…", "values-ru", "Запекание внешности…"),
+                ("ok_ko_3d_bake", "Baking appearance…", "values-ko", "외형 굽기 중…"),
+                ("ok_ar_bake", "Baking appearance…", "values-ar", "جارٍ معالجة المظهر…"),
+                ("ok_ar_save", "Save to Device", "values-ar", "حفظ على الجهاز"),
+                ("ok_pt_grid_bake", "Requesting grid bake…", "values-pt-rBR", "Solicitando bake no grid…"),
+                ("ok_de_wear", "Wear / Add", "values-de", "Anziehen / Hinzufügen"),
+                ("ok_es_fly", "F fly", "values-es", "F volar"),
+                ("ok_fr_bloom", "Bloom Strength", "values-fr", "Intensité du bloom"),
+                ("ok_zh_quote", "Fee: Quote on upload", "values-zh-rCN", "费用：上传时报价"),
+            ]
+            for name, base_text, target_locale, good_text in good_cases:
+                append_string("values", name, base_text)
+                append_string(target_locale, name, good_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
+    def test_rejects_unbalanced_or_inverted_parentheses_and_allows_valid_clarifications(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            bad_cases = [
+                ("bad_ar_inverted", "Contents (unavailable)", "values-ar", "المحتويات )غير متاحة("),
+                ("bad_ar_unclosed", "Add Grid", "values-ar", "(أضف (غريد"),
+                ("bad_es_missing_open", "Size (m)", "values-es", "Tamaño m)"),
+                ("bad_es_inverted", "Preview (draft)", "values-es", ")text("),
+            ]
+            for name, base_text, target_locale, bad_text in bad_cases:
+                append_string("values", name, base_text)
+                append_string(target_locale, name, bad_text)
+
+            ar_xml = res_dir / "values-ar/strings.xml"
+            ar_xml.write_text(
+                ar_xml.read_text(encoding="utf-8").replace(
+                    '<item quantity="one">لدى %1$s عدد %2$d عنصر</item>',
+                    '<item quantity="one">لدى %1$s عنصر (%2$d</item>',
+                ),
+                encoding="utf-8",
+            )
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[unbalanced_parentheses]", result.stderr)
+            for name, _, target_locale, _ in bad_cases:
+                self.assertIn(f"{target_locale}/strings.xml:string:{name}", result.stderr)
+            self.assertIn("values-ar/strings.xml:plurals:items_count[one]", result.stderr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            good_cases = [
+                ("ok_ar_lod", "Mesh LOD Factor", "values-ar", "عامل تفاصيل الشبكة (LOD)"),
+                ("ok_ar_pack", "~30 MB offline pack", "values-ar", "حزمة غير متصلة (~30 ميغابايت)"),
+                ("ok_es_size", "Size (m)", "values-es", "Tamaño (m)"),
+            ]
+            for name, base_text, target_locale, good_text in good_cases:
+                append_string("values", name, base_text)
+                append_string(target_locale, name, good_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
+    def test_rejects_arabic_insect_stem_for_bug_reports_and_joysticks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            bad_cases = [
+                ("bad_bug_1", "Send bug report", "تقرير حشرات"),
+                ("bad_bug_2", "Diagnostics &amp; bug reports", "تقارير التشخيص عن الحشرات"),
+                ("bad_bug_3", "No bug reports yet", "لا توجد تقارير حشرية بعد"),
+                ("bad_joystick", "Virtual movement joystick", "حشرة فرح الحركة الافتراضية"),
+            ]
+            for name, base_text, bad_text in bad_cases:
+                append_string("values", name, base_text)
+                append_string("values-ar", name, bad_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[glossary_jargon_mistranslation]", result.stderr)
+            for name, _, _ in bad_cases:
+                self.assertIn(f"values-ar/strings.xml:string:{name}", result.stderr)
+
+    def test_valid_wear_catalog_and_allowlist_pass_alongside_app(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_minimal_valid_repo(root)
+            wear_res_dir = root / "wear/src/main/res"
+            wear_allowlist = root / "wear/src/test/resources/localization/english_passthrough_allowlist.txt"
+            wear_allowlist.parent.mkdir(parents=True, exist_ok=True)
+            wear_allowlist.write_text(
+                "[global]\n"
+                "string:wear_radar_distance_m\n"
+                "[values-de]\n"
+                "string:wear_presence_online\n",
+                encoding="utf-8",
+            )
+            (wear_res_dir / "values").mkdir(parents=True, exist_ok=True)
+            (wear_res_dir / "values/strings.xml").write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="wear_presence_online">Online</string>\n'
+                '    <string name="wear_radar_distance_m">%1$d m</string>\n'
+                '    <string name="wear_action_away">Away</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+            wear_translations = {
+                "values-es": ("En línea", "%1$d m", "Ausente"),
+                "values-pt-rBR": ("Conectado", "%1$d m", "Ausente"),
+                "values-fr": ("En ligne", "%1$d m", "Absent"),
+                "values-de": ("Online", "%1$d m", "Abwesend"),
+                "values-it": ("In linea", "%1$d m", "Assente"),
+                "values-ru": ("В сети", "%1$d м", "Нет на месте"),
+                "values-ja": ("オンライン", "%1$d m", "離席中"),
+                "values-ko": ("온라인", "%1$d m", "자리 비움"),
+                "values-zh-rCN": ("在线", "%1$d 米", "离开"),
+                "values-ar": ("متصل", "%1$d م", "بعيد"),
+            }
+            for loc, (online, dist, away) in wear_translations.items():
+                loc_dir = wear_res_dir / loc
+                loc_dir.mkdir(parents=True, exist_ok=True)
+                (loc_dir / "strings.xml").write_text(
+                    '<?xml version="1.0" encoding="utf-8"?>\n'
+                    "<resources>\n"
+                    f'    <string name="wear_presence_online">{online}</string>\n'
+                    f'    <string name="wear_radar_distance_m">{dist}</string>\n'
+                    f'    <string name="wear_action_away">{away}</string>\n'
+                    "</resources>\n",
+                    encoding="utf-8",
+                )
+
+            result = self._run("--repo-root", str(root), "--require-tier1", "--require-wear")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+            self.assertIn(":app=1", result.stdout)
+            self.assertIn(":wear=1", result.stdout)
+
+            # Unallowlisted English passthrough in wear/src/main/res fails.
+            es_xml = wear_res_dir / "values-es/strings.xml"
+            es_xml.write_text(
+                es_xml.read_text(encoding="utf-8").replace("Ausente", "Away"),
+                encoding="utf-8",
+            )
+            passthrough_res = self._run("--repo-root", str(root), "--require-tier1", "--require-wear")
+            self.assertNotEqual(passthrough_res.returncode, 0)
+            self.assertIn("[english_passthrough]", passthrough_res.stderr)
+            self.assertIn("wear/src/main/res/values-es/strings.xml:string:wear_action_away", passthrough_res.stderr)
+
+            # Restore es and break ja target script + base (s) + broken placeholder.
+            es_xml.write_text(
+                es_xml.read_text(encoding="utf-8").replace("Away", "Ausente"),
+                encoding="utf-8",
+            )
+            ja_xml = wear_res_dir / "values-ja/strings.xml"
+            ja_xml.write_text(
+                ja_xml.read_text(encoding="utf-8").replace("離席中", "Risekichu"),
+                encoding="utf-8",
+            )
+            script_res = self._run("--repo-root", str(root), "--require-tier1", "--require-wear")
+            self.assertNotEqual(script_res.returncode, 0)
+            self.assertIn("[missing_target_script]", script_res.stderr)
+            self.assertIn("wear/src/main/res/values-ja/strings.xml:string:wear_action_away", script_res.stderr)
+
+            # Restore ja and test malformed allowlist entry in wear allowlist.
+            ja_xml.write_text(
+                ja_xml.read_text(encoding="utf-8").replace("Risekichu", "離席中"),
+                encoding="utf-8",
+            )
+            wear_allowlist.write_text(
+                wear_allowlist.read_text(encoding="utf-8") + "malformed_without_prefix\n",
+                encoding="utf-8",
+            )
+            malformed_res = self._run("--repo-root", str(root), "--require-tier1", "--require-wear")
+            self.assertNotEqual(malformed_res.returncode, 0)
+            self.assertIn("[allowlist_syntax]", malformed_res.stderr)
+
+    def test_require_wear_fails_when_wear_res_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_minimal_valid_repo(root)
+            result = self._run("--repo-root", str(root), "--require-tier1", "--require-wear")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[missing_catalog]", result.stderr)
+
     def test_passes_on_real_repository(self) -> None:
-        result = self._run("--repo-root", str(REPO_ROOT), "--require-tier1")
+        result = self._run("--repo-root", str(REPO_ROOT), "--require-tier1", "--require-wear")
         self.assertEqual(result.returncode, 0, msg=result.stderr)
+        self.assertIn(":app=", result.stdout)
+        self.assertIn(":wear=", result.stdout)
 
 
 if __name__ == "__main__":

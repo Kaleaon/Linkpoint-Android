@@ -167,6 +167,11 @@ data class SimObject(
      * Null for non-attached objects or when the simulator omitted `AttachItemID`.
      */
     val attachItemId: UUID? = null,
+    /**
+     * Avatar group title parsed from the `ObjectUpdate` / `ObjectUpdateCompressed` `NameValue`
+     * `Title` field (`Title STRING RW SV <title>`). Only populated for [PCode.AVATAR] objects.
+     */
+    val avatarGroupTitle: String? = null,
     val pcode: Int = PCode.PRIM,
     /**
      * 1-byte species index decoded from `ObjectUpdate` `Data` or `ObjectUpdateCompressed`
