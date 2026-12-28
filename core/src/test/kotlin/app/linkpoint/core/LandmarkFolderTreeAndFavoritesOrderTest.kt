@@ -5,9 +5,6 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.HttpResponse
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -232,7 +229,7 @@ class LandmarkFolderTreeAndFavoritesOrderTest {
 
     @Test
     fun viewerSessionSetFavoriteOrderCreateLandmarkInSubfolderAndOnDemandSubfolderLoad() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val rootId = UUID.randomUUID()
         val favId = UUID.randomUUID()
         val lmRootId = UUID.randomUUID()

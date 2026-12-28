@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -17,6 +18,8 @@ import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
 import app.linkpoint.viewer.theme.WorldChatBarShadowPolicy
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -51,6 +54,10 @@ class ExhaustiveNavChromeTokensTest {
         assertEquals(NearbyChatToastSurfacePolicy.CYBERPUNK_HIGH_OPACITY, cyberpunk.toastSurfacePolicy)
         assertEquals(NearbyChatToastBorderPolicy.CYBERPUNK_CONTRAST_CLAMPED, cyberpunk.toastBorderPolicy)
 
+        val terminal = LookResolver.worldChatChromeFor(NavChrome.BOTTOM_TERMINAL)
+        assertEquals(NearbyChatToastSurfacePolicy.HUD_OVERLAY_ALPHA, terminal.toastSurfacePolicy)
+        assertEquals(NearbyChatToastBorderPolicy.WIREFRAME_HUD, terminal.toastBorderPolicy)
+
         val palette = Palettes.ALL.first()
         for (pack in LayoutPacks.ALL) {
             val cs = buildLinkpointColorScheme(palette, pack)
@@ -58,6 +65,7 @@ class ExhaustiveNavChromeTokensTest {
             val look = LookResolver.resolve(pack, cs, extra)
             assertEquals(LookResolver.worldChatChromeFor(pack.navChrome), look.worldChatChrome)
             assertEquals(LookResolver.radarChromeProfileFor(pack.navChrome), look.radarChrome)
+            assertEquals(LookResolver.radialHudStyleFor(pack.navChrome), look.radialHudStyle)
         }
     }
 
@@ -147,5 +155,108 @@ class ExhaustiveNavChromeTokensTest {
                 assertFalse("Expected portrait telemetry disabled for ${pack.navChrome}", telemetry)
             }
         }
+    }
+
+    @Test
+    fun terminalToastPoliciesAndMapTileBadgeBordersRespectWireframeAndHighContrast() {
+        val palette = Palettes.ALL.first()
+        val terminalPack = LayoutPacks.TERMINAL
+        val terminalCs = buildLinkpointColorScheme(palette, terminalPack)
+        val terminalExtra = buildLinkpointExtraColors(palette, terminalPack)
+        val terminalStandard = LookResolver.resolve(terminalPack, terminalCs, terminalExtra, highContrast = false)
+        val terminalHighContrast = LookResolver.resolve(terminalPack, terminalCs, terminalExtra, highContrast = true)
+
+        for (age in 0..2) {
+            assertEquals(
+                "Terminal standard toast alpha must match hudOverlaySurfaceAlpha (0.95f) for age=$age",
+                0.95f,
+                resolveNearbyChatToastSurfaceAlpha(terminalPack, terminalStandard, ageFromNewest = age),
+                0.0001f,
+            )
+            assertEquals(
+                "Terminal High Contrast toast alpha must be 1.0f for age=$age",
+                1.0f,
+                resolveNearbyChatToastSurfaceAlpha(terminalPack, terminalHighContrast, ageFromNewest = age),
+                0.0001f,
+            )
+        }
+
+        for (fadingBorderAlpha in listOf(0.55f, 0.45f, 0.35f)) {
+            val stdBorder = requireNotNull(
+                resolveNearbyChatToastBorder(
+                    pack = terminalPack,
+                    look = terminalStandard,
+                    borderAlpha = fadingBorderAlpha,
+                ),
+            ) { "Terminal standard toast must have a wireframe border" }
+            assertEquals(1.dp, stdBorder.width)
+            assertEquals(1.0f, (stdBorder.brush as SolidColor).value.alpha, 0.0001f)
+
+            val hcBorder = requireNotNull(
+                resolveNearbyChatToastBorder(
+                    pack = terminalPack,
+                    look = terminalHighContrast,
+                    borderAlpha = fadingBorderAlpha,
+                ),
+            ) { "Terminal High Contrast toast must have a wireframe border" }
+            assertEquals(2.dp, hcBorder.width)
+            assertEquals(1.0f, (hcBorder.brush as SolidColor).value.alpha, 0.0001f)
+        }
+
+        val stdStatusPillBorder = resolveWorldMapTileStatusPillBorder(terminalCs.primary, terminalStandard)
+        assertEquals(1.dp, stdStatusPillBorder.width)
+        assertEquals(1.0f, stdStatusPillBorder.color.alpha, 0.0001f)
+
+        val hcStatusPillBorder = resolveWorldMapTileStatusPillBorder(terminalCs.primary, terminalHighContrast)
+        assertEquals(2.dp, hcStatusPillBorder.width)
+        assertEquals(1.0f, hcStatusPillBorder.color.alpha, 0.0001f)
+
+        val (_, stdBadgePolicy) = resolveThemedSurfacePolicy(
+            look = terminalStandard,
+            colorScheme = terminalCs,
+            glassEnabled = false,
+            role = ThemedSurfaceRole.BADGE,
+            shape = terminalStandard.chipShape,
+            containerColor = terminalCs.surface.copy(alpha = terminalStandard.hudOverlaySurfaceAlpha),
+        )
+        val stdBadgeBorder = requireNotNull(stdBadgePolicy.surfaceBorder) {
+            "Terminal BADGE ThemedSurface must have a wireframe border"
+        }
+        assertEquals(1.dp, stdBadgeBorder.width)
+
+        val (_, hcBadgePolicy) = resolveThemedSurfacePolicy(
+            look = terminalHighContrast,
+            colorScheme = terminalCs,
+            glassEnabled = false,
+            role = ThemedSurfaceRole.BADGE,
+            shape = terminalHighContrast.chipShape,
+            containerColor = terminalCs.surface.copy(alpha = terminalHighContrast.hudOverlaySurfaceAlpha),
+        )
+        val hcBadgeBorder = requireNotNull(hcBadgePolicy.surfaceBorder) {
+            "Terminal High Contrast BADGE ThemedSurface must have a 2dp border"
+        }
+        assertEquals(2.dp, hcBadgeBorder.width)
+
+        // Non-Terminal pack preserves standard fading toast behavior and 0.5f status pill border alpha in standard mode.
+        val polishedPack = LayoutPacks.POLISHED
+        val polishedCs = buildLinkpointColorScheme(palette, polishedPack)
+        val polishedExtra = buildLinkpointExtraColors(palette, polishedPack)
+        val polishedStandard = LookResolver.resolve(polishedPack, polishedCs, polishedExtra, highContrast = false)
+        val polishedHighContrast = LookResolver.resolve(polishedPack, polishedCs, polishedExtra, highContrast = true)
+
+        assertEquals(0.88f, resolveNearbyChatToastSurfaceAlpha(polishedPack, polishedStandard, ageFromNewest = 0), 0.0001f)
+        assertEquals(0.72f, resolveNearbyChatToastSurfaceAlpha(polishedPack, polishedStandard, ageFromNewest = 2), 0.0001f)
+        val polishedToastBorder = requireNotNull(
+            resolveNearbyChatToastBorder(polishedPack, polishedStandard, borderAlpha = 0.35f),
+        )
+        assertEquals(0.35f, (polishedToastBorder.brush as SolidColor).value.alpha, 0.0001f)
+
+        val polishedStatusPillBorder = resolveWorldMapTileStatusPillBorder(polishedCs.primary, polishedStandard)
+        assertEquals(polishedStandard.controlBorderWidth, polishedStatusPillBorder.width)
+        assertEquals(0.5f, polishedStatusPillBorder.color.alpha, 0.0001f)
+
+        val polishedHcStatusPillBorder = resolveWorldMapTileStatusPillBorder(polishedCs.primary, polishedHighContrast)
+        assertEquals(2.dp, polishedHcStatusPillBorder.width)
+        assertEquals(1.0f, polishedHcStatusPillBorder.color.alpha, 0.0001f)
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Icon
@@ -20,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +58,8 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -279,7 +283,27 @@ internal fun WorldTargetPickerSheetContent(
         onClose = onClose,
         closeTestTag = "world_target_picker_close_button",
         closeContentDescription = stringResource(R.string.world_target_picker_close_cd),
+        compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP + 140.dp,
         embeddedInSheet = embeddedInSheet,
+        footer = {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                ThemedButton(
+                    onClick = onOpenAreaSearch,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("world_target_picker_area_search_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_target_picker_open_area_search),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        },
         modifier = modifier.testTag("world_target_picker_sheet"),
     ) {
         Row(
@@ -349,41 +373,41 @@ internal fun WorldTargetPickerSheetContent(
                 }
             }
         } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp)
-                    .weight(1f, fill = false)
-                    .testTag("world_target_picker_list"),
-                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
-            ) {
-                itemsIndexed(entries, key = { _, entry -> entry.localId }) { index, entry ->
-                    TargetPickerRow(
-                        entry = entry,
-                        highlighted = index == 0,
-                        onClick = { onSelectEntry(entry) },
-                    )
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+            if (unifiedScroll) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("world_target_picker_list"),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
+                ) {
+                    entries.forEachIndexed { index, entry ->
+                        key(entry.localId) {
+                            TargetPickerRow(
+                                entry = entry,
+                                highlighted = index == 0,
+                                onClick = { onSelectEntry(entry) },
+                            )
+                        }
+                    }
                 }
-            }
-        }
-
-        ThemedHorizontalDivider()
-
-        Box(
-            modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.Center,
-        ) {
-            ThemedButton(
-                onClick = onOpenAreaSearch,
-                variant = ThemedButtonVariant.TEXT,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("world_target_picker_area_search_button"),
-            ) {
-                Text(
-                    text = stringResource(R.string.world_target_picker_open_area_search),
-                    style = MaterialTheme.typography.labelMedium,
-                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .weight(1f, fill = false)
+                        .testTag("world_target_picker_list"),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
+                ) {
+                    itemsIndexed(entries, key = { _, entry -> entry.localId }) { index, entry ->
+                        TargetPickerRow(
+                            entry = entry,
+                            highlighted = index == 0,
+                            onClick = { onSelectEntry(entry) },
+                        )
+                    }
+                }
             }
         }
     }
@@ -486,6 +510,8 @@ private fun TargetPickerRow(
                     color = metaColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.widthIn(max = 180.dp),
                 )
             },
         )
