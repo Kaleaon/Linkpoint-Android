@@ -25,8 +25,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt 3281
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt 2611
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProjectedWorldLabelOverlay.kt 2204
 app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt 2502
-app/src/main/kotlin/app/linkpoint/viewer/ui/SoundRadarOverlay.kt 2468
-app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt 2767
 app/src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt 2243
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt 2207
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRadialPieMenu.kt 2143
@@ -43,9 +41,6 @@ core/src/main/kotlin/app/linkpoint/core/diagnostics/SceneDiagnostics.kt 2473
 core/src/main/kotlin/app/linkpoint/core/image/TextureData.kt 3013
 core/src/main/kotlin/app/linkpoint/core/scene/CameraRig.kt 2695
 core/src/main/kotlin/app/linkpoint/core/scene/PrimToColladaExporter.kt 2477
-media-audio/src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt 2667
-media-audio/src/main/kotlin/app/linkpoint/viewer/audio/AppAudioFocusCoordinator.kt 2317
-media-audio/src/main/kotlin/app/linkpoint/viewer/audio/LocalUiSounds.kt 2760
 viewer-data/src/main/kotlin/app/linkpoint/viewer/data/OfflineOutboxStore.kt 2297
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt 7502
 world/src/main/kotlin/app/linkpoint/viewer/world/ArSpatialInspectorRenderer.kt 2370
