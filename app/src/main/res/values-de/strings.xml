@@ -2409,6 +2409,7 @@
     <string name="script_dialog_tab_history">Verlauf (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">%1$s lösen</string>
     <string name="service_action_disconnect">Trennen</string>
+    <string name="service_action_disconnect_all">Alle trennen</string>
     <string name="service_action_mute_readout">Vorlesen stummschalten</string>
     <string name="service_action_return">Zurück</string>
     <string name="service_action_skip_readout">Vorlesen überspringen</string>

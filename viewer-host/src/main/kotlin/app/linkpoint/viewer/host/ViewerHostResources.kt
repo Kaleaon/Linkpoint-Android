@@ -444,6 +444,7 @@ enum class ViewerHostStringKey(
     QUICK_ROUTINE_TRIGGER_SOURCE_NFC("NFC tag"),
     QUICK_ROUTINE_TRIGGER_SOURCE_URI("URI link"),
     SERVICE_ACTION_DISCONNECT("Disconnect"),
+    SERVICE_ACTION_DISCONNECT_ALL("Disconnect all"),
     SERVICE_ACTION_EVACUATE("Evacuate"),
     SERVICE_ACTION_MUTE_AUDIO("Mute world audio"),
     SERVICE_ACTION_MUTE_READOUT("Mute Readout"),

@@ -445,6 +445,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.QUICK_ROUTINE_TRIGGER_SOURCE_NFC -> R.string.quick_routine_trigger_source_nfc
         ViewerHostStringKey.QUICK_ROUTINE_TRIGGER_SOURCE_URI -> R.string.quick_routine_trigger_source_uri
         ViewerHostStringKey.SERVICE_ACTION_DISCONNECT -> R.string.service_action_disconnect
+        ViewerHostStringKey.SERVICE_ACTION_DISCONNECT_ALL -> R.string.service_action_disconnect_all
         ViewerHostStringKey.SERVICE_ACTION_EVACUATE -> R.string.service_action_evacuate
         ViewerHostStringKey.SERVICE_ACTION_MUTE_AUDIO -> R.string.service_action_mute_audio
         ViewerHostStringKey.SERVICE_ACTION_MUTE_READOUT -> R.string.service_action_mute_readout

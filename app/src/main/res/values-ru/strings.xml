@@ -2591,6 +2591,7 @@
     <string name="script_dialog_tab_history">История (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">Открепить %1$s</string>
     <string name="service_action_disconnect">Отключиться</string>
+    <string name="service_action_disconnect_all">Отключить все</string>
     <string name="service_action_mute_readout">Заглушить чтение</string>
     <string name="service_action_return">Вернуться</string>
     <string name="service_action_skip_readout">Пропустить чтение</string>

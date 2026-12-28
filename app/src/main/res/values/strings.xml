@@ -2455,6 +2455,7 @@
     <string name="script_dialog_tab_history">History (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">Unpin %1$s</string>
     <string name="service_action_disconnect">Disconnect</string>
+    <string name="service_action_disconnect_all">Disconnect all</string>
     <string name="service_action_mute_readout">Mute Readout</string>
     <string name="service_action_return">Return</string>
     <string name="service_action_skip_readout">Skip Readout</string>

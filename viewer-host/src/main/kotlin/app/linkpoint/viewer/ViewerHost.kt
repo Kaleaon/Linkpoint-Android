@@ -4578,6 +4578,9 @@ class ViewerHost(
             override fun onCompanionStateChanged(activeCount: Int) {
                 syncPowerWifiLock()
                 syncBackgroundKeepalive()
+                if (disconnectAllInProgress && activeCount == 0) {
+                    return
+                }
                 if (shouldRetainSessionForegroundService(session.state.value, loginUi.value is LoginUi.Working, isAutoReconnectActive(), activeCount > 0 || companionSessionManager.hasActiveCompanionSessions(), companionSessionManager.hasActiveAutoReconnect())) {
                     connectivityObserver?.start()
                     syncForegroundService()
@@ -7611,7 +7614,23 @@ class ViewerHost(
         backgroundNotifications.cancelPrimaryBackgroundNotifications()
     }
 
+    @Volatile
+    private var disconnectAllInProgress: Boolean = false
+
     fun logout() {
+        performLogout(includeCompanions = false)
+    }
+
+    /**
+     * Full teardown entry point (used by [ViewerService.ACTION_DISCONNECT]) that logs out the
+     * primary session and disconnects all companion sessions concurrently before stopping
+     * [ViewerService].
+     */
+    fun disconnectAllSessions() {
+        performLogout(includeCompanions = true)
+    }
+
+    private fun performLogout(includeCompanions: Boolean) {
         val signedOutScope = activeAccountKey()
         val logoffEpochSec = (System.currentTimeMillis() / 1000L).coerceAtLeast(1L)
         prefs.setLastLogoffEpochSec(signedOutScope, logoffEpochSec)
@@ -7631,18 +7650,34 @@ class ViewerHost(
         clearSessionTransientState(userInitiated = true)
         invalidateSessionPersistenceScope()
         scheduleAppSearchClearAccount(signedOutScope)
+        if (includeCompanions) {
+            disconnectAllInProgress = true
+        }
         logoutJob = scope.launch {
-            withContext(Dispatchers.Main) {
-                parcelAudio.releaseMediaSession()
-                ViewerService.syncMediaNotification(
-                    context = app,
-                    mediaSession = null,
-                    metadata = null,
-                    isPlaying = false,
-                    masterMuted = false,
-                )
+            try {
+                withContext(Dispatchers.Main) {
+                    parcelAudio.releaseMediaSession()
+                    ViewerService.syncMediaNotification(
+                        context = app,
+                        mediaSession = null,
+                        metadata = null,
+                        isPlaying = false,
+                        masterMuted = false,
+                    )
+                }
+                if (includeCompanions) {
+                    coroutineScope {
+                        val _ = launch { session.logout() }
+                        val _ = launch { companionSessionManager.disconnectAll() }
+                    }
+                } else {
+                    session.logout()
+                }
+            } finally {
+                if (includeCompanions) {
+                    disconnectAllInProgress = false
+                }
             }
-            session.logout()
             stopSessionForegroundService()
             val resolvedCacheKey = GridCacheKey.fromGrid(resolveActiveGrid())
             if (resolvedCacheKey != caches.activeGridKey() ||

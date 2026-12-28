@@ -2500,6 +2500,7 @@
     <string name="script_dialog_tab_history">Cronologia (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">Rimuovi fissaggio di %1$s</string>
     <string name="service_action_disconnect">Disconnetti</string>
+    <string name="service_action_disconnect_all">Disconnetti tutto</string>
     <string name="service_action_mute_readout">Silenzia lettura</string>
     <string name="service_action_return">Torna</string>
     <string name="service_action_skip_readout">Salta lettura</string>

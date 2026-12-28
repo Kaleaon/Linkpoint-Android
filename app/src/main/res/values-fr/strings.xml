@@ -2500,6 +2500,7 @@
     <string name="script_dialog_tab_history">Historique (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">Désépingler %1$s</string>
     <string name="service_action_disconnect">Déconnecter</string>
+    <string name="service_action_disconnect_all">Tout déconnecter</string>
     <string name="service_action_mute_readout">Couper la lecture</string>
     <string name="service_action_return">Retour</string>
     <string name="service_action_skip_readout">Ignorer la lecture</string>
