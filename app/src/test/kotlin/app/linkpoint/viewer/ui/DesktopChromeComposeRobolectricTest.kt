@@ -4110,6 +4110,8 @@ class DesktopChromeComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
+        val stripAtNormalScale = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        assertEquals(10f, stripAtNormalScale.getUnclippedBoundsInRoot().height.value, 1f)
         val wideStripBounds = composeRule.onNodeWithTag("stargate_chevron_strip")
             .assertIsDisplayed()
             .getBoundsInRoot()
@@ -4141,6 +4143,8 @@ class DesktopChromeComposeRobolectricTest {
             fontScale = 1.5f
         }
         composeRule.waitForIdle()
+        val stripAtHighScale = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        assertEquals(15f, stripAtHighScale.getUnclippedBoundsInRoot().height.value, 1f)
         val scaledStripBounds = composeRule.onNodeWithTag("stargate_chevron_strip")
             .assertIsDisplayed()
             .getBoundsInRoot()

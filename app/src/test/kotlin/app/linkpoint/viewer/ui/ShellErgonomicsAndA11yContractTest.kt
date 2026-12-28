@@ -707,8 +707,8 @@ class ShellErgonomicsAndA11yContractTest {
             }
             val usesSharpBevelChrome = sig == "internal fun Win95ClassicShell("
             assertTrue(
-                "$sig must apply look.panelBorder, layout.borderWidth, or bevel3DFrame on chrome frames",
-                "panelBorder" in body || "borderWidth" in body || (usesSharpBevelChrome && "bevel3DFrame" in body),
+                "$sig must apply look.panelBorder, look.controlBorderWidth, layout.borderWidth, or bevel3DFrame on chrome frames",
+                "panelBorder" in body || "controlBorderWidth" in body || "borderWidth" in body || (usesSharpBevelChrome && "bevel3DFrame" in body),
             )
             assertTrue(
                 "$sig must apply look.cardElevation or look.shadowPolicy on chrome frames",
