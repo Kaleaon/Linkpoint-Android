@@ -92,6 +92,16 @@ class MaterialWriter(
         pending.clear()
     }
 
+    /** Snapshot of distinct target object UUIDs currently queued for flush. */
+    internal fun pendingObjectIds(): Set<UUID> {
+        if (pending.isEmpty()) return emptySet()
+        val ids = LinkedHashSet<UUID>(pending.size)
+        for (update in pending) {
+            val _ = ids.add(update.objectId)
+        }
+        return ids
+    }
+
     private fun queue(update: MaterialUpdate): Boolean {
         if (!isValid(update)) return false
         pending += update

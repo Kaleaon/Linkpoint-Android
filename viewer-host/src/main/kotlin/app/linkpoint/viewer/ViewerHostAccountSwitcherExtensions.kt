@@ -107,6 +107,7 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     landWatchdog.clearAccount(removedScope)
     notecardDraftStore.clearAccount(removedScope)
     hopItineraryController.clearAccount(removedScope)
+    shoppingWishlistController.clearAccount(removedScope)
     studioBuildSyncManifestStore.clearAccount(removedScope)
     cancelPendingInventorySnapshotWritesForAccount(removedScope)
     offlineInventorySnapshotStore.clearAccount(removedScope)

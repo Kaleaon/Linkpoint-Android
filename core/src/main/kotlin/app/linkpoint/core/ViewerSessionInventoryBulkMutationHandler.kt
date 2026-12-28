@@ -535,6 +535,7 @@ internal suspend fun ViewerSession.removeInventoryItemAsyncImpl(itemId: UUID) {
         )
     }
     requireItemNotActivelyWorn(itemId, source, WornItemBlockedAction.DELETE)
+    requireRlvaItemMutationAllowed(itemId, source, InventoryRlvaGuard.ItemMutationAction.DELETE)
     inventoryRepository().deleteItem(
         itemId = itemId.toString(),
         parentFolderId = source?.parentId?.toString(),
@@ -700,6 +701,7 @@ internal suspend fun ViewerSession.moveInventoryTargetsBulkAsyncImpl(
 ): BulkInventoryResult {
     requireConnected()
     requireValidInventoryDestination(destinationFolderId = destinationFolderId, allowTrash = false)
+    requireRlvaDestinationAllowed(destinationFolderId)
     val deferredActiveRefreshes = ConcurrentHashMap.newKeySet<UUID>()
     return try {
         runBulkInventoryTargetsAsync(

@@ -438,6 +438,7 @@
     <string name="core_notice_rlva_attach_objects_restricted">إرفاق الكائنات محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_attach_point_restricted">الإرفاق بـ %1$s محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_attach_shared_folder_restricted">إرفاق المجلد المشترك %1$s محظور بقيود RLVa.</string>
+    <string name="core_notice_rlva_buy_restricted">شراء الكائنات محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_detach_locked_restricted">هذا الملحق مقفل بقيود RLVa ولا يمكن فصله.</string>
     <string name="core_notice_rlva_detach_point_restricted">الفصل من %1$s محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_detach_restricted">فصل الكائنات محظور بقيود RLVa.</string>
@@ -448,7 +449,9 @@
     <string name="core_notice_rlva_gesture_restricted">تشغيل الإيماءات محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">الجلوس على الأرض محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_im_restricted">قيود RLVa نشطة: الرسائل الفورية محظورة</string>
+    <string name="core_notice_rlva_interact_restricted">التفاعل مع العالم محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_outfit_restricted">تغيير الأزياء محظور بقيود RLVa.</string>
+    <string name="core_notice_rlva_pay_restricted">الدفع للكائنات أو السكان محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">قيود RLVa نشطة: الدردشة العامة محظورة</string>
     <string name="core_notice_rlva_remove_wearable_restricted">إزالة %1$s محظورة بقيود RLVa.</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">إعادة ترتيب طبقات %1$s محظورة بقيود RLVa.</string>
@@ -1515,6 +1518,214 @@
     <string name="inventory_folder_meta_folder">مجلد · %1$s</string>
     <string name="inventory_folder_meta_library_readonly">المكتبة (للقراءة فقط) · %1$s</string>
     <string name="inventory_folder_meta_system">مجلد النظام · %1$s</string>
+    <string name="inventory_hygiene_action_failed">فشلت بعض إجراءات التنظيف. حاول مرة أخرى بعد مزامنة المخزون.</string>
+    <string name="inventory_hygiene_badge_folder_protected">مجلد محمي</string>
+    <string name="inventory_hygiene_badge_keep">إبقاء</string>
+    <string name="inventory_hygiene_badge_no_copy_protected">غير قابل للنسخ · محمي</string>
+    <string name="inventory_hygiene_badge_worn_protected">مُرتدى · محمي</string>
+    <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
+    <string name="inventory_hygiene_bloat_empty">لا توجد مجلدات شخصية مأهولة للترتيب بعد.</string>
+    <string name="inventory_hygiene_bloat_rank">#%1$d</string>
+    <string name="inventory_hygiene_broken_cycle">رابط دائري</string>
+    <plurals name="inventory_hygiene_broken_deleted_notice">
+        <item quantity="zero">لم تتم إزالة أي روابط معطلة (%1$d).</item>
+        <item quantity="one">تمت إزالة رابط معطل واحد (%1$d).</item>
+        <item quantity="two">تمت إزالة رابطين معطلين (%1$d).</item>
+        <item quantity="few">تمت إزالة %1$d روابط معطلة.</item>
+        <item quantity="many">تمت إزالة %1$d رابطاً معطلاً.</item>
+        <item quantity="other">تمت إزالة %1$d رابط معطل.</item>
+    </plurals>
+    <string name="inventory_hygiene_broken_empty">لم يتم العثور على روابط مخزون معطلة.</string>
+    <string name="inventory_hygiene_broken_links_caption">تُحذف الروابط المعطلة مباشرة</string>
+    <string name="inventory_hygiene_broken_null_target">معرّف الهدف مفقود</string>
+    <string name="inventory_hygiene_broken_target_missing">الهدف مفقود</string>
+    <string name="inventory_hygiene_clean_badge">نظيف</string>
+    <string name="inventory_hygiene_confirm_action">تأكيد</string>
+    <plurals name="inventory_hygiene_confirm_broken_body">
+        <item quantity="zero">لا توجد روابط معطلة للحذف (%1$d).</item>
+        <item quantity="one">حذف رابط معطل واحد (%1$d) نهائياً؟</item>
+        <item quantity="two">حذف رابطين معطلين (%1$d) نهائياً؟</item>
+        <item quantity="few">حذف %1$d روابط معطلة نهائياً؟</item>
+        <item quantity="many">حذف %1$d رابطاً معطلاً نهائياً؟</item>
+        <item quantity="other">حذف %1$d رابط معطل نهائياً؟</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_demos_body">
+        <item quantity="zero">لا توجد عناصر تجريبية للنقل (%1$d).</item>
+        <item quantity="one">نقل عنصر تجريبي واحد (%1$d) إلى سلة المهملات؟</item>
+        <item quantity="two">نقل عنصرين تجريبيين (%1$d) إلى سلة المهملات؟</item>
+        <item quantity="few">نقل %1$d عناصر تجريبية إلى سلة المهملات؟</item>
+        <item quantity="many">نقل %1$d عنصراً تجريبياً إلى سلة المهملات؟</item>
+        <item quantity="other">نقل %1$d عنصر تجريبي إلى سلة المهملات؟</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_duplicates_body">
+        <item quantity="zero">لا توجد نسخ مكررة للنقل (%1$d).</item>
+        <item quantity="one">نقل نسخة مكررة واحدة (%1$d) إلى سلة المهملات؟ يمكنك استعادتها لاحقاً.</item>
+        <item quantity="two">نقل نسختين مكررتين (%1$d) إلى سلة المهملات؟ يمكنك استعادتهما لاحقاً.</item>
+        <item quantity="few">نقل %1$d نسخ مكررة إلى سلة المهملات؟ يمكنك استعادتها لاحقاً.</item>
+        <item quantity="many">نقل %1$d نسخة مكررة إلى سلة المهملات؟ يمكنك استعادتها لاحقاً.</item>
+        <item quantity="other">نقل %1$d نسخة مكررة إلى سلة المهملات؟ يمكنك استعادتها لاحقاً.</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_empty_body">
+        <item quantity="zero">لا توجد مجلدات فارغة للنقل (%1$d).</item>
+        <item quantity="one">نقل مجلد فارغ واحد (%1$d) إلى سلة المهملات؟</item>
+        <item quantity="two">نقل مجلدين فارغين (%1$d) إلى سلة المهملات؟</item>
+        <item quantity="few">نقل %1$d مجلدات فارغة إلى سلة المهملات؟</item>
+        <item quantity="many">نقل %1$d مجلداً فارغاً إلى سلة المهملات؟</item>
+        <item quantity="other">نقل %1$d مجلد فارغ إلى سلة المهملات؟</item>
+    </plurals>
+    <string name="inventory_hygiene_confirm_title">تأكيد التنظيف</string>
+    <plurals name="inventory_hygiene_copy_count">
+        <item quantity="zero">لا توجد نسخ (%1$d)</item>
+        <item quantity="one">نسخة واحدة (%1$d)</item>
+        <item quantity="two">نسختان (%1$d)</item>
+        <item quantity="few">%1$d نسخ</item>
+        <item quantity="many">%1$d نسخة</item>
+        <item quantity="other">%1$d نسخة</item>
+    </plurals>
+    <plurals name="inventory_hygiene_copy_links_meta">
+        <item quantity="zero">بدون روابط (%1$d) · قابل للنسخ</item>
+        <item quantity="one">رابط واحد (%1$d) · قابل للنسخ</item>
+        <item quantity="two">رابطان (%1$d) · قابل للنسخ</item>
+        <item quantity="few">%1$d روابط · قابل للنسخ</item>
+        <item quantity="many">%1$d رابطاً · قابل للنسخ</item>
+        <item quantity="other">%1$d رابط · قابل للنسخ</item>
+    </plurals>
+    <string name="inventory_hygiene_crawl_incomplete_progress">تم فحص %1$d من %2$d مجلد شخصي. افحص المجلدات المتبقية لنتائج كاملة.</string>
+    <plurals name="inventory_hygiene_delete_broken_links">
+        <item quantity="zero">لا توجد روابط معطلة (%1$d)</item>
+        <item quantity="one">حذف رابط معطل واحد (%1$d)</item>
+        <item quantity="two">حذف رابطين معطلين (%1$d)</item>
+        <item quantity="few">حذف %1$d روابط معطلة</item>
+        <item quantity="many">حذف %1$d رابطاً معطلاً</item>
+        <item quantity="other">حذف %1$d رابط معطل</item>
+    </plurals>
+    <string name="inventory_hygiene_demos_empty">لم يتم العثور على عناصر أو مجلدات تجريبية.</string>
+    <string name="inventory_hygiene_dup_group_subtitle">%1$s · %2$s</string>
+    <string name="inventory_hygiene_duplicates_empty">لم يتم العثور على أصول مكررة في المجلدات المحملة.</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_body">افحص المجلدات المتبقية قبل تنظيف المجلدات الفارغة حتى لا تُصنف الفروع غير المحملة كفارغة.</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_title">تم إيقاف فحص المجلدات الفارغة مؤقتاً</string>
+    <string name="inventory_hygiene_empty_folders_none">لم يتم العثور على مجلدات مستخدم فارغة.</string>
+    <plurals name="inventory_hygiene_findings_count">
+        <item quantity="zero">لا توجد نتائج (%1$d)</item>
+        <item quantity="one">نتيجة واحدة (%1$d)</item>
+        <item quantity="two">نتيجتان (%1$d)</item>
+        <item quantity="few">%1$d نتائج</item>
+        <item quantity="many">%1$d نتيجة</item>
+        <item quantity="other">%1$d نتيجة</item>
+    </plurals>
+    <plurals name="inventory_hygiene_folders_scanned">
+        <item quantity="zero">لم يتم فحص أي مجلد شخصي (%1$d)</item>
+        <item quantity="one">تم فحص مجلد شخصي واحد (%1$d)</item>
+        <item quantity="two">تم فحص مجلدين شخصيين (%1$d)</item>
+        <item quantity="few">تم فحص جميع المجلدات الشخصية (%1$d)</item>
+        <item quantity="many">تم فحص %1$d مجلداً شخصياً</item>
+        <item quantity="other">تم فحص %1$d مجلد شخصي</item>
+    </plurals>
+    <plurals name="inventory_hygiene_item_count">
+        <item quantity="zero">لا توجد عناصر (%1$d)</item>
+        <item quantity="one">عنصر واحد (%1$d)</item>
+        <item quantity="two">عنصران (%1$d)</item>
+        <item quantity="few">%1$d عناصر</item>
+        <item quantity="many">%1$d عنصراً</item>
+        <item quantity="other">%1$d عنصر</item>
+    </plurals>
+    <string name="inventory_hygiene_jump_to_folder_cd">فتح المجلد في المخزون</string>
+    <string name="inventory_hygiene_jump_to_item_cd">الانتقال إلى العنصر في المخزون</string>
+    <plurals name="inventory_hygiene_keep_links">
+        <item quantity="zero">إبقاء · بدون روابط (%1$d)</item>
+        <item quantity="one">إبقاء · رابط واحد (%1$d)</item>
+        <item quantity="two">إبقاء · رابطان (%1$d)</item>
+        <item quantity="few">إبقاء · %1$d روابط</item>
+        <item quantity="many">إبقاء · %1$d رابطاً</item>
+        <item quantity="other">إبقاء · %1$d رابط</item>
+    </plurals>
+    <plurals name="inventory_hygiene_keep_outfit_links">
+        <item quantity="zero">إبقاء · بدون روابط أزياء (%1$d)</item>
+        <item quantity="one">إبقاء · رابط زي واحد (%1$d)</item>
+        <item quantity="two">إبقاء · رابطا أزياء (%1$d)</item>
+        <item quantity="few">إبقاء · %1$d روابط أزياء</item>
+        <item quantity="many">إبقاء · %1$d رابط زي</item>
+        <item quantity="other">إبقاء · %1$d رابط زي</item>
+    </plurals>
+    <string name="inventory_hygiene_locked_cd">عنصر محمي</string>
+    <string name="inventory_hygiene_menu_item">تنظيف المخزون…</string>
+    <plurals name="inventory_hygiene_move_copies_to_trash">
+        <item quantity="zero">لا توجد نسخ للنقل (%1$d)</item>
+        <item quantity="one">نقل نسخة واحدة (%1$d) إلى سلة المهملات</item>
+        <item quantity="two">نقل نسختين (%1$d) إلى سلة المهملات</item>
+        <item quantity="few">نقل %1$d نسخ إلى سلة المهملات</item>
+        <item quantity="many">نقل %1$d نسخة إلى سلة المهملات</item>
+        <item quantity="other">نقل %1$d نسخة إلى سلة المهملات</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_demos_to_trash">
+        <item quantity="zero">لا توجد عناصر تجريبية للنقل (%1$d)</item>
+        <item quantity="one">نقل عنصر تجريبي واحد (%1$d) إلى سلة المهملات</item>
+        <item quantity="two">نقل عنصرين تجريبيين (%1$d) إلى سلة المهملات</item>
+        <item quantity="few">نقل %1$d عناصر تجريبية إلى سلة المهملات</item>
+        <item quantity="many">نقل %1$d عنصراً تجريبياً إلى سلة المهملات</item>
+        <item quantity="other">نقل %1$d عنصر تجريبي إلى سلة المهملات</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_folders_to_trash">
+        <item quantity="zero">لا توجد مجلدات للنقل (%1$d)</item>
+        <item quantity="one">نقل مجلد واحد (%1$d) إلى سلة المهملات</item>
+        <item quantity="two">نقل مجلدين (%1$d) إلى سلة المهملات</item>
+        <item quantity="few">نقل %1$d مجلدات إلى سلة المهملات</item>
+        <item quantity="many">نقل %1$d مجلداً إلى سلة المهملات</item>
+        <item quantity="other">نقل %1$d مجلد إلى سلة المهملات</item>
+    </plurals>
+    <plurals name="inventory_hygiene_nested_empty_children">
+        <item quantity="zero">لا يتضمن مجلدات فرعية فارغة (%1$d)</item>
+        <item quantity="one">يتضمن مجلداً فرعياً فارغاً واحداً (%1$d)</item>
+        <item quantity="two">يتضمن مجلدين فرعيين فارغين (%1$d)</item>
+        <item quantity="few">يتضمن %1$d مجلدات فرعية فارغة</item>
+        <item quantity="many">يتضمن %1$d مجلداً فرعياً فارغاً</item>
+        <item quantity="other">يتضمن %1$d مجلد فرعي فارغ</item>
+    </plurals>
+    <string name="inventory_hygiene_open_full_inventory_action">فتح تنظيف المخزون الكامل</string>
+    <plurals name="inventory_hygiene_retarget_links_option">
+        <item quantity="zero">لا توجد روابط لإعادة التوجيه (%1$d)</item>
+        <item quantity="one">إعادة توجيه رابط واحد (%1$d) إلى النسخة المحفوظة قبل النقل</item>
+        <item quantity="two">إعادة توجيه رابطين (%1$d) إلى النسخة المحفوظة قبل النقل</item>
+        <item quantity="few">إعادة توجيه %1$d روابط إلى النسخة المحفوظة قبل النقل</item>
+        <item quantity="many">إعادة توجيه %1$d رابطاً إلى النسخة المحفوظة قبل النقل</item>
+        <item quantity="other">إعادة توجيه %1$d رابط إلى النسخة المحفوظة قبل النقل</item>
+    </plurals>
+    <string name="inventory_hygiene_reversible_caption">قابل للاسترجاع — تُنقل العناصر إلى سلة المهملات</string>
+    <string name="inventory_hygiene_scanning">جارٍ فحص المخزون…</string>
+    <plurals name="inventory_hygiene_subfolder_count">
+        <item quantity="zero">لا توجد مجلدات فرعية (%1$d)</item>
+        <item quantity="one">مجلد فرعي واحد (%1$d)</item>
+        <item quantity="two">مجلدان فرعيان (%1$d)</item>
+        <item quantity="few">%1$d مجلدات فرعية</item>
+        <item quantity="many">%1$d مجلداً فرعياً</item>
+        <item quantity="other">%1$d مجلد فرعي</item>
+    </plurals>
+    <plurals name="inventory_hygiene_surplus_selected">
+        <item quantity="zero">لم يتم تحديد أي فائض (%1$d)</item>
+        <item quantity="one">تم تحديد نسخة فائضة واحدة (%1$d)</item>
+        <item quantity="two">تم تحديد نسختين فائضتين (%1$d)</item>
+        <item quantity="few">تم تحديد %1$d نسخ فائضة</item>
+        <item quantity="many">تم تحديد %1$d نسخة فائضة</item>
+        <item quantity="other">تم تحديد %1$d نسخة فائضة</item>
+    </plurals>
+    <string name="inventory_hygiene_tab_bloat">الضخامة</string>
+    <string name="inventory_hygiene_tab_broken">معطلة</string>
+    <string name="inventory_hygiene_tab_demos">تجريبية</string>
+    <string name="inventory_hygiene_tab_duplicates">المكررات</string>
+    <string name="inventory_hygiene_tab_empty">فارغة</string>
+    <string name="inventory_hygiene_title">تنظيف المخزون</string>
+    <string name="inventory_hygiene_type_animation">حركة</string>
+    <string name="inventory_hygiene_type_body_part">جزء جسم</string>
+    <string name="inventory_hygiene_type_clothing">ملابس</string>
+    <string name="inventory_hygiene_type_gesture">إيماءة</string>
+    <string name="inventory_hygiene_type_item">عنصر</string>
+    <string name="inventory_hygiene_type_landmark">معلم</string>
+    <string name="inventory_hygiene_type_mesh">مجسم</string>
+    <string name="inventory_hygiene_type_notecard">مذكرة</string>
+    <string name="inventory_hygiene_type_object">كائن</string>
+    <string name="inventory_hygiene_type_script">نص برمجي</string>
+    <string name="inventory_hygiene_type_sound">صوت</string>
+    <string name="inventory_hygiene_type_texture">خامة</string>
     <plurals name="inventory_indexed_count">
         <item quantity="zero">لم تتم فهرسة أي عناصر (%1$d)</item>
         <item quantity="one">تمت فهرسة عنصر واحد (%1$d)</item>

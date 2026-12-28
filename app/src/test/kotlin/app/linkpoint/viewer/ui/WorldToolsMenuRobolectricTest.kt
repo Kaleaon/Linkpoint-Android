@@ -37,7 +37,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
@@ -102,7 +102,6 @@ class WorldToolsMenuRobolectricTest {
         for (tag in listOf(
             "world_places_chip",
             "world_map_chip",
-            "world_teleports_chip",
             "world_minimap_chip",
             "world_quick_touch_chip",
             "world_tools_target_picker_chip",
@@ -519,8 +518,8 @@ class WorldToolsMenuRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "en")
     fun dropPinChipExposesActionableAccessibilityLabel() {
+        RuntimeEnvironment.setQualifiers("+en")
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {

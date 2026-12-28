@@ -533,16 +533,28 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 enabledByFilter = showWeather,
                 maxDropCount = effectsBudget.maxWeatherDrops,
             )
-            val targetLightningBoost = if (showWeather) weatherFrame.lightningFlashIntensity * 2.4f else 0f
-            if (abs(targetLightningBoost - appliedLightningBoost) > 0.01f) {
+            val comfort = effectiveVisualComfortSettings()
+            val rawLightningBoost = if (showWeather) weatherFrame.lightningFlashIntensity * 2.4f else 0f
+            val targetLightningBoost = rawLightningBoost * comfort.lightningBoostMultiplier
+            val targetSunIntensity = FilamentRenderPolicy.resolveSunLightIntensity(
+                sky = latestEnvSample.sky,
+                baseSunIntensity = SUN_INTENSITY,
+                lightningBoost = rawLightningBoost,
+                visualComfort = comfort,
+            )
+            if (abs(targetLightningBoost - appliedLightningBoost) > 0.01f ||
+                abs(targetSunIntensity - appliedSunIntensity) > 1e-2f
+            ) {
                 appliedLightningBoost = targetLightningBoost
                 appliedSunIntensity = applyDirectionalSunLight(
-                    engine.lightManager,
-                    sunEntity,
-                    latestEnvSample.sky,
-                    SUN_INTENSITY,
-                    appliedLightningBoost,
-                    appliedSunIntensity,
+                    lm = engine.lightManager,
+                    sunEntity = sunEntity,
+                    sky = latestEnvSample.sky,
+                    baseSunIntensity = SUN_INTENSITY,
+                    lightningBoost = rawLightningBoost,
+                    previousIntensity = appliedSunIntensity,
+                    visualComfort = comfort,
+                    dtSeconds = simDt,
                 )
             }
         }

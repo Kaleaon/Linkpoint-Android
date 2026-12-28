@@ -206,6 +206,26 @@ internal fun ViewerSession.clearAllScriptDebugImpl() {
     _scriptDebugState.value = scriptDebugStore.clearAll()
 }
 
+fun ViewerSession.sendScriptConsoleCommand(
+    channel: Int,
+    text: String,
+    chatType: Int = ChatType.NORMAL,
+): Boolean {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty() || circuit == null) return false
+    val sent = sendChatWithResultImpl(trimmed, chatType = chatType, channel = channel)
+    if (sent) {
+        _scriptDebugState.value = scriptDebugStore.recordCommand(
+            id = nextId(),
+            channel = channel,
+            message = trimmed,
+            chatType = chatType,
+            timestampMs = clock(),
+        )
+    }
+    return sent
+}
+
 internal fun ViewerSession.clearRegionDebugConsoleImpl() {
     _regionDebugConsoleState.value = regionDebugConsoleStore.clearTranscript()
 }

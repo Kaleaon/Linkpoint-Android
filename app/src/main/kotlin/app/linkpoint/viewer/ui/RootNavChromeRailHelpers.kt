@@ -9,7 +9,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 
 @Composable
 internal fun rememberRootNavigationLayoutProjection(host: ViewerHost): NavigationLayoutProjection {
@@ -23,18 +22,11 @@ internal fun rememberRootNavigationLayoutProjection(host: ViewerHost): Navigatio
 @Composable
 internal fun resolveCurrentVisibleNavDestinations(
     navLayout: NavigationLayoutProjection,
-    useWideRail: Boolean,
-): List<NavDestination> {
-    val effectiveNavChrome = resolveEffectiveNavChrome(
-        requested = LocalLinkpointLayout.current.navChrome,
-        keypadActive = LocalKeypadMode.current.isKeypadActive,
-    )
-    return resolveVisibleNavDestinations(
-        navLayout = navLayout,
-        useWideRail = useWideRail,
-        effectiveNavChrome = effectiveNavChrome,
-    )
-}
+    chromeMode: RenderedNavChromeMode = LocalRenderedNavChromeMode.current,
+): List<NavDestination> = resolveVisibleNavDestinations(
+    navLayout = navLayout,
+    chromeMode = chromeMode,
+)
 
 @Composable
 internal fun DesktopMoreModalContent(

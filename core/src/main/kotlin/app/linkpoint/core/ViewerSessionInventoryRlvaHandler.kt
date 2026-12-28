@@ -552,6 +552,7 @@ internal fun ViewerSession.dispatchRlvaEffects(effects: List<RlvaEffect>) {
             is RlvaEffect.DetachSharedFolder,
             is RlvaEffect.AttachThisSharedFolder,
             is RlvaEffect.DetachThisSharedFolder,
+            is RlvaEffect.SharedFolderThisLock,
             is RlvaEffect.ForceDetachAttachments,
             is RlvaEffect.ForceRemoveOutfit,
             is RlvaEffect.ForceDetachSelf,
@@ -603,6 +604,8 @@ internal suspend fun ViewerSession.processRlvaSharedEffectsLoop(channel: Channel
                 is RlvaEffect.AttachThisSharedFolder -> dispatchRlvaAttachThisSharedFolder(eff)
 
                 is RlvaEffect.DetachThisSharedFolder -> dispatchRlvaDetachThisSharedFolder(eff)
+
+                is RlvaEffect.SharedFolderThisLock -> dispatchRlvaSharedFolderThisLock(eff)
 
                 is RlvaEffect.ForceDetachAttachments -> dispatchRlvaForceDetach(eff)
 
@@ -666,18 +669,20 @@ internal suspend fun ViewerSession.hydrateSharedFolderPath(
     }
     val segments = subPath.split('/').map { it.trim() }.filter { it.isNotEmpty() }
     var current: InventoryFolder = rlvRoot
+    val visitedPathIds = HashSet<UUID>()
+    val _ = visitedPathIds.add(rlvRoot.id)
     for (seg in segments) {
-        if (seg.startsWith(".")) return null
-        var next = _inventory.value.folders.values.firstOrNull {
-            it.parentId == current.id && !it.name.startsWith(".") && it.name.equals(seg, ignoreCase = true)
+        if (RlvaEngine.isHiddenSharedFolderName(seg)) return null
+        var next = rlva.visibleSharedSubfolders(_inventory.value, current.id).firstOrNull {
+            it.name.equals(seg, ignoreCase = true)
         }
         if (next == null && current.id !in _inventory.value.loaded) {
             ensureInventoryFolderLoaded(current.id)
-            next = _inventory.value.folders.values.firstOrNull {
-                it.parentId == current.id && !it.name.startsWith(".") && it.name.equals(seg, ignoreCase = true)
+            next = rlva.visibleSharedSubfolders(_inventory.value, current.id).firstOrNull {
+                it.name.equals(seg, ignoreCase = true)
             }
         }
-        if (next == null) return null
+        if (next == null || !visitedPathIds.add(next.id)) return null
         current = next
     }
     if (!includeDescendants) {
@@ -1994,6 +1999,10 @@ internal fun ViewerSession.submitConfirmedPaymentImpl(
     if (_state.value != ConnectionState.CONNECTED || circuit == null) {
         return PaymentSubmissionResult.Disconnected
     }
+    val rlvaDecision = worldInteractionRlvaGate.requireRlvaPayAllowed()
+    if (rlvaDecision is WorldInteractionRlvaGate.Decision.Blocked) {
+        return PaymentSubmissionResult.BlockedByRlva(rlvaDecision.typedReason)
+    }
     val payPrice = if (isResident) null else _payPrices.value[targetId]
     val validation = PaymentValidator.validate(
         amount = amount,
@@ -2459,6 +2468,10 @@ internal suspend fun ViewerSession.buyObjectAsyncImpl(
     if (_state.value != ConnectionState.CONNECTED || circuit == null) {
         return BuyObjectResult.Disconnected
     }
+    val rlvaDecision = worldInteractionRlvaGate.requireRlvaBuyAllowed()
+    if (rlvaDecision is WorldInteractionRlvaGate.Decision.Blocked) {
+        return BuyObjectResult.BlockedByRlva(rlvaDecision.typedReason)
+    }
     val prepared = when (val result = prepareObjectPurchase(localId, saleType, salePrice, objectName, objectId)) {
         is PreparedObjectPurchase.Rejected -> return result.result
         is PreparedObjectPurchase.Ready -> result
@@ -2473,6 +2486,10 @@ internal suspend fun ViewerSession.buyObjectAsyncImpl(
     // Never dispatch the purchase or log a payment against a replacement circuit/object.
     if (_state.value != ConnectionState.CONNECTED || circuit !== purchaseCircuit) {
         return BuyObjectResult.Disconnected
+    }
+    val postFolderRlvaDecision = worldInteractionRlvaGate.requireRlvaBuyAllowed()
+    if (postFolderRlvaDecision is WorldInteractionRlvaGate.Decision.Blocked) {
+        return BuyObjectResult.BlockedByRlva(postFolderRlvaDecision.typedReason)
     }
     if (prepared.resolvedObjectId != null &&
         scene.get(prepared.targetLocalId)?.fullId != prepared.resolvedObjectId

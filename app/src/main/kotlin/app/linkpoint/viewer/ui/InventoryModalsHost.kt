@@ -319,6 +319,99 @@ internal fun InventoryScreenModalsHost(
                 onDismiss = { showProtectedFoldersSheet = false },
             )
         }
+        if (showInventoryHygieneSheet) {
+            val bulkVerbDeleting = stringResource(R.string.inventory_bulk_verb_deleting)
+            val bulkPastTrashed = stringResource(R.string.inventory_bulk_past_trashed)
+            InventoryHygieneSheet(
+                host = host,
+                inv = inv,
+                crawlProgress = crawlProgress,
+                isConnected = mutationGate.isConnected,
+                isMutationBusy = uiState.mutationBusy,
+                onJumpToFolder = { folder ->
+                    showInventoryHygieneSheet = false
+                    applyFindOriginalResolution(
+                        FindOriginalResolution.Resolved(
+                            targetId = folder.id,
+                            isFolder = true,
+                            isLibrary = false,
+                            navigationPath = inv.navigationPathTo(folder.id),
+                        ),
+                    )
+                },
+                onJumpToItem = { item ->
+                    showInventoryHygieneSheet = false
+                    val isLibrary = inv.isLibraryItem(item) || inv.isLibraryFolder(item.parentId)
+                    applyFindOriginalResolution(
+                        FindOriginalResolution.Resolved(
+                            targetId = item.id,
+                            isFolder = false,
+                            isLibrary = isLibrary,
+                            navigationPath = inv.navigationPathTo(item.parentId),
+                        ),
+                    )
+                },
+                onTrashTargetsWithUndo = { folderIds, itemIds ->
+                    val totalCount = folderIds.size + itemIds.size
+                    if (totalCount == 0) return@InventoryHygieneSheet
+                    val preDeleteState = host.session.inventory.value
+                    val snapshotEntries = buildList {
+                        folderIds.forEach { folderId ->
+                            val folder = preDeleteState.folders[folderId]
+                            val parentId = folder?.parentId
+                            if (folder != null && parentId != null) {
+                                add(
+                                    InventoryUndoCommand.TrashedEntry(
+                                        id = folderId,
+                                        isFolder = true,
+                                        name = folder.name,
+                                        previousParentId = parentId,
+                                    ),
+                                )
+                            }
+                        }
+                        itemIds.forEach { itemId ->
+                            val item = preDeleteState.findItem(itemId)
+                            if (item != null) {
+                                add(
+                                    InventoryUndoCommand.TrashedEntry(
+                                        id = itemId,
+                                        isFolder = false,
+                                        name = item.name,
+                                        previousParentId = item.parentId,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                    runReversibleBulkOperation(
+                        bulkVerbDeleting,
+                        bulkPastTrashed,
+                        totalCount,
+                        false,
+                        { result ->
+                            val succeeded = snapshotEntries.filter { it.id !in result.failedIds }
+                            if (succeeded.isNotEmpty()) InventoryUndoCommand.Trash(succeeded) else null
+                        },
+                    ) { onProgress ->
+                        val result = host.session.trashInventoryTargetsBulkAsync(
+                            folderIds = folderIds,
+                            itemIds = itemIds,
+                            onProgress = onProgress,
+                        )
+                        host.inventoryClipboard.value = InventoryClipboardPolicy.pruneOnBulkDeleted(
+                            preDeleteState = preDeleteState,
+                            clipboard = host.inventoryClipboard.value,
+                            deletedItemIds = itemIds,
+                            deletedFolderIds = folderIds,
+                            failedIds = result.failedIds,
+                        )
+                        result
+                    }
+                },
+                onDismiss = { showInventoryHygieneSheet = false },
+            )
+        }
         InventoryOrganizeDialogsHost(
             host = host,
             ctx = ctx,
@@ -1189,6 +1282,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                         readingNotecard = embeddedAsInventoryItem(embeddedItem)
                     }
                 },
+                translationController = host.chatTranslationController,
             )
         }
 
