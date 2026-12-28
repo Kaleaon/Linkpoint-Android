@@ -264,8 +264,10 @@ internal fun PipBoyConsoleShell(
                 )
             )
         val useFloatingTelemetry = isCompactWorldMode ||
-            (!dockTelemetryInRail && compactPolicy.useStartRail &&
-                state.selectedDestination == NavDestination.WORLD)
+            (
+                !dockTelemetryInRail && compactPolicy.useStartRail &&
+                    state.selectedDestination == NavDestination.WORLD
+                )
         Row(Modifier.fillMaxSize()) {
             if (compactPolicy.useStartRail) {
                 val railBudget = resolvePipBoyRailChromeBudget(
@@ -459,7 +461,7 @@ internal fun PipBoyConsoleShell(
                                 balance = state.balance,
                                 crtEnabled = crtEnabled,
                                 borderWidth = chromeRuleWidth,
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 3.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
                                 modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
                             )
                             ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
