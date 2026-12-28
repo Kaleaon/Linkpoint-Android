@@ -119,6 +119,128 @@ class ArCoreTierLightingAndTrimGuardTest {
     }
 
     @Test
+    fun loadSheddingDisablesSunShadowCastingWithoutManualCascadeOverrideAndRecoversCleanly() {
+        val estimate = sampleEstimate()
+
+        assertFalse(
+            resolveSunShadowCastingEnabled(
+                shadowDetail = 3,
+                gpuOverloaded = false,
+                batterySaver = true,
+                cascadeReduction = 0,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+        )
+        assertFalse(
+            resolveSunShadowCastingEnabled(
+                shadowDetail = 3,
+                gpuOverloaded = true,
+                batterySaver = false,
+                cascadeReduction = 0,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertFalse(
+            resolveSunShadowCastingEnabled(
+                shadowDetail = 3,
+                gpuOverloaded = false,
+                batterySaver = false,
+                cascadeReduction = 2,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertFalse(
+            resolveSunShadowCastingEnabled(
+                shadowDetail = 1,
+                gpuOverloaded = false,
+                batterySaver = false,
+                cascadeReduction = 1,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+
+        var shadowCasterCalls = 0
+        var lastShadowCaster: Boolean? = null
+        val shedUnderConserve = applyArCoreSunLightEstimate(
+            estimate = estimate,
+            shadowDetail = 3,
+            gpuOverloaded = false,
+            batterySaver = false,
+            cascadeReduction = 2,
+            deviceTier = DeviceTier.STANDARD,
+            appliedSunShadowCaster = true,
+            setDirection = { _, _, _ -> },
+            setColor = { _, _, _ -> },
+            setIntensity = {},
+            setShadowCaster = { enabled ->
+                shadowCasterCalls++
+                lastShadowCaster = enabled
+            },
+        )
+        assertFalse(shedUnderConserve)
+        assertEquals(1, shadowCasterCalls)
+        assertEquals(false, lastShadowCaster)
+
+        val shedUnderBatterySaver = applyArCoreSunLightEstimate(
+            estimate = estimate,
+            shadowDetail = 3,
+            gpuOverloaded = false,
+            batterySaver = true,
+            cascadeReduction = 0,
+            deviceTier = DeviceTier.HIGH_END,
+            appliedSunShadowCaster = false,
+            setDirection = { _, _, _ -> },
+            setColor = { _, _, _ -> },
+            setIntensity = {},
+            setShadowCaster = { enabled ->
+                shadowCasterCalls++
+                lastShadowCaster = enabled
+            },
+        )
+        assertFalse(shedUnderBatterySaver)
+        assertEquals(1, shadowCasterCalls)
+
+        val shedUnderGpuOverload = applyArCoreSunLightEstimate(
+            estimate = estimate,
+            shadowDetail = 2,
+            gpuOverloaded = true,
+            batterySaver = false,
+            cascadeReduction = 0,
+            deviceTier = DeviceTier.STANDARD,
+            appliedSunShadowCaster = false,
+            setDirection = { _, _, _ -> },
+            setColor = { _, _, _ -> },
+            setIntensity = {},
+            setShadowCaster = { enabled ->
+                shadowCasterCalls++
+                lastShadowCaster = enabled
+            },
+        )
+        assertFalse(shedUnderGpuOverload)
+        assertEquals(1, shadowCasterCalls)
+
+        val recovered = applyArCoreSunLightEstimate(
+            estimate = estimate,
+            shadowDetail = 2,
+            gpuOverloaded = false,
+            batterySaver = false,
+            cascadeReduction = 0,
+            deviceTier = DeviceTier.STANDARD,
+            appliedSunShadowCaster = false,
+            setDirection = { _, _, _ -> },
+            setColor = { _, _, _ -> },
+            setIntensity = {},
+            setShadowCaster = { enabled ->
+                shadowCasterCalls++
+                lastShadowCaster = enabled
+            },
+        )
+        assertTrue(recovered)
+        assertEquals(2, shadowCasterCalls)
+        assertEquals(true, lastShadowCaster)
+    }
+
+    @Test
     fun indirectLightStateRespectsMinimumShRebuildIntervalForContinuousArCoreHdrUpdates() {
         val state = IndirectLightState<String>()
         val outdoorSh = FloatArray(DynamicSH.SH_COEFFS) { idx -> 0.1f + idx * 0.01f }

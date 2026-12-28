@@ -1372,15 +1372,35 @@ class FilamentRenderPolicyTest {
         assertEquals(2, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 1))
         assertEquals(3, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 2))
         assertEquals(4, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3))
+        assertEquals(4, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, cascadeReduction = -2))
 
-        assertEquals(1, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 1, gpuOverloaded = true))
-        assertEquals(2, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 2, gpuOverloaded = true))
-        assertEquals(2, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, batterySaver = true))
+        assertEquals(0, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 1, gpuOverloaded = true))
+        assertEquals(0, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 2, gpuOverloaded = true))
+        assertEquals(0, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, gpuOverloaded = true))
+        assertEquals(0, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, batterySaver = true))
         assertEquals(3, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, cascadeReduction = 1))
-        assertEquals(2, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, cascadeReduction = 2))
-        assertEquals(1, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 2, cascadeReduction = 2))
-        assertEquals(1, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 1, cascadeReduction = 2))
+        assertEquals(2, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 2, cascadeReduction = 1))
+        assertEquals(1, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 1, cascadeReduction = 1))
+        assertEquals(0, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, cascadeReduction = 2))
+        assertEquals(0, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 2, cascadeReduction = 2))
+        assertEquals(0, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 1, cascadeReduction = 2))
         assertEquals(0, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 0, cascadeReduction = 2))
+        assertEquals(
+            0,
+            FilamentRenderPolicy.resolveSunCascadeCount(
+                shadowDetail = 1,
+                cascadeReduction = 1,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertEquals(
+            1,
+            FilamentRenderPolicy.resolveSunCascadeCount(
+                shadowDetail = 2,
+                cascadeReduction = 1,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
 
         assertEquals(1024, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 1))
         assertEquals(1536, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 2))
