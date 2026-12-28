@@ -660,6 +660,7 @@
     <string name="my_land_tier_heading">Quota livello terreno</string>
     <string name="my_land_tier_percent_used">%1$s%% usato</string>
     <string name="my_land_tier_used_of_total">%1$s di %2$s m² usati</string>
+    <string name="offline_build_asset_picker_textures_only">La navigazione offline supporta solo texture locali.</string>
     <string name="offline_grid_cached_grids_title">Grid in cache</string>
     <string name="outfits_avatar_health_card_subtitle">Ferma animazioni bloccate, revoca permessi script o ripristina scheletro deformato</string>
     <string name="outfits_avatar_health_open_button">Apri</string>
@@ -2523,6 +2524,7 @@
     <string name="world_build_studio_pbr_base_color">Colore base</string>
     <string name="world_build_studio_pbr_base_material">Materiale base</string>
     <string name="world_build_studio_pbr_base_material_uuid">UUID materiale base</string>
+    <string name="world_build_studio_pbr_blank_material">Materiale vuoto</string>
     <string name="world_build_studio_pbr_blue">Blu</string>
     <string name="world_build_studio_pbr_capability_unavailable">La modifica dei materiali PBR non è disponibile nella regione corrente (capacità ModifyMaterialParams mancante).</string>
     <string name="world_build_studio_pbr_clear">Cancella</string>

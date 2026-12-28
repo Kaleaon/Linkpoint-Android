@@ -646,6 +646,7 @@
     <string name="my_land_tier_heading">토지 티어 한도</string>
     <string name="my_land_tier_percent_used">%1$s%% 사용</string>
     <string name="my_land_tier_used_of_total">%2$s m² 중 %1$s m² 사용</string>
+    <string name="offline_build_asset_picker_textures_only">오프라인 탐색은 로컬 텍스처만 지원합니다.</string>
     <string name="offline_grid_cached_grids_title">캐시된 그리드</string>
     <string name="outfits_avatar_health_card_subtitle">멈춘 애니메이션 중지, 스크립트 권한 철회 또는 변형된 스켈레톤 초기화</string>
     <string name="outfits_avatar_health_open_button">열기</string>
@@ -2311,6 +2312,7 @@
     <string name="world_build_studio_pbr_base_color">기본 색상</string>
     <string name="world_build_studio_pbr_base_material">자료표</string>
     <string name="world_build_studio_pbr_base_material_uuid">기본 물자 UUID</string>
+    <string name="world_build_studio_pbr_blank_material">빈 머티리얼</string>
     <string name="world_build_studio_pbr_blue">(주)</string>
     <string name="world_build_studio_pbr_capability_unavailable">PBR 재료 편집은 현재 지역에서 사용할 수 없습니다 (ModifyMaterialParams 기능 누락).</string>
     <string name="world_build_studio_pbr_clear">지우기</string>

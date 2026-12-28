@@ -653,6 +653,7 @@
     <string name="my_land_tier_heading">Landkontingent</string>
     <string name="my_land_tier_percent_used">%1$s%% genutzt</string>
     <string name="my_land_tier_used_of_total">%1$s von %2$s m² genutzt</string>
+    <string name="offline_build_asset_picker_textures_only">Offline-Durchsuchen unterstützt nur lokale Texturen.</string>
     <string name="offline_grid_cached_grids_title">Zwischengespeicherte Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Hängende Animationen stoppen, Skriptrechte widerrufen oder verformtes Skelett zurücksetzen</string>
     <string name="outfits_avatar_health_open_button">Öffnen</string>
@@ -2417,6 +2418,7 @@
     <string name="world_build_studio_pbr_base_color">Grundfarbe</string>
     <string name="world_build_studio_pbr_base_material">Grundmaterial</string>
     <string name="world_build_studio_pbr_base_material_uuid">Grundmaterial UUID</string>
+    <string name="world_build_studio_pbr_blank_material">Leeres Material</string>
     <string name="world_build_studio_pbr_blue">Blau</string>
     <string name="world_build_studio_pbr_capability_unavailable">PBR Materialbearbeitung ist in der aktuellen Region nicht verfügbar (ModifyMaterialParams-Fähigkeit fehlt).</string>
     <string name="world_build_studio_pbr_clear">klar</string>

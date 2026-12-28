@@ -646,6 +646,7 @@
     <string name="my_land_tier_heading">土地ティア上限</string>
     <string name="my_land_tier_percent_used">%1$s%% 使用中</string>
     <string name="my_land_tier_used_of_total">%2$s m² 中 %1$s m² 使用中</string>
+    <string name="offline_build_asset_picker_textures_only">オフラインブラウズはローカルテクスチャのみに対応しています。</string>
     <string name="offline_grid_cached_grids_title">キャッシュ済みグリッド</string>
     <string name="outfits_avatar_health_card_subtitle">止まらないアニメーションの停止、スクリプト権限の取り消し、変形したスケルトンの初期化を行います</string>
     <string name="outfits_avatar_health_open_button">開く</string>
@@ -2311,6 +2312,7 @@
     <string name="world_build_studio_pbr_base_color">基礎色</string>
     <string name="world_build_studio_pbr_base_material">基礎材料</string>
     <string name="world_build_studio_pbr_base_material_uuid">基礎材料 UUID</string>
+    <string name="world_build_studio_pbr_blank_material">空のマテリアル</string>
     <string name="world_build_studio_pbr_blue">ブルージュ</string>
     <string name="world_build_studio_pbr_capability_unavailable">現在の領域(ModifyMaterialParams 機能欠落)では PBR の材料編集が利用できなくなります。</string>
     <string name="world_build_studio_pbr_clear">クリア</string>
