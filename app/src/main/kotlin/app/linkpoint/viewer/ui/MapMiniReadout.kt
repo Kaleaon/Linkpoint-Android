@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -23,11 +24,11 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import kotlinx.coroutines.flow.StateFlow
-import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -136,7 +137,8 @@ internal fun MapMiniReadout(
     val drawMeters = if (drawDistanceMeters.isFinite()) drawDistanceMeters.roundToInt() else 0
     val drawText = "$drawMeters m"
     val footerText = stringResource(R.string.persistent_map_mini_footer, drawMeters)
-    val locale = Locale.getDefault()
+    val locale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,

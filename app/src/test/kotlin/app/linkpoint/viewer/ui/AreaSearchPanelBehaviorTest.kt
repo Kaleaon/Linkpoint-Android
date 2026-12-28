@@ -1,8 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -12,6 +17,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -21,6 +27,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -36,6 +43,7 @@ import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
@@ -1229,5 +1237,247 @@ class AreaSearchPanelBehaviorTest {
         compact.value = true
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("object_inspector_grid_single_column").assertExists()
+    }
+
+    @Test
+    fun objectInspectorCollapsesToSingleColumnOnCompactHeightLargeFontBookPostureAndActiveSplit() {
+        val objFullId = UUID(92L, 602L)
+        val obj = SimObject(
+            localId = 962L,
+            fullId = objFullId,
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 128f, 30f),
+        )
+        val hit = PickHit(
+            obj = obj,
+            distance = 4.2f,
+            worldPoint = Vec3(128f, 128f, 30f),
+            localPoint = Vec3.ZERO,
+            faceIndex = 0,
+            uv = Vec3.ZERO,
+            isAvatar = false,
+            fullId = objFullId,
+        )
+
+        val windowLayout = mutableStateOf(WindowLayoutClass(widthDp = 760f, heightDp = 640f))
+        val fontScale = mutableFloatStateOf(1.0f)
+        val splitSelection = NonWorldSplitSelectionState()
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale.floatValue),
+                LocalWindowLayoutClass provides windowLayout.value,
+                LocalNonWorldSplitSelection provides splitSelection,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.requiredWidth(700.dp)) {
+                        ObjectDetailsSummary(
+                            hit = hit,
+                            props = null,
+                            ownerName = "Alice",
+                            creatorName = "Bob",
+                            compactSingleColumn = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Wide, non-compact height, 1.0x font scale, flat posture, no active split -> two columns.
+        val _ = composeRule.onNodeWithTag("object_inspector_grid_two_column").assertExists()
+
+        // Landscape phone compact height (< 480dp) -> single column.
+        windowLayout.value = WindowLayoutClass(widthDp = 760f, heightDp = 420f)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("object_inspector_grid_single_column").assertExists()
+
+        // Restore height, increase font scale to 1.5x -> single column.
+        windowLayout.value = WindowLayoutClass(widthDp = 760f, heightDp = 640f)
+        fontScale.floatValue = 1.5f
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("object_inspector_grid_single_column").assertExists()
+
+        // Restore font scale, enter Book posture -> single column.
+        fontScale.floatValue = 1.0f
+        windowLayout.value = WindowLayoutClass(
+            widthDp = 760f,
+            heightDp = 640f,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                isSeparating = true,
+                hingeBoundsPx = HingeBoundsPx(left = 360, top = 0, right = 400, bottom = 640),
+            ),
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("object_inspector_grid_single_column").assertExists()
+
+        // Restore flat posture, activate host split secondary pane -> single column.
+        windowLayout.value = WindowLayoutClass(widthDp = 760f, heightDp = 640f)
+        splitSelection.isSplitSecondaryPaneVisible = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("object_inspector_grid_single_column").assertExists()
+    }
+
+    @Test
+    fun formatObjectRotationDegreesFormatsIdentityAnglesAndNormalizesEdgeCases() {
+        assertEquals("(0.0°, 0.0°, 0.0°)", formatObjectRotationDegrees(Quat.IDENTITY))
+        assertEquals(
+            "(0.0°, 0.0°, 41.2°)",
+            formatObjectRotationDegrees(Quat.aroundZ(Math.toRadians(41.2).toFloat())),
+        )
+        assertEquals(
+            "(90.0°, 0.0°, 0.0°)",
+            formatObjectRotationDegrees(
+                Quat.fromAxisAngle(Vec3(1f, 0f, 0f), Math.toRadians(90.0).toFloat()),
+            ),
+        )
+        assertEquals(
+            "(0.0°, 0.0°, 0.0°)",
+            formatObjectRotationDegrees(Quat(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, 1f)),
+        )
+        assertEquals(
+            "(0.0°, 0.0°, 0.0°)",
+            formatObjectRotationDegrees(Quat.aroundZ(-1e-4f)),
+        )
+    }
+
+    @Test
+    fun objectInspectorGeometryCardDisplaysRotationRowBelowPosition() {
+        val objFullId = UUID(93L, 701L)
+        val obj = SimObject(
+            localId = 971L,
+            fullId = objFullId,
+            pcode = PCode.PRIM,
+            scale = Vec3(0.4f, 0.4f, 1.2f),
+            position = Vec3(128.4f, 128.1f, 26.5f),
+            rotation = Quat.aroundZ(Math.toRadians(41.2).toFloat()),
+        )
+        val hit = PickHit(
+            obj = obj,
+            distance = 6.0f,
+            worldPoint = Vec3(128.4f, 128.1f, 26.5f),
+            localPoint = Vec3.ZERO,
+            faceIndex = 0,
+            uv = Vec3.ZERO,
+            isAvatar = false,
+            fullId = objFullId,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ObjectInspectorGeometryCard(
+                    hit = hit,
+                    kind = "Prim",
+                    traits = "Root",
+                    primCount = 4,
+                    effectiveCostState = null,
+                    showWeightsBreakdown = false,
+                    onToggleWeightsBreakdown = {},
+                    onRefreshCost = null,
+                    mediaDetailsContent = null,
+                )
+            }
+        }
+
+        val positionBounds = composeRule.onNodeWithText("Position").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val rotationBounds = composeRule.onNodeWithText("Rotation").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithText("(0.0°, 0.0°, 41.2°)").assertIsDisplayed()
+        assertTrue(
+            "Rotation row must appear below Position row (position=$positionBounds, rotation=$rotationBounds)",
+            rotationBounds.top >= positionBounds.bottom,
+        )
+    }
+
+    @Test
+    fun objectInspectorHeroCardShowsLeadingIconWrappedUuidAndCopiesToClipboard() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val objId = UUID.fromString("7c9a128e-f542-4b21-9963-8a0df4729c11")
+        var copiedNotice: String? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.requiredWidth(320.dp)) {
+                    ObjectInspectorHeroCard(
+                        displayName = "Sunset Lamp v3",
+                        objectId = objId,
+                        touchLabel = "Touch",
+                        payEnabled = true,
+                        resetScriptsEnabled = true,
+                        derenderEnabled = true,
+                        canTeleport = true,
+                        canOpenOwnerProfile = true,
+                        salePrice = null,
+                        buyEnabled = false,
+                        onTouch = {},
+                        onPay = {},
+                        onResetScripts = {},
+                        onDerenderTemporary = {},
+                        onDerenderPermanent = {},
+                        onTeleport = {},
+                        onFocus = {},
+                        onOwnerProfile = {},
+                        onBuy = {},
+                        onUuidCopied = { copiedNotice = it },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("area_search_inspect_hero_icon")
+            .assertExists()
+            .assertWidthIsAtLeast(44.dp)
+            .assertHeightIsAtLeast(44.dp)
+
+        val _ = composeRule.onNodeWithTag("area_search_inspect_uuid")
+            .assertIsDisplayed()
+            .assertTextEquals("Object UUID: $objId")
+
+        val copyBtn = composeRule.onNodeWithTag("area_search_inspect_copy_uuid")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        val _ = copyBtn.performClick()
+        composeRule.waitForIdle()
+
+        val clipboard = app.getSystemService(ClipboardManager::class.java)
+        assertEquals(objId.toString(), clipboard?.primaryClip?.getItemAt(0)?.text?.toString())
+        assertEquals("Copied object UUID $objId", copiedNotice)
+    }
+
+    @Test
+    fun objectInspectorHeroCardHidesCopyButtonAndShowsDashWhenUuidIsNull() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ObjectInspectorHeroCard(
+                    displayName = "Unnamed Prim",
+                    objectId = null,
+                    touchLabel = "Touch",
+                    payEnabled = false,
+                    resetScriptsEnabled = false,
+                    derenderEnabled = false,
+                    canTeleport = true,
+                    canOpenOwnerProfile = false,
+                    salePrice = null,
+                    buyEnabled = false,
+                    onTouch = {},
+                    onPay = {},
+                    onResetScripts = {},
+                    onDerenderTemporary = {},
+                    onDerenderPermanent = {},
+                    onTeleport = {},
+                    onFocus = {},
+                    onOwnerProfile = {},
+                    onBuy = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("area_search_inspect_hero_icon").assertExists()
+        val _ = composeRule.onNodeWithTag("area_search_inspect_uuid")
+            .assertIsDisplayed()
+            .assertTextEquals("Object UUID: —")
+        composeRule.onNodeWithTag("area_search_inspect_copy_uuid").assertDoesNotExist()
     }
 }

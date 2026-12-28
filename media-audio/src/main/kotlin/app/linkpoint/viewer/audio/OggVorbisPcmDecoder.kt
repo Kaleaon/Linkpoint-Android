@@ -25,8 +25,56 @@ internal object OggVorbisPcmDecoder {
     private const val TAG = "OggVorbisPcmDecoder"
     private const val TIMEOUT_US = 10_000L
 
+    /** Monotonic wall-clock cap for decoding a single sound clip (covers slow 35 s software decodes). */
+    internal const val DECODE_DEADLINE_NANOS = 5_000_000_000L
+
+    /** Maximum consecutive poll iterations with no input queued, output dequeued, or format change. */
+    internal const val MAX_CONSECUTIVE_IDLE_POLLS = 100
+
     /** Second Life caps sounds at 30 s; allow a 35 s safety ceiling to guard against corrupt files. */
     internal const val MAX_DECODED_SECONDS = 35
+
+    internal class OutputBufferInfo(
+        var offset: Int = 0,
+        var size: Int = 0,
+        var flags: Int = 0,
+    )
+
+    internal data class OutputAudioFormat(
+        val sampleRate: Int? = null,
+        val channelCount: Int? = null,
+        val pcmEncoding: Int? = null,
+    )
+
+    internal interface SampleInputAdapter {
+        fun readSampleData(buffer: ByteBuffer, offset: Int): Int
+
+        fun sampleTimeUs(): Long
+
+        fun advance(): Boolean
+    }
+
+    internal interface DecoderCodecAdapter {
+        fun dequeueInputBuffer(timeoutUs: Long): Int
+
+        fun getInputBuffer(index: Int): ByteBuffer?
+
+        fun queueInputBuffer(
+            index: Int,
+            offset: Int,
+            size: Int,
+            presentationTimeUs: Long,
+            flags: Int,
+        )
+
+        fun dequeueOutputBuffer(info: OutputBufferInfo, timeoutUs: Long): Int
+
+        fun getOutputFormat(): OutputAudioFormat
+
+        fun getOutputBuffer(index: Int): ByteBuffer?
+
+        fun releaseOutputBuffer(index: Int, render: Boolean)
+    }
 
     internal fun maxDecodedSamplesForRate(sampleRateHz: Int): Int {
         require(sampleRateHz > 0) { "sampleRateHz must be positive, was $sampleRateHz" }
@@ -41,12 +89,17 @@ internal object OggVorbisPcmDecoder {
         bytes: ByteArray?,
         stagedFile: File?,
         targetSampleRateHz: Int = BinauralHrtfMixer.SAMPLE_RATE_HZ,
+        isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted },
     ): FloatArray? {
         if (targetSampleRateHz <= 0) {
             Log.w(TAG, "Invalid target sample rate for Ogg decode: $targetSampleRateHz")
             return null
         }
         if (bytes == null && (stagedFile == null || !stagedFile.isFile || stagedFile.length() <= 0L)) {
+            return null
+        }
+        if (isCancelled() || Thread.currentThread().isInterrupted) {
+            Log.w(TAG, "Ogg decode cancelled before starting")
             return null
         }
         val extractor = MediaExtractor()
@@ -66,101 +119,31 @@ internal object OggVorbisPcmDecoder {
 
             val inputFormat = extractor.getTrackFormat(trackIndex)
             val mime = inputFormat.getString(MediaFormat.KEY_MIME) ?: return null
-            var sampleRate = if (inputFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+            val sampleRate = if (inputFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
                 inputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             } else {
                 BinauralHrtfMixer.SAMPLE_RATE_HZ
             }
-            var channelCount = if (inputFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+            val channelCount = if (inputFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
                 inputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
             } else {
                 1
             }
-            var pcmEncoding = AudioFormat.ENCODING_PCM_16BIT
 
             val decoder = MediaCodec.createDecoderByType(mime)
             codec = decoder
             decoder.configure(inputFormat, null, null, 0)
             decoder.start()
 
-            val info = MediaCodec.BufferInfo()
-            var inputDone = false
-            var outputDone = false
-            val maxDecodedSamples = maxDecodedSamplesForRate(targetSampleRateHz)
-            val monoAccumulator = FloatAccumulator(initialCapacity = 16_384, maxCapacity = maxDecodedSamples)
-
-            while (!outputDone) {
-                if (!inputDone) {
-                    val inIdx = decoder.dequeueInputBuffer(TIMEOUT_US)
-                    if (inIdx >= 0) {
-                        val inBuf = decoder.getInputBuffer(inIdx)
-                        if (inBuf != null) {
-                            val sampleSize = extractor.readSampleData(inBuf, 0)
-                            if (sampleSize < 0) {
-                                decoder.queueInputBuffer(
-                                    inIdx,
-                                    0,
-                                    0,
-                                    0L,
-                                    MediaCodec.BUFFER_FLAG_END_OF_STREAM,
-                                )
-                                inputDone = true
-                            } else {
-                                val ptsUs = extractor.sampleTime.coerceAtLeast(0L)
-                                decoder.queueInputBuffer(inIdx, 0, sampleSize, ptsUs, 0)
-                                val _ = extractor.advance()
-                            }
-                        }
-                    }
-                }
-
-                val outIdx = decoder.dequeueOutputBuffer(info, TIMEOUT_US)
-                when {
-                    outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                        val outFmt = decoder.outputFormat
-                        if (outFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
-                            sampleRate = outFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE).coerceAtLeast(8_000)
-                        }
-                        if (outFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
-                            channelCount = outFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
-                        }
-                        if (outFmt.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
-                            pcmEncoding = outFmt.getInteger(MediaFormat.KEY_PCM_ENCODING)
-                            if (!isSupportedPcmEncoding(pcmEncoding)) {
-                                Log.w(TAG, "Unsupported MediaCodec PCM encoding: $pcmEncoding")
-                                return null
-                            }
-                        }
-                    }
-
-                    outIdx >= 0 -> {
-                        val outBuf = decoder.getOutputBuffer(outIdx)
-                        if (outBuf != null && info.size > 0 && !monoAccumulator.isFull) {
-                            outBuf.position(info.offset)
-                            outBuf.limit(info.offset + info.size)
-                            val slice = outBuf.slice().order(ByteOrder.LITTLE_ENDIAN)
-                            if (!appendDownmixedMono(slice, channelCount, pcmEncoding, monoAccumulator)) {
-                                Log.w(TAG, "Unsupported MediaCodec PCM encoding: $pcmEncoding")
-                                decoder.releaseOutputBuffer(outIdx, false)
-                                return null
-                            }
-                        }
-                        val eos = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
-                        decoder.releaseOutputBuffer(outIdx, false)
-                        if (eos || monoAccumulator.isFull) {
-                            outputDone = true
-                        }
-                    }
-                }
-            }
-
-            val rawMono = monoAccumulator.toFloatArray()
-            if (rawMono.isEmpty()) return null
-            return if (sampleRate == targetSampleRateHz) {
-                rawMono
-            } else {
-                resampleLinear(rawMono, sampleRate, targetSampleRateHz)
-            }
+            return decodeLoop(
+                input = MediaExtractorInputAdapter(extractor),
+                codec = MediaCodecDecoderAdapter(decoder),
+                initialSampleRateHz = sampleRate,
+                initialChannelCount = channelCount,
+                initialPcmEncoding = AudioFormat.ENCODING_PCM_16BIT,
+                targetSampleRateHz = targetSampleRateHz,
+                isCancelled = isCancelled,
+            )
         } catch (e: Exception) {
             Log.w(TAG, "Failed to decode Ogg sound to PCM: ${e.message}")
             return null
@@ -171,6 +154,199 @@ internal object OggVorbisPcmDecoder {
             }
             val _ = runCatching { extractor.release() }
         }
+    }
+
+    internal fun decodeLoop(
+        input: SampleInputAdapter,
+        codec: DecoderCodecAdapter,
+        initialSampleRateHz: Int,
+        initialChannelCount: Int,
+        initialPcmEncoding: Int = AudioFormat.ENCODING_PCM_16BIT,
+        targetSampleRateHz: Int = BinauralHrtfMixer.SAMPLE_RATE_HZ,
+        nanoTime: () -> Long = System::nanoTime,
+        isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted },
+        deadlineNanos: Long = DECODE_DEADLINE_NANOS,
+        maxConsecutiveIdlePolls: Int = MAX_CONSECUTIVE_IDLE_POLLS,
+    ): FloatArray? {
+        require(deadlineNanos > 0L) { "deadlineNanos must be positive, was $deadlineNanos" }
+        require(maxConsecutiveIdlePolls > 0) {
+            "maxConsecutiveIdlePolls must be positive, was $maxConsecutiveIdlePolls"
+        }
+        if (targetSampleRateHz <= 0) {
+            Log.w(TAG, "Invalid target sample rate for Ogg decode: $targetSampleRateHz")
+            return null
+        }
+
+        var sampleRate = initialSampleRateHz
+        var channelCount = initialChannelCount.coerceAtLeast(1)
+        var pcmEncoding = initialPcmEncoding
+        val info = OutputBufferInfo()
+        var inputDone = false
+        var outputDone = false
+        val maxDecodedSamples = maxDecodedSamplesForRate(targetSampleRateHz)
+        val monoAccumulator = FloatAccumulator(initialCapacity = 16_384, maxCapacity = maxDecodedSamples)
+        val startNs = nanoTime()
+        var consecutiveIdlePolls = 0
+
+        while (!outputDone) {
+            if (isCancelled() || Thread.currentThread().isInterrupted) {
+                Log.w(TAG, "Ogg decode cancelled")
+                return null
+            }
+            if (nanoTime() - startNs >= deadlineNanos) {
+                Log.w(TAG, "Ogg decode timed out after ${deadlineNanos / 1_000_000L} ms")
+                return null
+            }
+
+            var madeProgress = false
+
+            if (!inputDone) {
+                val inIdx = codec.dequeueInputBuffer(TIMEOUT_US)
+                if (inIdx >= 0) {
+                    val inBuf = codec.getInputBuffer(inIdx)
+                    if (inBuf == null) {
+                        Log.w(TAG, "MediaCodec returned null input buffer at index $inIdx")
+                        return null
+                    }
+                    val sampleSize = input.readSampleData(inBuf, 0)
+                    if (sampleSize < 0) {
+                        codec.queueInputBuffer(
+                            inIdx,
+                            0,
+                            0,
+                            0L,
+                            MediaCodec.BUFFER_FLAG_END_OF_STREAM,
+                        )
+                        inputDone = true
+                    } else {
+                        val ptsUs = input.sampleTimeUs().coerceAtLeast(0L)
+                        codec.queueInputBuffer(inIdx, 0, sampleSize, ptsUs, 0)
+                        val _ = input.advance()
+                    }
+                    madeProgress = true
+                }
+            }
+
+            val outIdx = codec.dequeueOutputBuffer(info, TIMEOUT_US)
+            when {
+                outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                    val outFmt = codec.getOutputFormat()
+                    outFmt.sampleRate?.let { sampleRate = it.coerceAtLeast(8_000) }
+                    outFmt.channelCount?.let { channelCount = it.coerceAtLeast(1) }
+                    outFmt.pcmEncoding?.let {
+                        pcmEncoding = it
+                        if (!isSupportedPcmEncoding(pcmEncoding)) {
+                            Log.w(TAG, "Unsupported MediaCodec PCM encoding: $pcmEncoding")
+                            return null
+                        }
+                    }
+                    madeProgress = true
+                }
+
+                outIdx >= 0 -> {
+                    val outBuf = codec.getOutputBuffer(outIdx)
+                    if (outBuf != null && info.size > 0 && !monoAccumulator.isFull) {
+                        outBuf.position(info.offset)
+                        outBuf.limit(info.offset + info.size)
+                        val slice = outBuf.slice().order(ByteOrder.LITTLE_ENDIAN)
+                        if (!appendDownmixedMono(slice, channelCount, pcmEncoding, monoAccumulator)) {
+                            Log.w(TAG, "Unsupported MediaCodec PCM encoding: $pcmEncoding")
+                            codec.releaseOutputBuffer(outIdx, false)
+                            return null
+                        }
+                    }
+                    val eos = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
+                    codec.releaseOutputBuffer(outIdx, false)
+                    madeProgress = true
+                    if (eos || monoAccumulator.isFull) {
+                        outputDone = true
+                    }
+                }
+            }
+
+            if (!outputDone) {
+                if (madeProgress) {
+                    consecutiveIdlePolls = 0
+                } else {
+                    consecutiveIdlePolls++
+                    if (consecutiveIdlePolls >= maxConsecutiveIdlePolls) {
+                        Log.w(TAG, "Ogg decode stalled after $consecutiveIdlePolls consecutive idle polls")
+                        return null
+                    }
+                }
+            }
+        }
+
+        val rawMono = monoAccumulator.toFloatArray()
+        if (rawMono.isEmpty()) return null
+        return if (sampleRate == targetSampleRateHz) {
+            rawMono
+        } else {
+            resampleLinear(rawMono, sampleRate, targetSampleRateHz)
+        }
+    }
+
+    private class MediaExtractorInputAdapter(
+        private val extractor: MediaExtractor,
+    ) : SampleInputAdapter {
+        override fun readSampleData(buffer: ByteBuffer, offset: Int): Int = extractor.readSampleData(buffer, offset)
+
+        override fun sampleTimeUs(): Long = extractor.sampleTime
+
+        override fun advance(): Boolean = extractor.advance()
+    }
+
+    private class MediaCodecDecoderAdapter(
+        private val decoder: MediaCodec,
+    ) : DecoderCodecAdapter {
+        private val bufferInfo = MediaCodec.BufferInfo()
+
+        override fun dequeueInputBuffer(timeoutUs: Long): Int = decoder.dequeueInputBuffer(timeoutUs)
+
+        override fun getInputBuffer(index: Int): ByteBuffer? = decoder.getInputBuffer(index)
+
+        override fun queueInputBuffer(
+            index: Int,
+            offset: Int,
+            size: Int,
+            presentationTimeUs: Long,
+            flags: Int,
+        ) = decoder.queueInputBuffer(index, offset, size, presentationTimeUs, flags)
+
+        override fun dequeueOutputBuffer(info: OutputBufferInfo, timeoutUs: Long): Int {
+            val index = decoder.dequeueOutputBuffer(bufferInfo, timeoutUs)
+            if (index >= 0) {
+                info.offset = bufferInfo.offset
+                info.size = bufferInfo.size
+                info.flags = bufferInfo.flags
+            }
+            return index
+        }
+
+        override fun getOutputFormat(): OutputAudioFormat {
+            val outFmt = decoder.outputFormat
+            return OutputAudioFormat(
+                sampleRate = if (outFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                    outFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                } else {
+                    null
+                },
+                channelCount = if (outFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                    outFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                } else {
+                    null
+                },
+                pcmEncoding = if (outFmt.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                    outFmt.getInteger(MediaFormat.KEY_PCM_ENCODING)
+                } else {
+                    null
+                },
+            )
+        }
+
+        override fun getOutputBuffer(index: Int): ByteBuffer? = decoder.getOutputBuffer(index)
+
+        override fun releaseOutputBuffer(index: Int, render: Boolean) = decoder.releaseOutputBuffer(index, render)
     }
 
     private fun findAudioTrack(extractor: MediaExtractor): Int {

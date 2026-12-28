@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -18,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
@@ -90,7 +90,7 @@ class MoreNoticesDrawerRoutingTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(Modifier.fillMaxSize()) {
                     MoreScreen(host = host)
-                    val drawerOpen by host.notificationDrawerOpen.collectAsState()
+                    val drawerOpen by host.notificationDrawerOpen.collectAsStateWithLifecycle()
                     if (drawerOpen) {
                         NotificationCenterDrawer(
                             host = host,
@@ -143,7 +143,7 @@ class MoreNoticesDrawerRoutingTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(Modifier.fillMaxSize()) {
                     MoreScreen(host = host)
-                    val drawerOpen by host.notificationDrawerOpen.collectAsState()
+                    val drawerOpen by host.notificationDrawerOpen.collectAsStateWithLifecycle()
                     if (drawerOpen) {
                         NotificationCenterDrawer(
                             host = host,

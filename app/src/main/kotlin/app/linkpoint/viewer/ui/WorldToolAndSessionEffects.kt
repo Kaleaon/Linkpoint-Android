@@ -44,12 +44,37 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
     } else {
         false
     }
+    val terrainParcel = if (activeTool == ActiveWorldTool.TERRAIN_SCULPT) {
+        host.session.parcel.collectAsStateWithLifecycle().value
+    } else {
+        null
+    }
+    val terrainRegion = if (activeTool == ActiveWorldTool.TERRAIN_SCULPT) {
+        host.session.region.collectAsStateWithLifecycle().value
+    } else {
+        null
+    }
+    val terrainGroups = if (activeTool == ActiveWorldTool.TERRAIN_SCULPT) {
+        host.session.groups.collectAsStateWithLifecycle().value
+    } else {
+        emptyList()
+    }
+    val terrainCanTerraform = if (activeTool == ActiveWorldTool.TERRAIN_SCULPT) {
+        host.session.canTerraformCurrentParcel(parcel = terrainParcel, region = terrainRegion)
+    } else {
+        true
+    }
+    val terrainActionLabel = androidx.compose.ui.res.stringResource(terrainSculptAction.labelRes())
     LaunchedEffect(
         renderer,
         activeTool,
         gizmoMode,
         gizmoCoordFrame,
         gizmoSnapEnabled,
+        measurePointA,
+        measurePointB,
+        measureShowAvatarSilhouette,
+        measureAvatarHeightMeters,
         buildStudioTarget,
         buildMultiSelectMode,
         buildMultiSelectedIds,
@@ -59,15 +84,24 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
         avatarPoseState,
         isBuildLocked,
         density.density,
+        terrainActionLabel,
+        terrainSculptRadiusMeters,
+        terrainSculptStrength,
+        terrainSculptCameraMode,
+        terrainSculptSampleMode,
+        terrainCanTerraform,
+        terrainGroups.size,
+        terrainSculptLockedHeight,
     ) {
         val selectedBuildIds = when {
-            buildMultiSelectMode && buildMultiSelectedIds.isNotEmpty() -> buildMultiSelectedIds
+            buildMultiSelectedIds.isNotEmpty() -> buildMultiSelectedIds
             buildStudioTarget?.first?.obj != null -> listOf(buildStudioTarget!!.first!!.obj.localId)
             else -> emptyList()
         }
         val kind = when (activeTool) {
             ActiveWorldTool.BUILD_STUDIO -> ViewportGizmoKind.BUILD_STUDIO
             ActiveWorldTool.POSER -> ViewportGizmoKind.AVATAR_POSER
+            ActiveWorldTool.TERRAIN_SCULPT -> ViewportGizmoKind.TERRAIN_SCULPT
             else -> ViewportGizmoKind.NONE
         }
         renderer.configureGizmo(
@@ -84,9 +118,42 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
                 selectedBoneName = poserSelectedBone,
                 avatarPoseState = avatarPoseState,
                 density = density.density,
+                measurePointA = measurePointA,
+                measurePointB = measurePointB,
+                measureShowAvatarSilhouette = measureShowAvatarSilhouette,
+                measureAvatarHeightMeters = measureAvatarHeightMeters,
+                terrainActionLabel = terrainActionLabel,
+                terrainRadiusMeters = terrainSculptRadiusMeters,
+                terrainBaseSeconds = terrainStrengthToSeconds(terrainSculptStrength),
+                terrainCameraMode = terrainSculptCameraMode,
+                terrainSampleMode = terrainSculptSampleMode,
+                terrainBlocked = !terrainCanTerraform,
+                terrainLockedHeightMeters = if (terrainSculptAction == app.linkpoint.core.model.TerraformAction.FLATTEN) {
+                    terrainSculptLockedHeight
+                } else {
+                    null
+                },
             ),
         )
     }
+    LaunchedEffect(renderer, activeTool, buildBoxSelectMode) {
+        val active = activeTool == ActiveWorldTool.BUILD_STUDIO && buildBoxSelectMode
+        renderer.boxSelectModeEnabled = active
+        if (!active) {
+            buildMarqueeRect = null
+            renderer.cancelActiveTouchGestures()
+        }
+        if (activeTool != ActiveWorldTool.BUILD_STUDIO) {
+            buildBoxSelectMode = false
+            buildCopySelectionMode = false
+        }
+    }
+    AccessibleAutoDismissEffect(
+        key = terrainSculptUndoFeedback,
+        active = terrainSculptUndoFeedback != null,
+        baseTimeoutMs = 2_400L,
+        onDismiss = { terrainSculptUndoFeedback = null },
+    )
 }
 
 @Composable
@@ -138,7 +205,8 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
     DisposableEffect(renderer, host) {
         renderer.setGizmoCallbacks(
             ViewportGizmoCallbacks(
-                onBuildTransformApply = { updates, isFinal, beforePositions ->
+                onBuildTransformApply = transform@{ updates, isFinal, beforePositions ->
+                    if (activeTool != ActiveWorldTool.BUILD_STUDIO || gizmoMode == GizmoMode.MEASURE) return@transform
                     if (host.session.state.value == ConnectionState.CONNECTED && updates.isNotEmpty()) {
                         if (updates.size == 1) {
                             val u = updates.first()
@@ -181,10 +249,47 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
                     poserSelectedBone = boneName
                 },
                 onPoserBoneDrag = { boneName, rotation, isFinal ->
-                    host.setAvatarPoseBone(boneName, rotation.clamped())
+                    host.avatarPoser.setAvatarPoseBone(boneName, rotation.clamped())
                     if (isFinal) {
-                        host.commitAvatarPoseEdit()
+                        host.avatarPoser.commitAvatarPoseEdit()
                     }
+                },
+                onMeasurePinDrag = { pin, worldPoint, _ ->
+                    when (pin) {
+                        app.linkpoint.viewer.world.shared.MeasurePinId.POINT_A -> measurePointA = worldPoint
+                        app.linkpoint.viewer.world.shared.MeasurePinId.POINT_B -> measurePointB = worldPoint
+                    }
+                },
+                onTerrainSculptStroke = { worldPoint, seconds, pressure ->
+                    terrainSculptLiveElevation = worldPoint.z
+                    terrainSculptStylusPressure = pressure
+                    if (host.session.state.value == ConnectionState.CONNECTED) {
+                        val lockedHeight = if (terrainSculptAction == app.linkpoint.core.model.TerraformAction.FLATTEN) {
+                            terrainSculptLockedHeight
+                        } else {
+                            null
+                        }
+                        val _ = host.session.terraformLand(
+                            action = terrainSculptAction,
+                            brushSize = terrainSculptBrushSize,
+                            seconds = seconds,
+                            radiusMeters = terrainSculptRadiusMeters,
+                            target = worldPoint,
+                            height = lockedHeight,
+                        )
+                    }
+                },
+                onTerrainSampleHeight = { sampledZ ->
+                    terrainSculptLockedHeight = sampledZ
+                    terrainSculptLiveElevation = sampledZ
+                    terrainSculptSampleMode = false
+                    terrainSculptAction = app.linkpoint.core.model.TerraformAction.FLATTEN
+                },
+                onTerrainHoverUpdate = { worldPoint, pressure ->
+                    if (worldPoint != null) {
+                        terrainSculptLiveElevation = worldPoint.z
+                    }
+                    terrainSculptStylusPressure = pressure
                 },
                 onHapticEvent = { event ->
                     val _ =
@@ -488,6 +593,9 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
                 buildMultiSelectMode = false
                 buildMultiSelectedIds = emptyList()
                 buildEditLinkedMode = false
+                buildBoxSelectMode = false
+                buildMarqueeRect = null
+                buildCopySelectionMode = false
                 quickTouchBanner = null
                 if (activeTool == ActiveWorldTool.BUILD_STUDIO) {
                     activeTool = ActiveWorldTool.NONE
@@ -504,6 +612,9 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             buildMultiSelectMode = false
             buildMultiSelectedIds = emptyList()
             buildEditLinkedMode = false
+            buildBoxSelectMode = false
+            buildMarqueeRect = null
+            buildCopySelectionMode = false
             sharedMediaTarget = null
             inspectAvatarAttachmentsTarget = null
             host.session.clearObjectMediaFocus()
@@ -546,7 +657,7 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         renderer.onHudVisibilityPolicyChanged()
     }
     LaunchedEffect(pendingOpenEepEditor, rlvaEnabled, rlvaRestrictions) {
-        if (pendingOpenEepEditor && host.consumePendingOpenEepEditor()) {
+        if (pendingOpenEepEditor && host.auroraWeather.consumePendingOpenEepEditor()) {
             if (canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
                 activeTool = ActiveWorldTool.EEP_EDITOR
             }
@@ -557,6 +668,7 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         renderer.updateRenderDebugFilter { current ->
             current.copy(
                 mouselookSelfVisibility = mouselookSelfVisibility,
+                renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
                 showScriptedBeacons = renderDebugFilter.showScriptedBeacons,
                 showTouchScriptedBeacons = renderDebugFilter.showTouchScriptedBeacons,
                 showPhysicalBeacons = renderDebugFilter.showPhysicalBeacons,

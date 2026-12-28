@@ -105,6 +105,7 @@
     <string name="dest_grid_console_empty_all_severities_off">All severity filters are off. Enable a level or clear filters to view buffered logs.</string>
     <string name="dest_grid_console_empty_filter_no_match">No buffered logs match the active severity and search filters.</string>
     <string name="dest_grid_console_empty_query_no_match">No buffered logs match \"%1$s\".</string>
+    <string name="dest_grid_console_empty_title">No Telemetry Logs</string>
     <string name="dest_grid_console_errors_count">ERRORS: %1$d</string>
     <string name="dest_grid_console_errors_empty">No error telemetry entries recorded.</string>
     <string name="dest_grid_console_export_create_failed">MediaStore declined creating %1$s in Downloads.</string>
@@ -112,6 +113,7 @@
     <string name="dest_grid_console_export_unknown_error">Unknown error</string>
     <string name="dest_grid_console_filter_label">Filter telemetry logs</string>
     <string name="dest_grid_console_info_count">INFO: %1$d</string>
+    <string name="dest_grid_console_no_match_title">No Matching Logs</string>
     <string name="dest_grid_console_pause">PAUSE</string>
     <string name="dest_grid_console_resume">RESUME</string>
     <plurals name="dest_grid_console_resume_buffered">
@@ -226,6 +228,7 @@
         <item quantity="other">%1$s friends</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">No friends available</string>
+    <string name="event_ready_kit_friends_empty_title">No friends to invite</string>
     <string name="event_ready_kit_friends_label">Friends to Invite</string>
     <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s selected</string>
     <string name="event_ready_kit_friends_picker_title">Select Friends to Invite</string>
@@ -315,7 +318,7 @@
     <string name="experiences_refresh_cd">Refresh Experiences list</string>
     <string name="experiences_retry">Retry</string>
     <string name="experiences_search_label">Search by name, owner, or UUID</string>
-    <string name="experiences_unsupported_body">This grid does not advertise GetExperiences or ExperiencePreferences. Second Life Experiences are unavailable on OpenSim and Local grids.</string>
+    <string name="experiences_unsupported_body">This grid does not advertise Experience management capabilities. Second Life Experiences are unavailable on OpenSim and Local grids.</string>
     <string name="experiences_unsupported_title">Experiences not supported on this grid</string>
     <string name="experiences_view_allowed">Show allowed</string>
     <string name="experiences_view_blocked">Show blocked</string>
@@ -506,13 +509,20 @@
         <item quantity="one"> · %1$d warning</item>
         <item quantity="other"> · %1$d warnings</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="one">Cannot delete %1$d locked prim. Unlock it in the Permissions tab first.</item>
+        <item quantity="other">Cannot delete %1$d locked prims. Unlock them in the Permissions tab first.</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="one">Deleted %1$d prim · Protected %2$d locked</item>
+        <item quantity="other">Deleted %1$d prims · Protected %2$d locked</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="one">Deleted %1$d prim</item>
         <item quantity="other">Deleted %1$d prims</item>
     </plurals>
     <string name="offline_build_edit_kind_create">Create prim</string>
     <string name="offline_build_edit_kind_delete">Delete prim</string>
-    <string name="offline_build_edit_kind_nudge">Nudge</string>
     <string name="offline_build_edit_kind_position">Position</string>
     <string name="offline_build_edit_kind_prim_params">Shape parameters</string>
     <string name="offline_build_edit_kind_rotation">Rotation</string>
@@ -732,7 +742,7 @@
     <string name="offline_outbox_banner_title">Outbox Ready</string>
     <string name="offline_outbox_build_dialog_edit_title">Edit queued studio build</string>
     <string name="offline_outbox_build_fee_cap_label">Approved upload fee cap (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">Overwrite remote in-world edits on conflict</string>
+    <string name="offline_outbox_build_quoted_fee_hint">Last quoted upload fee: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Upload bundled textures and PBR materials</string>
     <string name="offline_outbox_compose_notecard">New Notecard Draft</string>
     <string name="offline_outbox_discard_confirm_body">This queued item will be permanently removed from your offline outbox.</string>
@@ -784,11 +794,15 @@
     <string name="offline_outbox_status_syncing">Syncing…</string>
     <string name="offline_outbox_sync_error_build_conflict">Remote in-world edits conflicted with this build. Edit the item or reconcile manually.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">Upload fees exceed your approved L$ cap. Edit the queued item to approve.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Upload fees (L$%1$d) exceed your approved L$ cap. Edit the queued item to approve.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">The queued .pfs build file could not be read.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Build sync was interrupted. Retry to resume without duplicating prims.</string>
+    <string name="offline_outbox_sync_error_build_linkset_warnings">Build rezzed with linkset warnings. Some prims could not be linked or delinked cleanly. Review in-world or retry.</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">You are not on the target parcel for this queued build.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Parcel permissions, land impact, or RLVa blocked this build.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">You are not in the target region for this queued build.</string>
     <string name="offline_outbox_sync_error_generic">Sync failed. Try again when your connection stabilizes.</string>
+    <string name="offline_outbox_sync_error_im_rlva">This instant message is currently restricted by RLVa.</string>
     <string name="offline_outbox_sync_error_invalid_outfit_folder">This outfit folder is no longer valid.</string>
     <string name="offline_outbox_sync_error_invalid_recipient">This queued message has an invalid recipient.</string>
     <string name="offline_outbox_sync_error_inventory_not_ready">Inventory is still loading. Wait a moment and retry.</string>
@@ -892,6 +906,8 @@
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Parcel prim usage</string>
     <string name="parcel_shared_media_title">Shared Media</string>
+    <string name="parcel_traffic_label">Traffic: %1$s</string>
+    <string name="parcel_traffic_loading">Traffic: Loading…</string>
     <string name="persistent_map_mini_footer">North-up · draw %1$dm</string>
     <string name="privacy_shield_masked_balance" translatable="false">L$ ••••</string>
     <string name="privacy_shield_redacted_notification_body">Hidden while Privacy Shield is active</string>
@@ -1081,6 +1097,7 @@
     <string name="shell_bug_report_clear_all">Clear All</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Clear Mobile .filamat Shader Cache</string>
     <string name="shell_bug_report_clear_snapshot_cd">Clear selected snapshot image</string>
+    <string name="shell_bug_report_clear_staging_failed">Could not safely clear reports. Recoverable diagnostic files were retained.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="one">Cleared %1$d cached mobile .filamat file. It will recompile on next 3D view load.</item>
         <item quantity="other">Cleared %1$d cached mobile .filamat files. They will recompile on next 3D view load.</item>
@@ -1213,6 +1230,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_replace_snapshot">Replace Snapshot</string>
     <string name="shell_bug_report_reporting">Reporting: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">Re-Scan 3D Assets</string>
+    <string name="shell_bug_report_restore_staging_failed">Undo could not restore every file. Existing and staged diagnostic files were retained.</string>
     <string name="shell_bug_report_save">Save</string>
     <string name="shell_bug_report_save_all">Save All</string>
     <string name="shell_bug_report_save_all_downloads_cd">Save all captured bug reports to Downloads folder</string>
@@ -1457,6 +1475,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Cycle Windows &amp; Panes</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Cycle Windows &amp; Panes (Reverse)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnostics &amp; Stats</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">Focus Menu Bar</string>
     <string name="shell_desktop_shortcut_friends">Friends</string>
     <string name="shell_desktop_shortcut_group_build_mode">Build Mode</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">Desktop Menu</string>
@@ -1472,6 +1491,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_preferences">Preferences</string>
     <string name="shell_desktop_shortcut_radar">Radar</string>
     <string name="shell_desktop_shortcut_search">Search</string>
+    <string name="shell_desktop_shortcut_show_friends_only">Toggle Show Friends Only</string>
     <string name="shell_desktop_shortcut_sit_stand">Sit / Stand</string>
     <string name="shell_desktop_shortcut_take_snapshot">Take Snapshot</string>
     <string name="shell_desktop_shortcut_teleport">Teleport</string>
@@ -1499,8 +1519,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_oar_import_failed">OAR import failed: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">Unable to open selected OAR archive</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="one">Imported %1$d prim (%2$d archive entries) from %3$s.</item>
-        <item quantity="other">Imported %1$d prims (%2$d archive entries) from %3$s.</item>
+        <item quantity="one">Imported %1$d prim (%2$d assets loaded) from %3$s.</item>
+        <item quantity="other">Imported %1$d prims (%2$d assets loaded) from %3$s.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="one">Imported %1$d prim (%2$d assets loaded, %3$d skipped) from %4$s.</item>
+        <item quantity="other">Imported %1$d prims (%2$d assets loaded, %3$d skipped) from %4$s.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">Archive exceeds this device\'s %1$s entry limit.</string>
     <string name="shell_dest_oar_limit_entry_size">An archive entry exceeds this device\'s %1$s file size limit.</string>
@@ -1606,6 +1630,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_help_live_grid_status_title">Live Grid Status</string>
     <string name="shell_help_no_region">No region</string>
     <string name="shell_help_no_support_links">This grid does not publish external support links.</string>
+    <string name="shell_help_no_support_links_title">No support links</string>
     <string name="shell_help_open_diagnostics">Open Diagnostics &amp; Bug Reports</string>
     <string name="shell_help_support_links_title">Support &amp; Grid Links</string>
     <string name="shell_help_system_info_copied">System info copied to clipboard.</string>
@@ -1718,6 +1743,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_password_not_saved_disclosure">Passwords are sent only to the grid\'s login service and are not saved on this device.</string>
     <string name="shell_login_password_optional">Password (optional)</string>
     <string name="shell_login_password_saved_disclosure">Saved passwords and MFA hashes are encrypted at rest in Android Keystore and sent only to your selected grid.</string>
+    <string name="shell_login_proxy">Proxy</string>
     <string name="shell_login_qr_destination_set">Destination set: %1$s</string>
     <string name="shell_login_qr_group_signin_hint">Sign in to open the scanned group invite.</string>
     <string name="shell_login_qr_mcp_hint">MCP QR codes are scanned by your external AI client.</string>
@@ -1744,7 +1770,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_sgc_dialing_console_grid_link">SGC DIALING CONSOLE // GRID LINK</string>
     <string name="shell_login_show_password_cd">Show password</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Grid Sign-In</string>
-    <string name="shell_login_sound">Sound</string>
     <string name="shell_login_start_at">Start at</string>
     <string name="shell_login_start_custom_placeholder">Custom region or SLurl</string>
     <string name="shell_login_start_favorites">Favorites</string>
@@ -1909,10 +1934,15 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_pipboy_telemetry_unavailable">Unavailable</string>
     <string name="shell_rail_scroll_down">Scroll navigation rail down</string>
     <string name="shell_rail_scroll_up">Scroll navigation rail up</string>
+    <string name="shell_reader_typography_large">Aa LARGE</string>
+    <string name="shell_reader_typography_normal">Aa NORMAL</string>
+    <string name="shell_reader_typography_state_large">Large text</string>
+    <string name="shell_reader_typography_state_normal">Normal text</string>
+    <string name="shell_reader_typography_toggle_cd">Reader text size</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
     <string name="shell_redo_action">Redo</string>
-    <string name="shell_root_47_ok">47-OK</string>
+    <string name="shell_root_47_ok" translatable="false">47-OK</string>
     <string name="shell_root_account_menu">Account menu (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.</string>
     <string name="shell_root_auto_reply">Auto-Reply</string>
@@ -1936,7 +1966,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_group_invite_only">Invite only</string>
     <string name="shell_root_group_open_enrollment">Open enrollment</string>
     <string name="shell_root_ignore">Ignore</string>
-    <string name="shell_root_lcars_47">LCARS-47</string>
+    <string name="shell_root_lcars_47" translatable="false">LCARS-47</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_location_hidden">Location Hidden</string>
     <string name="shell_root_log_out">Log Out</string>
@@ -2083,6 +2113,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_undo_action">Undo</string>
     <string name="shell_update_available_body">You\'re on v%1$s. The new build downloads from the project\'s GitHub releases and installs over this one — your settings are kept.</string>
     <string name="shell_update_available_title">Update available</string>
+    <string name="shell_update_cancel_download">Cancel download</string>
     <string name="shell_update_check_for_updates">Check for updates</string>
     <string name="shell_update_checking">Checking for updates…</string>
     <string name="shell_update_dismiss">Dismiss</string>
@@ -2121,7 +2152,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_open_settings">Open Settings</string>
     <string name="shell_update_permission_body">The update is downloaded, but Android needs your OK before Linkpoint can install it. Open Settings, turn on \"Allow from this source\" for Linkpoint, then come back here and tap Install.</string>
     <string name="shell_update_permission_title">Allow Linkpoint to install updates</string>
-    <string name="shell_update_please_wait">Please wait</string>
     <string name="shell_update_ready_body">The update has finished downloading and passed verification. Tap Install to open the Android installer.</string>
     <string name="shell_update_ready_title">Update ready</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s is ready to install.</string>
@@ -2177,7 +2207,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_object_sat_notice">Sitting on \"%1$s\"</string>
     <string name="split_detail_object_sit_failed">Could not sit on \"%1$s\"</string>
     <string name="split_detail_object_take_failed">Could not take \"%1$s\"</string>
-    <string name="split_detail_object_taken_notice">Took \"%1$s\" into inventory</string>
+    <string name="split_detail_object_take_requested_notice">Requested to take \"%1$s\" into inventory</string>
+    <string name="split_detail_object_task_inventory_empty">No contents in this object.</string>
+    <string name="split_detail_object_task_inventory_loading">Loading object contents…</string>
+    <string name="split_detail_object_task_inventory_refresh">Refresh</string>
+    <string name="split_detail_object_task_inventory_title">Task Inventory</string>
     <string name="split_detail_object_touch_failed">Could not touch \"%1$s\"</string>
     <string name="split_detail_object_touched_notice">Touched \"%1$s\"</string>
     <string name="split_detail_object_unmute_failed">Could not unmute \"%1$s\"</string>
@@ -2200,12 +2234,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Friends</string>
+    <string name="tab_groups">Groups</string>
     <string name="tab_inventory">Inventory</string>
-    <string name="tab_inventory_rail">Inv</string>
     <string name="tab_map">Map</string>
     <string name="tab_more">More</string>
     <string name="tab_mute_list">Mute List</string>
-    <string name="tab_mute_list_rail">Muted</string>
     <string name="tab_objects">Objects</string>
     <string name="tab_outfits">Outfits</string>
     <string name="tab_parcel">Parcel</string>
@@ -2213,7 +2246,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_people_compact">People</string>
     <string name="tab_radar">Radar</string>
     <string name="tab_transactions">Transactions</string>
-    <string name="tab_transactions_rail" translatable="false">L$</string>
     <string name="tab_world">World</string>
     <string name="tab_world_rail">3D World</string>
 </resources>

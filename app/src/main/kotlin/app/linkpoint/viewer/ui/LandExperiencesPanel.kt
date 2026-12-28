@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,8 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,9 +39,8 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
-import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -128,7 +126,7 @@ fun LandExperiencesPanel(
                 kind = StateBlockKind.EMPTY,
                 title = stringResource(R.string.settings_land_experiences_unsupported_title),
                 message = stringResource(R.string.settings_land_experiences_unsupported_body),
-                icon = Icons.Filled.Security,
+                icon = LinkpointIcons.System.Security,
                 scrollable = false,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -254,14 +252,16 @@ fun LandExperiencesPanel(
 
         val activeIds = listsByCategory[activeCategory].orEmpty()
         if (loading && activeIds.isEmpty()) {
-            LinkpointLoadingState(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("${scopeTag}_experiences_loading"),
-                layout = LinkpointLoadingLayout.Inline,
-                label = stringResource(R.string.settings_land_experiences_loading),
-                boundedAnimation = true,
-            )
+            ) {
+                SkeletonCardList(
+                    contentDescription = stringResource(R.string.settings_land_experiences_loading),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         } else if (activeIds.isEmpty()) {
             val emptyText = when (activeCategory) {
                 LandExperienceListKind.KEY -> stringResource(R.string.settings_land_experiences_empty_key)
@@ -551,11 +551,9 @@ private fun AddLandExperienceDialog(
             }
 
             if (searching) {
-                LinkpointLoadingState(
+                SkeletonCardList(
+                    contentDescription = stringResource(R.string.settings_land_experiences_searching),
                     modifier = Modifier.fillMaxWidth(),
-                    layout = LinkpointLoadingLayout.Inline,
-                    label = stringResource(R.string.settings_land_experiences_searching),
-                    boundedAnimation = true,
                 )
             } else if (findByNameAvailable && query.trim().length >= 2 && parsedUuid == null) {
                 if (searchResults.isEmpty() && searchError == null) {
