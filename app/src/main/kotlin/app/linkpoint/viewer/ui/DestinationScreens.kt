@@ -705,9 +705,7 @@ fun TransactionsScreen(
     val screenPadding = look.densityTokens.screenPadding
     val embeddedInFloater = LocalEmbeddedInFloater.current
     ResponsiveScreenContainer(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("transactions_screen"),
+        modifier = modifier.fillMaxSize().testTag("transactions_screen"),
         maxWidth = 760.dp,
         contentPadding = when {
             embeddedInFloater -> PaddingValues(0.dp)
@@ -1817,14 +1815,11 @@ fun GridConsoleScreen(
         alternate = cs.scrim,
         minRatio = ColorContrast.WCAG_AA_TEXT,
     )
-
     val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
     val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
     val embeddedInFloater = LocalEmbeddedInFloater.current
     ResponsiveScreenContainer(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("grid_console_screen"),
+        modifier = modifier.fillMaxSize().testTag("grid_console_screen"),
         maxWidth = 760.dp,
         contentPadding = when {
             embeddedInFloater -> PaddingValues(0.dp)

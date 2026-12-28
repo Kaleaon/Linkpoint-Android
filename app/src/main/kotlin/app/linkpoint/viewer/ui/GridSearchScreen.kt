@@ -473,11 +473,8 @@ fun GridSearchScreen(host: ViewerHost) {
         val shellOverlayBottomPadding = LocalShellOverlayInsets.current.calculateBottomPadding()
         val hasShellOverlayBottom = shellOverlayBottomPadding > 0.dp
         val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
-        val contentWidthPolicy = if (isDestinationsSubView && destinationsUrl.isNotBlank()) {
-            PanelContentWidthPolicy.FULL_WORKSPACE
-        } else {
-            PanelContentWidthPolicy.READING
-        }
+        val contentWidthPolicy =
+            if (isDestinationsSubView && destinationsUrl.isNotBlank()) PanelContentWidthPolicy.FULL_WORKSPACE else PanelContentWidthPolicy.READING
         val embeddedInFloater = LocalEmbeddedInFloater.current
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
