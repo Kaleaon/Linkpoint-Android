@@ -205,7 +205,9 @@ object InventoryLinkScanner {
         state: InventoryState,
         scope: BrokenLinkScope,
         isCrawlComplete: Boolean,
+        checkCancelled: () -> Unit = {},
     ): List<BrokenLinkEntry> {
+        checkCancelled()
         val myOutfitsId = state.personalSystemFolderId(FOLDER_TYPE_MY_OUTFITS)
         if (scope == BrokenLinkScope.MY_OUTFITS && myOutfitsId == null) {
             return emptyList()
@@ -215,8 +217,13 @@ object InventoryLinkScanner {
         val breadcrumbCache = HashMap<UUID, String>()
 
         if (scope == BrokenLinkScope.MY_OUTFITS) {
-            val myOutfitsSubtreeIds = collectPersonalSubtreeFolderIds(state, myOutfitsId!!)
+            val myOutfitsSubtreeIds = collectPersonalSubtreeFolderIds(
+                state = state,
+                rootFolderId = myOutfitsId!!,
+                checkCancelled = checkCancelled,
+            )
             for (folderId in myOutfitsSubtreeIds) {
+                checkCancelled()
                 val folderItems = state.items[folderId] ?: continue
                 scanFolderBrokenLinks(
                     state = state,
@@ -228,10 +235,12 @@ object InventoryLinkScanner {
                     seenLinkIds = seenLinkIds,
                     breadcrumbCache = breadcrumbCache,
                     out = broken,
+                    checkCancelled = checkCancelled,
                 )
             }
         } else {
             for ((folderId, folderItems) in state.items) {
+                checkCancelled()
                 if (state.isLibraryFolder(folderId)) continue
                 scanFolderBrokenLinks(
                     state = state,
@@ -243,10 +252,12 @@ object InventoryLinkScanner {
                     seenLinkIds = seenLinkIds,
                     breadcrumbCache = breadcrumbCache,
                     out = broken,
+                    checkCancelled = checkCancelled,
                 )
             }
         }
 
+        checkCancelled()
         broken.sortWith(
             compareBy<BrokenLinkEntry>(
                 { it.isInCurrentOutfit },
@@ -261,6 +272,7 @@ object InventoryLinkScanner {
     private fun collectPersonalSubtreeFolderIds(
         state: InventoryState,
         rootFolderId: UUID,
+        checkCancelled: () -> Unit = {},
     ): Set<UUID> {
         if (state.isLibraryFolder(rootFolderId) || state.isFolderInTrash(rootFolderId)) {
             return emptySet()
@@ -270,6 +282,7 @@ object InventoryLinkScanner {
         val _ = subtreeIds.add(rootFolderId)
         queue.addLast(rootFolderId)
         while (queue.isNotEmpty()) {
+            checkCancelled()
             val currentId = queue.removeFirst()
             for (child in state.children(currentId)) {
                 val childId = child.id
@@ -292,8 +305,10 @@ object InventoryLinkScanner {
         seenLinkIds: HashSet<UUID>,
         breadcrumbCache: HashMap<UUID, String>,
         out: MutableList<BrokenLinkEntry>,
+        checkCancelled: () -> Unit = {},
     ) {
         for (item in folderItems) {
+            checkCancelled()
             if (!item.isLink) continue
             if (state.isItemInTrash(item)) continue
             val parentId = item.parentId

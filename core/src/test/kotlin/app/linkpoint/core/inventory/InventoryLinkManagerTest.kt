@@ -4,7 +4,10 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -1556,5 +1559,60 @@ class InventoryLinkManagerTest {
         // Timing is reported above for visibility; the wall-clock speedup
         // assertion itself belongs in benchmarkTest (NoWallClockPollingGuardrailTest),
         // while this unit test keeps the checksum correctness assertions.
+    }
+
+    @Test
+    fun findBrokenLinksThrowsCancellationExceptionPromptlyWhenCoroutineCancelled() = runTest {
+        val folders = baseFolders().toMutableMap()
+        val items = LinkedHashMap<UUID, List<InventoryItem>>()
+        repeat(50) { folderIdx ->
+            val folderId = UUID.randomUUID()
+            folders[folderId] = InventoryFolder(folderId, clothingId, "Batch $folderIdx", -1, 1)
+            items[folderId] = List(20) { itemIdx ->
+                makeLink(
+                    id = UUID.randomUUID(),
+                    parentId = folderId,
+                    targetId = UUID.randomUUID(),
+                    name = "Dangling $folderIdx-$itemIdx",
+                )
+            }
+        }
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = folders,
+            items = items,
+            loaded = folders.keys,
+        )
+
+        var checkInvocations = 0
+        var caughtCancellation = false
+        val job = launch {
+            try {
+                val _ = InventoryLinkScanner.findBrokenLinks(
+                    state = state,
+                    scope = BrokenLinkScope.ALL_INVENTORY,
+                    isCrawlComplete = true,
+                    checkCancelled = {
+                        checkInvocations += 1
+                        if (checkInvocations == 5) {
+                            cancel("Superseded by newer crawl wave")
+                        }
+                        coroutineContext.ensureActive()
+                    },
+                )
+            } catch (_: CancellationException) {
+                caughtCancellation = true
+            }
+        }
+        job.join()
+
+        assertTrue("Expected CancellationException during findBrokenLinks", caughtCancellation)
+        assertEquals(
+            "Expected cancellation to stop promptly without scanning remaining items",
+            5,
+            checkInvocations,
+        )
     }
 }

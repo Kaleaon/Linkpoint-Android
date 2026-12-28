@@ -1421,6 +1421,7 @@
         <item quantity="other">하위 빈 폴더 %1$d개 포함</item>
     </plurals>
     <string name="inventory_hygiene_open_full_inventory_action">전체 인벤토리 정리 열기</string>
+    <string name="inventory_hygiene_results_truncated">전체 %2$d개 중 상위 %1$d개 표시 중</string>
     <plurals name="inventory_hygiene_retarget_links_option">
         <item quantity="other">이동 전 링크 %1$d개를 유지할 사본으로 재연결</item>
     </plurals>

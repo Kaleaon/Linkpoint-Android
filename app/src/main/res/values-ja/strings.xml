@@ -1421,6 +1421,7 @@
         <item quantity="other">空のサブフォルダ %1$d 件を含む</item>
     </plurals>
     <string name="inventory_hygiene_open_full_inventory_action">全体のインベントリ整理を開く</string>
+    <string name="inventory_hygiene_results_truncated">%2$d 件中上位 %1$d 件を表示中</string>
     <plurals name="inventory_hygiene_retarget_links_option">
         <item quantity="other">移動前に %1$d 件のリンクを保持するコピーへ付け替える</item>
     </plurals>

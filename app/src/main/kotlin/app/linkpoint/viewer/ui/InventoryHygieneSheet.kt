@@ -28,7 +28,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.inventory.BrokenLinkEntry
 import app.linkpoint.core.inventory.BrokenLinkReason
 import app.linkpoint.core.inventory.InventoryLinkScanner
@@ -58,6 +58,7 @@ import app.linkpoint.viewer.data.DuplicateAssetGroup
 import app.linkpoint.viewer.data.EmptyFolderEntry
 import app.linkpoint.viewer.data.FolderBloatEntry
 import app.linkpoint.viewer.data.InventoryHygieneReport
+import app.linkpoint.viewer.data.InventoryHygieneScanLimits
 import app.linkpoint.viewer.data.InventoryHygieneScanner
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -83,6 +84,8 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -98,13 +101,13 @@ internal enum class InventoryHygieneTab(
     DEMOS(R.string.inventory_hygiene_tab_demos, "inventory_hygiene_tab_demos"),
 }
 
-private val HygieneUuidSetSaver = listSaver<Set<UUID>, String>(
-    save = { set -> set.map(UUID::toString) },
-    restore = { saved ->
-        saved.mapNotNullTo(LinkedHashSet()) { raw ->
-            runCatching { UUID.fromString(raw) }.getOrNull()
-        }
-    },
+internal const val DEFAULT_HYGIENE_CRAWL_SCAN_DEBOUNCE_MS: Long = 500L
+
+private data class HygieneScanInputs(
+    val inv: InventoryState,
+    val isCrawlComplete: Boolean,
+    val activeWornItemIds: Set<UUID>,
+    val scanLimits: InventoryHygieneScanLimits,
 )
 
 internal data class DuplicateLinkRetargetBatch(
@@ -154,6 +157,7 @@ internal fun InventoryHygieneSheet(
     modifier: Modifier = Modifier,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
     val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
@@ -177,6 +181,7 @@ internal fun InventoryHygieneSheet(
             activeWornItemIds = activeWornItemIds,
             isConnected = isConnected,
             isMutationBusy = isMutationBusy,
+            deviceTier = deviceTier,
             onScanRemainingFolders = {
                 host.session.startInventoryCrawl(essentialOnly = false, includeLibrary = true)
             },
@@ -218,6 +223,28 @@ internal fun InventoryHygieneSheetContent(
     onDeleteLinks: suspend (links: List<InventoryItem>) -> LinkBulkOperationResult,
     onDismiss: () -> Unit,
     scanDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    scanLimits: InventoryHygieneScanLimits = remember(deviceTier) {
+        InventoryHygieneScanLimits.forDeviceTier(deviceTier)
+    },
+    crawlScanDebounceMs: Long = DEFAULT_HYGIENE_CRAWL_SCAN_DEBOUNCE_MS,
+    scanner: (
+        state: InventoryState,
+        isCrawlComplete: Boolean,
+        activeWornItemIds: Set<UUID>,
+        limits: InventoryHygieneScanLimits,
+        checkCancelled: () -> Unit,
+    ) -> InventoryHygieneReport = { state, crawlComplete, wornIds, limits, checkCancelled ->
+        InventoryHygieneScanner.scan(
+            state = state,
+            isCrawlComplete = crawlComplete,
+            activeWornItemIds = wornIds,
+            isDemoItem = { invState, item -> InventoryActionLogic.isDemoItem(invState, item) },
+            isDemoFolder = InventoryActionLogic::isDemoFolder,
+            limits = limits,
+            checkCancelled = checkCancelled,
+        )
+    },
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -231,51 +258,60 @@ internal fun InventoryHygieneSheetContent(
 
     var activeTab by rememberSaveable { mutableStateOf(InventoryHygieneTab.DUPLICATES) }
     var report by remember { mutableStateOf<InventoryHygieneReport?>(null) }
+    var lastScannedInputs by remember { mutableStateOf<HygieneScanInputs?>(null) }
     var isScanning by remember { mutableStateOf(true) }
     var isExecutingAction by remember { mutableStateOf(false) }
     var actionStatusMessage by remember { mutableStateOf<String?>(null) }
 
-    var selectedDuplicateIds by rememberSaveable(stateSaver = HygieneUuidSetSaver) {
-        mutableStateOf<Set<UUID>>(emptySet())
-    }
-    var initializedDuplicateGroupAssets by rememberSaveable(stateSaver = HygieneUuidSetSaver) {
-        mutableStateOf<Set<UUID>>(emptySet())
-    }
-    var selectedEmptyFolderIds by rememberSaveable(stateSaver = HygieneUuidSetSaver) {
-        mutableStateOf<Set<UUID>>(emptySet())
-    }
+    // Keep UUID selection sets in memory only so savedInstanceState never exceeds Android's Binder limit.
+    var selectedDuplicateIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
+    var initializedDuplicateGroupAssets by remember { mutableStateOf<Set<UUID>>(emptySet()) }
+    var selectedEmptyFolderIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var initializedEmptyFolders by rememberSaveable { mutableStateOf(false) }
-    var selectedBrokenLinkIds by rememberSaveable(stateSaver = HygieneUuidSetSaver) {
-        mutableStateOf<Set<UUID>>(emptySet())
-    }
-    var selectedDemoIds by rememberSaveable(stateSaver = HygieneUuidSetSaver) {
-        mutableStateOf<Set<UUID>>(emptySet())
-    }
+    var selectedBrokenLinkIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
+    var selectedDemoIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
 
     var pendingAction by remember { mutableStateOf<PendingHygieneAction?>(null) }
     var retargetLinksOnTrash by remember { mutableStateOf(true) }
 
-    // Off-main-thread scan; automatically cancels stale scans when InventoryState updates.
-    LaunchedEffect(inv, isCrawlComplete, activeWornItemIds) {
+    // Off-main-thread scan; debounces active crawl waves and cooperatively cancels superseded scans.
+    LaunchedEffect(inv, isCrawlComplete, crawlProgress.isCrawling, activeWornItemIds, scanLimits) {
+        val currentInputs = HygieneScanInputs(
+            inv = inv,
+            isCrawlComplete = isCrawlComplete,
+            activeWornItemIds = activeWornItemIds,
+            scanLimits = scanLimits,
+        )
+        if (lastScannedInputs == currentInputs) {
+            isScanning = false
+            return@LaunchedEffect
+        }
+        val shouldDebounce = report != null && crawlProgress.isCrawling && !isCrawlComplete && crawlScanDebounceMs > 0L
+        if (shouldDebounce) {
+            delay(crawlScanDebounceMs)
+        }
         isScanning = true
         val scanned = withContext(scanDispatcher) {
-            InventoryHygieneScanner.scan(
-                state = inv,
-                isCrawlComplete = isCrawlComplete,
-                activeWornItemIds = activeWornItemIds,
-                isDemoItem = { state, item -> InventoryActionLogic.isDemoItem(state, item) },
-                isDemoFolder = InventoryActionLogic::isDemoFolder,
-            )
+            scanner(
+                inv,
+                isCrawlComplete,
+                activeWornItemIds,
+                scanLimits,
+            ) {
+                coroutineContext.ensureActive()
+            }
         }
         report = scanned
+        lastScannedInputs = currentInputs
         isScanning = false
 
-        // Sync selectable IDs with the latest report, auto-selecting default surplus for newly seen groups.
+        // Sync selectable IDs with the latest report, auto-selecting default surplus for newly seen groups
+        // and pruning asset IDs no longer present in the current duplicate groups.
         val validSelectableDupIds = HashSet<UUID>()
         val nextDupSelection = LinkedHashSet(selectedDuplicateIds)
-        val nextSeenAssets = LinkedHashSet(initializedDuplicateGroupAssets)
+        val nextSeenAssets = LinkedHashSet<UUID>(scanned.duplicateGroups.size)
         for (group in scanned.duplicateGroups) {
-            val isNewGroup = nextSeenAssets.add(group.assetId)
+            val isNewGroup = nextSeenAssets.add(group.assetId) && group.assetId !in initializedDuplicateGroupAssets
             for (copy in group.copies) {
                 if (!copy.isLockedFromTrash) {
                     val _ = validSelectableDupIds.add(copy.item.id)
@@ -285,7 +321,7 @@ internal fun InventoryHygieneSheetContent(
                 }
             }
         }
-        nextDupSelection.retainAll(validSelectableDupIds)
+        val _ = nextDupSelection.retainAll(validSelectableDupIds)
         selectedDuplicateIds = nextDupSelection
         initializedDuplicateGroupAssets = nextSeenAssets
 
@@ -497,6 +533,15 @@ internal fun InventoryHygieneSheetContent(
                                 )
                             }
                         } else {
+                            if (currentReport.totalDuplicateGroupCount > currentReport.duplicateGroups.size) {
+                                item(key = "dup_truncated") {
+                                    HygieneTruncationNotice(
+                                        shown = currentReport.duplicateGroups.size,
+                                        total = currentReport.totalDuplicateGroupCount,
+                                        testTag = "inventory_hygiene_duplicates_truncated_notice",
+                                    )
+                                }
+                            }
                             items(
                                 items = currentReport.duplicateGroups,
                                 key = { it.assetId.toString() },
@@ -533,6 +578,15 @@ internal fun InventoryHygieneSheetContent(
                                 )
                             }
                         } else {
+                            if (currentReport.totalEmptyFolderCount > currentReport.emptyFolders.size) {
+                                item(key = "empty_truncated") {
+                                    HygieneTruncationNotice(
+                                        shown = currentReport.emptyFolders.size,
+                                        total = currentReport.totalEmptyFolderCount,
+                                        testTag = "inventory_hygiene_empty_truncated_notice",
+                                    )
+                                }
+                            }
                             items(
                                 items = currentReport.emptyFolders,
                                 key = { it.folder.id.toString() },
@@ -561,6 +615,15 @@ internal fun InventoryHygieneSheetContent(
                                 )
                             }
                         } else {
+                            if (currentReport.totalBloatFolderCount > currentReport.bloatFolders.size) {
+                                item(key = "bloat_truncated") {
+                                    HygieneTruncationNotice(
+                                        shown = currentReport.bloatFolders.size,
+                                        total = currentReport.totalBloatFolderCount,
+                                        testTag = "inventory_hygiene_bloat_truncated_notice",
+                                    )
+                                }
+                            }
                             itemsIndexed(
                                 items = currentReport.bloatFolders,
                                 key = { _, entry -> entry.folder.id.toString() },
@@ -583,6 +646,15 @@ internal fun InventoryHygieneSheetContent(
                                 )
                             }
                         } else {
+                            if (currentReport.totalBrokenLinkCount > currentReport.brokenLinks.size) {
+                                item(key = "broken_truncated") {
+                                    HygieneTruncationNotice(
+                                        shown = currentReport.brokenLinks.size,
+                                        total = currentReport.totalBrokenLinkCount,
+                                        testTag = "inventory_hygiene_broken_truncated_notice",
+                                    )
+                                }
+                            }
                             items(
                                 items = currentReport.brokenLinks,
                                 key = { it.linkItem.id.toString() },
@@ -615,6 +687,15 @@ internal fun InventoryHygieneSheetContent(
                                 )
                             }
                         } else {
+                            if (currentReport.totalDemoEntryCount > currentReport.demoEntries.size) {
+                                item(key = "demos_truncated") {
+                                    HygieneTruncationNotice(
+                                        shown = currentReport.demoEntries.size,
+                                        total = currentReport.totalDemoEntryCount,
+                                        testTag = "inventory_hygiene_demos_truncated_notice",
+                                    )
+                                }
+                            }
                             items(
                                 items = currentReport.demoEntries,
                                 key = { it.id.toString() },
@@ -1626,6 +1707,35 @@ private fun DemoHygieneRow(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HygieneTruncationNotice(
+    shown: Int,
+    total: Int,
+    testTag: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        shape = look.cardShape,
+        containerColor = cs.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(testTag),
+    ) {
+        Text(
+            text = stringResource(R.string.inventory_hygiene_results_truncated, shown, total),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = density.cardPadding, vertical = density.compactSpacing),
+        )
     }
 }
 

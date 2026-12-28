@@ -1487,6 +1487,7 @@
         <item quantity="other">Enthält %1$d leere Unterordner</item>
     </plurals>
     <string name="inventory_hygiene_open_full_inventory_action">Vollständige Inventar-Hygiene öffnen</string>
+    <string name="inventory_hygiene_results_truncated">Zeige die obersten %1$d von %2$d Ergebnissen</string>
     <plurals name="inventory_hygiene_retarget_links_option">
         <item quantity="one">%1$d Link vor dem Löschen auf die behaltene Kopie umleiten</item>
         <item quantity="other">%1$d Links vor dem Löschen auf die behaltene Kopie umleiten</item>

@@ -1,7 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -12,6 +16,8 @@ import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.data.InventoryHygieneScanLimits
+import app.linkpoint.viewer.data.InventoryHygieneScanner
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class InventoryHygieneSheetRobolectricTest {
@@ -229,5 +236,206 @@ class InventoryHygieneSheetRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals(megaId, jumpedFolder?.id)
+    }
+
+    @Test
+    fun rapidCrawlEmissionsDebounceAndTriggerFinalScanOnCompletion() {
+        val folders = baseFolders()
+        val waveFolder1 = UUID.randomUUID()
+        val waveFolder2 = UUID.randomUUID()
+        val waveFolder3 = UUID.randomUUID()
+        folders[waveFolder1] = InventoryFolder(waveFolder1, objectsId, "Wave 1", typeDefault = -1, version = 1)
+        folders[waveFolder2] = InventoryFolder(waveFolder2, objectsId, "Wave 2", typeDefault = -1, version = 1)
+        folders[waveFolder3] = InventoryFolder(waveFolder3, objectsId, "Wave 3", typeDefault = -1, version = 1)
+
+        val baseLoaded = baseFolders().keys.toSet()
+        var currentInv by mutableStateOf(
+            InventoryState(
+                rootId = rootId,
+                libraryRootId = libraryRootId,
+                folders = folders,
+                items = emptyMap(),
+                loaded = baseLoaded,
+            ),
+        )
+        var currentProgress by mutableStateOf(
+            InventoryCrawlProgress(isCrawling = true, loadedFolders = baseLoaded.size, totalFolders = folders.size),
+        )
+
+        val scanCalls = AtomicInteger(0)
+        val completedScans = mutableListOf<Boolean>()
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                InventoryHygieneSheetContent(
+                    inv = currentInv,
+                    crawlProgress = currentProgress,
+                    activeWornItemIds = emptySet(),
+                    isConnected = true,
+                    isMutationBusy = false,
+                    onScanRemainingFolders = {},
+                    onJumpToFolder = {},
+                    onJumpToItem = {},
+                    onTrashTargetsWithUndo = { _, _ -> },
+                    onReplaceLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                    crawlScanDebounceMs = 500L,
+                    scanner = { state, isCrawlComplete, wornIds, limits, checkCancelled ->
+                        val _ = scanCalls.incrementAndGet()
+                        completedScans += isCrawlComplete
+                        InventoryHygieneScanner.scan(
+                            state = state,
+                            isCrawlComplete = isCrawlComplete,
+                            activeWornItemIds = wornIds,
+                            limits = limits,
+                            checkCancelled = checkCancelled,
+                        )
+                    },
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+
+        // Initial sheet open runs immediately even while crawl is active.
+        assertEquals(1, scanCalls.get())
+
+        // Rapid wave emissions within the 500 ms debounce window must not start extra scans.
+        currentInv = currentInv.copy(loaded = baseLoaded + waveFolder1)
+        currentProgress = InventoryCrawlProgress(isCrawling = true, loadedFolders = baseLoaded.size + 1, totalFolders = folders.size)
+        composeRule.mainClock.advanceTimeBy(100L)
+
+        currentInv = currentInv.copy(loaded = baseLoaded + waveFolder1 + waveFolder2)
+        currentProgress = InventoryCrawlProgress(isCrawling = true, loadedFolders = baseLoaded.size + 2, totalFolders = folders.size)
+        composeRule.mainClock.advanceTimeBy(100L)
+
+        currentInv = currentInv.copy(
+            items = mapOf(waveFolder1 to listOf(item(parentId = waveFolder1, name = "Wave Prop"))),
+            loaded = baseLoaded + waveFolder1 + waveFolder2,
+        )
+        composeRule.mainClock.advanceTimeBy(100L)
+        assertEquals("Rapid waves during active crawl should debounce without invoking scan", 1, scanCalls.get())
+
+        // When the crawl completes, the final scan runs immediately without waiting for debounce.
+        currentInv = currentInv.copy(loaded = folders.keys.toSet())
+        currentProgress = InventoryCrawlProgress(isCrawling = false, loadedFolders = folders.size, totalFolders = folders.size)
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+
+        assertEquals(2, scanCalls.get())
+        assertEquals(listOf(false, true), completedScans)
+    }
+
+    @Test
+    fun removingDuplicateGroupPrunesInitializedAssetHistory() {
+        val folders = baseFolders()
+        val sharedAsset = UUID.randomUUID()
+        val copy1 = item(parentId = clothingId, name = "Neon Boots", assetId = sharedAsset)
+        val copy2 = item(parentId = receivedId, name = "Neon Boots", assetId = sharedAsset)
+
+        val stateWithDup = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = mapOf(
+                clothingId to listOf(copy1),
+                receivedId to listOf(copy2),
+            ),
+            loaded = folders.keys.toSet(),
+        )
+        val stateWithoutDup = stateWithDup.copy(
+            items = mapOf(clothingId to listOf(copy1)),
+        )
+
+        var currentInv by mutableStateOf(stateWithDup)
+        val trashedItems = mutableListOf<UUID>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                InventoryHygieneSheetContent(
+                    inv = currentInv,
+                    crawlProgress = InventoryCrawlProgress(isCrawling = false),
+                    activeWornItemIds = emptySet(),
+                    isConnected = true,
+                    isMutationBusy = false,
+                    onScanRemainingFolders = {},
+                    onJumpToFolder = {},
+                    onJumpToItem = {},
+                    onTrashTargetsWithUndo = { _, itemIds -> trashedItems += itemIds },
+                    onReplaceLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Uncheck the auto-selected surplus copy while the group is present.
+        composeRule.onNodeWithTag("inventory_hygiene_dup_copy_${copy2.id}").performClick()
+        composeRule.waitForIdle()
+
+        // Remove the duplicate group so its asset ID is pruned from initializedDuplicateGroupAssets.
+        currentInv = stateWithoutDup
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_duplicates_empty").assertIsDisplayed()
+
+        // Reintroduce the same duplicate asset: since it was pruned, its surplus copy is auto-selected again.
+        currentInv = stateWithDup
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_trash_duplicates_btn").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_confirm_ok").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(copy2.id), trashedItems)
+    }
+
+    @Test
+    fun truncatedResultsShowNoticeAndExactTotalFindingsBadge() {
+        val folders = baseFolders()
+        val dupItems = ArrayList<InventoryItem>()
+        repeat(4) { idx ->
+            val assetId = UUID.randomUUID()
+            dupItems += item(parentId = clothingId, name = "Shirt $idx A", assetId = assetId)
+            dupItems += item(parentId = receivedId, name = "Shirt $idx B", assetId = assetId)
+        }
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = mapOf(clothingId to dupItems),
+            loaded = folders.keys.toSet(),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                InventoryHygieneSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(isCrawling = false),
+                    activeWornItemIds = emptySet(),
+                    isConnected = true,
+                    isMutationBusy = false,
+                    onScanRemainingFolders = {},
+                    onJumpToFolder = {},
+                    onJumpToItem = {},
+                    onTrashTargetsWithUndo = { _, _ -> },
+                    onReplaceLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                    scanLimits = InventoryHygieneScanLimits(duplicateGroupsLimit = 2),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Header badge reflects all 4 surplus duplicates, while the list shows the truncation notice for 2 of 4 groups.
+        composeRule.onNodeWithTag("inventory_hygiene_findings_badge").assertTextContains("4", substring = true)
+        composeRule.onNodeWithTag("inventory_hygiene_duplicates_truncated_notice").assertIsDisplayed()
+        composeRule.onNodeWithText("Showing top 2 of 4 findings").assertIsDisplayed()
     }
 }

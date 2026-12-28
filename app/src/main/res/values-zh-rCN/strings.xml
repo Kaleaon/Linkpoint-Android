@@ -1421,6 +1421,7 @@
         <item quantity="other">包含 %1$d 个嵌套空子文件夹</item>
     </plurals>
     <string name="inventory_hygiene_open_full_inventory_action">打开完整库存整理</string>
+    <string name="inventory_hygiene_results_truncated">正在显示 %2$d 项中的前 %1$d 项</string>
     <plurals name="inventory_hygiene_retarget_links_option">
         <item quantity="other">移至回收站前将 %1$d 个链接重新指向保留的副本</item>
     </plurals>

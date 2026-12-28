@@ -1619,6 +1619,7 @@
         <item quantity="other">Включает %1$d пустой подпапки</item>
     </plurals>
     <string name="inventory_hygiene_open_full_inventory_action">Открыть полную очистку инвентаря</string>
+    <string name="inventory_hygiene_results_truncated">Показаны первые %1$d из %2$d результатов</string>
     <plurals name="inventory_hygiene_retarget_links_option">
         <item quantity="one">Перенаправить %1$d ссылку на оставляемую копию</item>
         <item quantity="few">Перенаправить %1$d ссылки на оставляемую копию</item>

@@ -1553,6 +1553,7 @@
         <item quantity="other">Inclui %1$d subpastas vazias</item>
     </plurals>
     <string name="inventory_hygiene_open_full_inventory_action">Abrir higiene completa do inventário</string>
+    <string name="inventory_hygiene_results_truncated">Mostrando os %1$d principais de %2$d resultados</string>
     <plurals name="inventory_hygiene_retarget_links_option">
         <item quantity="one">Redirecionar %1$d link para a cópia mantida antes de mover</item>
         <item quantity="many">Redirecionar %1$d links para a cópia mantida antes de mover</item>

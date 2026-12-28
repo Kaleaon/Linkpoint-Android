@@ -1751,6 +1751,7 @@
         <item quantity="other">يتضمن %1$d مجلد فرعي فارغ</item>
     </plurals>
     <string name="inventory_hygiene_open_full_inventory_action">فتح تنظيف المخزون الكامل</string>
+    <string name="inventory_hygiene_results_truncated">عرض أعلى %1$d من أصل %2$d نتيجة</string>
     <plurals name="inventory_hygiene_retarget_links_option">
         <item quantity="zero">لا توجد روابط لإعادة التوجيه (%1$d)</item>
         <item quantity="one">إعادة توجيه رابط واحد (%1$d) إلى النسخة المحفوظة قبل النقل</item>

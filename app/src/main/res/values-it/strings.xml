@@ -1553,6 +1553,7 @@
         <item quantity="other">Include %1$d sottocartelle vuote</item>
     </plurals>
     <string name="inventory_hygiene_open_full_inventory_action">Apri igiene completa inventario</string>
+    <string name="inventory_hygiene_results_truncated">Visualizzazione dei primi %1$d di %2$d risultati</string>
     <plurals name="inventory_hygiene_retarget_links_option">
         <item quantity="one">Reindirizza %1$d link alla copia mantenuta prima di spostare</item>
         <item quantity="many">Reindirizza %1$d link alla copia mantenuta prima di spostare</item>

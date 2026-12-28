@@ -1553,6 +1553,7 @@
         <item quantity="other">Inclut %1$d sous-dossiers vides</item>
     </plurals>
     <string name="inventory_hygiene_open_full_inventory_action">Ouvrir l\'hygiène complète de l\'inventaire</string>
+    <string name="inventory_hygiene_results_truncated">Affichage des %1$d principaux sur %2$d résultats</string>
     <plurals name="inventory_hygiene_retarget_links_option">
         <item quantity="one">Rediriger %1$d lien vers la copie conservée avant suppression</item>
         <item quantity="many">Rediriger %1$d liens vers la copie conservée avant suppression</item>

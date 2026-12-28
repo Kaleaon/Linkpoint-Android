@@ -1553,6 +1553,7 @@
         <item quantity="other">Incluye %1$d subcarpetas vacías</item>
     </plurals>
     <string name="inventory_hygiene_open_full_inventory_action">Abrir higiene completa del inventario</string>
+    <string name="inventory_hygiene_results_truncated">Mostrando los %1$d principales de %2$d hallazgos</string>
     <plurals name="inventory_hygiene_retarget_links_option">
         <item quantity="one">Redirigir %1$d enlace a la copia conservada antes de mover</item>
         <item quantity="many">Redirigir %1$d enlaces a la copia conservada antes de mover</item>

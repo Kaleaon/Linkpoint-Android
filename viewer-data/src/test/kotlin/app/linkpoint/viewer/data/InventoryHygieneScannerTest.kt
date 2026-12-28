@@ -1,10 +1,16 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.inventory.BrokenLinkReason
 import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -329,5 +335,147 @@ class InventoryHygieneScannerTest {
         val wornEntry = report.demoEntries.first { it.id == wornDemo.id }
         assertTrue(wornEntry.isWornOrHasWornDescendant)
         assertTrue(wornEntry.isLockedFromTrash)
+    }
+
+    @Test
+    fun scanAppliesPerCategoryLimitsWhilePreservingExactTotalCounts() {
+        val folders = baseFolders()
+        val items = LinkedHashMap<UUID, MutableList<InventoryItem>>()
+
+        // 4 duplicate groups, each with 3 copies (2 surplus per group -> 8 total surplus copies).
+        val dupFolderId = UUID.randomUUID()
+        folders[dupFolderId] = InventoryFolder(dupFolderId, clothingId, "Dup Container", typeDefault = -1, version = 1)
+        val dupItems = ArrayList<InventoryItem>()
+        repeat(4) { groupIdx ->
+            val assetId = UUID.randomUUID()
+            repeat(3) { copyIdx ->
+                dupItems += item(parentId = dupFolderId, name = "Jacket $groupIdx Copy $copyIdx", assetId = assetId)
+            }
+        }
+        items[dupFolderId] = dupItems
+
+        // 5 empty user folders.
+        repeat(5) { idx ->
+            val emptyId = UUID.randomUUID()
+            folders[emptyId] = InventoryFolder(emptyId, objectsId, "Empty $idx", typeDefault = -1, version = 1)
+        }
+
+        // 4 broken links.
+        val brokenLinksList = ArrayList<InventoryItem>()
+        repeat(4) { idx ->
+            brokenLinksList += item(
+                parentId = myOutfitsId,
+                name = "Broken Link $idx",
+                assetType = InventoryLinkScanner.ASSET_LINK,
+                assetId = UUID.randomUUID(),
+            )
+        }
+        items[myOutfitsId] = brokenLinksList
+
+        // 5 standalone demo items.
+        val demoItems = ArrayList<InventoryItem>()
+        repeat(5) { idx ->
+            demoItems += item(parentId = receivedId, name = "Boots DEMO $idx")
+        }
+        items[receivedId] = demoItems
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = items,
+            loaded = folders.keys.toSet(),
+        )
+
+        val report = InventoryHygieneScanner.scan(
+            state = state,
+            isCrawlComplete = true,
+            duplicateGroupsLimit = 2,
+            emptyFoldersLimit = 3,
+            bloatLimit = 2,
+            brokenLinksLimit = 2,
+            demoEntriesLimit = 3,
+        )
+
+        assertEquals(2, report.duplicateGroups.size)
+        assertEquals(4, report.totalDuplicateGroupCount)
+        assertEquals(8, report.totalDuplicateSurplusCopyCount)
+
+        assertEquals(3, report.emptyFolders.size)
+        assertEquals(5, report.totalEmptyFolderCount)
+
+        assertEquals(2, report.bloatFolders.size)
+        assertTrue(report.totalBloatFolderCount >= 4)
+
+        assertEquals(2, report.brokenLinks.size)
+        assertEquals(4, report.totalBrokenLinkCount)
+
+        assertEquals(3, report.demoEntries.size)
+        assertEquals(5, report.totalDemoEntryCount)
+
+        // Exact totalFindingsCount = 8 surplus duplicates + 5 empty folders + 4 broken links + 5 demos = 22.
+        assertEquals(22, report.totalFindingsCount)
+    }
+
+    @Test
+    fun scanLimitsScaleStrictlyAcrossDeviceTiers() {
+        val constrained = InventoryHygieneScanLimits.forDeviceTier(DeviceTier.CONSTRAINED)
+        val standard = InventoryHygieneScanLimits.forDeviceTier(DeviceTier.STANDARD)
+        val highEnd = InventoryHygieneScanLimits.forDeviceTier(DeviceTier.HIGH_END)
+
+        assertTrue(constrained.duplicateGroupsLimit < standard.duplicateGroupsLimit)
+        assertTrue(standard.duplicateGroupsLimit < highEnd.duplicateGroupsLimit)
+        assertTrue(constrained.emptyFoldersLimit < standard.emptyFoldersLimit)
+        assertTrue(standard.emptyFoldersLimit < highEnd.emptyFoldersLimit)
+        assertTrue(constrained.bloatLimit < standard.bloatLimit)
+        assertTrue(standard.bloatLimit < highEnd.bloatLimit)
+        assertTrue(constrained.brokenLinksLimit < standard.brokenLinksLimit)
+        assertTrue(standard.brokenLinksLimit < highEnd.brokenLinksLimit)
+        assertTrue(constrained.demoEntriesLimit < standard.demoEntriesLimit)
+        assertTrue(standard.demoEntriesLimit < highEnd.demoEntriesLimit)
+    }
+
+    @Test
+    fun scanThrowsCancellationExceptionPromptlyWhenCoroutineCancelled() = runTest {
+        val folders = baseFolders()
+        val items = LinkedHashMap<UUID, List<InventoryItem>>()
+        repeat(40) { folderIdx ->
+            val folderId = UUID.randomUUID()
+            folders[folderId] = InventoryFolder(folderId, objectsId, "Folder $folderIdx", typeDefault = -1, version = 1)
+            items[folderId] = List(20) { itemIdx ->
+                item(parentId = folderId, name = "Item $folderIdx-$itemIdx")
+            }
+        }
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = items,
+            loaded = folders.keys.toSet(),
+        )
+
+        var checks = 0
+        var caughtCancellation = false
+        val job = launch {
+            try {
+                val _ = InventoryHygieneScanner.scan(
+                    state = state,
+                    isCrawlComplete = true,
+                    checkCancelled = {
+                        checks += 1
+                        if (checks == 10) {
+                            cancel("Superseded hygiene scan")
+                        }
+                        coroutineContext.ensureActive()
+                    },
+                )
+            } catch (_: CancellationException) {
+                caughtCancellation = true
+            }
+        }
+        job.join()
+
+        assertTrue("Expected CancellationException during InventoryHygieneScanner.scan", caughtCancellation)
+        assertEquals("Expected scan to stop promptly at cancellation checkpoint", 10, checks)
     }
 }

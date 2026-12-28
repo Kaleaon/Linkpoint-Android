@@ -1519,6 +1519,7 @@
         <item quantity="other">Includes %1$d nested empty subfolders</item>
     </plurals>
     <string name="inventory_hygiene_open_full_inventory_action">Open full Inventory Hygiene</string>
+    <string name="inventory_hygiene_results_truncated">Showing top %1$d of %2$d findings</string>
     <plurals name="inventory_hygiene_retarget_links_option">
         <item quantity="one">Retarget %1$d link to the kept copy before trashing</item>
         <item quantity="other">Retarget %1$d links to the kept copy before trashing</item>
