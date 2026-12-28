@@ -8,20 +8,3 @@
 #
 # Format: <repo-relative-path> <max_violations>
 core/src/test/kotlin/app/linkpoint/core/BuildStudioScriptActionsProtocolTest.kt 1
-core/src/test/kotlin/app/linkpoint/core/CachingHttpTest.kt 3
-core/src/test/kotlin/app/linkpoint/core/GltfMaterialTest.kt 3
-core/src/test/kotlin/app/linkpoint/core/GroupManagementProtocolTest.kt 2
-core/src/test/kotlin/app/linkpoint/core/HttpResponseCapTest.kt 2
-core/src/test/kotlin/app/linkpoint/core/MockGridMultiRegionTeleportTest.kt 2
-core/src/test/kotlin/app/linkpoint/core/MockGridSoundTest.kt 2
-core/src/test/kotlin/app/linkpoint/core/MockGridTest.kt 2
-core/src/test/kotlin/app/linkpoint/core/ParcelSaleAndReleaseTest.kt 3
-core/src/test/kotlin/app/linkpoint/core/PersonalSystemFolderLookupTest.kt 3
-core/src/test/kotlin/app/linkpoint/core/PredictiveTexturePreloaderTest.kt 2
-core/src/test/kotlin/app/linkpoint/core/ScriptCacheAndTaskInventoryRefreshTest.kt 2
-core/src/test/kotlin/app/linkpoint/core/ServerDmHistoryTest.kt 3
-core/src/test/kotlin/app/linkpoint/core/UrlConnectionHttpDeadlineTest.kt 3
-core/src/test/kotlin/app/linkpoint/core/UuidNamesBatchingTest.kt 2
-core/src/test/kotlin/app/linkpoint/core/WorldObjectInteractionTest.kt 2
-core/src/test/kotlin/app/linkpoint/core/image/LocalTextureRegistryTest.kt 2
-core/src/test/kotlin/app/linkpoint/core/inventory/InventoryRepositoryTest.kt 2
