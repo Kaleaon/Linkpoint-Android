@@ -23,6 +23,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -353,6 +355,13 @@ fun ThemedLabeledSlider(
     val valueChipFocusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val inputModeManager = LocalInputModeManager.current
+    val numericFocusController = numericInputConfig?.worldInput ?: LocalWorldInputController.current
+    val numericFocusHandle = remember(editing, enabled, numericFocusController) {
+        if (editing && enabled) numericFocusController?.let(::WorldTextInputFocusHandle) else null
+    }
+    DisposableEffect(numericFocusHandle) {
+        onDispose { numericFocusHandle?.onDispose() }
+    }
 
     LaunchedEffect(editing) {
         if (editing) {
@@ -383,6 +392,7 @@ fun ThemedLabeledSlider(
         if (!editing) return
         explicitDismissPending = true
         editing = false
+        numericFocusHandle?.onDispose()
         focusManager.clearFocus(force = true)
     }
 
@@ -395,10 +405,12 @@ fun ThemedLabeledSlider(
         if (explicitDismiss) {
             explicitDismissPending = true
             editing = false
+            numericFocusHandle?.onDispose()
             focusManager.clearFocus(force = true)
         } else {
             explicitDismissPending = false
             editing = false
+            numericFocusHandle?.onDispose()
             hadFocus = false
         }
         if (parsed != null) {
@@ -489,14 +501,10 @@ fun ThemedLabeledSlider(
                         minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                     )
                     .focusRequester(focusRequester)
-                    .then(
-                        if (numericInputConfig.worldInput != null) {
-                            Modifier.worldTextInputFocus(numericInputConfig.worldInput)
-                        } else {
-                            Modifier
-                        },
-                    )
                     .onFocusChanged { focusState ->
+                        if (editing) {
+                            numericFocusHandle?.onFocusChanged(focusState.hasFocus)
+                        }
                         // hasFocus (not isFocused): this modifier sits outside ThemedTextField,
                         // whose inner BasicTextField descendant holds the actual focus target.
                         if (focusState.hasFocus) {
@@ -516,6 +524,10 @@ fun ThemedLabeledSlider(
                     }
                     .then(numericFieldTestTag?.let { Modifier.testTag(it) } ?: Modifier)
 
+                // This inline editor owns its world-focus handle explicitly. Keep
+                // ThemedTextField's automatic soft-key tracking, but do not acquire a
+                // second world-focus handle from the composition local.
+                CompositionLocalProvider(LocalWorldInputController provides null) {
                 ThemedTextField(
                     value = draftText,
                     onValueChange = { next ->
@@ -537,6 +549,7 @@ fun ThemedLabeledSlider(
                     ),
                     modifier = baseFieldModifier,
                 )
+                }
             } else {
                 SliderNumericValueChip(
                     label = label,

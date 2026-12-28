@@ -17,7 +17,7 @@
     "Mute List",
     "More"
   ],
-  "compactTabIds": ["Chat", "Friends", "Map", "3D View", "Inventory", "More"],
+  "compactTabIds": ["Chat", "Friends", "Radar", "Map", "3D View", "More"],
   "compactPivotSections": [
     { "id": "3d", "screen": "3D View" },
     { "id": "chat", "screen": "Chat" },
@@ -35,7 +35,7 @@
       "id": "Inventory",
       "label": "Inventory",
       "category": "World and Assets",
-      "platforms": ["android", "design"]
+      "platforms": ["android", "apple", "design"]
     },
     {
       "id": "Teleport",
@@ -47,19 +47,19 @@
       "id": "Outfits",
       "label": "Outfits",
       "category": "World and Assets",
-      "platforms": ["android", "design"]
+      "platforms": ["android", "apple", "design"]
     },
     {
       "id": "Objects",
       "label": "Objects",
       "category": "World and Assets",
-      "platforms": ["android", "design"]
+      "platforms": ["android", "apple", "design"]
     },
     {
       "id": "Parcel",
       "label": "Parcel",
       "category": "World and Assets",
-      "platforms": ["android", "design"]
+      "platforms": ["android", "apple", "design"]
     },
     {
       "id": "Profile",
@@ -71,7 +71,7 @@
       "id": "Groups",
       "label": "Groups",
       "category": "Social and Grid",
-      "platforms": ["android", "design"]
+      "platforms": ["android", "apple", "design"]
     },
     {
       "id": "Notices",
@@ -89,19 +89,19 @@
       "id": "Mute List",
       "label": "Mute List",
       "category": "Social and Grid",
-      "platforms": ["android", "design"]
+      "platforms": ["android", "apple", "design"]
     },
     {
       "id": "Search",
       "label": "Search",
       "category": "Social and Grid",
-      "platforms": ["android", "design"]
+      "platforms": ["android", "apple", "design"]
     },
     {
       "id": "Settings",
       "label": "Settings",
       "category": "System and Account",
-      "platforms": ["android", "design"]
+      "platforms": ["android", "apple", "design"]
     },
     {
       "id": "Cache",
@@ -113,7 +113,7 @@
       "id": "Diagnostics",
       "label": "Diagnostics",
       "category": "System and Account",
-      "platforms": ["android", "design"]
+      "platforms": ["android", "apple", "design"]
     },
     {
       "id": "Offline Grid",
@@ -137,19 +137,19 @@
       "id": "GESTURES",
       "label": "Gestures",
       "category": "World and Assets",
-      "platforms": ["android"]
+      "platforms": ["android", "apple"]
     },
     {
       "id": "ASSET_UPLOAD",
       "label": "Asset Upload",
       "category": "World and Assets",
-      "platforms": ["android"]
+      "platforms": ["android", "apple"]
     },
     {
       "id": "CONTROLS",
       "label": "Controls",
       "category": "World and Assets",
-      "platforms": ["android"]
+      "platforms": ["android", "apple"]
     },
     {
       "id": "DESTINATIONS",
@@ -161,7 +161,7 @@
       "id": "SOUND",
       "label": "Sound",
       "category": "World and Assets",
-      "platforms": ["android"]
+      "platforms": ["android", "apple"]
     },
     {
       "id": "PERFORMANCE_DECK",
@@ -197,7 +197,7 @@
       "id": "CALENDAR",
       "label": "Calendar",
       "category": "Social and Grid",
-      "platforms": ["android"]
+      "platforms": ["android", "apple"]
     },
     {
       "id": "MCP_AGENT",
@@ -221,7 +221,7 @@
       "id": "DEVELOPER_SETTINGS",
       "label": "Developer Settings",
       "category": "System and Account",
-      "platforms": ["android"]
+      "platforms": ["android", "apple"]
     }
   ]
 }
