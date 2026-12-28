@@ -9,9 +9,6 @@ import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.effectiveResponseCap
 import app.linkpoint.core.net.readBoundedBytes
 import com.sun.net.httpserver.HttpServer
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -165,7 +162,7 @@ class HttpResponseCapTest {
 
         suspend fun withRawServer(rawResponse: ByteArray, block: suspend (String) -> Unit) {
             ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
-                val serverJob = launch(Dispatchers.IO) {
+                val serverJob = launch(liveIoTestDispatcher()) {
                     try {
                         server.accept().use { sock ->
                             // Read request headers so client doesn't hit broken pipe before reading response
@@ -297,7 +294,7 @@ class HttpResponseCapTest {
                 }
             }
             server.start()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             try {
                 val capUrl = "http://127.0.0.1:${server.address.port}/asset"
                 val fetcher = SoundFetcher(

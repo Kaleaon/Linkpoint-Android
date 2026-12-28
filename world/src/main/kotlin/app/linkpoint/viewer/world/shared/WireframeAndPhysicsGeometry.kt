@@ -210,14 +210,24 @@ object PhysicsOverlayCollector {
         maxRangeMeters: Float,
         maxObjects: Int = DEFAULT_MAX_OBJECTS,
     ): PhysicsOverlayFramePlan {
-        if (maxRangeMeters <= 0f || maxObjects <= 0) {
+        if (!maxRangeMeters.isFinite() || maxRangeMeters <= 0f || maxObjects <= 0) {
             return PhysicsOverlayFramePlan(emptyList(), emptyList())
         }
         val maxRangeSq = maxRangeMeters * maxRangeMeters
         val candidates = ArrayList<PhysicsOverlayTarget>()
         val missingByLocalId = HashMap<Long, UUID>()
+        val nearbyObjects = ArrayList<SimObject>()
+        scene.queryVisibleWorldObjects(
+            camX = cameraPos.x,
+            camY = cameraPos.y,
+            camZ = cameraPos.z,
+            maxDistanceMeters = maxRangeMeters,
+            culler = null,
+            outObjects = nearbyObjects,
+        )
 
-        for (obj in scene.snapshot()) {
+        for (i in 0 until nearbyObjects.size) {
+            val obj = nearbyObjects[i]
             if (obj.pcode == PCode.AVATAR) continue
             if (obj.attachmentPoint != 0) continue
             val meshId = PhysicsShapeOverlayPalette.meshAssetIdOf(obj)
@@ -269,5 +279,21 @@ object PhysicsOverlayCollector {
         val dy = a.y - b.y
         val dz = a.z - b.z
         return sqrt(dx * dx + dy * dy + dz * dz)
+    }
+}
+
+/**
+ * The Filament overlay retains renderables until its next rebuild, unlike the immediate GLES pass.
+ * Its access-ordered cache must retain at least one entry per collected object: every cache hit
+ * or upload is touched before that object's renderable is added, so only prior-frame entries can
+ * be evicted during a rebuild. Both the collector and cache use the same maximum.
+ */
+internal fun <K, V> LinkedHashMap<K, V>.trimPhysicsOverlayGpuCache(onEvict: (V) -> Unit) {
+    while (size > PhysicsOverlayCollector.DEFAULT_MAX_OBJECTS) {
+        val iterator = entries.iterator()
+        val eldest = iterator.next()
+        val value = eldest.value
+        iterator.remove()
+        onEvict(value)
     }
 }

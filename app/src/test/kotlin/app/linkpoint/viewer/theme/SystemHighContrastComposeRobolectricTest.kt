@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.theme
 
+import android.provider.Settings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
@@ -7,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.testTag
@@ -14,6 +16,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.MinimapRadarContrastColors
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ui.CrtScanlineOverlay
 import app.linkpoint.viewer.ui.FloaterCaptionButton
 import app.linkpoint.viewer.ui.LiveDesignPreviewCard
@@ -21,6 +26,8 @@ import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.rememberMinimapRadarContrastColors
+import app.linkpoint.viewer.ui.resolveMinimapRadarContrastColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,6 +35,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
 class SystemHighContrastComposeRobolectricTest {
@@ -79,12 +87,18 @@ class SystemHighContrastComposeRobolectricTest {
         var observedGlass = false
         var observedBlur = false
         var observedLook: ResolvedLook? = null
+        var observedExtra: LinkpointColors? = null
         var observedTokens: ThemedControlStateTokens? = null
+
+        val aeroPalette = Palettes.byKey("aero")
+        val liquidGlassLayout = LayoutPacks.byKey("liquid_glass")
+        val expectedStandardExtra = buildLinkpointExtraColors(aeroPalette, liquidGlassLayout, highContrast = false)
+        val expectedHighContrastExtra = buildLinkpointExtraColors(aeroPalette, liquidGlassLayout, highContrast = true)
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("aero"),
-                layout = LayoutPacks.byKey("liquid_glass"),
+                palette = aeroPalette,
+                layout = liquidGlassLayout,
                 crtEffectsEnabled = true,
                 glassEffectsEnabled = true,
                 uiEffectsState = effectsAllowingGlass,
@@ -95,6 +109,7 @@ class SystemHighContrastComposeRobolectricTest {
                 observedGlass = LocalGlassEffectsEnabled.current
                 observedBlur = LocalBackdropBlurEnabled.current
                 observedLook = LocalLinkpointLook.current
+                observedExtra = LocalLinkpoint.current
                 observedTokens = rememberThemedControlStateTokens()
             }
         }
@@ -104,6 +119,10 @@ class SystemHighContrastComposeRobolectricTest {
         assertTrue("CRT effects must stay enabled when high contrast is off", observedCrt)
         assertTrue("Glass effects must stay enabled when high contrast is off", observedGlass)
         assertTrue("Backdrop blur must stay enabled when high contrast is off", observedBlur)
+        val initialExtra = requireNotNull(observedExtra)
+        assertEquals("LocalLinkpoint.mutedOnSurface must match standard when high contrast is off", expectedStandardExtra.mutedOnSurface, initialExtra.mutedOnSurface)
+        assertEquals("LocalLinkpoint.trackOutline must match standard when high contrast is off", expectedStandardExtra.trackOutline, initialExtra.trackOutline)
+        assertEquals("LocalLinkpoint.ok must match standard when high contrast is off", expectedStandardExtra.ok, initialExtra.ok)
         assertEquals(ThemedControlStateTokens.DISABLED_ALPHA, observedTokens?.disabledAlpha ?: 0f, 0.0001f)
 
         highContrastOverride = true
@@ -112,6 +131,13 @@ class SystemHighContrastComposeRobolectricTest {
         assertFalse("CRT effects must be disabled when high contrast is active", observedCrt)
         assertFalse("Glass effects must be disabled when high contrast is active", observedGlass)
         assertFalse("Backdrop blur must be disabled when high contrast is active", observedBlur)
+        val hcExtra = requireNotNull(observedExtra)
+        assertEquals("LocalLinkpoint.mutedOnSurface must recompose to high contrast", expectedHighContrastExtra.mutedOnSurface, hcExtra.mutedOnSurface)
+        assertEquals("LocalLinkpoint.mutedTabOnBackground must recompose to high contrast", expectedHighContrastExtra.mutedTabOnBackground, hcExtra.mutedTabOnBackground)
+        assertEquals("LocalLinkpoint.trackOutline must recompose to high contrast", expectedHighContrastExtra.trackOutline, hcExtra.trackOutline)
+        assertEquals("LocalLinkpoint.ok must recompose to high contrast", expectedHighContrastExtra.ok, hcExtra.ok)
+        assertEquals("LocalLinkpoint.warn must recompose to high contrast", expectedHighContrastExtra.warn, hcExtra.warn)
+        assertEquals("LocalLinkpoint.info must recompose to high contrast", expectedHighContrastExtra.info, hcExtra.info)
         val hcLook = requireNotNull(observedLook)
         assertEquals(1.0f, hcLook.cardSurface.alpha, 0.0001f)
         assertEquals(1.0f, hcLook.panelSurface.alpha, 0.0001f)
@@ -128,7 +154,45 @@ class SystemHighContrastComposeRobolectricTest {
         assertTrue("CRT effects must re-enable when high contrast turns off", observedCrt)
         assertTrue("Glass effects must re-enable when high contrast turns off", observedGlass)
         assertTrue("Backdrop blur must re-enable when high contrast turns off", observedBlur)
+        val restoredExtra = requireNotNull(observedExtra)
+        assertEquals("LocalLinkpoint.mutedOnSurface must restore standard when high contrast turns off", expectedStandardExtra.mutedOnSurface, restoredExtra.mutedOnSurface)
+        assertEquals("LocalLinkpoint.trackOutline must restore standard when high contrast turns off", expectedStandardExtra.trackOutline, restoredExtra.trackOutline)
+        assertEquals("LocalLinkpoint.ok must restore standard when high contrast turns off", expectedStandardExtra.ok, restoredExtra.ok)
         assertEquals(ThemedControlStateTokens.DISABLED_ALPHA, observedTokens.disabledAlpha, 0.0001f)
+    }
+
+    @Test
+    fun minimapRadarUsesReactiveEffectiveContrastEvenWhenPaletteIsUnchanged() {
+        var highContrastOverride by mutableStateOf<Boolean?>(false)
+        val palette = Palettes.byKey("aero")
+        val layout = LayoutPacks.DEFAULT
+        val scheme = buildLinkpointColorScheme(palette, layout).copy(
+            primary = Color(0xFF909090),
+            tertiary = Color(0xFF909090),
+            surfaceContainerLow = Color.White,
+        )
+        val extra = buildLinkpointExtraColors(palette, layout, scheme = scheme)
+        val mapPalette = extra.mapCartographicPalette()
+        val ordinary = resolveMinimapRadarContrastColors(scheme, extra, mapPalette, highContrast = false)
+        val high = resolveMinimapRadarContrastColors(scheme, extra, mapPalette, highContrast = true)
+        assertTrue("Fixture must require stronger foreground contrast", ordinary.fovConeOutlineColor != high.fovConeOutlineColor)
+        var observed: MinimapRadarContrastColors? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = layout, highContrastOverride = highContrastOverride) {
+                // Keep all color arguments constant to verify the contrast setting itself invalidates the cache.
+                observed = rememberMinimapRadarContrastColors(scheme, extra, mapPalette)
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(ordinary, observed)
+        highContrastOverride = true
+        composeRule.waitForIdle()
+        assertEquals(high, observed)
+        highContrastOverride = false
+        composeRule.waitForIdle()
+        assertEquals(ordinary, observed)
     }
 
     @Test
@@ -353,5 +417,103 @@ class SystemHighContrastComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertExists()
         val _ = composeRule.onNodeWithText("CRT ON").assertExists()
+    }
+
+    @Test
+    fun osReducedMotionSuppressesLocalCrtEffectsAndOverlayFromTheme() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val resolver = app.contentResolver
+        val scaleUri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
+        val previousScale = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        try {
+            val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+            var observedCrt = false
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.byKey("pipboy"),
+                    layout = LayoutPacks.byKey("pipboy"),
+                    crtEffectsEnabled = true,
+                ) {
+                    observedCrt = LocalCrtEffectsEnabled.current
+                    Box(modifier = Modifier.size(120.dp)) {
+                        CrtScanlineOverlay()
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            assertTrue("CRT effects must be enabled when OS animator scale is normal", observedCrt)
+            val _ = composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertExists()
+
+            val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+            resolver.notifyChange(scaleUri, null)
+            ShadowLooper.idleMainLooper()
+            composeRule.waitForIdle()
+            assertFalse("OS reduced motion (ANIMATOR_DURATION_SCALE == 0f) must suppress LocalCrtEffectsEnabled", observedCrt)
+            composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertDoesNotExist()
+
+            val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+            resolver.notifyChange(scaleUri, null)
+            ShadowLooper.idleMainLooper()
+            composeRule.waitForIdle()
+            assertTrue("CRT effects must restore when OS animator scale returns to normal", observedCrt)
+            val _ = composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertExists()
+        } finally {
+            val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, previousScale)
+            resolver.notifyChange(scaleUri, null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun osReducedMotionSuppressesCrtOverlayAndOnBadgeInLiveDesignPreviewCard() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val resolver = app.contentResolver
+        val scaleUri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
+        val previousScale = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        val pipBoyLayout = LayoutPacks.byKey("pipboy")
+        val pipBoyPalette = Palettes.byKey("pipboy")
+        try {
+            val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = pipBoyPalette,
+                    layout = pipBoyLayout,
+                    crtEffectsEnabled = true,
+                ) {
+                    LiveDesignPreviewCard(
+                        activeLayout = pipBoyLayout,
+                        activePalette = pipBoyPalette,
+                        crtEffectsEnabled = true,
+                        glassEffectsEnabled = false,
+                    )
+                }
+            }
+
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertExists()
+            val _ = composeRule.onNodeWithText("CRT ON").assertExists()
+
+            val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+            resolver.notifyChange(scaleUri, null)
+            ShadowLooper.idleMainLooper()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertDoesNotExist()
+            composeRule.onNodeWithText("CRT ON").assertDoesNotExist()
+            val _ = composeRule.onNodeWithText("CRT OFF").assertExists()
+
+            val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+            resolver.notifyChange(scaleUri, null)
+            ShadowLooper.idleMainLooper()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertExists()
+            val _ = composeRule.onNodeWithText("CRT ON").assertExists()
+        } finally {
+            val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, previousScale)
+            resolver.notifyChange(scaleUri, null)
+            ShadowLooper.idleMainLooper()
+        }
     }
 }

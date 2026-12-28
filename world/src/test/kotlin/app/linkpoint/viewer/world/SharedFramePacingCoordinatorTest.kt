@@ -1490,7 +1490,7 @@ class SharedFramePacingCoordinatorTest {
             assertEquals(2048, resolveGlesSunShadowMapSize(1920, 1080, 3, 1.5f, deviceTier = tier))
         }
 
-        // GPU overload and battery saver cap shadow map resolution to 1024px even on HIGH_END detail 3.
+        // GPU overload, battery saver, thermal throttling, and cascade reduction cap shadow map resolution to 1024px.
         assertEquals(
             1024,
             resolveGlesSunShadowMapSize(1920, 1080, 3, 1.5f, gpuOverloaded = true, deviceTier = DeviceTier.HIGH_END),
@@ -1499,6 +1499,32 @@ class SharedFramePacingCoordinatorTest {
             1024,
             resolveGlesSunShadowMapSize(1920, 1080, 3, 1.5f, batterySaverEnabled = true, deviceTier = DeviceTier.HIGH_END),
         )
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            for (detail in listOf(2, 3)) {
+                assertEquals(
+                    1024,
+                    resolveGlesSunShadowMapSize(
+                        1920,
+                        1080,
+                        detail,
+                        1.5f,
+                        deviceTier = tier,
+                        thermalThrottling = true,
+                    ),
+                )
+                assertEquals(
+                    1024,
+                    resolveGlesSunShadowMapSize(
+                        1920,
+                        1080,
+                        detail,
+                        1.5f,
+                        deviceTier = tier,
+                        sunCascadeReduction = 1,
+                    ),
+                )
+            }
+        }
 
         // Zero or negative viewports do not throw and remain within valid shadow target bounds.
         assertEquals(528, resolveGlesSunShadowMapSize(0, 0, 3, 1.0f, deviceTier = DeviceTier.CONSTRAINED))
@@ -1564,6 +1590,45 @@ class SharedFramePacingCoordinatorTest {
                 deviceTier = DeviceTier.CONSTRAINED,
             ),
         )
+
+        // Thermal throttling sheds CONSTRAINED across all shadow details (1..3) while keeping STANDARD/HIGH_END active.
+        for (detail in 1..3) {
+            assertFalse(
+                shouldRenderGlesSunShadowMap(
+                    isEs3 = true,
+                    shadowDetail = detail,
+                    batterySaverEnabled = false,
+                    sunCascadeReduction = 0,
+                    gpuOverloaded = false,
+                    thermalThrottling = true,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                ),
+            )
+            assertFalse(
+                shouldRenderGlesSunShadowMap(
+                    isEs3 = true,
+                    shadowDetail = detail,
+                    batterySaverEnabled = false,
+                    sunCascadeReduction = 1,
+                    gpuOverloaded = false,
+                    thermalThrottling = true,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                ),
+            )
+            for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+                assertTrue(
+                    shouldRenderGlesSunShadowMap(
+                        isEs3 = true,
+                        shadowDetail = detail,
+                        batterySaverEnabled = false,
+                        sunCascadeReduction = 1,
+                        gpuOverloaded = false,
+                        thermalThrottling = true,
+                        deviceTier = tier,
+                    ),
+                )
+            }
+        }
     }
 
     @Test
@@ -3699,6 +3764,91 @@ class SharedFramePacingCoordinatorTest {
     }
 
     @Test
+    fun `sustained software GL skips below target EMA exhaust grace and latch load`() {
+        val coordinator = createCoordinator()
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = DisplayPowerTelemetry(refreshRateHz = 60f),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_24,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        assertTrue(coordinator.currentBudget.emaFrameTimeMs < 1_000f / 24f)
+        repeat(8) { index ->
+            val result = coordinator.recordSkippedFrame(
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = 24f,
+                workNanos = 2_000_000L,
+                isSoftwareGlRenderer = true,
+            )
+            assertEquals("Unpresented frame $index", index >= 2, result.deadlineMissed)
+        }
+        assertTrue(coordinator.currentBudget.emaFrameTimeMs < 1_000f / 24f)
+        assertTrue("Sustained skips must signal load even with stale healthy EMA", coordinator.isGpuOverloaded)
+        assertEquals(BudgetTier.CONSERVE, coordinator.currentBudget.tier)
+    }
+
+    @Test
+    fun `software GL skip with missed CPU deadline never uses grace`() {
+        val coordinator = createCoordinator()
+        val result = coordinator.recordSkippedFrame(
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            targetFps = 24f,
+            workNanos = 80_000_000L,
+            isSoftwareGlRenderer = true,
+        )
+        assertTrue("A real CPU stall must not be hidden", result.deadlineMissed)
+        assertEquals(80_000_000L, result.adpfCpuDurationNanos)
+    }
+
+    @Test
+    fun `software GL skip grace rearms only after healthy real presentations`() {
+        val coordinator = createCoordinator()
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = DisplayPowerTelemetry(refreshRateHz = 60f),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_24,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        var nowNs = 1_000_000_000L
+        fun skip(): Boolean {
+            nowNs += 41_666_667L
+            return coordinator.recordSkippedFrame(
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = 24f,
+                workNanos = 2_000_000L,
+                isSoftwareGlRenderer = true,
+            ).deadlineMissed
+        }
+        fun render(): Boolean {
+            nowNs += 41_666_667L
+            return coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 20_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = 24f,
+                displayRefreshHz = 60f,
+                isSoftwareGlRenderer = true,
+            ).deadlineMissed
+        }
+
+        assertFalse(skip())
+        assertFalse(render())
+        assertFalse(skip())
+        assertFalse(render())
+        assertTrue("Alternating rejected and rendered frames cannot renew grace indefinitely", skip())
+        // The first presentation after an ungraced skip may reflect a real cadence gap.
+        val _ = render()
+        repeat(4) { assertFalse(render()) }
+        assertFalse("Healthy actual presentations renew transient grace", skip())
+    }
+
+    @Test
     fun `Filament software-GL pacing clears load step-down and recovers from CONSERVE to FULL within 15s budget`() {
         // Use production default hysteresis (90 healthy frames for V-Sync + 45 per governor step)
         // at Filament's software-GL 24 FPS cap (41.67 ms target on 60 Hz display).
@@ -3881,5 +4031,230 @@ class SharedFramePacingCoordinatorTest {
             swOverloadedCoordinator.isGpuOverloaded,
         )
         assertEquals(BudgetTier.CONSERVE, swOverloadedCoordinator.currentBudget.tier)
+    }
+
+    @Test
+    fun `COMPENSATED_SWAP_COMPLETION populates ADPF and governor on rising GPU load, clamps jitter, and steps down before deadline miss`() {
+        val coordinator = SharedFramePacingCoordinator(
+            deviceTier = DeviceTier.STANDARD,
+            vsyncController = AdaptiveVSyncController(),
+            frameGovernor = AdaptiveFrameGovernor(
+                stepDownThresholdFrames = 5,
+                stepUpThresholdFrames = 10,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        val fixed60Hz = DisplayPowerTelemetry(
+            refreshRateHz = 60f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 100),
+        )
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = fixed60Hz,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_60,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+
+        var nowNs = 1_000_000_000L
+        val frameStepNs = 16_666_667L
+        val cpuWorkNs = 4_000_000L
+        val endFrameCpuNs = 400_000L
+
+        // Seed presented timestamp with light GPU work (8 ms).
+        val seed = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = cpuWorkNs,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+            targetFps = 60f,
+            displayRefreshHz = 60f,
+            swapInterval = 1,
+            gpuExecutionNanos = 8_000_000L,
+            swapWaitNanos = endFrameCpuNs,
+            isSoftwareGlRenderer = false,
+            gpuTimingMode = app.linkpoint.viewer.world.shared.GpuTimingMode.COMPENSATED_SWAP_COMPLETION,
+        )
+        assertFalse(seed.deadlineMissed)
+        assertEquals(8_000_000L, seed.adpfGpuDurationNanos)
+        assertEquals(8_000_000L, seed.effectiveFrameDurationNanos)
+        assertEquals(8_000_000L, seed.measuredGpuDurationNanos)
+
+        // Rising GPU load below the 16.67 ms deadline threshold populates ADPF and governor duration.
+        nowNs += frameStepNs
+        val rising = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = cpuWorkNs,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+            targetFps = 60f,
+            displayRefreshHz = 60f,
+            swapInterval = 1,
+            gpuExecutionNanos = 14_000_000L,
+            swapWaitNanos = endFrameCpuNs,
+            isSoftwareGlRenderer = false,
+            gpuTimingMode = app.linkpoint.viewer.world.shared.GpuTimingMode.COMPENSATED_SWAP_COMPLETION,
+        )
+        assertFalse(rising.deadlineMissed)
+        assertEquals(14_000_000L, rising.adpfGpuDurationNanos)
+        assertEquals(14_000_000L, rising.effectiveFrameDurationNanos)
+        assertEquals(14_000_000L, rising.adpfTotalDurationNanos)
+        assertEquals(14_000_000L, rising.measuredGpuDurationNanos)
+
+        // Single healthy-frame V-Sync jitter spike is clamped to the healthy ceiling without false deadline miss.
+        nowNs += frameStepNs
+        val expectedCeilingNs = (
+            (1_000_000_000.0 / 60f).toLong().toDouble() * AdaptiveFrameGovernor.COMPENSATED_GPU_HEALTHY_CEILING_RATIO
+            ).toLong()
+        val jittered = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = cpuWorkNs,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+            targetFps = 60f,
+            displayRefreshHz = 60f,
+            swapInterval = 1,
+            gpuExecutionNanos = 45_000_000L,
+            swapWaitNanos = endFrameCpuNs,
+            isSoftwareGlRenderer = false,
+            gpuTimingMode = app.linkpoint.viewer.world.shared.GpuTimingMode.COMPENSATED_SWAP_COMPLETION,
+        )
+        assertFalse("Healthy-frame jitter spike must not flag deadlineMissed", jittered.deadlineMissed)
+        assertEquals(expectedCeilingNs, jittered.adpfGpuDurationNanos)
+        assertEquals(expectedCeilingNs, jittered.effectiveFrameDurationNanos)
+        assertEquals("Raw telemetry must preserve uncompensated sample", 45_000_000L, jittered.measuredGpuDurationNanos)
+        assertFalse(coordinator.isGpuOverloaded)
+
+        // Sustained GPU-bound frames step down AdaptiveFrameGovernor smoothly before presented intervals fail.
+        repeat(40) {
+            nowNs += frameStepNs
+            val stepResult = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = cpuWorkNs,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                explicitGpuFallenBehind = false,
+                targetFps = 60f,
+                displayRefreshHz = 60f,
+                swapInterval = 1,
+                gpuExecutionNanos = 20_000_000L,
+                swapWaitNanos = endFrameCpuNs,
+                isSoftwareGlRenderer = false,
+                gpuTimingMode = app.linkpoint.viewer.world.shared.GpuTimingMode.COMPENSATED_SWAP_COMPLETION,
+            )
+            assertFalse(stepResult.deadlineMissed)
+        }
+        assertTrue(
+            "Sustained GPU-bound compensated frames should step governor down from FULL (was ${coordinator.currentBudget.tier})",
+            coordinator.currentBudget.tier != BudgetTier.FULL,
+        )
+    }
+
+    @Test
+    fun `COMPENSATED_SWAP_COMPLETION at swapInterval 2 subtracts V-Sync sleep and recovers CONSERVE to FULL`() {
+        val coordinator = SharedFramePacingCoordinator(
+            deviceTier = DeviceTier.STANDARD,
+            vsyncController = AdaptiveVSyncController(),
+            frameGovernor = AdaptiveFrameGovernor(deviceTier = DeviceTier.STANDARD),
+        )
+        val fixed60Hz = DisplayPowerTelemetry(
+            refreshRateHz = 60f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 100),
+        )
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = fixed60Hz,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_30,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+
+        var nowNs = 1_000_000_000L
+        val frameStepNs = 33_333_333L // 30 FPS at swapInterval = 2 on 60 Hz
+        val endFrameCpuNs = 400_000L
+
+        // Enter CONSERVE via temporary thermal throttling.
+        val _ = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = 6_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.THROTTLING,
+            explicitGpuFallenBehind = false,
+            targetFps = 30f,
+            displayRefreshHz = 60f,
+            swapInterval = 2,
+            gpuExecutionNanos = 24_000_000L,
+            swapWaitNanos = endFrameCpuNs,
+            isSoftwareGlRenderer = false,
+            gpuTimingMode = app.linkpoint.viewer.world.shared.GpuTimingMode.COMPENSATED_SWAP_COMPLETION,
+        )
+        assertEquals(BudgetTier.CONSERVE, coordinator.currentBudget.tier)
+
+        // Thermal pressure clears: 24 ms completion includes ~16.67 ms V-Sync sleep -> ~7.33 ms active GPU.
+        var sawBalanced = false
+        repeat(140) {
+            nowNs += frameStepNs
+            val result = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 6_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                explicitGpuFallenBehind = false,
+                targetFps = 30f,
+                displayRefreshHz = 60f,
+                swapInterval = 2,
+                gpuExecutionNanos = 24_000_000L,
+                swapWaitNanos = endFrameCpuNs,
+                isSoftwareGlRenderer = false,
+                gpuTimingMode = app.linkpoint.viewer.world.shared.GpuTimingMode.COMPENSATED_SWAP_COMPLETION,
+            )
+            assertFalse("Healthy swapInterval=2 frame must not flag deadlineMissed", result.deadlineMissed)
+            assertTrue(
+                "Compensated ADPF GPU duration should subtract ~16.67 ms V-Sync sleep (was ${result.adpfGpuDurationNanos})",
+                result.adpfGpuDurationNanos in 7_000_000L..8_000_000L,
+            )
+            assertTrue(
+                "Compensated effectiveFrameDurationNanos should reflect ~7.33 ms GPU work (was ${result.effectiveFrameDurationNanos})",
+                result.effectiveFrameDurationNanos in 7_000_000L..8_000_000L,
+            )
+            assertEquals("Raw completion telemetry must remain 24 ms", 24_000_000L, result.measuredGpuDurationNanos)
+            if (result.budget.tier == BudgetTier.BALANCED) sawBalanced = true
+        }
+        assertTrue("Governor recovery should pass through BALANCED", sawBalanced)
+        assertEquals(BudgetTier.FULL, coordinator.currentBudget.tier)
+        assertFalse(coordinator.isGpuOverloaded)
+    }
+
+    @Test
+    fun `FilamentGpuCompletionTracker pairs onFrameScheduled with onFrameCompleted and falls back when unscheduled`() {
+        val tracker = FilamentGpuCompletionTracker(
+            maxSlots = 4,
+            maxSampleAgeNanos = 500_000_000L,
+        )
+        // Unmatched scheduled callback is safely ignored.
+        assertFalse(tracker.onFrameScheduled(100_000_000L))
+
+        // Frame 1: scheduled 3 ms after submission, completed 8 ms after scheduled -> 8 ms measured.
+        val token1 = tracker.recordSubmissionToken(100_000_000L)
+        assertTrue(token1 > 0L)
+        assertFalse("Scheduled timestamp earlier than submission must be rejected", tracker.onFrameScheduled(99_000_000L))
+        assertTrue(tracker.onFrameScheduled(103_000_000L))
+        assertEquals(8_000_000L, tracker.onFrameCompleted(111_000_000L))
+
+        // Frame 2: no scheduled callback arrives -> falls back to submission timestamp (12 ms).
+        val token2 = tracker.recordSubmissionToken(120_000_000L)
+        assertTrue(token2 > 0L)
+        assertEquals(12_000_000L, tracker.onFrameCompleted(132_000_000L))
+
+        // Pipelined FIFO: two submissions, two scheduled callbacks, two completions preserve pairing.
+        val _ = tracker.recordSubmissionToken(200_000_000L)
+        val _ = tracker.recordSubmissionToken(216_000_000L)
+        assertTrue(tracker.onFrameScheduled(202_000_000L))
+        assertTrue(tracker.onFrameScheduled(219_000_000L))
+        assertEquals(7_000_000L, tracker.onFrameCompleted(209_000_000L))
+        assertEquals(9_000_000L, tracker.onFrameCompleted(228_000_000L))
     }
 }

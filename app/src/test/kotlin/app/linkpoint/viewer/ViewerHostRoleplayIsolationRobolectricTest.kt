@@ -11,6 +11,11 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.RoleplayPersona
 import app.linkpoint.viewer.data.RoleplayPersonaStoreState
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.getLastLogoffEpochSec
+import app.linkpoint.viewer.data.removeSavedAccount
+import app.linkpoint.viewer.data.saveRoleplayPersonas
+import app.linkpoint.viewer.data.setLastLogoffEpochSec
+import app.linkpoint.viewer.data.upsertSavedAccount
 import app.linkpoint.viewer.ui.LocalChatRange
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -76,7 +81,11 @@ class ViewerHostRoleplayIsolationRobolectricTest {
         setSessionFlow(host, "_state", ConnectionState.DISCONNECTED)
         runBlocking {
             withTimeout(5_000L) {
+                // resetSessionState() clears personas before the active id; wait for
+                // both so the assertions below cannot observe the reset mid-flight.
                 val _ = host.roleplayPersonas.first { it.isEmpty() }
+                val _ = host.activeRoleplayPersonaId.first { it == null }
+                val _ = host.roleplaySwitchStatus.first { it == null }
             }
         }
 
@@ -221,9 +230,16 @@ class ViewerHostRoleplayIsolationRobolectricTest {
         )
         host.saveRoleplayPersona(persona)
 
-        // Allow the background session.state collector to process the initial DISCONNECTED emission.
+        // Deterministically await the background session.state collector
+        // processing the initial DISCONNECTED emission (no wall-clock sleep):
+        // the processed counter only advances after the handler completes, so
+        // a regression that wipes pre-connect personas would land before it.
         awaitGridCacheIdleBlocking(host)
-        Thread.sleep(100L)
+        runBlocking {
+            withTimeout(5_000L) {
+                val _ = host.sessionStateCollectorProcessedCountForTesting.first { it > 0L }
+            }
+        }
 
         assertEquals(listOf(persona), host.roleplayPersonas.value)
     }

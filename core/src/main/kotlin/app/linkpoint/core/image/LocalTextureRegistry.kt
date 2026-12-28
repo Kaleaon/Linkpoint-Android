@@ -607,12 +607,13 @@ class LocalTextureRegistry(
         val finalRgba = capped?.data ?: rgbaBottomUp
         val cleanName = displayName.trim().ifBlank { "Local Texture" }.take(63)
         val levels = TextureOps.mipChain(finalRgba, finalWidth, finalHeight)
+        val isFullyTransparent = isRgbaFullyTransparent(finalRgba, hasAlpha)
         val textureData = TextureData(
             width = finalWidth,
             height = finalHeight,
             hasAlpha = hasAlpha,
             levels = levels,
-            isFullyTransparent = false,
+            isFullyTransparent = isFullyTransparent,
             isPreviewMip = false,
             targetMaxDimension = max(finalWidth, finalHeight),
             pixelFormat = TexturePixelFormat.RGBA8,
@@ -1070,11 +1071,11 @@ class LocalTextureRegistry(
         textureEntry: TextureEntry,
         disallowedIds: Set<UUID> = emptySet(),
     ): TextureEntry = synchronized(lock) {
-        val sanitizedDefault = if (isLocalTextureId(textureEntry.default.textureId) ||
-            textureEntry.default.textureId in disallowedIds
-        ) {
-            val fallback = faceBindings[FaceKey(localId, -1)]?.originalServerTextureId
-                ?: faceBindings[FaceKey(localId, 0)]?.originalServerTextureId
+        fun prohibited(id: UUID): Boolean = isLocalTextureId(id) || id in disallowedIds
+        fun allowedFallback(id: UUID?): UUID? = id?.takeUnless(::prohibited)
+        val sanitizedDefault = if (prohibited(textureEntry.default.textureId)) {
+            val fallback = allowedFallback(faceBindings[FaceKey(localId, -1)]?.originalServerTextureId)
+                ?: allowedFallback(faceBindings[FaceKey(localId, 0)]?.originalServerTextureId)
                 ?: Llsd.NIL_UUID
             textureEntry.default.copy(textureId = fallback)
         } else {
@@ -1085,10 +1086,11 @@ class LocalTextureRegistry(
         val sanitizedFaces = HashMap<Int, FaceAppearance>(explicitKeys.size)
         for (faceIdx in explicitKeys) {
             val face = textureEntry.face(faceIdx)
-            if (isLocalTextureId(face.textureId) || face.textureId in disallowedIds) {
-                val fallback = faceBindings[FaceKey(localId, faceIdx)]?.originalServerTextureId
-                    ?: faceBindings[FaceKey(localId, -1)]?.originalServerTextureId
-                    ?: sanitizedDefault.textureId
+            if (prohibited(face.textureId)) {
+                val fallback = allowedFallback(faceBindings[FaceKey(localId, faceIdx)]?.originalServerTextureId)
+                    ?: allowedFallback(faceBindings[FaceKey(localId, -1)]?.originalServerTextureId)
+                    ?: allowedFallback(sanitizedDefault.textureId)
+                    ?: Llsd.NIL_UUID
                 sanitizedFaces[faceIdx] = face.copy(textureId = fallback)
                 changed = true
             } else {
@@ -1271,7 +1273,7 @@ class LocalTextureRegistry(
         }
 
         /** True when [material] references any synthetic local texture UUID in any slot. */
-        fun containsSyntheticUuid(material: GltfMaterial): Boolean = material.textures.values.any { isLocalTextureId(it) }
+        fun containsSyntheticUuid(material: GltfMaterial): Boolean = material.referencedTextureIds().any { isLocalTextureId(it) }
 
         /** True when [material] references any synthetic local texture UUID in `normMap` or `specMap`. */
         fun containsSyntheticUuid(material: LegacyMaterial): Boolean = (material.normMap?.let(::isLocalTextureId) == true) ||
@@ -1316,10 +1318,28 @@ class LocalTextureRegistry(
                 } else {
                     0f
                 },
+                specularTextureId = material.specularTextureId?.takeUnless(::isLocalTextureId),
+                specularColorTextureId = material.specularColorTextureId?.takeUnless(::isLocalTextureId),
+                transmissionTextureId = material.transmissionTextureId?.takeUnless(::isLocalTextureId),
+                thicknessTextureId = material.thicknessTextureId?.takeUnless(::isLocalTextureId),
             )
         }
 
         /** True when [value] is a positive power of two. */
         fun isPowerOfTwo(value: Int): Boolean = value > 0 && (value and (value - 1)) == 0
+
+        /**
+         * True when [hasAlpha] is enabled and every pixel in the non-empty RGBA8 [rgba] buffer
+         * has an alpha byte of `0`, matching [TextureOps.toTopDownRgba].
+         */
+        internal fun isRgbaFullyTransparent(rgba: ByteArray, hasAlpha: Boolean): Boolean {
+            if (!hasAlpha || rgba.size < 4) return false
+            var i = 3
+            while (i < rgba.size) {
+                if (rgba[i] != 0.toByte()) return false
+                i += 4
+            }
+            return true
+        }
     }
 }

@@ -252,6 +252,7 @@ class GlesDiagnosticsTelemetryTest {
                 override fun uniformUvTransform(loc: Int, repeatU: Float, repeatV: Float, offsetU: Float, offsetV: Float) = Unit
                 override fun uniformUvRot(loc: Int, cosVal: Float, sinVal: Float) = Unit
                 override fun uniformAlphaCutoff(loc: Int, value: Float) = Unit
+                override fun uniformBlendAlpha(loc: Int, value: Float) = Unit
                 override fun uniformKhrBaseXform(loc: Int, offsetU: Float, offsetV: Float, scaleU: Float, scaleV: Float) = Unit
                 override fun uniformKhrBaseRot(loc: Int, cosVal: Float, sinVal: Float) = Unit
                 override fun uniformEmissiveFactor(loc: Int, r: Float, g: Float, b: Float) = Unit

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -17,10 +18,12 @@ if str(CI_DIR) not in sys.path:
 
 from check_compose_stability_conf import (  # noqa: E402
     INTENTIONAL_EXCLUSIONS,
+    NON_COMPOSE_LIBRARY_MODULES,
     check_compose_stability,
     is_package_level_wildcard,
     load_compose_stability_config,
     main,
+    mask_kotlin_strings_and_comments,
 )
 
 
@@ -528,8 +531,172 @@ class CheckComposeStabilityConfTest(unittest.TestCase):
             "app.linkpoint.core.scene.AvatarComplexityReport",
             "app.linkpoint.viewer.world.BuildStudioPreFlightDecision",
             "app.linkpoint.viewer.world.SavedVideoClip",
+            "app.linkpoint.viewer.CacheOperationState",
+            "app.linkpoint.viewer.CacheOperationState.*",
+            "app.linkpoint.viewer.ChatConversationKey",
+            "app.linkpoint.viewer.ChatConversationKey.*",
+            "app.linkpoint.viewer.ChatDraftKey",
+            "app.linkpoint.viewer.ChatDraftKey.*",
+            "app.linkpoint.viewer.CompanionStartResult",
+            "app.linkpoint.viewer.CompanionStartResult.*",
+            "app.linkpoint.viewer.LocalGridStatus",
+            "app.linkpoint.viewer.LocalGridStatus.*",
+            "app.linkpoint.viewer.theme.CustomTheme",
         ):
             self.assertIn(key_model, entries)
+
+    def test_enforces_viewer_host_immutable_models_and_excludes_unsound_types(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_file(
+                root,
+                "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostModels.kt",
+                "\n".join(
+                    [
+                        "package app.linkpoint.viewer",
+                        "data class DisconnectNotice(val message: String)",
+                        "sealed interface LocalGridStatus {",
+                        "    data object Idle : LocalGridStatus",
+                        "    data class Ready(val name: String) : LocalGridStatus",
+                        "}",
+                        "data class McpUiCaptureResult(val pngBytes: ByteArray)",
+                    ]
+                )
+                + "\n",
+            )
+            _write_file(
+                root,
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/HostBanner.kt",
+                "\n".join(
+                    [
+                        "package app.linkpoint.viewer.ui",
+                        "import androidx.compose.runtime.Composable",
+                        "import app.linkpoint.viewer.DisconnectNotice",
+                        "import app.linkpoint.viewer.LocalGridStatus",
+                        "import app.linkpoint.viewer.McpUiCaptureResult",
+                        "@Composable",
+                        "fun HostBanner(",
+                        "    notice: DisconnectNotice,",
+                        "    status: LocalGridStatus,",
+                        "    capture: McpUiCaptureResult?,",
+                        ") {}",
+                    ]
+                )
+                + "\n",
+            )
+            _write_file(
+                root,
+                "compose_stability.conf",
+                "app.linkpoint.viewer.LocalGridStatus\n",
+            )
+
+            violations, _ = check_compose_stability(root)
+            joined = "\n".join(violations)
+            self.assertEqual(len(violations), 2, msg=joined)
+            self.assertIn(
+                "missing immutable :viewer-host data class 'app.linkpoint.viewer.DisconnectNotice'",
+                joined,
+            )
+            self.assertIn(
+                "missing sealed subtype wildcard 'app.linkpoint.viewer.LocalGridStatus.*'",
+                joined,
+            )
+            self.assertNotIn("McpUiCaptureResult", joined)
+
+            _write_file(
+                root,
+                "compose_stability.conf",
+                "\n".join(
+                    [
+                        "app.linkpoint.viewer.DisconnectNotice",
+                        "app.linkpoint.viewer.LocalGridStatus",
+                        "app.linkpoint.viewer.LocalGridStatus.*",
+                    ]
+                )
+                + "\n",
+            )
+            violations_after, stats = check_compose_stability(root)
+            self.assertEqual(violations_after, [])
+            self.assertEqual(stats["used_immutable_models"], 2)
+
+            # Listing array-backed :viewer-host model must be rejected.
+            _write_file(
+                root,
+                "compose_stability.conf",
+                "\n".join(
+                    [
+                        "app.linkpoint.viewer.DisconnectNotice",
+                        "app.linkpoint.viewer.LocalGridStatus",
+                        "app.linkpoint.viewer.LocalGridStatus.*",
+                        "app.linkpoint.viewer.McpUiCaptureResult",
+                    ]
+                )
+                + "\n",
+            )
+            violations_unsound, _ = check_compose_stability(root)
+            self.assertEqual(len(violations_unsound), 1)
+            self.assertIn("app.linkpoint.viewer.McpUiCaptureResult", violations_unsound[0])
+            self.assertIn("'ByteArray' property", violations_unsound[0])
+
+    def test_settings_gradle_non_compose_library_modules_are_registered(self) -> None:
+        settings_text = mask_kotlin_strings_and_comments(
+            (REPO_ROOT / "settings.gradle.kts").read_text(encoding="utf-8")
+        )
+        raw_settings = (REPO_ROOT / "settings.gradle.kts").read_text(encoding="utf-8")
+        # Extract included module names from non-commented lines.
+        included_modules: list[str] = []
+        for raw_line, masked_line in zip(raw_settings.splitlines(), settings_text.splitlines()):
+            if "include(" not in masked_line:
+                continue
+            for match in re.finditer(r'include\(\s*"(:[^"]+)"\s*\)', raw_line):
+                included_modules.append(match.group(1))
+
+        self.assertIn(":viewer-host", included_modules)
+
+        non_library_modules = {":app", ":wear", ":mockgrid", ":macrobenchmark"}
+        expected_non_compose_libraries: dict[str, Path] = {}
+        for module_name in included_modules:
+            if module_name in non_library_modules:
+                continue
+            module_dir_name = module_name.lstrip(":").replace(":", "/")
+            build_file = REPO_ROOT / module_dir_name / "build.gradle.kts"
+            kotlin_src_rel = Path(module_dir_name) / "src/main/kotlin"
+            if not build_file.is_file() or not (REPO_ROOT / kotlin_src_rel).is_dir():
+                continue
+            build_masked = mask_kotlin_strings_and_comments(
+                build_file.read_text(encoding="utf-8")
+            )
+            is_library = bool(
+                re.search(
+                    r"\b(?:libs\.plugins\.(?:android\.library|kotlin\.jvm)"
+                    r"|com\.android\.library|org\.jetbrains\.kotlin\.jvm)\b",
+                    build_masked,
+                )
+            )
+            uses_compose = bool(
+                re.search(
+                    r"\b(?:libs\.plugins\.kotlin\.compose|org\.jetbrains\.kotlin\.plugin\.compose)\b"
+                    r"|\bcompose\s*=\s*true\b",
+                    build_masked,
+                )
+            )
+            if is_library and not uses_compose:
+                expected_non_compose_libraries[module_name] = kotlin_src_rel
+
+        registered = dict(NON_COMPOSE_LIBRARY_MODULES)
+        missing = sorted(set(expected_non_compose_libraries) - set(registered))
+        self.assertEqual(
+            missing,
+            [],
+            msg=(
+                f"Non-Compose library module(s) from settings.gradle.kts missing from "
+                f"NON_COMPOSE_LIBRARY_MODULES: {missing}"
+            ),
+        )
+        for module_name, expected_rel_path in expected_non_compose_libraries.items():
+            self.assertEqual(registered[module_name], expected_rel_path)
+        for excluded_module in non_library_modules:
+            self.assertNotIn(excluded_module, registered)
 
 
 if __name__ == "__main__":

@@ -174,19 +174,124 @@ object PrimVolume {
         val closed: Boolean,
     )
 
-    private class Step(val ox: Float, val oy: Float, val oz: Float, val xx: Float, val xy: Float, val xz: Float, val yx: Float, val yy: Float, val yz: Float, val sx: Float, val sy: Float, val twist: Float, val t: Float)
+    private class Step(
+        val ox: Float,
+        val oy: Float,
+        val oz: Float,
+        val xx: Float,
+        val xy: Float,
+        val xz: Float,
+        val yx: Float,
+        val yy: Float,
+        val yz: Float,
+        val sx: Float,
+        val sy: Float,
+        val twist: Float,
+        val t: Float,
+    ) {
+        val cosTwist: Float = cos(twist)
+        val sinTwist: Float = sin(twist)
+    }
+
+    private class FloatBuf(initialCapacity: Int = 64) {
+        private var data = FloatArray(initialCapacity.coerceAtLeast(16))
+        var size: Int = 0
+            private set
+
+        fun ensureCapacity(minCapacity: Int) {
+            if (minCapacity <= data.size) return
+            var next = data.size
+            while (next < minCapacity) next = next shl 1
+            data = data.copyOf(next)
+        }
+
+        fun add2(a: Float, b: Float) {
+            val s = size
+            ensureCapacity(s + 2)
+            data[s] = a
+            data[s + 1] = b
+            size = s + 2
+        }
+
+        fun add3(a: Float, b: Float, c: Float) {
+            val s = size
+            ensureCapacity(s + 3)
+            data[s] = a
+            data[s + 1] = b
+            data[s + 2] = c
+            size = s + 3
+        }
+
+        fun toFloatArray(): FloatArray = data.copyOf(size)
+    }
+
+    private class IntBuf(initialCapacity: Int = 64) {
+        var data = IntArray(initialCapacity.coerceAtLeast(16))
+            private set
+        var size: Int = 0
+            private set
+
+        fun ensureCapacity(minCapacity: Int) {
+            if (minCapacity <= data.size) return
+            var next = data.size
+            while (next < minCapacity) next = next shl 1
+            data = data.copyOf(next)
+        }
+
+        fun add(v: Int) {
+            val s = size
+            ensureCapacity(s + 1)
+            data[s] = v
+            size = s + 1
+        }
+
+        fun add2(a: Int, b: Int) {
+            val s = size
+            ensureCapacity(s + 2)
+            data[s] = a
+            data[s + 1] = b
+            size = s + 2
+        }
+
+        fun add3(a: Int, b: Int, c: Int) {
+            val s = size
+            ensureCapacity(s + 3)
+            data[s] = a
+            data[s + 1] = b
+            data[s + 2] = c
+            size = s + 3
+        }
+
+        fun add4(a: Int, b: Int, c: Int, d: Int) {
+            val s = size
+            ensureCapacity(s + 4)
+            data[s] = a
+            data[s + 1] = b
+            data[s + 2] = c
+            data[s + 3] = d
+            size = s + 4
+        }
+
+        fun toIntArray(): IntArray = data.copyOf(size)
+    }
 
     // ---- profile shapes ---------------------------------------------------------------------------
 
-    private fun polygon(kind: Int): List<V2>? = when (kind) {
-        1 -> listOf(V2(-.5f, -.5f), V2(.5f, -.5f), V2(.5f, .5f), V2(-.5f, .5f))
-        2 -> listOf(V2(-.5f, -.5f), V2(.5f, -.5f), V2(0f, .5f))
-        3 -> listOf(V2(-.5f, -.433f), V2(.5f, -.433f), V2(0f, .433f))
-        4 -> listOf(V2(-.5f, -.5f), V2(.5f, -.5f), V2(-.5f, .5f))
-        else -> null // 0 circle, 5 half circle
-    }
+    private val POLY_1 = listOf(V2(-.5f, -.5f), V2(.5f, -.5f), V2(.5f, .5f), V2(-.5f, .5f))
+    private val POLY_2 = listOf(V2(-.5f, -.5f), V2(.5f, -.5f), V2(0f, .5f))
+    private val POLY_3 = listOf(V2(-.5f, -.433f), V2(.5f, -.433f), V2(0f, .433f))
+    private val POLY_4 = listOf(V2(-.5f, -.5f), V2(.5f, -.5f), V2(-.5f, .5f))
+    private val CUM_1 = computeCum(POLY_1)
+    private val CUM_2 = computeCum(POLY_2)
+    private val CUM_3 = computeCum(POLY_3)
+    private val CUM_4 = computeCum(POLY_4)
+    private val CORNERS_1 = computeCorners(CUM_1)
+    private val CORNERS_2 = computeCorners(CUM_2)
+    private val CORNERS_3 = computeCorners(CUM_3)
+    private val CORNERS_4 = computeCorners(CUM_4)
+    private val EMPTY_FLOATS = FloatArray(0)
 
-    private fun cum(poly: List<V2>): FloatArray {
+    private fun computeCum(poly: List<V2>): FloatArray {
         val c = FloatArray(poly.size + 1)
         for (i in poly.indices) {
             val a = poly[i]
@@ -194,6 +299,27 @@ object PrimVolume {
             c[i + 1] = c[i] + sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y))
         }
         return c
+    }
+
+    private fun computeCorners(c: FloatArray): FloatArray {
+        val total = c.last()
+        return FloatArray(c.size - 1) { c[it] / total }
+    }
+
+    private fun polygon(kind: Int): List<V2>? = when (kind) {
+        1 -> POLY_1
+        2 -> POLY_2
+        3 -> POLY_3
+        4 -> POLY_4
+        else -> null // 0 circle, 5 half circle
+    }
+
+    private fun cumForKind(kind: Int): FloatArray? = when (kind) {
+        1 -> CUM_1
+        2 -> CUM_2
+        3 -> CUM_3
+        4 -> CUM_4
+        else -> null
     }
 
     private fun pointAt(kind: Int, s: Float): V2 {
@@ -206,7 +332,7 @@ object PrimVolume {
             val a = 2.0 * PI * s
             return V2((0.5 * cos(a)).toFloat(), (0.5 * sin(a)).toFloat())
         }
-        val c = cum(poly)
+        val c = cumForKind(kind)!!
         val d = s * c.last()
         var i = 0
         while (i < poly.size - 1 && d > c[i + 1]) i++
@@ -219,17 +345,26 @@ object PrimVolume {
 
     private fun edgeAt(kind: Int, s: Float): Int {
         val poly = polygon(kind) ?: return 0
-        val c = cum(poly)
+        val c = cumForKind(kind)!!
         val d = s * c.last()
         var i = 0
         while (i < poly.size - 1 && d >= c[i + 1] - 1e-6f) i++
         return i
     }
 
-    private fun corners(kind: Int): List<Float> {
-        val poly = polygon(kind) ?: return emptyList()
-        val c = cum(poly)
-        return (0 until poly.size).map { c[it] / c.last() }
+    private fun corners(kind: Int): FloatArray = when (kind) {
+        1 -> CORNERS_1
+        2 -> CORNERS_2
+        3 -> CORNERS_3
+        4 -> CORNERS_4
+        else -> EMPTY_FLOATS
+    }
+
+    private fun hasNearCorner(corners: FloatArray, s: Float): Boolean {
+        for (i in corners.indices) {
+            if (abs(corners[i] - s) < 1e-5f) return true
+        }
+        return false
     }
 
     // ---- profile loops ----------------------------------------------------------------------------
@@ -310,27 +445,47 @@ object PrimVolume {
         }
 
         // Sample parameters along the perimeter: ends, corners of either shape, and arc samples for circles.
-        val ss = sortedSetOf(b, e)
-        for (c in corners(kind)) if (c > b + 1e-5f && c < e - 1e-5f) ss += c
-        if (hollowAmt > 0f) for (c in corners(holeKind)) if (c > b + 1e-5f && c < e - 1e-5f) ss += c
-        if (kind == 0 || (hollowAmt > 0f && holeKind == 0)) {
-            val n = max(2, ceil(detail * (e - b)).toInt())
-            for (i in 1 until n) ss += b + (e - b) * i / n
-        }
-        var sList = ss.toList()
-        if (full) sList = sList.dropLast(1) // closed loop: do not repeat the first point
-
-        val outer = sList.map { pointAt(kind, it) }
         val outerCorners = corners(kind)
+        val holeCorners = if (hollowAmt > 0f) corners(holeKind) else EMPTY_FLOATS
+        val arcCount = if (kind == 0 || (hollowAmt > 0f && holeKind == 0)) max(2, ceil(detail * (e - b)).toInt()) else 0
+        val rawSamples = FloatArray(2 + outerCorners.size + holeCorners.size + arcCount)
+        var rawCount = 0
+        rawSamples[rawCount++] = b
+        rawSamples[rawCount++] = e
+        for (i in outerCorners.indices) {
+            val c = outerCorners[i]
+            if (c > b + 1e-5f && c < e - 1e-5f) rawSamples[rawCount++] = c
+        }
+        if (hollowAmt > 0f) {
+            for (i in holeCorners.indices) {
+                val c = holeCorners[i]
+                if (c > b + 1e-5f && c < e - 1e-5f) rawSamples[rawCount++] = c
+            }
+        }
+        if (arcCount > 0) {
+            for (i in 1 until arcCount) rawSamples[rawCount++] = b + (e - b) * i / arcCount
+        }
+        java.util.Arrays.sort(rawSamples, 0, rawCount)
+        var uniqueCount = 0
+        for (i in 0 until rawCount) {
+            val v = rawSamples[i]
+            if (uniqueCount == 0 || v != rawSamples[uniqueCount - 1]) {
+                rawSamples[uniqueCount++] = v
+            }
+        }
+        val sCount = if (full && uniqueCount > 0) uniqueCount - 1 else uniqueCount
+
+        val outer = ArrayList<V2>(sCount)
+        for (i in 0 until sCount) outer.add(pointAt(kind, rawSamples[i]))
         fun edgeFace(s0: Float, s1: Float) = outerSideRole(if (poly == null) 0 else edgeAt(kind, (s0 + s1) / 2f))
-        val nSeg = if (full) sList.size else sList.size - 1
-        val outerFace = Array(sList.size) { j ->
-            if (j < nSeg) edgeFace(sList[j], if (j + 1 < sList.size) sList[j + 1] else e) else FaceRole.OUTER_SIDE_0
+        val nSeg = if (full) sCount else sCount - 1
+        val outerFace = Array(sCount) { j ->
+            if (j < nSeg) edgeFace(rawSamples[j], if (j + 1 < sCount) rawSamples[j + 1] else e) else FaceRole.OUTER_SIDE_0
         }
         fun smoothOuter(j: Int): Boolean {
-            val s = sList[j]
-            if (!full && (j == 0 || j == sList.size - 1)) return false
-            return poly == null || outerCorners.none { abs(it - s) < 1e-5f }
+            val s = rawSamples[j]
+            if (!full && (j == 0 || j == sCount - 1)) return false
+            return poly == null || !hasNearCorner(outerCorners, s)
         }
 
         if (hollowAmt <= 0f) {
@@ -338,7 +493,9 @@ object PrimVolume {
                 return Profile(listOf(Loop(outer, outerFace, BooleanArray(outer.size) { smoothOuter(it) }, true)), false, false, false)
             }
             // Pie: centre point plus the arc, closed through the centre; the two straight edges are the cut faces.
-            val pts = listOf(V2(0f, 0f)) + outer
+            val pts = ArrayList<V2>(outer.size + 1)
+            pts.add(V2(0f, 0f))
+            pts.addAll(outer)
             val face = Array(pts.size) { j ->
                 when {
                     j == 0 -> FaceRole.PROFILE_CUT_A
@@ -351,8 +508,12 @@ object PrimVolume {
         }
 
         val holeSc = hollowAmt
-        val inner = sList.map { s -> pointAt(holeKind, s).let { V2(it.x * holeSc, it.y * holeSc) } }
-        fun smoothInner(j: Int): Boolean = if (!full && (j == 0 || j == sList.size - 1)) false else holeKind == 0 || corners(holeKind).none { abs(it - sList[j]) < 1e-5f }
+        val inner = ArrayList<V2>(sCount)
+        for (i in 0 until sCount) {
+            val pt = pointAt(holeKind, rawSamples[i])
+            inner.add(V2(pt.x * holeSc, pt.y * holeSc))
+        }
+        fun smoothInner(j: Int): Boolean = if (!full && (j == 0 || j == sCount - 1)) false else holeKind == 0 || !hasNearCorner(holeCorners, rawSamples[j])
         if (full) {
             val rev = inner.reversed()
             return Profile(
@@ -469,34 +630,79 @@ object PrimVolume {
     // ---- assembly ---------------------------------------------------------------------------------
 
     private class Builder {
-        val pos = ArrayList<Float>()
-        val uv = ArrayList<Float>()
-        val idx = ArrayList<Int>()
-        val weldGroups = ArrayList<IntArray>()
+        val pos = FloatBuf(96)
+        val uv = FloatBuf(64)
+        val idx = IntBuf(96)
+        val weldPairs = IntBuf(32)
+        val weldFanVerts = IntBuf(16)
+        val weldFanSizes = IntBuf(8)
         val vertexCount get() = pos.size / 3
-        fun add(x: Float, y: Float, z: Float, u: Float, v: Float): Int {
-            pos += x
-            pos += y
-            pos += z
-            uv += u
-            uv += v
-            return vertexCount - 1
+
+        fun reserveGrid(vertexDelta: Int, indexDelta: Int) {
+            pos.ensureCapacity(pos.size + vertexDelta * 3)
+            uv.ensureCapacity(uv.size + vertexDelta * 2)
+            idx.ensureCapacity(idx.size + indexDelta)
         }
+
+        fun addPlaced(s: Step, x: Float, y: Float, u: Float, v: Float): Int {
+            val cx = x * s.sx
+            val cy = y * s.sy
+            val rx = cx * s.cosTwist - cy * s.sinTwist
+            val ry = cx * s.sinTwist + cy * s.cosTwist
+            val vIdx = vertexCount
+            pos.add3(
+                s.ox + s.xx * rx + s.yx * ry,
+                s.oy + s.xy * rx + s.yy * ry,
+                s.oz + s.xz * rx + s.yz * ry,
+            )
+            uv.add2(u, v)
+            return vIdx
+        }
+
         fun tri(a: Int, b: Int, c: Int) {
-            idx += a
-            idx += b
-            idx += c
+            idx.add3(a, b, c)
         }
-        fun weld(vertices: IntArray) {
-            if (vertices.size >= 2) weldGroups += vertices
+
+        fun weldPair(a: Int, b: Int) {
+            weldPairs.add2(a, b)
         }
+
+        fun weldQuad(a: Int, b: Int, c: Int, d: Int) {
+            weldFanVerts.add4(a, b, c, d)
+            weldFanSizes.add(4)
+        }
+
+        fun weldStridedFan(start: Int, stride: Int, count: Int) {
+            if (count < 2) return
+            weldFanVerts.ensureCapacity(weldFanVerts.size + count)
+            var v = start
+            for (i in 0 until count) {
+                weldFanVerts.add(v)
+                v += stride
+            }
+            weldFanSizes.add(count)
+        }
+
         fun build(index: Int): MeshFace {
             val p = pos.toFloatArray()
             val iArr = idx.toIntArray()
             val normals = FloatArray(p.size)
             computeSmoothNormalsInto(p, iArr, normals, fallback = ZERO_NORMAL)
-            for (group in weldGroups) {
-                weldCoincidentNormals(p, normals, group)
+            // Apply multi-vertex pole/tip/corner fans before 2-vertex seam pairs so degenerate
+            // fan vertices inherit the full fan normal rather than double-weighting one seam side.
+            val fanSizes = weldFanSizes.data
+            val fanVerts = weldFanVerts.data
+            var fanOffset = 0
+            for (g in 0 until weldFanSizes.size) {
+                val count = fanSizes[g]
+                weldCoincidentNormalsSlice(p, normals, fanVerts, fanOffset, count)
+                fanOffset += count
+            }
+            val pairData = weldPairs.data
+            var pi = 0
+            while (pi + 1 < weldPairs.size) {
+                weldCoincidentNormalPair(p, normals, pairData[pi], pairData[pi + 1])
+                pi += 2
             }
             var k = 0
             while (k + 2 < normals.size) {
@@ -514,14 +720,44 @@ object PrimVolume {
         }
     }
 
-    private fun weldCoincidentNormals(positions: FloatArray, normals: FloatArray, group: IntArray) {
-        if (group.size < 2) return
-        val first = group[0] * 3
+    private fun weldCoincidentNormalPair(positions: FloatArray, normals: FloatArray, v0: Int, v1: Int) {
+        val o0 = v0 * 3
+        val o1 = v1 * 3
+        val dx = positions[o1] - positions[o0]
+        val dy = positions[o1 + 1] - positions[o0 + 1]
+        val dz = positions[o1 + 2] - positions[o0 + 2]
+        if (dx * dx + dy * dy + dz * dz > SEAM_POSITION_EPSILON_SQ) return
+        val sx = normals[o0] + normals[o1]
+        val sy = normals[o0 + 1] + normals[o1 + 1]
+        val sz = normals[o0 + 2] + normals[o1 + 2]
+        val len = sqrt(sx * sx + sy * sy + sz * sz)
+        if (len < WELD_NORMAL_EPSILON) return
+        val inv = 1f / len
+        val nx = sx * inv
+        val ny = sy * inv
+        val nz = sz * inv
+        normals[o0] = nx
+        normals[o0 + 1] = ny
+        normals[o0 + 2] = nz
+        normals[o1] = nx
+        normals[o1 + 1] = ny
+        normals[o1 + 2] = nz
+    }
+
+    private fun weldCoincidentNormalsSlice(
+        positions: FloatArray,
+        normals: FloatArray,
+        verts: IntArray,
+        offset: Int,
+        count: Int,
+    ) {
+        if (count < 2) return
+        val first = verts[offset] * 3
         val fx = positions[first]
         val fy = positions[first + 1]
         val fz = positions[first + 2]
-        for (i in 1 until group.size) {
-            val o = group[i] * 3
+        for (i in 1 until count) {
+            val o = verts[offset + i] * 3
             val dx = positions[o] - fx
             val dy = positions[o + 1] - fy
             val dz = positions[o + 2] - fz
@@ -530,8 +766,8 @@ object PrimVolume {
         var sx = 0f
         var sy = 0f
         var sz = 0f
-        for (v in group) {
-            val o = v * 3
+        for (i in 0 until count) {
+            val o = verts[offset + i] * 3
             sx += normals[o]
             sy += normals[o + 1]
             sz += normals[o + 2]
@@ -542,22 +778,12 @@ object PrimVolume {
         val nx = sx * inv
         val ny = sy * inv
         val nz = sz * inv
-        for (v in group) {
-            val o = v * 3
+        for (i in 0 until count) {
+            val o = verts[offset + i] * 3
             normals[o] = nx
             normals[o + 1] = ny
             normals[o + 2] = nz
         }
-    }
-
-    private fun place(s: Step, x: Float, y: Float): FloatArray {
-        val cx = x * s.sx
-        val cy = y * s.sy
-        val c = cos(s.twist)
-        val sn = sin(s.twist)
-        val rx = cx * c - cy * sn
-        val ry = cx * sn + cy * c
-        return floatArrayOf(s.ox + s.xx * rx + s.yx * ry, s.oy + s.xy * rx + s.yy * ry, s.oz + s.xz * rx + s.yz * ry)
     }
 
     fun build(params: PrimParams, detail: Int = 24): PrimMesh {
@@ -597,14 +823,15 @@ object PrimVolume {
                 lastRunBase = base
                 lastRunCols = cols
                 runCount++
+                fb.reserveGrid(cols * rows, (cols - 1) * (rows - 1) * 6)
                 for (c in 0 until cols) {
                     val pt = loop.pts[(j + c) % n]
                     val profFrac = lens[c] / total
                     for (k in 0 until rows) {
-                        val q = place(steps[k], pt.x, pt.y)
-                        val u = if (isCirclePath) steps[k].t else profFrac
-                        val v = if (isCirclePath) profFrac else steps[k].t
-                        fb.add(q[0], q[1], q[2], u, v)
+                        val step = steps[k]
+                        val u = if (isCirclePath) step.t else profFrac
+                        val v = if (isCirclePath) profFrac else step.t
+                        val _ = fb.addPlaced(step, pt.x, pt.y, u, v)
                     }
                 }
                 for (c in 0 until cols - 1) {
@@ -625,38 +852,36 @@ object PrimVolume {
                 // Record collapsed pole fans and tapered tip fans before seam pairs so degenerate
                 // fan vertices inherit the full fan normal rather than double-weighting one seam side.
                 if (prof.halfCircle && rows >= 2) {
-                    fb.weld(IntArray(rows) { k -> base + k })
-                    fb.weld(IntArray(rows) { k -> base + (cols - 1) * rows + k })
+                    fb.weldStridedFan(base, 1, rows)
+                    fb.weldStridedFan(base + (cols - 1) * rows, 1, rows)
                 }
                 if (tipCollapsedStart && cols >= 2) {
-                    fb.weld(IntArray(cols) { c -> base + c * rows })
+                    fb.weldStridedFan(base, rows, cols)
                 }
                 if (tipCollapsedEnd && cols >= 2) {
-                    fb.weld(IntArray(cols) { c -> base + c * rows + rows - 1 })
+                    fb.weldStridedFan(base + rows - 1, rows, cols)
                 }
                 val wrapProfile = loop.closed && loop.smooth[0] && j == 0 && end == segCount - 1
                 if (wrapProfile && closedRing) {
-                    fb.weld(
-                        intArrayOf(
-                            base,
-                            base + rows - 1,
-                            base + (cols - 1) * rows,
-                            base + (cols - 1) * rows + rows - 1,
-                        ),
+                    fb.weldQuad(
+                        base,
+                        base + rows - 1,
+                        base + (cols - 1) * rows,
+                        base + (cols - 1) * rows + rows - 1,
                     )
                     for (k in 1 until rows - 1) {
-                        fb.weld(intArrayOf(base + k, base + (cols - 1) * rows + k))
+                        fb.weldPair(base + k, base + (cols - 1) * rows + k)
                     }
                     for (c in 1 until cols - 1) {
-                        fb.weld(intArrayOf(base + c * rows, base + c * rows + rows - 1))
+                        fb.weldPair(base + c * rows, base + c * rows + rows - 1)
                     }
                 } else if (wrapProfile) {
                     for (k in 0 until rows) {
-                        fb.weld(intArrayOf(base + k, base + (cols - 1) * rows + k))
+                        fb.weldPair(base + k, base + (cols - 1) * rows + k)
                     }
                 } else if (closedRing) {
                     for (c in 0 until cols) {
-                        fb.weld(intArrayOf(base + c * rows, base + c * rows + rows - 1))
+                        fb.weldPair(base + c * rows, base + c * rows + rows - 1)
                     }
                 }
                 j = end + 1
@@ -665,20 +890,18 @@ object PrimVolume {
                 val fb = face(loop.face[0])
                 val lastColOffset = (lastRunCols - 1) * rows
                 if (closedRing) {
-                    fb.weld(
-                        intArrayOf(
-                            firstRunBase,
-                            firstRunBase + rows - 1,
-                            lastRunBase + lastColOffset,
-                            lastRunBase + lastColOffset + rows - 1,
-                        ),
+                    fb.weldQuad(
+                        firstRunBase,
+                        firstRunBase + rows - 1,
+                        lastRunBase + lastColOffset,
+                        lastRunBase + lastColOffset + rows - 1,
                     )
                     for (k in 1 until rows - 1) {
-                        fb.weld(intArrayOf(firstRunBase + k, lastRunBase + lastColOffset + k))
+                        fb.weldPair(firstRunBase + k, lastRunBase + lastColOffset + k)
                     }
                 } else {
                     for (k in 0 until rows) {
-                        fb.weld(intArrayOf(firstRunBase + k, lastRunBase + lastColOffset + k))
+                        fb.weldPair(firstRunBase + k, lastRunBase + lastColOffset + k)
                     }
                 }
             }
@@ -691,10 +914,7 @@ object PrimVolume {
                 val fb = face(faceRole)
                 val step = steps[k]
                 val ring = prof.loops[0]
-                fun addPt(pt: V2): Int {
-                    val q = place(step, pt.x, pt.y)
-                    return fb.add(q[0], q[1], q[2], pt.x + 0.5f, pt.y + 0.5f)
-                }
+                fun addPt(pt: V2): Int = fb.addPlaced(step, pt.x, pt.y, pt.x + 0.5f, pt.y + 0.5f)
                 if (!prof.hollow) {
                     val centre = if (prof.open && !prof.halfCircle) ring.pts[0] else V2(0f, 0f)
                     val c = addPt(centre)
@@ -755,7 +975,7 @@ object PrimVolume {
         var nextFaceIndex = 0
         for (role in faceOrder) {
             val builder = faces[role] ?: continue
-            if (builder.idx.isNotEmpty()) {
+            if (builder.idx.size > 0) {
                 out += builder.build(nextFaceIndex++)
             }
         }

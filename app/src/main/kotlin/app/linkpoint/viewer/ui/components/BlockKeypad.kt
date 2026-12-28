@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -36,6 +35,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -51,6 +51,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.LocalKeypadMode
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.rememberWindowWidthDp
@@ -454,7 +455,8 @@ fun BlockKeypadDialog(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-    val locale = Locale.getDefault()
+    val locale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
     val keypadActive = LocalKeypadMode.current.isKeypadActive
     val performUiAudio = rememberUiAudioPerformer()
 
@@ -834,7 +836,7 @@ fun BlockKeypadDialog(
                     Triple(BlockKeypadAxis.Y, stringResource(R.string.teleport_keypad_axis_y), yDraft),
                     Triple(BlockKeypadAxis.Z, stringResource(R.string.teleport_keypad_axis_z), zDraft),
                 )
-                if (shouldStackAxisButtons(LocalDensity.current.fontScale)) {
+                if (shouldStackAxisButtons(currentEffectiveFontScale())) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1005,7 +1007,7 @@ private fun BlockKeypadReadoutWell(
                     .weight(1f)
                     .padding(
                         horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
-                        vertical = if (compact) 6.dp else LocalLinkpointDensity.current.rowVerticalPadding,
+                        vertical = if (compact) LocalLinkpointDensity.current.compactSpacing else LocalLinkpointDensity.current.rowVerticalPadding,
                     ),
                 horizontalAlignment = Alignment.End,
             ) {
@@ -1063,7 +1065,7 @@ private fun BlockKeypadReadoutWell(
                     }
                 }
                 if (outOfBounds && !boundsErrorText.isNullOrBlank()) {
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                     Text(
                         text = boundsErrorText,
                         style = MaterialTheme.typography.labelSmall,
@@ -1150,8 +1152,8 @@ private fun BlockKeypadPresetRow(
 ) {
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-    val fontScale = LocalDensity.current.fontScale
     val screenWidth = rememberWindowWidthDp()
+    val effectiveFontScale = currentEffectiveFontScale()
     val gridSpacing = if (screenWidth < BLOCK_KEYPAD_NARROW_SCREEN_BREAKPOINT) {
         density.listSpacing.coerceAtMost(4.dp)
     } else {
@@ -1162,34 +1164,27 @@ private fun BlockKeypadPresetRow(
         val useTwoByTwoGrid = shouldUseTwoByTwoPresetGrid(
             screenWidth = screenWidth,
             containerWidth = maxWidth,
-            fontScale = fontScale,
+            fontScale = effectiveFontScale,
             presetCount = presets.size,
         )
         if (useTwoByTwoGrid) {
-            Column(
+            AdaptiveTwoColumnGrid(
+                items = presets,
                 modifier = Modifier
                     .fillMaxWidth()
                     .selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(gridSpacing),
-            ) {
-                presets.chunked(2).forEach { rowPresets ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(gridSpacing),
-                    ) {
-                        rowPresets.forEach { preset ->
-                            BlockKeypadPresetButton(
-                                preset = preset,
-                                selected = activeDraft == preset.toString(),
-                                presetPrefix = presetPrefix,
-                                onClick = { onPresetClick(preset) },
-                            )
-                        }
-                        if (rowPresets.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
+                horizontalSpacing = gridSpacing,
+                verticalSpacing = gridSpacing,
+                minTwoColumnWidth = 200.dp,
+                collapseFontScale = Float.POSITIVE_INFINITY,
+            ) { preset, itemModifier ->
+                BlockKeypadPresetButton(
+                    preset = preset,
+                    selected = activeDraft == preset.toString(),
+                    presetPrefix = presetPrefix,
+                    onClick = { onPresetClick(preset) },
+                    modifier = itemModifier,
+                )
             }
         } else {
             Row(
@@ -1204,6 +1199,7 @@ private fun BlockKeypadPresetRow(
                         selected = activeDraft == preset.toString(),
                         presetPrefix = presetPrefix,
                         onClick = { onPresetClick(preset) },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -1212,11 +1208,12 @@ private fun BlockKeypadPresetRow(
 }
 
 @Composable
-private fun RowScope.BlockKeypadPresetButton(
+private fun BlockKeypadPresetButton(
     preset: Int,
     selected: Boolean,
     presetPrefix: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val monoFont = LocalLinkpointLook.current.monoFontFamily
     ThemedButton(
@@ -1224,11 +1221,10 @@ private fun RowScope.BlockKeypadPresetButton(
         variant = if (selected) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
         selected = selected,
         contentPadding = PaddingValues(
-            horizontal = 6.dp,
+            horizontal = LocalLinkpointDensity.current.compactSpacing,
             vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
         ),
-        modifier = Modifier
-            .weight(1f)
+        modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .testTag("block_keypad_preset_$preset"),
     ) {
@@ -1288,16 +1284,15 @@ private fun BlockKeypadDigitMatrix(
                 }
             }
         }
-        Row(
+        AdaptiveActionButtonGroup(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
+            horizontalSpacing = density.listSpacing,
+        ) { itemModifier ->
             val decimalCd = stringResource(R.string.block_keypad_decimal_cd)
             ThemedButton(
                 onClick = if (allowDecimal) onDecimal else onClear,
                 variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemModifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .semantics {
                         contentDescription = if (allowDecimal) decimalCd else clearContentDescription
@@ -1313,8 +1308,7 @@ private fun BlockKeypadDigitMatrix(
             ThemedButton(
                 onClick = { onDigit(0) },
                 variant = ThemedButtonVariant.TONAL,
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemModifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("block_keypad_digit_0"),
             ) {
@@ -1330,8 +1324,7 @@ private fun BlockKeypadDigitMatrix(
             ThemedButton(
                 onClick = onBackspace,
                 variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemModifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("block_keypad_backspace"),
             ) {

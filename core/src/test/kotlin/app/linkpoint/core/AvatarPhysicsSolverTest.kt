@@ -260,4 +260,50 @@ class AvatarPhysicsSolverTest {
         val _ = stepHelper(solver, AvatarPhysicsProfile.INACTIVE, Vec3(0f, 0f, 0.2f), Vec3(0f, 0f, 0.6f), 1f / 60f, 1f, ws)
         assertFalse(ws.hasPhysicsOffsets)
     }
+
+    @Test
+    fun stationaryAvatarWithGravitySettlesToRestEquilibriumWhilePreservingOffsets() {
+        val params = VisualParams.defaultParams()
+        params[VisualParams.IDX_MALE] = 0
+        for (spec in VisualParams.slidersFor(WearableType.PHYSICS)) {
+            val v = when {
+                spec.label.contains("Gravity") -> 0.70f
+                spec.label.contains("Damping") -> 0.70f
+                spec.label.contains("Spring") -> 0.50f
+                spec.label.contains("Mass") -> 0.35f
+                spec.label.contains("Max Effect") -> 0.90f
+                else -> 0.50f
+            }
+            val _ = VisualParams.writeSlider(params, spec, v).copyInto(params)
+        }
+        val profile = VisualParams.decode(params).physicsProfile
+        assertTrue("Expected non-zero breast gravity", profile.breastBounce.gravity > 0f)
+
+        val solver = AvatarPhysicsSolver()
+        val ws = AvatarPoseWorkspace()
+        val pelvis = Vec3(10f, 10f, 20f)
+        val chest = Vec3(10f, 10f, 20.4f)
+
+        // Step stationary avatar for up to 4 seconds (240 frames @ 60 Hz) to reach gravity equilibrium.
+        repeat(240) {
+            val _ = stepHelper(solver, profile, pelvis, chest, 1f / 60f, 1f, ws)
+        }
+
+        assertFalse("Stationary gravity-loaded springs must settle to rest equilibrium", solver.hasActiveMotion())
+        assertTrue("Static gravity offsets must remain active in workspace", ws.hasPhysicsOffsets)
+        val settledPecZ = ws.physicsOffsets[AvatarPoseWorkspace.PHYSICS_SLOT_LEFT_PEC * 3 + 2]
+        assertTrue("Expected non-zero downward gravity sag on LEFT_PEC Z (got $settledPecZ)", settledPecZ < -1e-4f)
+
+        // Subsequent stationary steps must report no output change while preserving exact static offsets.
+        val _ = stepHelper(solver, profile, pelvis, chest, 1f / 60f, 1f, ws)
+        assertFalse("Resting equilibrium step must not report output changes", solver.lastStepChangedOutputs)
+        assertFalse("Solver must remain at rest on subsequent stationary frames", solver.hasActiveMotion())
+        assertTrue("Workspace must retain static gravity offsets while resting", ws.hasPhysicsOffsets)
+        assertEquals(settledPecZ, ws.physicsOffsets[AvatarPoseWorkspace.PHYSICS_SLOT_LEFT_PEC * 3 + 2], 1e-6f)
+
+        // Applying motion wakes the solver and reports changed outputs again.
+        val _ = stepHelper(solver, profile, Vec3(10f, 10f, 20.12f), Vec3(10f, 10f, 20.52f), 1f / 60f, 1f, ws)
+        assertTrue("Moving avatar must wake solver from rest equilibrium", solver.hasActiveMotion())
+        assertTrue("Moving avatar must report changed outputs", solver.lastStepChangedOutputs)
+    }
 }

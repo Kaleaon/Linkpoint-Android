@@ -3,7 +3,11 @@ package app.linkpoint.viewer.input
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import app.linkpoint.core.model.ScriptControlState
+import app.linkpoint.core.net.AgentControl
+import app.linkpoint.viewer.ui.resolveActiveZoomRate
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -209,6 +213,127 @@ class WorldInputTest {
         // Hardware drift inside the flat zone is suppressed even when configured deadzone is lower.
         val effectiveDz = effectiveStickDeadzone(0.08f, highFlatX, lowFlat)
         assertEquals(0f to 0f, InputConfig.shapeStick(0.18f, 0.05f, effectiveDz, quadratic = false))
+    }
+
+    @Test
+    fun dispatchGenericMotionEventDirectFallsBackToJoystickAndSingleArgMotionRanges() {
+        val controller = WorldInputController(InputConfig.DEFAULT.copy(stickDeadzone = 0.08f))
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        val bipolarStick = StickAxisRange(min = -1f, max = 1f, flat = 0.05f)
+        val highFlatStick = StickAxisRange(min = -1f, max = 1f, flat = 0.28f)
+        val unipolarTrigger = StickAxisRange(min = 0f, max = 1f, flat = 0f)
+
+        // 1. SOURCE_GAMEPAD event whose ranges are registered under SOURCE_JOYSTICK (exact source misses).
+        val joystickOnlyLookup: (Int, Int?) -> StickAxisRange? = { axis, src ->
+            if (src == InputDevice.SOURCE_JOYSTICK) {
+                when (axis) {
+                    MotionEvent.AXIS_X, MotionEvent.AXIS_Y -> highFlatStick
+                    MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ -> bipolarStick
+                    else -> null
+                }
+            } else {
+                null
+            }
+        }
+        assertTrue(
+            controller.dispatchGenericMotionEventDirect(
+                source = InputDevice.SOURCE_GAMEPAD,
+                action = MotionEvent.ACTION_MOVE,
+                deviceId = 7,
+                axisValue = { axis ->
+                    when (axis) {
+                        MotionEvent.AXIS_X -> 0.20f
+
+                        // inside hardware flat = 0.28f
+                        MotionEvent.AXIS_Z -> 0.90f
+
+                        MotionEvent.AXIS_RZ -> -0.80f
+
+                        else -> 0f
+                    }
+                },
+                motionRangeLookup = joystickOnlyLookup,
+            ),
+        )
+        assertEquals("Left-stick drift inside hardware flat zone must stay zero", 0f, controller.axes.value.turnYaw, 1e-4f)
+        assertTrue("Right-stick AXIS_Z must drive lookYaw via SOURCE_JOYSTICK fallback", controller.axes.value.lookYaw > 0.5f)
+        assertTrue("Right-stick AXIS_RZ must drive lookPitch via SOURCE_JOYSTICK fallback", controller.axes.value.lookPitch > 0.3f)
+
+        // 2. Combined SOURCE_JOYSTICK | SOURCE_GAMEPAD event whose ranges are only returned by single-arg getMotionRange(axis).
+        val singleArgAltStickLookup: (Int, Int?) -> StickAxisRange? = { axis, src ->
+            if (src == null) {
+                when (axis) {
+                    MotionEvent.AXIS_X, MotionEvent.AXIS_Y -> bipolarStick
+                    MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ -> unipolarTrigger
+                    MotionEvent.AXIS_RX, MotionEvent.AXIS_RY -> bipolarStick
+                    else -> null
+                }
+            } else {
+                null
+            }
+        }
+        assertTrue(
+            controller.dispatchGenericMotionEventDirect(
+                source = InputDevice.SOURCE_JOYSTICK or InputDevice.SOURCE_GAMEPAD,
+                action = MotionEvent.ACTION_MOVE,
+                deviceId = 8,
+                axisValue = { axis ->
+                    when (axis) {
+                        MotionEvent.AXIS_Z -> 1.0f
+
+                        // unipolar trigger, must be ignored
+                        MotionEvent.AXIS_RX -> -0.90f
+
+                        MotionEvent.AXIS_RY -> 0.85f
+
+                        else -> 0f
+                    }
+                },
+                motionRangeLookup = singleArgAltStickLookup,
+            ),
+        )
+        controller.clearHeld()
+        assertTrue(
+            controller.dispatchGenericMotionEventDirect(
+                source = InputDevice.SOURCE_JOYSTICK or InputDevice.SOURCE_GAMEPAD,
+                action = MotionEvent.ACTION_MOVE,
+                deviceId = 8,
+                axisValue = { axis ->
+                    when (axis) {
+                        MotionEvent.AXIS_Z -> 1.0f
+                        MotionEvent.AXIS_RX -> -0.90f
+                        MotionEvent.AXIS_RY -> 0.85f
+                        else -> 0f
+                    }
+                },
+                motionRangeLookup = singleArgAltStickLookup,
+            ),
+        )
+        assertTrue("Single-arg fallback must select bipolar AXIS_RX", controller.axes.value.lookYaw < -0.5f)
+        assertTrue("Single-arg fallback must select bipolar AXIS_RY", controller.axes.value.lookPitch < -0.4f)
+
+        // 3. Unipolar triggers only (no bipolar right-stick pair) must still resolve to zero look axes.
+        controller.clearHeld()
+        val unipolarOnlyLookup: (Int, Int?) -> StickAxisRange? = { axis, src ->
+            if (src == InputDevice.SOURCE_JOYSTICK && (axis == MotionEvent.AXIS_Z || axis == MotionEvent.AXIS_RZ)) {
+                unipolarTrigger
+            } else {
+                null
+            }
+        }
+        assertFalse(
+            controller.dispatchGenericMotionEventDirect(
+                source = InputDevice.SOURCE_GAMEPAD,
+                action = MotionEvent.ACTION_MOVE,
+                deviceId = 9,
+                axisValue = { axis -> if (axis == MotionEvent.AXIS_Z || axis == MotionEvent.AXIS_RZ) 1.0f else 0f },
+                motionRangeLookup = unipolarOnlyLookup,
+            ),
+        )
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+        assertEquals(0f, controller.axes.value.lookPitch, 1e-4f)
     }
 
     @Test
@@ -419,7 +544,8 @@ class WorldInputTest {
         controller.viewportFocused = true
 
         val pulses = ArrayList<WorldAction>()
-        val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined).launch {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val _ = scope.launch {
             controller.movementPulses.collect { pulses += it }
         }
         try {
@@ -438,7 +564,7 @@ class WorldInputTest {
             assertEquals(0f, controller.axes.value.turnYaw, 1e-4f)
             assertEquals(0f, controller.axes.value.moveStrafe, 1e-4f)
         } finally {
-            job.cancel()
+            scope.cancel()
         }
     }
 
@@ -796,7 +922,8 @@ class WorldInputTest {
         controller.viewportFocused = true
 
         val firedActions = ArrayList<WorldAction>()
-        val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined).launch {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val _ = scope.launch {
             controller.actions.collect { firedActions += it }
         }
         try {
@@ -810,7 +937,7 @@ class WorldInputTest {
             assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_ESCAPE, down = true, shift = true))
             assertEquals(listOf(WorldAction.RELEASE_CONTROLS), firedActions)
         } finally {
-            job.cancel()
+            scope.cancel()
         }
     }
 
@@ -1174,8 +1301,9 @@ class WorldInputTest {
         assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
         assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
 
-        // 4. Digital R2 press (KEYCODE_BUTTON_R2 without analog axis):
+        // 4. Digital R2 press (KEYCODE_BUTTON_R2 on a digital-only controller without an analog axis):
         // zoomDelta is +1, rightTriggerPressed is true, zoomDeltaWithoutRightTrigger stays 0.
+        controller.onHardwareDeviceRemoved()
         assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true))
         assertEquals(1f, controller.axes.value.zoomDelta, 1e-4f)
         assertTrue(controller.axes.value.rightTriggerPressed)
@@ -1213,6 +1341,104 @@ class WorldInputTest {
     }
 
     @Test
+    fun swappedTriggersPreserveProportionalAnalogZoomDigitalFallbackAndMouselookResolution() {
+        val swappedConfig = InputConfig.DEFAULT
+            .withGamepadBinding(WorldAction.ZOOM_IN, KeyEvent.KEYCODE_BUTTON_L2)
+            .withGamepadBinding(WorldAction.ZOOM_OUT, KeyEvent.KEYCODE_BUTTON_R2)
+        val controller = WorldInputController(swappedConfig)
+        controller.worldActive = true
+        controller.viewportFocused = true
+        val lbuttonCapture = ScriptControlState(capturedMask = AgentControl.LBUTTON_DOWN)
+
+        // 1. Partial analog L2 pull below 0.55f virtual-button threshold zooms in proportionally.
+        assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.35f))
+        val expectedPartial = InputConfig.shapeAxis(0.35f, swappedConfig.stickDeadzone)
+        assertEquals(expectedPartial, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(expectedPartial, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertEquals(
+            expectedPartial,
+            resolveActiveZoomRate(controller.axes.value, uiZoom = 0f, isMouselook = true, scriptControls = ScriptControlState.NONE),
+            1e-4f,
+        )
+        assertEquals(
+            expectedPartial,
+            resolveActiveZoomRate(controller.axes.value, uiZoom = 0f, isMouselook = false, scriptControls = lbuttonCapture),
+            1e-4f,
+        )
+
+        // 2. Partial analog R2 pull below 0.55f zooms out proportionally and is not suppressed in Mouselook/capture.
+        assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.0f, rawRightTrigger = 0.35f))
+        assertEquals(-expectedPartial, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(-expectedPartial, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertEquals(
+            -expectedPartial,
+            resolveActiveZoomRate(controller.axes.value, uiZoom = 0f, isMouselook = true, scriptControls = ScriptControlState.NONE),
+            1e-4f,
+        )
+        assertEquals(
+            -expectedPartial,
+            resolveActiveZoomRate(controller.axes.value, uiZoom = 0f, isMouselook = false, scriptControls = lbuttonCapture),
+            1e-4f,
+        )
+
+        // 3. Analog pulls above 0.55f stay proportional instead of jumping to +/-1f from virtual button synthesis.
+        assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.75f, rawRightTrigger = 0.0f))
+        val expectedHigh = InputConfig.shapeAxis(0.75f, swappedConfig.stickDeadzone)
+        assertTrue(expectedHigh < 0.9f)
+        assertEquals(expectedHigh, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(expectedHigh, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        assertFalse(controller.axes.value.rightTriggerPressed)
+
+        assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.0f, rawRightTrigger = 0.75f))
+        assertEquals(-expectedHigh, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(-expectedHigh, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        assertFalse(controller.axes.value.rightTriggerPressed)
+
+        // 4. Simultaneous opposing analog pulls combine as leftTrigger - rightTrigger.
+        assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.75f, rawRightTrigger = 0.35f))
+        val expectedCombined = expectedHigh - expectedPartial
+        assertEquals(expectedCombined, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(expectedCombined, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+
+        // 5. Controllers emitting both hardware KeyEvent and analog axis values do not double-count digital +/-1f.
+        assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.65f, rawRightTrigger = 0.0f))
+        val expectedDual = InputConfig.shapeAxis(0.65f, swappedConfig.stickDeadzone)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = true, isGamepad = true))
+        assertEquals(expectedDual, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(expectedDual, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = false, isGamepad = true))
+        assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.0f, rawRightTrigger = 0.65f))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true))
+        assertEquals(-expectedDual, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(-expectedDual, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = false, isGamepad = true))
+        assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.0f, rawRightTrigger = 0.0f))
+
+        // 6. Digital-only trigger KeyEvents (controller without analog triggers) still produce +/-1f in normal and Mouselook/capture modes.
+        controller.onHardwareDeviceRemoved()
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = true, isGamepad = true))
+        assertEquals(1f, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(1f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = false, isGamepad = true))
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true))
+        assertEquals(-1f, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(-1f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertEquals(
+            -1f,
+            resolveActiveZoomRate(controller.axes.value, uiZoom = 0f, isMouselook = true, scriptControls = ScriptControlState.NONE),
+            1e-4f,
+        )
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = false, isGamepad = true))
+        assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+    }
+
+    @Test
     fun rightTriggerPressedIsGatedOnDefaultR2ZoomBindingForAnalogAndDigitalInput() {
         val controller = WorldInputController(InputConfig.DEFAULT)
         controller.worldActive = true
@@ -1232,6 +1458,8 @@ class WorldInputTest {
         assertFalse(controller.axes.value.rightTriggerPressed)
         assertFalse(controller.axes.value.primaryFire)
 
+        // Digital-only R2 controller (after disconnecting the analog controller above).
+        controller.onHardwareDeviceRemoved()
         assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true))
         assertTrue(controller.axes.value.rightTriggerPressed)
         assertFalse(controller.axes.value.primaryFire)
@@ -1397,20 +1625,128 @@ class WorldInputTest {
             assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
             assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
 
-            // Physical digital L2 and R2 key presses still emit +/-1f fallback when analog travel is 0.
-            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true))
-            assertEquals(1f, controller.axes.value.zoomDelta, 1e-4f)
-            assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
-            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = false, isGamepad = true))
+            // Physical digital L2 and R2 key presses on a digital-only controller emit +/-1f fallback.
+            val digitalOnlyController = WorldInputController(InputConfig.DEFAULT.copy(stickDeadzone = deadzone))
+            digitalOnlyController.worldActive = true
+            digitalOnlyController.viewportFocused = true
+            assertTrue(digitalOnlyController.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true))
+            assertEquals(1f, digitalOnlyController.axes.value.zoomDelta, 1e-4f)
+            assertEquals(0f, digitalOnlyController.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+            assertTrue(digitalOnlyController.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = false, isGamepad = true))
+            assertEquals(0f, digitalOnlyController.axes.value.zoomDelta, 1e-4f)
+
+            assertTrue(digitalOnlyController.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = true, isGamepad = true))
+            assertEquals(-1f, digitalOnlyController.axes.value.zoomDelta, 1e-4f)
+            assertEquals(-1f, digitalOnlyController.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+            assertTrue(digitalOnlyController.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = false, isGamepad = true))
+            assertEquals(0f, digitalOnlyController.axes.value.zoomDelta, 1e-4f)
+            assertEquals(0f, digitalOnlyController.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+        }
+    }
+
+    @Test
+    fun dualSignalTriggerRampsSuppressDigitalZoomFallbackAcrossDeadzones() {
+        val pressSamples = listOf(0.05f, 0.15f, 0.25f, 0.40f, 0.55f, 0.75f, 1.0f)
+        val releaseSamples = listOf(1.0f, 0.75f, 0.55f, 0.45f, 0.40f, 0.25f, 0.15f, 0.05f, 0.0f)
+        for (deadzone in listOf(0.15f, 0.40f)) {
+            val controller = WorldInputController(InputConfig.DEFAULT.copy(stickDeadzone = deadzone))
+            controller.worldActive = true
+            controller.viewportFocused = true
+
+            // Dual-signal R2: digital ACTION_DOWN arrives alongside light analog pull and stays held during sweep.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true, gamepadDeviceId = 7))
+            var prevRightZoom = -1f
+            for (raw in pressSamples) {
+                val _ = controller.dispatchMotionDirect(rawRightTrigger = raw, gamepadDeviceId = 7)
+                val expected = InputConfig.shapeAxis(raw, deadzone)
+                assertEquals("Dual-signal R2 press mismatch at dz=$deadzone raw=$raw", expected, controller.axes.value.zoomDelta, 1e-4f)
+                assertTrue("Dual-signal R2 press must be monotonic", controller.axes.value.zoomDelta >= prevRightZoom - 1e-6f)
+                assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+                prevRightZoom = controller.axes.value.zoomDelta
+            }
+            for (raw in releaseSamples) {
+                val _ = controller.dispatchMotionDirect(rawRightTrigger = raw, gamepadDeviceId = 7)
+                val expected = InputConfig.shapeAxis(raw, deadzone)
+                assertEquals("Dual-signal R2 release mismatch at dz=$deadzone raw=$raw", expected, controller.axes.value.zoomDelta, 1e-4f)
+                assertTrue("Dual-signal R2 release must be monotonic", controller.axes.value.zoomDelta <= prevRightZoom + 1e-6f)
+                prevRightZoom = controller.axes.value.zoomDelta
+            }
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = false, isGamepad = true, gamepadDeviceId = 7))
             assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
 
-            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = true, isGamepad = true))
-            assertEquals(-1f, controller.axes.value.zoomDelta, 1e-4f)
-            assertEquals(-1f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
-            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = false, isGamepad = true))
+            // Dual-signal L2: digital ACTION_DOWN alongside analog L2 press and release sweep.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = true, isGamepad = true, gamepadDeviceId = 7))
+            var prevLeftZoom = 1f
+            for (raw in pressSamples) {
+                val _ = controller.dispatchMotionDirect(rawLeftTrigger = raw, gamepadDeviceId = 7)
+                val expected = -InputConfig.shapeAxis(raw, deadzone)
+                assertEquals("Dual-signal L2 press mismatch at dz=$deadzone raw=$raw", expected, controller.axes.value.zoomDelta, 1e-4f)
+                assertEquals(expected, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+                assertTrue("Dual-signal L2 press must be monotonic", controller.axes.value.zoomDelta <= prevLeftZoom + 1e-6f)
+                prevLeftZoom = controller.axes.value.zoomDelta
+            }
+            for (raw in releaseSamples) {
+                val _ = controller.dispatchMotionDirect(rawLeftTrigger = raw, gamepadDeviceId = 7)
+                val expected = -InputConfig.shapeAxis(raw, deadzone)
+                assertEquals("Dual-signal L2 release mismatch at dz=$deadzone raw=$raw", expected, controller.axes.value.zoomDelta, 1e-4f)
+                assertEquals(expected, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
+                assertTrue("Dual-signal L2 release must be monotonic", controller.axes.value.zoomDelta >= prevLeftZoom - 1e-6f)
+                prevLeftZoom = controller.axes.value.zoomDelta
+            }
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = false, isGamepad = true, gamepadDeviceId = 7))
             assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
-            assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
         }
+    }
+
+    @Test
+    fun analogTriggerCapabilitySurvivesClearHeldAndResetsOnHardwareDeviceRemoved() {
+        val connectedNames = mutableListOf("Analog Pad", "Digital Pad")
+        val connectedIds = mutableListOf(7, 11)
+        val controller = WorldInputController(
+            initialConfig = InputConfig.DEFAULT,
+            connectedGamepadsProvider = { connectedNames.toList() },
+            connectedGamepadIdsProvider = { connectedIds.toList() },
+        )
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        val triggerRange = StickAxisRange(min = 0f, max = 1f, flat = 0f)
+        val _ = controller.dispatchGenericMotionEventDirect(
+            source = InputDevice.SOURCE_GAMEPAD,
+            action = MotionEvent.ACTION_MOVE,
+            deviceId = 7,
+            motionRangeLookup = { axis, src ->
+                if (src == InputDevice.SOURCE_JOYSTICK && (axis == MotionEvent.AXIS_LTRIGGER || axis == MotionEvent.AXIS_RTRIGGER)) {
+                    triggerRange
+                } else {
+                    null
+                }
+            },
+        )
+
+        // Even before any non-zero analog trigger travel, digital R2/L2 on device 7 suppresses +/-1f fallback.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true, gamepadDeviceId = 7))
+        assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = false, isGamepad = true, gamepadDeviceId = 7))
+
+        // Transient overlay/clearHeld preserves per-device analog trigger capability.
+        controller.overlayOpen = true
+        controller.overlayOpen = false
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = true, isGamepad = true, gamepadDeviceId = 7))
+        assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = false, isGamepad = true, gamepadDeviceId = 7))
+
+        // Separate digital-only controller (device 11) still gets full +/-1f digital zoom fallback.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true, gamepadDeviceId = 11))
+        assertEquals(1f, controller.axes.value.zoomDelta, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = false, isGamepad = true, gamepadDeviceId = 11))
+
+        // Disconnecting device 7 clears its analog trigger capability tracking.
+        val _ = connectedNames.remove("Analog Pad")
+        val _ = connectedIds.remove(7)
+        controller.onHardwareDeviceRemoved(7)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true, gamepadDeviceId = 7))
+        assertEquals(1f, controller.axes.value.zoomDelta, 1e-4f)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -2282,6 +2618,71 @@ class WorldInputTest {
     }
 
     @Test
+    fun exitingVisualMapperClearsVirtualHatAndTriggerHoldsWithoutSwallowingNextPress() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = false
+        controller.viewportFocused = true
+        controller.visualMapperActive = true
+
+        // Activate virtual HAT left and L2/R2 trigger flags during visual mapper preview.
+        assertFalse(controller.dispatchMotionDirect(hatX = -1.0f, rawLeftTrigger = 0.9f, rawRightTrigger = 0.9f))
+        assertTrue(KeyEvent.KEYCODE_DPAD_LEFT in controller.gamepadLive.value.pressedButtons)
+        assertTrue(KeyEvent.KEYCODE_BUTTON_R2 in controller.gamepadLive.value.pressedButtons)
+
+        // Exit visual mapper and re-enter world without sending a neutral packet first.
+        controller.visualMapperActive = false
+        controller.worldActive = true
+        assertFalse("Exiting mapper must not leave rightTriggerPressed stuck", controller.axes.value.rightTriggerPressed)
+        assertEquals(0f, controller.axes.value.turnYaw, 1e-4f)
+        assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
+
+        // Next virtual HAT press in world must not be swallowed by stale hatLeftHeld.
+        assertTrue(controller.dispatchMotionDirect(hatX = -1.0f))
+        assertTrue("Subsequent HAT left press must drive turnYaw", controller.axes.value.turnYaw > 0.5f)
+        assertTrue(controller.dispatchMotionDirect(hatX = 0.0f))
+        assertEquals(0f, controller.axes.value.turnYaw, 1e-4f)
+    }
+
+    @Test
+    fun digitalR2DuringBlockedUiStatesDoesNotLeakIntoHeldStateOrRightTriggerPressed() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        // 1. Overlay open: R2 press without release must not leak after overlay closes.
+        controller.overlayOpen = true
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true))
+        controller.overlayOpen = false
+        assertTrue(controller.dispatchMotionDirect(rawLeftY = -1.0f))
+        assertFalse("R2 pressed during overlay must not trigger rightTriggerPressed", controller.axes.value.rightTriggerPressed)
+        assertTrue(controller.dispatchMotionDirect(rawLeftY = 0.0f))
+
+        // 2. Text input focused: R2 press without release must not leak after last lease releases.
+        val lease = controller.acquireTextInputFocus()
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true))
+        lease.release()
+        assertTrue(controller.dispatchMotionDirect(rawLeftY = -1.0f))
+        assertFalse("R2 pressed during text focus must not trigger rightTriggerPressed", controller.axes.value.rightTriggerPressed)
+        assertTrue(controller.dispatchMotionDirect(rawLeftY = 0.0f))
+
+        // 3. World inactive: R2 press without release must not leak on world re-entry.
+        controller.worldActive = false
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true))
+        controller.worldActive = true
+        assertTrue(controller.dispatchMotionDirect(rawLeftY = -1.0f))
+        assertFalse("R2 pressed while world inactive must not trigger rightTriggerPressed", controller.axes.value.rightTriggerPressed)
+        assertTrue(controller.dispatchMotionDirect(rawLeftY = 0.0f))
+
+        // 4. Gamepad disabled: R2 press must not leak and rightTriggerPressed must stay false while disabled.
+        controller.updateConfig(InputConfig.DEFAULT.copy(gamepadEnabled = false))
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true))
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        controller.updateConfig(InputConfig.DEFAULT.copy(gamepadEnabled = true))
+        assertTrue(controller.dispatchMotionDirect(rawLeftY = -1.0f))
+        assertFalse("R2 pressed while gamepadEnabled=false must not leak after re-enabling", controller.axes.value.rightTriggerPressed)
+    }
+
+    @Test
     fun activeGamepadIdForHapticsTracksModalityRecencyAndRestoration() {
         var nowMs = 10_000L
         val connectedNames = listOf("Xbox Wireless Controller")
@@ -2820,5 +3221,230 @@ class WorldInputTest {
             listOf(KeyChord(KeyEvent.KEYCODE_T)),
             explicitV4.keyBindings[WorldAction.INTERACT_RETICLE],
         )
+    }
+
+    @Test
+    fun switchingGamepadsPreservesHatDpadOnSecondControllerWhileSuppressingFirst() {
+        val orbitPresetConfig = InputConfig.DEFAULT.withGamepadPreset(GamepadPreset.SL_CAMERA_ORBIT).copy(
+            keyboardEnabled = false,
+            gamepadEnabled = true,
+        )
+        val controller = WorldInputController(orbitPresetConfig)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        // Controller A (deviceId = 7) emits digital D-pad left, recording KEYCODE_DPAD_LEFT for device 7.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = true, isGamepad = true, gamepadDeviceId = 7))
+        assertTrue(controller.axes.value.lookYaw < -0.5f)
+        assertEquals(7, controller.activeGamepadDeviceId.value)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = false, isGamepad = true, gamepadDeviceId = 7))
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+
+        // Lingering HAT packet on controller A remains suppressed.
+        assertFalse(controller.dispatchMotionDirect(hatX = -1.0f, gamepadDeviceId = 7))
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+
+        // Switching to controller B (deviceId = 11) with HAT-only D-pad must still drive camera orbit.
+        assertTrue(controller.dispatchMotionDirect(hatX = -1.0f, gamepadDeviceId = 11))
+        assertTrue("Second controller HAT D-pad left must orbit camera left", controller.axes.value.lookYaw < -0.5f)
+        assertEquals(11, controller.activeGamepadDeviceId.value)
+        assertTrue(controller.dispatchMotionDirect(hatX = 0.0f, gamepadDeviceId = 11))
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+
+        // Returning to controller A still preserves its own digital-seen suppression for lingering HAT packets.
+        assertFalse(controller.dispatchMotionDirect(hatX = -1.0f, gamepadDeviceId = 7))
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+
+        // clearHeld() clears per-device seen history so HAT works again on controller A after reset/disconnect.
+        controller.clearHeld()
+        assertTrue(controller.dispatchMotionDirect(hatX = -1.0f, gamepadDeviceId = 7))
+        assertTrue(controller.axes.value.lookYaw < -0.5f)
+    }
+
+    @Test
+    fun switchingGamepadsPreservesAnalogL2R2TriggersOnSecondController() {
+        val triggerActionConfig = InputConfig.DEFAULT
+            .withGamepadButtonMapped(KeyEvent.KEYCODE_BUTTON_L2, WorldAction.SIT_OR_STAND)
+            .withGamepadButtonMapped(KeyEvent.KEYCODE_BUTTON_R2, WorldAction.TOGGLE_FLY)
+        val controller = WorldInputController(triggerActionConfig)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        val emittedActions = ArrayList<WorldAction>()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val actionJob = scope.launch { controller.actions.collect { emittedActions += it } }
+        try {
+            // Controller A (deviceId = 7) emits digital L2 and R2 key events.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = true, isGamepad = true, gamepadDeviceId = 7))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_L2, down = false, isGamepad = true, gamepadDeviceId = 7))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true, gamepadDeviceId = 7))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = false, isGamepad = true, gamepadDeviceId = 7))
+            assertEquals(listOf(WorldAction.SIT_OR_STAND, WorldAction.TOGGLE_FLY), emittedActions)
+
+            // Lingering analog L2/R2 packets on controller A must not re-fire discrete actions.
+            assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.85f, rawRightTrigger = 0.85f, gamepadDeviceId = 7))
+            assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.0f, rawRightTrigger = 0.0f, gamepadDeviceId = 7))
+            assertEquals(listOf(WorldAction.SIT_OR_STAND, WorldAction.TOGGLE_FLY), emittedActions)
+
+            // Switching to controller B (deviceId = 11) with analog-only triggers must fire both actions.
+            assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.85f, gamepadDeviceId = 11))
+            assertTrue(controller.dispatchMotionDirect(rawLeftTrigger = 0.0f, gamepadDeviceId = 11))
+            assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.85f, gamepadDeviceId = 11))
+            assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.0f, gamepadDeviceId = 11))
+            assertEquals(
+                listOf(
+                    WorldAction.SIT_OR_STAND,
+                    WorldAction.TOGGLE_FLY,
+                    WorldAction.SIT_OR_STAND,
+                    WorldAction.TOGGLE_FLY,
+                ),
+                emittedActions,
+            )
+            assertEquals(11, controller.activeGamepadDeviceId.value)
+        } finally {
+            actionJob.cancel()
+        }
+    }
+
+    @Test
+    fun switchingGamepadsAllowsHatAndTriggerRebindCaptureOnSecondController() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = false
+
+        // Controller A (deviceId = 7) records digital D-pad Up and R2 before rebind capture starts.
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = true, isGamepad = true, gamepadDeviceId = 7))
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = false, isGamepad = true, gamepadDeviceId = 7))
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true, gamepadDeviceId = 7))
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = false, isGamepad = true, gamepadDeviceId = 7))
+
+        val captured = ArrayList<CapturedInput>()
+        controller.captureListener = { captured += it }
+
+        // Controller A's virtual HAT and analog R2 stay suppressed during capture.
+        assertTrue(controller.dispatchMotionDirect(hatY = -1.0f, rawRightTrigger = 0.9f, gamepadDeviceId = 7))
+        assertTrue(captured.isEmpty())
+
+        // Controller B (deviceId = 11) can still capture HAT D-pad Up and analog R2.
+        assertTrue(controller.dispatchMotionDirect(hatY = -1.0f, gamepadDeviceId = 11))
+        assertTrue(controller.dispatchMotionDirect(hatY = 0.0f, gamepadDeviceId = 11))
+        assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.9f, gamepadDeviceId = 11))
+        assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.0f, gamepadDeviceId = 11))
+        assertEquals(
+            listOf(
+                CapturedInput.Gamepad(KeyEvent.KEYCODE_DPAD_UP),
+                CapturedInput.Gamepad(KeyEvent.KEYCODE_BUTTON_R2),
+            ),
+            captured,
+        )
+        assertEquals(11, controller.activeGamepadDeviceId.value)
+    }
+
+    @Test
+    fun nullAndNonPositiveGamepadDeviceIdsShareFallbackSeenBucketWithoutBlockingPhysicalGamepad() {
+        val orbitPresetConfig = InputConfig.DEFAULT.withGamepadPreset(GamepadPreset.SL_CAMERA_ORBIT).copy(
+            keyboardEnabled = false,
+            gamepadEnabled = true,
+        )
+        val controller = WorldInputController(orbitPresetConfig)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        // Synthetic digital D-pad left with null deviceId records into the fallback bucket.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = true, isGamepad = true, gamepadDeviceId = null))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = false, isGamepad = true, gamepadDeviceId = null))
+
+        // Null and non-positive (0, -1) HAT events share that fallback bucket and remain suppressed.
+        assertFalse(controller.dispatchMotionDirect(hatX = -1.0f, gamepadDeviceId = null))
+        assertFalse(controller.dispatchMotionDirect(hatX = -1.0f, gamepadDeviceId = 0))
+        assertFalse(controller.dispatchMotionDirect(hatX = -1.0f, gamepadDeviceId = -1))
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+
+        // A distinct physical gamepad (deviceId = 9) is unaffected by the fallback bucket.
+        assertTrue(controller.dispatchMotionDirect(hatX = -1.0f, gamepadDeviceId = 9))
+        assertTrue(controller.axes.value.lookYaw < -0.5f)
+    }
+
+    @Test
+    fun idleSecondaryGamepadNeutralMotionDoesNotClobberActiveGamepadAxesOrHolds() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        // Device A (deviceId = 7) holds deflected left stick, right stick, right trigger, and virtual HAT left.
+        assertTrue(
+            controller.dispatchMotionDirect(
+                rawLeftY = -1.0f,
+                rawRightX = 0.85f,
+                rawRightTrigger = 0.85f,
+                hatX = -1.0f,
+                gamepadDeviceId = 7,
+            ),
+        )
+        val activeAxesBefore = controller.axes.value
+        assertTrue(activeAxesBefore.moveForward > 0.5f)
+        assertTrue(activeAxesBefore.lookYaw > 0.4f)
+        assertTrue(activeAxesBefore.zoomDelta > 0.4f)
+        assertTrue(activeAxesBefore.rightTriggerPressed)
+        assertTrue(activeAxesBefore.turnYaw > 0.5f)
+        assertEquals(7, controller.activeGamepadDeviceId.value)
+
+        // Idle secondary Device B (deviceId = 11) emits neutral ACTION_MOVE packets.
+        assertFalse(controller.dispatchMotionDirect(gamepadDeviceId = 11))
+        assertEquals(activeAxesBefore, controller.axes.value)
+        assertEquals(7, controller.activeGamepadDeviceId.value)
+
+        // Device A releasing its own stick, trigger, and HAT returns axes to zero cleanly.
+        assertTrue(controller.dispatchMotionDirect(gamepadDeviceId = 7))
+        assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+        assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
+        assertEquals(0f, controller.axes.value.turnYaw, 1e-4f)
+        assertFalse(controller.axes.value.rightTriggerPressed)
+
+        // Switching to Device B with active deflection immediately takes control.
+        assertTrue(controller.dispatchMotionDirect(rawLeftY = -1.0f, gamepadDeviceId = 11))
+        assertTrue(controller.axes.value.moveForward > 0.5f)
+        assertEquals(11, controller.activeGamepadDeviceId.value)
+    }
+
+    @Test
+    fun onHardwareDeviceRemovedScopesCleanupToDisconnectedController() {
+        val connectedNames = mutableListOf("Pad A", "Pad B")
+        val connectedIds = mutableListOf(7, 11)
+        val controller = WorldInputController(
+            initialConfig = InputConfig.DEFAULT,
+            connectedGamepadsProvider = { connectedNames.toList() },
+            connectedGamepadIdsProvider = { connectedIds.toList() },
+        )
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        // Device A holds forward stick and digital D-pad left; Device B holds right stick look and digital R2.
+        assertTrue(controller.dispatchMotionDirect(rawLeftY = -1.0f, gamepadDeviceId = 7))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = true, isGamepad = true, gamepadDeviceId = 7))
+        assertTrue(controller.dispatchMotionDirect(rawRightX = 0.9f, gamepadDeviceId = 11))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true, gamepadDeviceId = 11))
+        assertTrue(controller.axes.value.moveForward > 0.5f)
+        assertTrue(controller.axes.value.turnYaw > 0.5f)
+        assertTrue(controller.axes.value.lookYaw > 0.5f)
+        assertTrue(controller.axes.value.rightTriggerPressed)
+
+        // Disconnect Device B while Device A remains connected: only Device B's axes/holds clear.
+        val _ = connectedNames.remove("Pad B")
+        val _ = connectedIds.remove(11)
+        controller.onHardwareDeviceRemoved(11)
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertTrue("Device A moveForward must survive Device B disconnect", controller.axes.value.moveForward > 0.5f)
+        assertTrue("Device A held turnYaw must survive Device B disconnect", controller.axes.value.turnYaw > 0.5f)
+
+        // Disconnect final controller Device A: full reset clears remaining axes and active device ID.
+        connectedNames.clear()
+        connectedIds.clear()
+        controller.onHardwareDeviceRemoved(7)
+        assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+        assertEquals(0f, controller.axes.value.turnYaw, 1e-4f)
+        assertNull(controller.activeGamepadDeviceId.value)
     }
 }

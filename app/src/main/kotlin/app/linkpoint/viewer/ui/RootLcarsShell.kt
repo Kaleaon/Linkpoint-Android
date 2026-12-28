@@ -1,0 +1,397 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+
+internal val LCARS_RAIL_MERGED_BADGE_HEIGHT: Dp = 20.dp
+internal val LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING: Dp = 2.dp
+
+internal data class LcarsWorldChromePolicy(
+    val mergeHeaderIntoRail: Boolean,
+    val collapseTopBarIntoBottomBar: Boolean,
+) {
+    val omitTopBar: Boolean
+        get() = mergeHeaderIntoRail || collapseTopBarIntoBottomBar
+}
+
+/**
+ * Resolves World-mode chrome adaptation for [LcarsSplitFrameShell] so all standard phone,
+ * foldable, tablet, and Large Type viewports stay at or above
+ * [LpLayoutModel.MIN_UNOBSTRUCTED_FRACTION] (`0.85f`):
+ * - In World mode, projects the unobstructed 3D viewport area fraction with the top bar retained
+ *   from live container width/height, resolved rail width, rail gap, frame horizontal padding,
+ *   and top/bottom bar heights.
+ * - When projected unobstructed area falls below [LpLayoutModel.MIN_UNOBSTRUCTED_FRACTION] and
+ *   [ShellCompactHeightPolicy.useStartRail] is true, merges the top header badge and actions
+ *   trigger into the start rail and omits the top bar.
+ * - When projected unobstructed area falls below [LpLayoutModel.MIN_UNOBSTRUCTED_FRACTION],
+ *   [ShellCompactHeightPolicy.useStartRail] is false (including tabletop foldables where the
+ *   start rail is suppressed), and [bottomBarAvailable] is true, collapses the top header into
+ *   `shell_lcars_bar`'s `48.dp` overflow trigger and omits the top bar.
+ * - When the IME hides the bottom bar ([bottomBarAvailable] is false), keeps the top header
+ *   visible so global actions remain reachable.
+ * - Non-World destinations keep their full LCARS header unless compact-height start-rail policy
+ *   already merges the header into the rail.
+ */
+internal fun resolveLcarsWorldChromePolicy(
+    isWorldMode: Boolean,
+    compactPolicy: ShellCompactHeightPolicy,
+    lcarsViewportWidth: Dp,
+    lcarsViewportHeight: Dp,
+    railWidth: Dp = 76.dp,
+    railGap: Dp = 4.dp,
+    frameHorizontalPadding: Dp = 2.dp,
+    topBarHeight: Dp = if (compactPolicy.isCompactHeight) 48.dp else 50.dp,
+    bottomBarHeight: Dp = 52.dp,
+    bottomBarAvailable: Boolean = !compactPolicy.hideBottomBar,
+): LcarsWorldChromePolicy {
+    val totalArea = lcarsViewportWidth.value * lcarsViewportHeight.value
+    val exceedsChromeBudget = if (totalArea > 0f) {
+        val horizontalChrome = (frameHorizontalPadding * 2) + if (compactPolicy.useStartRail) {
+            railWidth + railGap
+        } else {
+            0.dp
+        }
+        val verticalChrome = topBarHeight + if (!compactPolicy.useStartRail && bottomBarAvailable) {
+            bottomBarHeight
+        } else {
+            0.dp
+        }
+        val projectedViewportWidth = (lcarsViewportWidth.value - horizontalChrome.value).coerceAtLeast(0f)
+        val projectedViewportHeight = (lcarsViewportHeight.value - verticalChrome.value).coerceAtLeast(0f)
+        val projectedFraction = (projectedViewportWidth * projectedViewportHeight) / totalArea
+        projectedFraction < LpLayoutModel.MIN_UNOBSTRUCTED_FRACTION
+    } else {
+        compactPolicy.isCompactHeight
+    }
+    val mergeHeaderIntoRail = compactPolicy.useStartRail &&
+        (compactPolicy.isCompactHeight || (isWorldMode && exceedsChromeBudget))
+    val collapseTopBarIntoBottomBar = isWorldMode && !compactPolicy.useStartRail &&
+        bottomBarAvailable && (compactPolicy.isCompactHeight || exceedsChromeBudget)
+    return LcarsWorldChromePolicy(
+        mergeHeaderIntoRail = mergeHeaderIntoRail,
+        collapseTopBarIntoBottomBar = collapseTopBarIntoBottomBar,
+    )
+}
+
+internal fun resolveLcarsEffectiveNavBarWidth(
+    viewportWidth: Dp,
+    collapseTopBarIntoBottomBar: Boolean,
+    barHorizontalPadding: Dp,
+    overflowTriggerWidth: Dp = 48.dp,
+): Dp = if (collapseTopBarIntoBottomBar) {
+    (viewportWidth - overflowTriggerWidth - barHorizontalPadding).coerceAtLeast(0.dp)
+} else {
+    viewportWidth
+}
+
+internal fun resolveLcarsRailBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) {
+    LCARS_RAIL_MERGED_BADGE_HEIGHT + SHELL_COMPACT_RAIL_HEADER_STACK_GAP + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
+} else {
+    0.dp
+}
+
+internal const val LCARS_RAIL_TWO_ROW_MIN_HEIGHT_DP = 44f
+internal const val LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP = 16f
+private const val LCARS_RAIL_TWO_ROW_MIN_VERTICAL_PADDING_DP = 4f
+internal val LCARS_SLIM_RAIL_MAX_WIDTH: Dp = 88.dp
+
+/**
+ * Returns `true` when an LCARS rail item should collapse from its two-row stacked layout
+ * (`01-CHT` code + icon above the uppercase label) into a single-row compact [Row].
+ *
+ * Standard tablet and wide-rail heights (`48.dp..58.dp`, including Pass 1 compression at `768.dp`
+ * viewport height) stay two-row so numeric codes remain visible; collapse triggers when
+ * [itemHeight] drops below `44.dp` or when high [fontScale] / expanded [baseLineHeightSp]
+ * (such as in-app Large Type `22.sp` `labelSmall` line height) prevents two rows from fitting
+ * cleanly without vertical clipping.
+ */
+internal fun shouldUseCompactSingleRowLcarsRailItem(
+    itemHeight: Dp,
+    fontScale: Float = 1f,
+    baseLineHeightSp: Float = LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP,
+): Boolean {
+    val safeFontScale = fontScale.coerceAtLeast(1f)
+    val safeBaseLineHeight = baseLineHeightSp.takeIf { it.isFinite() && it > 0f }
+        ?: LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP
+    val minTwoRowHeight = maxOf(
+        LCARS_RAIL_TWO_ROW_MIN_HEIGHT_DP,
+        (safeBaseLineHeight * 2f * safeFontScale) + LCARS_RAIL_TWO_ROW_MIN_VERTICAL_PADDING_DP,
+    ).dp
+    return itemHeight < minTwoRowHeight
+}
+
+internal fun lcarsCodeFor(destination: NavDestination): String = LCARS_DESTINATION_CODES.getValue(destination)
+
+/**
+ * 3. LCARS: authentic split-frame elbow geometry on a pure-black void
+ * (docs/NEW-VERSION-DESIGN.md §7 — never recoloured cards).
+ */
+@Composable
+internal fun LcarsSplitFrameShell(
+    state: ShellChromeState,
+    host: ViewerHost,
+    content: @Composable () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val layout = state.layout
+    val look = state.look
+    val lcars = look.lcars
+    val packGeometry = state.packGeometry
+    val panelGap = packGeometry.panelGapDp.dp
+    val dockBarHeight = packGeometry.dockBarHeightDp.dp
+    val chromeBorder = look.panelBorder
+    val chromeRuleWidth = resolveShellRuleWidth(layout.borderWidth, fallback = 0.dp)
+    val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
+    val imeVisible = rememberImeVisible()
+    val isWorldMode = state.selectedDestination == NavDestination.WORLD
+    val fallbackWindowWidth = rememberWindowWidthDp()
+    val fallbackWindowHeight = rememberWindowHeightDp()
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val containerWidth = if (maxWidth != Dp.Infinity && maxWidth > 0.dp) maxWidth else fallbackWindowWidth
+        val containerHeight = if (maxHeight != Dp.Infinity && maxHeight > 0.dp) maxHeight else fallbackWindowHeight
+        val lcarsViewportWidth = state.viewportWidthDp?.takeIf { it > 0.dp } ?: containerWidth
+        val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(viewportWidthDp = lcarsViewportWidth)
+        val frameHorizontalPadding = if (isWorldMode) {
+            lcars.worldHeaderHorizontalPadding
+        } else {
+            lcars.headerHorizontalPadding
+        }
+        val spineWidth = rememberAdaptiveRailWidth(
+            resolvePackRailBaseWidthForViewport(
+                packGeometry = packGeometry,
+                viewportWidthDp = lcarsViewportWidth,
+                preferSlimWorldRail = isWorldMode,
+            ),
+            maxWidth = if (isWorldMode) {
+                resolveLcarsWorldMaxRailWidth(
+                    lcarsViewportWidth = lcarsViewportWidth,
+                    railGap = panelGap,
+                    frameHorizontalPadding = frameHorizontalPadding,
+                )
+            } else {
+                SHELL_ADAPTIVE_RAIL_MAX_WIDTH
+            },
+        )
+        val navShape = look.navIndicatorShape
+        val spacingUnit = layout.spacingUnit
+        val listSpacing = look.listSpacing
+        val lcarsColors = remember(cs, look.highContrast) {
+            resolveLcarsChromeColors(cs, highContrast = look.highContrast)
+        }
+        val compactPolicy = rememberShellCompactHeightPolicy(state)
+        val useWideLcarsFrame = state.isWide && compactPolicy.useStartRail
+        val showCompactBottomBar = !compactPolicy.hideBottomBar && !imeVisible
+        val effectiveFontScale = currentEffectiveFontScale()
+        val titleSmallLineHeightSp = MaterialTheme.typography.titleSmall.lineHeight
+            .takeIf { it.isSp }
+            ?.value
+            ?: LCARS_WORLD_TOP_BAR_DEFAULT_LINE_HEIGHT_SP
+        val labelSmallLineHeightSp = MaterialTheme.typography.labelSmall.lineHeight
+            .takeIf { it.isSp }
+            ?.value
+            ?: LCARS_WORLD_BOTTOM_BAR_DEFAULT_LINE_HEIGHT_SP
+        val worldTopBarHeight = resolveLcarsWorldTopBarHeight(
+            toolbarHeight = packGeometry.toolbarHeightDp.dp,
+            panelGap = panelGap,
+            isCompactHeight = compactPolicy.isCompactHeight,
+            effectiveFontScale = effectiveFontScale,
+            titleSmallLineHeightSp = titleSmallLineHeightSp,
+        )
+        val worldBottomBarHeight = resolveLcarsWorldBottomBarHeight(
+            dockBarHeight = dockBarHeight,
+            tabVerticalPadding = LocalLinkpointDensity.current.microSpacing,
+            effectiveFontScale = effectiveFontScale,
+            labelSmallLineHeightSp = labelSmallLineHeightSp,
+            activeIndicatorHeight = lcars.activeTabIndicatorHeight,
+        )
+        val worldChromePolicy = resolveLcarsWorldChromePolicy(
+            isWorldMode = isWorldMode,
+            compactPolicy = compactPolicy,
+            lcarsViewportWidth = lcarsViewportWidth,
+            lcarsViewportHeight = containerHeight,
+            railWidth = spineWidth,
+            railGap = panelGap,
+            frameHorizontalPadding = frameHorizontalPadding,
+            topBarHeight = worldTopBarHeight,
+            bottomBarHeight = worldBottomBarHeight,
+            bottomBarAvailable = showCompactBottomBar,
+        )
+        val mergeHeaderIntoRail = worldChromePolicy.mergeHeaderIntoRail
+        val omitTopBar = worldChromePolicy.omitTopBar
+        val lcarsInsets = safeAreaChromeInsets()
+        val lcarsDensity = LocalDensity.current
+        val lcarsLayoutDirection = LocalLayoutDirection.current
+        val lcarsBottomInsetDp = with(lcarsDensity) { lcarsInsets.getBottom(lcarsDensity).toDp() }
+        val lcarsStartInsetDp = with(lcarsDensity) {
+            when (lcarsLayoutDirection) {
+                LayoutDirection.Ltr -> lcarsInsets.getLeft(lcarsDensity, lcarsLayoutDirection)
+                LayoutDirection.Rtl -> lcarsInsets.getRight(lcarsDensity, lcarsLayoutDirection)
+            }.toDp()
+        }
+        val lcarsCtx = LcarsSplitFrameContext(
+            state = state,
+            cs = cs,
+            look = look,
+            lcars = lcars,
+            packGeometry = packGeometry,
+            panelGap = panelGap,
+            dockBarHeight = dockBarHeight,
+            chromeBorder = chromeBorder,
+            chromeRuleWidth = chromeRuleWidth,
+            chromeElevation = chromeElevation,
+            isWorldMode = isWorldMode,
+            spineWidth = spineWidth,
+            navShape = navShape,
+            spacingUnit = spacingUnit,
+            listSpacing = listSpacing,
+            lcarsColors = lcarsColors,
+            compactPolicy = compactPolicy,
+            useWideLcarsFrame = useWideLcarsFrame,
+            showCompactBottomBar = showCompactBottomBar,
+            mergeHeaderIntoRail = mergeHeaderIntoRail,
+            omitTopBar = omitTopBar,
+            frameHorizontalPadding = frameHorizontalPadding,
+            lcarsViewportWidth = lcarsViewportWidth,
+            bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+            lcarsStartInsetDp = lcarsStartInsetDp,
+            worldChromePolicy = worldChromePolicy,
+        )
+        CompositionLocalProvider(LocalShellCompactHeightPolicy provides compactPolicy) {
+            Scaffold(
+                containerColor = cs.background,
+                snackbarHost = {
+                    LinkpointSnackbarHost(
+                        hostState = state.snack,
+                        windowInsets = if (showCompactBottomBar) {
+                            safeSnackbarInsets().only(WindowInsetsSides.Horizontal)
+                        } else {
+                            safeSnackbarInsets()
+                        },
+                    )
+                },
+                bottomBar = { LcarsCompactBottomNavBar(lcarsCtx) },
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            ) { pad ->
+                val lcarsBottomChromeHeightDp = rememberPreImeBottomChromeHeightDp(
+                    measuredBottomPaddingDp = maxOf(pad.calculateBottomPadding(), lcarsBottomInsetDp),
+                    imeVisible = imeVisible,
+                    state.layout.key,
+                    state.packGeometry,
+                    compactPolicy,
+                    isWorldMode,
+                    lcarsDensity,
+                )
+                Column(
+                    modifier =
+                    Modifier
+                        .padding(pad)
+                        .consumeWindowInsets(pad)
+                        .fillMaxSize()
+                        .background(cs.background)
+                        .windowInsetsPadding(lcarsInsets)
+                        .consumeWindowInsets(lcarsInsets)
+                        .testTag("shell_lcars_frame"),
+                ) {
+                    LcarsTopHeaderBand(lcarsCtx)
+
+                    if (!omitTopBar && !compactPolicy.isCompactHeight) {
+                        Spacer(Modifier.height(if (isWorldMode) panelGap / 2 else panelGap))
+                    }
+
+                    // Split-frame body on wide screens; full-width viewport on compact phones
+                    val resolvedRailSubViews = rememberLcarsRailSubViews(
+                        host = host,
+                        selectedDestination = state.selectedDestination,
+                        wideItems = state.navLayout.wideItems,
+                        useStartRail = compactPolicy.useStartRail,
+                    )
+                    Row(
+                        modifier =
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .imePadding()
+                            .padding(
+                                start = frameHorizontalPadding,
+                                end = frameHorizontalPadding,
+                                bottom = if (isWorldMode || compactPolicy.isCompactHeight) {
+                                    0.dp
+                                } else if (useWideLcarsFrame) {
+                                    LocalLinkpointDensity.current.microSpacing
+                                } else {
+                                    2.dp
+                                },
+                            ),
+                    ) {
+                        LcarsStartRailSpine(
+                            ctx = lcarsCtx,
+                            resolvedRailSubViews = resolvedRailSubViews,
+                        )
+
+                        // Main content viewport nestled inside the LCARS elbow (or full-width on compact)
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.PANEL,
+                            modifier =
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            shape = look.panelShape,
+                            containerColor = cs.surface,
+                            contentColor = cs.onSurface,
+                            border = chromeBorder,
+                            useDefaultBorder = false,
+                            tonalElevation = chromeElevation,
+                            shadowElevation = chromeElevation,
+                        ) {
+                            CompositionLocalProvider(
+                                LocalLcarsRailHostedSubViewKey provides resolvedRailSubViews?.screenKey,
+                                LocalShellBottomChromeHeightDp provides lcarsBottomChromeHeightDp,
+                            ) {
+                                ShellCompactMergedHeaderContent(
+                                    host = state.host,
+                                    merged = omitTopBar,
+                                    content = content,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

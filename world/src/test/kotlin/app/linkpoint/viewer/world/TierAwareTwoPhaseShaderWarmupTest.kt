@@ -15,6 +15,24 @@ import org.junit.Test
 class TierAwareTwoPhaseShaderWarmupTest {
 
     @Test
+    fun `idle secondary dispatch waits for backend first-frame completion and preserves existing guards`() {
+        val gate = FirstFrameSignalGate()
+        fun eligible(destroyed: Boolean = false, supported: Boolean = true, behind: Boolean = false) = MaterialVariantWarmupCoordinator.canDrainSecondaryOnIdleFrame(
+            destroyed = destroyed,
+            shaderVariantWarmupSupported = supported,
+            firstFrameCompleted = gate.hasCompleted,
+            gpuFallenBehind = behind,
+        )
+
+        assertFalse("Submitting the first frame is not yet backend completion", eligible())
+        assertTrue(gate.onBackendFrameCompleted())
+        assertTrue(eligible())
+        assertFalse(eligible(destroyed = true))
+        assertFalse(eligible(supported = false))
+        assertFalse(eligible(behind = true))
+    }
+
+    @Test
     fun `selectCoreWarmupMaterialNames routes CONSTRAINED to low-tier bundle and omits all tier-disableable shaders`() {
         val constrainedPhase1 = Materials.selectCoreWarmupMaterialNames(
             deviceTier = DeviceTier.CONSTRAINED,
@@ -57,6 +75,7 @@ class TierAwareTwoPhaseShaderWarmupTest {
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
         )
 
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
@@ -77,6 +96,7 @@ class TierAwareTwoPhaseShaderWarmupTest {
                 hasPrimLitExt = false,
                 hasPrimLitExtMask = false,
                 hasPrimLitExtBlend = false,
+                hasPrimLitExtBlend2Pass = false,
             )
             for (name in newlyIncludedPhase1) {
                 assertFalse("$tier Phase 1 must omit $name when not yet loaded", name in deferredPhase1)
@@ -93,6 +113,7 @@ class TierAwareTwoPhaseShaderWarmupTest {
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
         )
 
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
@@ -108,6 +129,7 @@ class TierAwareTwoPhaseShaderWarmupTest {
                 hasPrimLitExtProbe = false,
                 hasPrimLitExtProbeMask = false,
                 hasPrimLitExtProbeBlend = false,
+                hasPrimLitExtProbeBlend2Pass = false,
             )
             assertEquals(listOf("underwater"), onlyUnderwater)
         }
