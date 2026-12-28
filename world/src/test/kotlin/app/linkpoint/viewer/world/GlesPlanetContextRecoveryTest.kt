@@ -212,6 +212,8 @@ class GlesPlanetContextRecoveryTest {
     private class FakeSurfaceHolder(private val surf: Surface) : SurfaceHolder {
         var addCallbackCalls: Int = 0
         var removeCallbackCalls: Int = 0
+        val fixedSizeCalls: MutableList<Pair<Int, Int>> = mutableListOf()
+        var setSizeFromLayoutCalls: Int = 0
 
         override fun addCallback(callback: SurfaceHolder.Callback) {
             addCallbackCalls++
@@ -226,9 +228,13 @@ class GlesPlanetContextRecoveryTest {
         @Deprecated("Deprecated in SurfaceHolder")
         override fun setType(type: Int) = Unit
 
-        override fun setFixedSize(width: Int, height: Int) = Unit
+        override fun setFixedSize(width: Int, height: Int) {
+            fixedSizeCalls += width to height
+        }
 
-        override fun setSizeFromLayout() = Unit
+        override fun setSizeFromLayout() {
+            setSizeFromLayoutCalls++
+        }
 
         override fun setFormat(format: Int) = Unit
 
@@ -1228,6 +1234,126 @@ class GlesPlanetContextRecoveryTest {
                 glContext.eglEvents,
             )
             assertEquals(listOf(1, 2, 1), glContext.appliedSwapIntervals)
+        } finally {
+            renderer.destroy()
+            surface.release()
+            tex.release()
+        }
+    }
+
+    @Test
+    fun `delayed scaled buffer echoes across Battery Saver and PiP transitions do not overwrite native size`() {
+        val glContext = FakeGlesPlanetContext()
+        val glOps = RecordingGlOps()
+        val renderer = createRenderer(glContext, glOps)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val (tex, surface) = createValidSurface()
+        val holder = FakeSurfaceHolder(surface)
+        val surfaceView = FakeSurfaceView(context, holder, fakeDisplay = null).apply {
+            layout(0, 0, 1080, 2400)
+        }
+
+        try {
+            renderer.attachSurface(surfaceView)
+            renderer.surfaceCreated(holder)
+            renderer.surfaceChanged(holder, 0, 1080, 2400)
+            assertTrue(holder.fixedSizeCalls.isEmpty())
+            assertEquals(0, holder.setSizeFromLayoutCalls)
+
+            // 1. Enable Battery Saver (0.72x -> 778x1728).
+            renderer.updateSettings(PlanetRenderSettings(batterySaverEnabled = true))
+            renderer.doFrame(1_000_000_000L)
+            assertEquals(listOf(778 to 1728), holder.fixedSizeCalls)
+
+            // 2. Enter PiP before the 0.72x surfaceChanged echo arrives (0.65x -> 702x1560).
+            renderer.updatePictureInPictureMode(true)
+            assertEquals(listOf(778 to 1728, 702 to 1560), holder.fixedSizeCalls)
+
+            // 3. Delayed 0.72x buffer echo arrives while PiP is active; layout size (1080x2400)
+            // must preserve native dimensions instead of compounding 0.65x on top of 778x1728.
+            renderer.surfaceChanged(holder, 0, 778, 1728)
+            assertEquals(listOf(778 to 1728, 702 to 1560), holder.fixedSizeCalls)
+
+            // 4. Exit Battery Saver and PiP to restore native size, then receive a delayed 0.65x echo.
+            renderer.updateSettings(PlanetRenderSettings(batterySaverEnabled = false))
+            renderer.updatePictureInPictureMode(false)
+            assertEquals(1, holder.setSizeFromLayoutCalls)
+            renderer.surfaceChanged(holder, 0, 702, 1560)
+            assertEquals(listOf(778 to 1728, 702 to 1560), holder.fixedSizeCalls)
+
+            // 5. Re-enabling Battery Saver must still scale from 1080x2400, not the delayed 702x1560 echo.
+            renderer.updateSettings(PlanetRenderSettings(batterySaverEnabled = true))
+            renderer.doFrame(2_000_000_000L)
+            assertEquals(listOf(778 to 1728, 702 to 1560, 778 to 1728), holder.fixedSizeCalls)
+        } finally {
+            renderer.destroy()
+            surface.release()
+            tex.release()
+        }
+    }
+
+    @Test
+    fun `layout resize while fixed-size scaling is active updates native dimensions on scale transition`() {
+        val glContext = FakeGlesPlanetContext()
+        val glOps = RecordingGlOps()
+        val renderer = createRenderer(glContext, glOps)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val (tex, surface) = createValidSurface()
+        val holder = FakeSurfaceHolder(surface)
+        val surfaceView = FakeSurfaceView(context, holder, fakeDisplay = null).apply {
+            layout(0, 0, 1080, 2400)
+        }
+
+        try {
+            renderer.attachSurface(surfaceView)
+            renderer.surfaceCreated(holder)
+            renderer.surfaceChanged(holder, 0, 1080, 2400)
+
+            // Enter Battery Saver (0.72x of 1080x2400 -> 778x1728).
+            renderer.updateSettings(PlanetRenderSettings(batterySaverEnabled = true))
+            renderer.doFrame(1_000_000_000L)
+            assertEquals(listOf(778 to 1728), holder.fixedSizeCalls)
+
+            // Simulate orientation/layout resize without a surfaceChanged callback (fixed-size buffer).
+            surfaceView.layout(0, 0, 2400, 1080)
+
+            // Entering PiP must sync the new layout dimensions (0.65x of 2400x1080 -> 1560x702).
+            renderer.updatePictureInPictureMode(true)
+            assertEquals(listOf(778 to 1728, 1560 to 702), holder.fixedSizeCalls)
+        } finally {
+            renderer.destroy()
+            surface.release()
+            tex.release()
+        }
+    }
+
+    @Test
+    fun `unmeasured zero-size SurfaceView falls back to buffer dimensions without clobbering native size`() {
+        val glContext = FakeGlesPlanetContext()
+        val glOps = RecordingGlOps()
+        val renderer = createRenderer(glContext, glOps)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val (tex, surface) = createValidSurface()
+        val holder = FakeSurfaceHolder(surface)
+        val surfaceView = FakeSurfaceView(context, holder, fakeDisplay = null)
+        assertEquals(0, surfaceView.width)
+        assertEquals(0, surfaceView.height)
+
+        try {
+            renderer.attachSurface(surfaceView)
+            renderer.surfaceCreated(holder)
+            renderer.surfaceChanged(holder, 0, 1080, 2400)
+            assertTrue(holder.fixedSizeCalls.isEmpty())
+
+            // Battery Saver scales from the buffer-dimension fallback (778x1728) despite 0x0 view size.
+            renderer.updateSettings(PlanetRenderSettings(batterySaverEnabled = true))
+            renderer.doFrame(1_000_000_000L)
+            assertEquals(listOf(778 to 1728), holder.fixedSizeCalls)
+
+            // Exiting Battery Saver restores native layout size cleanly.
+            renderer.updateSettings(PlanetRenderSettings(batterySaverEnabled = false))
+            renderer.doFrame(2_000_000_000L)
+            assertEquals(1, holder.setSizeFromLayoutCalls)
         } finally {
             renderer.destroy()
             surface.release()
