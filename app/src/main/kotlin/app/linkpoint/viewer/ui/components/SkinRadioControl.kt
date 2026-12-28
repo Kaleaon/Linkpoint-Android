@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
@@ -381,11 +382,19 @@ private fun SkinRadioIndicatorContent(
 
         RadioControlStyle.SKEUOMORPH_WELL -> {
             // Tactile recessed circular well with directional inset bevel and raised glossy inner pip
+            val highContrast = LocalHighContrastEnabled.current || resolved.highContrast
+            val borderWidth = if (highContrast) {
+                resolved.controlBorderWidth.coerceAtLeast(2.dp)
+            } else {
+                resolved.controlBorderWidth
+            }
             val recessedLighting = resolveSkeuomorphRecessedLighting(
                 isLight = lp.isLight,
                 scrim = cs.scrim,
                 surfaceContainerLowest = cs.surfaceContainerLowest,
                 specularHighlight = lp.specularHighlight,
+                highContrast = highContrast,
+                enabled = enabled,
             )
             Box(
                 modifier = modifier
@@ -393,10 +402,17 @@ private fun SkinRadioIndicatorContent(
                     .size(20.dp)
                     .clip(CircleShape)
                     .background(cs.surfaceContainerLowest)
-                    .background(skeuomorphRecessedWellBrush(recessedLighting))
-                    .circularSunkenBevel(thickness = 1.5.dp)
+                    .then(
+                        if (highContrast) {
+                            Modifier
+                        } else {
+                            Modifier
+                                .background(skeuomorphRecessedWellBrush(recessedLighting))
+                                .circularSunkenBevel(thickness = 1.5.dp)
+                        },
+                    )
                     .border(
-                        1.dp,
+                        borderWidth,
                         resolveSkeuomorphRadioRingBorderColor(
                             look = resolved,
                             selected = selected,
@@ -408,17 +424,22 @@ private fun SkinRadioIndicatorContent(
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
-                    val pipBrush = Brush.verticalGradient(
-                        listOf(
-                            ColorContrast.blend(resolved.controlTrackOn, resolved.controlThumbOn, 0.25f),
-                            resolved.controlTrackOn,
-                        ),
-                    )
+                    val pipModifier = if (highContrast) {
+                        Modifier.background(resolved.controlTrackOn)
+                    } else {
+                        val pipBrush = Brush.verticalGradient(
+                            listOf(
+                                ColorContrast.blend(resolved.controlTrackOn, resolved.controlThumbOn, 0.25f),
+                                resolved.controlTrackOn,
+                            ),
+                        )
+                        Modifier.background(pipBrush)
+                    }
                     Box(
                         modifier = Modifier
                             .size(10.dp)
                             .clip(CircleShape)
-                            .background(pipBrush),
+                            .then(pipModifier),
                     )
                 }
             }

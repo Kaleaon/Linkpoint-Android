@@ -314,7 +314,11 @@ internal fun NearbyChatOverlayStrip(
                 surfaceBackground = pillContainerColor,
             )
             val isMacAquaGel = look.worldChatChrome.toastChromeStyle == NearbyChatToastChromeStyle.MAC_AQUA_GEL
-            val pillElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) look.cardElevation else 0.dp
+            val pillElevation = if (pack.navChrome == NavChrome.SKEUOMORPH && !highContrast && !look.highContrast) {
+                look.cardElevation
+            } else {
+                0.dp
+            }
             val pillChromeModifier = if (nearbyChatToastChromeDelegatesToSurfaceTreatment(look.worldChatChrome.toastChromeStyle)) {
                 Modifier
             } else {

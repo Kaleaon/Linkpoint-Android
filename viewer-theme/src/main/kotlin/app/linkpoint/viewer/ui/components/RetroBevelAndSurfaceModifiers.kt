@@ -584,6 +584,11 @@ private class CircularSunkenBevelNode(
 
     override fun ContentDrawScope.draw() {
         drawContent()
+        val look = currentValueOf(LocalLinkpointLook)
+        val highContrast = currentValueOf(LocalHighContrastEnabled) || look.highContrast
+        if (highContrast && !look.retroControlBevel.enabled) {
+            return
+        }
         val lp = currentValueOf(LocalLinkpoint)
         val cs = currentValueOf(LocalLinkpointColorScheme)
         val resolvedLightEdge = lightEdge ?: lp.specularHighlight.copy(alpha = 0.72f)

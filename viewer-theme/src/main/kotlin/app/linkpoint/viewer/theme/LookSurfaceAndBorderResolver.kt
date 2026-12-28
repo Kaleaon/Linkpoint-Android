@@ -344,7 +344,7 @@ fun resolveSurfaceAndBorderTokens(
     val cardBottomRuleWidth = if (look.card == CardStyle.QUIET) 1.dp else 0.dp
     val shadowPolicy = layout.shadowPolicy
     val elevatedChrome = shadowPolicy == ShadowPolicy.ELEVATED
-    val cardShadowElevation = resolveCardShadowElevation(layout)
+    val cardShadowElevation = resolveCardShadowElevation(layout, highContrast = highContrast)
     val flatOverlayChrome = LookResolver.isFlatOverlayChrome(layout)
     // Tonal containers already encode depth through surfaceContainer roles;
     // applying tonalElevation on top double-tints surfaceContainerHigh.
@@ -1096,13 +1096,16 @@ fun resolveHeaderColors(
 }
 
 /** Resolves card drop-shadow elevation for [layout] from its canonical card style and shadow policy. */
-fun resolveCardShadowElevation(layout: LayoutPack): Dp = if (layout.shadowPolicy == ShadowPolicy.NONE) {
+fun resolveCardShadowElevation(
+    layout: LayoutPack,
+    highContrast: Boolean = false,
+): Dp = if (layout.shadowPolicy == ShadowPolicy.NONE) {
     0.dp
 } else {
     when (layout.look.card) {
         CardStyle.FROSTED -> 6.dp
         CardStyle.GLOSS, CardStyle.SOFT, CardStyle.TONAL -> 4.dp
-        CardStyle.BEVEL -> if (LookResolver.isSharpBevel(layout)) 0.dp else 2.dp
+        CardStyle.BEVEL -> if (LookResolver.isSharpBevel(layout) || highContrast) 0.dp else 2.dp
         CardStyle.CHAMFER -> if (layout.shadowPolicy == ShadowPolicy.ELEVATED) 2.dp else 0.dp
         CardStyle.BOX -> if (layout.shadowPolicy == ShadowPolicy.ELEVATED && !layout.uppercaseHeaders) 2.dp else 0.dp
         else -> 0.dp

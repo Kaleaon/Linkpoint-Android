@@ -44,6 +44,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -503,12 +504,20 @@ private fun SkinSwitchIndicatorContent(
 
         SwitchControlStyle.SKEUOMORPH_GROOVE -> {
             // Tactile rounded switch with top-lit recessed groove and raised circular thumb
+            val highContrast = LocalHighContrastEnabled.current || resolved.highContrast
+            val borderWidth = if (highContrast) {
+                resolved.controlBorderWidth.coerceAtLeast(2.dp)
+            } else {
+                resolved.controlBorderWidth
+            }
             val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
             val recessedLighting = resolveSkeuomorphRecessedLighting(
                 isLight = lp.isLight,
                 scrim = cs.scrim,
                 surfaceContainerLowest = cs.surfaceContainerLowest,
                 specularHighlight = lp.specularHighlight,
+                highContrast = highContrast,
+                enabled = enabled,
             )
             val thumbHighlight = resolveSkeuomorphHighlightColor(
                 isLight = lp.isLight,
@@ -529,8 +538,14 @@ private fun SkinSwitchIndicatorContent(
                     .size(width = 50.dp, height = 28.dp)
                     .clip(resolved.controlTrackShape)
                     .background(trackBg)
-                    .background(skeuomorphRecessedWellBrush(recessedLighting))
-                    .border(1.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
+                    .then(
+                        if (highContrast) {
+                            Modifier
+                        } else {
+                            Modifier.background(skeuomorphRecessedWellBrush(recessedLighting))
+                        },
+                    )
+                    .border(borderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
                     .padding(3.dp)
                     .testTag("skin_switch_skeuomorph"),
             ) {
@@ -539,24 +554,36 @@ private fun SkinSwitchIndicatorContent(
                         .align(Alignment.CenterStart)
                         .offset { IntOffset(thumbOffsetX.roundToPx(), 0) }
                         .size(20.dp)
-                        .shadow(
-                            elevation = if (enabled) 2.5.dp else 0.5.dp,
-                            shape = resolved.controlThumbShape,
-                            ambientColor = cs.scrim,
-                            spotColor = cs.scrim,
-                            clip = false,
+                        .then(
+                            if (highContrast) {
+                                Modifier
+                            } else {
+                                Modifier.shadow(
+                                    elevation = if (enabled) 2.5.dp else 0.5.dp,
+                                    shape = resolved.controlThumbShape,
+                                    ambientColor = cs.scrim,
+                                    spotColor = cs.scrim,
+                                    clip = false,
+                                )
+                            },
                         )
                         .clip(resolved.controlThumbShape)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    thumbHighlight,
-                                    cs.surfaceContainerHigh,
-                                ),
-                            ),
+                        .then(
+                            if (highContrast) {
+                                Modifier.background(cs.surfaceContainerHigh)
+                            } else {
+                                Modifier.background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            thumbHighlight,
+                                            cs.surfaceContainerHigh,
+                                        ),
+                                    ),
+                                )
+                            },
                         )
                         .border(
-                            1.dp,
+                            borderWidth,
                             resolveSkeuomorphSwitchThumbBorderColor(
                                 look = resolved,
                                 containerColor = cs.surfaceContainerHigh,
