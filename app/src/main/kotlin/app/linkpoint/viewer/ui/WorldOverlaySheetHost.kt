@@ -64,6 +64,7 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
+import app.linkpoint.viewer.openShoppingWishlist
 import app.linkpoint.viewer.removeHudToolbarButton
 import app.linkpoint.viewer.setHudToolbarDisplayMode
 import app.linkpoint.viewer.theme.LayoutPack
@@ -1659,6 +1660,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                         ActiveWorldTool.AVATAR_HEALTH -> stringResource(R.string.world_avatar_health_title)
                         ActiveWorldTool.COMBAT_STATUS -> stringResource(R.string.world_combat_status_title)
                         ActiveWorldTool.PARCEL_BUDGET -> stringResource(R.string.world_parcel_budget_title)
+                        ActiveWorldTool.VENUE_PROFILE -> stringResource(R.string.venue_profile_sheet_title)
                         ActiveWorldTool.GRIEF_GUARD_TRAY -> stringResource(R.string.world_grief_guard_tray_title)
                         ActiveWorldTool.GESTURES -> stringResource(R.string.world_gestures_title)
                         ActiveWorldTool.TARGET_PICKER -> stringResource(R.string.world_target_picker_title)
@@ -1744,6 +1746,10 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     onOpenWorldMap = {
                                         activeTool = ActiveWorldTool.NONE
                                         onOpenWorldMap()
+                                    },
+                                    onOpenShoppingWishlist = {
+                                        activeTool = ActiveWorldTool.NONE
+                                        host.openShoppingWishlist()
                                     },
                                     onDropSpatialPin = {
                                         val pos = host.session.agentPosition.value
@@ -1878,6 +1884,12 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                         modifier = Modifier.fillMaxWidth(),
                                     )
 
+                                    ActiveWorldTool.VENUE_PROFILE -> ParcelVenueProfileSheet(
+                                        host = host,
+                                        onClose = { activeTool = ActiveWorldTool.NONE },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+
                                     ActiveWorldTool.PARCEL_BUDGET -> ParcelBudgetInspectorSheet(
                                         host = host,
                                         onFocusObject = { row ->
@@ -1886,8 +1898,10 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                             }
                                         },
                                         onInspectObject = { row ->
-                                            val sceneObj = host.session.scene.get(row.localId)
-                                                ?: row.fullId?.let { host.session.scene.findByFullId(it) }
+                                            val scope = host.session.currentParcelBudgetScope()
+                                            val sceneObj = host.session.scene.get(row.localId)?.takeIf {
+                                                row.fullId != null && it.fullId == row.fullId && scope?.containsRoot(it) == true
+                                            }
                                             if (sceneObj != null) {
                                                 val pos = host.session.scene.worldTransform(sceneObj)?.first ?: sceneObj.position
                                                 openPick(

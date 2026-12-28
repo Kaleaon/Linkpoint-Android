@@ -165,7 +165,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 }
                 return
             }
-            if (RlvaChatFilter.evaluateIncoming(rlva, m.sourceType, m.sourceId, m.message) == RlvaIncomingChatDecision.DROP) return
+            if (RlvaChatFilter.evaluateIncoming(rlva, m.sourceType, m.sourceId, m.message, fromName = m.fromName) == RlvaIncomingChatDecision.DROP) return
             if (m.sourceType == 1) noteLocalTypingPeer(m.sourceId, m.fromName, typing = false)
             val _ = appendLiveChat { chatEntryId ->
                 val chatTimestampMs = clock()

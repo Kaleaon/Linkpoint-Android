@@ -847,16 +847,16 @@ class PressCardStackSpacingComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val pressSummary = composeRule.onNodeWithTag("detail_chat_summary_card").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val pressMessages = composeRule.onNodeWithTag("detail_chat_messages_card").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val pressGap = pressMessages.top.value - pressSummary.bottom.value
+        val pressContext = composeRule.onNodeWithTag("detail_chat_context_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressGap = pressContext.top.value - pressSummary.bottom.value
         assertTrue("Expected 0dp gap between chat inspector cards on Press, actual=$pressGap dp", abs(pressGap) <= 1f)
 
         composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
         composeRule.waitForIdle()
 
         val defaultSummary = composeRule.onNodeWithTag("detail_chat_summary_card").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val defaultMessages = composeRule.onNodeWithTag("detail_chat_messages_card").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val defaultGap = defaultMessages.top.value - defaultSummary.bottom.value
+        val defaultContext = composeRule.onNodeWithTag("detail_chat_context_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultGap = defaultContext.top.value - defaultSummary.bottom.value
         val expectedDefaultSpacing = LookResolver.listSpacingFor(LayoutPacks.DEFAULT).value
         assertTrue(
             "Expected non-Press chat inspector cards to retain ~$expectedDefaultSpacing dp spacing, actual=$defaultGap dp",

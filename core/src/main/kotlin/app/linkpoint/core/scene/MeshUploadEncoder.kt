@@ -148,6 +148,8 @@ object MeshUploadEncoder {
         val materialKey: String = "",
         val diffuseColor: FloatArray = floatArrayOf(1f, 1f, 1f, 1f),
         val textureIndex: Int = -1,
+        val skinJoints: IntArray? = null,
+        val skinWeights: FloatArray? = null,
     )
 
     /** Canonical material metadata for a single resolved `high_lod` face slot. */
@@ -592,9 +594,15 @@ object MeshUploadEncoder {
         val outNormals = FloatArray(totalVerts * 3)
         val outUvs = FloatArray(totalVerts * 2)
         val outIndices = IntArray(totalIndices)
-        val hasSkinning = group.any { it.skinJoints != null && it.skinWeights != null }
-        val outSkinJoints = if (hasSkinning) IntArray(totalVerts * 4) else null
-        val outSkinWeights = if (hasSkinning) FloatArray(totalVerts * 4) else null
+        // Canonical material grouping must retain the skin tuple for every merged vertex.
+        // Vertices with no valid source tuple use the encoder's existing joint-0 fallback.
+        val hasSkin = group.any {
+            val elements = it.positions.size / 3 * 4
+            it.skinJoints != null && it.skinWeights != null &&
+                it.skinJoints.size >= elements && it.skinWeights.size >= elements
+        }
+        val outSkinJoints = if (hasSkin) IntArray(totalVerts * 4) else null
+        val outSkinWeights = if (hasSkin) FloatArray(totalVerts * 4) else null
 
         var vertCursor = 0
         var idxCursor = 0
@@ -628,6 +636,15 @@ object MeshUploadEncoder {
                     }
                 }
             }
+            val srcJoints = sm.skinJoints
+            val srcWeights = sm.skinWeights
+            if (outSkinJoints != null && outSkinWeights != null &&
+                srcJoints != null && srcWeights != null &&
+                srcJoints.size >= vCount * 4 && srcWeights.size >= vCount * 4
+            ) {
+                srcJoints.copyInto(outSkinJoints, destinationOffset = vertCursor * 4, endIndex = vCount * 4)
+                srcWeights.copyInto(outSkinWeights, destinationOffset = vertCursor * 4, endIndex = vCount * 4)
+            }
             val alignedIdxCount = sm.indices.size - (sm.indices.size % 3)
             for (i in 0 until alignedIdxCount) {
                 outIndices[idxCursor++] = vertCursor + sm.indices[i].coerceIn(0, vCount - 1)
@@ -645,6 +662,8 @@ object MeshUploadEncoder {
             materialKey = matKey,
             diffuseColor = color,
             textureIndex = texIdx,
+            skinJoints = outSkinJoints,
+            skinWeights = outSkinWeights,
         )
     }
 
@@ -1383,6 +1402,21 @@ object MeshUploadEncoder {
             val materialKey = matInfo?.name ?: prim.materialSymbol
             val diffuseColor = matInfo?.baseColorFactor?.copyOf() ?: floatArrayOf(1f, 1f, 1f, 1f)
             val textureIndex = matInfo?.textureIndex ?: -1
+            val primSkin = prim.skin
+            if (parsedSkin == null && primSkin != null && primSkin.jointNames.isNotEmpty()) {
+                val mappedNames = primSkin.jointNames.map(::normalizeAvatarJointName)
+                parsedSkin = transformSkinToZUp(
+                    LlMesh.MeshSkin(
+                        jointNames = mappedNames,
+                        bindShape = primSkin.bindShapeMatrix,
+                        inverseBind = primSkin.inverseBindMatrices,
+                        altInverseBind = null,
+                        pelvisOffset = null,
+                    ),
+                    sourceUpAxis = upAxis,
+                    unitScale = unitScale,
+                )
+            }
             SubmeshInput(
                 name = prim.name,
                 positions = positions,

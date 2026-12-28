@@ -828,14 +828,13 @@ class ShellErgonomicsAndA11yContractTest {
             reopenBlock.contains("minWidth = 48.dp, minHeight = 48.dp"),
         )
 
-        // 2. HeaderActionIcons exposes global voice status button and overflow entry backed by host.session.voice.
+        // 2. HeaderActionIcons exposes unified global Sound button backed by host.session.voice & audioSettings.
         val headerActionsSrc = uiFile("RootHeaderActions.kt")
         val headerFn = sliceFunction(headerActionsSrc, "internal fun HeaderActionIcons(")
         assertTrue("HeaderActionIcons must read host.session.voice", headerFn.contains("host.session.voice"))
-        assertTrue("HeaderActionIcons must expose topbar_voice_status_button", headerFn.contains("topbar_voice_status_button"))
-        assertTrue("HeaderActionIcons must expose topbar_voice_status_menu_item", headerFn.contains("topbar_voice_status_menu_item"))
-        assertTrue("HeaderActionIcons must open VoiceControlsSheet", headerFn.contains("VoiceControlsSheet("))
-        assertTrue("HeaderActionIcons must gate voice status on host != null", headerFn.contains("if (host != null)"))
+        assertTrue("HeaderActionIcons must expose topbar_sound_button", headerFn.contains("topbar_sound_button"))
+        assertTrue("HeaderActionIcons must open UnifiedSoundSheetDialog", headerFn.contains("UnifiedSoundSheetDialog("))
+        assertTrue("HeaderActionIcons must gate sound control on host != null", headerFn.contains("if (host != null)"))
 
         // 3. PipBoyConsoleShell hides the bottom telemetry bar on wide rail layouts and docks telemetry into the left rail.
         val pipBoyBody = sliceFunction(designPackSrc, "internal fun PipBoyConsoleShell(")

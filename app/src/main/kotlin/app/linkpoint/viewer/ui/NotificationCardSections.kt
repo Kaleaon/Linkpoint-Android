@@ -874,6 +874,19 @@ internal fun NotificationCardBodyContent(
                 resolveAgentName = { host.session.knownName(it) },
                 resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
             )
+        } else if (item.kind == NotificationKind.SCRIPT_DIALOG) {
+            TranslatableTextBlock(
+                contentKey = "notif_script_dialog:${item.id}",
+                rawText = item.body,
+                controller = host.chatTranslationController,
+                textStyle = MaterialTheme.typography.bodyMedium,
+                textColor = when {
+                    isCautionCard && item.isActive -> cs.onErrorContainer
+                    !item.isActive -> cs.onSurfaceVariant
+                    else -> cs.onSurface
+                },
+                textModifier = Modifier.testTag("notif_script_dialog_body_${item.id}"),
+            )
         } else {
             Text(
                 text = item.body,

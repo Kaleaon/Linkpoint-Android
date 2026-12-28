@@ -1,0 +1,356 @@
+package app.linkpoint.viewer.data
+
+import androidx.core.content.edit
+import app.linkpoint.core.model.ParcelInfo
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.util.Locale
+import java.util.UUID
+
+/**
+ * Stable grid-scoped identity for a parcel venue profile.
+ *
+ * Matches primarily by `(gridScope, parcelId)` when the simulator provides a non-zero
+ * [ParcelInfo.parcelId] UUID, falling back to `(gridScope, regionHandle, parcelLocalId)` when
+ * a UUID is unavailable.
+ */
+@Serializable
+data class ParcelVenueKey(
+    val gridScope: String,
+    val parcelId: String? = null,
+    val regionHandle: Long? = null,
+    val parcelLocalId: Int? = null,
+) {
+    val normalizedParcelId: String?
+        get() = normalizeUuid(parcelId)
+
+    val hasFallbackIdentity: Boolean
+        get() = regionHandle != null && regionHandle != 0L && parcelLocalId != null && parcelLocalId > 0
+
+    val isValid: Boolean
+        get() = gridScope.isNotBlank() && (normalizedParcelId != null || hasFallbackIdentity)
+
+    /** Canonical identifier for equality, deduplication, and test tags. */
+    val stableId: String?
+        get() = when {
+            gridScope.isBlank() -> null
+            normalizedParcelId != null -> "${gridScope.trim()}:uuid:$normalizedParcelId"
+            hasFallbackIdentity -> "${gridScope.trim()}:local:$regionHandle:$parcelLocalId"
+            else -> null
+        }
+
+    fun sanitized(canonicalGridScope: String = gridScope.trim()): ParcelVenueKey = ParcelVenueKey(
+        gridScope = canonicalGridScope,
+        parcelId = normalizedParcelId,
+        regionHandle = regionHandle?.takeIf { it != 0L },
+        parcelLocalId = parcelLocalId?.takeIf { it > 0 },
+    )
+
+    fun matches(
+        targetGridScope: String,
+        targetParcelId: String?,
+        targetRegionHandle: Long?,
+        targetParcelLocalId: Int?,
+    ): Boolean {
+        if (!gridScope.equals(targetGridScope.trim(), ignoreCase = false)) return false
+        val selfUuid = normalizedParcelId
+        val otherUuid = normalizeUuid(targetParcelId)
+        if (selfUuid != null && otherUuid != null) {
+            return selfUuid == otherUuid
+        }
+        return hasFallbackIdentity &&
+            targetRegionHandle != null &&
+            targetRegionHandle != 0L &&
+            targetParcelLocalId != null &&
+            targetParcelLocalId > 0 &&
+            regionHandle == targetRegionHandle &&
+            parcelLocalId == targetParcelLocalId
+    }
+
+    fun matches(other: ParcelVenueKey): Boolean = matches(
+        targetGridScope = other.gridScope,
+        targetParcelId = other.parcelId,
+        targetRegionHandle = other.regionHandle,
+        targetParcelLocalId = other.parcelLocalId,
+    )
+
+    companion object {
+        private val ZERO_UUID = UUID(0L, 0L)
+
+        fun normalizeUuid(raw: String?): String? {
+            val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val parsed = runCatching { UUID.fromString(trimmed) }.getOrNull() ?: return null
+            if (parsed == ZERO_UUID) return null
+            return parsed.toString().lowercase(Locale.US)
+        }
+
+        fun normalizeUuid(uuid: UUID?): String? {
+            if (uuid == null || uuid == ZERO_UUID) return null
+            return uuid.toString().lowercase(Locale.US)
+        }
+
+        fun fromParcel(
+            gridScope: String,
+            regionHandle: Long?,
+            parcel: ParcelInfo,
+        ): ParcelVenueKey? {
+            val cleanScope = gridScope.trim()
+            if (cleanScope.isEmpty()) return null
+            val key = ParcelVenueKey(
+                gridScope = cleanScope,
+                parcelId = normalizeUuid(parcel.parcelId),
+                regionHandle = regionHandle?.takeIf { it != 0L },
+                parcelLocalId = parcel.localId.takeIf { it > 0 },
+            )
+            return key.takeIf { it.isValid }
+        }
+    }
+}
+
+/**
+ * Typed snapshot of per-parcel visual, avatar complexity, audio, voice, and minimap overrides.
+ */
+@Serializable
+data class ParcelVenueSnapshot(
+    val graphicsPresetKey: String? = null,
+    val drawDistanceMeters: Float = DEFAULT_DRAW_DISTANCE_METERS,
+    val maxAvatarComplexity: Int = DEFAULT_MAX_AVATAR_COMPLEXITY,
+    val musicOn: Boolean = true,
+    val musicVolume: Float = DEFAULT_MUSIC_VOLUME,
+    val mediaOn: Boolean = true,
+    val voiceMuted: Boolean = false,
+    val miniMapVisible: Boolean = false,
+) {
+    fun sanitized(): ParcelVenueSnapshot = copy(
+        graphicsPresetKey = graphicsPresetKey?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotEmpty() },
+        drawDistanceMeters = if (drawDistanceMeters.isFinite()) {
+            drawDistanceMeters.coerceIn(MIN_DRAW_DISTANCE_METERS, MAX_DRAW_DISTANCE_METERS)
+        } else {
+            DEFAULT_DRAW_DISTANCE_METERS
+        },
+        maxAvatarComplexity = maxAvatarComplexity.coerceIn(0, MAX_AVATAR_COMPLEXITY),
+        musicVolume = if (musicVolume.isFinite()) {
+            musicVolume.coerceIn(0f, 1f)
+        } else {
+            DEFAULT_MUSIC_VOLUME
+        },
+    )
+
+    companion object {
+        const val MIN_DRAW_DISTANCE_METERS: Float = 32f
+        const val MAX_DRAW_DISTANCE_METERS: Float = 512f
+        const val DEFAULT_DRAW_DISTANCE_METERS: Float = 128f
+        const val DEFAULT_MAX_AVATAR_COMPLEXITY: Int = 80_000
+        const val MAX_AVATAR_COMPLEXITY: Int = 500_000
+        const val DEFAULT_MUSIC_VOLUME: Float = 0.6f
+    }
+}
+
+/**
+ * Persisted per-parcel venue profile stored locally per grid scope.
+ */
+@Serializable
+data class ParcelVenueProfile(
+    val key: ParcelVenueKey,
+    val parcelName: String,
+    val regionName: String = "",
+    val snapshot: ParcelVenueSnapshot,
+    val autoRevertOnExit: Boolean = true,
+    val paused: Boolean = false,
+    val updatedAtEpochMs: Long = 0L,
+) {
+    fun sanitized(canonicalGridScope: String = key.gridScope.trim()): ParcelVenueProfile = copy(
+        key = key.sanitized(canonicalGridScope),
+        parcelName = parcelName.trim().take(MAX_NAME_LENGTH),
+        regionName = regionName.trim().take(MAX_NAME_LENGTH),
+        snapshot = snapshot.sanitized(),
+        updatedAtEpochMs = updatedAtEpochMs.coerceAtLeast(0L),
+    )
+
+    fun matches(
+        gridScope: String,
+        parcelId: String?,
+        regionHandle: Long?,
+        parcelLocalId: Int?,
+    ): Boolean = key.matches(
+        targetGridScope = gridScope,
+        targetParcelId = parcelId,
+        targetRegionHandle = regionHandle,
+        targetParcelLocalId = parcelLocalId,
+    )
+
+    companion object {
+        const val MAX_NAME_LENGTH: Int = 128
+    }
+}
+
+@Serializable
+private data class ParcelVenueProfileEnvelope(
+    val version: Int = CURRENT_VERSION,
+    val profiles: List<ParcelVenueProfile> = emptyList(),
+) {
+    companion object {
+        const val CURRENT_VERSION: Int = 1
+    }
+}
+
+/**
+ * Resilient JSON codec for grid-scoped [ParcelVenueProfile] collections.
+ */
+object ParcelVenueProfileCodec {
+    const val MAX_PROFILES_PER_GRID: Int = 200
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        isLenient = false
+    }
+
+    fun encode(profiles: List<ParcelVenueProfile>, gridScope: String): String {
+        val cleanScope = gridScope.trim()
+        val deduped = deduplicate(profiles, cleanScope).takeLast(MAX_PROFILES_PER_GRID)
+        return json.encodeToString(
+            ParcelVenueProfileEnvelope.serializer(),
+            ParcelVenueProfileEnvelope(profiles = deduped),
+        )
+    }
+
+    fun decode(raw: String?, gridScope: String): List<ParcelVenueProfile> {
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty()) return emptyList()
+        val envelope = runCatching {
+            json.decodeFromString(ParcelVenueProfileEnvelope.serializer(), text)
+        }.getOrNull() ?: return emptyList()
+        return deduplicate(envelope.profiles, gridScope.trim()).takeLast(MAX_PROFILES_PER_GRID)
+    }
+
+    private fun deduplicate(
+        profiles: List<ParcelVenueProfile>,
+        canonicalGridScope: String,
+    ): List<ParcelVenueProfile> {
+        val result = ArrayList<ParcelVenueProfile>(profiles.size)
+        for (rawProfile in profiles) {
+            val clean = rawProfile.sanitized(canonicalGridScope)
+            if (!clean.key.isValid) continue
+            val existingIdx = result.indexOfFirst { it.key.matches(clean.key) }
+            if (existingIdx >= 0) {
+                result[existingIdx] = clean
+            } else {
+                result.add(clean)
+            }
+        }
+        return result
+    }
+}
+
+/**
+ * Grid-scoped persistence store for [ParcelVenueProfile] entries backed by [Prefs].
+ */
+class ParcelVenueProfileStore(
+    private val prefs: Prefs,
+) {
+    fun storageKeyFor(gridScope: String = prefs.activeGridCacheKey): String {
+        val scope = prefs.resolveGridScope(gridScope)
+        return "${Prefs.KEY_PARCEL_VENUE_PROFILES_V1_PREFIX}$scope"
+    }
+
+    fun loadAll(gridScope: String = prefs.activeGridCacheKey): List<ParcelVenueProfile> {
+        val scope = prefs.resolveGridScope(gridScope)
+        val raw = prefs.sp.getString("${Prefs.KEY_PARCEL_VENUE_PROFILES_V1_PREFIX}$scope", "")
+        return ParcelVenueProfileCodec.decode(raw, scope)
+    }
+
+    fun findMatch(
+        gridScope: String = prefs.activeGridCacheKey,
+        parcelId: UUID? = null,
+        regionHandle: Long? = null,
+        parcelLocalId: Int? = null,
+    ): ParcelVenueProfile? {
+        val scope = prefs.resolveGridScope(gridScope)
+        val uuidString = ParcelVenueKey.normalizeUuid(parcelId)
+        val all = loadAll(scope)
+        if (uuidString != null) {
+            all.firstOrNull { it.key.normalizedParcelId == uuidString }?.let { return it }
+        }
+        return all.firstOrNull {
+            it.matches(
+                gridScope = scope,
+                parcelId = uuidString,
+                regionHandle = regionHandle,
+                parcelLocalId = parcelLocalId,
+            )
+        }
+    }
+
+    fun findMatch(
+        gridScope: String = prefs.activeGridCacheKey,
+        regionHandle: Long?,
+        parcel: ParcelInfo,
+    ): ParcelVenueProfile? = findMatch(
+        gridScope = gridScope,
+        parcelId = parcel.parcelId,
+        regionHandle = regionHandle,
+        parcelLocalId = parcel.localId,
+    )
+
+    fun upsert(profile: ParcelVenueProfile): List<ParcelVenueProfile> {
+        val scope = prefs.resolveGridScope(profile.key.gridScope)
+        val clean = profile.sanitized(scope)
+        if (!clean.key.isValid) return loadAll(scope)
+        val current = loadAll(scope).toMutableList()
+        val existingIdx = current.indexOfFirst { it.key.matches(clean.key) }
+        if (existingIdx >= 0) {
+            current[existingIdx] = clean
+        } else {
+            current.add(clean)
+        }
+        return persist(scope, current)
+    }
+
+    fun delete(
+        key: ParcelVenueKey,
+        gridScope: String = key.gridScope,
+    ): List<ParcelVenueProfile> {
+        val scope = prefs.resolveGridScope(gridScope)
+        val current = loadAll(scope).filterNot { it.key.matches(key.sanitized(scope)) }
+        return persist(scope, current)
+    }
+
+    fun setPaused(
+        key: ParcelVenueKey,
+        paused: Boolean,
+        gridScope: String = key.gridScope,
+    ): List<ParcelVenueProfile> {
+        val scope = prefs.resolveGridScope(gridScope)
+        val target = key.sanitized(scope)
+        val current = loadAll(scope).map { existing ->
+            if (existing.key.matches(target)) existing.copy(paused = paused) else existing
+        }
+        return persist(scope, current)
+    }
+
+    fun setAutoRevert(
+        key: ParcelVenueKey,
+        autoRevertOnExit: Boolean,
+        gridScope: String = key.gridScope,
+    ): List<ParcelVenueProfile> {
+        val scope = prefs.resolveGridScope(gridScope)
+        val target = key.sanitized(scope)
+        val current = loadAll(scope).map { existing ->
+            if (existing.key.matches(target)) existing.copy(autoRevertOnExit = autoRevertOnExit) else existing
+        }
+        return persist(scope, current)
+    }
+
+    private fun persist(
+        canonicalScope: String,
+        profiles: List<ParcelVenueProfile>,
+    ): List<ParcelVenueProfile> {
+        val bounded = profiles.takeLast(ParcelVenueProfileCodec.MAX_PROFILES_PER_GRID)
+        val encoded = ParcelVenueProfileCodec.encode(bounded, canonicalScope)
+        prefs.sp.edit {
+            putString("${Prefs.KEY_PARCEL_VENUE_PROFILES_V1_PREFIX}$canonicalScope", encoded)
+        }
+        return bounded
+    }
+}
