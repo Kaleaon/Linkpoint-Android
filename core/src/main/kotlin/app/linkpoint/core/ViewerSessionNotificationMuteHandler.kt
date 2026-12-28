@@ -1363,7 +1363,47 @@ internal fun ViewerSession.setAlwaysRunImpl(enabled: Boolean) {
         return
     }
     _alwaysRun.value = enabled
+    reconcileRunControlFlagsAndLocomotion()
+}
+
+/**
+ * Recompute `AgentControl.FAST_*` flags and `_locomotion.isRunning` from current movement flags,
+ * `_alwaysRun`, `transientRunActive`, RLVa run permissions, and active `scriptControls` blocks
+ * under `autoPilotLock`, then sync `SetAlwaysRun` and emit an immediate `AgentUpdate` when
+ * connected if `controlFlags` changed (or [forceAgentUpdate] is requested).
+ */
+internal fun ViewerSession.reconcileRunControlFlagsAndLocomotion(forceAgentUpdate: Boolean = false) {
+    val rlvaCanAlwaysRun = rlva.canAlwaysRun()
+    val rlvaCanTempRun = rlva.canTempRun()
+    val scriptCtrl = _scriptControls.value
+    val flagsChanged = synchronized(autoPilotLock) {
+        if (!rlvaCanTempRun && transientRunActive) transientRunActive = false
+        val effectiveRun = (_alwaysRun.value && rlvaCanAlwaysRun) || (transientRunActive && rlvaCanTempRun)
+        val fastMask = AgentControl.FAST_AT or AgentControl.FAST_LEFT or AgentControl.FAST_UP
+        val baseFlags = controlFlags and fastMask.inv()
+        fun isUnblocked(bit: Long) = (baseFlags and bit) != 0L && !scriptCtrl.isBlocked(bit)
+        val movingForward = isUnblocked(AgentControl.AT_POS) || isUnblocked(AgentControl.AT_NEG)
+        val movingStrafe = isUnblocked(AgentControl.LEFT_POS) || isUnblocked(AgentControl.LEFT_NEG)
+        val movingUp = (baseFlags and AgentControl.FLY) != 0L &&
+            (isUnblocked(AgentControl.UP_POS) || isUnblocked(AgentControl.UP_NEG))
+        var nextFlags = baseFlags
+        if (effectiveRun) {
+            if (movingForward) nextFlags = nextFlags or AgentControl.FAST_AT
+            if (movingStrafe) nextFlags = nextFlags or AgentControl.FAST_LEFT
+            if (movingUp) nextFlags = nextFlags or AgentControl.FAST_UP
+        }
+        val changed = nextFlags != controlFlags
+        controlFlags = nextFlags
+        val runActive = effectiveRun && (movingForward || movingStrafe)
+        if (_locomotion.value.isRunning != runActive) {
+            _locomotion.update { cur -> if (cur.isRunning == runActive) cur else cur.copy(isRunning = runActive) }
+        }
+        changed
+    }
     syncSimulatorAlwaysRun()
+    if ((flagsChanged || forceAgentUpdate) && _state.value == ConnectionState.CONNECTED) {
+        sendAgentUpdate()
+    }
 }
 
 /**

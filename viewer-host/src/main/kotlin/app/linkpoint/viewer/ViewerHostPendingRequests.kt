@@ -4,6 +4,7 @@ import app.linkpoint.core.mcp.AutomationContextSnapshot
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.net.NetworkTransport
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.ui.BuildStudioTab
@@ -81,6 +82,9 @@ fun buildAutomationContextSnapshot(
     powerState: app.linkpoint.viewer.world.DevicePowerState = app.linkpoint.viewer.world.DevicePowerState(),
     appInForeground: Boolean = true,
     gridScope: String? = null,
+    bluetoothAudioConnected: Boolean = false,
+    bluetoothAudioDeviceLabel: String? = null,
+    networkTransport: NetworkTransport = NetworkTransport.NONE,
     carModeActive: Boolean = false,
     nearbyAvatars: List<NearbyAvatar> = emptyList(),
     friends: List<Friend> = emptyList(),
@@ -88,39 +92,59 @@ fun buildAutomationContextSnapshot(
     localMinuteOfDay: Int? = null,
     localDayOfWeek: Int? = null,
 ): AutomationContextSnapshot {
-    val friendById = friends.associateBy { it.id.toString().lowercase(Locale.ROOT) }
-    val nearbyIds = nearbyAvatars.mapTo(HashSet(nearbyAvatars.size)) { it.id.toString().lowercase(Locale.ROOT) }
-    val nearbyFriendIds = nearbyIds.filterTo(HashSet()) { it in friendById }
-    val nearbyFriendNames = nearbyFriendIds.mapNotNullTo(HashSet()) { id ->
-        friendById[id]?.name?.trim()?.takeIf { it.isNotEmpty() }
-    }
-    val onlineFriends = friends.filter { it.online == true }
-    val onlineFriendIds = onlineFriends.mapTo(HashSet(onlineFriends.size)) { it.id.toString().lowercase(Locale.ROOT) }
-    val onlineFriendNames = onlineFriends.mapNotNullTo(HashSet()) { friend ->
-        friend.name?.trim()?.takeIf { it.isNotEmpty() }
-    }
-    val nearbyContactSetMemberIds = buildMap<String, Set<String>> {
-        for (set in contactSetState.sets) {
-            val matched = set.memberIds
-                .map { it.lowercase(Locale.ROOT) }
-                .filterTo(HashSet()) { it in nearbyIds }
-            if (matched.isNotEmpty()) {
-                put(set.id, matched)
+    val nearbyFriendIds: Set<String>
+    val nearbyFriendNames: Set<String>
+    val onlineFriendIds: Set<String>
+    val onlineFriendNames: Set<String>
+    val nearbyContactSetMemberIds: Map<String, Set<String>>
+    val onlineContactSetMemberIds: Map<String, Set<String>>
+    val nearbyContactSetIds: Set<String>
+    val onlineContactSetIds: Set<String>
+
+    if (nearbyAvatars.isEmpty() && friends.isEmpty()) {
+        nearbyFriendIds = emptySet()
+        nearbyFriendNames = emptySet()
+        onlineFriendIds = emptySet()
+        onlineFriendNames = emptySet()
+        nearbyContactSetMemberIds = emptyMap()
+        onlineContactSetMemberIds = emptyMap()
+        nearbyContactSetIds = emptySet()
+        onlineContactSetIds = emptySet()
+    } else {
+        val friendById = friends.associateBy { it.id.toString().lowercase(Locale.ROOT) }
+        val nearbyIds = nearbyAvatars.mapTo(HashSet(nearbyAvatars.size)) { it.id.toString().lowercase(Locale.ROOT) }
+        nearbyFriendIds = nearbyIds.filterTo(HashSet()) { it in friendById }
+        nearbyFriendNames = nearbyFriendIds.mapNotNullTo(HashSet()) { id ->
+            friendById[id]?.name?.trim()?.takeIf { it.isNotEmpty() }
+        }
+        val onlineFriends = friends.filter { it.online == true }
+        onlineFriendIds = onlineFriends.mapTo(HashSet(onlineFriends.size)) { it.id.toString().lowercase(Locale.ROOT) }
+        onlineFriendNames = onlineFriends.mapNotNullTo(HashSet()) { friend ->
+            friend.name?.trim()?.takeIf { it.isNotEmpty() }
+        }
+        nearbyContactSetMemberIds = buildMap<String, Set<String>> {
+            for (set in contactSetState.sets) {
+                val matched = set.memberIds
+                    .map { it.lowercase(Locale.ROOT) }
+                    .filterTo(HashSet()) { it in nearbyIds }
+                if (matched.isNotEmpty()) {
+                    put(set.id, matched)
+                }
             }
         }
-    }
-    val onlineContactSetMemberIds = buildMap<String, Set<String>> {
-        for (set in contactSetState.sets) {
-            val matched = set.memberIds
-                .map { it.lowercase(Locale.ROOT) }
-                .filterTo(HashSet()) { it in onlineFriendIds }
-            if (matched.isNotEmpty()) {
-                put(set.id, matched)
+        onlineContactSetMemberIds = buildMap<String, Set<String>> {
+            for (set in contactSetState.sets) {
+                val matched = set.memberIds
+                    .map { it.lowercase(Locale.ROOT) }
+                    .filterTo(HashSet()) { it in onlineFriendIds }
+                if (matched.isNotEmpty()) {
+                    put(set.id, matched)
+                }
             }
         }
+        nearbyContactSetIds = nearbyContactSetMemberIds.keys.toHashSet()
+        onlineContactSetIds = onlineContactSetMemberIds.keys.toHashSet()
     }
-    val nearbyContactSetIds = nearbyContactSetMemberIds.keys.toHashSet()
-    val onlineContactSetIds = onlineContactSetMemberIds.keys.toHashSet()
 
     return AutomationContextSnapshot(
         regionName = regionName,
@@ -132,6 +156,9 @@ fun buildAutomationContextSnapshot(
         thermalThrottlingActive = powerState.isThermalProtectionActive,
         appInForeground = appInForeground,
         gridScope = gridScope,
+        bluetoothAudioConnected = bluetoothAudioConnected,
+        bluetoothAudioDeviceLabel = bluetoothAudioDeviceLabel,
+        networkTransport = networkTransport,
         carModeActive = carModeActive,
         nearbyAvatarCount = nearbyAvatars.size,
         nearbyFriendIds = nearbyFriendIds,

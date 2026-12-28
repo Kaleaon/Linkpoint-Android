@@ -41,7 +41,7 @@
     <string name="commerce_buy_land_rejected">土地購入ブロック:%1$s</string>
     <string name="commerce_buy_land_sale_price">販売価格</string>
     <string name="commerce_buy_land_select_group">対象グループを選択</string>
-    <string name="commerce_buy_land_sent">L$ %1$s の Sent の小包の購入要求。</string>
+    <string name="commerce_buy_land_sent">L$ %1$s で区画の購入リクエストを送信しました。</string>
     <string name="commerce_buy_land_shortfall">不十分なバランス:L$ %1$sによってショート</string>
     <string name="commerce_buy_land_subtitle">%1$s・%2$s m2</string>
     <string name="commerce_buy_land_title">土地購入</string>

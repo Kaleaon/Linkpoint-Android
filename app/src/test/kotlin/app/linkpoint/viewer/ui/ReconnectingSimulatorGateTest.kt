@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
@@ -23,9 +24,6 @@ import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.readAppLocaleCatalogText
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -44,7 +42,7 @@ class ReconnectingSimulatorGateTest {
     @Test
     fun runConnectedSessionActionSkipsAndReportsWhenSessionIsNotConnected() {
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(
                 http = http,
@@ -89,7 +87,7 @@ class ReconnectingSimulatorGateTest {
     fun runConnectedSessionActionRunsWhenConnectedAndCatchesDisconnectRaceCondition() = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-reconnect-gate-test").toFile()
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(
                 http = http,
@@ -278,7 +276,7 @@ class ReconnectingSimulatorGateTest {
     @Test
     fun runConnectedSessionActionGuardsChatSearchTeleportAndPeopleActionsWhenDisconnected() = runBlocking {
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(
                 http = http,
@@ -741,7 +739,7 @@ class ReconnectingSimulatorGateTest {
     @Test
     fun runConnectedSessionActionGuardsTouchObjectWhileDisconnected() {
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(
                 http = http,
@@ -765,7 +763,7 @@ class ReconnectingSimulatorGateTest {
     @Test
     fun dispatchQuickTouchSurfacesReconnectingNoticeInsteadOfRlvaBlockedWhenDisconnected() {
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(
                 http = http,
@@ -920,7 +918,7 @@ class ReconnectingSimulatorGateTest {
     @Test
     fun voicePreSessionFailuresPopulateFailureStateInsteadOfFailingSilently() = runBlocking {
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(
                 http = http,
