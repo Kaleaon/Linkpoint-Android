@@ -181,14 +181,24 @@ internal fun HeaderActionIcons(
     val coroutineScope = rememberCoroutineScope()
     val resolvedSnack = snack ?: LocalSnackbarHostState.current
     val windowClass = currentLinkpointWindowClass()
+    val clampedHeaderWidthDp = LocalShellTopBarMaxWidthDp.current
+    val effectiveWindowClass = if (clampedHeaderWidthDp != null && clampedHeaderWidthDp.value < windowClass.widthDp) {
+        classifyLinkpointWindowClass(
+            widthDp = clampedHeaderWidthDp.value,
+            heightDp = windowClass.heightDp,
+            fontScale = windowClass.effectiveFontScale,
+        )
+    } else {
+        windowClass
+    }
     val foldBalanceIntoOverflow =
         isUltraCompactWidth || shouldFoldBalanceIntoOverflow(
-            windowClass = windowClass,
+            windowClass = effectiveWindowClass,
             reservedLeadingWidthDp = reservedLeadingWidthDp.value,
         )
     val collapseSecondary =
         forceCollapseSecondary ||
-            shouldCollapseHeaderActions(windowClass) ||
+            shouldCollapseHeaderActions(effectiveWindowClass) ||
             foldBalanceIntoOverflow
     val actionMinSize = if (compactDesktop) 32.dp else 48.dp
     val presenceStatus =

@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryMutationOp
+import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Messages
@@ -44,9 +45,24 @@ internal fun renameSceneObjectMetadata(
     localId: Long,
     name: String,
     description: String,
-) = with(session) {
+) {
+    val _ = renameSceneObjectMetadataResult(session, localId, name, description)
+}
+
+internal fun renameSceneObjectMetadataResult(
+    session: ViewerSession,
+    localId: Long,
+    name: String,
+    description: String,
+): SessionActionResult = with(session) {
     requireConnected()
-    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return@with
+    val decision = worldInteractionRlvaGate.requireRlvaEditAllowedDecision(localId = localId)
+    if (decision is WorldInteractionRlvaGate.Decision.Blocked) {
+        return@with SessionActionResult.BlockedByRlva(
+            reason = decision.reason,
+            typedReason = decision.typedReason,
+        )
+    }
     val cleanName = name.trim().take(63)
     val cleanDesc = description.trim().take(127)
     if (cleanName.isNotEmpty()) {
@@ -68,6 +84,7 @@ internal fun renameSceneObjectMetadata(
         }
     }
     system("Updated object metadata")
+    SessionActionResult.Executed
 }
 
 /** Request full `ObjectProperties` (Medium 9) metadata for [localId] via `ObjectSelect` (Low 110). */
@@ -83,3 +100,10 @@ internal fun ViewerSession.deselectObjectImpl(localId: Long) {
 
 /** Rename or update description on a modifiable object (`ObjectName` / `ObjectDescription`). */
 internal fun ViewerSession.renameObjectImpl(localId: Long, name: String, description: String) = renameSceneObjectMetadata(this, localId, name, description)
+
+/** Rename or update description on a modifiable object and return its typed [SessionActionResult]. */
+internal fun ViewerSession.renameObjectResultImpl(
+    localId: Long,
+    name: String,
+    description: String,
+): SessionActionResult = renameSceneObjectMetadataResult(this, localId, name, description)

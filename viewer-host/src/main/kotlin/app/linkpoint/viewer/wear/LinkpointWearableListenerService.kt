@@ -57,7 +57,7 @@ fun handleWearImReply(
     if (!canSendWearImReply(
             privacyShieldActive = host.privacyShieldState.value.isActive,
             rlvaEnabled = host.rlvaEnabled.value,
-            canSendIm = host.session.rlva.canSendIm(targetUuid),
+            canSendIm = host.canSendImTo(targetUuid, peerName),
         )
     ) {
         return false

@@ -1999,18 +1999,31 @@ internal suspend fun ViewerSession.commitLegacyFaceMaterialsBatchImpl(
 }
 
 internal fun ViewerSession.sendInstantMessageImpl(toId: UUID, text: String, peerName: String? = null) {
+    val _ = sendInstantMessageResultImpl(toId, text, peerName)
+}
+
+internal fun ViewerSession.sendInstantMessageResultImpl(
+    toId: UUID,
+    text: String,
+    peerName: String? = null,
+): SessionActionResult {
     requireConnected()
     val t = text.trim()
-    if (t.isEmpty()) return
+    if (t.isEmpty()) return SessionActionResult.Skipped("Message is empty")
     recordUserActivity()
     val resolvedPeer = peerName?.takeIf { it.isNotBlank() }
         ?: names[toId]?.takeIf { it.isNotBlank() }
         ?: _friends.value.firstOrNull { it.id == toId }?.name?.takeIf { it.isNotBlank() }
-    if (!RlvaImGate.checkSendImOrNotice(this, toId, resolvedPeer)) return
+    if (!RlvaImGate.checkSendImOrNotice(this, toId, resolvedPeer)) {
+        return SessionActionResult.BlockedByRlva(
+            reason = "Instant messages are restricted by RLVa",
+            typedReason = SessionNoticeReason.RlvaImRestricted,
+        )
+    }
     setImTyping(toId, false)
     val sid = Messages.imSessionId(agentId, toId)
     val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking.copy(wrapOutgoingOoc = false))
-    if (chunks.isEmpty()) return
+    if (chunks.isEmpty()) return SessionActionResult.Skipped("Message is empty")
     val emittedEntryIds = HashSet<Long>(chunks.size)
     val selfFullName = login!!.fullName
     for (chunk in chunks) {
@@ -2049,6 +2062,7 @@ internal fun ViewerSession.sendInstantMessageImpl(toId: UUID, text: String, peer
             requestNames(listOf(toId))
         }
     }
+    return SessionActionResult.Executed
 }
 
 /**

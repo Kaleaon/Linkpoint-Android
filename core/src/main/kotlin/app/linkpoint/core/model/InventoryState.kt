@@ -14,6 +14,8 @@ data class InventoryState(
     val libraryOwnerId: UUID? = null,
     /** Client-local per-account custom folder UUIDs protected by the resident from rename, move, delete, or share. */
     val userProtectedFolderIds: Set<UUID> = emptySet(),
+    /** Session-scoped folder UUIDs created or emptied during the current session so they stay visible. */
+    val sessionPinnedFolderIds: Set<UUID> = emptySet(),
 ) {
     @Volatile
     private var precomputedItemIndex: InventoryItemIndex? = null

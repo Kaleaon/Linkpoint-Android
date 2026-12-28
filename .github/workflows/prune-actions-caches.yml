@@ -24,6 +24,7 @@ concurrency:
 jobs:
   prune-superseded-caches:
     name: Prune Superseded GitHub Actions Caches
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
