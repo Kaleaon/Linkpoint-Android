@@ -31,16 +31,10 @@ class LiveRegionsAndPanelFocusTest {
         val appDir = File(repoRoot, "app")
         val file = listOf(File(relPath), File("app", relPath), File(appDir, relPath)).firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
+        if (file.name == "WorldScreen.kt") {
+            return readUiPackageSource()
+        }
         val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldStatusBanners.kt"),
-                File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
-                File(file.parentFile, "WorldViewportFocus.kt"),
-            )
-
             "GlesWorldRenderer.kt" -> listOf(
                 file,
                 File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),

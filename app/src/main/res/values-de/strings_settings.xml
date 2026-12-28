@@ -971,6 +971,10 @@
     <string name="settings_chat_behavior_subtitle_typing">Tippanzeigen</string>
     <string name="settings_chat_display_preview_label">Live-Vorschau</string>
     <string name="settings_chat_display_preview_message">Willkommen in Linden Village! Wir treffen uns am Brunnen.</string>
+    <string name="settings_chat_display_preview_objects_message">Klicke auf die Bank, um dich zu setzen und zu entspannen.</string>
+    <string name="settings_chat_display_preview_owner_say_message">Radarscan abgeschlossen: 14 Bewohner in der Nähe.</string>
+    <string name="settings_chat_display_preview_system_message">Du hast Linden Village betreten.</string>
+    <string name="settings_chat_display_preview_system_sender">Systemmeldung</string>
     <string name="settings_chat_display_section_title">Chat-Anzeige</string>
     <string name="settings_chat_font_size_huge">Sehr groß</string>
     <string name="settings_chat_font_size_label">Chat-Schriftgröße</string>
@@ -986,6 +990,18 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">Aus — Tippstatus im lokalen Chat nicht an nahe Bewohner senden</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">Aktiviert — Tippstatus im lokalen Chat an nahe Bewohner senden</string>
     <string name="settings_chat_send_local_typing_indicators_title">Tippstatus im lokalen Chat senden</string>
+    <string name="settings_chat_text_colors_reset">Auf Design-Standards zurücksetzen</string>
+    <string name="settings_chat_text_colors_source_friends">Freunde</string>
+    <string name="settings_chat_text_colors_source_group">Gruppe</string>
+    <string name="settings_chat_text_colors_source_im">Direktnachrichten</string>
+    <string name="settings_chat_text_colors_source_objects">Objekte</string>
+    <string name="settings_chat_text_colors_source_others">Andere</string>
+    <string name="settings_chat_text_colors_source_own">Eigene</string>
+    <string name="settings_chat_text_colors_source_owner_say">Eigentümer-Nachricht</string>
+    <string name="settings_chat_text_colors_source_system">Systemmeldung</string>
+    <string name="settings_chat_text_colors_swatch_cd">Farbvorgabe %1$d</string>
+    <string name="settings_chat_text_colors_theme_default">Design-Standard</string>
+    <string name="settings_chat_text_colors_title">Chat-Textfarben</string>
     <string name="settings_chat_translation_downloaded_packs_header">Heruntergeladene Offline-Pakete</string>
     <string name="settings_chat_translation_follow_app_language_summary">App-Sprache folgen (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Eingehende fremdsprachige Chatnachrichten in der Nähe automatisch direkt auf dem Gerät übersetzen</string>
@@ -1009,6 +1025,50 @@
     <string name="settings_chat_translation_title">Chat-Übersetzung auf dem Gerät</string>
     <string name="settings_chat_translation_wifi_only_summary">Vor dem Herunterladen von Offline-Übersetzungsmodellen (~30 MB) über mobile Verbindungen nachfragen</string>
     <string name="settings_chat_translation_wifi_only_title">Sprachpakete nur über WLAN laden</string>
+    <string name="settings_clear_history_button">Verlauf löschen</string>
+    <string name="settings_clear_history_cancel">Abbrechen</string>
+    <string name="settings_clear_history_cat_chat_logs">Chat- &amp; IM-Protokolle</string>
+    <string name="settings_clear_history_cat_linden_tx">Linden-Transaktionsverlauf</string>
+    <string name="settings_clear_history_cat_saved_passwords">Gespeicherte Passwörter</string>
+    <string name="settings_clear_history_cat_search_index">System-Suchindex</string>
+    <string name="settings_clear_history_cat_teleports">Teleport-Verlauf</string>
+    <string name="settings_clear_history_cat_web_cookies">Web- &amp; Medien-Cookies</string>
+    <string name="settings_clear_history_clearing">Wird gelöscht…</string>
+    <string name="settings_clear_history_close_cd">Verlauf löschen schließen</string>
+    <plurals name="settings_clear_history_confirm_categories">
+        <item quantity="one">%1$d Kategorie löschen</item>
+        <item quantity="other">%1$d Kategorien löschen</item>
+    </plurals>
+    <string name="settings_clear_history_confirm_none">Auswahl löschen</string>
+    <plurals name="settings_clear_history_count_accounts">
+        <item quantity="one">%1$,d Konto</item>
+        <item quantity="other">%1$,d Konten</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_entries">
+        <item quantity="one">%1$,d Eintrag</item>
+        <item quantity="other">%1$,d Einträge</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_items">
+        <item quantity="one">%1$,d Element</item>
+        <item quantity="other">%1$,d Elemente</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_locations">
+        <item quantity="one">%1$,d Ort</item>
+        <item quantity="other">%1$,d Orte</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_messages">
+        <item quantity="one">%1$,d Nachricht</item>
+        <item quantity="other">%1$,d Nachrichten</item>
+    </plurals>
+    <string name="settings_clear_history_scope_active">Aktives Grid (%1$s)</string>
+    <string name="settings_clear_history_scope_all">Alle Grids</string>
+    <string name="settings_clear_history_sheet_subtitle">3D-Textur- und Mesh-Caches bleiben erhalten.</string>
+    <string name="settings_clear_history_sub_active_account">Aktives Konto</string>
+    <string name="settings_clear_history_sub_saved_passwords">Alle Grids · standardmäßig deaktiviert</string>
+    <string name="settings_clear_history_sub_web_cookies">Browser &amp; Parzellenmedien</string>
+    <string name="settings_clear_history_summary">Teleports, Suchindex, Chat-Protokolle, Cookies oder gespeicherte Passwörter gezielt entfernen, ohne 3D-Caches zu löschen.</string>
+    <string name="settings_clear_history_summary_done">Gelöscht: %1$s (%2$s).</string>
+    <string name="settings_clear_history_title">Verlauf löschen</string>
     <string name="settings_compact_density_summary_off">Standardabstände des Layouts — aktivieren für kompaktere Ränder und Listenabstände in allen Layouts</string>
     <string name="settings_compact_density_summary_on">Aktiviert — kompaktere Ränder und Listenabstände in allen Layouts bei 48dp-Mindesttippflächen</string>
     <string name="settings_compact_density_title">Kompakte Dichte</string>
@@ -1513,7 +1573,7 @@
     <string name="settings_estate_tools_buy_land">Kaufland</string>
     <string name="settings_estate_tools_buy_pass">Pass kaufen · L$ %1$s (%2$s)</string>
     <string name="settings_estate_tools_buy_pass_body">Kaufen Sie temporären Zugang zu \"%1$s\" für L$ %2$s (%3$s)? Aktuelle Bilanz: %4$s.</string>
-    <string name="settings_estate_tools_buy_pass_sent">Gekaufter Paketzugriffspass für L$ %1$s.</string>
+    <string name="settings_estate_tools_buy_pass_sent">Parzellenzugangspass für L$ %1$s gekauft.</string>
     <string name="settings_estate_tools_buy_pass_title">Kaufen Sie den Parcel Access Pass</string>
     <string name="settings_estate_tools_cancel_restart">Restart abbrechen</string>
     <string name="settings_estate_tools_choose_group">Gruppe wählen</string>
@@ -2135,13 +2195,24 @@
     <string name="settings_music_beat_haptics_summary_off">Aus — Parzellen-Musikstreams lösen keine rhythmischen Vibrationen aus</string>
     <string name="settings_music_beat_haptics_summary_on">Aktiviert — Bassimpulse von Live-Parzellenmusik pulsieren im Vordergrund auf Smartphone oder Gamepad</string>
     <string name="settings_music_beat_haptics_title">Rhythmus-Haptik für Musik</string>
+    <plurals name="settings_nav_layout_announce_compact_slots">
+        <item quantity="one">Kompaktleiste auf %1$d Platz festgelegt</item>
+        <item quantity="other">Kompaktleiste auf %1$d Plätze festgelegt</item>
+    </plurals>
     <string name="settings_nav_layout_announce_hidden">%1$s aus der Navigation ausgeblendet</string>
     <string name="settings_nav_layout_announce_moved">%1$s an Position %2$d verschoben</string>
     <string name="settings_nav_layout_announce_preset">Navigationslayout-Voreinstellung %1$s angewendet</string>
+    <string name="settings_nav_layout_announce_reset_restored">Vorheriges Navigationslayout wiederhergestellt</string>
     <string name="settings_nav_layout_announce_shown">%1$s in der Navigation eingeblendet</string>
     <string name="settings_nav_layout_announce_swap_cancelled">Tausch für %1$s abgebrochen</string>
     <string name="settings_nav_layout_announce_swap_started">Wähle ein anderes Ziel zum Tauschen mit %1$s</string>
     <string name="settings_nav_layout_announce_swapped">%1$s und %2$s getauscht</string>
+    <string name="settings_nav_layout_compact_preview_title">Vorschau der Kompaktleiste</string>
+    <plurals name="settings_nav_layout_compact_slots_option">
+        <item quantity="one">%1$d Platz</item>
+        <item quantity="other">%1$d Plätze</item>
+    </plurals>
+    <string name="settings_nav_layout_compact_slots_title">Plätze in der Kompaktleiste</string>
     <string name="settings_nav_layout_description">Navigationsziele neu anordnen, tauschen oder ausblenden. 3D-Welt und Mehr (Einstellungen) bleiben zur Wiederherstellung erreichbar.</string>
     <string name="settings_nav_layout_destinations_title">Ziele</string>
     <string name="settings_nav_layout_hide_cd">%1$s ausblenden</string>
@@ -2167,6 +2238,7 @@
     <string name="settings_nav_layout_status_hidden">Ausgeblendet</string>
     <string name="settings_nav_layout_status_protected">Erforderlich · immer erreichbar</string>
     <string name="settings_nav_layout_status_rail_only">Breite Seitenleiste &amp; Überlauf</string>
+    <string name="settings_nav_layout_status_swap_source">Zum Tauschen ausgewählt · anderes Ziel wählen</string>
     <string name="settings_nav_layout_swap_cancel_cd">Tausch für %1$s abbrechen</string>
     <string name="settings_nav_layout_swap_complete_cd">%1$s mit %2$s tauschen</string>
     <string name="settings_nav_layout_swap_start_cd">%1$s mit einem anderen Ziel tauschen</string>
@@ -2463,7 +2535,7 @@
     <string name="settings_parcel_admin_allow_group_access_summary">Erlaubt Mitgliedern der Parzellengruppe den uneingeschränkten Zutritt.</string>
     <string name="settings_parcel_admin_allowed">Zulässig (%1$s)</string>
     <string name="settings_parcel_admin_allowed_requested_named">Hinzufügen von %1$s zur Erlaubnisliste angefordert.</string>
-    <string name="settings_parcel_admin_applies_a_second_life_modifyland">Wendet eine Second Life ModifyLand-Terrain-Bürste an, die auf den aktuellen Paketkoordinaten Ihres Avatars zentriert ist.</string>
+    <string name="settings_parcel_admin_applies_a_second_life_modifyland">Wendet einen Second Life ModifyLand-Geländepinsel an, der auf den aktuellen Parzellenkoordinaten Ihres Avatars zentriert ist.</string>
     <string name="settings_parcel_admin_apply_brush_here">%1$s Brush hier anwenden</string>
     <string name="settings_parcel_admin_apply_permissions">Bewerben Sie Berechtigungen</string>
     <string name="settings_parcel_admin_audio_privacy_title">Audio- &amp; Stream-Datenschutz</string>
@@ -2542,7 +2614,7 @@
     <string name="settings_parcel_admin_media_width">Breite (px)</string>
     <string name="settings_parcel_admin_no_object_owners">Noch keine Objekte auf dieser Parzelle gemeldet.</string>
     <string name="settings_parcel_admin_no_object_owners_title">Keine Parzellenobjekte</string>
-    <string name="settings_parcel_admin_not_authorized">Sie haben keine Berechtigung, dieses Paket zu bearbeiten.</string>
+    <string name="settings_parcel_admin_not_authorized">Sie haben keine Berechtigung, diese Parzelle zu bearbeiten.</string>
     <string name="settings_parcel_admin_object_owners_title">Objekteigentümer</string>
     <string name="settings_parcel_admin_objects_section_title">Parzellenobjekte &amp; automatische Rückgabe</string>
     <string name="settings_parcel_admin_obscure_cap_unsupported">Diese Region unterstützt das Verbergen von Musik- oder Medienstream-URLs nicht.</string>
@@ -2556,7 +2628,7 @@
     <string name="settings_parcel_admin_parcel_fallback_with_id">Parzelle #%1$d</string>
     <string name="settings_parcel_admin_parcel_media_url">Parzellen-Medien-URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parzellen-Musikstream-URL</string>
-    <string name="settings_parcel_admin_parcel_name">Name des Pakets</string>
+    <string name="settings_parcel_admin_parcel_name">Parzellenname</string>
     <string name="settings_parcel_admin_parcel_number">Parzelle #%1$d</string>
     <string name="settings_parcel_admin_parcel_switched_notice">Du bist auf eine andere Parzelle (%1$s) gewechselt, während ungespeicherte Änderungen vorliegen.</string>
     <string name="settings_parcel_admin_pass_hours_invalid">Gib eine positive Dauer in Stunden ein (z. B. 1 oder 2.5).</string>
@@ -2565,8 +2637,8 @@
     <string name="settings_parcel_admin_pass_price_label">Pass-Preis (L$)</string>
     <string name="settings_parcel_admin_pass_sell_summary">Besuchern erlauben, eine Eintrittsgebühr für zeitlich begrenzten Zugang zu dieser Parzelle zu zahlen.</string>
     <string name="settings_parcel_admin_pass_sell_switch">Eintrittspässe verkaufen</string>
-    <string name="settings_parcel_admin_permissions_confirmed">Angewandte Paketberechtigungen (bestätigt vom Simulator).</string>
-    <string name="settings_parcel_admin_readonly_notice">Read-only: Nur der Paketbesitzer oder autorisierte Gruppenoffiziere können Paketeinstellungen ändern oder Objekte zurückgeben.</string>
+    <string name="settings_parcel_admin_permissions_confirmed">Parzellenberechtigungen angewendet (vom Simulator bestätigt).</string>
+    <string name="settings_parcel_admin_readonly_notice">Schreibgeschützt: Nur der Parzellenbesitzer oder autorisierte Gruppenoffiziere können Parzelleneinstellungen ändern oder Objekte zurückgeben.</string>
     <string name="settings_parcel_admin_refresh_owners">Aktualisieren</string>
     <string name="settings_parcel_admin_reload_server_values">Serverwerte neu laden</string>
     <string name="settings_parcel_admin_remove_allowed">Erlaubten entfernen</string>
@@ -2578,9 +2650,9 @@
     <string name="settings_parcel_admin_return_others_requested">Rückgabe von Fremdobjekten angefordert.</string>
     <string name="settings_parcel_admin_return_selected">Auswahl zurückgeben (%1$d)</string>
     <string name="settings_parcel_admin_return_selected_requested">Rückgabe der Objekte ausgewählter Eigentümer angefordert.</string>
-    <string name="settings_parcel_admin_save_parcel_changes">Sparen Sie Paketänderungen</string>
+    <string name="settings_parcel_admin_save_parcel_changes">Parzellenänderungen speichern</string>
     <string name="settings_parcel_admin_save_timeout">Update gesendet, aber noch keine Simulatorbestätigung angekommen.</string>
-    <string name="settings_parcel_admin_saved_confirmed">Gespeicherte Paketeigenschaften (bestätigt durch Simulator).</string>
+    <string name="settings_parcel_admin_saved_confirmed">Parzelleneigenschaften gespeichert (vom Simulator bestätigt).</string>
     <string name="settings_parcel_admin_saving_changes">Warten auf Simulator-Bestätigung…</string>
     <string name="settings_parcel_admin_search_category">Suchkategorie</string>
     <string name="settings_parcel_admin_search_listing_title">Sucheintrag</string>
@@ -2601,7 +2673,7 @@
     <string name="settings_parcel_admin_undo_terrain_requested">Rückgängigmachen der letzten Geländebearbeitung angefordert.</string>
     <string name="settings_parcel_admin_voice_restrict_summary">Verwendet einen privaten Parzellen-Sprachkanal statt des Estate-Sprachchats</string>
     <string name="settings_parcel_admin_voice_restrict_title">Sprachchat auf diese Parzelle beschränken</string>
-    <string name="settings_parcel_admin_waiting_for_parcel_data_from">Warten auf Paketdaten aus der Region…</string>
+    <string name="settings_parcel_admin_waiting_for_parcel_data_from">Warten auf Parzellendaten aus der Region…</string>
     <string name="settings_parcel_bounds_area">Ausgewählte Fläche: %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">Ausgewählte Fläche: —</string>
     <string name="settings_parcel_bounds_confirm_join_message">Alle angrenzenden Parzellen desselben Eigentümers, die den ausgewählten Bereich von %1$s m² (W %2$dm, S %3$dm, O %4$dm, N %5$dm) überlappen, zu einer einzigen Parzelle zusammenführen?</string>
@@ -2758,7 +2830,7 @@
     <string name="settings_search_keywords_maturity">altersfreigabe bewertung allgemein moderat erwachsene konto teleport alter</string>
     <string name="settings_search_keywords_navigation_layout">navigation nav tabs leiste sortieren tauschen ausblenden layout voreinstellung kompakt seitenleiste</string>
     <string name="settings_search_keywords_notifications">benachrichtigungen hinweise nachrichten gruppe sprache blasen ton radar kanäle</string>
-    <string name="settings_search_keywords_security">sicherheit biometrie fingerabdruck zahlung entsperren konto</string>
+    <string name="settings_search_keywords_security">sicherheit biometrie fingerabdruck zahlung entsperren konto datenschutz verlauf löschen cookies protokolle</string>
     <string name="settings_search_placeholder">Einstellungen suchen (z. B. Altersstufe, Benachrichtigungen, RLVa)</string>
     <string name="settings_search_reset_action">Suche zurücksetzen</string>
     <string name="settings_security_biometric_account_summary_off">Aus — gespeicherte Konten werden ohne biometrische Bestätigung ausgefüllt und gewechselt</string>

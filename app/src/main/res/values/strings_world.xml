@@ -3099,6 +3099,8 @@
     <string name="world_gestures_clear_search_cd">Clear search</string>
     <string name="world_gestures_deactivate_cd">Deactivate %1$s</string>
     <string name="world_gestures_disabled_banner">Gestures are muted. Chat triggers and playback are paused while your active gestures stay saved.</string>
+    <string name="world_gestures_create_unavailable_banner">New gestures cannot be created yet — your gestures folder is not available.</string>
+    <string name="world_gestures_dismiss_error_cd">Dismiss error</string>
     <string name="world_gestures_done_selecting">Done</string>
     <string name="world_gestures_empty_active_title">No active gestures</string>
     <string name="world_gestures_empty_inventory_search_title">No inventory matches</string>

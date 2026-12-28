@@ -945,6 +945,10 @@
     <string name="settings_chat_behavior_subtitle_typing">输入指示器</string>
     <string name="settings_chat_display_preview_label">实时预览</string>
     <string name="settings_chat_display_preview_message">欢迎来到林登村！我们在喷泉旁见。</string>
+    <string name="settings_chat_display_preview_objects_message">点击长椅坐下休息。</string>
+    <string name="settings_chat_display_preview_owner_say_message">雷达扫描完成：附近有 14 位居民。</string>
+    <string name="settings_chat_display_preview_system_message">您已进入林登村。</string>
+    <string name="settings_chat_display_preview_system_sender">系统</string>
     <string name="settings_chat_display_section_title">聊天显示</string>
     <string name="settings_chat_font_size_huge">特大</string>
     <string name="settings_chat_font_size_label">聊天字体大小</string>
@@ -960,6 +964,18 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">关闭 — 不在本地聊天中向附近居民广播输入状态</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">开启 — 在本地聊天中向附近居民广播输入状态</string>
     <string name="settings_chat_send_local_typing_indicators_title">发送本地聊天输入状态</string>
+    <string name="settings_chat_text_colors_reset">重置为主题默认</string>
+    <string name="settings_chat_text_colors_source_friends">好友</string>
+    <string name="settings_chat_text_colors_source_group">群组</string>
+    <string name="settings_chat_text_colors_source_im">私聊</string>
+    <string name="settings_chat_text_colors_source_objects">物体</string>
+    <string name="settings_chat_text_colors_source_others">其他人</string>
+    <string name="settings_chat_text_colors_source_own">自己</string>
+    <string name="settings_chat_text_colors_source_owner_say">所有者消息</string>
+    <string name="settings_chat_text_colors_source_system">系统</string>
+    <string name="settings_chat_text_colors_swatch_cd">预设颜色 %1$d</string>
+    <string name="settings_chat_text_colors_theme_default">主题默认</string>
+    <string name="settings_chat_text_colors_title">聊天文本颜色</string>
     <string name="settings_chat_translation_downloaded_packs_header">已下载的离线语言包</string>
     <string name="settings_chat_translation_follow_app_language_summary">跟随应用语言 (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">在设备端自动内联翻译收到的外语附近聊天消息</string>
@@ -982,6 +998,44 @@
     <string name="settings_chat_translation_title">设备端聊天翻译</string>
     <string name="settings_chat_translation_wifi_only_summary">在移动网络或按流量计费连接下下载离线翻译模型（约 30 MB）前先提示</string>
     <string name="settings_chat_translation_wifi_only_title">仅在 Wi-Fi 下下载语言包</string>
+    <string name="settings_clear_history_button">清除历史记录</string>
+    <string name="settings_clear_history_cancel">取消</string>
+    <string name="settings_clear_history_cat_chat_logs">聊天与私信记录</string>
+    <string name="settings_clear_history_cat_linden_tx">Linden 交易记录</string>
+    <string name="settings_clear_history_cat_saved_passwords">已保存密码</string>
+    <string name="settings_clear_history_cat_search_index">系统搜索索引</string>
+    <string name="settings_clear_history_cat_teleports">传送历史</string>
+    <string name="settings_clear_history_cat_web_cookies">网页与媒体 Cookie</string>
+    <string name="settings_clear_history_clearing">正在清除…</string>
+    <string name="settings_clear_history_close_cd">关闭清除历史记录</string>
+    <plurals name="settings_clear_history_confirm_categories">
+        <item quantity="other">清除 %1$d 项分类</item>
+    </plurals>
+    <string name="settings_clear_history_confirm_none">清除所选</string>
+    <plurals name="settings_clear_history_count_accounts">
+        <item quantity="other">%1$,d 个账号</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_entries">
+        <item quantity="other">%1$,d 条记录</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_items">
+        <item quantity="other">%1$,d 项</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_locations">
+        <item quantity="other">%1$,d 个地点</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_messages">
+        <item quantity="other">%1$,d 条消息</item>
+    </plurals>
+    <string name="settings_clear_history_scope_active">当前网格 (%1$s)</string>
+    <string name="settings_clear_history_scope_all">所有网格</string>
+    <string name="settings_clear_history_sheet_subtitle">3D 纹理与网格缓存将保持不变。</string>
+    <string name="settings_clear_history_sub_active_account">当前账号</string>
+    <string name="settings_clear_history_sub_saved_passwords">所有网格 · 默认不勾选</string>
+    <string name="settings_clear_history_sub_web_cookies">浏览器与地块媒体</string>
+    <string name="settings_clear_history_summary">在不清除 3D 缓存的情况下，按需清除传送历史、搜索索引、聊天记录、Cookie 或已保存密码。</string>
+    <string name="settings_clear_history_summary_done">已清除 %1$s（%2$s）。</string>
+    <string name="settings_clear_history_title">清除历史记录</string>
     <string name="settings_compact_density_summary_off">布局默认间距 — 开启后可在所有布局中使用更紧凑的边距和列表间距</string>
     <string name="settings_compact_density_summary_on">已开启 — 在保持 48dp 触控目标的同时，对所有布局应用更紧凑的边距和列表间距</string>
     <string name="settings_compact_density_title">紧凑密度模式</string>
@@ -1480,7 +1534,7 @@
     <string name="settings_estate_tools_buy_land">买地</string>
     <string name="settings_estate_tools_buy_pass">购买通行证 · L$ %1$s (%2$s)</string>
     <string name="settings_estate_tools_buy_pass_body">L$ %2$s(%3$s)购买\"%1$s\"的临时接入权? 本期余额:%4$s.</string>
-    <string name="settings_estate_tools_buy_pass_sent">L$ %1$s购买了包裹出入证.</string>
+    <string name="settings_estate_tools_buy_pass_sent">已以 L$ %1$s 购买地块通行证。</string>
     <string name="settings_estate_tools_buy_pass_title">购买 Parcel 访问通道</string>
     <string name="settings_estate_tools_cancel_restart">取消重新启动</string>
     <string name="settings_estate_tools_choose_group">选择群组</string>
@@ -2086,13 +2140,22 @@
     <string name="settings_music_beat_haptics_summary_off">关闭 — 地块音乐流不会触发节拍振动</string>
     <string name="settings_music_beat_haptics_summary_on">已开启 — 前台播放时，地块音乐的低音节拍将在手机或手柄上产生脉冲反馈</string>
     <string name="settings_music_beat_haptics_title">音乐节拍触觉反馈</string>
+    <plurals name="settings_nav_layout_announce_compact_slots">
+        <item quantity="other">紧凑栏已设为 %1$d 个槽位</item>
+    </plurals>
     <string name="settings_nav_layout_announce_hidden">已从导航中隐藏%1$s</string>
     <string name="settings_nav_layout_announce_moved">已将%1$s移至第%2$d位</string>
     <string name="settings_nav_layout_announce_preset">已应用%1$s导航布局预设</string>
+    <string name="settings_nav_layout_announce_reset_restored">已恢复之前的导航布局</string>
     <string name="settings_nav_layout_announce_shown">已在导航中显示%1$s</string>
     <string name="settings_nav_layout_announce_swap_cancelled">已取消%1$s的位置互换</string>
     <string name="settings_nav_layout_announce_swap_started">请选择另一个导航项以与%1$s互换</string>
     <string name="settings_nav_layout_announce_swapped">已互换%1$s和%2$s</string>
+    <string name="settings_nav_layout_compact_preview_title">紧凑栏预览</string>
+    <plurals name="settings_nav_layout_compact_slots_option">
+        <item quantity="other">%1$d 个槽位</item>
+    </plurals>
+    <string name="settings_nav_layout_compact_slots_title">紧凑栏槽位</string>
     <string name="settings_nav_layout_description">重新排序、互换或隐藏导航目标。3D 世界和更多（设置）始终保持可访问以便恢复。</string>
     <string name="settings_nav_layout_destinations_title">导航目标</string>
     <string name="settings_nav_layout_hide_cd">隐藏%1$s</string>
@@ -2117,6 +2180,7 @@
     <string name="settings_nav_layout_status_hidden">已隐藏</string>
     <string name="settings_nav_layout_status_protected">必需 · 始终可访问</string>
     <string name="settings_nav_layout_status_rail_only">宽侧边栏与溢出菜单</string>
+    <string name="settings_nav_layout_status_swap_source">已选为互换项 · 请选择另一个导航项</string>
     <string name="settings_nav_layout_swap_cancel_cd">取消%1$s的位置互换</string>
     <string name="settings_nav_layout_swap_complete_cd">将%1$s与%2$s互换</string>
     <string name="settings_nav_layout_swap_start_cd">将%1$s与另一个导航项互换</string>
@@ -2431,7 +2495,7 @@
     <string name="settings_parcel_admin_brush_radius">画笔半径</string>
     <string name="settings_parcel_admin_brush_size">刷子大小: %1$s</string>
     <string name="settings_parcel_admin_brush_small">小</string>
-    <string name="settings_parcel_admin_confirm_return_group_message">将本包裹上所有组所有或组设定的对象返回到所有者的库存中。 无法撤销 。</string>
+    <string name="settings_parcel_admin_confirm_return_group_message">将此地块上所有群组拥有或设为群组的对象退回至其所有者的库存中。此操作无法撤销。</string>
     <string name="settings_parcel_admin_confirm_return_group_title">返回组对象 ?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">将其他居民拥有的此地块上的所有对象返回到其所有者的库存中。 无法撤销 。</string>
     <string name="settings_parcel_admin_confirm_return_others_title">返回非奥纳对象吗 ?</string>
@@ -2478,7 +2542,7 @@
     <string name="settings_parcel_admin_media_width">宽度 (px)</string>
     <string name="settings_parcel_admin_no_object_owners">此地块尚未报告任何物体。</string>
     <string name="settings_parcel_admin_no_object_owners_title">地块上暂无物体</string>
-    <string name="settings_parcel_admin_not_authorized">您没有权限编辑此包裹 。</string>
+    <string name="settings_parcel_admin_not_authorized">您没有权限编辑此地块。</string>
     <string name="settings_parcel_admin_object_owners_title">物体所有者</string>
     <string name="settings_parcel_admin_objects_section_title">地块物体与自动退回</string>
     <string name="settings_parcel_admin_obscure_cap_unsupported">此区域不支持隐藏音乐或媒体流 URL。</string>
@@ -2502,7 +2566,7 @@
     <string name="settings_parcel_admin_pass_sell_summary">允许访客支付入场费以获得此地块的限时访问权限。</string>
     <string name="settings_parcel_admin_pass_sell_switch">出售入场通行证</string>
     <string name="settings_parcel_admin_permissions_confirmed">应用包权限(由模拟器确认).</string>
-    <string name="settings_parcel_admin_readonly_notice">只读:只有包裹所有者或授权的组官员才能修改包裹设置或返回对象.</string>
+    <string name="settings_parcel_admin_readonly_notice">只读：只有地块所有者或获授权的群组管理员才能修改地块设置或退回对象。</string>
     <string name="settings_parcel_admin_refresh_owners">刷新</string>
     <string name="settings_parcel_admin_reload_server_values">重新加载服务器值</string>
     <string name="settings_parcel_admin_remove_allowed">移出允许列表</string>
@@ -2516,7 +2580,7 @@
     <string name="settings_parcel_admin_return_selected_requested">已请求退回所选所有者的物体。</string>
     <string name="settings_parcel_admin_save_parcel_changes">保存 Parcel 更改</string>
     <string name="settings_parcel_admin_save_timeout">更新已发送, 但模拟器确认尚未到达 。</string>
-    <string name="settings_parcel_admin_saved_confirmed">已保存的包裹属性( 由模拟器确认) 。</string>
+    <string name="settings_parcel_admin_saved_confirmed">已保存地块属性（模拟器已确认）。</string>
     <string name="settings_parcel_admin_saving_changes">正在等待模拟器确认…</string>
     <string name="settings_parcel_admin_search_category">搜索类别</string>
     <string name="settings_parcel_admin_search_listing_title">搜索条目</string>
@@ -2537,7 +2601,7 @@
     <string name="settings_parcel_admin_undo_terrain_requested">已请求撤销上次地形编辑。</string>
     <string name="settings_parcel_admin_voice_restrict_summary">使用私密地块语音频道而非领地语音</string>
     <string name="settings_parcel_admin_voice_restrict_title">将语音限制在此地块</string>
-    <string name="settings_parcel_admin_waiting_for_parcel_data_from">正在等待来自该地区的包裹数据…</string>
+    <string name="settings_parcel_admin_waiting_for_parcel_data_from">正在等待来自该区域的地块数据…</string>
     <string name="settings_parcel_bounds_area">已选面积：%1$s m²</string>
     <string name="settings_parcel_bounds_area_none">已选面积：—</string>
     <string name="settings_parcel_bounds_confirm_join_message">要将与所选 %1$s m² 区域（西 %2$dm、南 %3$dm、东 %4$dm、北 %5$dm）重叠且属于同一所有者的相邻地块合并为单个地块吗？</string>
@@ -2692,7 +2756,7 @@
     <string name="settings_search_keywords_maturity">分级 成熟度 普通 适度 成人 账号 传送 年龄</string>
     <string name="settings_search_keywords_navigation_layout">导航 标签栏 重新排序 互换 隐藏 布局 预设 紧凑 侧边栏</string>
     <string name="settings_search_keywords_notifications">通知 提醒 私信 群组 语音 气泡 声音 雷达 频道</string>
-    <string name="settings_search_keywords_security">安全 生物识别 指纹 支付 解锁 账号</string>
+    <string name="settings_search_keywords_security">安全 生物识别 指纹 支付 解锁 账号 隐私 清除历史 记录 Cookie 聊天记录</string>
     <string name="settings_search_placeholder">搜索设置（例如：分级、通知、RLVa）</string>
     <string name="settings_search_reset_action">重置搜索</string>
     <string name="settings_security_biometric_account_summary_off">已关闭 — 已保存账号无需生物识别确认即可自动填充和切换</string>

@@ -1074,16 +1074,3 @@ internal fun ViewerSession.clearPendingSitForFailureLocked() {
         _sitCamera.value = null
     }
 }
-
-internal fun sortRegionSearchResultsImpl(blocks: Collection<MapBlockInfo>, query: String): List<MapBlockInfo> {
-    val q = query.trim()
-    return blocks.sortedWith(
-        compareBy<MapBlockInfo>(
-            { !it.name.equals(q, ignoreCase = true) },
-            { !it.name.startsWith(q, ignoreCase = true) },
-            { it.name.lowercase() },
-            { it.x },
-            { it.y },
-        ),
-    )
-}

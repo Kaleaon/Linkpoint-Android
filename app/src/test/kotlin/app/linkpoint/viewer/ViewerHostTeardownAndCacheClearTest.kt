@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.liveIoTestDispatcher
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.audio.MediaDomainDecision
 import app.linkpoint.core.audio.MediaFilterRules
 import app.linkpoint.core.audio.MediaFilterSnapshot
@@ -25,8 +27,6 @@ import app.linkpoint.viewer.voice.VoiceCaptionState
 import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.world.CapturedSnapshot
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -161,7 +161,7 @@ class ViewerHostTeardownAndCacheClearTest {
     }
 
     @Test
-    fun clearedLastCapturedSnapshotFallsBackSafelyToNullForBugReportAndOutfitCapture() = runBlocking(Dispatchers.IO) {
+    fun clearedLastCapturedSnapshotFallsBackSafelyToNullForBugReportAndOutfitCapture() = runBlocking(liveIoTestDispatcher()) {
         val host = createHost("snapshot_null_fallback")
         seedAllSixTransientUiFlows(host)
         host.activeWorldCaptureHook = null
@@ -208,7 +208,7 @@ class ViewerHostTeardownAndCacheClearTest {
     }
 
     @Test
-    fun clearCacheBucketMeshesAssetsClearsLandmarkAssetCache() = runBlocking(Dispatchers.IO) {
+    fun clearCacheBucketMeshesAssetsClearsLandmarkAssetCache() = runBlocking(liveIoTestDispatcher()) {
         val host = createHost("clear_meshes_assets_bucket")
         val assetId = UUID.randomUUID()
         val cache = landmarkCache(host)
@@ -328,7 +328,7 @@ class ViewerHostTeardownAndCacheClearTest {
             seedVoiceLiveCaptions(host)
 
             val done = CompletableDeferred<Unit>()
-            val scope = CoroutineScope(Dispatchers.IO)
+            val scope = liveIoTestScope()
             try {
                 val _ = scope.launch {
                     host.switchActiveGridCache(targetGrid)
@@ -717,7 +717,7 @@ class ViewerHostTeardownAndCacheClearTest {
             seedTransientClipboardsAndTargets(host)
 
             val done = CompletableDeferred<Unit>()
-            val scope = CoroutineScope(Dispatchers.IO)
+            val scope = liveIoTestScope()
             try {
                 val _ = scope.launch {
                     host.switchActiveGridCache(targetGrid)
