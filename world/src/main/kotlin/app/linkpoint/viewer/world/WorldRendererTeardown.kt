@@ -115,6 +115,9 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             studioSkybox?.let { engine.destroySkybox(it) }
             studioSkybox = null
             view.colorGrading = null
+            secondaryViews.forEachActive { _, secondaryView ->
+                secondaryView.colorGrading = null
+            }
             appliedColorGrading?.let { engine.destroyColorGrading(it) }
             appliedColorGrading = null
             appliedColorGradingKey = null
@@ -193,6 +196,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
         abandonAllSwapChains = { swapChainCoordinator.abandonAll() },
         releaseScratchBuffers = { Geometry.releaseScratchBuffers() },
         destroyEngineAndCoreHandles = {
+            secondaryViews.releaseAll()
             view.scene = null
             view.camera = null
             view.renderTarget = null
@@ -205,6 +209,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
         },
         onAbandonStalledBackend = { stage ->
             teardownAbandoned = true
+            secondaryViews.abandonAll()
             inFlightHdrResources.abandonAll()
             android.util.Log.e(
                 "WorldRenderer",
@@ -222,6 +227,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
  */
 internal fun WorldRenderer.abandonStalledEngineOnDestroy() {
     teardownAbandoned = true
+    secondaryViews.abandonAll()
     drawn.clear()
     ownedDrawnGeometryTracker.clear()
     preparedStaticCandidateCache.clear()

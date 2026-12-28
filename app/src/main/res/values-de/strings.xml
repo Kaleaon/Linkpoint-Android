@@ -2018,6 +2018,15 @@
     <string name="outfits_diagnostics_section_title">Aussehensdiagnose</string>
     <string name="outfits_empty_contents">Keine Kleidung oder Anhänge in diesem Outfit.</string>
     <string name="outfits_expand_contents_cd">Outfit-Inhalt anzeigen</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="one">%1$d Kleidungsset</item>
+        <item quantity="other">%1$d Kleidungssets</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">Alle</string>
+    <string name="outfits_folder_tree_back_cd">Zurück zu %1$s</string>
+    <string name="outfits_folder_tree_empty_folder">Noch keine Outfits in diesem Ordner.</string>
+    <string name="outfits_folder_tree_folders_section">Ordner (%1$d)</string>
+    <string name="outfits_folder_tree_root">Meine Outfits</string>
     <string name="outfits_hygiene_broken_links_row">Defekte Links (%1$d)</string>
     <string name="outfits_hygiene_button">Aufräumen</string>
     <string name="outfits_hygiene_button_cd">Outfit-Aufräumprüfung öffnen</string>

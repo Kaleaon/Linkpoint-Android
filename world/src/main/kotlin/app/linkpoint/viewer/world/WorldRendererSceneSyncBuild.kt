@@ -852,18 +852,32 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
             boneCount = boneCount,
             isJellyDolled = isJellyDolled,
         )
+        var skinningSlice: AvatarSkinningAtlas.SliceHandle<SkinningBuffer>? = null
+        var skinningBufferOffset = 0
         val skinningBuffer = if (allowSkinningAndMorphs) {
-            SkinningBuffer.Builder()
-                .boneCount(boneCount)
-                .initialize(true)
-                .build(engine)
+            if (isRiggedAttachment && !isAnimesh && ownerAvatarLocalId != null && riggedSkin != null) {
+                val acquired = avatarRenderer.acquireAttachmentSkinningSlice(
+                    avatarLocalId = ownerAvatarLocalId,
+                    skin = riggedSkin,
+                    activeJointIndices = activeJointIndices,
+                    boneCount = boneCount,
+                )
+                skinningSlice = acquired
+                skinningBufferOffset = acquired.offset
+                acquired.buffer
+            } else {
+                SkinningBuffer.Builder()
+                    .boneCount(boneCount)
+                    .initialize(true)
+                    .build(engine)
+            }
         } else {
             null
         }
         val effectiveMorphTargetBuffer = if (o.isAvatar && isJellyDolled) null else morphTargetBuffer
         val b = RenderableManager.Builder(splitPlan.primaryFaceIndices.size)
         if (skinningBuffer != null) {
-            b.skinning(skinningBuffer, boneCount, 0)
+            b.skinning(skinningBuffer, boneCount, skinningBufferOffset)
         }
         val morphFaceOffsets = if (effectiveMorphTargetBuffer != null) {
             b.morphing(effectiveMorphTargetBuffer)
@@ -905,7 +919,7 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
             tm.create(blendEntity)
             val bb = RenderableManager.Builder(splitPlan.blendFaceIndices.size)
             if (skinningBuffer != null) {
-                bb.skinning(skinningBuffer, boneCount, 0)
+                bb.skinning(skinningBuffer, boneCount, skinningBufferOffset)
             }
             if (effectiveMorphTargetBuffer != null) {
                 bb.morphing(effectiveMorphTargetBuffer)
@@ -952,6 +966,8 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
             isGpuSkinned = allowSkinningAndMorphs,
             boneCount = if (allowSkinningAndMorphs) boneCount else 0,
             skinningBuffer = skinningBuffer,
+            skinningBufferOffset = skinningBufferOffset,
+            skinningSlice = skinningSlice,
             morphTargetBuffer = effectiveMorphTargetBuffer,
             activeJointIndices = activeJointIndices,
             appliedCastShadows = effectiveCastShadows,
@@ -971,6 +987,18 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnImpl(
             d.primaryFaceIndices = splitPlan.primaryFaceIndices
             d.blendFaceIndices = splitPlan.blendFaceIndices
             d.localBoundingBox = localBoundingBox
+            if (skinningSlice != null) {
+                avatarRenderer.bindAttachmentSkinningSlice(skinningSlice) { newBuffer, newOffset ->
+                    d.skinningBuffer = newBuffer
+                    d.skinningBufferOffset = newOffset
+                    WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(d.entity, d.blendEntity) { ent ->
+                        val inst = rm.getInstance(ent)
+                        if (inst != 0) {
+                            rm.setSkinningBuffer(inst, newBuffer, d.boneCount, newOffset)
+                        }
+                    }
+                }
+            }
             if (isAnimesh && riggedSkin != null) {
                 if (initialPosedBounds != null && initialPosedBounds.size >= MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE) {
                     d.posedCullRadius = SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(

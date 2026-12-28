@@ -1260,6 +1260,7 @@ internal fun GlesWorldRenderer.drainPendingGpuCacheFlush() {
 internal fun GlesWorldRenderer.evictInactiveCachesOnRegionChange() {
     cachedHeightmapSnapshot = null
     cachedHeightmapSnapshotVersion = -1
+    lightSyncGate.invalidate()
     runGlesRegionChangeCacheEviction(
         trimAndSweepGeometry = {
             val activeBuffers = collectActiveMeshBuffers()
@@ -1443,6 +1444,33 @@ internal fun GlesWorldRenderer.createTouchController(): ViewportTouchController 
         onHudLoupeMove = { _, x, y -> onHudLoupeMove?.invoke(x, y) },
         onHudLoupeCommit = { _, x, y -> onHudLoupeCommit?.invoke(x, y) },
         onHudLoupeCancel = { onHudLoupeCancel?.invoke() },
+        isBoxSelectModeEnabled = { boxSelectModeEnabled },
+        onMarqueeStart = { _, x, y ->
+            activeMarqueeStartX = x
+            activeMarqueeStartY = y
+            onMarqueeRectChanged?.invoke(
+                app.linkpoint.viewer.world.shared.MarqueeSelectionRect(x, y, x, y),
+            )
+        },
+        onMarqueeMove = { _, x, y ->
+            onMarqueeRectChanged?.invoke(
+                app.linkpoint.viewer.world.shared.MarqueeSelectionRect(
+                    activeMarqueeStartX,
+                    activeMarqueeStartY,
+                    x,
+                    y,
+                ),
+            )
+        },
+        onMarqueeCommit = { view, startX, startY, endX, endY ->
+            onMarqueeRectChanged?.invoke(null)
+            val _ = viewportPicker.dispatchMarqueeSelect(view, startX, startY, endX, endY) { ids ->
+                onMarqueeSelectionResult?.invoke(ids)
+            }
+        },
+        onMarqueeCancel = {
+            onMarqueeRectChanged?.invoke(null)
+        },
     )
 }
 
@@ -1534,6 +1562,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
     particleStepCoordinator.clear()
     avatarTracker.clear()
     ownerTransformCache.clear()
+    lightSyncGate.invalidate()
     lastMaterialCompletionVersion = -1L
     lastLegacyMaterialCompletionVersion = -1L
     lastBomMaterialVersion = -1L

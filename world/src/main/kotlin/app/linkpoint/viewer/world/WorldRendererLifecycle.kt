@@ -243,6 +243,7 @@ internal fun WorldRenderer.createExternalSurfaceCallback(): SurfaceHolder.Callba
         externalViewportWidth = 0
         externalViewportHeight = 0
         val _ = swapChainCoordinator.onExternalSurfaceDestroyed()
+        secondaryViews.release(SecondaryViewRole.EXTERNAL_MIRROR)
         externalDisplayMirrorPacer.reset()
         surfaceFrameRateApplier.reset()
         displayPowerMonitor.updateDisplay(attachedSurface?.display)

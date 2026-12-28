@@ -113,6 +113,12 @@ class BaseWorldRenderEngineTest {
         var hudPickResult: HudPickHit? = null
         val drawnFaceCounts = HashMap<Long, Int>()
         val drawnRiggedFlags = HashSet<Long>()
+        val stereoPreviewEvents = mutableListOf<Boolean>()
+
+        override fun onStereoPreviewEnabledChanged(enabled: Boolean) {
+            recordHookCall()
+            stereoPreviewEvents += enabled
+        }
 
         private fun recordHookCall() {
             if (subclassReady != "ready") {
@@ -463,6 +469,19 @@ class BaseWorldRenderEngineTest {
             assertEquals(4, engine.attachmentFaceCountLookup(hudObj))
             assertTrue(engine.attachmentIsRiggedLookup(hudObj))
             assertNull(engine.attachmentNameLookup(hudObj))
+        }
+    }
+
+    @Test
+    fun stereoPreviewEnabledNotifiesSubclassHookOnlyOnChange() {
+        withEngine { engine, _ ->
+            assertTrue("Constructor must not invoke stereoPreviewEnabled change hook", engine.stereoPreviewEvents.isEmpty())
+            engine.stereoPreviewEnabled = false
+            assertTrue("Assigning unchanged value must not fire hook", engine.stereoPreviewEvents.isEmpty())
+            engine.stereoPreviewEnabled = true
+            engine.stereoPreviewEnabled = true
+            engine.stereoPreviewEnabled = false
+            assertEquals(listOf(true, false), engine.stereoPreviewEvents)
         }
     }
 }

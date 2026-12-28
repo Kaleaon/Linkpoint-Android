@@ -106,6 +106,12 @@ internal fun OfflineBuildStudioViewport(
     onPickHit: (PickHit?) -> Unit,
     viewportContentDescription: String,
     modifier: Modifier = Modifier,
+    boxSelectEnabled: Boolean = false,
+    copySelectionEnabled: Boolean = false,
+    selectedCount: Int = 0,
+    onMarqueeSelect: (List<Long>) -> Unit = {},
+    onGroundTap: ((app.linkpoint.core.scene.Vec3) -> Unit)? = null,
+    marqueeCandidateFilter: ((app.linkpoint.core.scene.SimObject, app.linkpoint.core.scene.Vec3) -> Boolean)? = null,
     onMeasureReset: () -> Unit = {},
     onMeasureSwapPins: () -> Unit = {},
     onMeasureAvatarSilhouetteToggle: () -> Unit = {},
@@ -285,6 +291,16 @@ internal fun OfflineBuildStudioViewport(
     val currentCamera by rememberUpdatedState(cameraState)
     val currentOnCameraChange by rememberUpdatedState(onCameraChange)
     val currentOnPickHit by rememberUpdatedState(onPickHit)
+    val currentBoxSelectEnabled by rememberUpdatedState(boxSelectEnabled)
+    val currentOnMarqueeSelect by rememberUpdatedState(onMarqueeSelect)
+    val currentOnGroundTap by rememberUpdatedState(onGroundTap)
+    val currentMarqueeFilter by rememberUpdatedState(marqueeCandidateFilter)
+    var marqueeRect by remember { mutableStateOf<app.linkpoint.viewer.world.shared.MarqueeSelectionRect?>(null) }
+    LaunchedEffect(boxSelectEnabled) {
+        if (!boxSelectEnabled) {
+            marqueeRect = null
+        }
+    }
 
     Box(
         modifier = modifier
@@ -383,12 +399,18 @@ internal fun OfflineBuildStudioViewport(
                             val startPos = down.position
                             var totalTravelPx = 0f
                             var multiTouchSeen = false
+                            var marqueeDragging = false
+                            var lastCentroid = startPos
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val pressed = event.changes.filter { it.pressed }
                                 if (pressed.isEmpty()) break
                                 if (pressed.size >= 2) {
                                     multiTouchSeen = true
+                                    if (marqueeDragging) {
+                                        marqueeDragging = false
+                                        marqueeRect = null
+                                    }
                                     val pan = event.calculatePan()
                                     val zoom = event.calculateZoom()
                                     val next = currentCamera.pan(pan.x, pan.y).zoom(zoom)
@@ -396,20 +418,62 @@ internal fun OfflineBuildStudioViewport(
                                     event.changes.forEach { it.consume() }
                                 } else if (!multiTouchSeen) {
                                     val centroid = event.calculateCentroid(useCurrent = true)
+                                    lastCentroid = centroid
                                     val pan = event.calculatePan()
                                     val stepDist = hypot(pan.x, pan.y)
                                     totalTravelPx += stepDist
-                                    if (totalTravelPx > TAP_SLOP_PX) {
-                                        currentOnCameraChange(currentCamera.orbit(pan.x, pan.y))
-                                        event.changes.forEach { it.consume() }
-                                    } else if (hypot(centroid.x - startPos.x, centroid.y - startPos.y) > TAP_SLOP_PX) {
-                                        currentOnCameraChange(currentCamera.orbit(pan.x, pan.y))
+                                    val pastSlop = totalTravelPx > TAP_SLOP_PX ||
+                                        hypot(centroid.x - startPos.x, centroid.y - startPos.y) > TAP_SLOP_PX
+                                    if (pastSlop) {
+                                        if (currentBoxSelectEnabled) {
+                                            marqueeDragging = true
+                                            marqueeRect = app.linkpoint.viewer.world.shared.MarqueeSelectionRect(
+                                                startX = startPos.x,
+                                                startY = startPos.y,
+                                                endX = centroid.x,
+                                                endY = centroid.y,
+                                            )
+                                        } else {
+                                            if (marqueeDragging) {
+                                                marqueeDragging = false
+                                                marqueeRect = null
+                                            }
+                                            currentOnCameraChange(currentCamera.orbit(pan.x, pan.y))
+                                        }
                                         event.changes.forEach { it.consume() }
                                     }
                                 }
                             }
-                            if (!multiTouchSeen && totalTravelPx <= TAP_SLOP_PX) {
-                                currentOnPickHit(activeRenderer.pickAtPixels(startPos.x, startPos.y))
+                            if (marqueeDragging && !multiTouchSeen) {
+                                val committedRect = app.linkpoint.viewer.world.shared.MarqueeSelectionRect(
+                                    startX = startPos.x,
+                                    startY = startPos.y,
+                                    endX = lastCentroid.x,
+                                    endY = lastCentroid.y,
+                                )
+                                marqueeRect = null
+                                val ids = activeRenderer.selectInMarqueePixels(
+                                    rect = committedRect,
+                                    candidateFilter = currentMarqueeFilter,
+                                )
+                                currentOnMarqueeSelect(ids)
+                            } else if (!multiTouchSeen && totalTravelPx <= TAP_SLOP_PX) {
+                                val hit = activeRenderer.pickAtPixels(startPos.x, startPos.y)
+                                if (hit != null) {
+                                    currentOnPickHit(hit)
+                                } else {
+                                    val groundHandler = currentOnGroundTap
+                                    val groundPt = if (groundHandler != null) {
+                                        activeRenderer.pickGroundPlaneAtPixels(startPos.x, startPos.y)
+                                    } else {
+                                        null
+                                    }
+                                    if (groundPt != null && groundHandler != null) {
+                                        groundHandler(groundPt)
+                                    } else {
+                                        currentOnPickHit(null)
+                                    }
+                                }
                             }
                         }
                     }
@@ -423,6 +487,14 @@ internal fun OfflineBuildStudioViewport(
                     )
                 }
             }
+
+            BuildMarqueeOverlay(
+                marqueeRect = marqueeRect,
+                boxSelectEnabled = boxSelectEnabled,
+                copySelectionEnabled = copySelectionEnabled,
+                selectedCount = selectedCount,
+                modifier = Modifier.fillMaxSize(),
+            )
 
             ViewportGizmoOverlay(
                 stateFlow = activeRenderer.gizmoState,

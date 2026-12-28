@@ -6,6 +6,8 @@ import androidx.appsearch.app.GenericDocument
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.liveIoTestDispatcher
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentStatus
@@ -30,8 +32,6 @@ import app.linkpoint.viewer.search.OutfitIndexEntry
 import app.linkpoint.viewer.world.SavedMediaStoreSnapshot
 import app.linkpoint.viewer.world.SnapshotFormat
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -134,7 +134,7 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
 
     private fun awaitGridCacheIdleBlocking(host: ViewerHost) {
         val done = CompletableDeferred<Unit>()
-        val scope = CoroutineScope(Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val _ = scope.launch {
                 host.awaitGridCacheIdle()
@@ -156,7 +156,7 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
 
     private fun switchOnIoBlocking(host: ViewerHost, grid: Grid) {
         val done = CompletableDeferred<Unit>()
-        val scope = CoroutineScope(Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val _ = scope.launch {
                 host.switchActiveGridCache(grid)
@@ -204,7 +204,7 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
         val searchBackend = InMemorySearchBackend()
         val testManager = AppSearchIndexManager(
             context = app,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             backendFactory = { searchBackend },
         )
         host.appSearchIndexManager = testManager
@@ -280,7 +280,7 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
         val searchBackend = InMemorySearchBackend()
         val testManager = AppSearchIndexManager(
             context = app,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             backendFactory = { searchBackend },
         )
         host.appSearchIndexManager = testManager
@@ -329,7 +329,7 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
             )
 
             val idleWait = CompletableDeferred<Unit>()
-            val idleScope = CoroutineScope(Dispatchers.IO)
+            val idleScope = liveIoTestScope()
             try {
                 val _ = idleScope.launch {
                     host.awaitGridCacheIdle()
@@ -372,7 +372,7 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
         val searchBackend = InMemorySearchBackend()
         val testManager = AppSearchIndexManager(
             context = app,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             backendFactory = { searchBackend },
         )
         host.appSearchIndexManager = testManager
@@ -441,7 +441,7 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
         val searchBackend = InMemorySearchBackend()
         val testManager = AppSearchIndexManager(
             context = app,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             backendFactory = { searchBackend },
         )
         val outboxKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
