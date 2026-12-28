@@ -338,7 +338,7 @@ class PrefsCustomGridTest {
         assertFalse(reloaded.tosAccepted("   "))
         assertTrue(reloaded.rlvaEnabled)
         assertEquals(1024, reloaded.vramBudgetMb)
-        assertEquals(20_000, reloaded.maxAvatarComplexity)
+        assertEquals(15_000, reloaded.maxAvatarComplexity)
         assertTrue(reloaded.stereoPreviewEnabled)
         assertFalse(reloaded.gpuSkinningEnabled)
         assertEquals(1.5f, reloaded.shadowResolutionScale, 0.0001f)
@@ -350,6 +350,15 @@ class PrefsCustomGridTest {
         assertEquals(1_700_000_000_000L, reloaded.updateLastCheckMs)
         assertEquals(1_700_000_123_456L, reloaded.bugLastExitTimestampMs)
         assertEquals(listOf(contact), reloaded.loadContacts())
+
+        prefs.maxAvatarComplexity = 0
+        assertEquals(0, Prefs(sp).maxAvatarComplexity)
+        prefs.maxAvatarComplexity = -500
+        assertEquals(0, Prefs(sp).maxAvatarComplexity)
+        prefs.maxAvatarComplexity = 15_000
+        assertEquals(15_000, Prefs(sp).maxAvatarComplexity)
+        prefs.maxAvatarComplexity = 500_000
+        assertEquals(350_000, Prefs(sp).maxAvatarComplexity)
 
         prefs.inputConfigRaw = null
         assertNull(reloaded.inputConfigRaw)
