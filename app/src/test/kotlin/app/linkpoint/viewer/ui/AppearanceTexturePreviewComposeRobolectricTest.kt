@@ -12,10 +12,12 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
@@ -26,6 +28,7 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
+import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
@@ -892,6 +895,204 @@ class AppearanceTexturePreviewComposeRobolectricTest {
             setSessionStateFlow(host.session, "_wornWearables", previousWorn)
             setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
             host.appearanceDraft.reset(selfId = host.session.selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun nonShapeClothingSliderExposesNumericEntryAndPerSliderBaselineReset() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val previousState = host.session.state.value
+        val previousWorn = host.session.wornWearables.value
+        val previousSync = host.session.appearanceSyncState.value
+
+        val shirtItemId = UUID.fromString("eeeeeeee-0001-4001-8001-000000000001")
+        val sleeveSpec = VisualParams.slidersFor(WearableType.SHIRT).first { it.id == 800 }
+        val baseShirt = LLWearable.createDefault(WearableType.SHIRT, "Test Shirt")
+            .withSliderNormalized(sleeveSpec, 0.25f)
+        val initialParams = baseShirt.applyToVisualParams(VisualParams.defaultParams())
+
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            setSessionStateFlow(
+                host.session,
+                "_wornWearables",
+                mapOf(
+                    WearableType.SHIRT to listOf(
+                        WornWearable(WearableType.SHIRT, shirtItemId, UUID.randomUUID(), "Test Shirt"),
+                    ),
+                ),
+            )
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = initialParams,
+                    revision = 1L,
+                ),
+            )
+            host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, baseShirt, shirtItemId, listOf(shirtItemId))
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AppearanceEditorTab(
+                        host = host,
+                        fetchWornWearableAction = { slot, _ ->
+                            if (slot == WearableType.SHIRT) baseShirt else null
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("appearance_slot_shirt").performClick()
+            composeRule.waitForIdle()
+
+            // Scroll to Sleeve Length slider and open inline numeric entry via its value chip.
+            val chipTag = "appearance_value_chip_${sleeveSpec.id}"
+            val inputTag = "appearance_numeric_input_${sleeveSpec.id}"
+            val resetTag = "appearance_slider_reset_${sleeveSpec.id}"
+            val _ = composeRule.onNodeWithTag("appearance_editor_list")
+                .performScrollToNode(hasTestTag(chipTag))
+            assertTrue(
+                "Reset button must be hidden when slider matches baseline",
+                composeRule.onAllNodesWithTag(resetTag).fetchSemanticsNodes().isEmpty(),
+            )
+
+            val _ = composeRule.onNodeWithTag(chipTag).performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(inputTag).assertIsDisplayed()
+            composeRule.onNodeWithTag(inputTag).performTextClearance()
+            composeRule.onNodeWithTag(inputTag).performTextInput("80")
+            composeRule.onNodeWithTag(inputTag).performImeAction()
+            composeRule.waitForIdle()
+
+            val expected80Byte = VisualParams.writeSlider(VisualParams.defaultParams(), sleeveSpec, 0.80f)[sleeveSpec.paramIndex]
+            val afterCommit = host.appearanceDraft.state.value
+            assertTrue(afterCommit.isSlotDirty(WearableType.SHIRT, shirtItemId))
+            assertEquals(expected80Byte, afterCommit.previewParams[sleeveSpec.paramIndex])
+
+            // Per-slider reset button appears once modified and restores the baseline value.
+            val _ = composeRule.onNodeWithTag(resetTag).assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+
+            val afterReset = host.appearanceDraft.state.value
+            assertFalse(afterReset.isSliderModifiedFromBaseline(sleeveSpec, shirtItemId))
+            assertFalse(afterReset.isSlotDirty(WearableType.SHIRT, shirtItemId))
+            assertEquals(initialParams[sleeveSpec.paramIndex], afterReset.previewParams[sleeveSpec.paramIndex])
+        } finally {
+            host.appearanceBomPreview.clearAll()
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_wornWearables", previousWorn)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun appearanceVisualParamSliderTriggersDebouncedBomTintPreviewAcrossDragCommitAndReset() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val previousState = host.session.state.value
+        val previousWorn = host.session.wornWearables.value
+        val previousSync = host.session.appearanceSyncState.value
+
+        val (shirtTexEntry, _) = host.session.localTextures.register(
+            displayName = "test_tint_slider_shirt",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = solidRgbaBytes(16, r = 200, g = 200, b = 200),
+            hasAlpha = false,
+        )
+        val shirtItemId = UUID.fromString("ffffffff-0001-4001-8001-000000000001")
+        val shirtTintSpec = requireNotNull(VisualParams.tintSpecFor(WearableType.SHIRT))
+        val redTintSlider = ShapeSliderSpec(
+            id = shirtTintSpec.redParamId,
+            label = "Shirt Red",
+            category = "Shirt Color",
+            paramIndex = shirtTintSpec.redWireIndex,
+            defaultNormalized = 1.0f,
+            wearableType = WearableType.SHIRT,
+        )
+        val baseShirt = LLWearable.createDefault(WearableType.SHIRT, "Tint Slider Shirt")
+            .withTexture(AvatarTextureSlots.UPPER_SHIRT, shirtTexEntry.id)
+            .withTint(1.0f, 1.0f, 1.0f)
+        val initialParams = baseShirt.applyToVisualParams(VisualParams.defaultParams())
+
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            setSessionStateFlow(
+                host.session,
+                "_wornWearables",
+                mapOf(
+                    WearableType.SHIRT to listOf(
+                        WornWearable(WearableType.SHIRT, shirtItemId, UUID.randomUUID(), "Tint Slider Shirt"),
+                    ),
+                ),
+            )
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = initialParams,
+                    revision = 1L,
+                ),
+            )
+            host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, baseShirt, shirtItemId, listOf(shirtItemId))
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    val editorState by host.appearanceDraft.state.collectAsStateWithLifecycle()
+                    AppearanceVisualParamSlider(
+                        host = host,
+                        selfId = selfId,
+                        selectedSlot = WearableType.SHIRT,
+                        wornItemId = shirtItemId,
+                        editorState = editorState,
+                        activeWearable = editorState.activeWearableFor(WearableType.SHIRT, shirtItemId),
+                        params = editorState.params,
+                        spec = redTintSlider,
+                        enabled = true,
+                        onStatusChanged = {},
+                        onErrorCleared = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // 1. Numeric commit triggers debounced BoM tint preview for UPPER_BAKED.
+            val _ = composeRule.onNodeWithTag("appearance_value_chip_${redTintSlider.id}").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("appearance_numeric_input_${redTintSlider.id}").performTextClearance()
+            composeRule.onNodeWithTag("appearance_numeric_input_${redTintSlider.id}").performTextInput("25")
+            composeRule.onNodeWithTag("appearance_numeric_input_${redTintSlider.id}").performImeAction()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                val id = host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED)
+                    ?: return@waitUntil false
+                val px = host.session.localTextures.get(id)?.textureData?.levels?.firstOrNull()
+                    ?: return@waitUntil false
+                (px[0].toInt() and 0xFF) in 45..55
+            }
+
+            // 2. Per-slider reset restores baseline tint and clears UPPER_BAKED when slot becomes clean.
+            val _ = composeRule.onNodeWithTag("appearance_slider_reset_${redTintSlider.id}").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) == null
+            }
+            assertFalse(host.appearanceDraft.state.value.isSlotDirty(WearableType.SHIRT, shirtItemId))
+        } finally {
+            host.appearanceBomPreview.clearAll()
+            host.removeLocalTexture(shirtTexEntry.id)
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_wornWearables", previousWorn)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
             ShadowLooper.idleMainLooper()
         }
     }
