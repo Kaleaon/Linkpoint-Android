@@ -10873,6 +10873,8 @@ class ViewerHost(
 
     fun defaultChatLogDisplayWindow(): Int = defaultChatLogDisplayWindowImpl()
 
+    fun captureChatLogAccountScope(): ChatLogAccountScope = captureChatLogAccountScopeImpl()
+
     suspend fun loadChatLogWindow(
         query: String = "",
         channelKey: String = ChatLogStore.CHANNEL_ALL,
@@ -10880,7 +10882,8 @@ class ViewerHost(
         icOnly: Boolean = false,
         startTimestampMs: Long? = null,
         endTimestampMs: Long? = null,
-    ): ChatLogWindow = loadChatLogWindowImpl(query, channelKey, limit, icOnly, startTimestampMs, endTimestampMs)
+        accountScope: ChatLogAccountScope = captureChatLogAccountScope(),
+    ): ChatLogWindow = loadChatLogWindowImpl(query, channelKey, limit, icOnly, startTimestampMs, endTimestampMs, accountScope)
 
     suspend fun exportChatLogsToStream(
         output: java.io.OutputStream,
@@ -10892,7 +10895,11 @@ class ViewerHost(
         endTimestampMs: Long? = null,
     ): Int = exportChatLogsToStreamImpl(output, query, channelKey, channelLabel, icOnly, startTimestampMs, endTimestampMs)
 
-    suspend fun clearChatLogs() = clearChatLogsImpl()
+    suspend fun exportChatLogsToStream(output: java.io.OutputStream, request: ChatLogExportRequest): Int =
+        exportChatLogsToStreamImpl(output, request)
+
+    suspend fun clearChatLogs(accountScope: ChatLogAccountScope = captureChatLogAccountScope()) =
+        clearChatLogsImpl(accountScope)
 
     fun updateLindenSpendGuardrails(config: LindenSpendGuardrailConfig) = updateLindenSpendGuardrailsImpl(config)
 
