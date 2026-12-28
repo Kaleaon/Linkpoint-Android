@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -96,6 +97,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
@@ -1561,20 +1563,32 @@ fun VoiceControlsSheet(
 
         val selfModNotice = moderatorSelfMutedNotice
         if (selfModNotice != null) {
-            Text(
-                text = if (selfModNotice) {
+            // Mirror c1193 (Apple s2135 parity): voice-moderation
+            // self-mute notice -> ThemedInline WARNING with
+            // assertive override when muted, NEUTRAL polite when
+            // unmuted, incumbent bodySmall explicit,
+            // voice_moderator_self_notice tag kept, no bottom
+            // action (Android has no Dismiss sibling here).
+            ThemedInlineStatusBanner(
+                message = if (selfModNotice) {
                     stringResource(R.string.social_voice_moderator_muted_self)
                 } else {
                     stringResource(R.string.social_voice_moderator_unmuted_self)
                 },
-                style = MaterialTheme.typography.bodySmall,
-                color = if (selfModNotice) cs.error else cs.primary,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("voice_moderator_self_notice"),
+                tone = if (selfModNotice) {
+                    StatusBadgeTone.WARNING
+                } else {
+                    StatusBadgeTone.NEUTRAL
+                },
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = if (selfModNotice) {
+                    LiveRegionMode.Assertive
+                } else {
+                    LiveRegionMode.Polite
+                },
+                modifier = Modifier.testTag("voice_moderator_self_notice"),
             )
         }
-
         if (state == VoiceSessionState.CONNECTING || state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CLOSING) {
             Text(
                 text = statusSubtitle,
