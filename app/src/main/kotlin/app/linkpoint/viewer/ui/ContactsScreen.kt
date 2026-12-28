@@ -276,6 +276,7 @@ internal fun ContactsScreen(
                                     }
 
                                     else -> {
+                                        val canSetGroup = rememberRlvaCanSetGroup(host)
                                         LazyColumn(
                                             modifier = Modifier
                                                 .fillMaxSize()
@@ -298,12 +299,13 @@ internal fun ContactsScreen(
                                                     isChatActive = isChatActive,
                                                     groupNoticeCount = groupNoticeCount,
                                                     memberCount = groupProfiles[g.id]?.memberCount,
+                                                    canSetGroup = canSetGroup,
                                                     onSelectGroup = {
                                                         host.peopleHubTab.value = PeopleHubTab.GROUPS
                                                     },
                                                     onOpenChat = { host.groupTarget.value = g.id to g.name },
                                                     onToggleActiveTag = {
-                                                        host.session.activateGroup(if (isTagActive) null else g.id)
+                                                        val _ = host.session.activateGroup(if (isTagActive) null else g.id)
                                                     },
                                                     onOpenRoles = {
                                                         host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "roles")

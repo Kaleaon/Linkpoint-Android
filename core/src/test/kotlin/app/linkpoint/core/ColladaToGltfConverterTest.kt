@@ -863,4 +863,276 @@ class ColladaToGltfConverterTest {
             assertFalse(MeshAnomalyType.DEGENERATE_NORMALS in diag.anomalies)
         }
     }
+
+    @Test
+    fun parsesAOneAndRgbZeroTransparencyForTexturedAndUntexturedMaterialsAndSetsAlphaModeBlend() {
+        val pngBytes = byteArrayOf(
+            0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            0x01, 0x02, 0x03, 0x04, 0x05,
+        )
+        val dataUri = "data:image/png;base64,${Base64.Default.encode(pngBytes)}"
+        val dae = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+              <asset><up_axis>Z_UP</up_axis></asset>
+              <library_images>
+                <image id="img_glass" name="glass"><init_from>$dataUri</init_from></image>
+              </library_images>
+              <library_effects>
+                <effect id="eff_aone">
+                  <profile_COMMON>
+                    <newparam sid="surf"><surface type="2D"><init_from>img_glass</init_from></surface></newparam>
+                    <newparam sid="samp"><sampler2D><source>surf</source></sampler2D></newparam>
+                    <technique sid="common">
+                      <phong>
+                        <diffuse><texture texture="samp" texcoord="UVMap"/></diffuse>
+                        <transparent opaque="A_ONE"><color>0 0 0 1</color></transparent>
+                        <transparency><float>0.35</float></transparency>
+                      </phong>
+                    </technique>
+                  </profile_COMMON>
+                </effect>
+                <effect id="eff_rgbzero">
+                  <profile_COMMON>
+                    <technique sid="common">
+                      <lambert>
+                        <diffuse><color>0.8 0.4 0.2 1.0</color></diffuse>
+                        <transparent opaque="RGB_ZERO"><color>1 1 1 1</color></transparent>
+                        <transparency><float>0.7</float></transparency>
+                      </lambert>
+                    </technique>
+                  </profile_COMMON>
+                </effect>
+                <effect id="eff_opaque">
+                  <profile_COMMON>
+                    <technique sid="common">
+                      <phong>
+                        <diffuse><color>0.5 0.5 0.5 1.0</color></diffuse>
+                        <transparent opaque="A_ONE"><color>0 0 0 1</color></transparent>
+                        <transparency><float>1.0</float></transparency>
+                      </phong>
+                    </technique>
+                  </profile_COMMON>
+                </effect>
+              </library_effects>
+              <library_materials>
+                <material id="mat_aone" name="AOneGlass"><instance_effect url="#eff_aone"/></material>
+                <material id="mat_rgbzero" name="RgbZeroGlass"><instance_effect url="#eff_rgbzero"/></material>
+                <material id="mat_opaque" name="OpaqueStone"><instance_effect url="#eff_opaque"/></material>
+              </library_materials>
+              <library_geometries>
+                <geometry id="TriMesh" name="TriMesh">
+                  <mesh>
+                    <source id="pos">
+                      <float_array id="pos-arr" count="9">0 0 0 1 0 0 0 1 0</float_array>
+                      <technique_common><accessor source="#pos-arr" count="3" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common>
+                    </source>
+                    <vertices id="verts"><input semantic="POSITION" source="#pos"/></vertices>
+                    <triangles material="mat_aone" count="1"><input semantic="VERTEX" source="#verts" offset="0"/><p>0 1 2</p></triangles>
+                    <triangles material="mat_rgbzero" count="1"><input semantic="VERTEX" source="#verts" offset="0"/><p>0 1 2</p></triangles>
+                    <triangles material="mat_opaque" count="1"><input semantic="VERTEX" source="#verts" offset="0"/><p>0 1 2</p></triangles>
+                  </mesh>
+                </geometry>
+              </library_geometries>
+            </COLLADA>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val res = ColladaToGltfConverter.convert(dae, "glass_panel.dae")
+        assertEquals(3, res.materials.size)
+        assertEquals(0.35f, res.materials[0].baseColorFactor[3], 1e-4f)
+        assertEquals(0.30f, res.materials[1].baseColorFactor[3], 1e-4f)
+        assertEquals(1.0f, res.materials[2].baseColorFactor[3], 1e-4f)
+
+        val root = Json.parseToJsonElement(res.gltfJson).jsonObject
+        val matsJson = root["materials"]!!.jsonArray
+        assertEquals("BLEND", matsJson[0].jsonObject["alphaMode"]!!.jsonPrimitive.content)
+        assertEquals(0, matsJson[0].jsonObject["pbrMetallicRoughness"]!!.jsonObject["baseColorTexture"]!!.jsonObject["index"]!!.jsonPrimitive.int)
+        assertEquals("BLEND", matsJson[1].jsonObject["alphaMode"]!!.jsonPrimitive.content)
+        assertFalse("Opaque material must not set alphaMode", "alphaMode" in matsJson[2].jsonObject)
+
+        val extracted = MeshUploadEncoder.extractEmbeddedTexturesFromGltf(res.glbBytes, "glass_panel.glb")
+        assertEquals(1, extracted.size)
+        assertTrue(pngBytes.contentEquals(extracted[0]))
+    }
+
+    @Test
+    fun embedsDataUriAndCompanionImagesWithFourByteAlignmentAndRelativeUriFallback() {
+        // Odd byte lengths verify 4-byte alignment padding between image bufferViews.
+        val pngBytes = byteArrayOf(
+            0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            0x11, 0x22, 0x33,
+        ) // 11 bytes
+        val jpgBytes = byteArrayOf(
+            0xFF.toByte(),
+            0xD8.toByte(),
+            0xFF.toByte(),
+            0xE0.toByte(),
+            0x00,
+            0x10,
+            0x4A,
+        ) // 7 bytes
+        val dataUri = "data:image/png;base64,${Base64.Default.encode(pngBytes)}"
+        val dae = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+              <asset><up_axis>Z_UP</up_axis></asset>
+              <library_images>
+                <image id="img_inline" name="inlinePng"><init_from>$dataUri</init_from></image>
+                <image id="img_companion" name="companionJpg"><init_from>textures/albedo.jpg</init_from></image>
+                <image id="img_missing" name="missingPng"><init_from>missing.png</init_from></image>
+              </library_images>
+              <library_effects>
+                <effect id="eff_0">
+                  <profile_COMMON>
+                    <newparam sid="s0"><surface type="2D"><init_from>img_companion</init_from></surface></newparam>
+                    <newparam sid="t0"><sampler2D><source>s0</source></sampler2D></newparam>
+                    <technique sid="common"><phong><diffuse><texture texture="t0" texcoord="UVMap"/></diffuse></phong></technique>
+                  </profile_COMMON>
+                </effect>
+              </library_effects>
+              <library_materials>
+                <material id="mat_0" name="Albedo"><instance_effect url="#eff_0"/></material>
+              </library_materials>
+              <library_geometries>
+                <geometry id="G"><mesh>
+                  <source id="p"><float_array id="pa" count="9">0 0 0 1 0 0 0 1 0</float_array>
+                    <technique_common><accessor source="#pa" count="3" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common></source>
+                  <vertices id="v"><input semantic="POSITION" source="#p"/></vertices>
+                  <triangles material="mat_0" count="1"><input semantic="VERTEX" source="#v" offset="0"/><p>0 1 2</p></triangles>
+                </mesh></geometry>
+              </library_geometries>
+            </COLLADA>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val res = ColladaToGltfConverter.convert(
+            daeBytes = dae,
+            fileName = "companion.dae",
+            imageResolver = { rel -> if (rel == "textures/albedo.jpg") jpgBytes else null },
+        )
+        assertEquals(0, res.glbBytes.size % 4)
+        val root = Json.parseToJsonElement(res.gltfJson).jsonObject
+        val imagesJson = root["images"]!!.jsonArray
+        val bufferViewsJson = root["bufferViews"]!!.jsonArray
+        val texturesJson = root["textures"]!!.jsonArray
+        val samplersJson = root["samplers"]!!.jsonArray
+        assertEquals(3, imagesJson.size)
+        assertEquals(3, texturesJson.size)
+        assertEquals(1, samplersJson.size)
+
+        val bv0 = bufferViewsJson[imagesJson[0].jsonObject["bufferView"]!!.jsonPrimitive.int].jsonObject
+        val bv1 = bufferViewsJson[imagesJson[1].jsonObject["bufferView"]!!.jsonPrimitive.int].jsonObject
+        assertEquals(0, bv0["byteOffset"]!!.jsonPrimitive.int % 4)
+        assertEquals(0, bv1["byteOffset"]!!.jsonPrimitive.int % 4)
+        assertFalse("Image bufferView must not set target", "target" in bv0)
+        assertFalse("Image bufferView must not set target", "target" in bv1)
+        assertEquals("image/png", imagesJson[0].jsonObject["mimeType"]!!.jsonPrimitive.content)
+        assertEquals("image/jpeg", imagesJson[1].jsonObject["mimeType"]!!.jsonPrimitive.content)
+        assertEquals("missing.png", imagesJson[2].jsonObject["uri"]!!.jsonPrimitive.content)
+
+        val extracted = MeshUploadEncoder.extractEmbeddedTexturesFromGltf(res.glbBytes, "companion.glb")
+        assertEquals(2, extracted.size)
+        assertTrue(pngBytes.contentEquals(extracted[0]))
+        assertTrue(jpgBytes.contentEquals(extracted[1]))
+    }
+
+    @Test
+    fun rejectsPathTraversalNetworkUrisAndDisallowedMimeTypes() {
+        val svgDataUri = "data:image/svg+xml;base64,${Base64.Default.encode("<svg/>".toByteArray())}"
+        val dae = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+              <asset><up_axis>Z_UP</up_axis></asset>
+              <library_images>
+                <image id="img_trav"><init_from>../secret.png</init_from></image>
+                <image id="img_enc_trav"><init_from>%2e%2e/secret.png</init_from></image>
+                <image id="img_abs"><init_from>/etc/passwd</init_from></image>
+                <image id="img_https"><init_from>https://evil.example/tex.png</init_from></image>
+                <image id="img_http"><init_from>http://evil.example/tex.png</init_from></image>
+                <image id="img_file"><init_from>file:///etc/passwd</init_from></image>
+                <image id="img_svg"><init_from>$svgDataUri</init_from></image>
+                <image id="img_badbytes"><init_from>textures/corrupt.png</init_from></image>
+              </library_images>
+              <library_geometries>
+                <geometry id="G"><mesh>
+                  <source id="p"><float_array id="pa" count="9">0 0 0 1 0 0 0 1 0</float_array>
+                    <technique_common><accessor source="#pa" count="3" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common></source>
+                  <vertices id="v"><input semantic="POSITION" source="#p"/></vertices>
+                  <triangles count="1"><input semantic="VERTEX" source="#v" offset="0"/><p>0 1 2</p></triangles>
+                </mesh></geometry>
+              </library_geometries>
+            </COLLADA>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val resolverCalls = ArrayList<String>()
+        val res = ColladaToGltfConverter.convert(
+            daeBytes = dae,
+            fileName = "untrusted.dae",
+            imageResolver = { path ->
+                resolverCalls += path
+                "not-a-valid-image".toByteArray(Charsets.UTF_8)
+            },
+        )
+        assertEquals(listOf("textures/corrupt.png"), resolverCalls)
+        val root = Json.parseToJsonElement(res.gltfJson).jsonObject
+        assertFalse("No unsafe or invalid images should be emitted", "images" in root)
+        assertTrue(MeshUploadEncoder.extractEmbeddedTexturesFromGltf(res.glbBytes, "untrusted.glb").isEmpty())
+    }
+
+    @Test
+    fun flipsVerticalUvsInGlbAndRestoresBottomLeftUvsThroughMeshUploadEncoder() {
+        val dae = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+              <asset><up_axis>Z_UP</up_axis></asset>
+              <library_geometries>
+                <geometry id="UvTri"><mesh>
+                  <source id="p"><float_array id="pa" count="9">0 0 0 1 0 0 0 1 0</float_array>
+                    <technique_common><accessor source="#pa" count="3" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common></source>
+                  <source id="uv"><float_array id="uva" count="6">0.1 0.2 0.8 0.35 0.4 0.9</float_array>
+                    <technique_common><accessor source="#uva" count="3" stride="2"><param name="S" type="float"/><param name="T" type="float"/></accessor></technique_common></source>
+                  <vertices id="v"><input semantic="POSITION" source="#p"/></vertices>
+                  <triangles count="1">
+                    <input semantic="VERTEX" source="#v" offset="0"/>
+                    <input semantic="TEXCOORD" source="#uv" offset="1"/>
+                    <p>0 0 1 1 2 2</p>
+                  </triangles>
+                </mesh></geometry>
+              </library_geometries>
+            </COLLADA>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val res = ColladaToGltfConverter.convert(dae, "uv_tri.dae")
+
+        // Inspect raw glTF 2.0 TEXCOORD_0 bytes inside the GLB binary chunk -> must be top-left (1 - v)
+        val root = Json.parseToJsonElement(res.gltfJson).jsonObject
+        val uvAccessorIdx = root["meshes"]!!.jsonArray[0].jsonObject["primitives"]!!.jsonArray[0]
+            .jsonObject["attributes"]!!.jsonObject["TEXCOORD_0"]!!.jsonPrimitive.int
+        val uvBvIdx = root["accessors"]!!.jsonArray[uvAccessorIdx].jsonObject["bufferView"]!!.jsonPrimitive.int
+        val uvBv = root["bufferViews"]!!.jsonArray[uvBvIdx].jsonObject
+        val uvOffset = uvBv["byteOffset"]!!.jsonPrimitive.int
+
+        val glbBuf = ByteBuffer.wrap(res.glbBytes).order(ByteOrder.LITTLE_ENDIAN)
+        glbBuf.position(12)
+        val jsonChunkLen = glbBuf.int
+        glbBuf.int // JSON chunk type
+        val binStart = 12 + 8 + jsonChunkLen + 8
+        glbBuf.position(binStart + uvOffset)
+        val glbUvs = FloatArray(6) { glbBuf.float }
+        assertEquals(0.1f, glbUvs[0], 1e-5f)
+        assertEquals(0.8f, glbUvs[1], 1e-5f) // 1 - 0.2
+        assertEquals(0.8f, glbUvs[2], 1e-5f)
+        assertEquals(0.65f, glbUvs[3], 1e-5f) // 1 - 0.35
+        assertEquals(0.4f, glbUvs[4], 1e-5f)
+        assertEquals(0.1f, glbUvs[5], 1e-5f) // 1 - 0.9
+
+        // Round-trip through MeshUploadEncoder.parseGlb restores original Second Life bottom-left UVs
+        val parsed = MeshUploadEncoder.parseGlb(res.glbBytes, "uv_tri.glb")
+        val restored = parsed.submeshes[0].uvs
+        assertEquals(0.1f, restored[0], 1e-5f)
+        assertEquals(0.2f, restored[1], 1e-5f)
+        assertEquals(0.8f, restored[2], 1e-5f)
+        assertEquals(0.35f, restored[3], 1e-5f)
+        assertEquals(0.4f, restored[4], 1e-5f)
+        assertEquals(0.9f, restored[5], 1e-5f)
+    }
 }

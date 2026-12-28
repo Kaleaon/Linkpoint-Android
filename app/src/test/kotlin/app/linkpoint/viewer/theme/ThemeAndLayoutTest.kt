@@ -1017,13 +1017,27 @@ class ThemeAndLayoutTest {
                     shape is CutCornerShape,
                 )
                 val cut = shape as CutCornerShape
-                assertTrue(
-                    "${pack.key}.$slotName cut corner must be > 0px",
-                    cut.topStart.toPx(sampleSize, density) > 0f,
-                )
+                if (pack == LayoutPacks.CYBERPUNK) {
+                    val expectedCutPx = if (slotName == "extraSmall" || slotName == "small") 4f else 8f
+                    assertEquals("${pack.key}.$slotName topStart must be 0px", 0f, cut.topStart.toPx(sampleSize, density), 0.001f)
+                    assertEquals("${pack.key}.$slotName topEnd cut", expectedCutPx, cut.topEnd.toPx(sampleSize, density), 0.001f)
+                    assertEquals("${pack.key}.$slotName bottomEnd must be 0px", 0f, cut.bottomEnd.toPx(sampleSize, density), 0.001f)
+                    assertEquals("${pack.key}.$slotName bottomStart cut", expectedCutPx, cut.bottomStart.toPx(sampleSize, density), 0.001f)
+                } else {
+                    assertTrue(
+                        "${pack.key}.$slotName cut corner must be > 0px",
+                        cut.topStart.toPx(sampleSize, density) > 0f,
+                    )
+                    assertEquals(cut.topStart.toPx(sampleSize, density), cut.topEnd.toPx(sampleSize, density), 0.001f)
+                    assertEquals(cut.topStart.toPx(sampleSize, density), cut.bottomEnd.toPx(sampleSize, density), 0.001f)
+                    assertEquals(cut.topStart.toPx(sampleSize, density), cut.bottomStart.toPx(sampleSize, density), 0.001f)
+                }
             }
             assertEquals(shapes.small, shapes.extraSmall)
             assertEquals(shapes.large, shapes.extraLarge)
+            if (pack == LayoutPacks.CYBERPUNK) {
+                assertEquals(shapes.medium, shapes.large)
+            }
 
             val topSheet = pack.topSheetShape()
             assertTrue(
@@ -1186,7 +1200,8 @@ class ThemeAndLayoutTest {
             assertEquals("${pack.key} resolved motionProfile", pack.motionProfile, resolved.motionProfile)
         }
 
-        // Chamfer packs (Cyberpunk, Stargate) resolve CutCornerShape while keeping navIndicatorRadius tokens unchanged
+        // Chamfer packs (Cyberpunk asymmetric two-corner, Stargate symmetric four-corner) resolve CutCornerShape
+        // while keeping navIndicatorRadius tokens unchanged
         for (chamferPack in listOf(LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE)) {
             val chamferNav = LookResolver.navIndicatorShapeFor(chamferPack)
             assertTrue(
@@ -1194,9 +1209,10 @@ class ThemeAndLayoutTest {
                 chamferNav is CutCornerShape,
             )
             val cut = chamferNav as CutCornerShape
-            assertEquals("${chamferPack.key} topStart cut", 4f, cut.topStart.toPx(box, density), 0.01f)
+            val expectedFlatOrCut = if (chamferPack == LayoutPacks.CYBERPUNK) 0f else 4f
+            assertEquals("${chamferPack.key} topStart cut", expectedFlatOrCut, cut.topStart.toPx(box, density), 0.01f)
             assertEquals("${chamferPack.key} topEnd cut", 4f, cut.topEnd.toPx(box, density), 0.01f)
-            assertEquals("${chamferPack.key} bottomEnd cut", 4f, cut.bottomEnd.toPx(box, density), 0.01f)
+            assertEquals("${chamferPack.key} bottomEnd cut", expectedFlatOrCut, cut.bottomEnd.toPx(box, density), 0.01f)
             assertEquals("${chamferPack.key} bottomStart cut", 4f, cut.bottomStart.toPx(box, density), 0.01f)
         }
 
@@ -1640,13 +1656,19 @@ class ThemeAndLayoutTest {
                         )
                         val overSurface = ColorContrast.compositeOver(tint, scheme.surface)
                         val overSurfaceHigh = ColorContrast.compositeOver(tint, scheme.surfaceContainerHigh)
+                        val overSurfaceHighest = ColorContrast.compositeOver(tint, scheme.surfaceContainerHighest)
                         val toneAccent = when (tone) {
                             ContainerTone.PRIMARY -> scheme.primary
                             ContainerTone.SECONDARY -> scheme.secondary
                             ContainerTone.TERTIARY -> scheme.tertiary
                             ContainerTone.ERROR -> scheme.error
                         }
-                        for ((bgName, compositedBg) in listOf("surface" to overSurface, "surfaceContainerHigh" to overSurfaceHigh)) {
+                        val backdrops = listOf(
+                            "surface" to overSurface,
+                            "surfaceContainerHigh" to overSurfaceHigh,
+                            "surfaceContainerHighest" to overSurfaceHighest,
+                        )
+                        for ((bgName, compositedBg) in backdrops) {
                             assertContrast(
                                 "$tag onSurface on subtleContainerTint($tone, $variantName) over $bgName",
                                 scheme.onSurface,
