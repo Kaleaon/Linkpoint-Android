@@ -508,6 +508,27 @@ internal fun resolveSheetShaderBottomCornerRadius(
  * Applies [sheetTopShapeFor], [sheetDragHandleStyleFor], [modalChromeTokens],
  * [themedChromeSurfaceDecoration], and TalkBack `paneTitle` semantics across all 21 layout packs.
  */
+internal data class DockedSheetStargateSurfaceColors(
+    val topSurfaceColor: Color?,
+    val frameContainerColor: Color,
+)
+
+internal fun resolveDockedSheetStargateSurfaceColors(
+    tokens: ModalChromeTokens,
+    hasDragHandle: Boolean,
+    topSurfaceColor: Color? = null,
+    frameContainerColor: Color? = null,
+): DockedSheetStargateSurfaceColors {
+    val resolvedTopSurface = (
+        topSurfaceColor ?: if (!hasDragHandle) tokens.panelStyle.headerBackground else null
+        )?.takeIf { it != Color.Unspecified && it != Color.Transparent }
+    val resolvedFrameContainer = frameContainerColor ?: tokens.opaqueSurfaceRef
+    return DockedSheetStargateSurfaceColors(
+        topSurfaceColor = resolvedTopSurface,
+        frameContainerColor = resolvedFrameContainer,
+    )
+}
+
 @Composable
 fun ThemedDockedSheetSurface(
     modifier: Modifier = Modifier,
@@ -519,6 +540,8 @@ fun ThemedDockedSheetSurface(
     applyImePadding: Boolean = true,
     shape: Shape? = null,
     insetsModifier: Modifier? = null,
+    topSurfaceColor: Color? = null,
+    frameContainerColor: Color? = null,
     dragHandle: (@Composable (SheetDragHandleStyle, Color) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -540,6 +563,13 @@ fun ThemedDockedSheetSurface(
     val shaderCornerRadii = resolveSheetShaderCornerRadii(pack = pack, shape = sheetShape)
     val shaderBottomCornerRadius = resolveSheetShaderBottomCornerRadius(pack = pack, shape = sheetShape)
     val dragHandleStyle = sheetDragHandleStyleFor(pack)
+    val hasDragHandle = dragHandle != null || showDragHandle
+    val stargateSurfaceColors = resolveDockedSheetStargateSurfaceColors(
+        tokens = tokens,
+        hasDragHandle = hasDragHandle,
+        topSurfaceColor = topSurfaceColor,
+        frameContainerColor = frameContainerColor,
+    )
 
     val baseSurfaceModifier = modifier
         .fillMaxWidth()
@@ -588,8 +618,10 @@ fun ThemedDockedSheetSurface(
                     drawRim = tokens.border == null,
                     glassEnabled = glassEnabled,
                     cornerRadii = shaderCornerRadii,
+                    topSurfaceColor = stargateSurfaceColors.topSurfaceColor,
+                    frameContainerColor = stargateSurfaceColors.frameContainerColor,
                     frameSurfaceBackground = tokens.surfaceColor,
-                    showChevronNotches = dragHandle == null && !showDragHandle,
+                    showChevronNotches = !hasDragHandle,
                 )
                 .then(
                     when {

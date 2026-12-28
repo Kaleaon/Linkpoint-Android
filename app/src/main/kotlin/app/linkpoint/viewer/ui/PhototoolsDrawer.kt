@@ -480,13 +480,13 @@ fun PhototoolsDrawer(
         },
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
-        // Body slot must hold the tab bar + pinned Scene Presets strip + padding +
-        // a usable tab viewport; 140dp triggers unified scroll on phone IME-open
-        // (~128dp body) while keeping the compact 380dp video footer pinned.
+        // Body slot holds tab bar + Scene Presets strip + padding + tab viewport; 140dp triggers
+        // unified scroll on phone IME-open (~128dp body) while keeping the 380dp video footer pinned.
         compactMinBodyHeight = 140.dp,
         bodySpacingOverride = 8.dp,
         embeddedInSheet = embeddedInSheet,
         playCloseSound = false,
+        stargateChevronIndex = effectiveTab.ordinal,
         footer = {
             Column(
                 modifier = Modifier

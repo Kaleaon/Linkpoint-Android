@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +29,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -138,6 +140,12 @@ internal fun WorldScreenState.WorldDockedToolContent(
                 )
             }
 
+            val dockedHostAccentColor = resolveWorldDockedToolAccentColor(
+                camControlsExpanded = camControlsExpanded,
+                activeTool = activeTool,
+                colorScheme = cs,
+            )
+
             WorldDockedViewportHostFrame(
                 dockedDetent = dockedDetent,
                 viewportMaxHeight = viewportMaxHeight,
@@ -156,6 +164,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                 },
                 onApplyDetent = ::applyDockedDetent,
                 onDismissDockedTool = { dismissDockedTool() },
+                accentColor = dockedHostAccentColor,
                 onAttemptDismissDockedTool = ::dismissDockedTool,
                 backPreviewProgress = worldBackPreviewState.progress,
                 reducedMotion = worldReducedMotion,
@@ -524,6 +533,16 @@ internal fun WorldScreenState.WorldDockedToolContent(
     }
 }
 
+internal fun resolveWorldDockedToolAccentColor(
+    camControlsExpanded: Boolean,
+    activeTool: ActiveWorldTool,
+    colorScheme: ColorScheme,
+): Color = when {
+    camControlsExpanded -> colorScheme.primary
+    activeTool == ActiveWorldTool.PHOTOTOOLS || activeTool == ActiveWorldTool.POSER -> colorScheme.secondary
+    else -> colorScheme.primary
+}
+
 internal fun worldDockedViewportHostShapeFor(
     pack: LayoutPack,
     panelShape: Shape,
@@ -544,6 +563,7 @@ internal fun WorldDockedViewportHostFrame(
     onApplyDetent: (DockedViewportDetent) -> Unit,
     onDismissDockedTool: () -> Unit,
     modifier: Modifier = Modifier,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
     onAttemptDismissDockedTool: (() -> Boolean)? = null,
     backPreviewProgress: Float = 0f,
     reducedMotion: Boolean = false,
@@ -597,7 +617,7 @@ internal fun WorldDockedViewportHostFrame(
     }
 
     ThemedDockedSheetSurface(
-        accentColor = cs.primary,
+        accentColor = accentColor,
         paneTitleText = dragHandleCd,
         showDragHandle = false,
         applyNavigationBarsPadding = true,

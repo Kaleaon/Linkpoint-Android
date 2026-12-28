@@ -1,6 +1,10 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
+import app.linkpoint.viewer.ui.components.modalChromeTokens
+import app.linkpoint.viewer.ui.components.resolveDockedSheetStargateSurfaceColors
+import app.linkpoint.viewer.ui.components.resolveStargateTacticalFrameColors
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.resolveStargateChevronStripColors
 import app.linkpoint.viewer.ui.resolveStargateTabChromeColors
@@ -205,6 +209,126 @@ class StargateChromeContrastGuardrailTest {
         }
 
         assertEquals("Expected all 57 already-passing palettes to stay unmodified", 57, unchangedCount)
+    }
+
+    @Test
+    fun stargateDockedSheetTopBracketsAndChevronsMeetWcagAaAcrossAll64PalettesForPrimaryAndSecondaryAccents() {
+        assertEquals(64, Palettes.ALL.size)
+        val layout = LayoutPacks.STARGATE
+        val typography = Typography()
+        val failures = mutableListOf<String>()
+        val regressionPalettes = setOf("nouveau", "solarpunk", "vaulttec", "emerald")
+        var checkedRegressionPalettes = 0
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val extra = buildLinkpointExtraColors(palette, layout)
+            val resolved = LookResolver.resolve(layout, cs, extra)
+            if (palette.key in regressionPalettes) {
+                checkedRegressionPalettes++
+            }
+
+            for ((accentName, accentColor) in listOf("primary" to cs.primary, "secondary" to cs.secondary)) {
+                val tokens = modalChromeTokens(
+                    pack = layout,
+                    accentColor = accentColor,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = resolved,
+                    glassEnabled = true,
+                )
+
+                // Handleless docked sheet (e.g. trailing drawer / embedded header directly under top edge)
+                val handlelessSurface = resolveDockedSheetStargateSurfaceColors(
+                    tokens = tokens,
+                    hasDragHandle = false,
+                )
+                assertEquals(
+                    "${palette.key}/$accentName frameContainerColor must default to opaqueSurfaceRef",
+                    tokens.opaqueSurfaceRef,
+                    handlelessSurface.frameContainerColor,
+                )
+                val expectedHeaderBg = tokens.panelStyle.headerBackground
+                    .takeIf { it != Color.Unspecified && it != Color.Transparent }
+                assertEquals(
+                    "${palette.key}/$accentName topSurfaceColor must default to panel headerBackground when no drag handle",
+                    expectedHeaderBg,
+                    handlelessSurface.topSurfaceColor,
+                )
+                val handlelessFrame = resolveStargateTacticalFrameColors(
+                    accentColor = accentColor,
+                    containerColor = handlelessSurface.frameContainerColor,
+                    colorScheme = cs,
+                    topSurfaceColor = handlelessSurface.topSurfaceColor,
+                )
+                val compositedTopBg = handlelessSurface.topSurfaceColor?.let { topBg ->
+                    if (topBg.alpha < 1f) {
+                        ColorContrast.compositeOver(
+                            foreground = topBg,
+                            background = handlelessSurface.frameContainerColor.copy(alpha = 1f),
+                        )
+                    } else {
+                        topBg
+                    }
+                } ?: handlelessSurface.frameContainerColor.copy(alpha = 1f)
+
+                checkContrast(
+                    failures,
+                    "${palette.key}/$accentName handleless topBorder over tinted header",
+                    handlelessFrame.topBorderColor,
+                    compositedTopBg,
+                )
+                checkContrast(
+                    failures,
+                    "${palette.key}/$accentName handleless chevronNotch over tinted header",
+                    handlelessFrame.chevronColor,
+                    compositedTopBg,
+                )
+                checkContrast(
+                    failures,
+                    "${palette.key}/$accentName handleless bottomBorder over container",
+                    handlelessFrame.bottomBorderColor,
+                    handlelessSurface.frameContainerColor,
+                )
+
+                // Drag-handle docked sheet: topSurfaceColor defaults to null so top brackets clamp against opaqueSurfaceRef
+                val withHandleSurface = resolveDockedSheetStargateSurfaceColors(
+                    tokens = tokens,
+                    hasDragHandle = true,
+                )
+                assertEquals(
+                    "${palette.key}/$accentName topSurfaceColor must default to null when drag handle is present",
+                    null,
+                    withHandleSurface.topSurfaceColor,
+                )
+                val withHandleFrame = resolveStargateTacticalFrameColors(
+                    accentColor = accentColor,
+                    containerColor = withHandleSurface.frameContainerColor,
+                    colorScheme = cs,
+                    topSurfaceColor = withHandleSurface.topSurfaceColor,
+                )
+                checkContrast(
+                    failures,
+                    "${palette.key}/$accentName dragHandle topBorder over container",
+                    withHandleFrame.topBorderColor,
+                    withHandleSurface.frameContainerColor,
+                )
+                checkContrast(
+                    failures,
+                    "${palette.key}/$accentName dragHandle bottomBorder over container",
+                    withHandleFrame.bottomBorderColor,
+                    withHandleSurface.frameContainerColor,
+                )
+            }
+        }
+
+        assertEquals("Expected all 4 secondary-accent regression palettes to be verified", 4, checkedRegressionPalettes)
+        assertTrue(
+            "Stargate docked sheet contrast failed WCAG 2.2 AA across 64 palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
     }
 
     private fun checkContrast(

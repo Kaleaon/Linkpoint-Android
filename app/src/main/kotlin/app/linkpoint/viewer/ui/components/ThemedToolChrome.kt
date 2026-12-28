@@ -913,6 +913,8 @@ fun ThemedToolPanel(
     bodySpacingOverride: Dp? = null,
     applyReadingMeasure: Boolean = true,
     widthPolicy: PanelContentWidthPolicy = PanelContentWidthPolicy.READING,
+    stargateChevronIndex: Int? = null,
+    stargateChevronTestTag: String = "tool_panel_stargate_chevron_accent",
     footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -1014,6 +1016,17 @@ fun ThemedToolPanel(
                 collapseToggleTestTag = collapseToggleTestTag,
                 headerActions = effectiveHeaderActions,
             )
+            if (effectiveShowBody && stargateChevronIndex != null && pack.navChrome == NavChrome.STARGATE_COMMAND) {
+                StargateChevronTelemetryAccent(
+                    activeIndex = stargateChevronIndex,
+                    accentColor = accentColor,
+                    surfaceBackground = resolvedLook.panelSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .testTag(stargateChevronTestTag),
+                )
+            }
         }
         val maxMeasure = resolvePanelReadingMeasure(
             lookMeasure = resolvedLook.measure,

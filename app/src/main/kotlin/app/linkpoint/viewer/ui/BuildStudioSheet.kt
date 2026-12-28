@@ -1181,6 +1181,7 @@ fun BuildStudioSheet(
         scrollableBody = false,
         embeddedInSheet = embeddedInSheet,
         applyReadingMeasure = false,
+        stargateChevronIndex = activeTab.ordinal,
         modifier = modifier.testTag("build_studio_sheet"),
     ) {
         if (!isConnected) {
