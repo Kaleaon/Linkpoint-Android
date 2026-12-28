@@ -471,6 +471,18 @@ object ContactSets {
         now = now,
     )
 
+    fun restoreAltGroup(
+        state: ContactSetState,
+        priorGroup: AltIdentityGroup,
+        unlinkedResidentId: UUID,
+        now: Long = System.currentTimeMillis(),
+    ): ContactSetState = ContactSetIdentityReducer.restoreAltGroup(
+        state = state,
+        priorGroup = priorGroup,
+        unlinkedResidentId = unlinkedResidentId,
+        now = now,
+    )
+
     fun setAltGroupPrimary(
         state: ContactSetState,
         groupId: String,

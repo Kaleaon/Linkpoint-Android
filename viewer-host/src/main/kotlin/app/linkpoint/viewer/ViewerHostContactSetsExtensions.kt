@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.tools.AltIdentityGroup
 import app.linkpoint.core.tools.ContactSets
 import java.util.UUID
 
@@ -18,6 +19,20 @@ fun ViewerHost.linkContactAlt(
 fun ViewerHost.unlinkContactAlt(residentId: UUID) {
     updateContactSetsState { state ->
         ContactSets.unlinkAlt(state = state, residentId = residentId)
+    }
+}
+
+/** Restores [priorGroup] after unlinking [unlinkedResidentId] when no conflicting edits occurred. */
+fun ViewerHost.restoreContactAltGroup(
+    priorGroup: AltIdentityGroup,
+    unlinkedResidentId: UUID,
+) {
+    updateContactSetsState { state ->
+        ContactSets.restoreAltGroup(
+            state = state,
+            priorGroup = priorGroup,
+            unlinkedResidentId = unlinkedResidentId,
+        )
     }
 }
 

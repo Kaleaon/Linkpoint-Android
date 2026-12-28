@@ -7,12 +7,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -33,7 +36,10 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
+import app.linkpoint.viewer.ui.components.LocalInsideModalWindow
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -542,5 +548,172 @@ class BuildStudioMaterialSwatchComposeRobolectricTest {
             "Expected cancel button right (${cancelBounds.right}) to remain inside 320.dp viewport",
             cancelBounds.right <= 320.dp,
         )
+    }
+
+    @Test
+    fun textureTabClearUnpinnedRequiresConfirmationAndDeleteSupportsUndoSnackbar() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim()
+        val backend = OfflineSceneBuildBackend(state)
+        val swatchSession = BuildStudioMaterialSwatchSession()
+        val pinnedSwatch = testSwatch("Pinned Oak", pinned = true)
+        val unpinnedA = testSwatch("Brushed Brass", pinned = false)
+        val unpinnedB = testSwatch("Matte Slate", pinned = false)
+        val _ = swatchSession.add(pinnedSwatch)
+        val _ = swatchSession.add(unpinnedA)
+        val _ = swatchSession.add(unpinnedB)
+        // Order: [unpinnedB, unpinnedA, pinnedSwatch]
+        val snackbarHostState = SnackbarHostState()
+        val extendedFields = BuildStudioExtendedFields(
+            initialFlags = BuildObjectFlagsSnapshot.fromUpdateFlags(prim.updateFlags),
+            initialSaleType = 0,
+            initialSalePrice = 0,
+            initialTexture = BuildTextureSnapshot.from(prim.textures!!),
+            initialFeatures = BuildFeaturesSnapshot.from(prim),
+            initialSnapshot = null,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.M3_EXPRESSIVE,
+            ) {
+                CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
+                    Box(Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            BuildStudioTextureTab(
+                                backend = backend,
+                                selectedObject = prim,
+                                effectiveSelectedIds = listOf(prim.localId),
+                                isTextureTabActive = true,
+                                initialFaceIndex = 0,
+                                extendedFields = extendedFields,
+                                historyRevision = 0,
+                                copiedFace = null,
+                                onCopiedFaceChange = {},
+                                capabilities = emptyMap(),
+                                assetDisplayNames = emptyMap(),
+                                canModifyObject = true,
+                                readOnlyMsg = "Read only",
+                                onOpenAssetPicker = { _, _, _ -> },
+                                onRecordTextureEdit = { _, _ -> },
+                                onStatus = { _, _ -> },
+                                onClose = {},
+                                swatchSession = swatchSession,
+                            )
+                        }
+                        SnackbarHost(
+                            hostState = snackbarHostState,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Delete single swatch removes it and shows Undo snackbar that restores original index.
+        val _ = composeRule.onNodeWithTag("build_swatch_tile_0").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("build_swatch_delete").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(unpinnedA.id, pinnedSwatch.id), swatchSession.swatches.value.map { it.id })
+        val _ = composeRule.onNodeWithText("Undo").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(unpinnedB.id, unpinnedA.id, pinnedSwatch.id),
+            swatchSession.swatches.value.map { it.id },
+        )
+
+        // 2. Clear unpinned opens confirmation dialog; cancel leaves all swatches intact.
+        val _ = composeRule.onNodeWithTag("build_swatch_clear").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("build_swatch_clear_confirm").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("build_swatch_clear_dismiss").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("build_swatch_clear_confirm").assertDoesNotExist()
+        assertEquals(3, swatchSession.swatches.value.size)
+
+        // 3. Confirming clears unpinned swatches while keeping pinned swatch safe.
+        val _ = composeRule.onNodeWithTag("build_swatch_clear").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("build_swatch_clear_confirm").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(pinnedSwatch.id), swatchSession.swatches.value.map { it.id })
+    }
+
+    @Test
+    fun textureTabDeleteShowsInlineUndoBannerInsideModalWindow() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim()
+        val backend = OfflineSceneBuildBackend(state)
+        val swatchSession = BuildStudioMaterialSwatchSession()
+        val swatch = testSwatch("Copper Plate", pinned = false)
+        val _ = swatchSession.add(swatch)
+        val snackbarHostState = SnackbarHostState()
+        val extendedFields = BuildStudioExtendedFields(
+            initialFlags = BuildObjectFlagsSnapshot.fromUpdateFlags(prim.updateFlags),
+            initialSaleType = 0,
+            initialSalePrice = 0,
+            initialTexture = BuildTextureSnapshot.from(prim.textures!!),
+            initialFeatures = BuildFeaturesSnapshot.from(prim),
+            initialSnapshot = null,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.M3_EXPRESSIVE,
+            ) {
+                CompositionLocalProvider(
+                    LocalSnackbarHostState provides snackbarHostState,
+                    LocalInsideModalWindow provides true,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        BuildStudioTextureTab(
+                            backend = backend,
+                            selectedObject = prim,
+                            effectiveSelectedIds = listOf(prim.localId),
+                            isTextureTabActive = true,
+                            initialFaceIndex = 0,
+                            extendedFields = extendedFields,
+                            historyRevision = 0,
+                            copiedFace = null,
+                            onCopiedFaceChange = {},
+                            capabilities = emptyMap(),
+                            assetDisplayNames = emptyMap(),
+                            canModifyObject = true,
+                            readOnlyMsg = "Read only",
+                            onOpenAssetPicker = { _, _, _ -> },
+                            onRecordTextureEdit = { _, _ -> },
+                            onStatus = { _, _ -> },
+                            onClose = {},
+                            swatchSession = swatchSession,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("build_swatch_delete").performClick()
+        composeRule.waitForIdle()
+        assertTrue(swatchSession.swatches.value.isEmpty())
+        val _ = composeRule.onNodeWithTag("build_swatch_undo_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("build_swatch_undo_action")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(swatch.id), swatchSession.swatches.value.map { it.id })
+        composeRule.onNodeWithTag("build_swatch_undo_banner").assertDoesNotExist()
     }
 }
