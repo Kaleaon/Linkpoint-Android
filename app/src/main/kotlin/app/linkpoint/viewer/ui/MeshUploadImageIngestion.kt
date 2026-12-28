@@ -1635,8 +1635,19 @@ fun AssetUploadScreen(
                         onRefresh = { host.session.refreshBalance() },
                     )
                 },
-                footer = if (!isBulkMode) {
-                    {
+                footer = {
+                    if (isBulkMode) {
+                        BulkUploadBottomTray(
+                            items = bulkController.queue,
+                            batchQuoteState = bulkController.quoteState,
+                            balanceLinden = balanceLinden,
+                            hasUploadCap = hasUploadCap,
+                            preparing = bulkController.preparing,
+                            onQuoteOrConfirmUpload = { quoteAndConfirmBulkUpload(onlyFailed = false) },
+                            onRetryFailed = { quoteAndConfirmBulkUpload(onlyFailed = true) },
+                            onRefreshBalance = { host.session.refreshBalance() },
+                        )
+                    } else {
                         ServerFeeQuoteTray(
                             quoteState = quoteState,
                             balanceLinden = balanceLinden,
@@ -1649,8 +1660,6 @@ fun AssetUploadScreen(
                             onRefreshBalance = { host.session.refreshBalance() },
                         )
                     }
-                } else {
-                    null
                 },
                 modifier = Modifier
                     .widthIn(
@@ -1682,11 +1691,7 @@ fun AssetUploadScreen(
                         BulkUploadStudioPane(
                             items = bulkController.queue,
                             thumbnails = bulkController.thumbnails,
-                            batchQuoteState = bulkController.quoteState,
-                            balanceLinden = balanceLinden,
-                            hasUploadCap = hasUploadCap,
                             bulkBusy = bulkBusy,
-                            bulkPreparing = bulkController.preparing,
                             initialFolderId = initialFolderId,
                             currentFolderDisplayName = currentFolderDisplayName,
                             useCurrentFolder = useCurrentFolder,
@@ -1740,9 +1745,6 @@ fun AssetUploadScreen(
                                 )
                                 statusNotice = ctx.getString(R.string.commerce_upload_notice_copied_uuid, uuid.toString())
                             },
-                            onQuoteOrConfirmUpload = { quoteAndConfirmBulkUpload(onlyFailed = false) },
-                            onRetryFailed = { quoteAndConfirmBulkUpload(onlyFailed = true) },
-                            onRefreshBalance = { host.session.refreshBalance() },
                             modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth(),
                         )
                     } else {

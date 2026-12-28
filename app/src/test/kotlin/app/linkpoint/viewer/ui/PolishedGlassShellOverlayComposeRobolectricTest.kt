@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -51,6 +52,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
@@ -66,6 +68,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
+import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.GroupAccountingState
 import app.linkpoint.core.model.GroupAccountingSubView
 import app.linkpoint.core.model.GroupContributionResult
@@ -86,7 +89,9 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -3035,6 +3040,290 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1f, composeRule.onNodeWithTag("shell_polished_rail_header_divider").getUnclippedBoundsInRoot().height.value, 0.25f)
         assertEquals(1f, composeRule.onNodeWithTag("shell_polished_rail_edge_divider").getUnclippedBoundsInRoot().width.value, 0.25f)
+    }
+
+    @Test
+    fun bulkUploadBottomTrayInThemedToolPanelFooterClearsPolishedDockForBothGlassStates() {
+        val viewportWidth = 411.dp
+        val viewportHeight = 800.dp
+        val folderId = UUID.randomUUID()
+        val sampleQuote: (String, Int) -> AssetUploadQuote = { name, price ->
+            AssetUploadQuote(
+                assetType = "texture",
+                inventoryType = "texture",
+                assetTypeCode = 0,
+                invTypeCode = 0,
+                folderId = folderId,
+                name = name,
+                description = "",
+                nextOwnerMask = AssetUploadLogic.PERM_MOVE or AssetUploadLogic.PERM_COPY or AssetUploadLogic.PERM_TRANSFER,
+                uploaderUrl = "https://sim.example.test/upload/$name",
+                uploadPrice = price,
+            )
+        }
+        val items = listOf(
+            BulkUploadItem(
+                id = 1,
+                sourceUri = "content://test/brick_wall.png",
+                fileName = "brick_wall.png",
+                assetName = "brick_wall",
+                kind = UploadAssetKind.IMAGE,
+                status = BulkUploadItemStatus.QUOTED,
+                payloadBytes = byteArrayOf(1, 2, 3),
+                quote = sampleQuote("brick_wall", 10),
+            ),
+            BulkUploadItem(
+                id = 2,
+                sourceUri = "content://test/stone_floor.png",
+                fileName = "stone_floor.png",
+                assetName = "stone_floor",
+                kind = UploadAssetKind.IMAGE,
+                status = BulkUploadItemStatus.QUOTED,
+                payloadBytes = byteArrayOf(4, 5, 6),
+                quote = sampleQuote("stone_floor", 10),
+            ),
+            BulkUploadItem(
+                id = 3,
+                sourceUri = "content://test/failed_sound.wav",
+                fileName = "failed_sound.wav",
+                assetName = "failed_sound",
+                kind = UploadAssetKind.SOUND,
+                status = BulkUploadItemStatus.FAILED,
+                payloadBytes = byteArrayOf(7, 8, 9),
+                errorMessage = "Upload timed out",
+            ),
+        )
+        val batchQuoteState = BatchUploadQuoteState.Quoted(
+            itemQuotes = items.mapNotNull { item -> item.quote?.let { item.id to it } }.toMap(),
+            totalPriceLinden = 20,
+            compatibleCount = 2,
+        )
+
+        var glassEnabled by mutableStateOf(true)
+        var balanceLinden by mutableStateOf<Int?>(5)
+        var refreshClicks = 0
+        var retryClicks = 0
+        var confirmClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                viewportWidthDp = viewportWidth,
+                                selected = NavDestination.INVENTORY,
+                            ),
+                        ) {
+                            ThemedToolPanel(
+                                title = "Upload Asset",
+                                subtitle = "Bulk queue",
+                                compactHeightScrollAdaptive = true,
+                                footer = {
+                                    BulkUploadBottomTray(
+                                        items = items,
+                                        batchQuoteState = batchQuoteState,
+                                        balanceLinden = balanceLinden,
+                                        hasUploadCap = true,
+                                        preparing = false,
+                                        onQuoteOrConfirmUpload = { confirmClicks++ },
+                                        onRetryFailed = { retryClicks++ },
+                                        onRefreshBalance = {
+                                            refreshClicks++
+                                            balanceLinden = 250
+                                        },
+                                    )
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+                                BulkUploadStudioPane(
+                                    items = items,
+                                    thumbnails = emptyMap(),
+                                    bulkBusy = false,
+                                    initialFolderId = folderId,
+                                    currentFolderDisplayName = "My Uploads",
+                                    useCurrentFolder = true,
+                                    permModify = true,
+                                    permCopy = true,
+                                    permTransfer = true,
+                                    statusNotice = null,
+                                    receipts = emptyList(),
+                                    onAddPhotos = {},
+                                    onAddFiles = {},
+                                    onRenameItem = { _, _ -> },
+                                    onToggleSkipItem = {},
+                                    onRemoveItem = {},
+                                    onClearQueue = {},
+                                    onUseCurrentFolderChange = {},
+                                    onToggleModify = {},
+                                    onToggleCopy = {},
+                                    onToggleTransfer = {},
+                                    onCopyReceiptUuid = {},
+                                    modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((index, effectsEnabled) in listOf(true, false).withIndex()) {
+            composeRule.runOnUiThread {
+                glassEnabled = effectsEnabled
+                balanceLinden = 5
+            }
+            composeRule.waitForIdle()
+
+            val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+            val trayBounds = composeRule.onNodeWithTag("bulk_upload_bottom_tray").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val refreshBtn = composeRule.onNodeWithTag("bulk_refresh_balance_btn").assertIsDisplayed()
+            val retryBtn = composeRule.onNodeWithTag("bulk_retry_failed_btn").assertIsDisplayed()
+            val confirmBtn = composeRule.onNodeWithTag("bulk_confirm_upload_btn").assertIsDisplayed()
+
+            val refreshBounds = refreshBtn.getUnclippedBoundsInRoot()
+            val retryBounds = retryBtn.getUnclippedBoundsInRoot()
+            val confirmBounds = confirmBtn.getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "bulk_upload_bottom_tray bottom (${trayBounds.bottom}) must clear shell_polished_dock top (${dockBounds.top}) (glass=$effectsEnabled)",
+                trayBounds.bottom <= dockBounds.top,
+            )
+            assertTrue(
+                "bulk_refresh_balance_btn bottom (${refreshBounds.bottom}) must clear shell_polished_dock top (${dockBounds.top}) (glass=$effectsEnabled)",
+                refreshBounds.bottom <= dockBounds.top,
+            )
+            assertTrue(
+                "bulk_retry_failed_btn bottom (${retryBounds.bottom}) must clear shell_polished_dock top (${dockBounds.top}) (glass=$effectsEnabled)",
+                retryBounds.bottom <= dockBounds.top,
+            )
+            assertTrue(
+                "bulk_confirm_upload_btn bottom (${confirmBounds.bottom}) must clear shell_polished_dock top (${dockBounds.top}) (glass=$effectsEnabled)",
+                confirmBounds.bottom <= dockBounds.top,
+            )
+
+            val _ = retryBtn.performClick()
+            assertEquals(index + 1, retryClicks)
+
+            val _ = refreshBtn.performClick()
+            composeRule.waitForIdle()
+            assertEquals(index + 1, refreshClicks)
+
+            val enabledConfirmBtn = composeRule.onNodeWithTag("bulk_confirm_upload_btn").assertIsDisplayed().assertIsEnabled()
+            val enabledConfirmBounds = enabledConfirmBtn.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Enabled bulk_confirm_upload_btn bottom (${enabledConfirmBounds.bottom}) must clear shell_polished_dock top (${dockBounds.top}) (glass=$effectsEnabled)",
+                enabledConfirmBounds.bottom <= dockBounds.top,
+            )
+            val _ = enabledConfirmBtn.performClick()
+            assertEquals(index + 1, confirmClicks)
+        }
+    }
+
+    @Test
+    fun bulkUploadFooterRemainsReachableInCompactHeightUnifiedScrollMode() {
+        val viewportWidth = 640.dp
+        val viewportHeight = 360.dp
+        val folderId = UUID.randomUUID()
+        val items = (1..6).map { id ->
+            BulkUploadItem(
+                id = id,
+                sourceUri = "content://test/texture_$id.png",
+                fileName = "texture_$id.png",
+                assetName = "texture_$id",
+                kind = UploadAssetKind.IMAGE,
+                status = BulkUploadItemStatus.QUOTED,
+                payloadBytes = byteArrayOf(1, 2, 3),
+                quote = AssetUploadQuote(
+                    assetType = "texture",
+                    inventoryType = "texture",
+                    assetTypeCode = 0,
+                    invTypeCode = 0,
+                    folderId = folderId,
+                    name = "texture_$id",
+                    description = "",
+                    nextOwnerMask = AssetUploadLogic.PERM_MOVE or AssetUploadLogic.PERM_COPY or AssetUploadLogic.PERM_TRANSFER,
+                    uploaderUrl = "https://sim.example.test/upload/$id",
+                    uploadPrice = 10,
+                ),
+            )
+        }
+        val batchQuoteState = BatchUploadQuoteState.Quoted(
+            itemQuotes = items.associate { it.id to requireNotNull(it.quote) },
+            totalPriceLinden = 60,
+            compatibleCount = items.size,
+        )
+        var confirmClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            isCompactHeight = true,
+                            viewportWidthDp = viewportWidth,
+                            selected = NavDestination.INVENTORY,
+                        ),
+                    ) {
+                        ThemedToolPanel(
+                            title = "Upload Asset",
+                            subtitle = "Bulk queue",
+                            compactHeightScrollAdaptive = true,
+                            footer = {
+                                BulkUploadBottomTray(
+                                    items = items,
+                                    batchQuoteState = batchQuoteState,
+                                    balanceLinden = 500,
+                                    hasUploadCap = true,
+                                    preparing = false,
+                                    onQuoteOrConfirmUpload = { confirmClicks++ },
+                                    onRetryFailed = {},
+                                    onRefreshBalance = {},
+                                )
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+                            BulkUploadStudioPane(
+                                items = items,
+                                thumbnails = emptyMap(),
+                                bulkBusy = false,
+                                initialFolderId = folderId,
+                                currentFolderDisplayName = "My Uploads",
+                                useCurrentFolder = true,
+                                permModify = true,
+                                permCopy = true,
+                                permTransfer = true,
+                                statusNotice = null,
+                                receipts = emptyList(),
+                                onAddPhotos = {},
+                                onAddFiles = {},
+                                onRenameItem = { _, _ -> },
+                                onToggleSkipItem = {},
+                                onRemoveItem = {},
+                                onClearQueue = {},
+                                onUseCurrentFolderChange = {},
+                                onToggleModify = {},
+                                onToggleCopy = {},
+                                onToggleTransfer = {},
+                                onCopyReceiptUuid = {},
+                                modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val confirmBtn = composeRule.onNodeWithTag("bulk_confirm_upload_btn")
+        val _ = confirmBtn.performScrollTo()
+        val _ = confirmBtn.assertIsDisplayed().assertIsEnabled()
+        val _ = confirmBtn.performClick()
+        assertEquals(1, confirmClicks)
     }
 
     private fun rectsIntersect(a: DpRect, b: DpRect): Boolean = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top

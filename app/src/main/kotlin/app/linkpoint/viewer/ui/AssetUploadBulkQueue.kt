@@ -1314,19 +1314,15 @@ internal fun BulkUploadBottomTray(
 }
 
 /**
- * Full bulk upload studio body (dual picker bar, scrollable queue + shared settings + receipts,
- * and sticky combined fee bottom tray) extracted out of [AssetUploadScreen] to keep composables
- * modular and within size ceilings.
+ * Full bulk upload studio body (dual picker bar, scrollable queue + shared settings + receipts)
+ * extracted out of [AssetUploadScreen] to keep composables modular and within size ceilings.
+ * The sticky combined fee bottom tray ([BulkUploadBottomTray]) is hosted in `ThemedToolPanel.footer`.
  */
 @Composable
 internal fun BulkUploadStudioPane(
     items: List<BulkUploadItem>,
     thumbnails: Map<Int, Bitmap>,
-    batchQuoteState: BatchUploadQuoteState,
-    balanceLinden: Int?,
-    hasUploadCap: Boolean,
     bulkBusy: Boolean,
-    bulkPreparing: Boolean,
     initialFolderId: UUID?,
     currentFolderDisplayName: String?,
     useCurrentFolder: Boolean,
@@ -1346,9 +1342,6 @@ internal fun BulkUploadStudioPane(
     onToggleCopy: () -> Unit,
     onToggleTransfer: () -> Unit,
     onCopyReceiptUuid: (UUID) -> Unit,
-    onQuoteOrConfirmUpload: () -> Unit,
-    onRetryFailed: () -> Unit,
-    onRefreshBalance: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1413,17 +1406,6 @@ internal fun BulkUploadStudioPane(
                 )
             }
         }
-
-        BulkUploadBottomTray(
-            items = items,
-            batchQuoteState = batchQuoteState,
-            balanceLinden = balanceLinden,
-            hasUploadCap = hasUploadCap,
-            preparing = bulkPreparing,
-            onQuoteOrConfirmUpload = onQuoteOrConfirmUpload,
-            onRetryFailed = onRetryFailed,
-            onRefreshBalance = onRefreshBalance,
-        )
     }
 }
 
