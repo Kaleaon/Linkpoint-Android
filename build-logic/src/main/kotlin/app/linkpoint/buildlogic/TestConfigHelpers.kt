@@ -5,33 +5,49 @@ import org.gradle.api.Action
 import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.Task
+import org.gradle.api.artifacts.Configuration
 import org.gradle.api.file.Directory
+import org.gradle.api.file.FileCollection
 import org.gradle.api.file.FileTreeElement
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.specs.Spec
 import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
-import org.gradle.api.tasks.Sync
-import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.testing.Test
+import org.gradle.api.tasks.testing.TestDescriptor
+import org.gradle.api.tasks.testing.TestListener
+import org.gradle.api.tasks.testing.TestResult
 import org.gradle.process.CommandLineArgumentProvider
+import org.slf4j.LoggerFactory
 import java.io.File
 import java.io.Serializable
 import java.lang.management.ManagementFactory
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 
 private const val MEMORY_CONSTRAINED_HOST_BYTES = 10L * 1024L * 1024L * 1024L
 const val SHARED_ROBOLECTRIC_DEPS_TASK_NAME = "prepareSharedRobolectricDependencies"
+const val SHARED_ROBOLECTRIC_DEPS_CONFIGURATION_NAME = "sharedRobolectricDependenciesElements"
+private const val SHARED_ROBOLECTRIC_DEPS_CONSUMER_CONFIGURATION_NAME = "sharedRobolectricDependencies"
 const val DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY = 300L
 const val DEFAULT_JVM_UNIT_TEST_FORK_EVERY = 150L
 const val DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE = "1024m"
 const val DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE = "512m"
 const val TEST_SHARD_INDEX_PROPERTY = "linkpoint.testShardIndex"
 const val TEST_SHARD_COUNT_PROPERTY = "linkpoint.testShardCount"
+const val TEST_SHARD_TIMING_MANIFEST_PROPERTY = "linkpoint.testShardTimingManifest"
+const val TEST_SHARD_MODE_PROPERTY = "linkpoint.testShardMode"
 const val ROBORAZZI_ONLY_PROPERTY = "linkpoint.roborazziOnly"
 const val EXCLUDE_ROBORAZZI_PROPERTY = "linkpoint.excludeRoborazzi"
+const val UNIT_TEST_METHOD_TIMEOUT_SECONDS_PROPERTY = "linkpoint.unitTestMethodTimeoutSeconds"
+const val DEFAULT_JVM_UNIT_TEST_METHOD_TIMEOUT_SECONDS = 30L
+const val DEFAULT_ANDROID_UNIT_TEST_METHOD_TIMEOUT_SECONDS = 60L
 
 val ROBORAZZI_TEST_CLASS_PATTERNS: List<String> =
     listOf(
@@ -118,15 +134,196 @@ fun canonicalTestShardKey(relativeClassPath: String): String {
     return withoutExtension.substringBefore('$')
 }
 
+fun normalizeTimingManifestKey(rawKey: String): String {
+    val trimmed = rawKey.trim().replace('\\', '/').trimStart('/')
+    val withoutExtension = trimmed.removeSuffix(".class").removeSuffix(".kt")
+    val outerOnly = withoutExtension.substringBefore('$')
+    return if ('/' in outerOnly) outerOnly else outerOnly.replace('.', '/')
+}
+
+private fun parseJsonStringLiteral(
+    text: String,
+    startIndex: Int,
+): Pair<String, Int>? {
+    if (startIndex >= text.length || text[startIndex] != '"') return null
+    val sb = StringBuilder()
+    var i = startIndex + 1
+    while (i < text.length) {
+        val ch = text[i]
+        when {
+            ch == '"' -> return sb.toString() to (i + 1)
+
+            ch == '\\' -> {
+                if (i + 1 >= text.length) return null
+                when (val esc = text[i + 1]) {
+                    '"', '\\', '/' -> {
+                        val _ = sb.append(esc)
+                        i += 2
+                    }
+
+                    'b' -> {
+                        val _ = sb.append('\b')
+                        i += 2
+                    }
+
+                    'f' -> {
+                        val _ = sb.append('\u000C')
+                        i += 2
+                    }
+
+                    'n' -> {
+                        val _ = sb.append('\n')
+                        i += 2
+                    }
+
+                    'r' -> {
+                        val _ = sb.append('\r')
+                        i += 2
+                    }
+
+                    't' -> {
+                        val _ = sb.append('\t')
+                        i += 2
+                    }
+
+                    'u' -> {
+                        if (i + 6 > text.length) return null
+                        val codePoint = text.substring(i + 2, i + 6).toIntOrNull(16) ?: return null
+                        val _ = sb.append(codePoint.toChar())
+                        i += 6
+                    }
+
+                    else -> return null
+                }
+            }
+
+            else -> {
+                val _ = sb.append(ch)
+                i += 1
+            }
+        }
+    }
+    return null
+}
+
+private fun skipJsonWhitespace(
+    text: String,
+    startIndex: Int,
+): Int {
+    var i = startIndex
+    while (i < text.length && text[i].isWhitespace()) {
+        i++
+    }
+    return i
+}
+
+/**
+ * Parses a JSON timing manifest containing a `"classTimingsSeconds": { "<canonicalKey>": <seconds>, ... }`
+ * object into a map from canonical shard keys to non-negative finite durations in seconds.
+ * Duplicate keys (e.g. from nested classes normalizing to the same outer class) are summed.
+ */
+fun parseTestShardTimingManifest(jsonText: String): Map<String, Double> {
+    val sectionMarker = "\"classTimingsSeconds\""
+    val markerIndex = jsonText.indexOf(sectionMarker)
+    if (markerIndex < 0) return emptyMap()
+    var i = skipJsonWhitespace(jsonText, markerIndex + sectionMarker.length)
+    if (i >= jsonText.length || jsonText[i] != ':') return emptyMap()
+    i = skipJsonWhitespace(jsonText, i + 1)
+    if (i >= jsonText.length || jsonText[i] != '{') return emptyMap()
+    i++
+
+    val result = LinkedHashMap<String, Double>()
+    while (i < jsonText.length) {
+        i = skipJsonWhitespace(jsonText, i)
+        if (i >= jsonText.length) break
+        if (jsonText[i] == '}') break
+        val parsedKey = parseJsonStringLiteral(jsonText, i) ?: break
+        val rawKey = parsedKey.first
+        i = skipJsonWhitespace(jsonText, parsedKey.second)
+        if (i >= jsonText.length || jsonText[i] != ':') break
+        i = skipJsonWhitespace(jsonText, i + 1)
+        val numStart = i
+        while (i < jsonText.length && jsonText[i] !in charArrayOf(',', '}', ' ', '\t', '\r', '\n')) {
+            i++
+        }
+        val duration = jsonText.substring(numStart, i).toDoubleOrNull()
+        val canonicalKey = normalizeTimingManifestKey(rawKey)
+        if (canonicalKey.isNotEmpty() && duration != null && duration.isFinite() && duration >= 0.0) {
+            val _ = result.merge(canonicalKey, duration, Double::plus)
+        }
+        i = skipJsonWhitespace(jsonText, i)
+        if (i < jsonText.length && jsonText[i] == ',') {
+            i++
+        }
+    }
+    return result
+}
+
+/**
+ * Deterministically assigns known test classes to shards using Longest-Processing-Time-First (LPT)
+ * bin packing: entries are sorted by duration descending with canonical key ascending as tie-breaker,
+ * and each class is assigned to the shard with the smallest accumulated duration (lowest shard index
+ * on ties).
+ */
+fun computeWeightedTestShardAssignments(
+    classTimingsSeconds: Map<String, Double>,
+    shardCount: Int,
+): Map<String, Int> {
+    require(shardCount >= 1) { "$TEST_SHARD_COUNT_PROPERTY must be >= 1, got $shardCount." }
+    if (classTimingsSeconds.isEmpty()) return emptyMap()
+
+    val normalized = LinkedHashMap<String, Double>(classTimingsSeconds.size)
+    for ((rawKey, duration) in classTimingsSeconds) {
+        if (!duration.isFinite() || duration < 0.0) continue
+        val key = normalizeTimingManifestKey(rawKey)
+        if (key.isEmpty()) continue
+        val _ = normalized.merge(key, duration, Double::plus)
+    }
+    if (normalized.isEmpty()) return emptyMap()
+
+    if (shardCount == 1) {
+        val single = LinkedHashMap<String, Int>(normalized.size)
+        for (key in normalized.keys.sorted()) {
+            val _ = single.put(key, 0)
+        }
+        return single
+    }
+
+    val sortedEntries =
+        normalized.entries.sortedWith(
+            compareByDescending<Map.Entry<String, Double>> { it.value }.thenBy { it.key },
+        )
+    val shardLoads = DoubleArray(shardCount)
+    val assignments = LinkedHashMap<String, Int>(sortedEntries.size)
+    for ((key, duration) in sortedEntries) {
+        var bestShard = 0
+        var bestLoad = shardLoads[0]
+        for (s in 1 until shardCount) {
+            if (shardLoads[s] < bestLoad) {
+                bestLoad = shardLoads[s]
+                bestShard = s
+            }
+        }
+        val _ = assignments.put(key, bestShard)
+        shardLoads[bestShard] += duration
+    }
+    return assignments
+}
+
 fun testShardForClass(
     relativeClassPath: String,
     shardCount: Int,
+    weightedAssignments: Map<String, Int> = emptyMap(),
 ): Int {
     require(shardCount >= 1) { "$TEST_SHARD_COUNT_PROPERTY must be >= 1, got $shardCount." }
     if (shardCount == 1) {
         return 0
     }
     val key = canonicalTestShardKey(relativeClassPath)
+    val weightedShard = weightedAssignments[key]
+    if (weightedShard != null && weightedShard in 0 until shardCount) {
+        return weightedShard
+    }
     var hash = FNV1A_64_OFFSET_BASIS
     for (i in key.indices) {
         hash = hash xor key[i].code.toLong()
@@ -138,8 +335,11 @@ fun testShardForClass(
 class TestShardExcludeSpec(
     private val shardIndex: Int,
     private val shardCount: Int,
+    weightedAssignments: Map<String, Int> = emptyMap(),
 ) : Spec<FileTreeElement>,
     Serializable {
+    private val weightedAssignments: LinkedHashMap<String, Int> = LinkedHashMap(weightedAssignments)
+
     init {
         require(shardCount >= 1) { "$TEST_SHARD_COUNT_PROPERTY must be >= 1, got $shardCount." }
         require(shardIndex in 0 until shardCount) {
@@ -155,21 +355,48 @@ class TestShardExcludeSpec(
         if (!path.endsWith(".class")) {
             return false
         }
-        return testShardForClass(path, shardCount) != shardIndex
+        return testShardForClass(path, shardCount, weightedAssignments) != shardIndex
     }
 
     companion object {
-        private const val serialVersionUID: Long = 1L
+        private const val serialVersionUID: Long = 2L
     }
 }
 
 fun configureTestSharding(
     test: Test,
     shard: TestShardConfig?,
+    timingManifestFile: File? = null,
+    timingManifestContent: String? = null,
 ) {
-    test.inputs.property("linkpoint.testShard", shard?.let { "${it.index}/${it.count}" } ?: "all")
+    val _ = test.inputs.property("linkpoint.testShard", shard?.let { "${it.index}/${it.count}" } ?: "all")
     if (shard != null) {
-        test.exclude(TestShardExcludeSpec(shard.index, shard.count))
+        val manifestText =
+            timingManifestContent
+                ?: timingManifestFile?.takeIf { it.isFile }?.readText(Charsets.UTF_8)
+        val timings = manifestText?.let { parseTestShardTimingManifest(it) }.orEmpty()
+        val weightedAssignments =
+            if (timings.isNotEmpty()) {
+                computeWeightedTestShardAssignments(timings, shard.count)
+            } else {
+                emptyMap()
+            }
+        if (timingManifestFile != null && timingManifestFile.isFile) {
+            val _ =
+                test.inputs
+                    .file(timingManifestFile)
+                    .withPropertyName(TEST_SHARD_TIMING_MANIFEST_PROPERTY)
+                    .withPathSensitivity(PathSensitivity.NONE)
+                    .normalizeLineEndings()
+        }
+        val _ =
+            test.inputs.property(
+                TEST_SHARD_MODE_PROPERTY,
+                if (weightedAssignments.isNotEmpty()) "weighted-lpt" else "fnv1a-64",
+            )
+        val _ = test.exclude(TestShardExcludeSpec(shard.index, shard.count, weightedAssignments))
+    } else {
+        val _ = test.inputs.property(TEST_SHARD_MODE_PROPERTY, "unsharded")
     }
 }
 
@@ -234,13 +461,48 @@ fun resolveConfiguredMaxConcurrentLibraryLintModules(
     return parsed
 }
 
-fun findSharedRobolectricDependenciesTask(project: Project): TaskProvider<Sync>? {
-    val rootTasks = project.rootProject.tasks
-    return if (SHARED_ROBOLECTRIC_DEPS_TASK_NAME in rootTasks.names) {
-        rootTasks.named(SHARED_ROBOLECTRIC_DEPS_TASK_NAME, Sync::class.java)
-    } else {
-        null
+fun resolveConfiguredMaxConcurrentKotlinCompileModules(
+    providers: ProviderFactory,
+    defaultMaxConcurrent: Int = 1,
+): Int {
+    val raw =
+        providers.gradleProperty("linkpoint.maxConcurrentKotlinCompileModules").orNull
+            ?: return defaultMaxConcurrent
+    val trimmed = raw.trim()
+    val parsed =
+        trimmed.toIntOrNull()
+            ?: throw GradleException(
+                "Invalid integer value '$raw' for linkpoint.maxConcurrentKotlinCompileModules.",
+            )
+    if (parsed < 1) {
+        throw GradleException(
+            "linkpoint.maxConcurrentKotlinCompileModules must be >= 1, got $parsed.",
+        )
     }
+    return parsed
+}
+
+fun createSharedRobolectricDependenciesConfiguration(project: Project): Configuration {
+    val existing = project.configurations.findByName(SHARED_ROBOLECTRIC_DEPS_CONSUMER_CONFIGURATION_NAME)
+    if (existing != null) {
+        return existing
+    }
+    val configuration =
+        project.configurations.create(SHARED_ROBOLECTRIC_DEPS_CONSUMER_CONFIGURATION_NAME) { config ->
+            config.isCanBeConsumed = false
+            config.isCanBeResolved = true
+        }
+    val _ =
+        project.dependencies.add(
+            configuration.name,
+            project.dependencies.project(
+                mapOf(
+                    "path" to ":",
+                    "configuration" to SHARED_ROBOLECTRIC_DEPS_CONFIGURATION_NAME,
+                ),
+            ),
+        )
+    return configuration
 }
 
 fun resolveConfiguredMaxTestForks(
@@ -285,6 +547,178 @@ fun resolveConfiguredUnitTestTimeoutMinutes(
         )
     }
     return parsed
+}
+
+fun resolveConfiguredUnitTestMethodTimeoutSeconds(
+    providers: ProviderFactory,
+    defaultSeconds: Long = DEFAULT_JVM_UNIT_TEST_METHOD_TIMEOUT_SECONDS,
+): Long {
+    val raw =
+        providers.gradleProperty(UNIT_TEST_METHOD_TIMEOUT_SECONDS_PROPERTY).orNull
+            ?: return defaultSeconds
+    val trimmed = raw.trim()
+    val parsed =
+        trimmed.toLongOrNull()
+            ?: throw GradleException(
+                "Invalid integer value '$raw' for $UNIT_TEST_METHOD_TIMEOUT_SECONDS_PROPERTY.",
+            )
+    if (parsed < 1L) {
+        throw GradleException(
+            "$UNIT_TEST_METHOD_TIMEOUT_SECONDS_PROPERTY must be >= 1, got $parsed.",
+        )
+    }
+    return parsed
+}
+
+class UnitTestMethodTimeoutWatchdogListener(
+    private val taskPath: String,
+    private val thresholdMillis: Long,
+) : TestListener,
+    Serializable {
+    @Transient
+    private var activeTests: ConcurrentHashMap<String, Long>? = null
+
+    @Transient
+    private var warnedTests: MutableSet<String>? = null
+
+    @Transient
+    private var scheduler: ScheduledExecutorService? = null
+
+    private fun ensureInitialized(): ConcurrentHashMap<String, Long> {
+        val existing = activeTests
+        if (existing != null) return existing
+        synchronized(this) {
+            var map = activeTests
+            if (map == null) {
+                map = ConcurrentHashMap()
+                activeTests = map
+                warnedTests = ConcurrentHashMap.newKeySet()
+            }
+            if (scheduler == null) {
+                val pollIntervalMillis = (thresholdMillis / 4L).coerceIn(1_000L, 5_000L)
+                val executor =
+                    Executors.newSingleThreadScheduledExecutor { runnable ->
+                        Thread(runnable, "linkpoint-test-watchdog-$taskPath").apply {
+                            isDaemon = true
+                        }
+                    }
+                val _ =
+                    executor.scheduleAtFixedRate(
+                        { checkActiveTests(System.nanoTime()) },
+                        pollIntervalMillis,
+                        pollIntervalMillis,
+                        TimeUnit.MILLISECONDS,
+                    )
+                scheduler = executor
+            }
+            return map
+        }
+    }
+
+    private fun descriptorKey(descriptor: TestDescriptor): String {
+        val className = descriptor.className ?: descriptor.parent?.name ?: "<unknown-class>"
+        return "$className.${descriptor.name}"
+    }
+
+    override fun beforeSuite(suite: TestDescriptor) {
+        if (suite.parent == null) {
+            val _ = ensureInitialized()
+        }
+    }
+
+    override fun afterSuite(
+        suite: TestDescriptor,
+        result: TestResult,
+    ) {
+        if (suite.parent == null) {
+            shutdown()
+        }
+    }
+
+    override fun beforeTest(testDescriptor: TestDescriptor) {
+        val map = ensureInitialized()
+        val _ = map.put(descriptorKey(testDescriptor), System.nanoTime())
+    }
+
+    override fun afterTest(
+        testDescriptor: TestDescriptor,
+        result: TestResult,
+    ) {
+        val key = descriptorKey(testDescriptor)
+        val startNanos = activeTests?.remove(key)
+        val wasWarned = warnedTests?.remove(key) == true
+        if (wasWarned && startNanos != null) {
+            val elapsedSeconds = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - startNanos)
+            LoggerFactory
+                .getLogger(UnitTestMethodTimeoutWatchdogListener::class.java)
+                .warn(
+                    "[unit-test-watchdog] {}: slow test {} finished with {} after {}s",
+                    taskPath,
+                    key,
+                    result.resultType,
+                    elapsedSeconds,
+                )
+        }
+    }
+
+    internal fun checkActiveTests(
+        nowNanos: Long,
+        sink: ((String) -> Unit)? = null,
+    ) {
+        val map = activeTests ?: return
+        val warned = warnedTests ?: return
+        val thresholdNanos = TimeUnit.MILLISECONDS.toNanos(thresholdMillis)
+        val thresholdSeconds = TimeUnit.MILLISECONDS.toSeconds(thresholdMillis)
+        val logger =
+            if (sink == null) {
+                LoggerFactory.getLogger(UnitTestMethodTimeoutWatchdogListener::class.java)
+            } else {
+                null
+            }
+        for ((testName, startNanos) in map.entries) {
+            val elapsedNanos = nowNanos - startNanos
+            if (elapsedNanos >= thresholdNanos && warned.add(testName)) {
+                val elapsedSeconds = TimeUnit.NANOSECONDS.toSeconds(elapsedNanos)
+                val message =
+                    "[unit-test-watchdog] $taskPath: test $testName has been running for " +
+                        "${elapsedSeconds}s (threshold=${thresholdSeconds}s)"
+                if (sink != null) {
+                    sink(message)
+                } else {
+                    logger?.warn(message)
+                }
+            }
+        }
+    }
+
+    internal fun shutdown() {
+        synchronized(this) {
+            val _ = scheduler?.shutdownNow()
+            scheduler = null
+            activeTests?.clear()
+            warnedTests?.clear()
+        }
+    }
+
+    companion object {
+        private const val serialVersionUID: Long = 1L
+    }
+}
+
+fun configureUnitTestMethodTimeoutWatchdog(
+    test: Test,
+    thresholdSeconds: Long,
+) {
+    require(thresholdSeconds >= 1L) {
+        "$UNIT_TEST_METHOD_TIMEOUT_SECONDS_PROPERTY must be >= 1, got $thresholdSeconds."
+    }
+    val _ = test.systemProperty(UNIT_TEST_METHOD_TIMEOUT_SECONDS_PROPERTY, thresholdSeconds.toString())
+    test.addTestListener(
+        UnitTestMethodTimeoutWatchdogListener(
+            taskPath = test.path,
+            thresholdMillis = TimeUnit.SECONDS.toMillis(thresholdSeconds),
+        ),
+    )
 }
 
 fun resolveConfiguredTestForkEvery(
@@ -352,13 +786,13 @@ fun configureAdaptiveMaxParallelForks(
 }
 
 class RobolectricOfflineArgProvider(
-    @get:InputDirectory
+    @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    val dependencyDir: Provider<File>,
+    val dependencyDirs: FileCollection,
 ) : CommandLineArgumentProvider {
     override fun asArguments(): Iterable<String> = listOf(
         "-Drobolectric.offline=true",
-        "-Drobolectric.dependency.dir=${dependencyDir.get().absolutePath}",
+        "-Drobolectric.dependency.dir=${dependencyDirs.singleFile.absolutePath}",
     )
 }
 

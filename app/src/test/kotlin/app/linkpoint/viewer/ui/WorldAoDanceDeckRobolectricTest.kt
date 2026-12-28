@@ -124,7 +124,7 @@ class WorldAoDanceDeckRobolectricTest {
         val dance1 = UUID.randomUUID()
         val dance2 = UUID.randomUUID()
         val folderId = UUID.randomUUID()
-        host.addDanceToDeck(
+        host.danceDeck.addDance(
             InventoryItem(
                 id = UUID.randomUUID(),
                 parentId = folderId,
@@ -135,7 +135,7 @@ class WorldAoDanceDeckRobolectricTest {
                 description = "",
             ),
         )
-        host.addDanceToDeck(
+        host.danceDeck.addDance(
             InventoryItem(
                 id = UUID.randomUUID(),
                 parentId = folderId,

@@ -68,7 +68,11 @@ class FriendsSearchAndSortComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("friends_search_input").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("friend_row_$aliceId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("friends_list")
+            .performScrollToNode(hasTestTag("friend_row_$bobId"))
         val _ = composeRule.onNodeWithTag("friend_row_$bobId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("friends_list")
+            .performScrollToNode(hasTestTag("friends_search_input"))
 
         // Filter to Bob only
         composeRule.onNodeWithTag("friends_search_input").performTextInput("bob")
@@ -86,7 +90,11 @@ class FriendsSearchAndSortComposeRobolectricTest {
         // Clear button restores full friends list
         val _ = composeRule.onNodeWithTag("friends_search_clear_button").performClick()
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("friends_list")
+            .performScrollToNode(hasTestTag("friend_row_$aliceId"))
         val _ = composeRule.onNodeWithTag("friend_row_$aliceId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("friends_list")
+            .performScrollToNode(hasTestTag("friend_row_$bobId"))
         val _ = composeRule.onNodeWithTag("friend_row_$bobId").assertIsDisplayed()
     }
 

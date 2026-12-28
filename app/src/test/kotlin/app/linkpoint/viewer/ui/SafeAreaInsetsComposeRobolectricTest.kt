@@ -21,7 +21,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -49,6 +48,7 @@ import androidx.core.graphics.Insets
 import androidx.core.graphics.createBitmap
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
@@ -758,7 +758,7 @@ class SafeAreaInsetsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val closeBounds = composeRule.onNodeWithTag("tool_panel_close").getUnclippedBoundsInRoot()
+        val closeBounds = composeRule.onNodeWithTag("default_themed_dialog_close").getUnclippedBoundsInRoot()
         val bodyBounds = composeRule.onNodeWithTag("default_themed_dialog_body").getUnclippedBoundsInRoot()
         val confirmBounds = composeRule.onNodeWithTag("default_themed_dialog_confirm").getUnclippedBoundsInRoot()
 
@@ -792,7 +792,7 @@ class SafeAreaInsetsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val closeBoundsWithIme = composeRule.onNodeWithTag("tool_panel_close").getUnclippedBoundsInRoot()
+        val closeBoundsWithIme = composeRule.onNodeWithTag("default_themed_dialog_close").getUnclippedBoundsInRoot()
         val confirmBoundsWithIme = composeRule.onNodeWithTag("default_themed_dialog_confirm").getUnclippedBoundsInRoot()
 
         assertTrue(
@@ -852,7 +852,7 @@ class SafeAreaInsetsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val closeBounds = composeRule.onNodeWithTag("tool_panel_close").getUnclippedBoundsInRoot()
+        val closeBounds = composeRule.onNodeWithTag("custom_props_dialog_close").getUnclippedBoundsInRoot()
         assertTrue(
             "Custom DialogProperties ThemedDialog close button top (${closeBounds.top}) must clear captionBar (44.dp)",
             closeBounds.top >= 43.dp,
@@ -1017,7 +1017,7 @@ class SafeAreaInsetsComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").assertIsDisplayed()
         val sheetBounds = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").getUnclippedBoundsInRoot()
-        val closeBounds = composeRule.onNodeWithTag("tool_panel_close").getUnclippedBoundsInRoot()
+        val closeBounds = composeRule.onNodeWithTag("trailing_sheet_close").getUnclippedBoundsInRoot()
         val footerBounds = composeRule.onNodeWithTag("trailing_sheet_footer").getUnclippedBoundsInRoot()
 
         // Full-height side sheet chrome stays flush with the top edge while header/close/footer clear insets.
@@ -1048,7 +1048,7 @@ class SafeAreaInsetsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val closeBoundsWithIme = composeRule.onNodeWithTag("tool_panel_close").getUnclippedBoundsInRoot()
+        val closeBoundsWithIme = composeRule.onNodeWithTag("trailing_sheet_close").getUnclippedBoundsInRoot()
         val footerBoundsWithIme = composeRule.onNodeWithTag("trailing_sheet_footer").getUnclippedBoundsInRoot()
 
         assertTrue(
@@ -1109,7 +1109,7 @@ class SafeAreaInsetsComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("adaptive_centered_modal").assertIsDisplayed()
         val modalBounds = composeRule.onNodeWithTag("adaptive_centered_modal").getUnclippedBoundsInRoot()
-        val closeBounds = composeRule.onNodeWithTag("tool_panel_close").getUnclippedBoundsInRoot()
+        val closeBounds = composeRule.onNodeWithTag("centered_modal_close").getUnclippedBoundsInRoot()
 
         assertTrue(
             "CENTERED_MODAL top (${modalBounds.top}) must clear captionBar (44.dp) + 24.dp outer padding",
@@ -1192,7 +1192,7 @@ class SafeAreaInsetsComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("adaptive_bottom_sheet").assertIsDisplayed()
         val sheetBounds = composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot()
-        val closeBounds = composeRule.onNodeWithTag("tool_panel_close").getUnclippedBoundsInRoot()
+        val closeBounds = composeRule.onNodeWithTag("bottom_sheet_close").getUnclippedBoundsInRoot()
         val footerBounds = composeRule.onNodeWithTag("bottom_sheet_footer").getUnclippedBoundsInRoot()
 
         assertEquals(
@@ -1227,7 +1227,7 @@ class SafeAreaInsetsComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val sheetBoundsWithIme = composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot()
-        val closeBoundsWithIme = composeRule.onNodeWithTag("tool_panel_close").getUnclippedBoundsInRoot()
+        val closeBoundsWithIme = composeRule.onNodeWithTag("bottom_sheet_close").getUnclippedBoundsInRoot()
         val footerBoundsWithIme = composeRule.onNodeWithTag("bottom_sheet_footer").getUnclippedBoundsInRoot()
 
         assertTrue(
@@ -1517,7 +1517,7 @@ class SafeAreaInsetsComposeRobolectricTest {
             composeRule.setContent {
                 hostView = LocalView.current
                 LinkpointTheme(palette = Palettes.ALL.first()) {
-                    val privacyShield by host.privacyShieldState.collectAsState()
+                    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
                     Box(Modifier.size(width = 520.dp, height = 360.dp)) {
                         TopOverlayStack(
                             host = host,

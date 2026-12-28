@@ -11,6 +11,16 @@
       "dense-pbr": "61646f096f4ea544a37a5277a40306313303261cb6c2e8bfe4005922410abf1f",
       "crowded-avatars": "6e2f8958ece776ff19e5367de9d66d94e5920096e3308f272a276dc30b2c52d1",
       "teleport-churn": "bd1ed4609fa718591dc3b121e17a5fd7c14e21adf4dbd3ad8320bd35a0ceaf69"
+    },
+    "pendingCalibration": {
+      "targetManifestSha256": "423871d1a026e429d9a3c64d1bdcd36a280fe6caee6b16a09fbe1040a75677d0",
+      "targetTierFingerprints": {
+        "sparse-baseline": "1de1b8a346df691c902201b2fcb26cbb94c32a5cb1073ded8b1781fc519999f1",
+        "dense-pbr": "e7adb288ab33fd8094fc9a23bc3adfee577d6f0779d628d9d33a3c9596ca66fa",
+        "crowded-avatars": "85221f43f6eeb266af8437086a0c9317864e37a0008f2308da09e0af74d1746b",
+        "teleport-churn": "db31f8a32662df86d3e3fa4bf8c23dbd4bf5027ac94f23e94e314b237d51696c"
+      },
+      "reason": "Pending measured baseline recalibration after enabling particle emitters (commit d7b18d6bc4) and adding textureDimensions in tools/ci/canonical_workloads.json."
     }
   },
   "defaults": {
