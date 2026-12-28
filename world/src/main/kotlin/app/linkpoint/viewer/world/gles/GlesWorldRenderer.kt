@@ -648,6 +648,7 @@ class GlesWorldRenderer(
     @Volatile internal var frustumCuller: FrustumCuller? = null
     internal val categoryBeaconCollector = CategoryBeaconCollector()
     internal var lastStructuralVersion = -1L
+    internal var lastJellyDollStateVersion = -1L
     internal var lastSyncedMouselook: Boolean = false
     internal var rlvaMaxAvatarDistanceMeters: Float? = null
     internal var rlvaCameraTextureOverride: app.linkpoint.core.tools.RlvaCameraTextureOverride? = null

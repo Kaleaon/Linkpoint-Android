@@ -88,7 +88,7 @@ internal object GlesAvatarSyncCoordinator {
      * Pure-Kotlin dynamic-geometry stepper backing [GlesWorldRenderer.GlesDynamicGeometryStepper.step]:
      * iterates only tracked [animatedDrawnIds] and [flexDrawnIds] instead of scanning every entry
      * in [drawn], and returns `true` only when `RetainedGlesDrawCache` must be invalidated
-     * (JellyDoll state transition or newly allocated/resized bone scratch arrays).
+     * (newly allocated/resized bone scratch arrays).
      */
     fun stepDynamicGeometry(
         drawn: Map<Long, GlesDrawnObject>,
@@ -197,13 +197,9 @@ internal object GlesAvatarSyncCoordinator {
                     updateObjectTransform(d, o, ownerEntry.worldPos, ownerEntry.worldRot, null, null)
                 }
                 val st = avatarTracker.stateFor(localId) ?: continue
-                if (d.appliedJellyDoll != st.jellyDolled) {
-                    d.appliedJellyDoll = st.jellyDolled
-                    drawCacheInvalidated = true
-                    onDynamicShadowMotion?.invoke()
-                }
                 val worldPos = ownerEntry?.worldPos ?: d.worldCenterPos
-                if ((d.appliedJellyDoll && !d.isGpuSkinned && d.faces.size == 1) ||
+                if (d.appliedJellyDoll ||
+                    d.geometryKind == "AvatarJellyDoll" ||
                     (
                         d.appliedPoseRevision >= 0L &&
                             (st.jellyDolled || (!d.isSelfAvatar && !isWithinReskinDistance(worldPos, d.isGpuSkinned)))
