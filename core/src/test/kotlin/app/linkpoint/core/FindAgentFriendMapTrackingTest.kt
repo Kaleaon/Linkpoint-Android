@@ -15,9 +15,6 @@ import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.tools.MapTiles
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -31,7 +28,7 @@ import java.util.UUID
 class FindAgentFriendMapTrackingTest {
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
 
-    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun scope() = liveIoTestScope()
 
     private fun login(sim: FakeSim, buddies: List<Buddy> = emptyList()) = LoginResult(
         agentId = sim.agent.toString(),

@@ -14,9 +14,6 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -283,7 +280,7 @@ class WearingLinkResolutionSessionTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(buildLogin(sim))
@@ -355,7 +352,7 @@ class WearingLinkResolutionSessionTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(buildLogin(sim))
@@ -410,7 +407,7 @@ class WearingLinkResolutionSessionTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             val notices = session.notices.recordIn(scope)
             try {
@@ -489,7 +486,7 @@ class WearingLinkResolutionSessionTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             val notices = session.notices.recordIn(scope)
             try {
@@ -602,7 +599,7 @@ class WearingLinkResolutionSessionTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             val notices = session.notices.recordIn(scope)
             try {
@@ -677,7 +674,7 @@ class WearingLinkResolutionSessionTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(buildLogin(sim))
@@ -745,7 +742,7 @@ class WearingLinkResolutionSessionTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(buildLogin(sim))
@@ -805,7 +802,7 @@ class WearingLinkResolutionSessionTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             val notices = session.notices.recordIn(scope)
             try {
@@ -919,7 +916,7 @@ class WearingLinkResolutionSessionTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(
@@ -1010,7 +1007,7 @@ class WearingLinkResolutionSessionTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(
@@ -1073,7 +1070,7 @@ class WearingLinkResolutionSessionTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(
@@ -1164,7 +1161,7 @@ class WearingLinkResolutionSessionTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(
@@ -1212,7 +1209,7 @@ class WearingLinkResolutionSessionTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(buildLogin(sim))
