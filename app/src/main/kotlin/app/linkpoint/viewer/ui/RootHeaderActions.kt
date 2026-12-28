@@ -174,6 +174,7 @@ internal fun HeaderActionIcons(
     showAppearance: Boolean = true,
     compactDesktop: Boolean = false,
     reservedLeadingWidthDp: Dp = 0.dp,
+    soundButtonVerticalInset: Dp = 0.dp,
 ) {
     val cs = MaterialTheme.colorScheme
     val coroutineScope = rememberCoroutineScope()
@@ -374,6 +375,23 @@ internal fun HeaderActionIcons(
                         .padding(end = 2.dp)
                         .defaultMinSize(minWidth = actionMinSize, minHeight = actionMinSize)
                         .minimumInteractiveComponentSize()
+                        .audioClickable(
+                            interactionSource = soundInteractionSource,
+                            indication = LocalIndication.current,
+                            role = Role.Button,
+                            sound = null,
+                            onClick = { showSoundSheet = true },
+                        ).semantics(mergeDescendants = true) {
+                            contentDescription = soundCd
+                            stateDescription = soundStateLabel
+                        }.testTag("topbar_sound_button")
+                        .then(
+                            if (soundButtonVerticalInset > 0.dp) {
+                                Modifier.padding(vertical = soundButtonVerticalInset)
+                            } else {
+                                Modifier
+                            },
+                        )
                         .clip(soundShape)
                         .background(soundContainerColor, soundShape)
                         .then(
@@ -395,17 +413,7 @@ internal fun HeaderActionIcons(
                                     shape = soundShape,
                                 )
                             },
-                        )
-                        .audioClickable(
-                            interactionSource = soundInteractionSource,
-                            indication = LocalIndication.current,
-                            role = Role.Button,
-                            sound = null,
-                            onClick = { showSoundSheet = true },
-                        ).semantics(mergeDescendants = true) {
-                            contentDescription = soundCd
-                            stateDescription = soundStateLabel
-                        }.testTag("topbar_sound_button"),
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -944,6 +952,7 @@ internal fun HeaderActionIcons(
     showAppearance: Boolean = true,
     compactDesktop: Boolean = false,
     reservedLeadingWidthDp: Dp = 0.dp,
+    soundButtonVerticalInset: Dp = 0.dp,
 ) {
     HeaderActionIcons(
         balance = state.balance,
@@ -960,6 +969,7 @@ internal fun HeaderActionIcons(
         showAppearance = showAppearance,
         compactDesktop = compactDesktop,
         reservedLeadingWidthDp = reservedLeadingWidthDp,
+        soundButtonVerticalInset = soundButtonVerticalInset,
     )
 }
 
