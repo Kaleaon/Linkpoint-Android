@@ -152,7 +152,7 @@ fun ThemedAlertDialog(
                 ) {
                     PanelLeadingDecoration(
                         badge = style.leadingBadge,
-                        accentColor = accentColor,
+                        accentColor = style.leadingBadgeColor,
                     )
                     if (icon != null) {
                         CompositionLocalProvider(LocalContentColor provides resolvedIconColor) {

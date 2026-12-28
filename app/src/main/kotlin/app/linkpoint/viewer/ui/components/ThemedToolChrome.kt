@@ -174,6 +174,7 @@ internal data class PanelChromeStyle(
     val topStripHeight: Dp = 0.dp,
     val spine: PanelSpineStyle = PanelSpineStyle.NONE,
     val leadingBadge: PanelLeadingBadge = PanelLeadingBadge.NONE,
+    val leadingBadgeColor: Color,
     val headerBackground: Color = Color.Transparent,
     val useMacAquaPinstripeHeader: Boolean = false,
     val headerPadding: PaddingValues,
@@ -501,6 +502,21 @@ internal fun panelChromeStyle(
 
         else -> colorScheme.onSurfaceVariant
     }
+    val leadingBadgeColor = when {
+        pack.navChrome == NavChrome.ORBITAL_HUD && glassEnabled -> ColorContrast.ensureMinContrastAgainstAll(
+            accentColor,
+            orbitalHeaderEnvelope,
+            resolved.chromeFloor,
+        )
+
+        pack.navChrome == NavChrome.ORBITAL_HUD -> ColorContrast.ensureMinContrast(
+            accentColor,
+            orbitalHeaderBg,
+            resolved.chromeFloor,
+        )
+
+        else -> accentColor
+    }
     val bodyPad = pack.spacingUnit.coerceIn(8.dp, 16.dp)
     val bodyGap = if (resolved.look.gap <= 0.dp) {
         resolved.densityTokens.listSpacing.coerceIn(6.dp, 12.dp)
@@ -532,6 +548,7 @@ internal fun panelChromeStyle(
         topStripHeight = topStripHeight,
         spine = spine,
         leadingBadge = leadingBadge,
+        leadingBadgeColor = leadingBadgeColor,
         headerBackground = headerBackground,
         useMacAquaPinstripeHeader = pack.navChrome == NavChrome.MAC_AQUA,
         headerPadding = when {
@@ -1410,7 +1427,7 @@ internal fun PanelChromeHeader(
             } else {
                 PanelLeadingDecoration(
                     badge = style.leadingBadge,
-                    accentColor = accentColor,
+                    accentColor = style.leadingBadgeColor,
                 )
             }
             val horizontalBleed = if (hasFocusableHeaderPadding) {
