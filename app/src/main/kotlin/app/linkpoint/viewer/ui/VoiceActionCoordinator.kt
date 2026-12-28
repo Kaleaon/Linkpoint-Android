@@ -532,11 +532,20 @@ private fun VoiceCaptionModelDownloadBanner(
                         .testTag("voice_captions_model_download_low_storage"),
                 )
             } else if (prompt.wifiOnlyEnabled && prompt.isMeteredConnection) {
-                Text(
-                    text = stringResource(R.string.social_voice_captions_model_download_metered),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("voice_captions_model_download_metered"),
+                // Mirror c1200: metered-connection download note ->
+                // ThemedInline WARNING assertive, incumbent bodySmall
+                // explicit, existing string/tag kept, no bottom
+                // action (confirm/dismiss chips remain siblings).
+                ThemedInlineStatusBanner(
+                    message = stringResource(
+                        R.string.social_voice_captions_model_download_metered,
+                    ),
+                    tone = StatusBadgeTone.WARNING,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Assertive,
+                    modifier = Modifier.testTag(
+                        "voice_captions_model_download_metered",
+                    ),
                 )
             }
             ThemedFlowActionRow(
