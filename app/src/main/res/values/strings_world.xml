@@ -1299,6 +1299,7 @@
     <string name="world_animation_explorer_title">Animation Explorer</string>
     <string name="world_animation_explorer_unknown_source">Unknown source</string>
     <string name="world_ao_add_animation_chip">Add Animation</string>
+    <string name="world_ao_body_attachment_fallback">Body Attachment AO</string>
     <string name="world_ao_client_enabled_summary">Overrides Stand, Walk, Run, Fly, Hover, and Sit without scripted HUDs</string>
     <string name="world_ao_client_enabled_title">Client-Side AO Enabled</string>
     <string name="world_ao_confirm_delete_set_message">Permanently deletes the \"%1$s\" Animation Overrider set and its slot assignments.</string>
@@ -1365,6 +1366,7 @@
     <string name="world_ao_rename_set_title">Rename AO Set</string>
     <string name="world_ao_section_animation_slots">Animation Slots</string>
     <string name="world_ao_section_sets">AO Sets</string>
+    <string name="world_ao_server_override_fallback">Server-side AO</string>
     <string name="world_ao_shuffle_chip">Shuffle</string>
     <string name="world_ao_sit_mode_always">Always</string>
     <string name="world_ao_sit_mode_always_summary">Always plays AO sit, even on scripted furniture and poseballs</string>
@@ -1373,6 +1375,7 @@
     <string name="world_ao_sit_mode_smart">Smart</string>
     <string name="world_ao_sit_mode_smart_summary">Uses AO sit on unscripted seats; yields to scripted furniture</string>
     <string name="world_ao_stop_preview_anim_cd">Stop local preview of %1$s</string>
+    <string name="world_ao_subtitle_body_ao_conflict">%1$s · %2$s · Body AO conflict (%3$s)</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD conflict (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Paused in Mouselook</string>
     <string name="world_ao_subtitle_no_override">Active · %1$s (no override assigned)</string>
@@ -1381,6 +1384,7 @@
         <item quantity="other">Off · %1$s (%2$d anims)</item>
     </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">Paused on furniture sit</string>
+    <string name="world_ao_subtitle_server_ao_conflict">%1$s · %2$s · Server AO conflict (%3$s)</string>
     <string name="world_ao_subtitle_yielded">Yielded to %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Yielded to scripted furniture</string>
     <string name="world_ao_subtitle_yielded_furniture_named">Yielded to %1$s</string>
@@ -1388,8 +1392,8 @@
     <string name="world_ao_tab_slots">AO Slots</string>
     <string name="world_ao_transport_idle_format">Active: %1$s</string>
     <string name="world_ao_transport_off">Client AO Off</string>
-    <string name="world_ao_yield_hud_summary">Pauses client AO when a worn scripted HUD animates your avatar</string>
-    <string name="world_ao_yield_hud_title">Yield to Worn HUD AO</string>
+    <string name="world_ao_yield_hud_summary">Pauses client AO when a worn HUD, body-attachment AO, or server-side override animates your avatar</string>
+    <string name="world_ao_yield_hud_title">Yield to External AO</string>
     <string name="world_area_search_action_clear_beacon">Clear beacon</string>
     <string name="world_area_search_action_derez">Derez</string>
     <string name="world_area_search_action_deselect">Deselect</string>
@@ -1953,6 +1957,7 @@
     <string name="world_build_studio_base_material_load_failed">Failed to load base material asset.</string>
     <string name="world_build_studio_blank">Blank</string>
     <string name="world_build_studio_blank_texture_name">Blank Texture</string>
+    <string name="world_build_studio_box_select">Box Select</string>
     <string name="world_build_studio_browse">Browse</string>
     <string name="world_build_studio_bulk_content_perms_all">All</string>
     <string name="world_build_studio_bulk_content_perms_apply">Apply to Matching Items</string>
@@ -2036,9 +2041,14 @@
     <string name="world_build_studio_close">Close</string>
     <string name="world_build_studio_copy_all_to_inventory">Copy All to Inventory</string>
     <string name="world_build_studio_copy_and_wear">Copy &amp; Wear</string>
+    <string name="world_build_studio_copy_center">Center Copy</string>
     <string name="world_build_studio_copy_face">Copy Face</string>
+    <string name="world_build_studio_copy_keep_tool">Keep Tool Selected</string>
+    <string name="world_build_studio_copy_pill_hint">Tap a surface to copy selection</string>
     <string name="world_build_studio_copy_position_cd">Copy position</string>
+    <string name="world_build_studio_copy_rotate">Rotate Copy</string>
     <string name="world_build_studio_copy_rotation_cd">Copy rotation</string>
+    <string name="world_build_studio_copy_selection">Copy Selection</string>
     <string name="world_build_studio_copy_shape">Copy Shape</string>
     <string name="world_build_studio_copy_size_cd">Copy size</string>
     <string name="world_build_studio_copy_to_inventory_failed">Could not copy %1$s to Inventory.</string>
@@ -2250,6 +2260,9 @@
     <string name="world_build_studio_mapping">Mapping</string>
     <string name="world_build_studio_mapping_default">Default</string>
     <string name="world_build_studio_mapping_planar">Planar</string>
+    <string name="world_build_studio_marquee_none_found">No eligible objects in selection box</string>
+    <string name="world_build_studio_marquee_pill_drag">Drag to box-select</string>
+    <string name="world_build_studio_marquee_pill_drag_count">Drag to box-select · %1$d selected</string>
     <string name="world_build_studio_max_select_distance_label">Max select distance (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">Enter a value between 1 and 256</string>
     <string name="world_build_studio_max_select_distance_range_hint">Range: 1 to 256 m from avatar</string>
@@ -2632,12 +2645,17 @@
     <string name="world_build_studio_status_added_item">Added %1$s</string>
     <string name="world_build_studio_status_applied_base_material">Applied base material to %1$s</string>
     <string name="world_build_studio_status_applied_transform">Applied transform &amp; rotation</string>
+    <string name="world_build_studio_status_box_select_off">Box Select off</string>
+    <string name="world_build_studio_status_box_select_on">Box Select active — drag across viewport to select</string>
     <string name="world_build_studio_status_changed_shape">Changed shape to %1$s</string>
     <string name="world_build_studio_status_cleared_multi_select">Cleared multi-select</string>
     <string name="world_build_studio_status_cleared_pbr_override">Cleared PBR override on %1$s</string>
     <string name="world_build_studio_status_commit_pbr_failed">Commit failed for %1$s. Reverted to last saved values.</string>
     <string name="world_build_studio_status_committed_pbr_override">Committed PBR override to %1$s</string>
+    <string name="world_build_studio_status_copied_selection">Copied selection onto surface</string>
     <string name="world_build_studio_status_copied_to_inventory">Copied %1$s to Inventory</string>
+    <string name="world_build_studio_status_copy_selection_off">Copy Selection off</string>
+    <string name="world_build_studio_status_copy_selection_on">Copy Selection active — tap a surface to rez copies</string>
     <string name="world_build_studio_status_created_new_script">Created New Script in prim</string>
     <string name="world_build_studio_status_delink_requested">Delink requested</string>
     <string name="world_build_studio_status_duplicated_object">Duplicated object</string>
@@ -3099,9 +3117,9 @@
         <item quantity="other">%1$d selected</item>
     </plurals>
     <string name="world_gestures_clear_search_cd">Clear search</string>
+    <string name="world_gestures_create_unavailable_banner">New gestures cannot be created yet — your gestures folder is not available.</string>
     <string name="world_gestures_deactivate_cd">Deactivate %1$s</string>
     <string name="world_gestures_disabled_banner">Gestures are muted. Chat triggers and playback are paused while your active gestures stay saved.</string>
-    <string name="world_gestures_create_unavailable_banner">New gestures cannot be created yet — your gestures folder is not available.</string>
     <string name="world_gestures_dismiss_error_cd">Dismiss error</string>
     <string name="world_gestures_done_selecting">Done</string>
     <string name="world_gestures_empty_active_title">No active gestures</string>

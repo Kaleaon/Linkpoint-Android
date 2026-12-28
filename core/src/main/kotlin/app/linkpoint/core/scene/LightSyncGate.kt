@@ -11,6 +11,7 @@ package app.linkpoint.core.scene
 class LightSyncGate {
     private var synced = false
     private var lastSceneVersion = Long.MIN_VALUE
+    private var lastDynamicLightRevision = Long.MIN_VALUE
     private var lastCamX = Float.NaN
     private var lastCamY = Float.NaN
     private var lastCamZ = Float.NaN
@@ -55,10 +56,12 @@ class LightSyncGate {
         maxPointShadows: Int = 0,
         pointShadowMapSize: Int = POINT_SHADOW_MAP_SIZE_MIN,
         thermalThrottling: Boolean = false,
+        dynamicLightRevision: Long = 0L,
     ): Boolean {
         if (!synced || hasActiveFades) return true
         if (hasPendingProjectorTextures && allowPendingProjectorRetry) return true
         return sceneVersion != lastSceneVersion ||
+            dynamicLightRevision != lastDynamicLightRevision ||
             camX != lastCamX ||
             camY != lastCamY ||
             camZ != lastCamZ ||
@@ -97,9 +100,11 @@ class LightSyncGate {
         maxPointShadows: Int = 0,
         pointShadowMapSize: Int = POINT_SHADOW_MAP_SIZE_MIN,
         thermalThrottling: Boolean = false,
+        dynamicLightRevision: Long = 0L,
     ) {
         synced = true
         lastSceneVersion = sceneVersion
+        lastDynamicLightRevision = dynamicLightRevision
         lastCamX = camX
         lastCamY = camY
         lastCamZ = camZ
