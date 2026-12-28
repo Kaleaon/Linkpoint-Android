@@ -4,10 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,11 +22,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -34,6 +39,7 @@ import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.chat.PendingModelDownloadPrompt
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -65,6 +71,29 @@ internal fun InlineTranslationFooter(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    InlineTranslationFooter(
+        tagPrefix = "chat_translation",
+        tagKey = messageId.toString(),
+        state = state,
+        onToggleOriginal = onToggleOriginal,
+        onRetry = onRetry,
+        modifier = modifier,
+    )
+}
+
+/**
+ * Reusable inline translation footer supporting both chat messages and string-keyed reader
+ * surfaces (notecards, resident biographies, and script dialogs) with >= 48dp touch targets.
+ */
+@Composable
+internal fun InlineTranslationFooter(
+    tagPrefix: String,
+    tagKey: String,
+    state: MessageTranslationState,
+    onToggleOriginal: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val cs = MaterialTheme.colorScheme
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -80,7 +109,7 @@ internal fun InlineTranslationFooter(
                     labelStyle = MaterialTheme.typography.labelSmall,
                     labelColor = cs.onSurfaceVariant,
                     contentPadding = PaddingValues(top = 4.dp),
-                    modifier = Modifier.testTag("chat_translation_loading_$messageId"),
+                    modifier = Modifier.testTag("${tagPrefix}_loading_$tagKey"),
                 )
             }
 
@@ -104,7 +133,7 @@ internal fun InlineTranslationFooter(
                         .semantics(mergeDescendants = true) {
                             contentDescription = "$translatedPrefix. $toggleLabel"
                         }
-                        .testTag("chat_translation_toggle_$messageId"),
+                        .testTag("${tagPrefix}_toggle_$tagKey"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
@@ -131,7 +160,7 @@ internal fun InlineTranslationFooter(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 2.dp)
-                        .testTag("chat_translation_error_$messageId"),
+                        .testTag("${tagPrefix}_error_$tagKey"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -139,7 +168,7 @@ internal fun InlineTranslationFooter(
                         text = state.message,
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.error,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
@@ -149,7 +178,7 @@ internal fun InlineTranslationFooter(
                         contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("chat_translation_retry_$messageId"),
+                            .testTag("${tagPrefix}_retry_$tagKey"),
                     ) {
                         Text(
                             text = stringResource(R.string.social_chat_translation_retry),
@@ -159,6 +188,143 @@ internal fun InlineTranslationFooter(
                 }
             }
         }
+    }
+}
+
+/**
+ * Reusable on-demand translatable text block for non-chat reader surfaces (notecards, resident
+ * profiles, and script dialog prompts). Provides a Translate trigger, loading indicator, error
+ * retry action, and [InlineTranslationFooter] toggle with >= 48dp accessible touch targets.
+ */
+@Composable
+internal fun TranslatableTextBlock(
+    contentKey: String,
+    rawText: String,
+    translationState: MessageTranslationState?,
+    onTranslate: () -> Unit,
+    onToggleOriginal: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    textModifier: Modifier = Modifier,
+    textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
+    textColor: Color = MaterialTheme.colorScheme.onSurface,
+    selectable: Boolean = false,
+) {
+    val canTranslate = remember(rawText) {
+        !TranslationExclusionPolicy.shouldExclude(rawText, excludeSlashCommands = false)
+    }
+    val displayText = when (translationState) {
+        is MessageTranslationState.Translated -> if (translationState.showingOriginal) {
+            rawText
+        } else {
+            translationState.translatedText
+        }
+
+        else -> rawText
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+    ) {
+        if (selectable) {
+            SelectionContainer {
+                Text(
+                    text = displayText,
+                    style = textStyle,
+                    color = textColor,
+                    modifier = textModifier,
+                )
+            }
+        } else {
+            Text(
+                text = displayText,
+                style = textStyle,
+                color = textColor,
+                modifier = textModifier,
+            )
+        }
+
+        if (canTranslate) {
+            if (translationState == null) {
+                ThemedButton(
+                    onClick = onTranslate,
+                    variant = ThemedButtonVariant.TEXT,
+                    contentPadding = LocalLinkpointDensity.current.microContentPadding,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("reader_translate_button_$contentKey"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.System.Locale,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                    Text(
+                        text = stringResource(R.string.social_chat_translate_action),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            } else {
+                InlineTranslationFooter(
+                    tagPrefix = "reader_translation",
+                    tagKey = contentKey,
+                    state = translationState,
+                    onToggleOriginal = onToggleOriginal,
+                    onRetry = onRetry,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Convenience overload of [TranslatableTextBlock] wired directly to a [ChatTranslationController].
+ */
+@Composable
+internal fun TranslatableTextBlock(
+    contentKey: String,
+    rawText: String,
+    controller: ChatTranslationController,
+    modifier: Modifier = Modifier,
+    textModifier: Modifier = Modifier,
+    textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
+    textColor: Color = MaterialTheme.colorScheme.onSurface,
+    selectable: Boolean = false,
+) {
+    val contentStates by controller.contentStates.collectAsStateWithLifecycle()
+    TranslatableTextBlock(
+        contentKey = contentKey,
+        rawText = rawText,
+        translationState = contentStates[contentKey],
+        onTranslate = { controller.translateContent(contentKey, rawText) },
+        onToggleOriginal = { controller.toggleContentOriginal(contentKey) },
+        onRetry = { controller.translateContent(contentKey, rawText) },
+        modifier = modifier,
+        textModifier = textModifier,
+        textStyle = textStyle,
+        textColor = textColor,
+        selectable = selectable,
+    )
+}
+
+/**
+ * Surfaces [ModelDownloadConfirmationDialog] whenever a non-chat reader surface triggers a
+ * pending offline language pack download prompt (`prompt.contentKey != null`).
+ */
+@Composable
+internal fun ReaderModelDownloadConfirmationHost(
+    controller: ChatTranslationController,
+) {
+    val pendingDownloadPrompt by controller.pendingDownloadPrompt.collectAsStateWithLifecycle()
+    val readerPrompt = pendingDownloadPrompt?.takeIf { it.contentKey != null }
+    readerPrompt?.let { prompt ->
+        ModelDownloadConfirmationDialog(
+            prompt = prompt,
+            onConfirm = { controller.confirmPendingModelDownload(allowMetered = true) },
+            onDismiss = { controller.dismissPendingModelDownload() },
+        )
     }
 }
 

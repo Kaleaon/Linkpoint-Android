@@ -93,11 +93,13 @@ class RlvaImComposerGuardRobolectricTest {
             assertFalse(isRlvaImSendBlocked(host, blockedPeer, "Governor Linden"))
             assertTrue(isRlvaImSendBlocked(host, blockedPeer, "Blocked Resident"))
 
-            // 5. Targeted @sendim:<uuid>=n blocks only the targeted resident.
+            // 5. Parameterized @sendim:<uuid>=n exempts the resident under @sendim=n and clears with =rem.
             host.session.rlva.clearAll()
-            val _ = host.session.rlva.processCommand(collarId, "Collar", "@sendim:$blockedPeer=n")
+            val _ = host.session.rlva.processCommand(collarId, "Collar", "@sendim=n,sendim:$exemptPeer=n")
             assertTrue(isRlvaImSendBlocked(host, blockedPeer, "Blocked Resident"))
-            assertFalse(isRlvaImSendBlocked(host, exemptPeer, "Other Resident"))
+            assertFalse(isRlvaImSendBlocked(host, exemptPeer, "Exempt Resident"))
+            val _ = host.session.rlva.processCommand(collarId, "Collar", "@sendim:$exemptPeer=rem")
+            assertTrue(isRlvaImSendBlocked(host, exemptPeer, "Exempt Resident"))
         } finally {
             host.close()
         }

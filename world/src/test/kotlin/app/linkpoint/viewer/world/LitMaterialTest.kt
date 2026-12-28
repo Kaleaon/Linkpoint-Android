@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.core.scene.VisualComfortSettings
 import app.linkpoint.viewer.world.LitMaterial.LitVariant
 import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import org.junit.Assert.assertEquals
@@ -1986,5 +1987,22 @@ class LitMaterialTest {
 
         assertEquals(0f, TextureRebindLogic.resolveRebindUseFlag(false, true, "uUseTransmissionThicknessMap", false)!!, 1e-6f)
         assertEquals(1f, TextureRebindLogic.resolveRebindUseFlag(true, true, "uUseTransmissionThicknessMap", false)!!, 1e-6f)
+    }
+
+    @Test
+    fun resolveLitEmissiveClampsHdrEmissiveUnderVisualComfortGlareCeiling() {
+        val hdrPbr = ResolvedPbr.resolve(null, null).copy(
+            emissive = floatArrayOf(1f, 0.8f, 0.6f),
+            emissiveStrength = 10f,
+        )
+        val off = LitMaterial.resolveLitEmissive(hdrPbr, VisualComfortSettings.OFF)
+        val comfort = LitMaterial.resolveLitEmissive(hdrPbr, VisualComfortSettings.COMFORT)
+        val strict = LitMaterial.resolveLitEmissive(hdrPbr, VisualComfortSettings.STRICT)
+
+        assertEquals(10f, off[0], 1e-4f)
+        assertEquals(VisualComfortSettings.COMFORT.maxEmissiveStrength, comfort[0], 1e-4f)
+        assertEquals(VisualComfortSettings.STRICT.maxEmissiveStrength, strict[0], 1e-4f)
+        assertTrue(comfort[0] < off[0])
+        assertTrue(strict[0] < comfort[0])
     }
 }

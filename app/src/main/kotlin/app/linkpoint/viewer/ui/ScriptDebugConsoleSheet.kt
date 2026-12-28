@@ -7,17 +7,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material3.Icon
@@ -25,29 +31,38 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ScriptDebugEntry
+import app.linkpoint.core.model.ScriptDebugMessageKind
 import app.linkpoint.core.model.ScriptDebugObjectGroup
 import app.linkpoint.core.model.ScriptDebugState
+import app.linkpoint.core.net.ChatType
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.LslChannelMacro
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -63,17 +78,23 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
@@ -117,19 +138,45 @@ internal fun formatScriptDebugCopyPayload(
     locale: Locale = Locale.getDefault(),
 ): String = entries.joinToString("\n") { entry ->
     val ts = formatScriptDebugTimestamp(entry.timestampMs, zoneId, locale)
-    val (x, y, z) = roundedScriptDebugCoords(entry.position)
-    "[$ts] ${entry.objectName} ($x, $y, $z): ${entry.message}"
+    if (entry.kind == ScriptDebugMessageKind.OUTBOUND_COMMAND) {
+        val ch = entry.channel ?: 0
+        "[$ts] ${entry.objectName} -> /$ch: ${entry.message}"
+    } else {
+        val (x, y, z) = roundedScriptDebugCoords(entry.position)
+        "[$ts] ${entry.objectName} ($x, $y, $z): ${entry.message}"
+    }
+}
+
+private enum class ScriptDebugKindFilter(
+    val kind: ScriptDebugMessageKind?,
+    val testTag: String,
+) {
+    ALL(null, "script_debug_filter_all"),
+    ERRORS(ScriptDebugMessageKind.DEBUG_ERROR, "script_debug_filter_errors"),
+    OWNER_SAY(ScriptDebugMessageKind.OWNER_SAY, "script_debug_filter_owner_say"),
+    OBJECTS(ScriptDebugMessageKind.OBJECT_CHAT, "script_debug_filter_objects"),
+    SENT(ScriptDebugMessageKind.OUTBOUND_COMMAND, "script_debug_filter_sent"),
+}
+
+private fun nextConsoleChatType(current: Int): Int = when (current) {
+    ChatType.NORMAL -> ChatType.SHOUT
+    ChatType.SHOUT -> ChatType.WHISPER
+    else -> ChatType.NORMAL
 }
 
 /**
- * Docked Script Debug console sheet hosted inside `WorldScreen`'s `DOCKED_VIEWPORT` container.
+ * Unified docked Script & LSL Console sheet hosted inside `WorldScreen`'s `DOCKED_VIEWPORT`
+ * container.
  *
- * Mirrors Second Life / Firestorm `LLFloaterScriptDebug` workflows on mobile:
- * - `All (N)` tab plus one tab per offending object with name and rounded `(x, y, z)` coordinates
- * - One-tap `Inspect` (opening `BuildStudioSheet` on `BuildStudioTab.CONTENTS` when in scene),
- *   `Mute` (`ViewerSession.muteEntity`), `Copy`, and `Clear tab` / `Clear all`
- * - Timestamped monospace log list with warning-accent styling and per-line copy
- * - Persistent switches for `Mirror to local chat` and `Clear on close`
+ * Combines `DEBUG_CHANNEL` errors, `llOwnerSay`, object chat, and outbound LSL channel commands:
+ * - `All (N)` tab plus one tab per source prim with name and rounded `(x, y, z)` coordinates
+ * - Message-kind filter chips (`All`, `Errors`, `OwnerSay`, `Objects`, `Sent`)
+ * - One-tap `Inspect`, `Mute`, `Copy`, and `Clear tab` / `Clear all`
+ * - Timestamped monospace log list with kind-specific badges and per-line copy
+ * - Persistent switches for `Mirror to local chat`, `Mirror object chat to local chat`, and `Clear on close`
+ * - Horizontal saved macro strip (tap to send, long-press to delete, `+ Save` to pin)
+ * - Bottom LSL channel command composer with editable signed integer channel, Whisper/Say/Shout
+ *   selector, and per-channel Up/Down history recall
  */
 @Composable
 fun ScriptDebugConsoleSheet(
@@ -151,15 +198,42 @@ fun ScriptDebugConsoleSheet(
     collapsedOverride: Boolean? = null,
     onToggleCollapsedOverride: (() -> Unit)? = null,
     onCopyText: ((String) -> Unit)? = null,
+    mirrorObjectChatToLocalChat: Boolean = true,
+    onToggleMirrorObjectChatToLocalChat: (Boolean) -> Unit = {},
+    macros: List<LslChannelMacro> = emptyList(),
+    onAddMacro: (label: String, channel: Int, payload: String, chatType: Int) -> Unit = { _, _, _, _ -> },
+    onRemoveMacro: (String) -> Unit = {},
+    onSendCommand: (channel: Int, payload: String, chatType: Int) -> Boolean = { _, _, _ -> false },
+    canSendCommands: Boolean = true,
+    initialChannel: Int = 1,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
     val context = LocalContext.current
 
     var localCollapsed by remember { mutableStateOf(false) }
     val collapsed = collapsedOverride ?: localCollapsed
     val toggleCollapsed = onToggleCollapsedOverride ?: { localCollapsed = !localCollapsed }
+
+    var selectedKindFilter by remember { mutableStateOf(ScriptDebugKindFilter.ALL) }
+    var activeChannel by remember { mutableIntStateOf(initialChannel) }
+    var activeChatType by remember { mutableIntStateOf(ChatType.NORMAL) }
+    var commandInput by remember { mutableStateOf("") }
+    var lastSentPayload by remember { mutableStateOf("") }
+
+    val channelHistory = state.historyForChannel(activeChannel)
+    var historyIndex by remember(activeChannel, channelHistory.size) {
+        mutableIntStateOf(channelHistory.size)
+    }
+
+    var showChannelDialog by remember { mutableStateOf(false) }
+    var channelDraft by remember { mutableStateOf(activeChannel.toString()) }
+
+    var showSaveMacroDialog by remember { mutableStateOf(false) }
+    var macroLabelDraft by remember { mutableStateOf("") }
+    var macroPayloadDraft by remember { mutableStateOf("") }
 
     var copiedFeedback by remember { mutableStateOf(false) }
     AccessibleAutoDismissEffect(
@@ -169,6 +243,16 @@ fun ScriptDebugConsoleSheet(
         containsText = true,
         containsControls = false,
         onDismiss = { copiedFeedback = false },
+    )
+
+    var macroDeletedFeedback by remember { mutableStateOf(false) }
+    AccessibleAutoDismissEffect(
+        key = macroDeletedFeedback,
+        active = macroDeletedFeedback,
+        baseTimeoutMs = 2_000L,
+        containsText = true,
+        containsControls = false,
+        onDismiss = { macroDeletedFeedback = false },
     )
 
     val copyToClipboard: (String) -> Unit = { payload ->
@@ -181,6 +265,18 @@ fun ScriptDebugConsoleSheet(
         copiedFeedback = true
     }
 
+    val submitCommand: () -> Unit = {
+        val trimmed = commandInput.trim()
+        if (canSendCommands && trimmed.isNotEmpty()) {
+            val sent = onSendCommand(activeChannel, trimmed, activeChatType)
+            if (sent) {
+                lastSentPayload = trimmed
+                commandInput = ""
+                historyIndex = channelHistory.size + 1
+            }
+        }
+    }
+
     val activeGroup: ScriptDebugObjectGroup? = remember(state.groups, selectedObjectId) {
         if (selectedObjectId == null) {
             null
@@ -189,13 +285,15 @@ fun ScriptDebugConsoleSheet(
         }
     }
     val effectiveSelectedId: UUID? = activeGroup?.objectId
-    val visibleEntries: List<ScriptDebugEntry> = remember(state.entries, activeGroup) {
-        val raw = activeGroup?.entries ?: state.entries
-        raw.asReversed()
+    val visibleEntries: List<ScriptDebugEntry> = remember(state, effectiveSelectedId, selectedKindFilter) {
+        state.entriesFor(
+            objectId = effectiveSelectedId,
+            kind = selectedKindFilter.kind,
+        ).asReversed()
     }
 
     ThemedToolPanel(
-        title = stringResource(R.string.world_script_debug_title),
+        title = stringResource(R.string.world_lsl_console_title),
         accentColor = lp.warn,
         onClose = onClose,
         closeTestTag = "script_debug_close_button",
@@ -235,8 +333,9 @@ fun ScriptDebugConsoleSheet(
         val timestampBaseStyle = MaterialTheme.typography.labelSmall
         val timestampFontSize = metadataFontSize(timestampBaseStyle.fontSize)
         val timestampLineHeight = metadataLineHeight(timestampBaseStyle.fontSize, timestampBaseStyle.lineHeight)
-        // Horizontal scrollable tab bar
-        val density = look.densityTokens
+        val lookDensity = look.densityTokens
+
+        // Horizontal scrollable prim tab bar
         val tabOptions = buildList {
             add(
                 ThemedSegmentedOption<UUID?>(
@@ -263,7 +362,7 @@ fun ScriptDebugConsoleSheet(
             options = tabOptions,
             selectedValue = effectiveSelectedId,
             onSelect = onSelectObjectTab,
-            modifier = Modifier.padding(horizontal = density.screenPadding),
+            modifier = Modifier.padding(horizontal = lookDensity.screenPadding),
             role = Role.Tab,
             fillMaxWidth = true,
             scrollable = true,
@@ -272,18 +371,56 @@ fun ScriptDebugConsoleSheet(
         )
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
-        // Compact Object Action Bar
+        // Message-kind filter chip row (All, Errors, OwnerSay, Objects, Sent)
+        LazyRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(cs.surfaceContainerLow)
+                .padding(horizontal = density.screenPadding, vertical = density.microSpacing)
+                .testTag("script_debug_kind_filter_row"),
+            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items(ScriptDebugKindFilter.entries, key = { it.name }) { filter ->
+                val filterLabel = when (filter) {
+                    ScriptDebugKindFilter.ALL -> stringResource(R.string.world_script_debug_filter_all)
+                    ScriptDebugKindFilter.ERRORS -> stringResource(R.string.world_script_debug_filter_errors)
+                    ScriptDebugKindFilter.OWNER_SAY -> stringResource(R.string.world_script_debug_filter_owner_say)
+                    ScriptDebugKindFilter.OBJECTS -> stringResource(R.string.world_script_debug_filter_objects)
+                    ScriptDebugKindFilter.SENT -> stringResource(R.string.world_script_debug_filter_sent)
+                }
+                val isSelected = selectedKindFilter == filter
+                ThemedChip(
+                    onClick = { selectedKindFilter = filter },
+                    selected = isSelected,
+                    accent = if (filter == ScriptDebugKindFilter.ERRORS) lp.warn else cs.primary,
+                    label = {
+                        Text(
+                            text = filterLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag(filter.testTag),
+                )
+            }
+        }
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+        // Compact Object Action Bar + Line Count
         if (activeGroup != null) {
             val inScene = canInspectObject(activeGroup.objectId)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(cs.hudOverlaySurface(look, glassEnabled = LocalGlassEffectsEnabled.current))
-                    .padding(horizontal = density.screenPadding, vertical = density.rowVerticalPadding)
+                    .padding(horizontal = lookDensity.screenPadding, vertical = lookDensity.rowVerticalPadding)
                     .testTag("script_debug_object_action_bar"),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(lookDensity.listSpacing),
             ) {
-                ThemedFlowActionRow(horizontalSpacing = density.listSpacing, verticalSpacing = density.listSpacing) {
+                ThemedFlowActionRow(horizontalSpacing = lookDensity.listSpacing, verticalSpacing = lookDensity.listSpacing) {
                     ThemedButton(
                         onClick = { onInspectObject(activeGroup.objectId) },
                         enabled = inScene,
@@ -304,7 +441,7 @@ fun ScriptDebugConsoleSheet(
                         )
                         Text(
                             text = stringResource(R.string.world_script_debug_action_inspect),
-                            modifier = Modifier.padding(start = 6.dp),
+                            modifier = Modifier.padding(start = density.compactSpacing),
                         )
                     }
                     ThemedButton(
@@ -322,12 +459,12 @@ fun ScriptDebugConsoleSheet(
                         )
                         Text(
                             text = stringResource(R.string.world_script_debug_action_mute),
-                            modifier = Modifier.padding(start = 6.dp),
+                            modifier = Modifier.padding(start = density.compactSpacing),
                         )
                     }
                     ThemedButton(
-                        onClick = { copyToClipboard(formatScriptDebugCopyPayload(activeGroup.entries)) },
-                        enabled = activeGroup.entries.isNotEmpty(),
+                        onClick = { copyToClipboard(formatScriptDebugCopyPayload(visibleEntries.asReversed())) },
+                        enabled = visibleEntries.isNotEmpty(),
                         variant = ThemedButtonVariant.OUTLINED,
                         shape = look.buttonShape,
                         modifier = Modifier
@@ -341,7 +478,7 @@ fun ScriptDebugConsoleSheet(
                         )
                         Text(
                             text = stringResource(R.string.world_script_debug_action_copy),
-                            modifier = Modifier.padding(start = 6.dp),
+                            modifier = Modifier.padding(start = density.compactSpacing),
                         )
                     }
                     ThemedButton(
@@ -359,7 +496,7 @@ fun ScriptDebugConsoleSheet(
                         )
                         Text(
                             text = stringResource(R.string.world_script_debug_action_clear_tab),
-                            modifier = Modifier.padding(start = 6.dp),
+                            modifier = Modifier.padding(start = density.compactSpacing),
                         )
                     }
                 }
@@ -378,12 +515,12 @@ fun ScriptDebugConsoleSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(cs.hudOverlaySurface(look, glassEnabled = LocalGlassEffectsEnabled.current))
-                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    .padding(horizontal = density.sectionSpacing, vertical = density.menuItemVerticalPadding),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(
-                    onClick = { copyToClipboard(formatScriptDebugCopyPayload(state.entries)) },
+                    onClick = { copyToClipboard(formatScriptDebugCopyPayload(visibleEntries.asReversed())) },
                     variant = ThemedButtonVariant.OUTLINED,
                     shape = look.buttonShape,
                     modifier = Modifier
@@ -397,9 +534,17 @@ fun ScriptDebugConsoleSheet(
                     )
                     Text(
                         text = stringResource(R.string.world_script_debug_action_copy),
-                        modifier = Modifier.padding(start = 6.dp),
+                        modifier = Modifier.padding(start = density.compactSpacing),
                     )
                 }
+                Text(
+                    text = pluralStringResource(R.plurals.world_script_debug_line_count, visibleEntries.size, visibleEntries.size),
+                    fontFamily = look.monoFontFamily,
+                    fontSize = timestampFontSize,
+                    lineHeight = timestampLineHeight,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("script_debug_line_count"),
+                )
             }
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         }
@@ -411,8 +556,19 @@ fun ScriptDebugConsoleSheet(
                 textStyle = MaterialTheme.typography.labelMedium,
                 liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier
-                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 6.dp)
+                    .padding(horizontal = density.sectionSpacing, vertical = density.microSpacing)
                     .testTag("script_debug_copied_feedback"),
+            )
+        }
+        if (macroDeletedFeedback) {
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.world_script_debug_macro_deleted_feedback),
+                tone = StatusBadgeTone.NEUTRAL,
+                textStyle = MaterialTheme.typography.labelMedium,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier
+                    .padding(horizontal = density.sectionSpacing, vertical = density.microSpacing)
+                    .testTag("script_debug_macro_deleted_feedback"),
             )
         }
 
@@ -432,14 +588,14 @@ fun ScriptDebugConsoleSheet(
                     },
                 )
                 .testTag("script_debug_log_list"),
-            contentPadding = PaddingValues(vertical = 4.dp),
+            contentPadding = PaddingValues(vertical = density.microSpacing),
         ) {
             if (visibleEntries.isEmpty()) {
                 item(key = "script_debug_empty") {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.controlHorizontalPadding)
+                            .padding(horizontal = density.sectionSpacing, vertical = density.controlHorizontalPadding)
                             .testTag("script_debug_empty_state"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -454,30 +610,62 @@ fun ScriptDebugConsoleSheet(
                             text = stringResource(R.string.world_script_debug_empty_title),
                             style = MaterialTheme.typography.titleSmall,
                             color = cs.onSurface,
-                            modifier = Modifier.padding(top = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                            modifier = Modifier.padding(top = density.menuItemVerticalPadding),
                         )
                         Text(
-                            text = stringResource(R.string.world_script_debug_empty_body),
+                            text = if (state.entries.isNotEmpty()) {
+                                stringResource(R.string.world_script_debug_empty_filtered_body)
+                            } else {
+                                stringResource(R.string.world_script_debug_empty_body)
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp),
+                            modifier = Modifier.padding(top = density.microSpacing),
                         )
                     }
                 }
             } else {
                 items(visibleEntries, key = { it.id }) { entry ->
-                    val activeLocaleTags = androidx.compose.ui.platform.LocalConfiguration.current.locales.toLanguageTags()
+                    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
                     val ts = remember(entry.timestampMs, activeLocaleTags) { formatScriptDebugTimestamp(entry.timestampMs) }
-                    val isRuntimeError = remember(entry.message) {
-                        entry.message.contains("error", ignoreCase = true) ||
-                            entry.message.contains("collision", ignoreCase = true) ||
-                            entry.message.contains("exception", ignoreCase = true)
+                    val isErrorKind = entry.kind == ScriptDebugMessageKind.DEBUG_ERROR
+                    val isRuntimeError = remember(entry.message, isErrorKind) {
+                        isErrorKind && (
+                            entry.message.contains("error", ignoreCase = true) ||
+                                entry.message.contains("collision", ignoreCase = true) ||
+                                entry.message.contains("exception", ignoreCase = true)
+                            )
                     }
                     val (ex, ey, ez) = roundedScriptDebugCoords(entry.position)
+                    val kindTagText = when (entry.kind) {
+                        ScriptDebugMessageKind.DEBUG_ERROR -> stringResource(R.string.world_script_debug_tag_error)
+
+                        ScriptDebugMessageKind.OWNER_SAY -> stringResource(R.string.world_script_debug_tag_owner_say)
+
+                        ScriptDebugMessageKind.OBJECT_CHAT -> stringResource(R.string.world_script_debug_tag_object)
+
+                        ScriptDebugMessageKind.OUTBOUND_COMMAND -> stringResource(
+                            R.string.world_script_debug_outbound_prefix,
+                            entry.channel ?: 0,
+                        )
+                    }
+                    val kindAccentColor = when (entry.kind) {
+                        ScriptDebugMessageKind.DEBUG_ERROR -> lp.warn
+                        ScriptDebugMessageKind.OWNER_SAY -> cs.primary
+                        ScriptDebugMessageKind.OBJECT_CHAT -> cs.tertiary
+                        ScriptDebugMessageKind.OUTBOUND_COMMAND -> cs.primary
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
+                            .then(
+                                if (isErrorKind) {
+                                    Modifier.background(lp.warn.copy(alpha = 0.08f))
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .padding(horizontal = density.sectionSpacing, vertical = density.menuItemVerticalPadding)
                             .testTag("script_debug_entry_${entry.id}"),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.Top,
@@ -485,31 +673,46 @@ fun ScriptDebugConsoleSheet(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                                .padding(end = density.textButtonHorizontalPadding),
+                            verticalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
                         ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                verticalAlignment = Alignment.CenterVertically,
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
+                                verticalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
+                                itemVerticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
                                     text = ts,
-                                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                                    fontFamily = look.monoFontFamily,
                                     fontSize = timestampFontSize,
                                     lineHeight = timestampLineHeight,
-                                    color = cs.onSurfaceVariant,
+                                    color = if (isErrorKind) lp.warn else cs.onSurfaceVariant,
                                 )
-                                if (effectiveSelectedId == null) {
+                                Text(
+                                    text = kindTagText,
+                                    fontFamily = look.monoFontFamily,
+                                    fontSize = timestampFontSize,
+                                    lineHeight = timestampLineHeight,
+                                    fontWeight = if (isErrorKind || entry.kind == ScriptDebugMessageKind.OUTBOUND_COMMAND) {
+                                        FontWeight.SemiBold
+                                    } else {
+                                        FontWeight.Medium
+                                    },
+                                    color = kindAccentColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (entry.kind != ScriptDebugMessageKind.OUTBOUND_COMMAND && effectiveSelectedId == null) {
                                     Text(
                                         text = entry.objectName,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = lp.warn,
+                                        color = if (isErrorKind) lp.warn else cs.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
                                         text = stringResource(R.string.world_script_debug_coords, ex, ey, ez),
-                                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                                        fontFamily = look.monoFontFamily,
                                         fontSize = timestampFontSize,
                                         lineHeight = timestampLineHeight,
                                         color = cs.onSurfaceVariant,
@@ -537,7 +740,7 @@ fun ScriptDebugConsoleSheet(
                         }
                     }
                     ThemedHorizontalDivider(
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing),
+                        modifier = Modifier.padding(horizontal = density.sectionSpacing),
                         style = ThemedDividerStyle.SUBTLE,
                     )
                 }
@@ -558,11 +761,476 @@ fun ScriptDebugConsoleSheet(
                     )
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                     ScriptDebugSwitchRow(
+                        label = stringResource(R.string.world_script_debug_mirror_object_chat),
+                        checked = mirrorObjectChatToLocalChat,
+                        onCheckedChange = onToggleMirrorObjectChatToLocalChat,
+                        modifier = Modifier.testTag("script_debug_mirror_object_chat_toggle"),
+                    )
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                    ScriptDebugSwitchRow(
                         label = stringResource(R.string.world_script_debug_clear_on_close),
                         checked = clearOnClose,
                         onCheckedChange = onToggleClearOnClose,
                         modifier = Modifier.testTag("script_debug_clear_on_close_toggle"),
                     )
+                }
+            }
+        }
+
+        // Pinned Saved Macro Strip (above bottom command bar)
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+        val macroSendActionLabel = stringResource(R.string.world_script_debug_macro_send_action)
+        val macroDeleteActionLabel = stringResource(R.string.world_script_debug_macro_delete_action)
+        LazyRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(cs.surfaceContainerLow)
+                .padding(horizontal = density.screenPadding, vertical = density.microSpacing)
+                .testTag("script_debug_macro_strip"),
+            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items(macros, key = { it.id }) { macro ->
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(look.buttonShape)
+                        .background(cs.surfaceContainerHigh)
+                        .themedBorder(
+                            color = cs.outlineVariant,
+                            shape = look.buttonShape,
+                        )
+                        .audioCombinedClickable(
+                            onClickLabel = macroSendActionLabel,
+                            onLongClickLabel = macroDeleteActionLabel,
+                            enabled = canSendCommands,
+                            onClick = {
+                                val _ = onSendCommand(macro.channel, macro.payload, macro.chatType)
+                            },
+                            onLongClick = {
+                                onRemoveMacro(macro.id)
+                                macroDeletedFeedback = true
+                            },
+                        )
+                        .padding(horizontal = density.controlHorizontalPadding, vertical = density.microSpacing)
+                        .testTag("script_debug_macro_${macro.id}"),
+                ) {
+                    Text(
+                        text = macro.displayLabel,
+                        style = codeStyle,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            item(key = "script_debug_macro_save") {
+                val saveMacroCd = stringResource(R.string.world_script_debug_macro_save_cd)
+                ThemedButton(
+                    onClick = {
+                        val seedPayload = commandInput.trim().ifEmpty { lastSentPayload }
+                        macroPayloadDraft = seedPayload
+                        macroLabelDraft = if (seedPayload.isNotEmpty()) "/$activeChannel $seedPayload" else ""
+                        showSaveMacroDialog = true
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    shape = look.buttonShape,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .semantics { contentDescription = saveMacroCd }
+                        .testTag("script_debug_macro_save_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_script_debug_macro_save),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
+
+        // Bottom Docked LSL Command Composer
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+        val stateTokens = rememberThemedControlStateTokens()
+        val hasHistory = channelHistory.isNotEmpty()
+        val chatTypeLabel = when (activeChatType) {
+            ChatType.WHISPER -> stringResource(R.string.world_script_debug_chat_type_whisper)
+            ChatType.SHOUT -> stringResource(R.string.world_script_debug_chat_type_shout)
+            else -> stringResource(R.string.world_script_debug_chat_type_say)
+        }
+        val channelPillCd = stringResource(R.string.world_script_debug_channel_pill_cd, activeChannel)
+        val chatTypeCd = stringResource(R.string.world_script_debug_chat_type_cd, chatTypeLabel)
+
+        val channelPillButton: @Composable () -> Unit = {
+            ThemedButton(
+                onClick = {
+                    channelDraft = activeChannel.toString()
+                    showChannelDialog = true
+                },
+                variant = ThemedButtonVariant.TONAL,
+                shape = look.buttonShape,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { contentDescription = channelPillCd }
+                    .testTag("script_debug_channel_pill"),
+            ) {
+                Text(
+                    text = stringResource(R.string.world_script_debug_channel_pill, activeChannel),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = look.monoFontFamily,
+                    maxLines = 1,
+                )
+            }
+        }
+        val chatTypeButton: @Composable () -> Unit = {
+            ThemedButton(
+                onClick = { activeChatType = nextConsoleChatType(activeChatType) },
+                variant = ThemedButtonVariant.OUTLINED,
+                shape = look.buttonShape,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { contentDescription = chatTypeCd }
+                    .testTag("script_debug_chat_type_button"),
+            ) {
+                Text(
+                    text = chatTypeLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                )
+            }
+        }
+        val historyPrevButton: @Composable () -> Unit = {
+            ThemedIconButton(
+                onClick = {
+                    if (hasHistory) {
+                        val nextIdx = (historyIndex - 1).coerceAtLeast(0)
+                        historyIndex = nextIdx
+                        commandInput = channelHistory[nextIdx]
+                    }
+                },
+                enabled = hasHistory,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("script_debug_history_prev"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Nav.ChevronUp,
+                    contentDescription = stringResource(R.string.world_script_debug_history_prev_cd),
+                    tint = if (hasHistory) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
+                )
+            }
+        }
+        val historyNextButton: @Composable () -> Unit = {
+            ThemedIconButton(
+                onClick = {
+                    if (hasHistory) {
+                        val nextIdx = (historyIndex + 1).coerceAtMost(channelHistory.size)
+                        historyIndex = nextIdx
+                        commandInput = if (nextIdx < channelHistory.size) channelHistory[nextIdx] else ""
+                    }
+                },
+                enabled = hasHistory,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("script_debug_history_next"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Nav.ChevronDown,
+                    contentDescription = stringResource(R.string.world_script_debug_history_next_cd),
+                    tint = if (hasHistory) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
+                )
+            }
+        }
+        val commandField: @Composable (Modifier) -> Unit = { fieldModifier ->
+            ThemedTextField(
+                value = commandInput,
+                onValueChange = { commandInput = it },
+                enabled = canSendCommands,
+                singleLine = true,
+                textStyle = codeStyle.copy(color = cs.onSurface),
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.world_script_debug_command_placeholder, activeChannel),
+                        style = codeStyle,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                keyboardOptions = KeyboardOptions(
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Send,
+                ),
+                keyboardActions = KeyboardActions(
+                    onSend = { submitCommand() },
+                ),
+                accessibilityLabel = stringResource(R.string.world_script_debug_command_input_cd),
+                modifier = fieldModifier
+                    .heightIn(min = 48.dp)
+                    .testTag("script_debug_command_input"),
+            )
+        }
+        val sendButton: @Composable () -> Unit = {
+            ThemedIconButton(
+                onClick = submitCommand,
+                enabled = canSendCommands && commandInput.isNotBlank(),
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .clip(look.buttonShape)
+                    .background(if (canSendCommands && commandInput.isNotBlank()) cs.primaryContainer else cs.surfaceContainerHigh)
+                    .testTag("script_debug_send_button"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Comms.Send,
+                    contentDescription = stringResource(R.string.world_script_debug_send_cd),
+                    tint = if (canSendCommands && commandInput.isNotBlank()) cs.onPrimaryContainer else stateTokens.iconButtonDisabledContentColor,
+                )
+            }
+        }
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(cs.surfaceContainer)
+                .padding(horizontal = density.listSpacing, vertical = density.microSpacing)
+                .testTag("script_debug_command_bar"),
+        ) {
+            val useTwoRowComposer = rememberShouldUseCompactHeaderLayout(
+                containerWidth = maxWidth,
+                minExpandedWidth = 420.dp,
+                collapseFontScale = 1.25f,
+            )
+            if (useTwoRowComposer) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        channelPillButton()
+                        chatTypeButton()
+                        Spacer(modifier = Modifier.weight(1f))
+                        historyPrevButton()
+                        historyNextButton()
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        commandField(Modifier.weight(1f))
+                        sendButton()
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    channelPillButton()
+                    chatTypeButton()
+                    commandField(Modifier.weight(1f))
+                    historyPrevButton()
+                    historyNextButton()
+                    sendButton()
+                }
+            }
+        }
+    }
+
+    if (showChannelDialog) {
+        val parsedChannel = channelDraft.trim().toIntOrNull()
+        val channelDialogTitle = stringResource(R.string.world_script_debug_channel_dialog_title)
+        ThemedModalDialog(
+            onDismissRequest = { showChannelDialog = false },
+            paneTitle = channelDialogTitle,
+            paneTestTag = "script_debug_channel_dialog",
+        ) { dismiss ->
+            ThemedSurface(
+                role = ThemedSurfaceRole.PANEL,
+                modifier = Modifier
+                    .widthIn(max = 360.dp)
+                    .fillMaxWidth()
+                    .padding(density.screenPadding),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(density.cardPadding),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    Text(
+                        text = channelDialogTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = cs.onSurface,
+                    )
+                    ThemedTextField(
+                        value = channelDraft,
+                        onValueChange = { raw ->
+                            val filtered = buildString {
+                                raw.forEachIndexed { idx, ch ->
+                                    if (ch.isDigit() || (ch == '-' && idx == 0)) append(ch)
+                                }
+                            }
+                            channelDraft = filtered
+                        },
+                        singleLine = true,
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.world_script_debug_channel_dialog_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            autoCorrectEnabled = false,
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                if (parsedChannel != null) {
+                                    activeChannel = parsedChannel
+                                    dismiss()
+                                }
+                            },
+                        ),
+                        accessibilityLabel = channelDialogTitle,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("script_debug_channel_input"),
+                    )
+                    ThemedFlowActionRow(
+                        horizontalSpacing = density.listSpacing,
+                        verticalSpacing = density.microSpacing,
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
+                    ) {
+                        ThemedButton(
+                            onClick = dismiss,
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("script_debug_channel_cancel"),
+                        ) {
+                            Text(stringResource(R.string.world_script_debug_channel_dialog_cancel))
+                        }
+                        ThemedButton(
+                            onClick = {
+                                if (parsedChannel != null) {
+                                    activeChannel = parsedChannel
+                                    dismiss()
+                                }
+                            },
+                            enabled = parsedChannel != null,
+                            variant = ThemedButtonVariant.PRIMARY,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("script_debug_channel_apply"),
+                        ) {
+                            Text(stringResource(R.string.world_script_debug_channel_dialog_apply))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showSaveMacroDialog) {
+        val saveMacroTitle = stringResource(R.string.world_script_debug_macro_dialog_title)
+        val canConfirmMacro = macroPayloadDraft.trim().isNotEmpty()
+        ThemedModalDialog(
+            onDismissRequest = { showSaveMacroDialog = false },
+            paneTitle = saveMacroTitle,
+            paneTestTag = "script_debug_macro_dialog",
+        ) { dismiss ->
+            ThemedSurface(
+                role = ThemedSurfaceRole.PANEL,
+                modifier = Modifier
+                    .widthIn(max = 360.dp)
+                    .fillMaxWidth()
+                    .padding(density.screenPadding),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(density.cardPadding),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    Text(
+                        text = saveMacroTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = cs.onSurface,
+                    )
+                    ThemedTextField(
+                        value = macroLabelDraft,
+                        onValueChange = { macroLabelDraft = it },
+                        singleLine = true,
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.world_script_debug_macro_label_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        },
+                        accessibilityLabel = stringResource(R.string.world_script_debug_macro_label_hint),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("script_debug_macro_label_input"),
+                    )
+                    ThemedTextField(
+                        value = macroPayloadDraft,
+                        onValueChange = { macroPayloadDraft = it },
+                        singleLine = true,
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.world_script_debug_macro_payload_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        },
+                        accessibilityLabel = stringResource(R.string.world_script_debug_macro_payload_hint),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("script_debug_macro_payload_input"),
+                    )
+                    ThemedFlowActionRow(
+                        horizontalSpacing = density.listSpacing,
+                        verticalSpacing = density.microSpacing,
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
+                    ) {
+                        ThemedButton(
+                            onClick = dismiss,
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("script_debug_macro_cancel_save"),
+                        ) {
+                            Text(stringResource(R.string.world_script_debug_channel_dialog_cancel))
+                        }
+                        ThemedButton(
+                            onClick = {
+                                val cleanPayload = macroPayloadDraft.trim()
+                                if (cleanPayload.isNotEmpty()) {
+                                    onAddMacro(macroLabelDraft.trim(), activeChannel, cleanPayload, activeChatType)
+                                    dismiss()
+                                }
+                            },
+                            enabled = canConfirmMacro,
+                            variant = ThemedButtonVariant.PRIMARY,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("script_debug_macro_confirm_save"),
+                        ) {
+                            Text(stringResource(R.string.world_script_debug_macro_save_confirm))
+                        }
+                    }
                 }
             }
         }
@@ -577,6 +1245,7 @@ private fun ScriptDebugSwitchRow(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -586,7 +1255,7 @@ private fun ScriptDebugSwitchRow(
                 role = Role.Switch,
                 onValueChange = onCheckedChange,
             )
-            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 6.dp),
+            .padding(horizontal = density.sectionSpacing, vertical = density.microSpacing),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -596,7 +1265,7 @@ private fun ScriptDebugSwitchRow(
             color = cs.onSurfaceVariant,
             modifier = Modifier
                 .weight(1f)
-                .padding(end = LocalLinkpointDensity.current.screenPadding),
+                .padding(end = density.screenPadding),
         )
         ThemedSwitch(
             checked = checked,

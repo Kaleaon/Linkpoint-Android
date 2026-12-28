@@ -247,6 +247,7 @@ EXCLUDED_STABILITY_MUTABLE_CLASSES = frozenset(
         "app.linkpoint.viewer.data.OutfitAppearanceSnapshot",
         "app.linkpoint.viewer.data.SafDocumentReadResult",
         "app.linkpoint.viewer.data.SnapshotAttachment",
+        "app.linkpoint.viewer.world.ContactSheetTile",
         "app.linkpoint.viewer.world.ReplayMicroVideoClip",
     }
 )

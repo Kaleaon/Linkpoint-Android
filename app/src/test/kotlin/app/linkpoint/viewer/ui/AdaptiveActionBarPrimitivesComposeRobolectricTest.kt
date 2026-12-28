@@ -319,7 +319,7 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp")
+    @Config(qualifiers = "w412dp-h915dp-port")
     fun chatComposerRetainsReadableEditorAt412dpWithRoleplayActions() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host

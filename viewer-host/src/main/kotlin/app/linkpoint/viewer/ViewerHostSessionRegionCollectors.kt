@@ -610,6 +610,24 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             automationRuleEngine.onContextChanged(snapshot)
         }
     }
+    scope.launch {
+        combine(
+            session.region,
+            session.parcel,
+            activeGridCacheKey,
+            session.state,
+        ) { region, parcel, gridScope, connectionState ->
+            ParcelVenueLocation(
+                gridScope = gridScope,
+                regionHandle = region?.handle,
+                regionName = region?.name.orEmpty(),
+                parcel = parcel,
+                isConnected = connectionState != ConnectionState.DISCONNECTED,
+            )
+        }.distinctUntilChanged().collect { location ->
+            parcelVenueProfileController.onLocationChanged(location)
+        }
+    }
     hapticsController.attachObservers(scope, session, displayPowerMonitor)
     danceDeckController.attachObservers(scope, session)
     scope.launch {
@@ -841,6 +859,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     lindenLedger.bindAccount(accountKey)
                     performanceDeckController.bindAccount(accountKey)
                     hopItineraryController.bindAccount(accountKey)
+                    shoppingWishlistController.bindAccount(accountKey)
                     landWatchdog.bindAccount(accountKey, gridScope = activeGridCacheKey.value)
                     parcelAudio.bindAccountScope(accountKey)
                     pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)

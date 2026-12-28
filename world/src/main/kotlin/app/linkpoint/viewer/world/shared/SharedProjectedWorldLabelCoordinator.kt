@@ -467,7 +467,7 @@ class SharedProjectedWorldLabelCoordinator {
         val includeSpatialPins = showSpatialPinLabels && activeSpatialPins.isNotEmpty()
         val activeObjectBudgetBadges = objectBudgetBadges
         val includeObjectBudget = showObjectBudgetXRay && activeObjectBudgetBadges.isNotEmpty()
-        val hasScriptErrors = scriptDebugGroups.isNotEmpty()
+        val hasScriptErrors = scriptDebugGroups.any { it.errorCount > 0 }
         val wantLookAt = showLookAtCrosshairs && lookAtTargets.isNotEmpty()
         if (destroyed || cubemapPoseOverride != null || viewportWidth <= 0 || viewportHeight <= 0) {
             if (_projectedWorldLabels.value.isNotEmpty()) {

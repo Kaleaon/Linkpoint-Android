@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -21,8 +22,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ObjectInspectInfo
@@ -45,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 
@@ -106,8 +110,13 @@ internal fun BuildStudioEditLinkedBar(
     editLinkedEnabled: Boolean,
     onToggleEditLinked: (Boolean) -> Unit,
     onSelectObject: (SimObject) -> Unit,
+    activePartName: String = "#${liveSelectedObject.localId}",
+    outlinerExpanded: Boolean = false,
+    onToggleOutlinerExpanded: () -> Unit = {},
+    outlinerContent: @Composable () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     val activePartIndex =
         linksetMembers
             .indexOfFirst { it.localId == liveSelectedObject.localId }
@@ -122,6 +131,13 @@ internal fun BuildStudioEditLinkedBar(
                 linksetMembers.size,
             )
         }
+    val toggleCd = stringResource(
+        if (outlinerExpanded) {
+            R.string.world_inspector_linkset_toggle_collapse_cd
+        } else {
+            R.string.world_inspector_linkset_toggle_expand_cd
+        },
+    )
     ThemedSurface(
         containerColor = cs.surfaceContainerLow,
         shape = MaterialTheme.shapes.small,
@@ -131,8 +147,8 @@ internal fun BuildStudioEditLinkedBar(
         modifier = Modifier.fillMaxWidth().testTag("build_edit_linked_bar"),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = densityTokens.microSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
         ) {
             ThemedSwitchRow(
                 title = stringResource(R.string.world_build_studio_edit_linked),
@@ -140,12 +156,12 @@ internal fun BuildStudioEditLinkedBar(
                 onCheckedChange = onToggleEditLinked,
                 modifier = Modifier.testTag("build_edit_linked_toggle"),
             )
-            if (editLinkedEnabled) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = densityTokens.microSpacing),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (editLinkedEnabled) {
                     ThemedFilledTonalIconButton(
                         onClick = {
                             val prevIndex = (activePartIndex - 1 + linksetMembers.size) % linksetMembers.size
@@ -158,14 +174,70 @@ internal fun BuildStudioEditLinkedBar(
                             contentDescription = stringResource(R.string.world_build_studio_prev_part),
                         )
                     }
-                    Text(
-                        text = partBadgeText,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding).testTag("build_edit_linked_badge"),
-                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("build_edit_linked_summary"),
+                ) {
+                    ThemedSurface(
+                        containerColor = cs.surfaceContainerHigh,
+                        shape = MaterialTheme.shapes.large,
+                        useDefaultBorder = true,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .audioClickable(role = Role.Button, onClick = onToggleOutlinerExpanded)
+                            .semantics { contentDescription = toggleCd }
+                            .testTag("build_edit_linked_badge"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                    vertical = densityTokens.microSpacing,
+                                ),
+                            horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = activePartName,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            Text(
+                                text = "·",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = partBadgeText,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Icon(
+                                imageVector = if (outlinerExpanded) {
+                                    LinkpointIcons.Nav.ChevronUp
+                                } else {
+                                    LinkpointIcons.Nav.ChevronDown
+                                },
+                                contentDescription = null,
+                                tint = cs.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+                if (editLinkedEnabled) {
                     ThemedFilledTonalIconButton(
                         onClick = {
                             val nextIndex = (activePartIndex + 1) % linksetMembers.size
@@ -179,6 +251,9 @@ internal fun BuildStudioEditLinkedBar(
                         )
                     }
                 }
+            }
+            if (outlinerExpanded) {
+                outlinerContent()
             }
         }
     }

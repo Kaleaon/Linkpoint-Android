@@ -505,6 +505,7 @@ internal fun Main(
     var desktopTaskbarActive by remember { mutableStateOf(initialDesktopTaskbarActive) }
     var desktopShellActive by remember { mutableStateOf(initialDesktopTaskbarActive) }
     var desktopMenuBarActivationNonce by remember { mutableIntStateOf(0) }
+    var desktopFloaterFocusRequestNonce by remember { mutableIntStateOf(0) }
     var splitCockpitFocusNonce by remember { mutableIntStateOf(0) }
     var viewportFocusReturnNonce by remember { mutableIntStateOf(0) }
     val rootFocusManager = LocalFocusManager.current
@@ -513,7 +514,7 @@ internal fun Main(
         viewportFocusReturnNonce++
         onViewportFocusReturnNonceChanged?.invoke(viewportFocusReturnNonce)
     }
-    var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.BOTH) }
+    var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.MAP) }
     var explicitSidePaneModeDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     var sidePaneVisible by rememberSaveable { mutableStateOf(DEFAULT_SIDE_PANE_VISIBLE) }
     val splitSelectionState = remember { NonWorldSplitSelectionState() }
@@ -1141,7 +1142,7 @@ internal fun Main(
                                 },
                         ) {
                             val currentWindowClass = currentLinkpointWindowClass()
-                            val activeVisibleNavDestinations = resolveCurrentVisibleNavDestinations(currentNavLayoutState.value, currentWindowClass.useWideRail)
+                            val activeVisibleNavDestinations = resolveCurrentVisibleNavDestinations(currentNavLayoutState.value)
                             val currentPosture = currentWindowClass.posture
                             val layoutDirection = LocalLayoutDirection.current
                             val floatingWorldStartInsetDp = if (currentDestination == NavDestination.WORLD) {
@@ -1217,6 +1218,7 @@ internal fun Main(
                                     onDesktopModalOverlayOpenChanged = { open ->
                                         desktopModalOverlayOpen = open
                                     },
+                                    floaterFocusRequestNonce = desktopFloaterFocusRequestNonce,
                                     onReturnFocusToViewport = returnFocusToViewport,
                                 )
                             } else if (useSplitCockpit) {
@@ -1364,6 +1366,7 @@ internal fun Main(
     val automationBanner by host.automationBannerState.collectAsStateWithLifecycle()
     val automationStopLabel = stringResource(R.string.quick_routines_stop_button)
     val automationUndoLabel = stringResource(R.string.automation_undo_button)
+    val venueKeepLabel = stringResource(R.string.venue_profile_banner_keep)
 
     LaunchedEffect(automationBanner?.executionId, automationBanner?.isRunning) {
         val current = automationBanner ?: return@LaunchedEffect
@@ -1375,10 +1378,18 @@ internal fun Main(
                 onUndo = { host.stopQuickRoutine() },
             )
         } else if (current.canUndo) {
+            val actionLabel = if (
+                current.isVenueProfile &&
+                current.actionLabel == app.linkpoint.viewer.ParcelVenueProfileController.ACTION_KEEP
+            ) {
+                venueKeepLabel
+            } else {
+                automationUndoLabel
+            }
             val _ = app.linkpoint.viewer.ui.components.showUndoSnackbar(
                 hostState = snack,
                 message = current.message,
-                undoLabel = automationUndoLabel,
+                undoLabel = actionLabel,
                 onUndo = { host.undoLastAutomationExecution() },
             )
         }
@@ -1629,11 +1640,18 @@ internal fun Main(
                         hasOpenWorldOverlay = { host.worldInput.overlayOpen },
                         menuBarActivationNonce = desktopMenuBarActivationNonce,
                         onReleaseMenuFocus = returnFocusToViewport,
+                        onFocusTopFloater = { desktopFloaterFocusRequestNonce++ },
                         onReturnFocusToViewport = returnFocusToViewport,
                     )
                     val effectiveNavChrome = resolveEffectiveNavChrome(
                         requested = layout.navChrome,
                         keypadActive = keypadActive,
+                    )
+                    val renderedNavChromeMode = resolveRenderedNavChromeMode(
+                        effectiveNavChrome = effectiveNavChrome,
+                        useStartRail = compactPolicy.useStartRail,
+                        isUltraCompact = isUltraCompactWidth || isCompactHeight,
+                        suppressPspPivotStrip = compactPolicy.collapseHeaderToSingleLine || shellWindowClass.posture.isTabletop,
                     )
                     val isDesktopShellActive = isWide &&
                         shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS &&
@@ -1681,6 +1699,7 @@ internal fun Main(
                             } else {
                                 null
                             },
+                            renderedNavChromeMode = renderedNavChromeMode,
                         )
                     val shellBody: @Composable () -> Unit = {
                         ShellBodyWithOverlayInsets(
@@ -1730,6 +1749,7 @@ internal fun Main(
                         LocalShellSubscreenHeaderController provides if (hostMoreHeaderInShell) subscreenHeaderController else null,
                         LocalMoreSubscreenHeaderHost provides moreSubscreenHeaderHost,
                         LocalShellCompactHeightPolicy provides compactPolicy,
+                        LocalRenderedNavChromeMode provides renderedNavChromeMode,
                     ) {
                         LinkpointNavChromeShell(
                             navChrome = layout.navChrome,
