@@ -2033,7 +2033,8 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             'BRANCH="chore/promote-device-baselines-${SCOPE}"',
             'needs.resolve-scopes.result == \'success\'',
             "(needs.collect-candidates.result == 'success' || needs.collect-candidates.result == 'failure')",
-            'actions/create-github-app-token@',
+            'environment: pr-automation',
+            'uses: ./.github/actions/mint-pr-automation-token',
             'vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID',
             'secrets.PR_AUDIT_APP_PRIVATE_KEY',
             'secrets.PR_AUTOMATION_TOKEN',
@@ -2970,7 +2971,8 @@ class PromoteDeviceBaselinesCredentialPreflightTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.workflow = _load_promote_workflow()
-        cls.steps = cls.workflow["jobs"]["open-promotion-pr"]["steps"]
+        cls.job = cls.workflow["jobs"]["open-promotion-pr"]
+        cls.steps = cls.job["steps"]
 
     def _step_by_id(self, step_id: str) -> dict:
         matches = [step for step in self.steps if step.get("id") == step_id]
@@ -2982,29 +2984,47 @@ class PromoteDeviceBaselinesCredentialPreflightTests(unittest.TestCase):
         self.assertEqual(len(matches), 1, f"Expected exactly one step named {name!r}")
         return matches[0]
 
-    def test_app_credential_and_checkout_hardening_contract(self) -> None:
-        app_creds = self._step_by_id("app-creds")
-        self.assertEqual(
-            app_creds["env"]["PR_AUDIT_APP_ID"],
-            "${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}",
-        )
-        self.assertEqual(
-            app_creds["env"]["PR_AUDIT_APP_PRIVATE_KEY"],
-            "${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}",
-        )
-        self.assertIn("Incomplete GitHub App configuration", app_creds["run"])
+    def _step_index_by_name(self, name: str) -> int:
+        for idx, step in enumerate(self.steps):
+            if step.get("name") == name:
+                return idx
+        self.fail(f"Step named {name!r} not found")
 
-        app_token = self._step_by_id("app-token")
-        app_uses = str(app_token["uses"]).split("#", 1)[0].strip()
-        self.assertRegex(app_uses, r"^actions/create-github-app-token@[0-9a-f]{40}$")
+    def test_app_credential_and_checkout_hardening_contract(self) -> None:
+        self.assertEqual(self.job.get("environment"), "pr-automation")
+
+        preflight_checkout = self._step_by_name("Check out preflight tooling")
+        self.assertEqual(preflight_checkout["with"]["fetch-depth"], 1)
+        self.assertFalse(preflight_checkout["with"]["persist-credentials"])
+        self.assertIn(".github/actions/mint-pr-automation-token", preflight_checkout["with"]["sparse-checkout"])
+        self.assertIn("tools/ci", preflight_checkout["with"]["sparse-checkout"])
+
+        pr_token = self._step_by_id("pr-token")
+        self.assertEqual(str(pr_token["uses"]).strip(), "./.github/actions/mint-pr-automation-token")
         self.assertFalse(
-            app_token.get("continue-on-error", False),
-            "app-token minting must fail closed without continue-on-error: true",
+            pr_token.get("continue-on-error", False),
+            "pr-token minting must fail closed without continue-on-error: true",
         )
-        self.assertEqual(app_token["with"]["owner"], "${{ github.repository_owner }}")
-        self.assertEqual(app_token["with"]["repositories"], "${{ github.event.repository.name }}")
-        self.assertEqual(app_token["with"]["permission-contents"], "write")
-        self.assertEqual(app_token["with"]["permission-pull-requests"], "write")
+        self.assertEqual(pr_token["with"]["app-id"], "${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}")
+        self.assertEqual(pr_token["with"]["app-private-key"], "${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}")
+        self.assertEqual(pr_token["with"]["pr-automation-token"], "${{ secrets.PR_AUTOMATION_TOKEN }}")
+        self.assertEqual(pr_token["with"]["default-github-token"], "${{ github.token }}")
+        self.assertEqual(str(pr_token["with"]["fail-on-verification-error"]), "true")
+
+        preflight_step = self._step_by_id("preflight-creds")
+        self.assertEqual(preflight_step["env"]["HAS_CUSTOM_TOKEN"], "${{ steps.pr-token.outputs.has-token }}")
+        self.assertEqual(preflight_step["env"]["TOKEN_SOURCE"], "${{ steps.pr-token.outputs.token-source }}")
+
+        # Preflight credential check must run before full checkout and baseline staging.
+        idx_preflight_checkout = self._step_index_by_name("Check out preflight tooling")
+        idx_mint = self._step_index_by_name("Mint and verify PR automation token")
+        idx_preflight = self._step_index_by_name("Preflight promotion credentials")
+        idx_full_checkout = self._step_index_by_name("Check out main")
+        idx_stage = self._step_index_by_name("Stage calibrated baselines, profiles, and one-way CI ratchets")
+        self.assertLess(idx_preflight_checkout, idx_mint)
+        self.assertLess(idx_mint, idx_preflight)
+        self.assertLess(idx_preflight, idx_full_checkout)
+        self.assertLess(idx_full_checkout, idx_stage)
 
         checkout = self._step_by_name("Check out main")
         self.assertFalse(checkout["with"]["persist-credentials"])
@@ -3014,10 +3034,9 @@ class PromoteDeviceBaselinesCredentialPreflightTests(unittest.TestCase):
         self.assertNotIn("GH_TOKEN", push_env)
         self.assertNotIn("HAS_CUSTOM_TOKEN", push_env)
         self.assertEqual(push_env["DEFAULT_GITHUB_TOKEN"], "${{ github.token }}")
-        self.assertEqual(push_env["APP_CONFIGURED"], "${{ steps.app-creds.outputs.configured }}")
-        self.assertEqual(push_env["APP_PROMOTION_TOKEN"], "${{ steps.app-token.outputs.token }}")
-        self.assertEqual(push_env["SECRET_PR_AUTOMATION_TOKEN"], "${{ secrets.PR_AUTOMATION_TOKEN }}")
-        self.assertIn("--verify-refresh-token", push_step["run"])
+        self.assertEqual(push_env["PROMOTION_TOKEN"], "${{ steps.pr-token.outputs.token }}")
+        self.assertEqual(push_env["PROMOTION_HAS_CUSTOM_TOKEN"], "${{ steps.pr-token.outputs.has-token }}")
+        self.assertEqual(push_env["PROMOTION_TOKEN_SOURCE"], "${{ steps.pr-token.outputs.token-source }}")
         self.assertIn('ORIGIN_URL="$(git remote get-url origin)"', push_step["run"])
         self.assertLess(
             push_step["run"].index("gh pr list"),
@@ -3025,50 +3044,66 @@ class PromoteDeviceBaselinesCredentialPreflightTests(unittest.TestCase):
             "Pre-push preflight must check for an existing open PR before git push",
         )
 
-    def test_app_creds_step_fails_closed_on_partial_configuration(self) -> None:
-        script = self._step_by_id("app-creds")["run"]
-        cases = (
-            ("12345", "pem-key", 0, "configured=true"),
-            ("", "", 0, "configured=false"),
-            ("12345", "", 1, ""),
-            ("", "pem-key", 1, ""),
-        )
-        for app_id, private_key, expected_rc, expected_output in cases:
-            with self.subTest(app_id=bool(app_id), private_key=bool(private_key)):
+    def test_early_preflight_step_blocks_missing_credentials_before_full_checkout(self) -> None:
+        preflight_script = self._step_by_id("preflight-creds")["run"]
+
+        for has_custom, token_source, existing_pr, expected_rc in (
+            ("false", "unset", "", 1),
+            ("false", "unset", "42", 0),
+            ("true", "github-app", "", 0),
+        ):
+            with self.subTest(has_custom=has_custom, existing_pr=existing_pr):
                 with tempfile.TemporaryDirectory() as tmpdir:
-                    output_file = Path(tmpdir) / "github_output"
-                    output_file.write_text("", encoding="utf-8")
-                    env = {
-                        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-                        "GITHUB_OUTPUT": str(output_file),
-                        "PR_AUDIT_APP_ID": app_id,
-                        "PR_AUDIT_APP_PRIVATE_KEY": private_key,
-                    }
+                    tmp = Path(tmpdir)
+                    fake_bin = tmp / "bin"
+                    fake_bin.mkdir()
+                    summary_file = tmp / "summary.md"
+                    summary_file.write_text("", encoding="utf-8")
+                    fake_gh = fake_bin / "gh"
+                    fake_gh.write_text(
+                        "#!/usr/bin/env python3\n"
+                        "import os, sys\n"
+                        "val = os.environ.get('EXISTING_PR', '')\n"
+                        "if val:\n"
+                        "    print(val)\n"
+                        "sys.exit(0)\n",
+                        encoding="utf-8",
+                    )
+                    fake_gh.chmod(fake_gh.stat().st_mode | stat.S_IXUSR)
                     proc = subprocess.run(
-                        ["bash", "-c", script],
-                        env=env,
+                        ["bash", "-c", preflight_script],
+                        env={
+                            "PATH": f"{fake_bin}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+                            "GITHUB_STEP_SUMMARY": str(summary_file),
+                            "GH_TOKEN": "ghs_default_job_token",
+                            "HAS_CUSTOM_TOKEN": has_custom,
+                            "TOKEN_SOURCE": token_source,
+                            "REPO": "Kaleaon/Linkpoint-Android",
+                            "SCOPE": "opensim-live-latency",
+                            "EXISTING_PR": existing_pr,
+                        },
                         capture_output=True,
                         text=True,
                         check=False,
                     )
                     self.assertEqual(proc.returncode, expected_rc, proc.stdout + proc.stderr)
-                    if expected_rc == 0:
-                        self.assertEqual(output_file.read_text(encoding="utf-8").strip(), expected_output)
-                    else:
-                        self.assertIn("Incomplete GitHub App configuration", proc.stdout + proc.stderr)
-                        self.assertEqual(output_file.read_text(encoding="utf-8").strip(), "")
+                    summary = summary_file.read_text(encoding="utf-8")
+                    if expected_rc == 1:
+                        self.assertIn("failing preflight before full checkout", proc.stdout + proc.stderr)
+                        self.assertIn("pr-automation", summary)
+                    elif has_custom == "true":
+                        self.assertIn("github-app", summary)
 
     def _run_push_preflight_scenario(
         self,
         *,
-        app_configured: str,
-        app_token: str,
-        pat_token: str,
+        has_custom_token: str,
+        promotion_token: str,
+        token_source: str,
         default_token: str = "ghs_default_job_token",
         existing_pr: str = "",
-        verify_rc: int = 0,
         scope: str = "opensim-live-latency",
-    ) -> tuple[subprocess.CompletedProcess[str], str, list[str], list[dict], dict | None]:
+    ) -> tuple[subprocess.CompletedProcess[str], str, list[str], list[dict]]:
         push_script = self._step_by_name("Push promotion branch and open or update pull request")["run"]
         repo_slug = "Kaleaon/Linkpoint-Android"
         canonical_origin = f"https://github.com/{repo_slug}.git"
@@ -3081,7 +3116,6 @@ class PromoteDeviceBaselinesCredentialPreflightTests(unittest.TestCase):
             fake_bin = tmp / "bin"
             summary_file = tmp / "summary.md"
             gh_log = tmp / "gh_calls.jsonl"
-            verify_log = tmp / "verify_call.json"
 
             bare_remote.mkdir()
             work.mkdir()
@@ -3114,20 +3148,6 @@ class PromoteDeviceBaselinesCredentialPreflightTests(unittest.TestCase):
                 path = work / rel
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("initial\n", encoding="utf-8")
-
-            fake_audit = work / "tools/ci/audit_open_prs.py"
-            fake_audit.write_text(
-                "#!/usr/bin/env python3\n"
-                "import json, os, sys\n"
-                "from pathlib import Path\n"
-                "Path(os.environ['VERIFY_LOG']).write_text(json.dumps({\n"
-                "    'argv': sys.argv[1:],\n"
-                "    'gh_token': os.environ.get('GH_TOKEN', ''),\n"
-                "    'branch_update_token': os.environ.get('BRANCH_UPDATE_TOKEN', ''),\n"
-                "}), encoding='utf-8')\n"
-                "sys.exit(int(os.environ.get('VERIFY_RC', '0')))\n",
-                encoding="utf-8",
-            )
 
             subprocess.run(["git", "add", "."], cwd=work, check=True)
             subprocess.run(["git", "commit", "-qm", "initial"], cwd=work, check=True)
@@ -3203,13 +3223,11 @@ class PromoteDeviceBaselinesCredentialPreflightTests(unittest.TestCase):
                 "REPO": repo_slug,
                 "SCOPE": scope,
                 "DEFAULT_GITHUB_TOKEN": default_token,
-                "APP_CONFIGURED": app_configured,
-                "APP_PROMOTION_TOKEN": app_token,
-                "SECRET_PR_AUTOMATION_TOKEN": pat_token,
+                "PROMOTION_HAS_CUSTOM_TOKEN": has_custom_token,
+                "PROMOTION_TOKEN": promotion_token,
+                "PROMOTION_TOKEN_SOURCE": token_source,
                 "EXISTING_PR": existing_pr,
                 "GH_LOG": str(gh_log),
-                "VERIFY_LOG": str(verify_log),
-                "VERIFY_RC": str(verify_rc),
             }
 
             proc = subprocess.run(
@@ -3231,14 +3249,13 @@ class PromoteDeviceBaselinesCredentialPreflightTests(unittest.TestCase):
                 if gh_log.exists()
                 else []
             )
-            verify_call = json.loads(verify_log.read_text(encoding="utf-8")) if verify_log.exists() else None
-            return proc, summary_text, remote_heads, gh_calls, verify_call
+            return proc, summary_text, remote_heads, gh_calls
 
     def test_preflight_blocks_push_when_no_open_pr_and_no_custom_token(self) -> None:
-        proc, summary, remote_heads, gh_calls, verify_call = self._run_push_preflight_scenario(
-            app_configured="false",
-            app_token="",
-            pat_token="",
+        proc, summary, remote_heads, gh_calls = self._run_push_preflight_scenario(
+            has_custom_token="false",
+            promotion_token="",
+            token_source="unset",
             existing_pr="",
         )
         self.assertEqual(proc.returncode, 1)
@@ -3248,60 +3265,25 @@ class PromoteDeviceBaselinesCredentialPreflightTests(unittest.TestCase):
         self.assertIn("PR_AUTOMATION_TOKEN", summary)
         self.assertEqual(remote_heads, ["main"])
         self.assertEqual([c["args"][:2] for c in gh_calls], [["pr", "list"]])
-        self.assertIsNone(verify_call)
-
-    def test_preflight_blocks_push_when_configured_app_did_not_mint_token(self) -> None:
-        proc, summary, remote_heads, gh_calls, verify_call = self._run_push_preflight_scenario(
-            app_configured="true",
-            app_token="",
-            pat_token="pat-must-not-be-used",
-            existing_pr="",
-        )
-        self.assertEqual(proc.returncode, 1)
-        self.assertIn("Configured GitHub App did not mint a promotion token", proc.stdout + proc.stderr)
-        self.assertNotIn("pat-must-not-be-used", proc.stdout + proc.stderr + summary)
-        self.assertIn("PR_AUDIT_APP_ID", summary)
-        self.assertEqual(remote_heads, ["main"])
-        self.assertEqual(gh_calls, [])
-        self.assertIsNone(verify_call)
-
-    def test_preflight_blocks_push_when_dedicated_token_fails_verification(self) -> None:
-        proc, summary, remote_heads, gh_calls, verify_call = self._run_push_preflight_scenario(
-            app_configured="true",
-            app_token="ghs_invalid_app_token",
-            pat_token="",
-            existing_pr="",
-            verify_rc=1,
-        )
-        self.assertEqual(proc.returncode, 1)
-        self.assertIn("could not be verified", proc.stdout + proc.stderr)
-        self.assertIn("failed exact repository/write verification", summary)
-        self.assertEqual(remote_heads, ["main"])
-        self.assertEqual(gh_calls, [])
-        self.assertIsNotNone(verify_call)
-        self.assertEqual(verify_call["branch_update_token"], "ghs_invalid_app_token")
-        self.assertEqual(verify_call["gh_token"], "ghs_default_job_token")
 
     def test_preflight_allows_updating_existing_open_pr_without_custom_token(self) -> None:
-        proc, summary, remote_heads, gh_calls, verify_call = self._run_push_preflight_scenario(
-            app_configured="false",
-            app_token="",
-            pat_token="",
+        proc, summary, remote_heads, gh_calls = self._run_push_preflight_scenario(
+            has_custom_token="false",
+            promotion_token="",
+            token_source="unset",
             existing_pr="42",
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("chore/promote-device-baselines-opensim-live-latency", remote_heads)
         self.assertEqual([c["args"][:2] for c in gh_calls], [["pr", "list"], ["pr", "edit"]])
         self.assertIn("Updated existing promotion PR #42", summary)
-        self.assertIsNone(verify_call)
 
     def test_preflight_pushes_and_opens_draft_pr_with_verified_app_token(self) -> None:
-        proc, summary, remote_heads, gh_calls, verify_call = self._run_push_preflight_scenario(
-            app_configured="true",
-            app_token="ghs_valid_app_token",
-            pat_token="pat-ignored",
+        proc, summary, remote_heads, gh_calls = self._run_push_preflight_scenario(
+            has_custom_token="true",
+            promotion_token="ghs_valid_app_token",
+            token_source="github-app",
             existing_pr="",
-            verify_rc=0,
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("chore/promote-device-baselines-opensim-live-latency", remote_heads)
@@ -3309,10 +3291,6 @@ class PromoteDeviceBaselinesCredentialPreflightTests(unittest.TestCase):
         self.assertIn("--draft", gh_calls[1]["args"])
         self.assertEqual(gh_calls[1]["gh_token"], "ghs_valid_app_token")
         self.assertIn("Opened promotion PR:", summary)
-        self.assertIsNotNone(verify_call)
-        self.assertEqual(verify_call["branch_update_token"], "ghs_valid_app_token")
-        self.assertIn("--branch-update-token-source", verify_call["argv"])
-        self.assertIn("github-app", verify_call["argv"])
 
 
 if __name__ == "__main__":
