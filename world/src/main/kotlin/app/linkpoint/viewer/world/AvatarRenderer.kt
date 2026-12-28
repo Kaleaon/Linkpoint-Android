@@ -30,6 +30,7 @@ internal class AvatarRenderer(
     private val sharedPool: SharedRenderResourcePool? = null,
 ) {
     private val coordinator = SharedAvatarPoseCoordinator(animFetcher)
+    internal val poseCoordinator: SharedAvatarPoseCoordinator get() = coordinator
     private val boneStaging = SharedBoneStagingBuffer()
     private val posedBoundsScratch = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
     private val cpuSkinScratch = MeshSkinner.CpuSkinScratch()

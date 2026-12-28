@@ -1303,6 +1303,7 @@ internal class WorldRendererAvatarEffectsDelegate(
         dt: Float,
         shouldSyncNow: Boolean,
         regionHandle: Long = host.session.region.value?.handle ?: 0L,
+        nowNanos: Long = host.session.scene.currentTimeNanos(),
     ) {
         with(host) {
             if (regionHandle != lastLightRegionHandle) {
@@ -1370,6 +1371,11 @@ internal class WorldRendererAvatarEffectsDelegate(
                 deviceTier = deviceTier,
             )
             val sceneVersion = session.scene.lightVersion
+            val dynamicLightRevision = app.linkpoint.viewer.world.shared.SharedWorldLightResolver.computeDynamicLightRevision(
+                scene = session.scene,
+                poseCoordinator = avatarRenderer.poseCoordinator,
+                nowNanos = nowNanos,
+            )
             val camX = camPos[0]
             val camY = camPos[1]
             val camZ = camPos[2]
@@ -1393,6 +1399,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                     maxPointShadows = maxPointShadows,
                     pointShadowMapSize = pointShadowMapSize,
                     thermalThrottling = powerLoadPolicy.thermalThrottling,
+                    dynamicLightRevision = dynamicLightRevision,
                 )
             ) {
                 for (i in activeBoundProjectors.indices) {
@@ -1405,15 +1412,19 @@ internal class WorldRendererAvatarEffectsDelegate(
             candidates.clear()
             // Projector inputs (design §6, E-3 material pass): rotation + scale +
             // image block per light, for the bound-projector resolve below.
-            // worldTransform composes position/rotation only — the projector uses
-            // the object's own scale, the viewer's setupSpotLight reading.
+            // SharedWorldLightResolver excludes HUD lights, composes body-attached
+            // root/child bone transforms, and interpolates unattached world lights.
             val projectorInputs = projectorInputsScratch
             projectorInputs.clear()
-            session.scene.forEachLightObject { o ->
-                val light = o.light ?: return@forEachLightObject
-                val wt = session.scene.worldTransform(o) ?: return@forEachLightObject
-                candidates += LightCandidate(o.localId, wt.first, light, rotation = wt.second, lightImage = o.lightImage)
-                o.lightImage?.let { projectorInputs[o.localId] = Triple(wt.second, o.scale, it) }
+            app.linkpoint.viewer.world.shared.SharedWorldLightResolver.forEachResolvedWorldLight(
+                scene = session.scene,
+                poseCoordinator = avatarRenderer.poseCoordinator,
+                ownerTransformCache = ownerTransformCache,
+                attachmentScratch = attachmentTransformScratch,
+                nowNanos = nowNanos,
+            ) { o, light, position, rotation ->
+                candidates += LightCandidate(o.localId, position, light, rotation = rotation, lightImage = o.lightImage)
+                o.lightImage?.let { projectorInputs[o.localId] = Triple(rotation, o.scale, it) }
             }
             val budgetedCandidates = budgetedLightCandidatesScratch
             LocalLightBudgeter.selectTopLightsInto(
@@ -1702,6 +1713,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 maxPointShadows = maxPointShadows,
                 pointShadowMapSize = pointShadowMapSize,
                 thermalThrottling = powerLoadPolicy.thermalThrottling,
+                dynamicLightRevision = dynamicLightRevision,
             )
             clearLightSyncScratch()
         }

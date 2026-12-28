@@ -1259,6 +1259,7 @@ internal fun GlesWorldRenderer.drainPendingGpuCacheFlush() {
 internal fun GlesWorldRenderer.evictInactiveCachesOnRegionChange() {
     cachedHeightmapSnapshot = null
     cachedHeightmapSnapshotVersion = -1
+    lightSyncGate.invalidate()
     runGlesRegionChangeCacheEviction(
         trimAndSweepGeometry = {
             val activeBuffers = collectActiveMeshBuffers()
@@ -1552,6 +1553,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
     particleStepCoordinator.clear()
     avatarTracker.clear()
     ownerTransformCache.clear()
+    lightSyncGate.invalidate()
     lastMaterialCompletionVersion = -1L
     lastLegacyMaterialCompletionVersion = -1L
     lastBomMaterialVersion = -1L
