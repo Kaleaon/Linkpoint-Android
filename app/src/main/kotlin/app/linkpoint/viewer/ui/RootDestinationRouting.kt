@@ -810,6 +810,8 @@ internal fun ShellHeaderRow(
     trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
     minHeight: Dp = state.packGeometry.toolbarHeightDp.dp,
     collapseToSingleLine: Boolean = state.isCompactHeight,
+    titleTransform: (String) -> String = { it },
+    showInlineSubtitle: Boolean = true,
 ) {
     val compactHeight = collapseToSingleLine
     val density = LocalDensity.current
@@ -828,8 +830,14 @@ internal fun ShellHeaderRow(
     val compactMaxHeight = (SHELL_COMPACT_HEADER_MAX_HEIGHT * effectiveFontScale)
         .coerceAtLeast(compactMinHeight)
     val subscreenHeader = state.subscreenHeader
-    val effectiveTitleText = subscreenHeader?.title ?: titleText
-    val effectiveSubtitleText = if (subscreenHeader != null) subscreenHeader.subtitle.orEmpty() else subtitleText
+    val effectiveTitleText = titleTransform(subscreenHeader?.title ?: titleText)
+    val effectiveSubtitleText = if (!showInlineSubtitle) {
+        ""
+    } else if (subscreenHeader != null) {
+        subscreenHeader.subtitle.orEmpty()
+    } else {
+        subtitleText
+    }
     val effectiveLeadingContent: (@Composable () -> Unit)? = if (subscreenHeader != null) {
         {
             ThemedIconButton(
