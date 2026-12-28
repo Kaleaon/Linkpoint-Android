@@ -1,7 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
-import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
 
 /**
@@ -29,6 +29,9 @@ data class DressingRoomRenderProfile(
     val ssaoEnabled: Boolean = false,
     val ssaoResolution: Float = 0.5f,
     val ssaoQuality: FilamentQualityLevel = FilamentQualityLevel.LOW,
+    val screenSpaceRefractionEnabled: Boolean = false,
+    val hdrColorBufferQuality: FilamentQualityLevel = FilamentQualityLevel.HIGH,
+    val dithering: FilamentDithering = FilamentDithering.NONE,
 )
 
 fun resolveDressingRoomRenderProfile(
@@ -38,64 +41,28 @@ fun resolveDressingRoomRenderProfile(
     thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
     gameMode: AndroidGameMode = AndroidGameMode.UNSUPPORTED,
 ): DressingRoomRenderProfile {
-    val tierDefaults = DeviceTierDefaults.forTier(deviceTier)
-    val isConstrained = deviceTier == DeviceTier.CONSTRAINED
-    val effectiveBatteryEco = batterySaverEnabled || gameMode == AndroidGameMode.BATTERY
-    val resolutionProfile = WorldRenderOptimization.resolveRenderResolutionProfile(
-        dynamicResolutionEnabled = isConstrained,
-        drawDistanceMeters = tierDefaults.drawDistanceMeters,
-        maxDrawnObjects = tierDefaults.maxDrawnObjects,
+    val base = resolveStudioBaseRenderProfile(
+        deviceTier = deviceTier,
+        postProcessingSupported = postProcessingSupported,
+        dynamicResolutionEnabled = deviceTier == DeviceTier.CONSTRAINED,
         batterySaverEnabled = batterySaverEnabled,
         thermalTier = thermalTier,
-        deviceTier = deviceTier,
         gameMode = gameMode,
-        dynamicResolutionSupported = postProcessingSupported,
     )
-    val reducedQuality = isConstrained || effectiveBatteryEco || thermalTier == ThermalHeadroomTier.THROTTLED
-    val anisotropyLevel = if (!postProcessingSupported || reducedQuality) {
-        WorldRenderOptimization.MIN_ANISOTROPY_LEVEL
-    } else {
-        val tierAnisotropy = when (deviceTier) {
-            DeviceTier.CONSTRAINED -> WorldRenderOptimization.MIN_ANISOTROPY_LEVEL
-            DeviceTier.STANDARD -> 4f
-            DeviceTier.HIGH_END -> WorldRenderOptimization.MAX_ANISOTROPY_LEVEL
-        }
-        if (thermalTier == ThermalHeadroomTier.PRE_THROTTLE) {
-            minOf(tierAnisotropy, WorldRenderOptimization.THERMAL_PRE_THROTTLE_MAX_ANISOTROPY_LEVEL)
-        } else {
-            tierAnisotropy
-        }
-    }
-    val shadowsEnabled = postProcessingSupported && !reducedQuality
-    val shadowMapSize = if (!shadowsEnabled) {
-        0
-    } else if (deviceTier == DeviceTier.HIGH_END && thermalTier != ThermalHeadroomTier.PRE_THROTTLE) {
-        HIGH_END_STUDIO_SHADOW_MAP_SIZE
-    } else {
-        DEFAULT_STUDIO_SHADOW_MAP_SIZE
-    }
-    val ssaoEnabled = postProcessingSupported && !reducedQuality
-    val ssaoResolution = if (ssaoEnabled && deviceTier == DeviceTier.HIGH_END && thermalTier != ThermalHeadroomTier.PRE_THROTTLE) {
-        1.0f
-    } else {
-        0.5f
-    }
-    val ssaoQuality = when {
-        !ssaoEnabled -> FilamentQualityLevel.LOW
-        deviceTier == DeviceTier.HIGH_END && thermalTier != ThermalHeadroomTier.PRE_THROTTLE -> FilamentQualityLevel.HIGH
-        else -> FilamentQualityLevel.MEDIUM
-    }
     return DressingRoomRenderProfile(
         deviceTier = deviceTier,
-        capTo30Fps = reducedQuality,
-        antiAliasingEnabled = postProcessingSupported && !reducedQuality,
-        resolutionProfile = resolutionProfile,
-        anisotropyLevel = anisotropyLevel,
-        shadowsEnabled = shadowsEnabled,
-        shadowMapSize = shadowMapSize,
-        ssaoEnabled = ssaoEnabled,
-        ssaoResolution = ssaoResolution,
-        ssaoQuality = ssaoQuality,
+        capTo30Fps = base.capTo30Fps,
+        antiAliasingEnabled = base.antiAliasingEnabled,
+        resolutionProfile = base.resolutionProfile,
+        anisotropyLevel = base.anisotropyLevel,
+        shadowsEnabled = base.shadowsEnabled,
+        shadowMapSize = base.shadowMapSize,
+        ssaoEnabled = base.ssaoEnabled,
+        ssaoResolution = base.ssaoResolution,
+        ssaoQuality = base.ssaoQuality,
+        screenSpaceRefractionEnabled = base.screenSpaceRefractionEnabled,
+        hdrColorBufferQuality = base.hdrColorBufferQuality,
+        dithering = base.dithering,
     )
 }
 

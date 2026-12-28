@@ -143,6 +143,70 @@ class AvatarHealthTest {
     }
 
     @Test
+    fun refreshAttachmentsRequestsSelfLinksetChildrenWithoutOtherAvatarsOrWorldObjects() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        fun put(localId: Long, parentId: Long, pcode: Int = 9, fullId: UUID = UUID.randomUUID()) {
+            scene.putForTest(
+                SimObject(
+                    localId = localId,
+                    fullId = fullId,
+                    parentId = parentId,
+                    pcode = pcode,
+                    position = Vec3.ZERO,
+                    rotation = Quat.IDENTITY,
+                ),
+            )
+        }
+        put(100L, 0L, PCode.AVATAR, selfId)
+        put(200L, 100L)
+        put(201L, 200L)
+        put(202L, 201L)
+        put(203L, 100L)
+        put(300L, 0L, PCode.AVATAR)
+        put(301L, 300L)
+        put(302L, 301L)
+        put(400L, 0L)
+        put(401L, 400L)
+        // A seated foreign avatar and its attachments are not members of our linkset.
+        put(500L, 200L, PCode.AVATAR)
+        put(501L, 500L)
+        val packets = mutableListOf<Outgoing>()
+        var syncs = 0
+        val coordinator = AvatarHealthCoordinator(
+            scene = scene,
+            isConnected = { true },
+            agentIdProvider = { selfId },
+            sessionIdProvider = { sessionId },
+            scriptControlsProvider = { ScriptControlState() },
+            sendPacket = { packets += it },
+            sendAnimations = {},
+            releaseScriptControls = {},
+            rebakeAvatarTextures = {},
+            syncWornAttachments = { syncs++ },
+            logSystem = {},
+        )
+        val result = coordinator.refreshAttachments()
+        assertTrue(result.success)
+        assertEquals(4, result.refreshedAttachments)
+        assertEquals(1, syncs)
+        val packet = packets.single()
+        assertEquals(Msg.RequestMultipleObjects, packet.id)
+        assertTrue(packet.reliable)
+        val reader = WireReader(packet.body)
+        assertEquals(selfId, reader.uuid())
+        assertEquals(sessionId, reader.uuid())
+        val ids = List(reader.u8()) {
+            assertEquals(0, reader.u8())
+            reader.u32()
+        }
+        assertEquals(setOf(200L, 201L, 202L, 203L), ids.toSet())
+        assertEquals(4, ids.size)
+        assertEquals(0, reader.remaining)
+    }
+
+    @Test
     fun coordinatorStopAndRevokeSendsStopAnimsRevokePermissionsAndReleasesControls() {
         val store = SceneStore()
         val selfId = UUID.randomUUID()

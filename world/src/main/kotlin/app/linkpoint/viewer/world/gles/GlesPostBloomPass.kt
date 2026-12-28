@@ -522,6 +522,7 @@ class GlesPostBloomPass(
     private var dofTexA = 0
     private var dofFboB = 0
     private var dofTexB = 0
+    private var dofFboUnsupported = false
     private var ssaoFboA = 0
     private var ssaoTexA = 0
     private var ssaoFboB = 0
@@ -698,7 +699,7 @@ class GlesPostBloomPass(
                 sceneHeight = sceneHeight,
                 wantOffscreenScene = wantOffscreenScene,
                 wantBloom = wantBloom,
-                wantDofDepth = wantDofDepth,
+                wantDofDepth = wantDofDepth && !dofFboUnsupported,
                 depthTexUnsupported = depthTexUnsupported,
                 preferHdrColorTarget = wantHdrColorTarget,
                 wantWaterRefraction = wantWaterRefraction && !refractFboUnsupported,
@@ -757,8 +758,7 @@ class GlesPostBloomPass(
             if (plan.allocateDofFbos && depthTexAllocated && (dofFboA == 0 || dofFboB == 0)) {
                 if (!allocateDofFbos(halfW, halfH)) {
                     destroyDofFbos()
-                    depthTexUnsupported = true
-                    depthTexAllocated = false
+                    dofFboUnsupported = true
                 }
             } else if (!plan.allocateDofFbos && (dofFboA != 0 || dofFboB != 0)) {
                 destroyDofFbos()
@@ -969,6 +969,9 @@ class GlesPostBloomPass(
         aspect: Float,
         linearOutput: Boolean = false,
         counters: GlesFrameCounters? = null,
+        sceneDepthTexId: Int = 0,
+        cameraNear: Float = 0.25f,
+        cameraFar: Float = 512f,
     ): Boolean {
         if (program == null || quadVbo == 0 || frame.godRaysStrength <= 0.004f) return false
         GLES20.glDisable(GLES20.GL_DEPTH_TEST)
@@ -978,17 +981,12 @@ class GlesPostBloomPass(
         GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE)
 
         program.use()
-        GLES20.glUniform2f(program.uniform("uSunScreenPos"), frame.sunScreenU, frame.sunScreenV)
-        GLES20.glUniform3fv(program.uniform("uRayColor"), 1, frame.godRaysColor, 0)
-        GLES20.glUniform1f(program.uniform("uRayStrength"), frame.godRaysStrength)
-        GLES20.glUniform1f(program.uniform("uTime"), timeSeconds)
-        GLES20.glUniform1f(program.uniform("uAspect"), aspect.coerceIn(0.35f, 4.0f))
-        val linearOutLoc = program.uniform("uLinearOutput")
-        if (linearOutLoc >= 0) {
-            GLES20.glUniform1f(linearOutLoc, if (linearOutput) 1f else 0f)
-        }
-
+        val boundDepth =
+            bindGlesGodRaysUniforms(
+                program, frame, timeSeconds, aspect, linearOutput, isEs3, sceneDepthTexId, cameraNear, cameraFar,
+            )
         drawQuad(program)
+        if (boundDepth) unbindGlesGodRaysDepthTexture()
         counters?.recordQuad()
 
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
@@ -1327,12 +1325,18 @@ class GlesPostBloomPass(
         }
 
         if (runDof) {
-            // Pass 3: Horizontal depth-aware separable DoF bokeh blur (sceneColorTex -> dofFboA)
+            // Pass 3: Horizontal depth-aware separable DoF bokeh blur (sceneColorTex + SSAO + SSR -> dofFboA)
             glBindFramebuffer(GLES20.GL_FRAMEBUFFER, dofFboA)
             glViewport(0, 0, halfW, halfH)
             glActiveTexture(GLES20.GL_TEXTURE0)
             glBindTexture(GLES20.GL_TEXTURE_2D, sceneColorTex)
             glUniform1i(uScene, 0)
+            glActiveTexture(GLES20.GL_TEXTURE5)
+            glBindTexture(GLES20.GL_TEXTURE_2D, if (runSsao) ssaoTexA else sceneColorTex)
+            glUniform1i(uSsao, 5)
+            glActiveTexture(GLES20.GL_TEXTURE6)
+            glBindTexture(GLES20.GL_TEXTURE_2D, if (runSsr) ssrTex else sceneColorTex)
+            glUniform1i(uSsr, 6)
             GLES20.glUniform2f(uTexel, 1.4f / halfW, 0f)
             glUniform1i(uMode, 3)
             drawQuad(program)
@@ -1634,8 +1638,7 @@ class GlesPostBloomPass(
         if (wantDofFbos && depthTexAllocated) {
             if (!allocateDofFbos(halfW, halfH)) {
                 destroyDofFbos()
-                depthTexUnsupported = true
-                depthTexAllocated = false
+                dofFboUnsupported = true
             }
         }
 
@@ -2084,6 +2087,7 @@ class GlesPostBloomPass(
      */
     fun releaseTargets() {
         destroyFbos()
+        dofFboUnsupported = false
     }
 
     private fun destroyFbos() {
@@ -2124,6 +2128,7 @@ class GlesPostBloomPass(
 
     fun destroy() {
         destroyFbos()
+        dofFboUnsupported = false
         if (quadVbo != 0) {
             GLES20.glDeleteBuffers(1, intArrayOf(quadVbo), 0)
             quadVbo = 0

@@ -6,6 +6,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class AppAudioFocusCoordinatorTest {
 
@@ -2002,6 +2004,43 @@ class AppAudioFocusCoordinatorTest {
     }
 
     @Test
+    fun micReleaseDoesNotPublishMediaGainBeforeFocusRequestReturns() {
+        for (grant in listOf(false, true)) {
+            val bridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(bridge)
+            val micOwner = Any()
+
+            assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+            assertEquals(
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                coordinator.requestMicCaptureFocus(micOwner) {},
+            )
+            assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+            bridge.nextMediaResult = if (grant) {
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            } else {
+                AudioManager.AUDIOFOCUS_REQUEST_FAILED
+            }
+            var observedBeforeReturn: MediaFocusState? = null
+            var heldBeforeReturn: Boolean? = null
+            // This hook runs inside the bridge request before it returns the decision,
+            // so it observes the in-flight state without wall-clock sleeps or blocking.
+            bridge.onMediaRequest = {
+                observedBeforeReturn = coordinator.mediaFocusState.value
+                heldBeforeReturn = coordinator.isMediaFocusHeld
+            }
+
+            coordinator.abandonMicCaptureFocus(micOwner)
+
+            assertEquals(MediaFocusState.PAUSED, observedBeforeReturn)
+            assertEquals(false, heldBeforeReturn)
+            assertEquals(if (grant) MediaFocusState.GAINED else MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+            assertEquals(grant, coordinator.isMediaFocusHeld)
+        }
+    }
+
+    @Test
     fun micCapturePreemptsSpokenReadoutAndUiChimesAndIsDeniedOrPreemptedByVoiceAndRingtone() {
         val bridge = FakeFocusBridge()
         val coordinator = AppAudioFocusCoordinator(bridge)
@@ -3663,5 +3702,163 @@ class AppAudioFocusCoordinatorTest {
         assertEquals(0, coordinator.activeUiChimeLeases)
         assertFalse(bridge.isNoisyReceiverRegistered)
         coordinator.releaseUiChimeLease(lease2!!)
+    }
+
+    @Test
+    fun concurrentExternalUiChimeSurvivesMediaFocusFailureAndSupersession() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        var stopCount = 0
+        coordinator.registerUiChimeStopCallback { stopCount++ }
+
+        // 1. Media focus failure must not preempt a fresh external chime acquired while unlocked.
+        var failureChimeLease: AppAudioFocusCoordinator.UiChimeFocusLease? = null
+        bridge.nextMediaResult = AudioManager.AUDIOFOCUS_REQUEST_FAILED
+        bridge.onMediaRequest = {
+            bridge.onMediaRequest = null
+            failureChimeLease = coordinator.acquireUiChimeLease()
+        }
+        assertEquals(MediaFocusState.PAUSED, coordinator.setMediaPlaybackWanted(true))
+        assertTrue(failureChimeLease != null && failureChimeLease!!.externalFocus)
+        assertEquals(0, stopCount)
+        assertTrue(coordinator.isUiChimeExternalFocusHeld)
+        assertTrue(coordinator.isUiChimeFocusHeld)
+        assertEquals(1, coordinator.activeUiChimeLeases)
+        assertEquals(1, bridge.activeUiChimeTokens.size)
+        assertEquals(0, bridge.uiChimeAbandonCount)
+        assertTrue(bridge.isNoisyReceiverRegistered)
+
+        coordinator.releaseUiChimeLease(failureChimeLease!!)
+        assertFalse(coordinator.isUiChimeExternalFocusHeld)
+        assertEquals(0, coordinator.activeUiChimeLeases)
+        assertTrue(bridge.activeUiChimeTokens.isEmpty())
+        assertEquals(1, bridge.uiChimeAbandonCount)
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(false))
+
+        // 2. Media focus supersession (media becomes unwanted while in flight) must not preempt
+        // a fresh external chime acquired while unlocked.
+        var supersededChimeLease: AppAudioFocusCoordinator.UiChimeFocusLease? = null
+        bridge.nextMediaResult = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        bridge.onMediaRequest = {
+            bridge.onMediaRequest = null
+            supersededChimeLease = coordinator.acquireUiChimeLease()
+            assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(false))
+        }
+        val _ = coordinator.setMediaPlaybackWanted(true)
+        assertTrue(supersededChimeLease != null && supersededChimeLease!!.externalFocus)
+        assertEquals(0, stopCount)
+        assertTrue(coordinator.isUiChimeExternalFocusHeld)
+        assertTrue(coordinator.isUiChimeFocusHeld)
+        assertEquals(1, coordinator.activeUiChimeLeases)
+        assertEquals(1, bridge.activeUiChimeTokens.size)
+        assertEquals(1, bridge.uiChimeAbandonCount)
+        assertTrue(bridge.isNoisyReceiverRegistered)
+
+        coordinator.releaseUiChimeLease(supersededChimeLease!!)
+        assertFalse(coordinator.isUiChimeExternalFocusHeld)
+        assertEquals(0, coordinator.activeUiChimeLeases)
+        assertTrue(bridge.activeUiChimeTokens.isEmpty())
+        assertEquals(2, bridge.uiChimeAbandonCount)
+    }
+
+    @Test
+    fun supersededIdleMediaRequestDoesNotPreemptNewerMigratingChime() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        var stopCount = 0
+        coordinator.registerUiChimeStopCallback { stopCount++ }
+
+        // Request 1 starts while idle (no chime migrated). While unlocked:
+        // - a chime acquires external focus,
+        // - Request 2 (triggered by world audio on a second thread) strips the chime's external
+        //   token to migrate it and pauses inside bridge.requestMediaFocus,
+        // - Request 1 returns superseded while Request 2 is still in flight
+        //   (mediaFocusHeld == false, uiChimeExternalFocusHeld == false, activeUiChimeLeaseCount == 1,
+        //   anyMediaLaneRecoverableLocked() == true).
+        // Request 1 must NOT preempt the chime that Request 2 is actively migrating.
+        var chimeLease: AppAudioFocusCoordinator.UiChimeFocusLease? = null
+        val request2InFlight = CountDownLatch(1)
+        val allowRequest2Finish = CountDownLatch(1)
+        var request2Thread: Thread? = null
+        var request2Error: Throwable? = null
+        bridge.nextMediaResult = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        bridge.onMediaRequest = { firstToken ->
+            chimeLease = coordinator.acquireUiChimeLease()
+            assertTrue(chimeLease != null && chimeLease!!.externalFocus)
+            bridge.onMediaRequest = {
+                bridge.onMediaRequest = null
+                request2InFlight.countDown()
+                assertTrue(allowRequest2Finish.await(5, TimeUnit.SECONDS))
+            }
+            request2Thread = Thread {
+                try {
+                    assertEquals(MediaFocusState.GAINED, coordinator.setWorldAudioWanted(true))
+                } catch (t: Throwable) {
+                    request2Error = t
+                }
+            }.also { it.start() }
+            assertTrue(request2InFlight.await(5, TimeUnit.SECONDS))
+            assertTrue(firstToken > 0L)
+        }
+
+        try {
+            val _ = coordinator.setMediaPlaybackWanted(true)
+            assertEquals(0, stopCount)
+            assertFalse(coordinator.isMediaFocusHeld)
+            assertFalse(coordinator.isUiChimeExternalFocusHeld)
+            assertTrue(coordinator.isUiChimeFocusHeld)
+            assertEquals(1, coordinator.activeUiChimeLeases)
+        } finally {
+            allowRequest2Finish.countDown()
+            request2Thread?.join(5_000)
+        }
+        if (request2Error != null) {
+            throw AssertionError("Request 2 thread failed", request2Error)
+        }
+        assertEquals(0, stopCount)
+        assertTrue(coordinator.isMediaFocusHeld)
+        assertTrue(coordinator.isUiChimeFocusHeld)
+        assertEquals(1, coordinator.activeUiChimeLeases)
+
+        coordinator.releaseUiChimeLease(chimeLease!!)
+        val _ = coordinator.setMediaPlaybackWanted(false)
+        val _ = coordinator.setWorldAudioWanted(false)
+    }
+
+    @Test
+    fun externalMediaFocusPausedTracksTransientLossAndIncrementsFocusRevision() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        assertFalse(coordinator.isExternalMediaFocusPaused)
+        assertEquals(0L, coordinator.voiceOrRingtoneFocusRevision.value)
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertTrue(coordinator.isMediaFocusHeld)
+        assertFalse(coordinator.isExternalMediaFocusPaused)
+
+        // AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK keeps external media focus ducked (not paused)
+        // and does not bump the interruption revision.
+        bridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+        assertFalse(coordinator.isExternalMediaFocusPaused)
+        assertEquals(0L, coordinator.voiceOrRingtoneFocusRevision.value)
+
+        // AUDIOFOCUS_LOSS_TRANSIENT marks external media focus paused and increments revision.
+        bridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertTrue(coordinator.isExternalMediaFocusPaused)
+        assertEquals(1L, coordinator.voiceOrRingtoneFocusRevision.value)
+
+        // AUDIOFOCUS_GAIN restores external media focus to GAINED.
+        bridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+        assertFalse(coordinator.isExternalMediaFocusPaused)
+        assertEquals(1L, coordinator.voiceOrRingtoneFocusRevision.value)
+
+        // Permanent AUDIOFOCUS_LOSS drops mediaFocusHeld and does not leave paused flag stuck.
+        bridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        assertFalse(coordinator.isMediaFocusHeld)
+        assertFalse(coordinator.isExternalMediaFocusPaused)
     }
 }

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ClipData
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -8,17 +9,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,10 +26,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -44,12 +45,15 @@ import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -59,13 +63,18 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
+import kotlinx.coroutines.launch
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private const val OBJECT_INSPECTOR_WIDE_BREAKPOINT_DP = 600
 private const val FLAG_SCRIPTED_MASK = 0x00000004L
 internal const val LINKSET_PARTS_PROPS_BATCH_SIZE = 6
 internal const val LINKSET_PARTS_PROPS_BATCH_DELAY_MS = 120L
@@ -91,6 +100,25 @@ internal data class LinksetPartInspectorItem(
 )
 
 private fun UUID?.takeNonZeroUuid(): UUID? = this?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+
+/**
+ * Formats a Second Life object [rotation] quaternion as three 1-decimal Euler degree values
+ * `(x°, y°, z°)`. Non-finite values and `-0.0` rounding artifacts are normalized to `0.0°`.
+ */
+internal fun formatObjectRotationDegrees(rotation: Quat): String {
+    val allFinite = rotation.x.isFinite() &&
+        rotation.y.isFinite() &&
+        rotation.z.isFinite() &&
+        rotation.w.isFinite()
+    val euler = if (allFinite) rotation.toEulerDegrees() else Vec3.ZERO
+    fun normalize(value: Float): Float = if (!value.isFinite() || abs(value) < 0.05f) 0f else value
+    return LocaleFormatters.format(
+        "(%1\$s°, %2\$s°, %3\$s°)",
+        LocaleFormatters.formatDecimal(normalize(euler.x), decimals = 1),
+        LocaleFormatters.formatDecimal(normalize(euler.y), decimals = 1),
+        LocaleFormatters.formatDecimal(normalize(euler.z), decimals = 1),
+    )
+}
 
 /**
  * Maps deterministic root-first [members] (from `SceneStore.linksetMembers`) into
@@ -256,65 +284,65 @@ internal fun ObjectInspectorCategorizedGrid(
         )
     }
 
+    val movableOwnershipCard = rememberMovableSlot(ownershipCard)
+    val movableGeometryCard = rememberMovableSlot(geometryCard)
+    val movablePermissionsCard = rememberMovableSlot(permissionsCard)
+    val movableScriptsCard = rememberMovableSlot(scriptsCard)
+
+    val windowLayoutClass = LocalWindowLayoutClass.current
+    val splitSelection = LocalNonWorldSplitSelection.current
+    val effectiveFontScale = currentEffectiveFontScale()
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .testTag("world_object_details_section"),
     ) {
-        val useTwoColumns = !compactSingleColumn && maxWidth >= OBJECT_INSPECTOR_WIDE_BREAKPOINT_DP.dp
-        if (useTwoColumns) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("object_inspector_grid_two_column"),
-                verticalArrangement = Arrangement.spacedBy(cardGap),
-            ) {
+        val useTwoColumns = !compactSingleColumn &&
+            windowLayoutClass.canUseInternalTwoPaneSplitInPane(maxWidth, splitSelection) &&
+            effectiveFontScale < LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(
+                    if (useTwoColumns) {
+                        "object_inspector_grid_two_column"
+                    } else {
+                        "object_inspector_grid_single_column"
+                    },
+                ),
+            verticalArrangement = Arrangement.spacedBy(cardGap),
+        ) {
+            if (useTwoColumns) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(cardGap),
                     verticalAlignment = Alignment.Top,
                 ) {
-                    ownershipCard(Modifier.weight(1f))
-                    geometryCard(Modifier.weight(1f))
+                    movableOwnershipCard(Modifier.weight(1f))
+                    movableGeometryCard(Modifier.weight(1f))
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(cardGap),
                     verticalAlignment = Alignment.Top,
                 ) {
-                    permissionsCard(Modifier.weight(1f))
-                    scriptsCard(Modifier.weight(1f))
+                    movablePermissionsCard(Modifier.weight(1f))
+                    movableScriptsCard(Modifier.weight(1f))
                 }
-                if (showLinksetPartsCard) {
-                    ObjectInspectorLinksetPartsCard(
-                        objectKey = hit.obj.localId to (hit.fullId ?: hit.obj.fullId),
-                        parts = linksetParts,
-                        onOpenProfile = onOpenProfile,
-                        onRequestPartProperties = onRequestLinksetPartProperties,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+            } else {
+                movableOwnershipCard(Modifier.fillMaxWidth())
+                movableGeometryCard(Modifier.fillMaxWidth())
+                movablePermissionsCard(Modifier.fillMaxWidth())
+                movableScriptsCard(Modifier.fillMaxWidth())
             }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("object_inspector_grid_single_column"),
-                verticalArrangement = Arrangement.spacedBy(cardGap),
-            ) {
-                ownershipCard(Modifier.fillMaxWidth())
-                geometryCard(Modifier.fillMaxWidth())
-                permissionsCard(Modifier.fillMaxWidth())
-                scriptsCard(Modifier.fillMaxWidth())
-                if (showLinksetPartsCard) {
-                    ObjectInspectorLinksetPartsCard(
-                        objectKey = hit.obj.localId to (hit.fullId ?: hit.obj.fullId),
-                        parts = linksetParts,
-                        onOpenProfile = onOpenProfile,
-                        onRequestPartProperties = onRequestLinksetPartProperties,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+            if (showLinksetPartsCard) {
+                ObjectInspectorLinksetPartsCard(
+                    objectKey = hit.obj.localId to (hit.fullId ?: hit.obj.fullId),
+                    parts = linksetParts,
+                    onOpenProfile = onOpenProfile,
+                    onRequestPartProperties = onRequestLinksetPartProperties,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
@@ -642,6 +670,10 @@ internal fun ObjectInspectorGeometryCard(
                 ),
             )
             DetailRow(
+                stringResource(R.string.world_object_detail_rotation),
+                formatObjectRotationDegrees(obj.rotation),
+            )
+            DetailRow(
                 stringResource(R.string.world_object_detail_distance),
                 stringResource(
                     R.string.world_unit_meters_format,
@@ -908,9 +940,14 @@ internal fun ObjectInspectorHeroCard(
     onOwnerProfile: () -> Unit,
     onBuy: () -> Unit,
     modifier: Modifier = Modifier,
+    onUuidCopied: ((String) -> Unit)? = null,
 ) {
-    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
     val cs = MaterialTheme.colorScheme
+    val clipboard = LocalClipboard.current
+    val snackbarHostState = LocalSnackbarHostState.current
+    val scope = rememberCoroutineScope()
     var derenderMenuExpanded by remember { mutableStateOf(false) }
 
     val teleportLabel = stringResource(R.string.world_area_search_action_teleport)
@@ -929,23 +966,82 @@ internal fun ObjectInspectorHeroCard(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 4)) {
-                Text(
-                    text = displayName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${stringResource(R.string.world_inspector_uuid_label)}: ${objectId?.toString() ?: "—"}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("area_search_inspect_uuid"),
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                verticalAlignment = Alignment.Top,
+            ) {
+                ThemedSurface(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .testTag("area_search_inspect_hero_icon"),
+                    role = ThemedSurfaceRole.TILE,
+                    shape = look.tileShape,
+                    containerColor = cs.surfaceContainerLowest,
+                    borderColor = cs.outlineVariant,
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Inventory.Object,
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 4),
+                ) {
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${stringResource(R.string.world_inspector_uuid_label)}: ${objectId?.toString() ?: "—"}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = look.monoFontFamily),
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("area_search_inspect_uuid"),
+                    )
+                }
+
+                if (objectId != null) {
+                    val uuidText = objectId.toString()
+                    val clipLabel = stringResource(R.string.world_inspector_uuid_label)
+                    val copyCd = stringResource(R.string.world_inspector_copy_uuid_cd, uuidText)
+                    val copiedMessage = stringResource(R.string.world_inspector_status_uuid_copied, uuidText)
+                    ThemedIconButton(
+                        onClick = {
+                            scope.launch {
+                                clipboard.setClipEntry(
+                                    ClipData.newPlainText(clipLabel, uuidText).toClipEntry(),
+                                )
+                                onUuidCopied?.invoke(copiedMessage)
+                                val _ = snackbarHostState?.showSnackbar(copiedMessage)
+                            }
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("area_search_inspect_copy_uuid"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Copy,
+                            contentDescription = copyCd,
+                            tint = cs.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
             }
+
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -964,7 +1060,7 @@ internal fun ObjectInspectorHeroCard(
                         .testTag("area_search_inspect_touch"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.TouchApp,
+                        imageVector = LinkpointIcons.Action.TouchInteract,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -987,7 +1083,7 @@ internal fun ObjectInspectorHeroCard(
                         .testTag("area_search_inspect_pay"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.AttachMoney,
+                        imageVector = LinkpointIcons.World.PayLinden,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -1088,7 +1184,7 @@ internal fun ObjectInspectorHeroCard(
                             .testTag("area_search_inspect_teleport"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Place,
+                            imageVector = LinkpointIcons.World.LocationPlace,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -1111,7 +1207,7 @@ internal fun ObjectInspectorHeroCard(
                         .testTag("area_search_inspect_focus"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.CenterFocusStrong,
+                        imageVector = LinkpointIcons.World.FocusCamera,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )

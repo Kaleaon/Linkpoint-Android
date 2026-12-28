@@ -357,4 +357,125 @@ class KinematicsAndDeadReckoningTest {
         val flyingBaseline = AvatarRig.computePose(avatarScaleZ = scaleZ, motion = AvatarMotionPose.FLY)
         assertEquals(flyingBaseline.pelvisZ, flyingWithPlane.pelvisZ, 1e-5f)
     }
+
+    @Test
+    fun physicalAngularVelocityClampsAtHalfSecondWhileNonPhysicalTargetOmegaSpinsContinuouslyPast24Hours() {
+        var nowNs = 1_000_000_000L
+        val store = SceneStore(clockNanos = { nowNs })
+        val omega = Vec3(0f, 0f, (PI / 2.0).toFloat()) // 90 deg/s
+
+        // Physical prim (FLAGS_USE_PHYSICS): must clamp angular dead-reckoning at 0.5s (45 deg) during a stall.
+        store.putForTest(
+            SimObject(
+                localId = 500L,
+                fullId = UUID(9, 500),
+                position = Vec3(10f, 10f, 20f),
+                rotation = Quat.IDENTITY,
+                angularVelocity = omega,
+                updateFlags = SceneStore.FLAGS_USE_PHYSICS,
+                motionTimestampNanos = nowNs,
+            ),
+        )
+        val physObj = store.get(500L)!!
+        val (_, physAt2s) = store.interpolatedWorldTransform(physObj, nowNs + 2_000_000_000L)!!
+        val expectedClamped = Quat.aroundZ((PI / 4.0).toFloat()) // 0.5s * pi/2 = pi/4
+        assertEquals(1f, abs(physAt2s.dot(expectedClamped)), 1e-4f)
+
+        // Non-physical llTargetOmega prim: must continue rotating past 2.0s and past 24 hours without NaN or drift.
+        store.putForTest(
+            SimObject(
+                localId = 501L,
+                fullId = UUID(9, 501),
+                position = Vec3(20f, 10f, 20f),
+                rotation = Quat.IDENTITY,
+                angularVelocity = omega,
+                updateFlags = 0L,
+                motionTimestampNanos = nowNs,
+            ),
+        )
+        val nonPhysObj = store.get(501L)!!
+
+        // At dt = 2.0s: 2.0 * pi/2 = pi (180 deg)
+        val (_, rotAt2s) = store.interpolatedWorldTransform(nonPhysObj, nowNs + 2_000_000_000L)!!
+        val expected2s = Quat.aroundZ(PI.toFloat())
+        assertEquals(1f, abs(rotAt2s.dot(expected2s)), 1e-4f)
+
+        // At dt = 24 hours + 1.0s (86_401s): 86_400s is an exact integer number of full turns (21_600 turns),
+        // so the residual angle is +pi/2 (90 deg) with full double-precision accuracy.
+        val dt24hPlus1sNanos = 86_401L * 1_000_000_000L
+        val (_, rotAt24h) = store.interpolatedWorldTransform(nonPhysObj, nowNs + dt24hPlus1sNanos)!!
+        assertTrue(rotAt24h.x.isFinite() && rotAt24h.y.isFinite() && rotAt24h.z.isFinite() && rotAt24h.w.isFinite())
+        assertEquals(1f, sqrt(rotAt24h.dot(rotAt24h)), 1e-5f)
+        val expected24h = Quat.aroundZ((PI / 2.0).toFloat())
+        assertEquals(1f, abs(rotAt24h.dot(expected24h)), 1e-4f)
+    }
+
+    @Test
+    fun interpolatedRelativeTransformAndIntoComposeSpinningRootAndChildIdentically() {
+        val baseNs = 5_000_000_000L
+        val store = SceneStore(clockNanos = { baseNs })
+
+        val avatar = SimObject(
+            localId = 600L,
+            fullId = UUID(10, 600),
+            pcode = PCode.AVATAR,
+            position = Vec3(128f, 128f, 21f),
+        )
+        // Attachment / HUD root spinning around +Z at pi/2 rad/s
+        val attachRoot = SimObject(
+            localId = 601L,
+            fullId = UUID(10, 601),
+            parentId = 600L,
+            position = Vec3(0.1f, 0.2f, 0.3f),
+            rotation = Quat.IDENTITY,
+            angularVelocity = Vec3(0f, 0f, (PI / 2.0).toFloat()),
+            motionTimestampNanos = baseNs,
+        )
+        // Child prim offset along +X by 1.0m, also spinning around +X at pi rad/s
+        val child = SimObject(
+            localId = 602L,
+            fullId = UUID(10, 602),
+            parentId = 601L,
+            position = Vec3(1f, 0f, 0f),
+            rotation = Quat.IDENTITY,
+            angularVelocity = Vec3(PI.toFloat(), 0f, 0f),
+            motionTimestampNanos = baseNs,
+        )
+        val orphan = SimObject(
+            localId = 603L,
+            fullId = UUID(10, 603),
+            parentId = 9999L,
+            position = Vec3(2f, 3f, 4f),
+        )
+        store.putForTest(avatar)
+        store.putForTest(attachRoot)
+        store.putForTest(child)
+        store.putForTest(orphan)
+
+        // At dt = 1.0s: root rotated +90 deg around Z -> child's (1, 0, 0) offset moves to (0, 1, 0)
+        // plus root position (0.1, 0.2, 0.3) = (0.1, 1.2, 0.3).
+        val t1 = baseNs + 1_000_000_000L
+        val rel = store.interpolatedRelativeTransform(child, attachRoot, t1)!!
+        assertEquals(0.1f, rel.first.x, 1e-4f)
+        assertEquals(1.2f, rel.first.y, 1e-4f)
+        assertEquals(0.3f, rel.first.z, 1e-4f)
+
+        val expectedRot = (Quat.aroundZ((PI / 2.0).toFloat()) * Quat.fromAxisAngle(Vec3(1f, 0f, 0f), PI.toFloat())).normalized()
+        assertEquals(1f, abs(rel.second.dot(expectedRot)), 1e-4f)
+
+        val out = FloatArray(10)
+        assertTrue(store.interpolatedRelativeTransformInto(child, attachRoot, out, offset = 2, nowNanos = t1))
+        assertEquals(rel.first.x, out[2], 1e-5f)
+        assertEquals(rel.first.y, out[3], 1e-5f)
+        assertEquals(rel.first.z, out[4], 1e-5f)
+        val intoQuat = Quat(out[5], out[6], out[7], out[8])
+        assertEquals(1f, abs(rel.second.dot(intoQuat)), 1e-5f)
+
+        // Broken chain must return false without mutating out.
+        val sentinel = FloatArray(7) { -42f }
+        assertFalse(store.interpolatedRelativeTransformInto(orphan, attachRoot, sentinel, offset = 0, nowNanos = t1))
+        for (v in sentinel) {
+            assertEquals(-42f, v, 0f)
+        }
+    }
 }
