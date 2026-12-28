@@ -76,6 +76,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
@@ -106,6 +107,9 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.chat.ChatDigestUiState
+import app.linkpoint.viewer.chat.ChatIntelligenceController
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.loadSavedAccounts
@@ -118,6 +122,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -195,6 +200,51 @@ class ResponsiveLayoutsComposeRobolectricTest {
             "Expected node '$tag' width ($measuredWidth dp) to be in [$minWidthDp, $maxWidthDp] dp",
             measuredWidth >= minWidthDp - 1f && measuredWidth <= maxWidthDp + 1f,
         )
+    }
+
+    private fun assertNodeWithinCenteredColumn(tag: String, maxWidthDp: Float, viewportWidthDp: Float = 1024f) {
+        val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val measuredWidth = bounds.width.value
+        assertTrue(
+            "Expected node '$tag' width ($measuredWidth dp) to be > 0 and <= $maxWidthDp dp",
+            measuredWidth > 0f && measuredWidth <= maxWidthDp + 1f,
+        )
+        val expectedLeft = (viewportWidthDp - maxWidthDp) / 2f
+        val expectedRight = expectedLeft + maxWidthDp
+        assertTrue(
+            "Expected node '$tag' bounds [${bounds.left.value}, ${bounds.right.value}] to fit within centered column [$expectedLeft, $expectedRight]",
+            bounds.left.value >= expectedLeft - 2f && bounds.right.value <= expectedRight + 2f,
+        )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setDigestStates(host: ViewerHost, states: Map<String, ChatDigestUiState>) {
+        val field = ChatIntelligenceController::class.java.getDeclaredField("_digestStates")
+        field.isAccessible = true
+        (field.get(host.chatIntelligenceController) as MutableStateFlow<Map<String, ChatDigestUiState>>).value = states
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setVoiceCallFeedback(host: ViewerHost, scopeKey: String, feedback: AsyncActionFeedback) {
+        val field = VoiceActionCoordinator::class.java.getDeclaredField("states")
+        field.isAccessible = true
+        val states = field.get(host.voiceActionCoordinator) as Map<VoiceActionGroup, MutableStateFlow<VoiceActionGroupState>>
+        states.getValue(VoiceActionGroup.CALL_SIGNALING).value = VoiceActionGroupState(
+            feedback = feedback,
+            scopeKey = scopeKey,
+        )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setTypingPeers(session: ViewerSession, peers: Set<UUID>) {
+        val appearanceField = ViewerSession::class.java.getDeclaredField("appearanceState")
+        appearanceField.isAccessible = true
+        val appearanceState = appearanceField.get(session)
+        val typingField = appearanceState.javaClass.getDeclaredField("_typingPeers")
+        typingField.isAccessible = true
+        (typingField.get(appearanceState) as MutableStateFlow<Set<UUID>>).value = peers
     }
 
     @Test
@@ -395,6 +445,194 @@ class ResponsiveLayoutsComposeRobolectricTest {
             composeRule.waitForIdle()
             assertNodeWidthAtMost("group_conversations_list", expectedMaxWidth)
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun openImThreadChromeAlignsTo760dpOnDefaultAnd520dpOnPress() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.fromString("00000000-0000-0000-0000-000000000011")
+        val peerId = UUID.fromString("00000000-0000-0000-0000-000000000012")
+        val imSessionId = Messages.imSessionId(selfId, peerId)
+        val imAiThreadKey = ChatIntelligenceController.imThreadKey(peerId.toString())
+
+        setSessionSelfId(host.session, selfId)
+        setSessionFlow(
+            host.session,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 10L,
+                    kind = ChatKind.IM,
+                    fromId = peerId,
+                    fromName = "Alice Resident",
+                    text = "Checking wide viewport IM chrome.",
+                    sessionId = imSessionId,
+                    outgoing = false,
+                    timestampMs = 10_000L,
+                ),
+            ),
+        )
+        setTypingPeers(host.session, setOf(peerId))
+        setVoiceCallFeedback(host, "im:$peerId", AsyncActionFeedback.Error("Voice call failed"))
+        setDigestStates(host, mapOf(imAiThreadKey to ChatDigestUiState.Loading(unreadCount = 5)))
+        host.inventoryShareFeedback.value = null
+        host.chatNavigationState.openImPeer(peerId, "Alice Resident")
+        host.imTarget.value = null
+        host.groupTarget.value = null
+        host.conferenceTarget.value = null
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+
+        var activePack by mutableStateOf(LayoutPacks.DEFAULT)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                ChatScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnUiThread {
+            host.inventoryShareFeedback.value = ViewerHost.InventoryShareFeedback(
+                recipientId = peerId,
+                message = "Shared landmark with Alice Resident",
+                isError = false,
+                seq = 1L,
+            )
+        }
+        composeRule.waitForIdle()
+
+        for ((pack, expectedMaxWidth) in listOf(LayoutPacks.DEFAULT to 760f, pressPack to 520f)) {
+            composeRule.runOnUiThread { activePack = pack }
+            composeRule.waitForIdle()
+
+            assertNodeWithinCenteredColumn("im_thread_header", expectedMaxWidth)
+            assertNodeWithinCenteredColumn("im_voice_call_feedback_banner", expectedMaxWidth)
+            assertNodeWithinCenteredColumn("im_share_feedback_banner", expectedMaxWidth)
+            assertNodeWithinCenteredColumn("chat_digest_card", expectedMaxWidth)
+            assertNodeWithinCenteredColumn("im_typing_indicator", expectedMaxWidth)
+            val _ = composeRule.onNodeWithTag("im_voice_call_button", useUnmergedTree = true).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("im_open_profile_button", useUnmergedTree = true).assertIsDisplayed()
+        }
+
+        setTypingPeers(host.session, emptySet())
+        setDigestStates(host, emptyMap())
+        host.voiceActionCoordinator.dismiss(VoiceActionGroup.CALL_SIGNALING, "im:$peerId")
+        host.inventoryShareFeedback.value = null
+        host.chatNavigationState.clearActiveImPeer()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun openGroupThreadChromeAlignsTo760dpOnDefaultAnd520dpOnPressAndPreservesTwoPaneRoster() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.fromString("00000000-0000-0000-0000-000000000021")
+        val groupId = UUID.fromString("00000000-0000-0000-0000-000000000022")
+        val groupAiThreadKey = ChatIntelligenceController.groupThreadKey(groupId.toString())
+
+        setSessionSelfId(host.session, selfId)
+        setSessionFlow(
+            host.session,
+            "_groups",
+            listOf(GroupInfo(id = groupId, name = "Alpha Builders", acceptNotices = true)),
+        )
+        setSessionFlow(host.session, "_activeGroupSessions", setOf(groupId))
+        setVoiceCallFeedback(host, "group:$groupId", AsyncActionFeedback.Error("Group voice failed"))
+        setDigestStates(host, mapOf(groupAiThreadKey to ChatDigestUiState.Loading(unreadCount = 4)))
+        host.chatNavigationState.openGroup(groupId, "Alpha Builders")
+        host.imTarget.value = null
+        host.groupTarget.value = null
+        host.conferenceTarget.value = null
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+
+        var activePack by mutableStateOf(LayoutPacks.DEFAULT)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                ChatScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        for ((pack, expectedMaxWidth) in listOf(LayoutPacks.DEFAULT to 760f, pressPack to 520f)) {
+            composeRule.runOnUiThread { activePack = pack }
+            composeRule.waitForIdle()
+
+            assertNodeWithinCenteredColumn("group_thread_header", expectedMaxWidth)
+            assertNodeWithinCenteredColumn("group_voice_call_feedback_banner", expectedMaxWidth)
+            assertNodeWithinCenteredColumn("chat_digest_card", expectedMaxWidth)
+            val _ = composeRule.onNodeWithTag("group_voice_call_button", useUnmergedTree = true).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("group_roster_toggle_button", useUnmergedTree = true).assertIsDisplayed()
+        }
+
+        val _ = composeRule.onNodeWithTag("group_roster_toggle_button", useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("group_roster_pane", useUnmergedTree = true).assertIsDisplayed()
+
+        setDigestStates(host, emptyMap())
+        host.voiceActionCoordinator.dismiss(VoiceActionGroup.CALL_SIGNALING, "group:$groupId")
+        host.chatNavigationState.clearActiveGroup()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun openConferenceThreadChromeAlignsTo760dpOnDefaultAnd520dpOnPress() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val confId = UUID.fromString("00000000-0000-0000-0000-000000000031")
+        val memberId = UUID.fromString("00000000-0000-0000-0000-000000000032")
+        val inviteeId = UUID.fromString("00000000-0000-0000-0000-000000000033")
+        val conference = ConferenceSession(
+            sessionId = confId,
+            title = "Design Sync",
+            participantIds = setOf(memberId),
+            participantNames = mapOf(memberId to "Maya Lin"),
+            startedAtMs = 1_765_000_000_000L,
+            hostInitiated = true,
+        )
+
+        val previousState = host.session.state.value
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            host.session,
+            "_friends",
+            listOf(Friend(id = inviteeId, name = "Samir Patel", online = true, rightsGiven = 0, rightsHas = 0)),
+        )
+
+        var activePack by mutableStateOf(LayoutPacks.DEFAULT)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                ConferenceConversationView(
+                    host = host,
+                    conference = conference,
+                    entries = emptyList(),
+                    mutedIds = emptySet(),
+                    knownNames = mapOf(memberId to "Maya Lin", inviteeId to "Samir Patel"),
+                    onBack = {},
+                    onLeave = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("conference_header_more_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("conference_add_participants_menu_item").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("conference_picker_row_$inviteeId").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("conference_picker_confirm_button").performClick()
+        composeRule.waitForIdle()
+
+        for ((pack, expectedMaxWidth) in listOf(LayoutPacks.DEFAULT to 760f, pressPack to 520f)) {
+            composeRule.runOnUiThread { activePack = pack }
+            composeRule.waitForIdle()
+
+            assertNodeWithinCenteredColumn("conference_thread_header", expectedMaxWidth)
+            assertNodeWithinCenteredColumn("conference_invite_feedback_banner", expectedMaxWidth)
+        }
+
+        setSessionFlow(host.session, "_state", previousState)
     }
 
     @Test
