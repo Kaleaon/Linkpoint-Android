@@ -6,8 +6,10 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -19,9 +21,6 @@ import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -258,7 +257,7 @@ class InventoryPushAndFetchRefreshTest {
                 return HttpResponse(200, Llsd.toXml(mapOf("folders" to emptyList<Any>())).toByteArray())
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
@@ -401,7 +400,7 @@ class InventoryPushAndFetchRefreshTest {
                 )
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
@@ -441,7 +440,7 @@ class InventoryPushAndFetchRefreshTest {
                 objectsId in it.loaded
             }
 
-            // 2. buyObject (Copy) awaits live delivery before invalidating and force-fetching Received Items on timeout
+            // 2. buyObjectAsync (Copy) awaits live delivery before invalidating and force-fetching Received Items on timeout
             session.inventoryOfferDeliveryTimeoutMs = 100L
             session.fetchInventoryFolder(receivedId)
             assertTrue(receivedId in session.inventory.value.loaded)
@@ -449,9 +448,8 @@ class InventoryPushAndFetchRefreshTest {
             fetchGate.set(buyFetchGate)
             val buyFetchesBefore = fetchedFolders.count { it == receivedId }
 
-            @Suppress("DEPRECATION")
-            val _ = session.buyObject(localId = 1002L, saleType = 2, salePrice = 0, objectName = "Free Chair")
-            assertTrue("buyObject(Copy) must keep Received Items loaded while awaiting live delivery", receivedId in session.inventory.value.loaded)
+            val _ = session.buyObjectAsync(localId = 1002L, saleType = 2, salePrice = 0, objectName = "Free Chair")
+            assertTrue("buyObjectAsync(Copy) must keep Received Items loaded while awaiting live delivery", receivedId in session.inventory.value.loaded)
             val _ = session.inventory.awaitState(what = "Received Items folder invalidated on purchase delivery timeout") { receivedId !in it.loaded }
             fetchGate.set(null)
             buyFetchGate.complete(Unit)
@@ -689,7 +687,7 @@ class InventoryPushAndFetchRefreshTest {
                 }
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
@@ -821,7 +819,7 @@ class InventoryPushAndFetchRefreshTest {
                 )
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             // Connect with an inventory skeleton that has ONLY root (neither Objects nor Trash loaded yet).
@@ -980,7 +978,7 @@ class InventoryPushAndFetchRefreshTest {
                 )
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
@@ -1098,7 +1096,7 @@ class InventoryPushAndFetchRefreshTest {
                 )
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
@@ -1201,7 +1199,7 @@ class InventoryPushAndFetchRefreshTest {
             objectId = objectId,
             ownerId = null,
             groupId = groupId,
-            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
         )
 
         assertEquals(
@@ -1269,6 +1267,16 @@ class InventoryPushAndFetchRefreshTest {
             ),
         )
         assertEquals(
+            ObjectPermissionsLogic.TaskItemCopyEligibility.ELIGIBLE,
+            ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+                objectProperties = groupOwnedModProps,
+                objectOwnerId = null,
+                item = copyableItem.copy(ownerId = groupId, groupId = groupId),
+                agentId = agentId,
+                activeGroupId = groupId,
+            ),
+        )
+        assertEquals(
             ObjectPermissionsLogic.TaskItemCopyEligibility.NOT_OWNER,
             ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
                 objectProperties = groupOwnedModProps,
@@ -1302,7 +1310,7 @@ class InventoryPushAndFetchRefreshTest {
             ),
         )
         assertEquals(
-            ObjectPermissionsLogic.TaskItemCopyEligibility.ELIGIBLE_MOVE,
+            ObjectPermissionsLogic.TaskItemCopyEligibility.NOT_OWNER,
             ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
                 objectProperties = null,
                 objectOwnerId = null,
@@ -1310,6 +1318,35 @@ class InventoryPushAndFetchRefreshTest {
                 agentId = agentId,
             ),
         )
+        assertEquals(
+            ObjectPermissionsLogic.TaskItemCopyEligibility.ELIGIBLE_MOVE,
+            ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+                objectProperties = ownedProps,
+                objectOwnerId = null,
+                item = noCopyItem.copy(ownerId = null),
+                agentId = agentId,
+            ),
+        )
+        assertEquals(
+            ObjectPermissionsLogic.TaskItemCopyEligibility.ELIGIBLE_MOVE,
+            ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+                objectProperties = null,
+                objectOwnerId = null,
+                item = noCopyItem,
+                agentId = agentId,
+            ),
+        )
+        for (unknownAgent in listOf<UUID?>(null, UUID(0L, 0L))) {
+            assertEquals(
+                ObjectPermissionsLogic.TaskItemCopyEligibility.NOT_OWNER,
+                ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+                    objectProperties = ownedProps,
+                    objectOwnerId = agentId,
+                    item = noCopyItem,
+                    agentId = unknownAgent,
+                ),
+            )
+        }
         assertEquals(
             ObjectPermissionsLogic.TaskItemCopyEligibility.NO_COPY_PERMISSION,
             ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
@@ -1370,13 +1407,14 @@ class InventoryPushAndFetchRefreshTest {
             objectId = objectId,
             ownerId = null,
             groupId = groupId,
-            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
         )
         val groupOwnedNoModProps = ObjectInspectInfo(
             objectId = objectId,
             ownerId = null,
             groupId = groupId,
-            groupMask = ObjectPermissionsLogic.PERM_COPY,
+            ownerMask = ObjectPermissionsLogic.PERM_COPY,
+            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
         )
 
         // Object-level ownership helper checks
@@ -1388,7 +1426,7 @@ class InventoryPushAndFetchRefreshTest {
         assertFalse(ObjectPermissionsLogic.canUnpackObject(groupOwnedModProps, null, agentId, activeGroupId = otherGroupId))
         assertFalse(ObjectPermissionsLogic.canUnpackObject(groupOwnedNoModProps, null, agentId, activeGroupId = groupId))
 
-        // Mixed copyable + no-copy items on owned prim filters to copyable items only
+        // Mixed copyable + no-copy items on owned prim includes both copyable and movable items
         val mixedResult = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
             objectProperties = ownedProps,
             objectOwnerId = agentId,
@@ -1396,20 +1434,23 @@ class InventoryPushAndFetchRefreshTest {
             agentId = agentId,
         )
         assertTrue(mixedResult.hasEligibleItems)
-        assertEquals(listOf(copyable1, copyable2), mixedResult.eligibleItems)
+        assertEquals(listOf(copyable1, noCopy, copyable2), mixedResult.eligibleItems)
+        assertEquals(1, mixedResult.movableCount)
         assertEquals(0, mixedResult.skippedNotOwnerCount)
-        assertEquals(1, mixedResult.skippedNoCopyCount)
+        assertEquals(0, mixedResult.skippedNoCopyCount)
 
-        // All no-copy items on owned prim
+        // All no-copy items on owned prim remain eligible for move
         val allNoCopyResult = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
             objectProperties = ownedProps,
             objectOwnerId = agentId,
             items = listOf(noCopy),
             agentId = agentId,
         )
-        assertFalse(allNoCopyResult.hasEligibleItems)
+        assertTrue(allNoCopyResult.hasEligibleItems)
+        assertEquals(listOf(noCopy), allNoCopyResult.eligibleItems)
+        assertEquals(1, allNoCopyResult.movableCount)
         assertEquals(0, allNoCopyResult.skippedNotOwnerCount)
-        assertEquals(1, allNoCopyResult.skippedNoCopyCount)
+        assertEquals(0, allNoCopyResult.skippedNoCopyCount)
 
         // Non-owned prim marks every item NOT_OWNER
         val nonOwnedResult = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
@@ -1419,10 +1460,11 @@ class InventoryPushAndFetchRefreshTest {
             agentId = agentId,
         )
         assertFalse(nonOwnedResult.hasEligibleItems)
+        assertEquals(0, nonOwnedResult.movableCount)
         assertEquals(2, nonOwnedResult.skippedNotOwnerCount)
         assertEquals(0, nonOwnedResult.skippedNoCopyCount)
 
-        // Group-owned prim with matching active group + modify permission allows copyable items
+        // Group-owned prim with matching active group + modify permission allows copyable items and skips no-copy
         val groupAllowedResult = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
             objectProperties = groupOwnedModProps,
             objectOwnerId = null,
@@ -1431,17 +1473,124 @@ class InventoryPushAndFetchRefreshTest {
             activeGroupId = groupId,
         )
         assertEquals(listOf(copyable2), groupAllowedResult.eligibleItems)
+        assertEquals(0, groupAllowedResult.movableCount)
         assertEquals(0, groupAllowedResult.skippedNotOwnerCount)
         assertEquals(1, groupAllowedResult.skippedNoCopyCount)
 
-        // Missing properties gracefully falls back to item permissions
+        // Group-owned prim with only no-copy items has no eligible items
+        val groupAllNoCopyResult = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
+            objectProperties = groupOwnedModProps,
+            objectOwnerId = null,
+            items = listOf(noCopy),
+            agentId = agentId,
+            activeGroupId = groupId,
+        )
+        assertFalse(groupAllNoCopyResult.hasEligibleItems)
+        assertEquals(0, groupAllNoCopyResult.movableCount)
+        assertEquals(0, groupAllNoCopyResult.skippedNotOwnerCount)
+        assertEquals(1, groupAllNoCopyResult.skippedNoCopyCount)
+
+        // Missing properties gracefully falls back to item permissions (non-group prim allows ELIGIBLE_MOVE)
         val missingPropsResult = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
             objectProperties = null,
             objectOwnerId = null,
             items = listOf(copyable2, noCopy),
             agentId = agentId,
         )
-        assertEquals(listOf(copyable2), missingPropsResult.eligibleItems)
-        assertEquals(1, missingPropsResult.skippedNoCopyCount)
+        assertEquals(listOf(copyable2, noCopy), missingPropsResult.eligibleItems)
+        assertEquals(1, missingPropsResult.movableCount)
+        assertEquals(0, missingPropsResult.skippedNoCopyCount)
+    }
+
+    @Test
+    fun copyTaskInventoryToFolderRejectsInvalidDestinationsWithoutSendingUdp(): Unit = runBlocking {
+        val sim = FakeSim()
+        val libraryRootId = UUID.fromString("00000000-0000-4000-8000-000000000100")
+        val librarySubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000101")
+        val currentOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val trashId = UUID.fromString("00000000-0000-4000-8000-000000000014")
+        val unknownFolderId = UUID.fromString("00000000-0000-4000-8000-000000000999")
+
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+        }
+        val scope = liveIoTestScope()
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val notices = session.notices.recordIn(scope)
+        try {
+            val login = buildLogin(sim, seedUrl = "").copy(
+                inventorySkeleton = listOf(
+                    InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                    InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+                    InventoryFolder(currentOutfitId, rootId, "Current Outfit", 46, 1),
+                    InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                ),
+                libraryRootId = libraryRootId.toString(),
+                librarySkeleton = listOf(
+                    InventoryFolder(libraryRootId, UUID(0, 0), "Library", 8, 1),
+                    InventoryFolder(librarySubfolderId, libraryRootId, "Objects", 6, 1),
+                ),
+            )
+            session.connect(login)
+            val _ = session.region.awaitState(what = "region") { it != null }
+            sim.packets.clear()
+
+            val invalidCases = listOf(
+                Messages.NULL_UUID to SessionNoticeReason.DestinationFolderNotFound,
+                unknownFolderId to SessionNoticeReason.DestinationFolderNotFound,
+                librarySubfolderId to SessionNoticeReason.CannotPlaceInLibrary,
+                currentOutfitId to SessionNoticeReason.CannotPlaceInCurrentOutfit,
+                trashId to SessionNoticeReason.UseMoveToTrashForTrash,
+            )
+
+            for ((invalidFolderId, expectedReason) in invalidCases) {
+                val noticesBefore = notices.value.size
+                val thrown = runCatching {
+                    session.copyTaskInventoryToFolder(
+                        localId = 7070L,
+                        folderId = invalidFolderId,
+                        itemId = UUID.randomUUID(),
+                    )
+                }.exceptionOrNull()
+                assertTrue(
+                    "Expected IllegalArgumentException for destination $invalidFolderId, got $thrown",
+                    thrown is IllegalArgumentException,
+                )
+                val _ = notices.awaitState(what = "typed notice $expectedReason for destination $invalidFolderId") { list ->
+                    list.drop(noticesBefore)
+                        .filterIsInstance<ViewerNotice.Error>()
+                        .any { it.typedReason == expectedReason }
+                }
+            }
+
+            assertEquals(
+                "Invalid destination folders must send zero MoveTaskInventory packets",
+                0,
+                sim.packets.count { it.first == Msg.MoveTaskInventory },
+            )
+            assertEquals(
+                "Invalid destination folders must schedule zero RequestTaskInventory packets",
+                0,
+                sim.packets.count { it.first == Msg.RequestTaskInventory },
+            )
+        } finally {
+            session.logout()
+            scope.cancel()
+            sim.close()
+        }
     }
 }

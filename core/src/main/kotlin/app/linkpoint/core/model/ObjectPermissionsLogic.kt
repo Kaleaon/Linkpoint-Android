@@ -32,6 +32,9 @@ object ObjectPermissionsLogic {
     // Standard Group Share mask in Second Life (Move + Modify + Copy)
     const val GROUP_SHARE_MASK: Long = PERM_MOVE or PERM_MODIFY or PERM_COPY
 
+    // Second Life LLAssetType::AT_SETTINGS (EEP environment settings)
+    const val ASSET_TYPE_SETTINGS: Int = 56
+
     /** Eligibility outcome for deeding an in-world object to its assigned group. */
     enum class DeedEligibility {
         ELIGIBLE,
@@ -73,13 +76,26 @@ object ObjectPermissionsLogic {
     /** True when the object has any standard group-share bit set in [groupMask]. */
     fun isSharedWithGroup(groupMask: Long): Boolean = (groupMask and GROUP_SHARE_MASK) != 0L
 
-    /** True when [inspectInfo] represents a group-owned object (no individual owner, non-null group). */
-    fun isGroupOwned(inspectInfo: ObjectInspectInfo?): Boolean {
-        if (inspectInfo == null) return false
-        val hasGroup = inspectInfo.groupId != null && inspectInfo.groupId != ZERO_UUID
-        val hasOwner = inspectInfo.ownerId != null && inspectInfo.ownerId != ZERO_UUID
-        return hasGroup && !hasOwner
+    /**
+     * True when an object or task inventory item is group-owned: [groupId] is non-null and
+     * non-zero while [ownerId] is null, [ZERO_UUID], or equal to [groupId].
+     */
+    internal fun isGroupOwned(ownerId: UUID?, groupId: UUID?): Boolean {
+        val effectiveGroupId = groupId?.takeIf { it != ZERO_UUID } ?: return false
+        val effectiveOwnerId = ownerId?.takeIf { it != ZERO_UUID }
+        return effectiveOwnerId == null || effectiveOwnerId == effectiveGroupId
     }
+
+    private fun hasAnyPermissionMask(info: ObjectPropertiesInfo): Boolean = info.ownerMask != 0L ||
+        info.baseMask != 0L ||
+        info.groupMask != 0L ||
+        info.everyoneMask != 0L
+
+    /**
+     * True when [inspectInfo] represents a group-owned object (non-zero [ObjectInspectInfo.groupId]
+     * with a null, zero, or group-matching [ObjectInspectInfo.ownerId]).
+     */
+    fun isGroupOwned(inspectInfo: ObjectInspectInfo?): Boolean = inspectInfo != null && isGroupOwned(inspectInfo.ownerId, inspectInfo.groupId)
 
     /**
      * Evaluate whether the resident can deed the object described by [inspectInfo] to its assigned
@@ -117,7 +133,9 @@ object ObjectPermissionsLogic {
     /**
      * Enforce Second Life Next Owner permission rules:
      * 1. Next Owner cannot grant any permission bit missing from [ownerMask].
-     * 2. Next Owner must keep either Copy ([PERM_COPY]) or Transfer ([PERM_TRANSFER]) enabled.
+     * 2. For `AT_SETTINGS` items ([assetType] == [ASSET_TYPE_SETTINGS]), [PERM_COPY] is always
+     *    enforced whenever the owner holds [PERM_COPY], matching Firestorm `llfloaterbulkpermission.cpp`.
+     * 3. Next Owner must keep either Copy ([PERM_COPY]) or Transfer ([PERM_TRANSFER]) enabled.
      *    If the resident turns off one while the other is off, the complementary bit is enabled
      *    (when allowed by [ownerMask]), matching `LLPanelPermissions::onCommitPerm`.
      */
@@ -125,9 +143,14 @@ object ObjectPermissionsLogic {
         ownerMask: Long,
         desiredNextOwnerMask: Long,
         toggledBit: Long? = null,
+        assetType: Int? = null,
     ): Long {
         val allowedOwner = if (ownerMask == 0L) PERM_ALL else ownerMask
         var sanitized = desiredNextOwnerMask and allowedOwner
+
+        if (assetType == ASSET_TYPE_SETTINGS && (allowedOwner and PERM_COPY) != 0L) {
+            sanitized = sanitized or PERM_COPY
+        }
 
         val hasCopy = (sanitized and PERM_COPY) != 0L
         val hasTransfer = (sanitized and PERM_TRANSFER) != 0L
@@ -173,6 +196,23 @@ object ObjectPermissionsLogic {
     }
 
     /**
+     * Compute a sanitized task-inventory Group mask, strictly clamping every bit to [ownerMask]
+     * so no permission bit missing from the item's owner mask is ever granted.
+     */
+    fun sanitizeTaskItemGroupMask(ownerMask: Long, shareWithGroup: Boolean): Long {
+        val allowedOwner = if (ownerMask == 0L) PERM_ALL else ownerMask
+        return sanitizeGroupMask(ownerMask, shareWithGroup) and allowedOwner
+    }
+
+    /**
+     * Sanitize an explicit desired Group mask for a task inventory item against [ownerMask].
+     */
+    fun sanitizeTaskItemGroupMask(ownerMask: Long, desiredGroupMask: Long): Long {
+        val allowedOwner = if (ownerMask == 0L) PERM_ALL else ownerMask
+        return (desiredGroupMask and GROUP_SHARE_MASK) and allowedOwner
+    }
+
+    /**
      * Compute a sanitized Everyone mask (Everyone Copy requires owner Copy).
      */
     fun sanitizeEveryoneMask(
@@ -188,6 +228,27 @@ object ObjectPermissionsLogic {
     }
 
     /**
+     * Compute a sanitized task-inventory Everyone mask, strictly clamping every bit to [ownerMask].
+     */
+    fun sanitizeTaskItemEveryoneMask(
+        ownerMask: Long,
+        allowCopy: Boolean,
+        allowMove: Boolean = false,
+    ): Long {
+        val allowedOwner = if (ownerMask == 0L) PERM_ALL else ownerMask
+        return sanitizeEveryoneMask(ownerMask, allowCopy = allowCopy, allowMove = allowMove) and allowedOwner
+    }
+
+    /**
+     * Sanitize an explicit desired Everyone mask for a task inventory item against [ownerMask].
+     */
+    fun sanitizeTaskItemEveryoneMask(ownerMask: Long, desiredEveryoneMask: Long): Long = sanitizeTaskItemEveryoneMask(
+        ownerMask = ownerMask,
+        allowCopy = (desiredEveryoneMask and PERM_COPY) != 0L,
+        allowMove = (desiredEveryoneMask and PERM_MOVE) != 0L,
+    )
+
+    /**
      * Determines whether the current resident has modify permission for the selected object.
      * When [inspectInfo] is absent or carries no masks yet (`ObjectPropertiesFamily`), returns
      * `true` so edits remain available while the simulator stays authoritative.
@@ -198,20 +259,27 @@ object ObjectPermissionsLogic {
         activeGroupId: UUID?,
     ): Boolean {
         if (inspectInfo == null) return true
-        val hasAnyMask =
-            inspectInfo.ownerMask != 0L ||
-                inspectInfo.baseMask != 0L ||
-                inspectInfo.groupMask != 0L ||
-                inspectInfo.everyoneMask != 0L
-        if (!hasAnyMask) return true
-        if (inspectInfo.ownerId == null || agentId == null || inspectInfo.ownerId == agentId) {
+        if (!hasAnyPermissionMask(inspectInfo)) return true
+        val effectiveOwnerId = inspectInfo.ownerId?.takeIf { it != ZERO_UUID }
+        val effectiveGroupId = inspectInfo.groupId?.takeIf { it != ZERO_UUID }
+        if (isGroupOwned(effectiveOwnerId, effectiveGroupId)) {
+            if ((inspectInfo.everyoneMask and PERM_MODIFY) != 0L) {
+                return true
+            }
+            return effectiveGroupId == activeGroupId && (inspectInfo.ownerMask and PERM_MODIFY) != 0L
+        }
+        if (effectiveOwnerId == null || agentId == null) {
+            return (inspectInfo.ownerMask and PERM_MODIFY) != 0L ||
+                (inspectInfo.everyoneMask and PERM_MODIFY) != 0L
+        }
+        if (effectiveOwnerId == agentId) {
             return (inspectInfo.ownerMask and PERM_MODIFY) != 0L
         }
         if ((inspectInfo.everyoneMask and PERM_MODIFY) != 0L) {
             return true
         }
-        if (inspectInfo.groupId != null &&
-            inspectInfo.groupId == activeGroupId &&
+        if (effectiveGroupId != null &&
+            effectiveGroupId == activeGroupId &&
             (inspectInfo.groupMask and PERM_MODIFY) != 0L
         ) {
             return true
@@ -249,6 +317,12 @@ object ObjectPermissionsLogic {
             ?: inspectInfo?.ownerId?.takeIf { it != ZERO_UUID }
         val effectiveGroupId = item.groupId?.takeIf { it != ZERO_UUID }
             ?: inspectInfo?.groupId?.takeIf { it != ZERO_UUID }
+        if (isGroupOwned(effectiveOwnerId, effectiveGroupId)) {
+            if ((item.everyoneMask and PERM_MODIFY) != 0L) {
+                return true
+            }
+            return effectiveGroupId == activeGroupId && (item.ownerMask and PERM_MODIFY) != 0L
+        }
         if (agentId == null) {
             return (item.ownerMask and PERM_MODIFY) != 0L ||
                 (item.everyoneMask and PERM_MODIFY) != 0L
@@ -284,12 +358,11 @@ object ObjectPermissionsLogic {
         val ownership: TaskDropTargetOwnership,
         val recipientOwnerId: UUID? = null,
     ) {
-        /** True when Second Life requires `PERM_TRANSFER` on items dropped into this target. */
+        /** No self-owned exemption until ownership is known; require `PERM_TRANSFER` meanwhile. */
         val requiresTransferPermission: Boolean
-            get() = ownership == TaskDropTargetOwnership.GROUP_OWNED ||
-                ownership == TaskDropTargetOwnership.THIRD_PARTY
+            get() = ownership != TaskDropTargetOwnership.SELF_OWNED
 
-        /** True when dropping into this target transfers inventory ownership and requires RLVa `@share`. */
+        /** Unknown ownership may transfer inventory; require a global RLVa share allowance. */
         val requiresRlvaShareCheck: Boolean
             get() = requiresTransferPermission
     }
@@ -304,8 +377,7 @@ object ObjectPermissionsLogic {
 
     /**
      * Classifies an in-world drop target as self-owned, group-owned, third-party, or
-     * metadata-pending, preserving [canUnpackObject]'s metadata-pending fallback when object
-     * ownership properties have not arrived yet.
+     * metadata-pending. Pending ownership does not establish a self-owned exemption.
      */
     fun classifyTaskDropTarget(
         objectProperties: ObjectPropertiesInfo?,
@@ -342,7 +414,7 @@ object ObjectPermissionsLogic {
     /**
      * Evaluates target-level RLVa eligibility for dropping inventory into [target].
      * `@rez=n` blocks all drops; `@share=n` (without a matching per-resident exception) blocks
-     * drops into group-owned or third-party targets.
+     * drops into group-owned, third-party, or ownership-pending targets.
      */
     fun evaluateTaskDropRlvaEligibility(
         target: TaskDropTargetInfo,
@@ -360,7 +432,7 @@ object ObjectPermissionsLogic {
 
     /**
      * Evaluates full drop eligibility for adding an inventory item into [target], enforcing RLVa
-     * `@rez` and `@share` rules as well as `PERM_TRANSFER` for group-owned and third-party targets.
+     * `@rez` and `@share` rules as well as `PERM_TRANSFER` for any target not verified as self-owned.
      */
     fun evaluateTaskInventoryDropEligibility(
         target: TaskDropTargetInfo,
@@ -398,6 +470,7 @@ object ObjectPermissionsLogic {
         val eligibleItems: List<TaskInventoryItem>,
         val skippedNotOwnerCount: Int,
         val skippedNoCopyCount: Int,
+        val movableCount: Int = 0,
     ) {
         val hasEligibleItems: Boolean get() = eligibleItems.isNotEmpty()
     }
@@ -418,14 +491,10 @@ object ObjectPermissionsLogic {
     ): Boolean {
         if (agentId == null) return true
         if (objectProperties != null && isGroupOwned(objectProperties)) {
-            val hasAnyMask =
-                objectProperties.ownerMask != 0L ||
-                    objectProperties.baseMask != 0L ||
-                    objectProperties.groupMask != 0L ||
-                    objectProperties.everyoneMask != 0L
-            val sameActiveGroup =
-                objectProperties.groupId != null && objectProperties.groupId == activeGroupId
-            val groupCanModify = !hasAnyMask || (objectProperties.groupMask and PERM_MODIFY) != 0L
+            val effectiveGroupId = objectProperties.groupId?.takeIf { it != ZERO_UUID }
+            val sameActiveGroup = effectiveGroupId != null && effectiveGroupId == activeGroupId
+            val groupCanModify =
+                !hasAnyPermissionMask(objectProperties) || (objectProperties.ownerMask and PERM_MODIFY) != 0L
             return sameActiveGroup && groupCanModify
         }
         val resolvedObjectOwner =
@@ -449,7 +518,15 @@ object ObjectPermissionsLogic {
         agentId: UUID?,
         activeGroupId: UUID? = null,
     ): TaskItemCopyEligibility {
-        val isGroupOwnedPrim = objectProperties != null && isGroupOwned(objectProperties)
+        val isGroupOwnedPrim = isGroupOwned(objectProperties)
+        val effectiveGroupId = item.groupId?.takeIf { it != ZERO_UUID }
+            ?: objectProperties?.groupId?.takeIf { it != ZERO_UUID }
+        val isGroupOwnedItem =
+            if (isGroupOwnedPrim) {
+                isGroupOwned(item.ownerId, effectiveGroupId)
+            } else {
+                objectProperties == null && isGroupOwned(item.ownerId, item.groupId)
+            }
         if (agentId != null) {
             if (!canUnpackObject(
                     objectProperties = objectProperties,
@@ -461,18 +538,33 @@ object ObjectPermissionsLogic {
                 return TaskItemCopyEligibility.NOT_OWNER
             }
 
-            val resolvedItemOwner = item.ownerId?.takeIf { it != ZERO_UUID }
-            if (resolvedItemOwner != null && resolvedItemOwner != agentId) {
-                return TaskItemCopyEligibility.NOT_OWNER
+            if (isGroupOwnedItem) {
+                if (effectiveGroupId != activeGroupId) {
+                    return TaskItemCopyEligibility.NOT_OWNER
+                }
+            } else {
+                val resolvedItemOwner = item.ownerId?.takeIf { it != ZERO_UUID }
+                if (resolvedItemOwner != null && resolvedItemOwner != agentId) {
+                    return TaskItemCopyEligibility.NOT_OWNER
+                }
             }
         }
 
         if ((item.ownerMask and PERM_COPY) == 0L) {
-            return if (isGroupOwnedPrim) {
-                TaskItemCopyEligibility.NO_COPY_PERMISSION
-            } else {
-                TaskItemCopyEligibility.ELIGIBLE_MOVE
+            if (isGroupOwnedPrim || isGroupOwnedItem) {
+                return TaskItemCopyEligibility.NO_COPY_PERMISSION
             }
+            // A no-copy transfer removes the original. The permissive metadata-pending
+            // fallback for ordinary copies must not authorize that irreversible operation.
+            val resolvedObjectOwner = objectProperties?.ownerId?.takeIf { it != ZERO_UUID }
+                ?: objectOwnerId?.takeIf { it != ZERO_UUID }
+            val resolvedItemOwner = item.ownerId?.takeIf { it != ZERO_UUID }
+            if (agentId == null || agentId == ZERO_UUID ||
+                (resolvedItemOwner != agentId && resolvedObjectOwner != agentId)
+            ) {
+                return TaskItemCopyEligibility.NOT_OWNER
+            }
+            return TaskItemCopyEligibility.ELIGIBLE_MOVE
         }
 
         return TaskItemCopyEligibility.ELIGIBLE
@@ -494,9 +586,11 @@ object ObjectPermissionsLogic {
                 eligibleItems = emptyList(),
                 skippedNotOwnerCount = 0,
                 skippedNoCopyCount = 0,
+                movableCount = 0,
             )
         }
         val eligible = ArrayList<TaskInventoryItem>(items.size)
+        var movableCount = 0
         var notOwnerCount = 0
         var noCopyCount = 0
         for (item in items) {
@@ -511,17 +605,21 @@ object ObjectPermissionsLogic {
             ) {
                 TaskItemCopyEligibility.ELIGIBLE -> eligible += item
 
+                TaskItemCopyEligibility.ELIGIBLE_MOVE -> {
+                    eligible += item
+                    movableCount++
+                }
+
                 TaskItemCopyEligibility.NOT_OWNER -> notOwnerCount++
 
-                TaskItemCopyEligibility.NO_COPY_PERMISSION,
-                TaskItemCopyEligibility.ELIGIBLE_MOVE,
-                -> noCopyCount++
+                TaskItemCopyEligibility.NO_COPY_PERMISSION -> noCopyCount++
             }
         }
         return BulkUnpackEligibility(
             eligibleItems = eligible,
             skippedNotOwnerCount = notOwnerCount,
             skippedNoCopyCount = noCopyCount,
+            movableCount = movableCount,
         )
     }
 

@@ -10,6 +10,7 @@ import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -24,6 +25,18 @@ import app.linkpoint.core.tools.AoSet
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.WebViewProfileBackend
+import app.linkpoint.viewer.data.addCustomGrid
+import app.linkpoint.viewer.data.clearCachedOutfitMetadata
+import app.linkpoint.viewer.data.clearPinnedOutfitIds
+import app.linkpoint.viewer.data.loadAoProfile
+import app.linkpoint.viewer.data.loadAssetBlacklist
+import app.linkpoint.viewer.data.loadCachedOutfitMetadata
+import app.linkpoint.viewer.data.loadPinnedOutfitIds
+import app.linkpoint.viewer.data.removeCustomGrid
+import app.linkpoint.viewer.data.saveAoProfile
+import app.linkpoint.viewer.data.saveAssetBlacklist
+import app.linkpoint.viewer.data.saveCachedOutfitMetadata
+import app.linkpoint.viewer.data.savePinnedOutfitIds
 import app.linkpoint.viewer.world.GpuCacheInvalidatable
 import app.linkpoint.viewer.world.RenderMemoryTrimmable
 import app.linkpoint.viewer.world.WorldRenderEngine
@@ -31,7 +44,6 @@ import app.linkpoint.viewer.world.shared.PackedTransmissionThicknessResult
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +51,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,6 +74,19 @@ import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
 class ViewerHostCacheSerializationRobolectricTest {
+
+    private val managedScopes = ArrayList<CoroutineScope>()
+
+    @After
+    fun tearDownManagedScopes() {
+        managedScopes.forEach { it.cancel() }
+        managedScopes.clear()
+    }
+
+    private fun launchManagedIo(block: suspend CoroutineScope.() -> Unit) {
+        val scope = liveIoTestScope().also { val _ = managedScopes.add(it) }
+        val _ = scope.launch(block = block)
+    }
 
     private class ControllableWebViewBackend : WebViewProfileBackend {
         val profiles: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
@@ -140,18 +166,18 @@ class ViewerHostCacheSerializationRobolectricTest {
 
     private fun switchOnIoBlocking(host: ViewerHost, grid: Grid) {
         val done = CompletableDeferred<Unit>()
-        val _ = CoroutineScope(Dispatchers.IO).launch {
+        launchManagedIo {
             host.switchActiveGridCache(grid)
-            done.complete(Unit)
+            val _ = done.complete(Unit)
         }
         runBlocking { withTimeout(10_000L) { done.await() } }
     }
 
     private fun awaitIdleBlocking(host: ViewerHost) {
         val done = CompletableDeferred<Unit>()
-        val _ = CoroutineScope(Dispatchers.IO).launch {
+        launchManagedIo {
             host.awaitGridCacheIdle()
-            done.complete(Unit)
+            val _ = done.complete(Unit)
         }
         runBlocking { withTimeout(10_000L) { done.await() } }
     }
@@ -214,9 +240,9 @@ class ViewerHostCacheSerializationRobolectricTest {
             )
 
             val switchDone = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
+            launchManagedIo {
                 host.switchActiveGridCache(Grid.OSGRID)
-                switchDone.complete(Unit)
+                val _ = switchDone.complete(Unit)
             }
             assertFalse(
                 "switchActiveGridCache must wait on gridCacheMutex while clearAllCaches holds it",
@@ -257,9 +283,9 @@ class ViewerHostCacheSerializationRobolectricTest {
 
             val (switchEntered, releaseSwitch) = backend.armPauseOnNextMultiProfileCheck()
             val switchB = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
+            launchManagedIo {
                 host.switchActiveGridCache(Grid.OSGRID)
-                switchB.complete(Unit)
+                val _ = switchB.complete(Unit)
             }
             assertTrue("switchActiveGridCache must enter onGridSwitched", switchEntered.await(10, TimeUnit.SECONDS))
             assertEquals(Grid.AGNI.key, host.activeGridCacheKey.value)
@@ -314,9 +340,9 @@ class ViewerHostCacheSerializationRobolectricTest {
             // Start switching to OSGRID and pause while gridCacheMutex is held.
             val (switchEntered, releaseSwitch) = backend.armPauseOnNextMultiProfileCheck()
             val switchDone = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
+            launchManagedIo {
                 host.switchActiveGridCache(Grid.OSGRID)
-                switchDone.complete(Unit)
+                val _ = switchDone.complete(Unit)
             }
             assertTrue("switchActiveGridCache must reach onGridSwitched", switchEntered.await(10, TimeUnit.SECONDS))
 
@@ -435,9 +461,9 @@ class ViewerHostCacheSerializationRobolectricTest {
 
             val (switchEntered, releaseSwitch) = backend.armPauseOnNextMultiProfileCheck()
             val switchDone = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
+            launchManagedIo {
                 host.switchActiveGridCache(Grid.OSGRID)
-                switchDone.complete(Unit)
+                val _ = switchDone.complete(Unit)
             }
             assertTrue("switchActiveGridCache must reach onGridSwitched", switchEntered.await(10, TimeUnit.SECONDS))
             assertEquals(Grid.AGNI.key, host.activeGridCacheKey.value)
@@ -474,17 +500,17 @@ class ViewerHostCacheSerializationRobolectricTest {
             host.caches.downloads.put("dl_seed", "seed-bytes".toByteArray())
 
             val switchesDone = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
+            launchManagedIo {
                 host.switchActiveGridCache(Grid.OSGRID)
                 host.switchActiveGridCache(Grid.AGNI)
                 host.switchActiveGridCache(Grid.ADITI)
-                switchesDone.complete(Unit)
+                val _ = switchesDone.complete(Unit)
             }
 
             // Interleave all cache configuration & clear operations concurrently with grid switches.
             // Wait for each busy-guarded cache mutation to leave Running before starting the next
             // so CacheOperationCoordinator's non-queueing guard accepts each step while grid
-            // switches continue running concurrently on Dispatchers.IO.
+            // switches continue running concurrently on the live IO test scope.
             host.setCacheLocationExternal(true)
             host.setCacheBucketEnabled(CacheBucket.TEXTURES, false)
             host.setCacheTotalLimitMb(512)
@@ -622,9 +648,9 @@ class ViewerHostCacheSerializationRobolectricTest {
             // Pause switchActiveGridCache(OSGRID) while it holds gridCacheMutex.
             val (switchEntered, releaseSwitch) = backend.armPauseOnNextMultiProfileCheck()
             val switchDone = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
+            launchManagedIo {
                 host.switchActiveGridCache(Grid.OSGRID)
-                switchDone.complete(Unit)
+                val _ = switchDone.complete(Unit)
             }
             assertTrue("switchActiveGridCache must reach onGridSwitched", switchEntered.await(10, TimeUnit.SECONDS))
 
@@ -688,9 +714,9 @@ class ViewerHostCacheSerializationRobolectricTest {
             // manual maintenance arrive concurrently.
             val (switchEntered, releaseSwitch) = backend.armPauseOnNextMultiProfileCheck()
             val switchDone = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
+            launchManagedIo {
                 host.switchActiveGridCache(Grid.OSGRID)
-                switchDone.complete(Unit)
+                val _ = switchDone.complete(Unit)
             }
             assertTrue("switchActiveGridCache must reach onGridSwitched", switchEntered.await(10, TimeUnit.SECONDS))
 
@@ -740,9 +766,9 @@ class ViewerHostCacheSerializationRobolectricTest {
                 )
 
                 val switchBackDone = CompletableDeferred<Unit>()
-                val _ = CoroutineScope(Dispatchers.IO).launch {
+                launchManagedIo {
                     host.switchActiveGridCache(Grid.AGNI)
-                    switchBackDone.complete(Unit)
+                    val _ = switchBackDone.complete(Unit)
                 }
                 // switchActiveGridCache must complete WITHOUT waiting for hookRelease!
                 runBlocking { withTimeout(5_000L) { switchBackDone.await() } }
@@ -2147,9 +2173,9 @@ class ViewerHostCacheSerializationRobolectricTest {
         try {
             val packKey = SplitTransmissionThicknessKey(
                 transmissionTextureId = UUID.randomUUID(),
-                transmissionTransform = TextureTransform.IDENTITY,
+                transmissionTransform = TextureTransform(),
                 thicknessTextureId = UUID.randomUUID(),
-                thicknessTransform = TextureTransform.IDENTITY,
+                thicknessTransform = TextureTransform(),
                 targetMaxDimension = 64,
             )
             val packedTexture = TextureData(
@@ -2159,14 +2185,14 @@ class ViewerHostCacheSerializationRobolectricTest {
                 levels = listOf(ByteArray(4 * 4 * 2)),
                 isFullyTransparent = false,
                 isTopDown = false,
-                pixelFormat = TexturePixelFormat.RG8_UNORM,
+                pixelFormat = TexturePixelFormat.RG8,
             )
             val _ = host.sharedRenderPool.splitTransmissionThicknessPackCache.put(
                 packKey,
                 PackedTransmissionThicknessResult(
                     data = packedTexture,
                     bakedTransforms = false,
-                    outputTransform = TextureTransform.IDENTITY,
+                    outputTransform = TextureTransform(),
                     estimatedBytes = 32L,
                 ),
             )

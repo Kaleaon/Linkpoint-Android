@@ -17,7 +17,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '*/30 * * * *'
+    - cron: '17 * * * *'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -48,6 +48,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
+          persist-credentials: false
 
       - name: Export import-build and tests-only trees
         id: export
@@ -69,12 +70,34 @@ jobs:
       - name: Atomically publish import-build and tests-only branches
         if: github.ref == 'refs/heads/main'
         env:
+          GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ github.sha }}
           DRY_RUN: ${{ inputs.dry_run || false }}
           LINKPOINT_TESTS_REPO: ${{ vars.LINKPOINT_TESTS_REPO }}
           TESTS_REPO_TOKEN: ${{ secrets.TESTS_REPO_TOKEN }}
         run: |
           set -euo pipefail
+          ORIGIN_URL="$(git remote get-url origin)"
+          if [ "${ORIGIN_URL}" != "https://github.com/${GITHUB_REPOSITORY}" ] &&
+             [ "${ORIGIN_URL}" != "https://github.com/${GITHUB_REPOSITORY}.git" ]; then
+            echo "::error::Unexpected origin; refusing branch sync authentication."
+            exit 1
+          fi
+          ASKPASS_FILE="$(mktemp "${RUNNER_TEMP}/sync-branches-askpass.XXXXXX")"
+          trap 'rm -f "${ASKPASS_FILE}"' EXIT
+          cat > "${ASKPASS_FILE}" <<'ASKPASS'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' x-access-token ;;
+            *Password*) printf '%s\n' "${GH_TOKEN}" ;;
+            *) exit 1 ;;
+          esac
+          ASKPASS
+          chmod 700 "${ASKPASS_FILE}"
+          export GIT_ASKPASS="${ASKPASS_FILE}" GIT_TERMINAL_PROMPT=0
+          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=http.followRedirects GIT_CONFIG_VALUE_0=false
+          export GIT_CONFIG_KEY_1=credential.helper GIT_CONFIG_VALUE_1=''
+
           STAGE_DIR="${RUNNER_TEMP}/sync-staging"
           PUBLISH_LOG="${RUNNER_TEMP}/sync-publish.log"
           PUBLISH_ARGS=(
@@ -181,10 +204,12 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: import-build-sync
-          key-version: v3
-          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
+          key-version: v4
+          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
+          task-signature: ":app:assembleDebug :app:assembleRelease -Plinkpoint.debugAbis=x86_64 -Plinkpoint.ccachePath"
           path: |
             ${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache
+            ${{ runner.temp }}/sync-verify-staging/import-build/build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           include-import-build-scripts: 'true'
 
@@ -193,11 +218,8 @@ jobs:
         uses: ./.github/actions/setup-ccache
         with:
           base_dir: ${{ runner.temp }}/sync-verify-staging/import-build
-          key: ccache-v2-${{ runner.os }}-import-build-sync-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore_keys: |
-            ccache-v2-${{ runner.os }}-import-build-sync-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-build-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
+          profile: release-arm
+          fallback_profiles: debug-x86_64
 
       - name: Verify exported import-build compiles debug and release APKs
         id: verify-import-build-compile
@@ -217,7 +239,6 @@ jobs:
             :app:assembleDebug \
             :app:assembleRelease \
             -Plinkpoint.debugAbis=x86_64 \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \
@@ -264,12 +285,15 @@ jobs:
               if not apk.is_file():
                   sys.exit(f"ERROR: Expected APK not found: {apk}")
               with zipfile.ZipFile(apk) as zf:
-                  names = set(zf.namelist())
-              missing = [entry for entry in expected if entry not in names]
+                  infos = {info.filename: info for info in zf.infolist()}
+              missing = [
+                  entry for entry in expected
+                  if entry not in infos or infos[entry].file_size == 0
+              ]
               if missing:
                   sys.exit(
-                      f"ERROR: {apk} is missing {len(missing)}/{len(expected)} compiled Filament "
-                      f"shader asset(s): {', '.join(missing)}"
+                      f"ERROR: {apk} is missing or has empty compiled Filament "
+                      f"shader asset(s) ({len(missing)}/{len(expected)}): {', '.join(missing)}"
                   )
               print(f"OK: {apk} contains all {len(expected)} compiled assets/materials/*.filamat bundles.")
           PY
@@ -280,6 +304,7 @@ jobs:
         with:
           path: |
             ${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache
+            ${{ runner.temp }}/sync-verify-staging/import-build/build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
@@ -300,4 +325,4 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-import-build-sync-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ${{ steps.restore-ccache.outputs.cache-key }}
