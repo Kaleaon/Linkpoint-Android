@@ -626,6 +626,7 @@ private fun GesturesSearchAndFilterBar(
     ThemedTextField(
         value = searchQuery,
         onValueChange = onSearchQueryChange,
+        accessibilityLabel = stringResource(R.string.world_gestures_search_placeholder),
         placeholder = { Text(stringResource(R.string.world_gestures_search_placeholder)) },
         leadingIcon = {
             Icon(

@@ -420,6 +420,11 @@ internal fun WorldRenderer.invalidateGeometryCachesMissingWireframeIndices() {
     val _ = meshCache.evictMatchingFaces(lacksWireframeIndices)
     val _ = riggedMeshCache.evictMatchingFaces(lacksWireframeIndices)
     val activeFaces = diagnosticsDelegate.collectActiveGpuFaces()
+    val currentJellyFaces = jellyDollSilhouetteFaces
+    if (currentJellyFaces != null && lacksWireframeIndices(currentJellyFaces) && currentJellyFaces.none { it in activeFaces }) {
+        currentJellyFaces.forEach { it.destroy(engine) }
+        jellyDollSilhouetteFaces = null
+    }
     val activeMorphBuffers = diagnosticsDelegate.collectActiveMorphTargetBuffers()
     val _ = primCache.sweepPending(activeFaces) { it.destroy(engine) }
     val _ = foliageCache.sweepPending(activeFaces) { it.destroy(engine) }
@@ -441,6 +446,7 @@ internal fun WorldRenderer.evictWireframeIndexBuffers() {
     sculptCache.collectAllFaces(allFaces)
     meshCache.collectAllFaces(allFaces)
     riggedMeshCache.collectAllFaces(allFaces)
+    jellyDollSilhouetteFaces?.let { allFaces.addAll(it) }
     for (face in allFaces) {
         face.destroyWireframeIndexBuffer(engine)
     }

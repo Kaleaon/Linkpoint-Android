@@ -47,6 +47,10 @@ class LightSyncGateTest {
         pointShadowMapSize: Int = 256,
         thermalThrottling: Boolean = false,
         dynamicLightRevision: Long = 0L,
+        fovYDegrees: Float = 60f,
+        aspect: Float = 1.5f,
+        stereoPreviewActive: Boolean = false,
+        cubemapCaptureActive: Boolean = false,
     ): Boolean = gate.shouldSync(
         sceneVersion = sceneVersion,
         camX = camX,
@@ -68,6 +72,10 @@ class LightSyncGateTest {
         pointShadowMapSize = pointShadowMapSize,
         thermalThrottling = thermalThrottling,
         dynamicLightRevision = dynamicLightRevision,
+        fovYDegrees = fovYDegrees,
+        aspect = aspect,
+        stereoPreviewActive = stereoPreviewActive,
+        cubemapCaptureActive = cubemapCaptureActive,
     )
 
     private fun recordDefault(
@@ -91,6 +99,10 @@ class LightSyncGateTest {
         pointShadowMapSize: Int = 256,
         thermalThrottling: Boolean = false,
         dynamicLightRevision: Long = 0L,
+        fovYDegrees: Float = 60f,
+        aspect: Float = 1.5f,
+        stereoPreviewActive: Boolean = false,
+        cubemapCaptureActive: Boolean = false,
     ) {
         gate.recordSynced(
             sceneVersion = sceneVersion,
@@ -112,6 +124,10 @@ class LightSyncGateTest {
             pointShadowMapSize = pointShadowMapSize,
             thermalThrottling = thermalThrottling,
             dynamicLightRevision = dynamicLightRevision,
+            fovYDegrees = fovYDegrees,
+            aspect = aspect,
+            stereoPreviewActive = stereoPreviewActive,
+            cubemapCaptureActive = cubemapCaptureActive,
         )
     }
 
@@ -151,6 +167,10 @@ class LightSyncGateTest {
         assertTrue("effectiveBatterySaver change must sync", shouldSyncDefault(gate, effectiveBatterySaver = true))
         assertTrue("gpuOverloaded change must sync", shouldSyncDefault(gate, gpuOverloaded = true))
         assertTrue("thermalThrottling change must sync", shouldSyncDefault(gate, thermalThrottling = true))
+        assertTrue("fovYDegrees change must sync", shouldSyncDefault(gate, fovYDegrees = 75f))
+        assertTrue("aspect ratio change must sync", shouldSyncDefault(gate, aspect = 1.777f))
+        assertTrue("stereoPreviewActive change must sync", shouldSyncDefault(gate, stereoPreviewActive = true))
+        assertTrue("cubemapCaptureActive change must sync", shouldSyncDefault(gate, cubemapCaptureActive = true))
         assertTrue("active fades must sync", shouldSyncDefault(gate, hasActiveFades = true))
 
         // Unchanged inputs still skip.

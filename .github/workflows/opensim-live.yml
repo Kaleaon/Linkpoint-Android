@@ -31,7 +31,7 @@ name: OpenSim Live Tests
 #   `opensim-workload-benchmarks`.
 # - Multi-sample OpenSim workload baseline refreshes are owned solely by
 #   `.github/workflows/opensim-workload-baseline-refresh.yml`.
-# - Nightly schedules and manual dispatches run all four deterministic self-contained
+# - Mon/Wed/Fri schedules and manual dispatches run all four deterministic self-contained
 #   OAR reference workload profiles (`sparse-baseline`, `dense-pbr`, `crowded-avatars`,
 #   `teleport-churn`) via `opensim-workload-benchmarks` without multi-GB downloads,
 #   publishing machine-readable JSON benchmark reports as workflow artifacts.
@@ -45,7 +45,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, closed]
   merge_group:
   schedule:
-    - cron: '0 4 * * *'
+    - cron: '0 4 * * 1,3,5'
   workflow_dispatch:
     inputs:
       workload_profile:

@@ -2364,6 +2364,7 @@
     <string name="settings_outfits_appearance_physics_reset_status">Reset physics sliders to defaults</string>
     <string name="settings_outfits_appearance_physics_reset_undo">Physics sliders reset to defaults</string>
     <string name="settings_outfits_appearance_physics_search_empty">No physics sliders match “%1$s”.</string>
+    <string name="settings_outfits_appearance_physics_search_label">Search physics sliders</string>
     <plurals name="settings_outfits_appearance_physics_search_placeholder">
         <item quantity="one">Search %1$d physics slider…</item>
         <item quantity="other">Search %1$d physics sliders…</item>
@@ -2411,6 +2412,7 @@
     <string name="settings_outfits_appearance_shape_search_clear_cd">Clear search</string>
     <string name="settings_outfits_appearance_shape_search_empty">No shape sliders match \"%1$s\".</string>
     <string name="settings_outfits_appearance_shape_search_empty_title">No matching sliders</string>
+    <string name="settings_outfits_appearance_shape_search_label">Search shape sliders</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="one">Search %1$d shape slider…</item>
         <item quantity="other">Search %1$d shape sliders…</item>
@@ -2866,6 +2868,7 @@
     <string name="settings_search_keywords_navigation_layout">navigation nav tabs bar reorder swap hide layout preset compact rail</string>
     <string name="settings_search_keywords_notifications">notifications alerts im group voice bubbles sound radar channels</string>
     <string name="settings_search_keywords_security">security biometric fingerprint payment linden unlock account privacy clear history cookies transcripts</string>
+    <string name="settings_search_label">Search settings</string>
     <string name="settings_search_placeholder">Search settings (e.g. Maturity, Notifications, RLVa)</string>
     <string name="settings_search_reset_action">Reset search</string>
     <string name="settings_security_biometric_account_summary_off">Off — saved accounts auto-fill and switch without biometric confirmation</string>
