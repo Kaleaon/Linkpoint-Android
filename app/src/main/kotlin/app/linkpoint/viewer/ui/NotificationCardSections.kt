@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -35,7 +34,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ExperiencePermissionDecision
 import app.linkpoint.core.model.ExperiencePermissionPrompt
 import app.linkpoint.core.model.GroupNotice
@@ -875,6 +873,19 @@ internal fun NotificationCardBodyContent(
                 color = if (!item.isActive) cs.onSurfaceVariant else cs.onSurface,
                 resolveAgentName = { host.session.knownName(it) },
                 resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
+            )
+        } else if (item.kind == NotificationKind.SCRIPT_DIALOG) {
+            TranslatableTextBlock(
+                contentKey = "notif_script_dialog:${item.id}",
+                rawText = item.body,
+                controller = host.chatTranslationController,
+                textStyle = MaterialTheme.typography.bodyMedium,
+                textColor = when {
+                    isCautionCard && item.isActive -> cs.onErrorContainer
+                    !item.isActive -> cs.onSurfaceVariant
+                    else -> cs.onSurface
+                },
+                textModifier = Modifier.testTag("notif_script_dialog_body_${item.id}"),
             )
         } else {
             Text(

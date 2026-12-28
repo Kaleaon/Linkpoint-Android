@@ -825,6 +825,7 @@ fun QuickPrefsDrawer(
                                 onToggle = { parcelExpanded = !parcelExpanded },
                                 modifier = Modifier.testTag("quick_prefs_accordion_parcel"),
                             ) {
+                                ParcelVenueQuickPrefsCard(host = host)
                                 ThemedSwitchRow(
                                     title = stringResource(R.string.world_quick_prefs_property_lines),
                                     checked = showPropertyLines,

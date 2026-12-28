@@ -24,6 +24,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,9 +52,11 @@ import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
@@ -359,15 +362,39 @@ internal fun ShellTopBarFrame(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val windowWidthDp = rememberWindowWidthDp()
+    val useStartRail = LocalShellCompactHeightPolicy.current.useStartRail
     val bookLeadingPaneWidthDp = if (clampToBookLeadingPane) {
         rememberBookLeadingPaneWidthDp(viewportWidthDp = windowWidthDp)
     } else {
         null
     }
-    val bookClampModifier = if (bookLeadingPaneWidthDp != null) {
-        Modifier.widthIn(max = bookLeadingPaneWidthDp)
+    var leadingOffsetDp by remember { mutableStateOf<Dp?>(null) }
+    val fallbackRailWidthDp = if (bookLeadingPaneWidthDp != null && useStartRail) {
+        rememberAdaptiveRailWidth(
+            resolvePackRailBaseWidth(LpLayoutModel.geometryFor(LocalLinkpointLayout.current.key)),
+        )
+    } else {
+        0.dp
+    }
+    val bookTopBarMaxWidthDp = if (bookLeadingPaneWidthDp != null) {
+        resolveBookLeadingPaneCanopyMaxWidth(
+            bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+            useStartRail = useStartRail,
+            startRailWidthDp = leadingOffsetDp ?: fallbackRailWidthDp,
+            horizontalPadding = if (!useStartRail) leadingOffsetDp ?: 0.dp else 0.dp,
+        )
+    } else {
+        null
+    }
+    val bookClampModifier = if (bookTopBarMaxWidthDp != null) {
+        Modifier.widthIn(max = bookTopBarMaxWidthDp)
     } else {
         Modifier
+    }
+    val statusBarPaddingModifier = when {
+        !applyStatusBarsPadding -> Modifier
+        bookTopBarMaxWidthDp != null -> Modifier.safeBookLeadingTopBarPadding(useStartRail = useStartRail)
+        else -> Modifier.safeTopBarPadding()
     }
     val topBarContent: @Composable () -> Unit = {
         if (!applySurfaceTreatment) {
@@ -375,7 +402,7 @@ internal fun ShellTopBarFrame(
                 modifier = bookClampModifier
                     .then(modifier)
                     .fillMaxWidth()
-                    .then(if (applyStatusBarsPadding) Modifier.safeTopBarPadding() else Modifier),
+                    .then(statusBarPaddingModifier),
             ) {
                 ErrorRecoveryBanner(host)
                 if (contentModifier === Modifier) {
@@ -398,7 +425,7 @@ internal fun ShellTopBarFrame(
                     modifier = bookClampModifier
                         .then(modifier)
                         .fillMaxWidth()
-                        .then(if (applyStatusBarsPadding) Modifier.safeTopBarPadding() else Modifier),
+                        .then(statusBarPaddingModifier),
                 ) {
                     ErrorRecoveryBanner(host)
                     DecoratedChromeSurface(
@@ -441,7 +468,7 @@ internal fun ShellTopBarFrame(
                     Column(
                         modifier = modifier
                             .fillMaxWidth()
-                            .then(if (applyStatusBarsPadding) Modifier.safeTopBarPadding() else Modifier),
+                            .then(statusBarPaddingModifier),
                     ) {
                         ErrorRecoveryBanner(host)
                         if (contentModifier === Modifier) {
@@ -459,10 +486,12 @@ internal fun ShellTopBarFrame(
             }
         }
     }
-    if (bookLeadingPaneWidthDp != null) {
-        CompositionLocalProvider(LocalShellTopBarMaxWidthDp provides bookLeadingPaneWidthDp) {
+    if (bookTopBarMaxWidthDp != null) {
+        CompositionLocalProvider(LocalShellTopBarMaxWidthDp provides bookTopBarMaxWidthDp) {
             Box(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .trackLeadingWindowOffset { if (leadingOffsetDp != it) leadingOffsetDp = it },
                 contentAlignment = Alignment.TopStart,
             ) {
                 topBarContent()

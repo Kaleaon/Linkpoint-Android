@@ -1821,6 +1821,7 @@ internal fun ViewerSession.queueFaceMaterialModifyImpl(objectId: UUID, side: Int
         return false
     }
     requireConnected()
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(objectId = objectId)) return false
     return materialWriter.queueModify(objectId, side, material.toGltfJson())
 }
 
@@ -1834,6 +1835,7 @@ internal fun ViewerSession.queueFaceMaterialApplyImpl(objectId: UUID, side: Int,
         return false
     }
     requireConnected()
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(objectId = objectId)) return false
     return materialWriter.queueApply(objectId, side, assetId)
 }
 
@@ -1847,6 +1849,19 @@ internal fun ViewerSession.queueFaceMaterialApplyImpl(objectId: UUID, side: Int,
  */
 internal suspend fun ViewerSession.flushMaterialUpdatesImpl(): Boolean {
     requireConnected()
+    if (rlva.enabled) {
+        val pendingIds = materialWriter.pendingObjectIds()
+        if (pendingIds.isEmpty()) {
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed()) return false
+        } else {
+            for (objectId in pendingIds) {
+                if (!worldInteractionRlvaGate.requireRlvaEditAllowed(objectId = objectId)) {
+                    materialWriter.clear()
+                    return false
+                }
+            }
+        }
+    }
     val applied = materialWriter.flushAndReturnApplied() ?: return false
     applyOptimisticMaterialIds(applied)
     return true
@@ -1880,6 +1895,7 @@ internal suspend fun ViewerSession.commitFacesMaterialEditImpl(objectId: UUID, s
         return false
     }
     requireConnected()
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(objectId = objectId)) return false
     if (materialEditInFlight) return false
     val validSides = sides.asSequence().filter { it >= 0 }.distinct().toList()
     if (validSides.isEmpty()) return false
@@ -1913,16 +1929,23 @@ internal suspend fun ViewerSession.commitLegacyFaceMaterialsImpl(
     faceIndices: Collection<Int>,
     material: app.linkpoint.core.scene.LegacyMaterial?,
     legacyMaterialFetcher: app.linkpoint.core.scene.LegacyMaterialFetcher? = null,
-): Boolean = commitLegacyFaceMaterialsBatch(
-    entries = faceIndices.map { face ->
-        app.linkpoint.core.scene.LegacyMaterialPutEntry(
-            localId = localId,
-            face = face,
-            material = material,
-        )
-    },
-    legacyMaterialFetcher = legacyMaterialFetcher,
-)
+): Boolean {
+    if (material != null && app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid(material)) {
+        return false
+    }
+    requireConnected()
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return false
+    return commitLegacyFaceMaterialsBatch(
+        entries = faceIndices.map { face ->
+            app.linkpoint.core.scene.LegacyMaterialPutEntry(
+                localId = localId,
+                face = face,
+                material = material,
+            )
+        },
+        legacyMaterialFetcher = legacyMaterialFetcher,
+    )
+}
 
 /**
  * Commit a batch of legacy Blinn-Phong material updates across one or more prims via a single
@@ -1947,6 +1970,7 @@ internal suspend fun ViewerSession.commitLegacyFaceMaterialsBatchImpl(
         return false
     }
     requireConnected()
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(entries.map { it.localId }.distinct())) return false
     val capUrl = _capabilities.value["RenderMaterials"]?.takeIf { it.isNotBlank() } ?: return false
     val validEntries = entries.asSequence()
         .filter { it.face >= 0 }
@@ -2014,6 +2038,13 @@ internal fun ViewerSession.sendInstantMessageResultImpl(
     val resolvedPeer = peerName?.takeIf { it.isNotBlank() }
         ?: names[toId]?.takeIf { it.isNotBlank() }
         ?: _friends.value.firstOrNull { it.id == toId }?.name?.takeIf { it.isNotBlank() }
+    val hasActiveThread = _chat.value.any { it.kind == ChatKind.IM && it.fromId == toId }
+    if (!hasActiveThread && !RlvaImGate.checkStartImOrNotice(this, toId, resolvedPeer)) {
+        return SessionActionResult.BlockedByRlva(
+            reason = "Instant messages are restricted by RLVa",
+            typedReason = SessionNoticeReason.RlvaImRestricted,
+        )
+    }
     if (!RlvaImGate.checkSendImOrNotice(this, toId, resolvedPeer)) {
         return SessionActionResult.BlockedByRlva(
             reason = "Instant messages are restricted by RLVa",
@@ -2101,6 +2132,7 @@ internal fun ViewerSession.setImTypingImpl(toId: UUID, typing: Boolean) {
 internal fun ViewerSession.startGroupSessionImpl(groupId: UUID) {
     requireConnected()
     if (groupId == UUID(0, 0)) return
+    if (!RlvaImGate.checkStartGroupSessionOrNotice(this, groupId)) return
     var evicted: UUID? = null
     synchronized(groupSessionOrder) {
         groupSessionOrder.remove(groupId)

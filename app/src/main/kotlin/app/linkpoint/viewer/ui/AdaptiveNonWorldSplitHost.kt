@@ -202,13 +202,16 @@ internal fun shouldStackPersistentBothHorizontally(
     availableWidthDp >= PERSISTENT_BOTH_HORIZONTAL_MIN_WIDTH_DP
 
 /**
- * Returns the complementary default [PersistentSidePaneMode] when the primary destination is
- * [NavDestination.RADAR] or [NavDestination.MAP], or `null` for all other destinations.
+ * Returns the complementary default [PersistentSidePaneMode] for [destination].
+ *
+ * [NavDestination.CHAT], [NavDestination.FRIENDS], and [NavDestination.RADAR] default to
+ * [PersistentSidePaneMode.MAP] so wide Chat and People panes do not duplicate Radar by default;
+ * [NavDestination.MAP] defaults to [PersistentSidePaneMode.RADAR].
  */
 internal fun complementaryDefaultSidePaneModeFor(
     destination: NavDestination,
 ): PersistentSidePaneMode? = when (destination) {
-    NavDestination.RADAR -> PersistentSidePaneMode.MAP
+    NavDestination.CHAT, NavDestination.FRIENDS, NavDestination.RADAR -> PersistentSidePaneMode.MAP
     NavDestination.MAP -> PersistentSidePaneMode.RADAR
     else -> null
 }
@@ -873,7 +876,7 @@ internal fun NonWorldDetailSidePane(
     destination: NavDestination,
     modifier: Modifier = Modifier,
     paneMode: PersistentSidePaneMode =
-        complementaryDefaultSidePaneModeFor(destination) ?: PersistentSidePaneMode.BOTH,
+        complementaryDefaultSidePaneModeFor(destination) ?: PersistentSidePaneMode.MAP,
     onCyclePaneMode: () -> Unit = {},
     onSelectPaneMode: (PersistentSidePaneMode) -> Unit = {},
     selectionState: NonWorldSplitSelectionState = remember { NonWorldSplitSelectionState() },

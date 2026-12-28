@@ -29,6 +29,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
@@ -38,6 +39,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.RecentInteractionSource
 import app.linkpoint.core.RecentPerson
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
@@ -45,8 +47,14 @@ import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.ChatLogRecord
+import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.loadSavedAccounts
+import app.linkpoint.viewer.data.upsertSavedAccount
 import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -56,6 +64,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
 import app.linkpoint.viewer.ui.components.AdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.MovableListDetailContainer
 import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
+import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -65,6 +74,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.UUID
 
@@ -162,6 +172,7 @@ class ResponsiveTwoPaneStatePreservationComposeRobolectricTest {
         composeRule.runOnUiThread { useTwoPane = false }
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("movable_primary_input").assertIsFocused()
         val _ = composeRule.onNodeWithTag("movable_primary_input").assertTextContains("Linkpoint")
         val _ = composeRule.onNodeWithTag("movable_primary_input").assertIsFocused()
         val _ = composeRule.onNodeWithTag("movable_secondary_box").performClick()
@@ -171,6 +182,7 @@ class ResponsiveTwoPaneStatePreservationComposeRobolectricTest {
         // Unfold back to two-pane Row.
         composeRule.runOnUiThread { useTwoPane = true }
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("movable_primary_input").assertIsFocused()
         val _ = composeRule.onNodeWithTag("movable_primary_input").assertTextContains("Linkpoint")
         val _ = composeRule.onNodeWithTag("movable_primary_input").assertIsFocused()
         val _ = composeRule.onNodeWithTag("movable_secondary_count", useUnmergedTree = true).assertTextEquals("clicks:2")
@@ -256,6 +268,70 @@ class ResponsiveTwoPaneStatePreservationComposeRobolectricTest {
         assertTrue("Expected detail slot to compose across inline and sheet transitions", detailTokens.isNotEmpty())
         assertEquals("Detail slot must never dispose across inline and sheet transitions", 0, detailDisposals)
         assertSame(detailTokens.first(), detailTokens.last())
+    }
+
+    @Test
+    fun movableListDetailContainer_preservesPrimaryFocusAcrossFoldAndUnfold() {
+        var useTwoPane by mutableStateOf(true)
+        var showDetail by mutableStateOf(true)
+        val primaryTokens = mutableListOf<Any>()
+        var primaryDisposals = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(900.dp).height(600.dp)) {
+                    MovableListDetailContainer(
+                        useTwoPane = useTwoPane,
+                        showDetail = showDetail,
+                        onDismissDetail = { showDetail = false },
+                        detailSheetTitle = "Detail",
+                        primaryContent = { mod ->
+                            val token = remember { Any() }
+                            var query by remember { mutableStateOf("") }
+                            primaryTokens += token
+                            DisposableEffect(Unit) { onDispose { primaryDisposals++ } }
+                            TextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                modifier = mod.testTag("list_detail_primary_input"),
+                            )
+                        },
+                        detailContent = { mod ->
+                            Box(modifier = mod.testTag("list_detail_focus_secondary_pane")) {
+                                Text("Detail pane")
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("list_detail_primary_input").performClick()
+        composeRule.onNodeWithTag("list_detail_primary_input").performTextInput("Filter")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("list_detail_primary_input").assertIsFocused()
+
+        // Fold to single pane (with detail dismissed so primary pane remains active in window).
+        composeRule.runOnUiThread {
+            showDetail = false
+            useTwoPane = false
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("list_detail_primary_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("list_detail_primary_input").assertTextContains("Filter")
+
+        // Unfold back to two-pane with detail inline.
+        composeRule.runOnUiThread {
+            useTwoPane = true
+            showDetail = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("list_detail_primary_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("list_detail_primary_input").assertTextContains("Filter")
+
+        assertEquals("Primary slot must never dispose across fold/unfold", 0, primaryDisposals)
+        assertSame(primaryTokens.first(), primaryTokens.last())
     }
 
     @Test
@@ -389,16 +465,25 @@ class ResponsiveTwoPaneStatePreservationComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_two_pane_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_search_input").performClick()
+        composeRule.onNodeWithTag("radar_search_input").performTextInput("Nearby 05")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("radar_search_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("radar_search_input").assertTextContains("Nearby 05")
 
         // Fold to compact portrait.
         composeRule.runOnUiThread { containerWidthDp = 420.dp }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_portrait_plot_container").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_search_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("radar_search_input").assertTextContains("Nearby 05")
 
         // Unfold back to wide two-pane.
         composeRule.runOnUiThread { containerWidthDp = 900.dp }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_two_pane_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_search_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("radar_search_input").assertTextContains("Nearby 05")
     }
 
     @Test
@@ -589,17 +674,20 @@ class ResponsiveTwoPaneStatePreservationComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("theme_studio_name_input").performClick()
         composeRule.onNodeWithTag("theme_studio_name_input").performTextInput(" Breeze")
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("theme_studio_name_input").assertIsFocused()
         val _ = composeRule.onNodeWithTag("theme_studio_name_input").assertTextContains("Ocean Breeze")
 
-        // Fold to single column: edited theme name survives layout transition.
+        // Fold to single column: edited theme name and keyboard focus survive layout transition.
         composeRule.runOnUiThread { containerWidthDp = 420.dp }
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("theme_studio_name_input").assertIsFocused()
         val _ = composeRule.onNodeWithTag("theme_studio_name_input").assertTextContains("Ocean Breeze")
 
-        // Unfold back to two columns: edited theme name remains intact.
+        // Unfold back to two columns: edited theme name and keyboard focus remain intact.
         composeRule.runOnUiThread { containerWidthDp = 900.dp }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("theme_studio_two_column_layout").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("theme_studio_name_input").assertIsFocused()
         val _ = composeRule.onNodeWithTag("theme_studio_name_input").assertTextContains("Ocean Breeze")
     }
 
@@ -671,5 +759,243 @@ class ResponsiveTwoPaneStatePreservationComposeRobolectricTest {
         assertSame(headerTokens.first(), headerTokens.last())
         assertSame(previewTokens.first(), previewTokens.last())
         assertSame(controlsTokens.first(), controlsTokens.last())
+    }
+
+    @Test
+    fun movableTwoPaneLayout_hoistedPaneParametersPreventDisposalsAndPreserveFocus() {
+        var useTwoPane by mutableStateOf(true)
+        val primaryTokens = mutableListOf<Any>()
+        val secondaryTokens = mutableListOf<Any>()
+        var primaryDisposals = 0
+        var secondaryDisposals = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(900.dp).height(600.dp)) {
+                    val primaryCompact = !useTwoPane
+                    val secondaryCompact = !useTwoPane
+                    MovableTwoPaneLayout(
+                        primaryContent = { mod ->
+                            val token = remember { Any() }
+                            var text by remember { mutableStateOf("") }
+                            primaryTokens += token
+                            DisposableEffect(Unit) { onDispose { primaryDisposals++ } }
+                            Column(mod) {
+                                Text("compact:$primaryCompact", modifier = Modifier.testTag("hoisted_primary_mode"))
+                                TextField(
+                                    value = text,
+                                    onValueChange = { text = it },
+                                    modifier = Modifier.testTag("hoisted_primary_input"),
+                                )
+                            }
+                        },
+                        secondaryContent = { mod ->
+                            val token = remember { Any() }
+                            secondaryTokens += token
+                            DisposableEffect(Unit) { onDispose { secondaryDisposals++ } }
+                            Text("compact:$secondaryCompact", modifier = mod.testTag("hoisted_secondary_mode"))
+                        },
+                        layoutKey = useTwoPane,
+                    ) { movablePrimary, movableSecondary ->
+                        if (useTwoPane) {
+                            Column(Modifier.fillMaxSize()) {
+                                movablePrimary(Modifier.fillMaxWidth())
+                                movableSecondary(Modifier.fillMaxWidth())
+                            }
+                        } else {
+                            Box(Modifier.fillMaxSize()) {
+                                Column(Modifier.fillMaxSize()) {
+                                    movablePrimary(Modifier.fillMaxWidth())
+                                    movableSecondary(Modifier.fillMaxWidth())
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("hoisted_primary_input").performClick()
+        composeRule.onNodeWithTag("hoisted_primary_input").performTextInput("Ahern")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("hoisted_primary_input").assertIsFocused()
+
+        composeRule.runOnUiThread { useTwoPane = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("hoisted_primary_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("hoisted_primary_input").assertTextContains("Ahern")
+        val _ = composeRule.onNodeWithTag("hoisted_primary_mode").assertTextEquals("compact:true")
+        val _ = composeRule.onNodeWithTag("hoisted_secondary_mode").assertTextEquals("compact:true")
+
+        composeRule.runOnUiThread { useTwoPane = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("hoisted_primary_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("hoisted_primary_input").assertTextContains("Ahern")
+        val _ = composeRule.onNodeWithTag("hoisted_primary_mode").assertTextEquals("compact:false")
+        val _ = composeRule.onNodeWithTag("hoisted_secondary_mode").assertTextEquals("compact:false")
+
+        assertEquals("Primary slot must not dispose when parameters are hoisted", 0, primaryDisposals)
+        assertEquals("Secondary slot must not dispose when parameters are hoisted", 0, secondaryDisposals)
+        assertSame(primaryTokens.first(), primaryTokens.last())
+        assertSame(secondaryTokens.first(), secondaryTokens.last())
+    }
+
+    @Test
+    fun offlineCompanionHubScreen_preservesChatLogsSearchAcrossCompactHeightTransition() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val account = SavedAccountProfile(
+            gridKey = Grid.AGNI.key,
+            gridLabel = Grid.AGNI.label,
+            residentName = "Foldable ChatTester",
+            lastLoginMs = 500L,
+        )
+        val _ = host.prefs.upsertSavedAccount(account)
+        host.savedAccounts.value = host.prefs.loadSavedAccounts()
+        val scopeKey = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Foldable ChatTester")
+        for (i in 0 until 12) {
+            host.chatLogStore.append(
+                scopeKey,
+                ChatLogRecord(
+                    timestampMs = 1_700_000_000_000L + i * 1_000L,
+                    channelKey = ChatLogStore.CHANNEL_LOCAL,
+                    channelLabel = "Local Chat",
+                    senderName = "Resident",
+                    message = "Foldable log message ${i.toString().padStart(2, '0')}",
+                    outgoing = false,
+                ),
+            )
+        }
+
+        val regularLayout = classifyWindowLayout(widthDp = 412f, heightDp = 800f, posture = WindowPostureState.FLAT)
+        val compactLayout = classifyWindowLayout(widthDp = 412f, heightDp = 420f, posture = WindowPostureState.FLAT)
+        var layoutClass by mutableStateOf(regularLayout)
+
+        val mainLooper = shadowOf(app.mainLooper)
+        fun awaitCondition(predicate: () -> Boolean) {
+            val prevAutoAdvance = composeRule.mainClock.autoAdvance
+            composeRule.mainClock.autoAdvance = false
+            try {
+                composeRule.waitUntil(timeoutMillis = 10_000L) {
+                    mainLooper.idle()
+                    composeRule.mainClock.advanceTimeByFrame()
+                    composeRule.waitForIdle()
+                    predicate()
+                }
+            } finally {
+                composeRule.mainClock.autoAdvance = prevAutoAdvance
+            }
+        }
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalWindowLayoutClass provides layoutClass) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                        Box(Modifier.width(412.dp).height(if (layoutClass.isCompactHeight) 420.dp else 800.dp)) {
+                            OfflineCompanionHubScreen(
+                                host = host,
+                                currentGridKey = Grid.AGNI.key,
+                                currentResidentName = "Foldable ChatTester",
+                                onConnectAndTeleport = { _, _ -> },
+                            )
+                        }
+                    }
+                }
+            }
+
+            awaitCondition {
+                composeRule.onAllNodesWithTag("offline_hub_chat_search_input").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            composeRule.onNodeWithTag("offline_hub_chat_search_input").performTextInput("message 07")
+            composeRule.mainClock.advanceTimeBy(250L)
+            awaitCondition {
+                composeRule.onAllNodesWithText("Foldable log message 07").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithText("Foldable log message 06").fetchSemanticsNodes().isEmpty()
+            }
+
+            // Transition to compact-height tabletop posture (unified hub scroll).
+            composeRule.runOnUiThread { layoutClass = compactLayout }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("offline_hub_chat_search_input").assertTextContains("message 07")
+            assertTrue(
+                "Filtered chat log row must remain loaded after compact-height transition",
+                composeRule.onAllNodesWithText("Foldable log message 07").fetchSemanticsNodes().isNotEmpty(),
+            )
+            assertTrue(
+                "Non-matching chat log row must stay filtered after compact-height transition",
+                composeRule.onAllNodesWithText("Foldable log message 06").fetchSemanticsNodes().isEmpty(),
+            )
+
+            // Transition back to standard height.
+            composeRule.runOnUiThread { layoutClass = regularLayout }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("offline_hub_chat_search_input").assertTextContains("message 07")
+            assertTrue(
+                "Filtered chat log row must remain loaded after unfolding back to standard height",
+                composeRule.onAllNodesWithText("Foldable log message 07").fetchSemanticsNodes().isNotEmpty(),
+            )
+        } finally {
+            host.chatLogStore.clear(scopeKey)
+            host.savedAccounts.value = emptyList()
+        }
+    }
+
+    @Test
+    fun diagnosticsTelemetryBreakdownSection_preservesCardsAcrossTwoColumnToggle() {
+        var containerWidthDp by mutableStateOf(900.dp)
+        val nowMs = 1_700_000_000_000L
+        val simTelemetry = SimTelemetry(
+            physicsFps = 45.0f,
+            activeScripts = 120,
+            scriptsTimeMs = 2.5f,
+            frameTimeMs = 22.0f,
+            activeAgents = 12,
+            simObjects = 3400,
+            updatedAtMs = nowMs,
+        )
+        val region = RegionInfo(name = "Ahern", access = 21, handle = 1099511628032000L)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides classifyWindowLayout(
+                    widthDp = containerWidthDp.value,
+                    heightDp = 700f,
+                ),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(Modifier.width(containerWidthDp).height(700.dp)) {
+                        DiagnosticsTelemetryBreakdownSection(
+                            simTelemetry = simTelemetry,
+                            networkTelemetry = null,
+                            region = region,
+                            circuitRemote = "127.0.0.1:13000",
+                            nowMs = nowMs,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("diagnostics_breakdown_two_column").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("diagnostics_physics_panel").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("diagnostics_network_panel").assertIsDisplayed()
+
+        // Fold to single column.
+        composeRule.runOnUiThread { containerWidthDp = 420.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("diagnostics_breakdown_single_column").assertIsDisplayed()
+        composeRule.onNodeWithTag("diagnostics_breakdown_two_column").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("diagnostics_physics_panel").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("diagnostics_network_panel").assertIsDisplayed()
+
+        // Unfold back to two columns.
+        composeRule.runOnUiThread { containerWidthDp = 900.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("diagnostics_breakdown_two_column").assertIsDisplayed()
+        composeRule.onNodeWithTag("diagnostics_breakdown_single_column").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("diagnostics_physics_panel").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("diagnostics_network_panel").assertIsDisplayed()
     }
 }
