@@ -1363,6 +1363,9 @@ class LookTokenAndControlContractTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootNavigationEffects.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootModalAndOverlayHosts.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootDestinationRouting.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootNavChromeShells.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootLcarsShell.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt",
@@ -1823,7 +1826,15 @@ class LookTokenAndControlContractTest {
 
     @Test
     fun sharedChromeAndPackNativeControlsFollowLookTokens() {
-        val shellPrimitives = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ShellChromePrimitives.kt")
+        val shellPrimitives = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/ShellChromePrimitives.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ShellCyberpunkTelemetry.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ShellTabLabelsAndBadges.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ShellBookBottomDockChrome.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ShellNavigationRails.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ShellHeaderFrames.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ShellMetroCompactChrome.kt",
+        ).joinToString("\n", transform = ::readAppSource)
         assertTrue("ShellTabBadgeImpl must read LocalLinkpointLook", shellPrimitives.contains("LocalLinkpointLook.current"))
         assertTrue("ShellTabBadgeImpl must use look.badgeShape", shellPrimitives.contains("shape = look.badgeShape"))
         assertFalse("ShellChromePrimitives must not hardcode CircleShape", shellPrimitives.contains("CircleShape"))
