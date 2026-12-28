@@ -14,7 +14,9 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -341,6 +343,117 @@ class AsyncInventoryPickersRobolectricTest {
             awaitNodeWithTag("my_environments_item_${lagoonTwilight.id}")
             assertTrue(worker.dispatchedThreadNames.size > dispatchesAfterSearch)
             assertTrue(worker.dispatchedThreadNames.all { it == "environments-ui-worker" && it != mainThreadName })
+        } finally {
+            worker.shutdown()
+        }
+    }
+
+    @Test
+    fun uiSoundInventoryPickerDialogFiltersOffMainThreadOnLoadSearchAndInventoryUpdate() {
+        val host = createHost("async_ui_sound_picker_test")
+        val rootId = UUID.randomUUID()
+        val soundsId = UUID.randomUUID()
+        val bellAssetId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val chimeAssetId = UUID.fromString("22222222-2222-4222-8222-222222222222")
+        val textureAssetId = UUID.fromString("33333333-3333-4333-8333-333333333333")
+        val bellSound = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = soundsId,
+            name = "Alert Bell",
+            assetType = InventoryActionLogic.ASSET_SOUND,
+            invType = 1,
+            description = "bell",
+            assetId = bellAssetId,
+            flags = 0,
+        )
+        val chimeSound = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = soundsId,
+            name = "Crystal Chime",
+            assetType = InventoryActionLogic.ASSET_SOUND,
+            invType = 1,
+            description = "chime",
+            assetId = chimeAssetId,
+            flags = 0,
+        )
+        val sentinelSound = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = soundsId,
+            name = "Invalid Zero Sound",
+            assetType = InventoryActionLogic.ASSET_SOUND,
+            invType = 1,
+            description = "invalid",
+            assetId = Messages.NULL_UUID,
+            flags = 0,
+        )
+        val nonSoundTexture = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = soundsId,
+            name = "Chime Texture",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "not a sound",
+            assetId = textureAssetId,
+            flags = 0,
+        )
+        val initialInv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                soundsId to InventoryFolder(soundsId, rootId, "Sounds", InventoryActionLogic.ASSET_SOUND, 1),
+            ),
+            items = mapOf(soundsId to listOf(bellSound, chimeSound, sentinelSound, nonSoundTexture)),
+            loaded = setOf(rootId, soundsId),
+        )
+        setInventory(host, initialInv)
+
+        val mainThreadName = Looper.getMainLooper().thread.name
+        val worker = RecordingWorkerDispatcher("sound-ui-worker")
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    UiSoundInventoryPickerDialog(
+                        host = host,
+                        effect = UiSoundEffect.ALERT,
+                        onSelectSound = {},
+                        onDismiss = {},
+                        filterDispatcher = worker,
+                    )
+                }
+            }
+
+            awaitNodeWithTag("sound_ui_picker_item_$bellAssetId")
+            awaitNodeWithTag("sound_ui_picker_item_$chimeAssetId")
+            awaitNodeGone("sound_ui_picker_item_${Messages.NULL_UUID}")
+            awaitNodeGone("sound_ui_picker_item_$textureAssetId")
+            assertTrue(worker.dispatchedThreadNames.isNotEmpty())
+            assertTrue(worker.dispatchedThreadNames.all { it == "sound-ui-worker" && it != mainThreadName })
+
+            val dispatchesAfterInitialLoad = worker.dispatchedThreadNames.size
+            composeRule.onNodeWithTag("sound_ui_picker_search").performTextInput("Chime")
+            awaitNodeGone("sound_ui_picker_item_$bellAssetId")
+            val _ = composeRule.onNodeWithTag("sound_ui_picker_item_$chimeAssetId").assertIsDisplayed()
+            assertTrue(worker.dispatchedThreadNames.size > dispatchesAfterInitialLoad)
+
+            val dispatchesAfterSearch = worker.dispatchedThreadNames.size
+            val softChimeAssetId = UUID.fromString("44444444-4444-4444-8444-444444444444")
+            val softChime = InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = soundsId,
+                name = "Soft Chime",
+                assetType = InventoryActionLogic.ASSET_SOUND,
+                invType = 1,
+                description = "chime",
+                assetId = softChimeAssetId,
+                flags = 0,
+            )
+            setInventory(
+                host,
+                initialInv.copy(items = mapOf(soundsId to listOf(bellSound, chimeSound, sentinelSound, nonSoundTexture, softChime))),
+            )
+            awaitNodeWithTag("sound_ui_picker_item_$softChimeAssetId")
+            assertTrue(worker.dispatchedThreadNames.size > dispatchesAfterSearch)
+            assertTrue(worker.dispatchedThreadNames.all { it == "sound-ui-worker" && it != mainThreadName })
         } finally {
             worker.shutdown()
         }

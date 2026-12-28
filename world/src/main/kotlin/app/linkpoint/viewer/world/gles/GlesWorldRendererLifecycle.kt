@@ -453,6 +453,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     lastEnvSyncNanos = 0L
     lastInteriorSyncNanos = 0L
     lastStructuralVersion = -1L
+    lastJellyDollStateVersion = -1L
     renderScaleController.reset()
     syncAppliedRenderScaleStats(scale = 1.0f, dynamicResActive = false)
     renderScaleDirty = true

@@ -28,6 +28,11 @@ on:
         required: false
         default: '0.15'
         type: string
+      min_abs_noise_floor_ms:
+        description: 'Minimum absolute noise floor (ms) for small non-zero baselines to record in candidate baseline defaults'
+        required: false
+        default: '25'
+        type: string
       samples:
         description: 'Number of live suite samples to capture and aggregate by median'
         required: false
@@ -113,6 +118,7 @@ jobs:
           HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '150' }}
           MIN_DELTA_MS: ${{ inputs.min_delta_ms || '250' }}
           MIN_DELTA_REL_CAP: ${{ inputs.min_delta_rel_cap || '0.15' }}
+          MIN_ABS_NOISE_FLOOR_MS: ${{ inputs.min_abs_noise_floor_ms || '25' }}
         run: |
           set -euo pipefail
           mkdir -p build/reports
@@ -127,6 +133,7 @@ jobs:
             --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
             --min-delta-ms "${MIN_DELTA_MS}" \
             --min-delta-rel-cap "${MIN_DELTA_REL_CAP}" \
+            --min-abs-noise-floor-ms "${MIN_ABS_NOISE_FLOOR_MS}" \
             --commit-sha "${GITHUB_SHA}" \
             --commit-branch "${GITHUB_REF_NAME}" \
             --provenance-workflow "${GITHUB_WORKFLOW}" \

@@ -880,6 +880,12 @@ class OrbitalHudFrostedContrastTest {
                 ColorContrast.WCAG_AA_TEXT,
             )
             assertMinContrast(
+                "${palette.key} frosted panel leadingBadgeColor vs opaqueHeaderBg",
+                frostedStyle.leadingBadgeColor,
+                opaqueHeaderBg,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            assertMinContrast(
                 "${palette.key} frosted panel bodyContentColor vs surfaceContainerHigh",
                 frostedStyle.bodyContentColor,
                 scheme.surfaceContainerHigh,
@@ -910,6 +916,12 @@ class OrbitalHudFrostedContrastTest {
                     frostedStyle.closeIconTint,
                     bg,
                     ColorContrast.WCAG_AA_TEXT,
+                )
+                assertMinContrast(
+                    "${palette.key} frosted panel leadingBadgeColor vs headerEnvelope[$idx]",
+                    frostedStyle.leadingBadgeColor,
+                    bg,
+                    ColorContrast.WCAG_AA_CHROME,
                 )
             }
             panelEnvelope.forEachIndexed { idx, bg ->
@@ -953,6 +965,12 @@ class OrbitalHudFrostedContrastTest {
                 opaqueStyle.closeIconTint,
                 opaqueHeaderBg,
                 ColorContrast.WCAG_AA_TEXT,
+            )
+            assertMinContrast(
+                "${palette.key} opaque panel leadingBadgeColor vs opaqueHeaderBg",
+                opaqueStyle.leadingBadgeColor,
+                opaqueHeaderBg,
+                ColorContrast.WCAG_AA_CHROME,
             )
             assertMinContrast(
                 "${palette.key} opaque panel bodyContentColor vs surfaceContainerHigh",
@@ -2220,6 +2238,7 @@ class OrbitalHudFrostedContrastTest {
             assertMinContrast("${palette.key} HC opaque panel subtitleColor", opaquePanel.subtitleColor, opaqueHeaderBg, highContrastLook.textFloor)
             assertMinContrast("${palette.key} HC opaque panel headerSubtitleColor", opaquePanel.headerSubtitleColor, opaqueHeaderBg, highContrastLook.textFloor)
             assertMinContrast("${palette.key} HC opaque panel closeIconTint", opaquePanel.closeIconTint, opaqueHeaderBg, highContrastLook.textFloor)
+            assertMinContrast("${palette.key} HC opaque panel leadingBadgeColor", opaquePanel.leadingBadgeColor, opaqueHeaderBg, highContrastLook.chromeFloor)
 
             // 2. Orbital HUD tool panel: direct frosted path (highContrast = true, glassEnabled = true)
             val frostedPanel = panelChromeStyle(
@@ -2250,6 +2269,7 @@ class OrbitalHudFrostedContrastTest {
                 assertMinContrast("${palette.key} HC frosted panel subtitleColor vs header[$idx]", frostedPanel.subtitleColor, bg, highContrastLook.textFloor)
                 assertMinContrast("${palette.key} HC frosted panel headerSubtitleColor vs header[$idx]", frostedPanel.headerSubtitleColor, bg, highContrastLook.textFloor)
                 assertMinContrast("${palette.key} HC frosted panel closeIconTint vs header[$idx]", frostedPanel.closeIconTint, bg, highContrastLook.textFloor)
+                assertMinContrast("${palette.key} HC frosted panel leadingBadgeColor vs header[$idx]", frostedPanel.leadingBadgeColor, bg, highContrastLook.chromeFloor)
             }
 
             // 3. Orbital HUD modal: runtime High Contrast (glassEnabled = false)
