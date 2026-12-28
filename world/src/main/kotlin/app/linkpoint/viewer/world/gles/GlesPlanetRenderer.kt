@@ -518,7 +518,12 @@ class GlesPlanetRenderer internal constructor(
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
-        surfaceScaleState.onSurfaceChanged(width, height)
+        surfaceScaleState.onSurfaceChanged(
+            width = width,
+            height = height,
+            layoutWidth = attachedSurface?.width ?: 0,
+            layoutHeight = attachedSurface?.height ?: 0,
+        )
         applySurfaceScaleIfNeeded(holder)
         this.width = width.coerceAtLeast(1)
         this.height = height.coerceAtLeast(1)
@@ -835,6 +840,8 @@ class GlesPlanetRenderer internal constructor(
         telemetry: DisplayPowerTelemetry = displayPowerMonitor.telemetry.value,
     ) {
         if (holder == null) return
+        // A fixed buffer may not get a callback when its View layout changes.
+        attachedSurface?.let { surfaceScaleState.onLayoutSizeChanged(it.width, it.height) }
         val powerState = telemetry.powerState
         val effectiveBatterySaver = powerState.isEffectiveBatterySaver(currentSettings.batterySaverEnabled)
         when (

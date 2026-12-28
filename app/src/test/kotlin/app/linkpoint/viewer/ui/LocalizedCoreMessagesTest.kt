@@ -229,6 +229,7 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.RlvaTeleportLandmarkRestricted)
             add(SessionNoticeReason.RlvaTeleportSeatedRestricted)
             add(SessionNoticeReason.RlvaTeleportLureRestricted)
+            add(SessionNoticeReason.RlvaTeleportRequestRestricted)
             add(SessionNoticeReason.RlvaFlyingRestricted)
             add(SessionNoticeReason.RlvaSittingRestricted)
             add(SessionNoticeReason.RlvaGroundSittingRestricted)

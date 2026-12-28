@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -84,7 +86,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.SnapshotCapture
@@ -204,12 +205,12 @@ fun CrashDetectedDialog(
             )
         }
         if (githubPreview.isTruncated) {
-            Text(
-                text = stringResource(R.string.shell_bug_report_long_stack_trace_will_be),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.tertiary,
-                modifier = Modifier.linkpointPoliteStatus()
-                    .testTag("crash_dialog_truncation_notice"),
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.shell_bug_report_long_stack_trace_will_be),
+                tone = StatusBadgeTone.WARNING,
+                textStyle = MaterialTheme.typography.labelSmall,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("crash_dialog_truncation_notice"),
             )
         }
         ThemedButton(
@@ -300,12 +301,12 @@ fun CrashDetectedDialog(
             Text(stringResource(R.string.shell_bug_report_save_to_downloads))
         }
         saveNotice?.let { msg ->
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.linkpointPoliteStatus()
-                    .testTag("crash_dialog_send_notice"),
+            ThemedInlineStatusBanner(
+                message = msg,
+                tone = StatusBadgeTone.NEUTRAL,
+                textStyle = MaterialTheme.typography.labelSmall,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("crash_dialog_send_notice"),
             )
         }
         ThemedButton(
@@ -497,12 +498,12 @@ fun PostCrashLoginBanner(
             }
         }
         saveNotice?.let { msg ->
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.linkpointPoliteStatus()
-                    .testTag("crash_banner_save_notice"),
+            ThemedInlineStatusBanner(
+                message = msg,
+                tone = StatusBadgeTone.NEUTRAL,
+                textStyle = MaterialTheme.typography.labelSmall,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("crash_banner_save_notice"),
             )
         }
     }
@@ -859,11 +860,11 @@ internal fun BugReportCard(
             )
         }
         if (!report.lastUploadError.isNullOrBlank()) {
-            Text(
-                text = stringResource(R.string.shell_bug_report_last_upload_error, report.lastUploadError.orEmpty()),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.error,
-                modifier = Modifier.linkpointPoliteStatus(),
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.shell_bug_report_last_upload_error, report.lastUploadError.orEmpty()),
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.labelSmall,
+                liveRegionMode = LiveRegionMode.Polite,
             )
         }
         if (expanded) {

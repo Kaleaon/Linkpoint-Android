@@ -32,6 +32,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTintedBadge
 import java.util.UUID
 
 @Composable
@@ -185,19 +186,13 @@ internal fun WearableSlotStackCard(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
+                        ThemedTintedBadge(
+                            text = pluralStringResource(R.plurals.bom_layer_count, stack.layers.size, stack.layers.size),
+                            tintColor = categoryAccent,
+                            tintAlpha = 0.16f,
                             shape = MaterialTheme.shapes.extraSmall,
-                            containerColor = categoryAccent.copy(alpha = 0.16f),
-                            useDefaultBorder = false,
-                        ) {
-                            Text(
-                                text = pluralStringResource(R.plurals.bom_layer_count, stack.layers.size, stack.layers.size),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = categoryAccent,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
-                        }
+                            horizontalPadding = LocalLinkpointDensity.current.compactSpacing,
+                        )
                     }
                     Text(
                         text = channelCaption,

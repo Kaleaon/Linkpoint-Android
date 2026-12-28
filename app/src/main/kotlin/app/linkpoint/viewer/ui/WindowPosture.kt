@@ -22,8 +22,9 @@ import kotlinx.coroutines.flow.map
 
 internal val NARROW_CARD_STACK_MIN_WIDTH: Dp = 280.dp
 internal val COMPACT_ACTION_ROW_STACK_MIN_WIDTH: Dp = 300.dp
-internal val COMPACT_ROSTER_ROW_MIN_WIDTH: Dp = 220.dp
-internal val COMPACT_MODERATION_ROSTER_ROW_MIN_WIDTH: Dp = 260.dp
+internal val COMPACT_ROSTER_ROW_MIN_WIDTH: Dp = 280.dp
+internal val COMPACT_MODERATION_ROSTER_ROW_MIN_WIDTH: Dp = 360.dp
+internal val SHOPPING_WISHLIST_TWO_COLUMN_MIN_WIDTH: Dp = 400.dp
 internal val COMPACT_STRIP_MAX_WIDTH: Dp = 360.dp
 internal val WIDE_DIAGRAM_MIN_WIDTH: Dp = 520.dp
 internal val LOGIN_TOP_BAR_WRAP_MIN_WIDTH: Dp = 480.dp
@@ -310,15 +311,20 @@ internal fun shouldStackCardActionRows(
 }
 
 /**
- * Returns `true` when inline roster row actions should stack below member metadata.
+ * Returns `true` when inline roster row actions should stack below member metadata because
+ * [containerWidth] is narrower than the row threshold or [effectiveFontScale] reaches
+ * [collapseFontScale] (default `1.5f`).
  */
 internal fun shouldStackCompactRosterActions(
     containerWidth: Dp,
     canModerate: Boolean,
+    effectiveFontScale: Float = 1.0f,
+    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
 ): Boolean {
     val safeWidth = containerWidth.coerceAtLeast(0.dp)
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
     val minWidth = if (canModerate) COMPACT_MODERATION_ROSTER_ROW_MIN_WIDTH else COMPACT_ROSTER_ROW_MIN_WIDTH
-    return safeWidth < minWidth
+    return safeWidth < minWidth || safeScale >= collapseFontScale
 }
 
 /**

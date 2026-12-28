@@ -1466,6 +1466,7 @@ internal fun Materials.bindLocalBoxProbeBucketFromTransformImpl(
     maxMipLevel: Float,
     iblIntensity: Float,
     weight: Float,
+    isSphere: Boolean = false,
     useNativeIbl: Boolean = false,
     diffuseSh12: FloatArray? = null,
 ) {
@@ -1497,6 +1498,7 @@ internal fun Materials.bindLocalBoxProbeBucketFromTransformImpl(
         maxMipLevel = maxMipLevel,
         iblIntensity = iblIntensity,
         weight = weight,
+        isSphere = isSphere,
         useNativeIbl = useNativeIbl,
         diffuseSh12 = diffuseSh12,
         isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
