@@ -4605,7 +4605,7 @@ class UiSemanticTokenGuardrailTest {
      * `enforceMinWidth = false`. Interactive rows, cards, banners, and controls must not opt out.
      */
     private val enforceMinWidthFalseAllowlist = mapOf(
-        "AppearancePicker.kt" to 1,
+        "AppearanceLivePreviewCard.kt" to 1,
         "DeveloperSettingsScreen.kt" to 1,
     )
 
@@ -4651,7 +4651,7 @@ class UiSemanticTokenGuardrailTest {
                 "    border = look.borderStroke(color = cs.outlineVariant, width = 1.dp, enforceMinWidth = false),",
                 ") {}",
             ),
-            "AppearancePicker.kt" to listOf(
+            "AppearanceLivePreviewCard.kt" to listOf(
                 "previewLook.borderStroke(colorScheme.outlineVariant, width = 0.75.dp, enforceMinWidth = false)",
             ),
             "DeveloperSettingsScreen.kt" to listOf(
@@ -4676,7 +4676,7 @@ class UiSemanticTokenGuardrailTest {
                 "// enforceMinWidth = false in comment is ignored",
                 "ThemedSurface(border = look.borderStroke(color = cs.outlineVariant)) {}",
             ),
-            "AppearancePicker.kt" to listOf(
+            "AppearanceLivePreviewCard.kt" to listOf(
                 "previewLook.borderStroke(colorScheme.outlineVariant, width = 0.75.dp, enforceMinWidth = false)",
             ),
             "DeveloperSettingsScreen.kt" to listOf(

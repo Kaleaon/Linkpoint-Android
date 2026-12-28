@@ -1251,12 +1251,10 @@ internal object AppViewerHostResources {
         ViewerHostPluralKey.SOCIAL_INVENTORY_BULK_FAILED -> R.plurals.social_inventory_bulk_failed
         ViewerHostPluralKey.SOCIAL_INVENTORY_BULK_PARTIAL -> R.plurals.social_inventory_bulk_partial
         ViewerHostPluralKey.SOCIAL_INVENTORY_BULK_SUCCEEDED -> R.plurals.social_inventory_bulk_succeeded
-        ViewerHostPluralKey.UNPACK_ACCEPTED_UNCONFIRMED_FROM -> R.plurals.unpack_accepted_unconfirmed_from
         ViewerHostPluralKey.UNPACK_COPIED_AND_RETURNED -> R.plurals.unpack_copied_and_returned
         ViewerHostPluralKey.UNPACK_COPIED_INTO_FOLDER -> R.plurals.unpack_copied_into_folder
         ViewerHostPluralKey.UNPACK_COPYING_TO_INVENTORY -> R.plurals.unpack_copying_to_inventory
         ViewerHostPluralKey.UNPACK_CREATING_FOLDER_AND_COPYING -> R.plurals.unpack_creating_folder_and_copying
-        ViewerHostPluralKey.UNPACK_DELIVERED_FROM -> R.plurals.unpack_delivered_from
         ViewerHostPluralKey.UNPACK_ITEM_COUNT -> R.plurals.unpack_item_count
         ViewerHostPluralKey.UNPACK_MOVED_AND_RETURNED -> R.plurals.unpack_moved_and_returned
         ViewerHostPluralKey.UNPACK_MOVED_INTO_FOLDER -> R.plurals.unpack_moved_into_folder

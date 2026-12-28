@@ -286,38 +286,6 @@ internal class ViewerSessionPathfindingHandler(
         }
     }
 
-    suspend fun fetchNavMeshStatus(): NavMeshStatus? {
-        val caps = currentCaps()
-        if (!hasRetrieveNavMeshSrc(caps)) {
-            session._pathfindingState.update { it.copy(isAvailable = false) }
-            return null
-        }
-        val capUrl = caps[Caps.CAP_NAV_MESH_GENERATION_STATUS]?.takeIf { it.isNotBlank() } ?: return null
-        return try {
-            val map = getLlsdMap(capUrl, Caps.MAX_CAPABILITY_RESPONSE_BYTES, Caps.CAP_NAV_MESH_GENERATION_STATUS)
-            val status = map?.let(PathfindingLlsdCodec::parseNavMeshStatus) ?: NavMeshStatus()
-            session._pathfindingState.update { current ->
-                current.copy(
-                    isAvailable = true,
-                    navMeshStatus = status,
-                    rebaking = status.state == NavMeshStatusState.BUILDING,
-                    lastError = null,
-                    lastErrorReason = null,
-                )
-            }
-            status
-        } catch (e: CancellationException) {
-            throw e
-        } catch (t: Throwable) {
-            val reason = (t as? PathfindingException)?.error ?: PathfindingError.NavMeshStatusLoadFailed
-            val msg = t.message ?: "Failed to load navmesh status"
-            session._pathfindingState.update {
-                it.copy(isAvailable = true, lastError = msg, lastErrorReason = reason)
-            }
-            null
-        }
-    }
-
     suspend fun refreshRegionPathfinding(): Result<PathfindingState> {
         val caps = currentCaps()
         if (!hasRetrieveNavMeshSrc(caps)) {

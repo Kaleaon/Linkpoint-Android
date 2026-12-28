@@ -42,6 +42,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
@@ -359,6 +360,7 @@ internal fun WorldGesturesSheetContent(
             )
         }
 
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         if (viewMode == WorldGesturesViewMode.SOUNDBOARD) {
             WorldGesturesSoundboardView(
                 activeGestures = activeGestures,
@@ -372,7 +374,7 @@ internal fun WorldGesturesSheetContent(
                 onSetTileStyle = onSetTileStyle,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false),
+                    .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false)),
             )
         } else {
             if (activeGestures.isNotEmpty() || inventoryGestures.isNotEmpty() || searchQuery.isNotEmpty()) {
@@ -414,7 +416,17 @@ internal fun WorldGesturesSheetContent(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false),
+                    .then(
+                        if (unifiedScroll) {
+                            Modifier.adaptiveSheetListHeight(
+                                columnScope = this,
+                                phoneMaxHeight = 240.dp,
+                                useWeightOnBottomSheet = true,
+                            )
+                        } else {
+                            Modifier.weight(1f, fill = false)
+                        },
+                    ),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 item(key = "sec_active") {

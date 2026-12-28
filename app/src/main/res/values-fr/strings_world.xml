@@ -1038,11 +1038,6 @@
         <item quantity="other">Affichage des %1$d premières textures sur %2$d</item>
     </plurals>
     <string name="texture_console_vram_summary">Mémoire vidéo %1$s / %2$s Mo (%3$s)</string>
-    <plurals name="unpack_accepted_unconfirmed_from">
-        <item quantity="one">Accepté de %1$s (%2$d élément) ; livraison non confirmée — vérifiez votre inventaire.</item>
-        <item quantity="many">Accepté de %1$s (%2$d éléments) ; livraison non confirmée — vérifiez votre inventaire.</item>
-        <item quantity="other">Accepté de %1$s (%2$d éléments) ; livraison non confirmée — vérifiez votre inventaire.</item>
-    </plurals>
     <string name="unpack_banner_done_title">%1$s déballé</string>
     <string name="unpack_banner_error_title">Impossible de déballer %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Copie non confirmée — boîte laissée dans le monde</string>
@@ -1076,11 +1071,6 @@
         <item quantity="one">Création du dossier et copie de %1$d élément…</item>
         <item quantity="many">Création du dossier et copie de %1$d éléments…</item>
         <item quantity="other">Création du dossier et copie de %1$d éléments…</item>
-    </plurals>
-    <plurals name="unpack_delivered_from">
-        <item quantity="one">Livré par %1$s (%2$d élément).</item>
-        <item quantity="many">Livré par %1$s (%2$d éléments).</item>
-        <item quantity="other">Livré par %1$s (%2$d éléments).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Boîte renvoyée dans l\'inventaire.</string>
     <string name="unpack_fallback_item">Élément déballé</string>
@@ -3009,7 +2999,7 @@
     <string name="world_eep_editor_apply_to_region">S\'adresser à la Région</string>
     <string name="world_eep_editor_confirm_apply">Appliquer</string>
     <string name="world_eep_editor_confirm_cancel">Annuler</string>
-    <string name="world_eep_editor_confirm_parcel_body">Remplacer l\'environnement EEP pour le colis \"%1$s\"? D\'autres résidents de ce colis verront immédiatement ce changement.</string>
+    <string name="world_eep_editor_confirm_parcel_body">Remplacer l\'environnement EEP pour la parcelle \"%1$s\" ? Les autres résidents de cette parcelle verront immédiatement ce changement.</string>
     <string name="world_eep_editor_confirm_parcel_title">Faire une demande pour Parcelle?</string>
     <string name="world_eep_editor_confirm_region_body">Remplacer l\'environnement EEP de la région «%1$s»? Tous les résidents de cette région verront immédiatement ce changement.</string>
     <string name="world_eep_editor_confirm_region_title">Faire une demande pour la Région?</string>
@@ -5268,7 +5258,7 @@
     <string name="world_sound_stream_unsupported_url">URL de flux non prise en charge (doit être http:// ou https://)</string>
     <string name="world_sound_streaming_media">Médias de streaming: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(texture uniquement, sans URL)</string>
-    <string name="world_sound_this_parcel_has_no_media">Ce colis n\'a pas de flux médiatique.</string>
+    <string name="world_sound_this_parcel_has_no_media">Cette parcelle n\'a aucun flux multimédia.</string>
     <string name="world_sound_track_copy">Copier le titre</string>
     <string name="world_sound_track_copy_cd">Copier %1$s</string>
     <string name="world_sound_track_search">Rechercher le titre</string>

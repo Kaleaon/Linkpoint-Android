@@ -1270,6 +1270,9 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/SettingsDiagnosticsPanel.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceLivePreviewCard.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/AppearancePackSections.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceWireframePreview.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSections.kt",
@@ -1882,8 +1885,9 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt" to 2,
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt" to 1,
                 "src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt" to 1,
-                // Find, replace, go-to-line, and the source editor itself.
-                "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to 4,
+                // Source editor in LslScriptEditorDialog.kt; find, replace, and go-to-line in LslScriptEditorToolbars.kt.
+                "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to 1,
+                "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorToolbars.kt" to 3,
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt" to 3,
             )
         val rawFocusMutation = Regex("""\.textInputFocused\s*=""")

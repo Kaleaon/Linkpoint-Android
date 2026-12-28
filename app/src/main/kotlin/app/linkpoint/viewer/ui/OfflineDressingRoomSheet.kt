@@ -303,6 +303,18 @@ internal fun OfflineDressingRoomSheet(
         activeRenderer?.updateSettings(renderSettings)
     }
 
+    LaunchedEffect(activeRenderer, cameraState) {
+        activeRenderer?.updateCamera(cameraState)
+    }
+
+    LaunchedEffect(activeRenderer, posePreset) {
+        activeRenderer?.setPosePreset(posePreset)
+    }
+
+    LaunchedEffect(activeRenderer, lightingPreset) {
+        activeRenderer?.setLightingPreset(lightingPreset)
+    }
+
     DisposableEffect(host, activeRenderer) {
         activeRenderer?.let(host::registerActiveRenderEngine)
         onDispose {
@@ -401,8 +413,8 @@ internal fun OfflineDressingRoomSheet(
                             loadState = loadState,
                             displayTitle = displayTitle,
                             renderer = activeRenderer,
-                            cameraState = cameraState,
-                            onCameraChange = { next ->
+                            onCameraTransform = { transform ->
+                                val next = transform(cameraState)
                                 cameraState = next
                                 activeRenderer?.updateCamera(next)
                             },
@@ -623,8 +635,7 @@ private fun DressingRoomViewport(
     loadState: DressingRoomLoadState,
     displayTitle: String,
     renderer: DressingRoomViewportRenderer?,
-    cameraState: DressingRoomCameraState,
-    onCameraChange: (DressingRoomCameraState) -> Unit,
+    onCameraTransform: ((DressingRoomCameraState) -> DressingRoomCameraState) -> Unit,
     onResetCamera: () -> Unit,
     canToggle3d: Boolean,
     showing2DFallback: Boolean,
@@ -632,6 +643,7 @@ private fun DressingRoomViewport(
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
+    val currentOnCameraTransform by rememberUpdatedState(onCameraTransform)
     val imageBitmap = remember(loadState.thumbnail) {
         loadState.thumbnail?.takeIf { !it.isRecycled }?.asImageBitmap()
     }
@@ -667,32 +679,32 @@ private fun DressingRoomViewport(
                                 } else {
                                     when (event.key) {
                                         Key.DirectionLeft -> {
-                                            onCameraChange(cameraState.orbit(-24f, 0f))
+                                            onCameraTransform { it.orbit(-24f, 0f) }
                                             true
                                         }
 
                                         Key.DirectionRight -> {
-                                            onCameraChange(cameraState.orbit(24f, 0f))
+                                            onCameraTransform { it.orbit(24f, 0f) }
                                             true
                                         }
 
                                         Key.DirectionUp -> {
-                                            onCameraChange(cameraState.orbit(0f, -24f))
+                                            onCameraTransform { it.orbit(0f, -24f) }
                                             true
                                         }
 
                                         Key.DirectionDown -> {
-                                            onCameraChange(cameraState.orbit(0f, 24f))
+                                            onCameraTransform { it.orbit(0f, 24f) }
                                             true
                                         }
 
                                         Key.Plus, Key.Equals -> {
-                                            onCameraChange(cameraState.zoom(1.1f))
+                                            onCameraTransform { it.zoom(1.1f) }
                                             true
                                         }
 
                                         Key.Minus -> {
-                                            onCameraChange(cameraState.zoom(0.9f))
+                                            onCameraTransform { it.zoom(0.9f) }
                                             true
                                         }
 
@@ -701,12 +713,13 @@ private fun DressingRoomViewport(
                                 }
                             },
                         )
-                        .pointerInput(renderer, cameraState) {
+                        .pointerInput(renderer) {
                             detectTransformGestures { _, pan, zoom, _ ->
-                                val next = cameraState
-                                    .orbit(pan.x, pan.y)
-                                    .zoom(zoom)
-                                onCameraChange(next)
+                                currentOnCameraTransform { current ->
+                                    current
+                                        .orbit(pan.x, pan.y)
+                                        .zoom(zoom)
+                                }
                             }
                         }
                         .testTag("offline_dressing_room_3d_surface"),
