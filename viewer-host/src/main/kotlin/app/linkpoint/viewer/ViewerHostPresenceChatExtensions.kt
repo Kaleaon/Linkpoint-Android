@@ -23,6 +23,7 @@ import app.linkpoint.viewer.data.OutfitColorPalette
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.PersistedGroupSilence
+import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.autoAcceptFriendTp
 import app.linkpoint.viewer.data.autoAwayOnBackground
 import app.linkpoint.viewer.data.autoAwayTimeoutSeconds
@@ -229,6 +230,33 @@ internal fun ViewerHost.activeGridAndResidentImpl(): Pair<String, String> {
 internal fun ViewerHost.activeAccountKeyImpl(): String {
     val (grid, name) = activeGridAndResident()
     return prefs.canonicalAccountScope(grid, name)
+}
+
+internal fun ViewerHost.activePrimaryCompanionScopeImpl(): String {
+    val connectedOrConnecting = session.state.value != ConnectionState.DISCONNECTED
+    val loggingIn = loginUi.value is LoginUi.Working
+    if (!connectedOrConnecting && !loggingIn) {
+        return ""
+    }
+    val grid = if (connectedOrConnecting) {
+        activeSessionGridKey.trim().takeIf { it.isNotEmpty() }
+            ?: retainedGrid?.key?.trim()?.takeIf { it.isNotEmpty() }
+            ?: prefs.gridKey.trim().ifBlank { Grid.AGNI.key }
+    } else {
+        retainedGrid?.key?.trim()?.takeIf { it.isNotEmpty() }
+            ?: activeSessionGridKey.trim().takeIf { it.isNotEmpty() }
+            ?: prefs.gridKey.trim().ifBlank { Grid.AGNI.key }
+    }
+    val name = if (connectedOrConnecting) {
+        activeSessionResidentName.trim().takeIf { it.isNotEmpty() }
+            ?: connectedSelfName()
+            ?: retainedName.trim().takeIf { it.isNotEmpty() }
+    } else {
+        retainedName.trim().takeIf { it.isNotEmpty() }
+            ?: connectedSelfName()
+            ?: activeSessionResidentName.trim().takeIf { it.isNotEmpty() }
+    } ?: return ""
+    return SavedAccountProfile.normalizedIdentity(grid, name)
 }
 
 internal fun ViewerHost.syncFavoriteLandmarkOrderFromPrefsImpl() {
