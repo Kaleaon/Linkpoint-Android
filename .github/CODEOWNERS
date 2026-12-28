@@ -10,6 +10,9 @@
 /core/src/main/kotlin/app/linkpoint/core/inventory/ @Kaleaon
 /core/src/main/kotlin/app/linkpoint/core/appearance/ @Kaleaon
 /core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt @Kaleaon
+/core/src/main/kotlin/app/linkpoint/core/tools/Rlva*.kt @Kaleaon
+/core/src/main/kotlin/app/linkpoint/core/*Rlva*.kt @Kaleaon
+/core/src/main/kotlin/app/linkpoint/core/scene/CameraRlvaFovLimits.kt @Kaleaon
 
 # filament_rendering
 /app/src/main/kotlin/app/linkpoint/viewer/world/ @Kaleaon
@@ -92,3 +95,4 @@
 /core/src/main/kotlin/app/linkpoint/core/mcp/ @Kaleaon
 /core/src/mcpSchema/kotlin/app/linkpoint/core/mcp/ @Kaleaon
 **/Mcp*.kt @Kaleaon
+**/*Rlva*.kt @Kaleaon
