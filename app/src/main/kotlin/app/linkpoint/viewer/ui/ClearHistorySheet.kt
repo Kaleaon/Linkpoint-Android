@@ -47,6 +47,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -387,6 +388,7 @@ private fun ClearHistoryCategoryRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val stateTokens = rememberThemedControlStateTokens()
     ThemedCheckboxRow(
         title = title,
         summary = summary,
@@ -398,7 +400,7 @@ private fun ClearHistoryCategoryRow(
             Text(
                 text = trailingText,
                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                color = if (enabled) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                color = if (enabled) cs.onSurfaceVariant else stateTokens.listRowDisabledIconColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

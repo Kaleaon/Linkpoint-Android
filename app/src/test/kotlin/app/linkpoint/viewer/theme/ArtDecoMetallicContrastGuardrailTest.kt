@@ -5,6 +5,7 @@ import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -85,6 +86,18 @@ class ArtDecoMetallicContrastGuardrailTest {
                         bg = surfaceColor,
                         minRatio = contrastFloor,
                     )
+                    val perimeter = style.perimeterColor
+                    if (perimeter == null) {
+                        failures += "$tag perimeterColor: expected non-null calibrated perimeter"
+                    } else {
+                        checkOpaqueContrast(
+                            failures = failures,
+                            label = "$tag perimeterColor",
+                            fg = perimeter,
+                            bg = surfaceColor,
+                            minRatio = contrastFloor,
+                        )
+                    }
                     assertTrue("$tag must provide at least one gradient stop", style.gradientStops.isNotEmpty())
                     style.gradientStops.forEachIndexed { index, stop ->
                         checkOpaqueContrast(
@@ -220,6 +233,152 @@ class ArtDecoMetallicContrastGuardrailTest {
         assertEquals(Color(metallic.gradient.base), rawStyle.solidColor)
         assertEquals(Color(metallic.gradient.shadow), rawStyle.gradientStops.first())
         assertTrue("Uncalibrated subtleColor keeps translucent alpha", rawStyle.subtleColor.alpha < 1f)
+        assertNull("Uncalibrated style must leave perimeterColor null", rawStyle.perimeterColor)
+    }
+
+    @Test
+    fun transparentAndUnspecifiedSurfaceBackgroundsSkipCalibrationInsteadOfCoercingToBlack() {
+        val decoPalette = Palettes.byKey("deco")
+        val decoMetallic = requireNotNull(decoPalette.effects?.metallic)
+        val retroOs = Palettes.byKey("retro_os")
+        val retroCs = buildLinkpointColorScheme(retroOs, LayoutPacks.RULE_RAIL)
+
+        for (ignoredSurface in listOf(Color.Transparent, Color.Unspecified, Color(0xFF123456).copy(alpha = 0f))) {
+            val decoStyle = resolveArtDecoMetallicStyle(
+                metallic = decoMetallic,
+                fallbackAccent = Color(0xFFE8BD38),
+                surfaceBackground = ignoredSurface,
+            )
+            assertEquals(Color(decoMetallic.gradient.base), decoStyle.solidColor)
+            assertEquals(Color(decoMetallic.gradient.shadow), decoStyle.gradientStops.first())
+            assertTrue("Ignored surface must keep translucent subtleColor", decoStyle.subtleColor.alpha < 1f)
+            assertNull("Ignored surface must leave perimeterColor null", decoStyle.perimeterColor)
+
+            val retroStyle = resolveArtDecoMetallicStyle(
+                metallic = null,
+                fallbackAccent = retroCs.primary,
+                surfaceBackground = ignoredSurface,
+            )
+            assertEquals(
+                "retro_os primary must not be coerced against #FF000000 when surface is $ignoredSurface",
+                retroCs.primary,
+                retroStyle.solidColor,
+            )
+            assertNull("Ignored surface must leave perimeterColor null for fallback accent", retroStyle.perimeterColor)
+        }
+    }
+
+    @Test
+    fun translucentSurfacesComputeOpaquePerimeterMeetingWcagAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val layout = LayoutPacks.RULE_RAIL
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val extra = buildLinkpointExtraColors(palette, layout)
+            val translucentSurfaces = listOf(
+                "surface@0.80" to cs.surface.copy(alpha = 0.80f),
+                "surfaceContainerLow@0.80" to cs.surfaceContainerLow.copy(alpha = 0.80f),
+            )
+
+            for ((surfaceLabel, translucentSurface) in translucentSurfaces) {
+                val overBlack = ColorContrast.compositeOver(translucentSurface, ColorContrast.BLACK)
+                val overWhite = ColorContrast.compositeOver(translucentSurface, ColorContrast.WHITE)
+
+                for (highContrast in listOf(false, true)) {
+                    val modeLabel = if (highContrast) "highContrast" else "standard"
+                    val tag = "${palette.key}[$surfaceLabel/$modeLabel]"
+                    val contrastFloor = if (highContrast) {
+                        ColorContrast.WCAG_AA_TEXT
+                    } else {
+                        ColorContrast.WCAG_AA_CHROME
+                    }
+
+                    val style = resolveArtDecoMetallicStyle(
+                        metallic = extra.metallic,
+                        fallbackAccent = cs.primary,
+                        reducedMotion = false,
+                        highContrast = highContrast,
+                        isFocused = true,
+                        surfaceBackground = translucentSurface,
+                    )
+
+                    val perimeter = style.perimeterColor
+                    if (perimeter == null) {
+                        failures += "$tag: perimeterColor must not be null for translucent surface"
+                        continue
+                    }
+                    if (perimeter.alpha < 1f) {
+                        failures += "$tag: perimeterColor must be opaque (alpha=${perimeter.alpha})"
+                    }
+                    checkOpaqueContrast(failures, "$tag perimeter over BLACK", perimeter, overBlack, contrastFloor)
+                    checkOpaqueContrast(failures, "$tag perimeter over WHITE", perimeter, overWhite, contrastFloor)
+
+                    if (highContrast) {
+                        if (style.useGradient) {
+                            failures += "$tag: highContrast translucent style must set useGradient=false"
+                        }
+                        if (style.solidColor != perimeter) {
+                            failures += "$tag: highContrast translucent solidColor must equal perimeterColor"
+                        }
+                        if (style.subtleColor != perimeter) {
+                            failures += "$tag: highContrast translucent subtleColor must equal perimeterColor"
+                        }
+                        if (style.gradientStops != listOf(perimeter)) {
+                            failures += "$tag: highContrast translucent gradientStops must equal listOf(perimeterColor)"
+                        }
+                    } else if (extra.metallic?.enabled == true && extra.metallic.intensity > 0f) {
+                        if (!style.useGradient || style.gradientStops.size < 2) {
+                            failures += "$tag: standard translucent metallic style must preserve decorative gradient"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Translucent Art Deco frames failed WCAG contrast across 64 palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lightPaletteMoreProfileCardBackdropFallbackMeetsWcagContrast() {
+        val layout = LayoutPacks.RULE_RAIL
+        for (paletteKey in listOf("retro_os", "paper", "win95_classic", "midcentury", "cassette")) {
+            val palette = Palettes.byKey(paletteKey)
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val extra = buildLinkpointExtraColors(palette, layout)
+            val look = LookResolver.resolve(layout, cs, extra)
+            assertEquals(
+                "$paletteKey RULE_RAIL cardSurface should be transparent in standard mode",
+                Color.Transparent,
+                look.cardSurface,
+            )
+            val resolvedBackdrop = look.cardSurface.takeIf { it.alpha > 0f } ?: cs.background
+            assertEquals(cs.background, resolvedBackdrop)
+
+            val style = resolveArtDecoMetallicStyle(
+                metallic = extra.metallic,
+                fallbackAccent = cs.primary,
+                surfaceBackground = resolvedBackdrop,
+            )
+            val perimeter = requireNotNull(style.perimeterColor)
+            assertEquals(1f, perimeter.alpha, 0.0001f)
+            val ratio = ColorContrast.contrastRatio(perimeter, cs.background.copy(alpha = 1f))
+            assertTrue(
+                "$paletteKey MoreProfileCard border must meet 3.0:1 against cs.background (got ${"%.2f".format(ratio)}:1)",
+                ratio >= ColorContrast.WCAG_AA_CHROME,
+            )
+            if (paletteKey == "retro_os") {
+                assertTrue(
+                    "retro_os MoreProfileCard border must reach >= 3.02:1 (got ${"%.2f".format(ratio)}:1)",
+                    ratio >= 3.02,
+                )
+            }
+        }
     }
 
     private fun checkOpaqueContrast(

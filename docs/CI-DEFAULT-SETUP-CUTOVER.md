@@ -16,6 +16,38 @@ Without an explicit repository-settings cutover by a repository administrator, G
 
 ---
 
+## Quick Start: Single-Command Local Cutover CLI (Recommended)
+
+When GitHub Actions runners are saturated by queued `dynamic/*` runs, run `tools/ci/cutover_default_setup.py` locally with an authenticated administrator `gh` session. It executes outside the starved runner pool, defaults to a read-only `--dry-run`, never cancels workflows outside the `dynamic/` prefix, and prints a pass/fail post-cutover health summary:
+
+```sh
+# 1. Read-only preview (default): inspects dynamic workflow states, queued and
+#    in-progress dynamic/* runs, and non-main *-temurin-gradle-* cache savings
+#    without making any write API calls:
+python3 tools/ci/cutover_default_setup.py \
+  --repo Kaleaon/Linkpoint-Android \
+  --dry-run
+
+# 2. Execute live cutover locally:
+#    - Disables CodeQL Default Setup via PATCH (state=not-configured) and verifies it
+#    - Checks dynamic/dependency-graph/auto-submission and prints the exact
+#      GitHub Settings UI path (Step 2 below) when manual toggling is still needed
+#    - Cancels queued and in-progress dynamic/* runs directly via REST API
+#    - Invokes tools/ci/prune_actions_caches.py --check-legacy-auto-submission locally
+#    - Triggers and verifies codeql.yml and dependency-submission.yml smoke runs on main
+#    - Prints a post-cutover health summary (queue depth, cache usage, workflow states)
+python3 tools/ci/cutover_default_setup.py \
+  --repo Kaleaon/Linkpoint-Android \
+  --no-dry-run \
+  --trigger-smoke-runs
+```
+
+> **Tip:** The CLI is idempotent. If you run it once before toggling **Automatic dependency submission** in GitHub Settings (Step 2), it disables CodeQL Default Setup, drains the queue, prunes non-main `*-temurin-gradle-*` caches, and prompts you (or exits non-zero in `--non-interactive` mode) until the Settings UI toggle is disabled. Re-run with `--no-dry-run --trigger-smoke-runs` afterward to confirm a green `PASS` health summary.
+
+Use the manual step-by-step commands below if you prefer to execute or verify individual steps by hand.
+
+---
+
 ## Step 1: Switch Code Scanning from Default Setup to Advanced Setup
 
 Switching from Default Setup to Advanced Setup stops `dynamic/github-code-scanning/codeql` while preserving existing Code Scanning alerts and SARIF ingestion from `.github/workflows/codeql.yml`.

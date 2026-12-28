@@ -1253,6 +1253,19 @@ internal fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): St
             blocker.updateCount,
             blocker.updateCount,
         )
+
+    is StudioPlanPreflightBlocker.UploadFeeQuoteRequired ->
+        pluralStringResource(
+            R.plurals.world_build_rez_studio_plan_blocker_upload_fee_quote,
+            blocker.unquotedAssetCount,
+            blocker.unquotedAssetCount,
+        )
+
+    is StudioPlanPreflightBlocker.UploadFeeApprovalRequired ->
+        stringResource(
+            R.string.world_build_rez_studio_plan_blocker_upload_fee_approval,
+            blocker.quotedUploadFeeLinden,
+        )
 }
 
 internal fun OxpCodecException.formatLocalized(context: Context): String = when (val f = failure) {

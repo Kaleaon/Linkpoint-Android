@@ -1563,7 +1563,18 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_local_grid_running">In esecuzione (%1$s)</string>
     <string name="shell_dest_local_grid_starting">Avvio in corso</string>
     <string name="shell_dest_local_grid_stopped">Arrestato</string>
+    <plurals name="shell_dest_oar_export_cycle_warning">
+        <item quantity="one">%1$d ciclo padre interrotto</item>
+        <item quantity="many">%1$d cicli padre interrotti</item>
+        <item quantity="other">%1$d cicli padre interrotti</item>
+    </plurals>
     <string name="shell_dest_oar_export_failed">Esportazione OAR non riuscita: %1$s</string>
+    <plurals name="shell_dest_oar_export_flattened_warning">
+        <item quantity="one">%1$d prim annidato appiattito</item>
+        <item quantity="many">%1$d prim annidati appiattiti</item>
+        <item quantity="other">%1$d prim annidati appiattiti</item>
+    </plurals>
+    <string name="shell_dest_oar_export_normalized_suffix">Linkset normalizzati: %1$s.</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="one">Esportato %1$d prim (%2$s).</item>
         <item quantity="many">Esportati %1$d prim (%2$s).</item>

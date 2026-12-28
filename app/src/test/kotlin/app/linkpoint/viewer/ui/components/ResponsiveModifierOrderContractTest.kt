@@ -417,6 +417,36 @@ class ResponsiveModifierOrderContractTest {
             lookMeasure = pressMeasure,
         )
         assertEquals(380.dp, pressFoldableReader.maxWidth)
+
+        // Tabletop safePaneHeightDp (< 480.dp) forces full-width BOTTOM_SHEET across all adaptive
+        // archetypes even when full windowHeightDp is tall (720dp / 840dp).
+        for (archetype in listOf(
+            AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+            AdaptiveSheetArchetype.CONTENT_READER,
+            AdaptiveSheetArchetype.CREATIVE_STUDIO,
+        )) {
+            val tabletopSpec = resolveAdaptiveSheetSpec(
+                windowWidthDp = 720.dp,
+                archetype = archetype,
+                windowHeightDp = 840.dp,
+                safePaneWidthDp = 720.dp,
+                safePaneHeightDp = 360.dp,
+            )
+            assertEquals(AdaptiveSheetPresentation.BOTTOM_SHEET, tabletopSpec.presentation)
+            assertEquals(Dp.Unspecified, tabletopSpec.maxWidth)
+            assertFalse(tabletopSpec.twoColumn)
+        }
+
+        // safePaneHeightDp == 480.dp preserves adaptive tablet/desktop presentations.
+        val tallSafePaneReader = resolveAdaptiveSheetSpec(
+            windowWidthDp = 720.dp,
+            archetype = AdaptiveSheetArchetype.CONTENT_READER,
+            windowHeightDp = 960.dp,
+            safePaneWidthDp = 720.dp,
+            safePaneHeightDp = 480.dp,
+        )
+        assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, tallSafePaneReader.presentation)
+        assertEquals(480.dp, tallSafePaneReader.maxWidth)
     }
 
     @Test

@@ -1508,6 +1508,18 @@ object LayoutPacks {
     val M3_EXPRESSIVE_CORNER_EXTRA_LARGE: Dp = 28.dp
 
     fun shapesFor(pack: LayoutPack): Shapes = when {
+        pack.key == CYBERPUNK.key -> {
+            val small = pack.cornerSmall.coerceAtLeast(4.dp)
+            val large = pack.cornerLarge.coerceAtLeast(CYBERPUNK_CHAMFER_CUT_SIZE)
+            Shapes(
+                extraSmall = cyberpunkChamferShape(small),
+                small = cyberpunkChamferShape(small),
+                medium = cyberpunkChamferShape(large),
+                large = cyberpunkChamferShape(large),
+                extraLarge = cyberpunkChamferShape(large),
+            )
+        }
+
         pack.look.card == CardStyle.CHAMFER -> {
             val small = pack.cornerSmall.coerceAtLeast(4.dp)
             val medium = pack.cornerMedium.coerceAtLeast(6.dp)

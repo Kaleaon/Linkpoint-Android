@@ -33,6 +33,7 @@ import app.linkpoint.core.tools.RlvaAuditOutcome
 import app.linkpoint.core.tools.RlvaCommandCategory
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
+import app.linkpoint.core.tools.RlvaMutationOrigin
 import app.linkpoint.core.tools.RlvaVisionSphereState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -647,13 +648,29 @@ class RlvaSharedFolderAndVisionTest {
                 assertFalse(cuffId in cofLinksAfterDetach)
                 assertFalse(preWornCuffId in cofLinksAfterDetach)
 
-                // 5. Folder-level @detach:Outfits/Casual=n and @sharedunwear=n MUST block scripted folder detach.
+                // 5. Folder-level @detach:Outfits/Casual=n MUST block scripted folder detach,
+                // while manual @sharedunwear=n blocks manual detach but allows scripted @detach:Outfits/Casual=force.
                 grid.sendOwnerSay(relayId, "Relay", "@attach:Outfits/Casual=force,detach:Outfits/Casual=n,detach:Outfits/Casual=force,getinvworn:Outfits=105")
                 assertEquals("|03,Casual|30,Formal|30", awaitChannelReply(105))
                 assertTrue(cuffId in session.wornItemIdsSnapshot())
 
-                grid.sendOwnerSay(relayId, "Relay", "@detach:Outfits/Casual=y,sharedunwear=n,detach:Outfits/Casual=force,getinvworn:Outfits=106")
-                assertEquals("|03,Casual|30,Formal|30", awaitChannelReply(106))
+                grid.sendOwnerSay(relayId, "Relay", "@detach:Outfits/Casual=y,sharedunwear=n")
+                delay(50)
+                assertFalse("Manual detach must be blocked by @sharedunwear=n", session.detachInventoryItem(cuffId))
+
+                grid.sendOwnerSay(relayId, "Relay", "@detach:Outfits/Casual=force,getinvworn:Outfits=106")
+                assertEquals("|02,Casual|10,Formal|30", awaitChannelReply(106))
+                assertFalse(cuffId in session.wornItemIdsSnapshot())
+                assertFalse(preWornCuffId in session.wornItemIdsSnapshot())
+
+                // 6. Manual @sharedwear=n blocks manual attach while allowing scripted @attach:Outfits/Casual=force.
+                grid.sendOwnerSay(relayId, "Relay", "@remattach=y,sharedunwear=y,sharedwear=n")
+                delay(50)
+                val cuffItem = requireNotNull(session.inventory.value.findItem(cuffId))
+                assertFalse("Manual attach must be blocked by @sharedwear=n", session.attachInventoryItem(cuffItem, attachmentPt = 0, add = true))
+
+                grid.sendOwnerSay(relayId, "Relay", "@attach:Outfits/Casual=force,getinvworn:Outfits=107")
+                assertEquals("|03,Casual|30,Formal|30", awaitChannelReply(107))
                 assertTrue(cuffId in session.wornItemIdsSnapshot())
 
                 session.logout()
@@ -3264,5 +3281,203 @@ class RlvaSharedFolderAndVisionTest {
             "All malformed @tpto commands must be audited as UNSUPPORTED, got ${audit.map { it.outcome }}",
             audit.all { it.outcome == RlvaAuditOutcome.UNSUPPORTED },
         )
+    }
+
+    @Test
+    fun `RlvaEngine shared folder policy separates USER sharedwear sharedunwear from SCRIPT explicit folder locks`() {
+        val rlva = RlvaEngine(enabled = true)
+        val collarId = UUID.randomUUID()
+        val relayId = UUID.randomUUID()
+
+        // Global @sharedwear=n and @sharedunwear=n block USER origin and inventory lock queries,
+        // while allowing SCRIPT origin.
+        val _ = rlva.processCommand(collarId, "Collar", "@sharedwear=n,sharedunwear=n")
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal"))
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal", RlvaMutationOrigin.USER))
+        assertTrue(rlva.canAttachSharedFolder("Outfits/Formal", RlvaMutationOrigin.SCRIPT))
+        assertFalse(rlva.canDetachSharedFolder("Outfits/Formal"))
+        assertFalse(rlva.canDetachSharedFolder("Outfits/Formal", RlvaMutationOrigin.USER))
+        assertTrue(rlva.canDetachSharedFolder("Outfits/Formal", RlvaMutationOrigin.SCRIPT))
+        assertFalse(rlva.canDetachSharedFolderExcluding("Outfits/Formal", setOf(relayId), RlvaMutationOrigin.USER))
+        assertTrue(rlva.canDetachSharedFolderExcluding("Outfits/Formal", setOf(relayId), RlvaMutationOrigin.SCRIPT))
+        assertTrue(rlva.isFolderLocked("Outfits/Formal"))
+        assertTrue(rlva.hasAnySharedFolderLock())
+
+        // Per-prefix @sharedwear:<prefix>=n and @sharedunwear:<prefix>=n also apply only to USER origin.
+        val _ = rlva.processCommand(collarId, "Collar", "@clear")
+        val _ = rlva.processCommand(collarId, "Collar", "@sharedwear:Outfits=n,sharedunwear:Outfits=n")
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal", RlvaMutationOrigin.USER))
+        assertTrue(rlva.canAttachSharedFolder("Outfits/Formal", RlvaMutationOrigin.SCRIPT))
+        assertFalse(rlva.canDetachSharedFolder("Outfits/Formal", RlvaMutationOrigin.USER))
+        assertTrue(rlva.canDetachSharedFolder("Outfits/Formal", RlvaMutationOrigin.SCRIPT))
+        assertTrue(rlva.isFolderLocked("Outfits/Formal"))
+        assertTrue(rlva.hasAnySharedFolderLock())
+
+        // Explicit bare and per-folder attach/detach locks apply to BOTH USER and SCRIPT origins.
+        val _ = rlva.processCommand(collarId, "Collar", "@clear")
+        val _ = rlva.processCommand(collarId, "Collar", "@attach:Outfits/Locked=n,detach:Outfits/Locked=n")
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Locked", RlvaMutationOrigin.USER))
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Locked", RlvaMutationOrigin.SCRIPT))
+        assertFalse(rlva.canDetachSharedFolder("Outfits/Locked", RlvaMutationOrigin.USER))
+        assertFalse(rlva.canDetachSharedFolder("Outfits/Locked", RlvaMutationOrigin.SCRIPT))
+        assertTrue(rlva.canAttachSharedFolder("Outfits/Locked/Sub", RlvaMutationOrigin.SCRIPT))
+        assertTrue(rlva.canDetachSharedFolder("Outfits/Locked/Sub", RlvaMutationOrigin.SCRIPT))
+
+        val _ = rlva.processCommand(collarId, "Collar", "@clear")
+        val _ = rlva.processCommand(collarId, "Collar", "@attachall:Outfits=n,detachall:Outfits=n")
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal", RlvaMutationOrigin.USER))
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal", RlvaMutationOrigin.SCRIPT))
+        assertFalse(rlva.canDetachSharedFolder("Outfits/Formal", RlvaMutationOrigin.USER))
+        assertFalse(rlva.canDetachSharedFolder("Outfits/Formal", RlvaMutationOrigin.SCRIPT))
+        assertTrue(rlva.canDetachSharedFolderExcluding("Outfits/Formal", setOf(collarId), RlvaMutationOrigin.SCRIPT))
+        assertFalse(rlva.canDetachSharedFolderExcluding("Outfits/Formal", setOf(relayId), RlvaMutationOrigin.SCRIPT))
+
+        val _ = rlva.processCommand(collarId, "Collar", "@clear")
+        val _ = rlva.processCommand(collarId, "Collar", "@attachover=n")
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal", RlvaMutationOrigin.USER))
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal", RlvaMutationOrigin.SCRIPT))
+
+        val _ = rlva.processCommand(collarId, "Collar", "@clear")
+        val _ = rlva.processCommand(collarId, "Collar", "@attachallover:Outfits=n")
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal", RlvaMutationOrigin.USER))
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal", RlvaMutationOrigin.SCRIPT))
+    }
+
+    @Test
+    fun `scripted attachover attachall attachallover detachall remoutfit remattach detachme succeed under sharedwear and sharedunwear while manual InventoryRlvaGuard stays blocked`(): Unit = runBlocking {
+        val cofId = UUID(0, 46)
+        val rlvRootId = UUID(0, 910)
+        val outfitsId = UUID(0, 911)
+        val formalId = UUID(0, 912)
+        val casualId = UUID(0, 913)
+        val lockedId = UUID(0, 914)
+
+        val formalShirtId = UUID(91, 1)
+        val casualShirtId = UUID(91, 2)
+        val lockedShirtId = UUID(91, 3)
+        val formalBraceletId = UUID(91, 4)
+        val casualBraceletId = UUID(91, 5)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46),
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(outfitsId, rlvRootId, "Outfits", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(formalId, outfitsId, "Formal", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(casualId, outfitsId, "Casual", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(lockedId, outfitsId, "Locked", typeDefault = -1),
+            )
+            extraFolderItems[formalId] = listOf(
+                MockGrid.MockInventoryItemSpec(formalShirtId, formalId, "Formal Shirt", assetType = 5, invType = 18, assetId = UUID(92, 1), flags = WearableType.SHIRT.code),
+                MockGrid.MockInventoryItemSpec(formalBraceletId, formalId, "Formal Bracelet", assetType = 6, invType = 6, assetId = UUID(92, 4)),
+            )
+            extraFolderItems[casualId] = listOf(
+                MockGrid.MockInventoryItemSpec(casualShirtId, casualId, "Casual Shirt", assetType = 5, invType = 18, assetId = UUID(92, 2), flags = WearableType.SHIRT.code),
+                MockGrid.MockInventoryItemSpec(casualBraceletId, casualId, "Casual Bracelet", assetType = 6, invType = 6, assetId = UUID(92, 5)),
+            )
+            extraFolderItems[lockedId] = listOf(
+                MockGrid.MockInventoryItemSpec(lockedShirtId, lockedId, "Locked Shirt", assetType = 5, invType = 18, assetId = UUID(92, 3), flags = WearableType.SHIRT.code),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = liveIoTestScope()
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-origin-e2e-test"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                session.setRlvaEnabled(true)
+                session.fetchInventoryFolder(rlvRootId)
+                session.fetchInventoryFolder(outfitsId)
+                session.fetchInventoryFolder(formalId)
+                session.fetchInventoryFolder(casualId)
+                session.fetchInventoryFolder(lockedId)
+                session.wornWearablesStore.seedForTest(emptyMap(), syncedFromServer = true)
+
+                suspend fun awaitChannel(ch: Int): String = grid.awaitState(timeoutMs = 5_000L, what = "reply on $ch") { g ->
+                    g.chatMessagesWithChannel.lastOrNull { it.first == ch }?.second
+                }
+
+                val collarId = UUID.randomUUID()
+                val guard = InventoryRlvaGuard(session.rlva)
+
+                // Lock manual #RLV wearing and unwearing with @sharedwear=n, @sharedunwear=n, @sharedunwear:Outfits=n.
+                grid.sendOwnerSay(collarId, "Collar", "@sharedwear=n,sharedunwear=n,sharedunwear:Outfits=n,detach:Outfits/Locked=n,getinvworn:Outfits=700")
+                val _ = awaitChannel(700)
+
+                // InventoryRlvaGuard still blocks manual folder rename, move, and delete under @sharedwear/@sharedunwear.
+                val inv = session.inventory.value
+                assertFalse(guard.canMutateFolder(inv, formalId, InventoryRlvaGuard.FolderMutationAction.RENAME).isAllowed)
+                assertFalse(guard.canMutateFolder(inv, formalId, InventoryRlvaGuard.FolderMutationAction.DELETE).isAllowed)
+                assertFalse(guard.canMutateFolder(inv, formalId, InventoryRlvaGuard.FolderMutationAction.MOVE, destinationFolderId = MockGrid.INV_ROOT).isAllowed)
+
+                // 1. @attachall:Outfits=force and @attachallover:Outfits=force equip wearables & attachments despite @sharedwear=n/@sharedunwear=n.
+                grid.sendOwnerSay(collarId, "Collar", "@attachall:Outfits=force,getinvworn:Outfits=701")
+                val _ = awaitChannel(701)
+                assertTrue(formalBraceletId in session.wornItemIdsSnapshot())
+                assertTrue(casualBraceletId in session.wornItemIdsSnapshot())
+
+                grid.sendOwnerSay(collarId, "Collar", "@attachover:Outfits/Formal=force,getinvworn:Outfits=702")
+                val _ = awaitChannel(702)
+                assertTrue(formalShirtId in session.wornWearables.value[WearableType.SHIRT].orEmpty().map { it.itemId })
+
+                grid.sendOwnerSay(collarId, "Collar", "@attachallover:Outfits/Casual=force,getinvworn:Outfits=703")
+                val _ = awaitChannel(703)
+                assertTrue(casualShirtId in session.wornWearables.value[WearableType.SHIRT].orEmpty().map { it.itemId })
+
+                // 2. @detachall:Outfits=force detaches unlocked folders under @sharedunwear=n/@sharedunwear:Outfits=n
+                // while keeping Locked shirt intact because @detach:Outfits/Locked=n is active.
+                grid.sendOwnerSay(collarId, "Collar", "@detachall:Outfits=force,getinvworn:Outfits=704")
+                val _ = awaitChannel(704)
+                assertFalse(formalBraceletId in session.wornItemIdsSnapshot())
+                assertFalse(casualBraceletId in session.wornItemIdsSnapshot())
+                assertEquals(listOf(lockedShirtId), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })
+
+                // 3. @remoutfit=force strips unlocked #RLV clothing under @sharedunwear=n while keeping @detach:Outfits/Locked=n intact.
+                session.wornWearablesStore.seedForTest(
+                    mapOf(
+                        WearableType.SHIRT to listOf(
+                            WornWearable(WearableType.SHIRT, formalShirtId, UUID(92, 1), "Formal Shirt"),
+                            WornWearable(WearableType.SHIRT, lockedShirtId, UUID(92, 3), "Locked Shirt"),
+                        ),
+                    ),
+                    syncedFromServer = true,
+                )
+                grid.sendOwnerSay(collarId, "Collar", "@remoutfit=force,getoutfit:shirt=705")
+                val _ = awaitChannel(705)
+                assertEquals(listOf(lockedShirtId), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })
+
+                // 4. @remattach=force detaches unlocked #RLV body attachment under @sharedunwear=n.
+                grid.sendOwnerSay(collarId, "Collar", "@attach:Outfits/Formal=force,getinvworn:Outfits=706")
+                val _ = awaitChannel(706)
+                assertTrue(formalBraceletId in session.wornItemIdsSnapshot())
+                session.attachmentStateReconciler.recordAttach(
+                    itemIds = setOf(formalBraceletId),
+                    attachmentPt = 6, // Right Hand
+                    replacedIds = emptySet(),
+                    optimisticCofAddItemId = null,
+                    recordReplacedOptimisticCofRemoval = false,
+                )
+                grid.sendOwnerSay(collarId, "Collar", "@remattach=force,getinvworn:Outfits=707")
+                val _ = awaitChannel(707)
+                assertFalse(formalBraceletId in session.wornItemIdsSnapshot())
+
+                // 5. @detachme=force from formalBraceletId succeeds even when collarId holds @sharedunwear=n.
+                grid.sendOwnerSay(collarId, "Collar", "@attach:Outfits/Formal=force,getinvworn:Outfits=708")
+                val _ = awaitChannel(708)
+                assertTrue(formalBraceletId in session.wornItemIdsSnapshot())
+                grid.sendOwnerSay(formalBraceletId, "Formal Bracelet", "@detachme=force,getinvworn:Outfits=709")
+                val _ = awaitChannel(709)
+                assertFalse("Expected @detachme=force to succeed under @sharedunwear=n held by collar", formalBraceletId in session.wornItemIdsSnapshot())
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
     }
 }

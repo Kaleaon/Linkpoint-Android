@@ -558,6 +558,17 @@ fun resolveHudChipFrostedCornerRadii(
     return SurfaceCornerRadii.all(hudChipFrostedCornerRadius(pack))
 }
 
+fun hudChipSolidBackgroundColor(
+    isActive: Boolean,
+    activeBaseBg: Color,
+    resolvedLook: ResolvedLook,
+    colorScheme: ColorScheme,
+): Color = when {
+    isActive -> activeBaseBg
+    resolvedLook.look.card == CardStyle.CAP -> colorScheme.background.copy(alpha = resolvedLook.hudChipInactiveAlpha)
+    else -> resolvedLook.chipInactiveContainer.copy(alpha = resolvedLook.hudChipInactiveAlpha)
+}
+
 fun hudChipBackgroundColor(
     pack: LayoutPack,
     isActive: Boolean,
@@ -589,11 +600,12 @@ fun hudChipBackgroundColor(
         )
         return resolvedTokens.hudDisabledContainerColor
     }
-    return when {
-        isActive -> activeBaseBg
-        resolvedLook.look.card == CardStyle.CAP -> colorScheme.background.copy(alpha = resolvedLook.hudChipInactiveAlpha)
-        else -> resolvedLook.chipInactiveContainer.copy(alpha = resolvedLook.hudChipInactiveAlpha)
-    }
+    return hudChipSolidBackgroundColor(
+        isActive = isActive,
+        activeBaseBg = activeBaseBg,
+        resolvedLook = resolvedLook,
+        colorScheme = colorScheme,
+    )
 }
 
 fun hudChipBorder(

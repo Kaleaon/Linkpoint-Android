@@ -1,10 +1,15 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="alpha_body_map_canvas_cd">Interactive 2D avatar body-zone map</string>
+    <string name="alpha_body_map_action_next_zone">Next body zone</string>
+    <string name="alpha_body_map_action_previous_zone">Previous body zone</string>
+    <string name="alpha_body_map_action_toggle_zone">Toggle %1$s</string>
+    <string name="alpha_body_map_canvas_cd">Interactive 2D avatar body-zone map (%1$s view, %2$s). Use the body zones list below for keyboard or switch controls.</string>
     <string name="alpha_body_map_channel_eyes">Eyes Alpha</string>
     <string name="alpha_body_map_channel_hair">Hair Alpha</string>
     <string name="alpha_body_map_channel_head">Head Alpha</string>
     <string name="alpha_body_map_channel_lower">Lower Alpha</string>
     <string name="alpha_body_map_channel_upper">Upper Alpha</string>
+    <string name="alpha_body_map_chip_state_hidden">Hidden</string>
+    <string name="alpha_body_map_chip_state_visible">Visible</string>
     <string name="alpha_body_map_close_cd">Close alpha body map</string>
     <string name="alpha_body_map_confirm_title">Save &amp; Wear Alpha Mask</string>
     <string name="alpha_body_map_confirm_upload_action">Upload &amp; Wear</string>
@@ -39,6 +44,33 @@
     <string name="alpha_body_map_view_back">Back</string>
     <string name="alpha_body_map_view_front">Front</string>
     <string name="alpha_body_map_wearable_name_label">Alpha wearable name</string>
+    <string name="alpha_body_map_zone_abdomen">Abdomen</string>
+    <string name="alpha_body_map_zone_back">Back</string>
+    <string name="alpha_body_map_zone_calf_left">Left calf</string>
+    <string name="alpha_body_map_zone_calf_right">Right calf</string>
+    <string name="alpha_body_map_zone_chest">Chest</string>
+    <string name="alpha_body_map_zone_foot_left">Left foot</string>
+    <string name="alpha_body_map_zone_foot_right">Right foot</string>
+    <string name="alpha_body_map_zone_forearm_left">Left forearm</string>
+    <string name="alpha_body_map_zone_forearm_right">Right forearm</string>
+    <string name="alpha_body_map_zone_hand_left">Left hand</string>
+    <string name="alpha_body_map_zone_hand_right">Right hand</string>
+    <string name="alpha_body_map_zone_head">Head</string>
+    <string name="alpha_body_map_zone_neck">Neck</string>
+    <string name="alpha_body_map_zone_pelvis">Pelvis</string>
+    <string name="alpha_body_map_zone_shoulder_left">Left shoulder</string>
+    <string name="alpha_body_map_zone_shoulder_right">Right shoulder</string>
+    <string name="alpha_body_map_zone_state_hidden">%1$s, hidden</string>
+    <string name="alpha_body_map_zone_state_visible">%1$s, visible</string>
+    <string name="alpha_body_map_zone_thigh_left">Left thigh</string>
+    <string name="alpha_body_map_zone_thigh_right">Right thigh</string>
+    <string name="alpha_body_map_zone_upper_arm_left">Left upper arm</string>
+    <string name="alpha_body_map_zone_upper_arm_right">Right upper arm</string>
+    <plurals name="alpha_body_map_zones_hidden_summary">
+        <item quantity="one">%1$d zone hidden</item>
+        <item quantity="other">%1$d zones hidden</item>
+    </plurals>
+    <string name="alpha_body_map_zones_section_title">Body zones</string>
     <string name="automation_add_step_button">Add step to routine</string>
     <string name="automation_add_step_section_title">Add step</string>
     <string name="automation_back_cd">Back</string>
@@ -653,6 +685,7 @@
     <string name="my_land_tier_heading">Land Tier Allowance</string>
     <string name="my_land_tier_percent_used">%1$s%% used</string>
     <string name="my_land_tier_used_of_total">%1$s of %2$s m² used</string>
+    <string name="offline_build_asset_picker_textures_only">Offline browsing supports local textures only.</string>
     <string name="offline_grid_cached_grids_title">Cached Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Stop stuck animations, revoke script permissions, or reset deformed skeleton</string>
     <string name="outfits_avatar_health_open_button">Open</string>
@@ -1837,6 +1870,8 @@
     <string name="world_build_rez_studio_plan_advisory_li_label">Advisory est. Land Impact: ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Advisory estimate only; simulator GetObjectCost is authoritative when connected.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Advisory weights — Download: %1$s · Physics: %2$s · Server: %3$s</string>
+    <string name="world_build_rez_studio_plan_approve_upload_fee_toggle">Approve L$%1$d upload fee</string>
+    <string name="world_build_rez_studio_plan_approve_upload_fee_toggle_summary">Confirm spending L$%1$d to upload local textures and PBR materials before rezzing.</string>
     <string name="world_build_rez_studio_plan_bind_external_manifest_toggle">Reconcile against matching local build</string>
     <string name="world_build_rez_studio_plan_bind_external_manifest_toggle_summary">Bind this imported file to existing build \"%1$s\" on this region instead of rezzing a new copy.</string>
     <string name="world_build_rez_studio_plan_blocker_capacity" tools:ignore="PluralsCandidate">Not enough prim capacity: plan needs %1$d, parcel has %2$d remaining.</string>
@@ -1852,6 +1887,11 @@
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Waiting for your position in the region before rezzing.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Waiting for active parcel details from the simulator.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">Rezzing objects is currently restricted by RLVa.</string>
+    <string name="world_build_rez_studio_plan_blocker_upload_fee_approval">Approve the L$%1$d upload fee before rezzing.</string>
+    <plurals name="world_build_rez_studio_plan_blocker_upload_fee_quote">
+        <item quantity="one">Quote upload fees for %1$d local asset before rezzing.</item>
+        <item quantity="other">Quote upload fees for %1$d local assets before rezzing.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_budget_label">Target budget: %1$d LI (remaining: %2$d LI)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">Advisory estimate (~%1$d LI) exceeds target budget (%2$d LI) by %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Cancel</string>
@@ -2504,6 +2544,7 @@
     <string name="world_build_studio_pbr_base_color">Base Color</string>
     <string name="world_build_studio_pbr_base_material">Base Material</string>
     <string name="world_build_studio_pbr_base_material_uuid">Base Material UUID</string>
+    <string name="world_build_studio_pbr_blank_material">Blank Material</string>
     <string name="world_build_studio_pbr_blue">Blue</string>
     <string name="world_build_studio_pbr_capability_unavailable">PBR material editing is unavailable on the current region (ModifyMaterialParams capability missing).</string>
     <string name="world_build_studio_pbr_clear">Clear</string>
@@ -5463,10 +5504,6 @@
     <string name="world_tools_snapshot">Snapshot</string>
     <string name="world_tools_stats">Stats</string>
     <string name="world_tools_stats_on">Stats · ON</string>
-    <string name="world_tools_teleport_history_back">Back</string>
-    <string name="world_tools_teleport_history_open_full">Open Full History</string>
-    <string name="world_tools_teleport_history_rlva_blocked">Teleport unavailable while offline or restricted by RLVa</string>
-    <string name="world_tools_teleport_history_title">Teleport History</string>
     <string name="world_tools_teleports">Teleports</string>
     <string name="world_tools_terrain_sculpt">Terrain Sculpt</string>
     <string name="world_tools_visual_comfort">Visual Comfort</string>

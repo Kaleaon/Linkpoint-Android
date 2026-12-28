@@ -376,4 +376,163 @@ class WorldInteractionRlvaGateTest {
         assertTrue(h.gate.canPay().isAllowed)
         assertTrue(h.gate.canBuyObject().isAllowed)
     }
+
+    @Test
+    fun `edit_sec blocks world prims, attachments, and huds and requires same-controller exception`() {
+        val h = Harness()
+        populateScene(h)
+        val otherControllerId = UUID.fromString("88888888-8888-4888-8888-888888888888")
+
+        val _ = h.rlva.processCommand(controllerId, "CollarA", "@edit_sec=n")
+
+        // World prims, self/other attachments, and HUDs are all blocked under @edit_sec=n.
+        for (id in listOf(200L, 201L, 300L, 301L, 401L, 500L, 501L)) {
+            assertFalse("localId=$id must be blocked by @edit_sec=n", h.gate.canEditObject(localId = id).isAllowed)
+        }
+        assertFalse(h.gate.requireRlvaEditAllowed(localId = 200L))
+        assertEquals(SessionNoticeReason.RlvaEditRestricted, h.emitted.last().typedReason)
+
+        // A different controller granting @edit:<uuid>=add cannot bypass CollarA's @edit_sec=n.
+        val _ = h.rlva.processCommand(
+            otherControllerId,
+            "RelayB",
+            "@edit:$worldRootId=add,edit:$selfAttachRootId=add,edit:$hudRootId=add",
+        )
+        assertFalse(h.gate.canEditObject(localId = 200L).isAllowed)
+        assertFalse(h.gate.canEditObject(localId = 201L).isAllowed)
+        assertFalse(h.gate.canEditObject(localId = 300L).isAllowed)
+        assertFalse(h.gate.canEditObject(localId = 500L).isAllowed)
+
+        // CollarA granting @edit:<uuid>=add allows the matching prim (and child prims via root).
+        val _ = h.rlva.processCommand(
+            controllerId,
+            "CollarA",
+            "@edit:$worldRootId=add,edit:$selfAttachChildId=add,edit:$hudRootId=add",
+        )
+        assertTrue(h.gate.canEditObject(localId = 200L).isAllowed)
+        assertTrue(h.gate.canEditObject(localId = 201L).isAllowed)
+        assertFalse(h.gate.canEditObject(localId = 300L).isAllowed)
+        assertTrue(h.gate.canEditObject(localId = 301L).isAllowed)
+        assertFalse(h.gate.canEditObject(localId = 401L).isAllowed)
+        assertTrue(h.gate.canEditObject(localId = 500L).isAllowed)
+        assertTrue(h.gate.canEditObject(localId = 501L).isAllowed)
+    }
+
+    @Test
+    fun `permissive enforces per-object exception ownership for edit, editworld, and editattach`() {
+        val h = Harness()
+        populateScene(h)
+        val controllerB = UUID.fromString("88888888-8888-4888-8888-888888888888")
+        val controllerC = UUID.fromString("99999999-9999-4999-8999-999999999999")
+
+        // Controller A locks @edit=n, @editworld=n, and @editattach=n; Controller B grants exceptions.
+        val _ = h.rlva.processCommand(controllerId, "CollarA", "@edit=n,editworld=n,editattach=n")
+        val _ = h.rlva.processCommand(
+            controllerB,
+            "RelayB",
+            "@edit:$worldRootId=add,editworld:$worldRootId=add,edit:$selfAttachRootId=add,editattach:$selfAttachRootId=add",
+        )
+
+        // Without @permissive=n, global cross-object exceptions allow editing.
+        assertTrue(h.gate.canEditObject(localId = 200L).isAllowed)
+        assertTrue(h.gate.canEditObject(localId = 201L).isAllowed)
+        assertTrue(h.gate.canEditObject(localId = 300L).isAllowed)
+        assertTrue(h.gate.canEditObject(localId = 301L).isAllowed)
+
+        // Activating @permissive=n blocks edits because Controller A did not grant the exceptions.
+        val _ = h.rlva.processCommand(controllerC, "LockC", "@permissive=n")
+        assertFalse(h.gate.canEditObject(localId = 200L).isAllowed)
+        assertFalse(h.gate.canEditObject(localId = 201L).isAllowed)
+        assertFalse(h.gate.canEditObject(localId = 300L).isAllowed)
+        assertFalse(h.gate.canEditObject(localId = 301L).isAllowed)
+
+        // Granting only @edit on Controller A still fails @editworld / @editattach until Controller A grants them too.
+        val _ = h.rlva.processCommand(controllerId, "CollarA", "@edit:$worldRootId=add,edit:$selfAttachRootId=add")
+        assertFalse(h.gate.canEditObject(localId = 200L).isAllowed)
+        assertFalse(h.gate.canEditObject(localId = 300L).isAllowed)
+
+        val _ = h.rlva.processCommand(controllerId, "CollarA", "@editworld:$worldRootId=add,editattach:$selfAttachRootId=add")
+        assertTrue(h.gate.canEditObject(localId = 200L).isAllowed)
+        assertTrue(h.gate.canEditObject(localId = 201L).isAllowed)
+        assertTrue(h.gate.canEditObject(localId = 300L).isAllowed)
+        assertTrue(h.gate.canEditObject(localId = 301L).isAllowed)
+
+        // Removing Controller A's exceptions and lifting @permissive=y restores global exception matching.
+        val _ = h.rlva.processCommand(
+            controllerId,
+            "CollarA",
+            "@edit:$worldRootId=rem,editworld:$worldRootId=rem,edit:$selfAttachRootId=rem,editattach:$selfAttachRootId=rem",
+        )
+        assertFalse(h.gate.canEditObject(localId = 200L).isAllowed)
+        assertFalse(h.gate.canEditObject(localId = 300L).isAllowed)
+
+        val _ = h.rlva.processCommand(controllerC, "LockC", "@permissive=y")
+        assertTrue(h.gate.canEditObject(localId = 200L).isAllowed)
+        assertTrue(h.gate.canEditObject(localId = 300L).isAllowed)
+    }
+
+    @Test
+    fun `split linkset root and child exceptions evaluate together and editobj overrides either prim`() {
+        val h = Harness()
+        populateScene(h)
+        val controllerB = UUID.fromString("88888888-8888-4888-8888-888888888888")
+
+        // Controller A locks @edit_sec=n and exempts the linkset root; Controller B locks @edit_sec=n and exempts the child.
+        val _ = h.rlva.processCommand(controllerId, "CollarA", "@edit_sec=n,edit:$worldRootId=add")
+        val _ = h.rlva.processCommand(controllerB, "CollarB", "@edit_sec=n,edit:$worldChildId=add")
+
+        // Root prim has only worldRootId as candidate, so Controller B blocks it.
+        assertFalse(h.gate.canEditObject(localId = 200L).isAllowed)
+        // Child prim evaluates [worldChildId, worldRootId] together, satisfying both Controller A and Controller B.
+        assertTrue(h.gate.canEditObject(localId = 201L).isAllowed)
+
+        // Split across behaviours: @edit exempts root while @editworld exempts child.
+        val _ = h.rlva.processCommand(controllerId, "CollarA", "@clear")
+        val _ = h.rlva.processCommand(controllerB, "CollarB", "@clear")
+        val _ = h.rlva.processCommand(
+            controllerId,
+            "CollarA",
+            "@permissive=n,edit=n,edit:$worldRootId=add,editworld=n,editworld:$worldChildId=add",
+        )
+        assertFalse(h.gate.canEditObject(localId = 200L).isAllowed)
+        assertTrue(h.gate.canEditObject(localId = 201L).isAllowed)
+
+        // @editobj:<childUuid>=n blocks the child prim even when both @edit and @editworld exempt it.
+        val _ = h.rlva.processCommand(controllerB, "DenierB", "@editobj:$worldChildId=n")
+        assertFalse(h.gate.canEditObject(localId = 201L).isAllowed)
+
+        // @editobj:<rootUuid>=n also blocks the child prim because rootId is part of the candidate set.
+        val _ = h.rlva.processCommand(controllerB, "DenierB", "@clear")
+        val _ = h.rlva.processCommand(controllerB, "DenierB", "@editobj:$worldRootId=n")
+        assertFalse(h.gate.canEditObject(localId = 200L).isAllowed)
+        assertFalse(h.gate.canEditObject(localId = 201L).isAllowed)
+    }
+
+    @Test
+    fun `canEditObject enforces edit_sec, permissive, editworld, and editobj for unloaded sceneObj UUID calls`() {
+        val h = Harness()
+        val unloadedId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+        val controllerB = UUID.fromString("88888888-8888-4888-8888-888888888888")
+
+        // Unloaded object defaults to WORLD scope and enforces @edit_sec=n.
+        val _ = h.rlva.processCommand(controllerId, "CollarA", "@edit_sec=n")
+        val _ = h.rlva.processCommand(controllerB, "RelayB", "@edit:$unloadedId=add")
+        assertFalse(h.gate.canEditObject(objectId = unloadedId).isAllowed)
+
+        // Same-controller @edit:<uuid>=add allows the unloaded UUID.
+        val _ = h.rlva.processCommand(controllerId, "CollarA", "@edit:$unloadedId=add")
+        assertTrue(h.gate.canEditObject(objectId = unloadedId).isAllowed)
+
+        // @editworld=n + @permissive=n blocks unloaded UUID unless the locking controller grants @editworld:<uuid>=add.
+        val _ = h.rlva.processCommand(controllerId, "CollarA", "@permissive=n,editworld=n")
+        val _ = h.rlva.processCommand(controllerB, "RelayB", "@editworld:$unloadedId=add")
+        assertFalse(h.gate.canEditObject(objectId = unloadedId).isAllowed)
+
+        val _ = h.rlva.processCommand(controllerId, "CollarA", "@editworld:$unloadedId=add")
+        assertTrue(h.gate.canEditObject(objectId = unloadedId).isAllowed)
+
+        // @editobj:<uuid>=n overrides the unloaded UUID even when all other locks are exempted.
+        val _ = h.rlva.processCommand(controllerB, "DenierB", "@editobj:$unloadedId=n")
+        assertFalse(h.gate.canEditObject(objectId = unloadedId).isAllowed)
+    }
 }

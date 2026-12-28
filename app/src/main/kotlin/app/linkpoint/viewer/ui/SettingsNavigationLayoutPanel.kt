@@ -47,7 +47,6 @@ import app.linkpoint.viewer.data.NavigationLayoutSettings
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
-import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -66,21 +65,6 @@ import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-private enum class NavigationLayoutPreviewMode {
-    WIDE_RAIL,
-    PIVOT,
-    COMPACT_BAR,
-}
-
-private fun resolveNavigationLayoutPreviewMode(
-    useWideRail: Boolean,
-    effectiveNavChrome: NavChrome,
-): NavigationLayoutPreviewMode = when {
-    useWideRail -> NavigationLayoutPreviewMode.WIDE_RAIL
-    effectiveNavChrome == NavChrome.TOP_PIVOT || effectiveNavChrome == NavChrome.PSP_XMB -> NavigationLayoutPreviewMode.PIVOT
-    else -> NavigationLayoutPreviewMode.COMPACT_BAR
-}
-
 @Composable
 internal fun SettingsNavigationLayoutPanel(
     host: ViewerHost,
@@ -89,13 +73,10 @@ internal fun SettingsNavigationLayoutPanel(
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
     collapseToggleTestTag: String,
-    effectiveNavChrome: NavChrome = resolveEffectiveNavChrome(
-        requested = LocalLinkpointLayout.current.navChrome,
-        keypadActive = LocalKeypadMode.current.isKeypadActive,
-    ),
-    useWideRail: Boolean = currentLinkpointWindowClass().useWideRail,
+    chromeMode: RenderedNavChromeMode = LocalRenderedNavChromeMode.current,
 ) {
     val navLayout by host.navigationLayoutSettings.collectAsStateWithLifecycle()
+    val compactGroupsSlot by host.compactGroupsSlot.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHost = LocalSnackbarHostState.current
@@ -123,8 +104,8 @@ internal fun SettingsNavigationLayoutPanel(
     ) {
         NavigationLayoutEditorContent(
             settings = normalized,
-            effectiveNavChrome = effectiveNavChrome,
-            useWideRail = useWideRail,
+            compactGroupsSlot = compactGroupsSlot,
+            chromeMode = chromeMode,
             onMoveUp = { key -> host.updateNavigationLayoutSettings { it.moveUp(key) } },
             onMoveDown = { key -> host.updateNavigationLayoutSettings { it.moveDown(key) } },
             onSwap = { first, second -> host.updateNavigationLayoutSettings { it.swap(first, second) } },
@@ -156,27 +137,21 @@ internal fun NavigationLayoutEditorContent(
     onSelectCompactSlots: (Int) -> Unit,
     onSelectPreset: (NavigationLayoutPreset) -> Unit,
     onReset: (onUndoRestored: () -> Unit) -> Unit,
-    effectiveNavChrome: NavChrome = resolveEffectiveNavChrome(
-        requested = LocalLinkpointLayout.current.navChrome,
-        keypadActive = LocalKeypadMode.current.isKeypadActive,
-    ),
-    useWideRail: Boolean = currentLinkpointWindowClass().useWideRail,
+    compactGroupsSlot: String = "",
+    chromeMode: RenderedNavChromeMode = LocalRenderedNavChromeMode.current,
 ) {
     val ctx = LocalContext.current
     val density = LocalLinkpointDensity.current
     val activeLayout = LocalLinkpointLayout.current
     val normalized = settings.normalized()
     val activePreset = normalized.matchingPreset()
-    val previewMode = resolveNavigationLayoutPreviewMode(
-        useWideRail = useWideRail,
-        effectiveNavChrome = effectiveNavChrome,
-    )
-    val projection = remember(normalized) { normalized.toProjection() }
-    val previewDestinations = remember(projection, useWideRail, effectiveNavChrome) {
+    val projection = remember(normalized, compactGroupsSlot) {
+        normalized.toProjection(compactGroupsSlot = compactGroupsSlot)
+    }
+    val previewDestinations = remember(projection, chromeMode) {
         resolveVisibleNavDestinations(
             navLayout = projection,
-            useWideRail = useWideRail,
-            effectiveNavChrome = effectiveNavChrome,
+            chromeMode = chromeMode,
         )
     }
     val activePreviewKeys = remember(previewDestinations) {
@@ -197,7 +172,7 @@ internal fun NavigationLayoutEditorContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        if (previewMode == NavigationLayoutPreviewMode.COMPACT_BAR) {
+        if (chromeMode != RenderedNavChromeMode.START_RAIL) {
             ThemedSectionTitle(stringResource(R.string.settings_nav_layout_compact_slots_title))
 
             FlowRow(
@@ -235,10 +210,14 @@ internal fun NavigationLayoutEditorContent(
             }
         }
 
-        val previewTitleRes = when (previewMode) {
-            NavigationLayoutPreviewMode.WIDE_RAIL -> R.string.settings_nav_layout_wide_rail_preview_title
-            NavigationLayoutPreviewMode.PIVOT -> R.string.settings_nav_layout_pivot_preview_title
-            NavigationLayoutPreviewMode.COMPACT_BAR -> R.string.settings_nav_layout_compact_preview_title
+        val previewTitleRes = when (chromeMode) {
+            RenderedNavChromeMode.START_RAIL -> R.string.settings_nav_layout_wide_rail_preview_title
+
+            RenderedNavChromeMode.PIVOT_ONLY,
+            RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT,
+            -> R.string.settings_nav_layout_pivot_preview_title
+
+            RenderedNavChromeMode.COMPACT_BAR -> R.string.settings_nav_layout_compact_preview_title
         }
         ThemedSectionTitle(stringResource(previewTitleRes))
 
@@ -269,16 +248,20 @@ internal fun NavigationLayoutEditorContent(
                     interTabSpacing = density.microSpacing,
                     tabHorizontalPadding = 0.dp,
                 )
-                val minSlotWidthDp = when (previewMode) {
-                    NavigationLayoutPreviewMode.WIDE_RAIL -> 64.dp
-                    NavigationLayoutPreviewMode.PIVOT -> 56.dp
-                    NavigationLayoutPreviewMode.COMPACT_BAR -> 48.dp
+                val minSlotWidthDp = when (chromeMode) {
+                    RenderedNavChromeMode.START_RAIL -> 64.dp
+
+                    RenderedNavChromeMode.PIVOT_ONLY,
+                    RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT,
+                    -> 56.dp
+
+                    RenderedNavChromeMode.COMPACT_BAR -> 48.dp
                 }
                 val exceedsSlotBudget = previewDestinations.isNotEmpty() && slotWidthDp < minSlotWidthDp
                 val isScrollable = measuredOverflow ||
                     exceedsSlotBudget ||
                     currentEffectiveFontScale() > SHELL_LARGE_FONT_SCALE_THRESHOLD
-                val useRailLabel = !isScrollable && previewMode == NavigationLayoutPreviewMode.WIDE_RAIL
+                val useRailLabel = !isScrollable && chromeMode == RenderedNavChromeMode.START_RAIL
                 val useCompactShortLabel = shouldUseCompactShortTabLabel(
                     windowWidthDp = availableWidthDp,
                     isScrollable = isScrollable,
@@ -435,7 +418,7 @@ internal fun NavigationLayoutEditorContent(
                 destinationLabel = destinationLabel,
                 isHidden = isHidden,
                 isProtected = isProtected,
-                previewMode = previewMode,
+                chromeMode = chromeMode,
                 isInActivePreview = isInActivePreview,
                 isSwapSource = isSwapSource,
                 pendingSwapSourceLabel = pendingSourceLabel,
@@ -546,7 +529,7 @@ internal fun NavigationLayoutEditorContent(
                 }
                 liveAnnouncement = ctx.getString(R.string.settings_nav_layout_reset_undo)
             },
-            enabled = !normalized.isDefault,
+            enabled = !normalized.isDefault || compactGroupsSlot.isNotBlank(),
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier
                 .fillMaxWidth()
@@ -573,7 +556,7 @@ private fun NavigationLayoutDestinationRow(
     destinationLabel: String,
     isHidden: Boolean,
     isProtected: Boolean,
-    previewMode: NavigationLayoutPreviewMode,
+    chromeMode: RenderedNavChromeMode,
     isInActivePreview: Boolean,
     isSwapSource: Boolean,
     pendingSwapSourceLabel: String?,
@@ -610,21 +593,27 @@ private fun NavigationLayoutDestinationRow(
 
         isHidden -> stringResource(R.string.settings_nav_layout_status_hidden)
 
-        previewMode == NavigationLayoutPreviewMode.WIDE_RAIL -> if (isInActivePreview) {
-            stringResource(R.string.settings_nav_layout_status_wide_rail)
-        } else {
-            stringResource(R.string.settings_nav_layout_status_rail_only)
+        else -> when (chromeMode) {
+            RenderedNavChromeMode.START_RAIL -> if (isInActivePreview) {
+                stringResource(R.string.settings_nav_layout_status_wide_rail)
+            } else {
+                stringResource(R.string.settings_nav_layout_status_rail_only)
+            }
+
+            RenderedNavChromeMode.PIVOT_ONLY,
+            RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT,
+            -> if (isInActivePreview) {
+                stringResource(R.string.settings_nav_layout_status_pivot_bar)
+            } else {
+                stringResource(R.string.settings_nav_layout_status_pivot_overflow)
+            }
+
+            RenderedNavChromeMode.COMPACT_BAR -> if (isInActivePreview) {
+                stringResource(R.string.settings_nav_layout_status_compact_bar)
+            } else {
+                stringResource(R.string.settings_nav_layout_status_rail_only)
+            }
         }
-
-        previewMode == NavigationLayoutPreviewMode.PIVOT -> if (isInActivePreview) {
-            stringResource(R.string.settings_nav_layout_status_pivot_bar)
-        } else {
-            stringResource(R.string.settings_nav_layout_status_pivot_overflow)
-        }
-
-        isInActivePreview -> stringResource(R.string.settings_nav_layout_status_compact_bar)
-
-        else -> stringResource(R.string.settings_nav_layout_status_rail_only)
     }
 
     val rowActions = buildList {
@@ -819,7 +808,8 @@ internal fun resetNavigationLayoutSettingsWithUndo(
     onUndoRestored: () -> Unit = {},
 ) {
     val previousLayout = host.navigationLayoutSettings.value
-    if (previousLayout.isDefault) return
+    val previousCompactGroupsSlot = host.compactGroupsSlot.value
+    if (previousLayout.isDefault && previousCompactGroupsSlot.isBlank()) return
     host.resetNavigationLayoutSettings()
     if (snackbarHost == null) return
     val msg = ctx.getString(R.string.settings_nav_layout_reset_undo)
@@ -827,6 +817,9 @@ internal fun resetNavigationLayoutSettingsWithUndo(
     scope.launch {
         val _ = showUndoSnackbar(snackbarHost, msg, undoLabel) {
             host.updateNavigationLayoutSettings { previousLayout }
+            if (previousCompactGroupsSlot.isNotBlank()) {
+                host.setCompactGroupsSlot(previousCompactGroupsSlot)
+            }
             onUndoRestored()
         }
     }
