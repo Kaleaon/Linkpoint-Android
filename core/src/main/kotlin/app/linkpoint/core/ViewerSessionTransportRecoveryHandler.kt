@@ -32,7 +32,8 @@ internal suspend fun ViewerSession.enterSimulator(
         // Stop listening to the old simulator and forget its region *before* the new circuit starts: the new
         // simulator begins streaming terrain and objects as soon as it accepts us, and those must not be wiped.
         drainCircuitJobs().forEach { it.cancel() }
-        appearanceBakeCoordinator.onRegionChanging()
+        val nextRegionGen = appearanceBakeCoordinator.onRegionChanging()
+        invalidateLegacyBakeCache(regionGeneration = nextRegionGen, cancelPendingWaits = true)
         hoverHeightSync.onRegionTransitionStarting()
         lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         wornWearablesStore.resetServerSerialForRegionChange()

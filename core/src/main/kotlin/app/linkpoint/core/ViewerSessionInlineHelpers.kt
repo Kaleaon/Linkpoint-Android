@@ -94,6 +94,9 @@ internal fun ViewerSession.createAppearanceBakeCoordinator(): AppearanceBakeCoor
     },
     awaitCofBeforeLegacySync = { !_capabilities.value["InventoryAPIv3"].isNullOrBlank() },
     onCancelLegacyBake = { legacyBakeTracker.clearAndTakeJob()?.cancel() },
+    onInvalidateLegacyBakeCache = { regionGeneration ->
+        invalidateLegacyBakeCache(regionGeneration = regionGeneration, cancelPendingWaits = true)
+    },
 )
 
 internal fun ViewerSession.createAvatarHealthCoordinator(): AvatarHealthCoordinator = AvatarHealthCoordinator(

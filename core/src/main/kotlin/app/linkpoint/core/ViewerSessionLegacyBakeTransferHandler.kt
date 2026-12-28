@@ -47,12 +47,14 @@ internal fun ViewerSession.requestAgentWearablesImpl() {
     circuit!!.send(Messages.agentWearablesRequest(agentId, sessionId))
 }
 
-private fun ViewerSession.buildAppearanceTextureEntry(): TextureEntry {
+private fun ViewerSession.buildAppearanceTextureEntry(
+    cachedBakedTextures: Map<Int, UUID>,
+): TextureEntry {
     var te = scene.avatarAppearance(selfId)?.textures ?: TextureEntry(
         FaceAppearance(AvatarTextureSlots.IMG_DEFAULT_AVATAR, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
         emptyMap(),
     )
-    for ((bakeIdx, cachedTexId) in lastBakedTextures) {
+    for ((bakeIdx, cachedTexId) in cachedBakedTextures) {
         val slot = AvatarTextureSlots.bakedIndexToSlot(bakeIdx) ?: continue
         if (cachedTexId == Messages.NULL_UUID ||
             AvatarTextureSlots.isUnsetTexture(cachedTexId) ||
@@ -80,7 +82,12 @@ internal fun ViewerSession.sendAgentSetAppearance(visualParams: ByteArray? = nul
     val size = selfAvatarBoundingSize(params)
     val existingTe = appearance?.textures
     val hasSyntheticExistingTe = existingTe != null && LocalTextureRegistry.containsSyntheticUuid(existingTe)
-    val hasNewCachedBake = lastBakedTextures.any { (bakeIdx, cachedTexId) ->
+    val cacheSnapshot = if (appearanceBakeCoordinator.isSsaEnabled) {
+        LegacyBakeCache.Snapshot.EMPTY
+    } else {
+        legacyBakeCache.snapshotForAppearanceSend(appearanceBakeCoordinator.currentRegionGeneration())
+    }
+    val hasNewCachedBake = cacheSnapshot.bakedTextures.any { (bakeIdx, cachedTexId) ->
         val slot = AvatarTextureSlots.bakedIndexToSlot(bakeIdx) ?: return@any false
         cachedTexId != Messages.NULL_UUID &&
             !AvatarTextureSlots.isUnsetTexture(cachedTexId) &&
@@ -90,9 +97,9 @@ internal fun ViewerSession.sendAgentSetAppearance(visualParams: ByteArray? = nul
     val teBytes = if (!hasSyntheticExistingTe && !hasNewCachedBake && appearance?.textureEntryBytes?.isNotEmpty() == true) {
         appearance.textureEntryBytes
     } else {
-        buildAppearanceTextureEntry().serialize()
+        buildAppearanceTextureEntry(cacheSnapshot.bakedTextures).serialize()
     }
-    val wearableData = lastBakeCacheHashes.entries
+    val wearableData = cacheSnapshot.bakeCacheHashes.entries
         .sortedBy { it.key }
         .filterNot { (_, cacheId) -> LocalTextureRegistry.isLocalTextureId(cacheId) }
         .map { (bakedIndex, cacheId) -> bakedIndex to cacheId }
@@ -452,6 +459,7 @@ private suspend fun ViewerSession.performLegacyBake(
     val bakeAgent = agentId
     val bakeSession = sessionId
     val bakeRegionGeneration = appearanceBakeCoordinator.currentRegionGeneration()
+    val bakeCacheEpoch = legacyBakeCache.captureBakeEpoch(bakeRegionGeneration)
     val bakeContext = currentCoroutineContext()
     val wearablesSnapshot = HashMap(wornWearables.value)
     val appearance = scene.avatarAppearance(bakeAgent)
@@ -874,22 +882,31 @@ private suspend fun ViewerSession.performLegacyBake(
     // Stage 4: commit resolvedBaked, lastBakedTextures, and lastBakeCacheHashes in deterministic hashes order.
     val failedLayers = ArrayList<BakedTextureLayer>()
     requirePublication {
-        val resolvedBaked = resolveLegacyBakedLayers(
-            hashes = hashes,
-            preResolvedByIndex = preResolvedByIndex,
-            bakedOutcomesByIndex = bakedOutcomesByIndex,
-            existingTe = appearance?.textures,
-            lastBakedTextures = lastBakedTextures,
-            lastBakeCacheHashes = lastBakeCacheHashes,
-            failedLayers = failedLayers,
-        )
+        if (appearanceBakeCoordinator.isSsaEnabled) {
+            throw LegacyBakeSupersededException()
+        }
+        val (resolvedBaked, wearableData) = legacyBakeCache.commitBake(
+            expectedRegionGeneration = bakeRegionGeneration,
+            expectedCacheEpoch = bakeCacheEpoch,
+        ) { bakedTextures, bakeCacheHashes ->
+            val resolved = resolveLegacyBakedLayers(
+                hashes = hashes,
+                preResolvedByIndex = preResolvedByIndex,
+                bakedOutcomesByIndex = bakedOutcomesByIndex,
+                existingTe = appearance?.textures,
+                lastBakedTextures = bakedTextures,
+                lastBakeCacheHashes = bakeCacheHashes,
+                failedLayers = failedLayers,
+            )
+            val data = hashes.mapNotNull { (bakeIdx, _) ->
+                bakeCacheHashes[bakeIdx]?.let { bakeIdx to it }
+            }
+            resolved to data
+        } ?: throw LegacyBakeSupersededException()
 
         val teBytes = AvatarLayerCompositor.buildBakedTextureEntry(resolvedBaked, hasSkirt).serialize()
         val avatarSize = VisualParams.computeAvatarSize(params)
         val appSerial = appearanceSerial.getAndIncrement()
-        val wearableData = hashes.mapNotNull { (bakeIdx, _) ->
-            lastBakeCacheHashes[bakeIdx]?.let { bakeIdx to it }
-        }
         c.send(
             Messages.agentSetAppearance(
                 agentId = bakeAgent,
@@ -1535,7 +1552,8 @@ internal fun ViewerSession.handleRebakeAvatarTextures(requestedTextureId: UUID) 
         return
     }
     val matchedIndices = HashSet<Int>()
-    for ((bakeIdx, bakedId) in lastBakedTextures) {
+    val currentRegionGen = appearanceBakeCoordinator.currentRegionGeneration()
+    for ((bakeIdx, bakedId) in legacyBakeCache.snapshotBakedTexturesForRegion(currentRegionGen)) {
         if (bakedId == requestedTextureId) matchedIndices += bakeIdx
     }
     val sceneTe = scene.avatarAppearance(selfId)?.textures

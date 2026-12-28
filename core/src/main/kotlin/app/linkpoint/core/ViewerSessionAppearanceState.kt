@@ -32,8 +32,11 @@ internal class ViewerSessionAppearanceState(
     val appearanceSaveMutex = kotlinx.coroutines.sync.Mutex()
     val cachedTextureSerial = AtomicInteger(1)
     val cachedTextureWaits = ConcurrentHashMap<Int, CompletableDeferred<Incoming.AgentCachedTextureResponse>>()
-    val lastBakedTextures = ConcurrentHashMap<Int, UUID>()
-    val lastBakeCacheHashes = ConcurrentHashMap<Int, UUID>()
+    val legacyBakeCache = LegacyBakeCache()
+    val lastBakedTextures: ConcurrentHashMap<Int, UUID>
+        get() = legacyBakeCache.bakedTextures
+    val lastBakeCacheHashes: ConcurrentHashMap<Int, UUID>
+        get() = legacyBakeCache.bakeCacheHashes
     val _typingPeers = MutableStateFlow<Set<UUID>>(emptySet())
     val typingPeerTracker = TypingPeerTracker()
     val _localTypingPeers = MutableStateFlow<Map<UUID, String>>(emptyMap())
@@ -106,6 +109,19 @@ internal val ViewerSession.uiAppearanceSaveJob get() = appearanceState.uiAppeara
 internal val ViewerSession.appearanceSaveMutex get() = appearanceState.appearanceSaveMutex
 internal val ViewerSession.cachedTextureSerial get() = appearanceState.cachedTextureSerial
 internal val ViewerSession.cachedTextureWaits get() = appearanceState.cachedTextureWaits
+internal val ViewerSession.legacyBakeCache get() = appearanceState.legacyBakeCache
+
+internal fun ViewerSession.invalidateLegacyBakeCache(
+    regionGeneration: Long = appearanceBakeCoordinator.currentRegionGeneration(),
+    cancelPendingWaits: Boolean = true,
+) {
+    if (cancelPendingWaits) {
+        val waiters = cachedTextureWaits.values.toList()
+        cachedTextureWaits.clear()
+        waiters.forEach { it.cancel() }
+    }
+    legacyBakeCache.invalidate(regionGeneration)
+}
 internal val ViewerSession._typingPeers get() = appearanceState._typingPeers
 internal val ViewerSession.typingPeerTracker get() = appearanceState.typingPeerTracker
 internal val ViewerSession.localTypingPeerTracker get() = appearanceState.localTypingPeerTracker

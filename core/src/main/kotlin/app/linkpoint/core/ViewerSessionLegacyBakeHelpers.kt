@@ -25,12 +25,12 @@ internal fun resolveLegacyBakedLayers(
     val resolvedBaked = LinkedHashMap<Int, UUID>()
 
     fun preservePriorBaked(layer: BakedTextureLayer) {
-        val priorValidId = lastBakedTextures[layer.bakeIndex]
+        val priorValidId = existingTe
+            ?.takeIf { layer.textureEntrySlot in it.explicitFaces }
+            ?.face(layer.textureEntrySlot)
+            ?.textureId
             ?.takeIf { it != Messages.NULL_UUID && !AvatarTextureSlots.isUnsetTexture(it) }
-            ?: existingTe
-                ?.takeIf { layer.textureEntrySlot in it.explicitFaces }
-                ?.face(layer.textureEntrySlot)
-                ?.textureId
+            ?: lastBakedTextures[layer.bakeIndex]
                 ?.takeIf { it != Messages.NULL_UUID && !AvatarTextureSlots.isUnsetTexture(it) }
         if (priorValidId != null) {
             resolvedBaked[layer.bakeIndex] = priorValidId

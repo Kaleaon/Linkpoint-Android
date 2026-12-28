@@ -104,6 +104,7 @@ class AppearanceBakeCoordinator(
     private val onBakeState: (AppearanceSyncState) -> Unit = {},
     private val awaitCofBeforeLegacySync: () -> Boolean = { true },
     private val onCancelLegacyBake: () -> Unit = {},
+    private val onInvalidateLegacyBakeCache: (regionGeneration: Long) -> Unit = {},
     private val regionResolutionTimeoutMs: Long = DEFAULT_REGION_RESOLUTION_TIMEOUT_MS,
 ) {
     private val _regionConfig = MutableStateFlow(RegionSsaConfig())
@@ -256,6 +257,7 @@ class AppearanceBakeCoordinator(
             nextGen
         }
         explicitSsaJobToCancel?.cancel()
+        onInvalidateLegacyBakeCache(gen)
         completeRegionResolutionWaiters(waitersToWake, RegionWaitSignal.REGION_CHANGING)
         onCancelLegacyBake()
         onBakeState(AppearanceSyncState.Idle)
@@ -374,6 +376,7 @@ class AppearanceBakeCoordinator(
         }
         explicitSsaJobToCancel?.cancel()
         if (shouldCancelLegacyBake) {
+            onInvalidateLegacyBakeCache(gen)
             onCancelLegacyBake()
         }
         completeRegionResolutionWaiters(waitersToWake, RegionWaitSignal.CONFIGURED)
@@ -446,8 +449,8 @@ class AppearanceBakeCoordinator(
     fun onDisconnected() {
         var waitersToWake: List<CompletableDeferred<RegionWaitSignal>> = emptyList()
         var explicitSsaJobToCancel: Job? = null
-        synchronized(scheduleLock) {
-            val _ = regionGeneration.incrementAndGet()
+        val gen = synchronized(scheduleLock) {
+            val nextGen = regionGeneration.incrementAndGet()
             val _ = bakeGeneration.incrementAndGet()
             regionConfigured.set(false)
             _regionConfig.value = RegionSsaConfig()
@@ -465,8 +468,10 @@ class AppearanceBakeCoordinator(
             pendingDeferredLegacyIndices.clear()
             clearDeferredGeneralSyncLocked()
             ssaFallbackLegacySync = null
+            nextGen
         }
         explicitSsaJobToCancel?.cancel()
+        onInvalidateLegacyBakeCache(gen)
         completeRegionResolutionWaiters(waitersToWake, RegionWaitSignal.DISCONNECTED)
         onCancelLegacyBake()
         onBakeState(AppearanceSyncState.Idle)
