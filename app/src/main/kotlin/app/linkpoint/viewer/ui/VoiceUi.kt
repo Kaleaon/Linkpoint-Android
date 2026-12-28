@@ -967,6 +967,7 @@ private fun VoiceChannelSwitcherSection(
     } else {
         ThemedChip(
             label = stringResource(R.string.social_voice_action_join_spatial),
+            labelMaxLines = 2,
             icon = LinkpointIcons.Comms.VoiceSpeaking,
             active = true,
             enabled = isConnected && !busy,
