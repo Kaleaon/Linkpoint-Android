@@ -220,7 +220,20 @@ class RlvaSafetyHubTest {
             timestampMs = 4_000L,
             ownerAuthorized = false,
         )
-        assertEquals(listOf(RlvaEffect.ReplyOnChannel(4444, "/unsit")), nonOwnerSelfEffects)
+        assertTrue("Expected non-owner @getstatus to return no reply effects under FURNITURE_SAFE", nonOwnerSelfEffects.isEmpty())
+        val blockedStatusEntry = rlva.auditLog().first()
+        assertEquals(RlvaAuditOutcome.BLOCKED_BY_POLICY, blockedStatusEntry.outcome)
+        assertEquals("@getstatus=4444", blockedStatusEntry.rawCommand)
+
+        val ownerSelfEffects = rlva.processCommand(
+            objectId = collarId,
+            objectName = "Owner Collar",
+            rawMessage = "@getstatus=4444",
+            ownerId = selfOwnerId,
+            timestampMs = 4_500L,
+            ownerAuthorized = true,
+        )
+        assertEquals(listOf(RlvaEffect.ReplyOnChannel(4444, "/tplure")), ownerSelfEffects)
 
         val ownerAllEffects = rlva.processCommand(
             objectId = collarId,
