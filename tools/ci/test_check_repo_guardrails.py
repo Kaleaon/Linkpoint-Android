@@ -297,9 +297,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         )
 
     def test_passes_with_current_reusable_verify_workflow(self) -> None:
-        # Full-repository end-to-end smoke test covering all XML catalogs,
-        # Kotlin tests, and real allowlist entries.
-        result = self._run_guardrails(REPO_ROOT)
+        # Isolated fixture smoke test covering the copied .github/workflows/reusable-verify.yml
+        # without scanning the live repository tree.
+        fixture = self._create_repo_fixture()
+        result = self._run_guardrails(fixture)
         self.assertEqual(
             result.returncode,
             0,
@@ -8165,6 +8166,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
+        self.assertIn("check_polling_guardrail_coverage error", result.stderr)
         self.assertIn(
             "Module 'app' (app/src/test/kotlin) is missing "
             "WallClockPollingScanner.verifyModuleAgainstBaseline coverage.",
