@@ -2,9 +2,9 @@ name: Physical Device Lab (Vulkan & OpenGL ES)
 
 on:
   schedule:
-    # Nightly at 07:00 UTC on main to run physical ARM64 Vulkan & OpenGL ES benchmarks and soak tests.
+    # Sun/Mon/Wed/Fri at 07:00 UTC on main to run physical ARM64 Vulkan & OpenGL ES benchmarks and soak tests.
     # On Sundays (day 7 UTC), also refreshes the trace-captured ART baseline profile on physical hardware.
-    - cron: '0 7 * * *'
+    - cron: '0 7 * * 0,1,3,5'
   workflow_dispatch:
     inputs:
       suite:
@@ -237,6 +237,7 @@ jobs:
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
+            -Dorg.gradle.unsafe.isolated-projects=false \
             --no-configuration-cache \
             --no-daemon \
             --stacktrace 2>&1 | tee build/reports/physical-lab/instrumentation-build-gradle.log
@@ -377,6 +378,7 @@ jobs:
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
+            -Dorg.gradle.unsafe.isolated-projects=false \
             --no-configuration-cache \
             --no-daemon \
             --stacktrace 2>&1 | tee build/reports/physical-lab/benchmark-build-gradle.log

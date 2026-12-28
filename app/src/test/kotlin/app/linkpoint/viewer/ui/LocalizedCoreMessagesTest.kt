@@ -49,6 +49,11 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WorldObjectAction
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.GridPlatform
+import app.linkpoint.core.net.ProxyConfig
+import app.linkpoint.core.net.ProxyTestFailureKind
+import app.linkpoint.core.net.ProxyTestResult
+import app.linkpoint.core.net.ProxyValidationError
+import app.linkpoint.core.net.ProxyValidationResult
 import app.linkpoint.core.net.RecoveryErrorCode
 import app.linkpoint.core.net.TerrainRawXferException
 import app.linkpoint.core.net.TerrainRawXferFailure
@@ -234,6 +239,7 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.RlvaTouchDistanceExceeded(1.5f))
             add(SessionNoticeReason.RlvaTouchRestricted)
             add(SessionNoticeReason.RlvaEditRestricted)
+            add(SessionNoticeReason.RlvaInventoryRestricted)
             add(SessionNoticeReason.RlvaSitDistanceExceeded(2.0f))
             add(SessionNoticeReason.RlvaRemoveWearableRestricted(WearableType.SHIRT))
             add(SessionNoticeReason.RlvaReorderWearableRestricted(WearableType.JACKET))
@@ -611,6 +617,149 @@ class LocalizedCoreMessagesTest {
         ).toUserFacingError(context)
         assertEquals(context.getString(R.string.core_error_generic), unknownErr)
         assertFalse(unknownErr.contains("parcel_prim_capacity"))
+    }
+
+    @Test
+    fun proxyValidationErrorsLocalizeAllCodesInEnglishAndGerman() {
+        val enContext = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply { setLocale(Locale.ENGLISH) },
+        )
+        val deContext = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply { setLocale(Locale.GERMAN) },
+        )
+
+        for (error in ProxyValidationError.entries) {
+            val invalid = ProxyValidationResult.Invalid(
+                error = error,
+                message = "Hardcoded English fallback",
+                invalidHost = "bad host/1",
+            )
+            val enMsg = invalid.toLocalizedMessage(enContext)
+            val deMsg = invalid.toLocalizedMessage(deContext)
+            assertTrue("Expected non-blank English message for $error", enMsg.isNotBlank())
+            assertTrue("Expected non-blank German message for $error", deMsg.isNotBlank())
+            assertFalse("Unformatted placeholder in English $error: $enMsg", enMsg.contains("%1$"))
+            assertFalse("Unformatted placeholder in German $error: $deMsg", deMsg.contains("%1$"))
+            assertNotEquals("Expected localized German message for $error", enMsg, deMsg)
+            assertFalse("Should not leak raw core message for $error", deMsg.contains("Hardcoded English fallback"))
+            if (error == ProxyValidationError.HTTP_HOST_INVALID || error == ProxyValidationError.SOCKS5_HOST_INVALID) {
+                assertTrue("Expected invalid host in English $error: $enMsg", enMsg.contains("bad host/1"))
+                assertTrue("Expected invalid host in German $error: $deMsg", deMsg.contains("bad host/1"))
+            }
+            if (error == ProxyValidationError.HTTP_PORT_INVALID || error == ProxyValidationError.SOCKS5_PORT_INVALID) {
+                assertTrue(enMsg.contains(ProxyConfig.MIN_PORT.toString()))
+                assertTrue(enMsg.contains(ProxyConfig.MAX_PORT.toString()))
+                assertTrue(deMsg.contains(ProxyConfig.MAX_PORT.toString()))
+            }
+            if (error == ProxyValidationError.SOCKS5_CREDENTIALS_TOO_LONG) {
+                assertTrue(enMsg.contains(ProxyConfig.MAX_SOCKS5_CREDENTIAL_BYTES.toString()))
+                assertTrue(deMsg.contains(ProxyConfig.MAX_SOCKS5_CREDENTIAL_BYTES.toString()))
+            }
+        }
+    }
+
+    @Test
+    fun proxyTestResultsLocalizeOutcomesAndSanitizeExceptions() {
+        val enContext = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply { setLocale(Locale.ENGLISH) },
+        )
+        val deContext = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply { setLocale(Locale.GERMAN) },
+        )
+
+        val direct = ProxyTestResult.Success(
+            summary = "Direct connection active (no proxy enabled)",
+            latencyMs = 0L,
+            directConnection = true,
+        )
+        val enDirect = direct.toLocalizedMessage(enContext)
+        val deDirect = direct.toLocalizedMessage(deContext)
+        assertEquals(enContext.getString(R.string.settings_proxy_test_direct_active), enDirect)
+        assertEquals(deContext.getString(R.string.settings_proxy_test_direct_active), deDirect)
+        assertNotEquals(enDirect, deDirect)
+
+        val combined = ProxyTestResult.Success(
+            summary = "SOCKS5 handshake verified · HTTP proxy reachable",
+            latencyMs = 42L,
+            socks5Verified = true,
+            httpReachable = true,
+        )
+        val enCombined = combined.toLocalizedMessage(enContext)
+        val deCombined = combined.toLocalizedMessage(deContext)
+        assertTrue(enCombined.contains(enContext.getString(R.string.settings_proxy_test_socks5_verified)))
+        assertTrue(enCombined.contains(enContext.getString(R.string.settings_proxy_test_http_reachable)))
+        assertTrue(enCombined.contains("42"))
+        assertTrue(deCombined.contains(deContext.getString(R.string.settings_proxy_test_socks5_verified)))
+        assertTrue(deCombined.contains(deContext.getString(R.string.settings_proxy_test_http_reachable)))
+        assertTrue(deCombined.contains("42"))
+        assertNotEquals(enCombined, deCombined)
+
+        val invalidConfig = ProxyTestResult.Failure(
+            message = "Enter a SOCKS5 proxy host.",
+            kind = ProxyTestFailureKind.INVALID_CONFIG,
+            validationError = ProxyValidationResult.Invalid(
+                error = ProxyValidationError.SOCKS5_HOST_EMPTY,
+                message = "Enter a SOCKS5 proxy host.",
+            ),
+        )
+        assertEquals(
+            deContext.getString(R.string.settings_proxy_error_socks5_host_empty),
+            invalidConfig.toLocalizedMessage(deContext),
+        )
+
+        val socks5Timeout = ProxyTestResult.Failure(
+            message = "SOCKS5 proxy (127.0.0.1:1080) failed: SocketTimeoutException",
+            kind = ProxyTestFailureKind.SOCKS5_FAILED,
+            host = "127.0.0.1",
+            port = 1080,
+            cause = SocketTimeoutException("connect timed out internal-detail-xyz"),
+        )
+        val enSocksTimeout = socks5Timeout.toLocalizedMessage(enContext)
+        val deSocksTimeout = socks5Timeout.toLocalizedMessage(deContext)
+        assertTrue(enSocksTimeout.contains("127.0.0.1:1080"))
+        assertTrue(enSocksTimeout.contains(enContext.getString(R.string.core_error_timeout)))
+        assertFalse(enSocksTimeout.contains("SocketTimeoutException"))
+        assertFalse(enSocksTimeout.contains("internal-detail-xyz"))
+        assertTrue(deSocksTimeout.contains(deContext.getString(R.string.core_error_timeout)))
+        assertNotEquals(enSocksTimeout, deSocksTimeout)
+
+        val socks5Unclassified = ProxyTestResult.Failure(
+            message = "SOCKS5 proxy (proxy.campus.edu:1080) failed: auth status=0x01",
+            kind = ProxyTestFailureKind.SOCKS5_FAILED,
+            host = "proxy.campus.edu",
+            port = 1080,
+            cause = IOException("SOCKS5 RFC1929 auth rejected status=0x01"),
+        )
+        val deSocksGeneric = socks5Unclassified.toLocalizedMessage(deContext)
+        assertTrue(deSocksGeneric.contains("proxy.campus.edu:1080"))
+        assertTrue(deSocksGeneric.contains(deContext.getString(R.string.settings_proxy_test_failed_generic)))
+        assertFalse(deSocksGeneric.contains("RFC1929"))
+        assertFalse(deSocksGeneric.contains("0x01"))
+        assertFalse(deSocksGeneric.contains("IOException"))
+
+        val httpUnreachable = ProxyTestResult.Failure(
+            message = "HTTP proxy (proxy.example.net:8080) unreachable: ConnectException",
+            kind = ProxyTestFailureKind.HTTP_UNREACHABLE,
+            host = "proxy.example.net",
+            port = 8080,
+            cause = ConnectException("Failed to connect to /10.0.0.99:8080"),
+        )
+        val deHttpUnreachable = httpUnreachable.toLocalizedMessage(deContext)
+        assertTrue(deHttpUnreachable.contains("proxy.example.net:8080"))
+        assertTrue(deHttpUnreachable.contains(deContext.getString(R.string.core_error_offline)))
+        assertFalse(deHttpUnreachable.contains("ConnectException"))
+        assertFalse(deHttpUnreachable.contains("10.0.0.99"))
+
+        val httpNullCause = ProxyTestResult.Failure(
+            message = "Raw internal message",
+            kind = ProxyTestFailureKind.HTTP_UNREACHABLE,
+            host = null,
+            port = null,
+            cause = null,
+        )
+        val deHttpNullCause = httpNullCause.toLocalizedMessage(deContext)
+        assertTrue(deHttpNullCause.contains(deContext.getString(R.string.settings_proxy_test_failed_generic)))
+        assertFalse(deHttpNullCause.contains("Raw internal message"))
     }
 
     @Test

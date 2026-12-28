@@ -64,6 +64,8 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
+import app.linkpoint.viewer.removeHudToolbarButton
+import app.linkpoint.viewer.setHudToolbarDisplayMode
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -845,6 +847,47 @@ private fun WorldScreenState.WorldHudActionClusterContent(
                 onToggleHudLowerOffset = { hudLowerOffsetActive = !hudLowerOffsetActive },
                 inlineCamGfxOverlayVisible = hudVisibility.showInlineCamGfxOverlay,
                 onToggleInlineCamGfxOverlay = host::toggleHudInlineCamGfxOverlayVisible,
+                toolbarLayout = hudToolbarLayout,
+                toolbarActiveIndicators = HudToolbarActiveIndicators(
+                    activeTool = activeTool,
+                    camControlsExpanded = camControlsExpanded,
+                    isSeated = isSeated,
+                    isFlying = isFlying,
+                    hasVisibleWornHuds = visibleHudIds.isNotEmpty(),
+                    miniMapVisible = miniMapState.visible,
+                    aoEnabled = aoRuntime.enabled,
+                    poserEnabled = avatarPoseState.enabled,
+                ),
+                onDispatchToolbarAction = { actionId ->
+                    dispatchHudToolbarCatalogAction(
+                        actionId = actionId,
+                        host = host,
+                        onOpenMoreDestination = onOpenMoreDestination,
+                        onOpenWorldMap = onOpenWorldMap,
+                        onToggleWorldTool = { tool ->
+                            if (activeTool == tool) {
+                                activeTool = ActiveWorldTool.NONE
+                            } else {
+                                openTool(tool)
+                            }
+                        },
+                        onToggleCameraControls = { setCameraControlsExpanded(!camControlsExpanded) },
+                        onToggleFly = {
+                            if (host.session.state.value == ConnectionState.CONNECTED) {
+                                host.session.setFlying(!host.session.isFlying.value)
+                            }
+                        },
+                        onToggleSit = {
+                            if (host.session.state.value == ConnectionState.CONNECTED) {
+                                val _ = host.session.sitOnGround()
+                            }
+                        },
+                        onOpenHudMenu = { hudMenuOpen = true },
+                    )
+                },
+                onRemoveToolbarButton = { edge, actionId -> host.removeHudToolbarButton(edge, actionId) },
+                onChangeToolbarDisplayMode = { edge, mode -> host.setHudToolbarDisplayMode(edge, mode) },
+                onOpenToolbarButtonsPicker = { edge -> toolbarButtonsPickerEdge = edge },
             )
         }
     }
@@ -927,8 +970,11 @@ internal fun WorldScreenState.WorldDockedToolContent(
                 detent = dockedDetent,
                 viewportHeight = viewportMaxHeight,
             )
+            val dismissDragMinHeightDp = (peekHeightDp - DockedViewportDetentMath.DISMISS_DRAG_THRESHOLD_DP.dp)
+                .coerceAtLeast(0.dp)
+                .coerceAtMost(expandedHeightDp)
             val liveHeightDp = (targetDetentHeight - with(density) { dockedDragDeltaPx.toDp() })
-                .coerceIn(peekHeightDp, expandedHeightDp)
+                .coerceIn(dismissDragMinHeightDp, expandedHeightDp)
             val animatedDockMaxHeight by animateDpAsState(
                 targetValue = targetDetentHeight,
                 label = "world_docked_host_height",
@@ -1235,6 +1281,9 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                         buildEditLinkedMode = enabled
                                         if (enabled) {
                                             buildMultiSelectMode = false
+                                            buildBoxSelectMode = false
+                                            buildMarqueeRect = null
+                                            buildCopySelectionMode = false
                                         } else {
                                             val currentObj = buildStudioTarget?.first?.obj
                                             if (currentObj != null) {
@@ -1245,6 +1294,40 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                             }
                                         }
                                     },
+                                    selectionModes = BuildStudioSelectionModes(
+                                        boxSelectEnabled = buildBoxSelectMode,
+                                        onToggleBoxSelect = { enabled ->
+                                            buildBoxSelectMode = enabled
+                                            if (enabled) {
+                                                buildEditLinkedMode = false
+                                                buildCopySelectionMode = false
+                                                val currentObj = buildStudioTarget?.first?.obj
+                                                if (currentObj != null) {
+                                                    val rootObj = host.session.scene.linksetRoot(currentObj)
+                                                    if (rootObj != null && rootObj.localId != currentObj.localId) {
+                                                        selectBuildStudioObject(rootObj)
+                                                    }
+                                                }
+                                            } else {
+                                                buildMarqueeRect = null
+                                            }
+                                        },
+                                        copySelectionEnabled = buildCopySelectionMode,
+                                        copySelectionKeepTool = buildCopySelectionKeepTool,
+                                        copySelectionCenterCopy = buildCopySelectionCenterCopy,
+                                        copySelectionRotateCopy = buildCopySelectionRotateCopy,
+                                        onToggleCopySelection = { enabled ->
+                                            buildCopySelectionMode = enabled
+                                            if (enabled) {
+                                                buildEditLinkedMode = false
+                                                buildBoxSelectMode = false
+                                                buildMarqueeRect = null
+                                            }
+                                        },
+                                        onToggleCopySelectionKeepTool = { buildCopySelectionKeepTool = it },
+                                        onToggleCopySelectionCenterCopy = { buildCopySelectionCenterCopy = it },
+                                        onToggleCopySelectionRotateCopy = { buildCopySelectionRotateCopy = it },
+                                    ),
                                     onSelectObject = { nextObj ->
                                         selectBuildStudioObject(nextObj)
                                     },
@@ -1268,6 +1351,9 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                         buildMultiSelectMode = false
                                         buildMultiSelectedIds = emptyList()
                                         buildEditLinkedMode = false
+                                        buildBoxSelectMode = false
+                                        buildMarqueeRect = null
+                                        buildCopySelectionMode = false
                                         buildFaceDropperActive = false
                                         buildFaceDropperSwatchSession = null
                                         buildFaceDropperPreviousDetent = null
@@ -1649,6 +1735,14 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
     val pictureInPictureEnabled by host.pictureInPictureEnabled.collectAsStateWithLifecycle()
     with(boxScope) {
         with(metrics) {
+            val activeToolbarPickerEdge = toolbarButtonsPickerEdge
+            if (activeToolbarPickerEdge != null) {
+                HudToolbarToyboxSheet(
+                    host = host,
+                    initialEdge = activeToolbarPickerEdge,
+                    onDismiss = { toolbarButtonsPickerEdge = null },
+                )
+            }
             // Bottom Sheet: Camera Modes & Categorized World Tools Modal Sheets (never top-anchored)
             if (!zenMode && pick == null) {
                 if (!showSnapshotPreview && activeTool == ActiveWorldTool.COMMAND_PALETTE) {
@@ -1684,6 +1778,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                         ActiveWorldTool.LOVENSE_CONTROL -> stringResource(R.string.settings_lovense_sheet_title)
                         ActiveWorldTool.LSL_BRIDGE -> stringResource(R.string.lsl_bridge_sheet_title)
                         ActiveWorldTool.AVATAR_HEALTH -> stringResource(R.string.world_avatar_health_title)
+                        ActiveWorldTool.COMBAT_STATUS -> stringResource(R.string.world_combat_status_title)
                         ActiveWorldTool.PARCEL_BUDGET -> stringResource(R.string.world_parcel_budget_title)
                         ActiveWorldTool.GRIEF_GUARD_TRAY -> stringResource(R.string.world_grief_guard_tray_title)
                         ActiveWorldTool.GESTURES -> stringResource(R.string.world_gestures_title)
@@ -1892,6 +1987,12 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                         onClose = { activeTool = ActiveWorldTool.NONE },
                                         embeddedInSheet = true,
                                         onOpenAnimationExplorer = { activeTool = ActiveWorldTool.ANIMATION_EXPLORER },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+
+                                    ActiveWorldTool.COMBAT_STATUS -> CombatStatusSheet(
+                                        host = host,
+                                        onClose = { activeTool = ActiveWorldTool.NONE },
                                         modifier = Modifier.fillMaxWidth(),
                                     )
 

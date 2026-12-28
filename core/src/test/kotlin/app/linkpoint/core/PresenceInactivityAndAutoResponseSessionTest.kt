@@ -17,9 +17,6 @@ import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceNoticeFormatter
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.PresenceTransitionReason
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -35,7 +32,7 @@ class PresenceInactivityAndAutoResponseSessionTest {
 
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
 
-    private fun testScope() = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private fun testScope() = liveIoTestScope()
 
     private fun loginResult(sim: FakeSim, buddies: List<Buddy> = emptyList()) = LoginResult(
         agentId = sim.agent.toString(),

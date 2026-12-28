@@ -13,6 +13,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -159,11 +160,11 @@ class TerrainSculptStudioComposeRobolectricTest {
     @Test
     fun dockedPanelExposesAllSixActionsAndMeets48dpTouchTargets() {
         var selectedAction by mutableStateOf(TerraformAction.RAISE)
-        var selectedSize by mutableStateOf(1)
+        var selectedSize by mutableIntStateOf(1)
         var cameraMode by mutableStateOf(false)
         var sampleMode by mutableStateOf(false)
-        var radiusMeters by mutableStateOf(4f)
-        var strengthFraction by mutableStateOf(0.25f)
+        var radiusMeters by mutableFloatStateOf(4f)
+        var strengthFraction by mutableFloatStateOf(0.25f)
         val captured = mutableListOf<UiInteractionSound>()
         val haptics = mutableListOf<HapticEffect>()
 
@@ -536,7 +537,7 @@ class TerrainSculptStudioComposeRobolectricTest {
         var observedLook: ResolvedLook? = null
         var cameraMode by mutableStateOf(false)
         var sampleMode by mutableStateOf(false)
-        var brushSize by mutableStateOf(1)
+        var brushSize by mutableIntStateOf(1)
         var undoClicks = 0
         var closeClicks = 0
 

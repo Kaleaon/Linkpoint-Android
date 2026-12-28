@@ -35,8 +35,8 @@ object SafOutputStreamScanner {
         "app/linkpoint/viewer/ui/DestinationScreens.kt" to 1,
         // SnapshotCapture.saveImageToMediaStore (MediaStore.Images IS_PENDING=1)
         "app/linkpoint/viewer/world/SnapshotCapture.kt" to 1,
-        // ViewportVideoRecorder.saveVideoFileToMediaStore (MediaStore.Video IS_PENDING=1)
-        "app/linkpoint/viewer/world/ViewportVideoRecorder.kt" to 1,
+        // ViewportVideoMediaStore.saveVideoFileToMediaStore (MediaStore.Video IS_PENDING=1)
+        "app/linkpoint/viewer/world/ViewportVideoMediaAndCapabilities.kt" to 1,
     )
 
     private val OPEN_OUTPUT_STREAM_CALL_REGEX = Regex("""\bopenOutputStream\s*\(""")

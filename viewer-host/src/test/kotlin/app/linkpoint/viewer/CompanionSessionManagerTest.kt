@@ -23,8 +23,11 @@ import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.data.SavedAccountProfile
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -1704,5 +1707,165 @@ class CompanionSessionManagerTest {
         setSessionFlow(session, "_agentPaused", false)
         runCurrent()
         assertEquals(countAfterDisconnect, listener.activeCounts.size)
+    }
+
+    @Test
+    fun normalizedIdentityStaticHelperMatchesProfileAndPrimaryCollisionChecks() = runTest(UnconfinedTestDispatcher()) {
+        val staticScope = SavedAccountProfile.normalizedIdentity("  ${Grid.AGNI.key.uppercase()} ", "  aria.trader  ")
+        assertEquals(profileAria.normalizedIdentity(), staticScope)
+
+        var activePrimary = ""
+        val manager = createManager(
+            testScope = this,
+            primaryScope = { activePrimary },
+        )
+
+        // When primary is idle (""), any saved account can start as a companion.
+        val startedWhileIdle = manager.startCompanion(
+            profile = profileAria,
+            grid = Grid.AGNI,
+            password = "secret",
+            mfaHash = "",
+            tosAccepted = true,
+        )
+        assertTrue(startedWhileIdle is CompanionStartResult.Started)
+        manager.disconnectCompanion(staticScope)
+
+        // When primary scope is populated via the static helper, collision checks reject start/reconnect.
+        activePrimary = SavedAccountProfile.normalizedIdentity(Grid.AGNI.key, "Aria.Trader")
+        assertEquals(
+            CompanionStartResult.MatchesPrimaryAccount,
+            manager.startCompanion(
+                profile = profileAria,
+                grid = Grid.AGNI,
+                password = "secret",
+                mfaHash = "",
+                tosAccepted = true,
+            ),
+        )
+        assertEquals(
+            CompanionStartResult.MatchesPrimaryAccount,
+            manager.reconnectCompanion(
+                profile = profileAria,
+                grid = Grid.AGNI,
+                password = "secret",
+                mfaHash = "",
+                tosAccepted = true,
+            ),
+        )
+    }
+
+    @Test
+    fun disconnectCompanionAwaitsLogoutAndCleansUpOnCancellation() = runTest(UnconfinedTestDispatcher()) {
+        val createdSessions = LinkedHashMap<String, ViewerSession>()
+        val manager = createManager(
+            testScope = this,
+            createdSessions = createdSessions,
+            loginAction = { _, _, _, _, _ -> fakeLoginResult() },
+            connectAction = { session, _, _, _ ->
+                setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            },
+        )
+
+        val ariaScope = profileAria.normalizedIdentity()
+        val kaiScope = profileKai.normalizedIdentity()
+        assertTrue(manager.startCompanion(profileAria, Grid.AGNI, "secret", "", tosAccepted = true) is CompanionStartResult.Started)
+        assertTrue(manager.startCompanion(profileKai, Grid.AGNI, "secret", "", tosAccepted = true) is CompanionStartResult.Started)
+        runCurrent()
+
+        val ariaSession = requireNotNull(createdSessions[ariaScope])
+        val kaiSession = requireNotNull(createdSessions[kaiScope])
+        assertEquals(ConnectionState.CONNECTED, ariaSession.state.value)
+        assertEquals(ConnectionState.CONNECTED, kaiSession.state.value)
+
+        // Case 1: disconnectCompanion suspends until logoutDone completes.
+        val kaiDisconnectJob = launch { manager.disconnectCompanion(kaiScope) }
+        runCurrent()
+        assertFalse(manager.isMonitoring(kaiScope))
+        assertEquals(ConnectionState.LOGGING_OUT, kaiSession.state.value)
+        assertTrue("disconnectCompanion should still be awaiting session.logout()", kaiDisconnectJob.isActive)
+
+        val kaiLogoutDone = readSessionLogoutDone(kaiSession)
+        assertNotNull(kaiLogoutDone)
+        val _ = kaiLogoutDone!!.complete(Unit)
+        kaiDisconnectJob.join()
+        assertEquals(ConnectionState.DISCONNECTED, kaiSession.state.value)
+
+        // Case 2: Canceling while awaiting logout rethrows CancellationException cleanly.
+        val ariaDisconnectJob = launch { manager.disconnectCompanion(ariaScope) }
+        runCurrent()
+        assertFalse(manager.isMonitoring(ariaScope))
+        assertEquals(ConnectionState.LOGGING_OUT, ariaSession.state.value)
+        assertTrue(ariaDisconnectJob.isActive)
+
+        ariaDisconnectJob.cancelAndJoin()
+        assertTrue(ariaDisconnectJob.isCancelled)
+    }
+
+    @Test
+    fun wakeScheduledAutoReconnectsAndAwaitRefreshesAggregateStateSynchronouslyWithoutRunCurrent() = runTest(StandardTestDispatcher()) {
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        val elapsed = java.util.concurrent.atomic.AtomicLong(100_000L)
+        val ariaScope = profileAria.normalizedIdentity()
+        val kaiScope = profileKai.normalizedIdentity()
+
+        val manager = createManager(
+            testScope = this,
+            createdSessions = sessions,
+            networkMonitor = monitor,
+            credentialsProvider = {
+                CompanionReconnectCredentials(Grid.AGNI, "secret", "", true)
+            },
+            loginAction = { _, _, _, _, _ -> fakeLoginResult() },
+            connectAction = { session, _, _, _ ->
+                setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            },
+            completePendingPauseAction = {},
+            reconnectDelayCalculator = { 20_000L },
+            monotonicClock = elapsed::get,
+        )
+
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        val _ = manager.startCompanion(profileKai, Grid.AGNI, "secret", "", true)
+        runCurrent()
+
+        val ariaSession = requireNotNull(sessions[ariaScope])
+        val kaiSession = requireNotNull(sessions[kaiScope])
+
+        // Disconnect Aria at t=100_000ms (deadline = 120_000ms) and Kai at t=110_000ms (deadline = 130_000ms).
+        setSessionFlow(ariaSession, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+        elapsed.set(110_000L)
+        setSessionFlow(kaiSession, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+
+        val initialScheduled = manager.companionAutoReconnectState.value as AutoReconnectState.Scheduled
+        assertEquals(120_000L, initialScheduled.scheduledDeadlineElapsedMs)
+
+        // At Aria's deadline, wakeScheduledAutoReconnectsAndAwait() must publish Kai's 130_000ms
+        // deadline synchronously before returning (without a trailing runCurrent()).
+        elapsed.set(120_000L)
+        assertTrue(manager.wakeScheduledAutoReconnectsAndAwait(timeoutMs = 3_500L))
+        val afterFirstWake = manager.companionAutoReconnectState.value as AutoReconnectState.Scheduled
+        assertEquals(130_000L, afterFirstWake.scheduledDeadlineElapsedMs)
+
+        // At Kai's deadline, waking Kai must clear the Scheduled aggregate state synchronously
+        // before returning (without a trailing runCurrent()).
+        elapsed.set(130_000L)
+        assertTrue(manager.wakeScheduledAutoReconnectsAndAwait(timeoutMs = 3_500L))
+        assertFalse(manager.companionAutoReconnectState.value is AutoReconnectState.Scheduled)
+
+        manager.disconnectAll()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun readSessionLogoutDone(session: ViewerSession): CompletableDeferred<Unit>? {
+        val worldStateField = ViewerSession::class.java.getDeclaredField("worldState")
+        worldStateField.isAccessible = true
+        val worldState = worldStateField.get(session) ?: return null
+        val logoutDoneField = worldState.javaClass.getDeclaredField("logoutDone")
+        logoutDoneField.isAccessible = true
+        return logoutDoneField.get(worldState) as? CompletableDeferred<Unit>
     }
 }

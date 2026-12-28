@@ -882,6 +882,7 @@
         <item quantity="other">他 %1$d 件</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">権限検索をクリア</string>
+    <string name="group_role_abilities_search_label">役割の権限を検索</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="other">%1$d 件の権限を検索…</item>
     </plurals>
@@ -991,6 +992,7 @@
     <string name="hop_itinerary_name_label">ツアー名</string>
     <string name="hop_itinerary_new_tour">新規ツアー</string>
     <string name="hop_itinerary_no_stops_hint">お気に入り、ランドマーク、履歴、SLURL入力、またはカレンダーのリマインダーから追加してください。</string>
+    <string name="hop_itinerary_no_stops_title">経由地がありません</string>
     <string name="hop_itinerary_progress_summary">訪問済み: %1$d/%2$d · 保留: %3$d</string>
     <string name="hop_itinerary_queued_for_login_status">ツアー %1$s を次回ログイン時のインポート待機列に追加しました (スポット: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">ホップツアー名を変更</string>
@@ -1006,6 +1008,57 @@
     <string name="hover_height_decrease_cd">0.01メートルのホバー高さを下げる</string>
     <string name="hover_height_increase_cd">上昇のホバーの高さ 0.01メートル</string>
     <string name="hover_height_reset">リセット</string>
+    <string name="hud_toolbar_action_ao">アニメーション上書き</string>
+    <string name="hud_toolbar_action_build_studio">ビルドスタジオ</string>
+    <string name="hud_toolbar_action_cam">カメラ</string>
+    <string name="hud_toolbar_action_eep">環境</string>
+    <string name="hud_toolbar_action_fly">飛行</string>
+    <string name="hud_toolbar_action_friends">フレンド</string>
+    <string name="hud_toolbar_action_gestures">ジェスチャー</string>
+    <string name="hud_toolbar_action_groups">グループ</string>
+    <string name="hud_toolbar_action_inventory">インベントリ</string>
+    <string name="hud_toolbar_action_mini_map">ミニマップ</string>
+    <string name="hud_toolbar_action_outfits">アウトフィット</string>
+    <string name="hud_toolbar_action_phototools">フォトツール</string>
+    <string name="hud_toolbar_action_places">場所</string>
+    <string name="hud_toolbar_action_poser">アバターポーザー</string>
+    <string name="hud_toolbar_action_posture">姿勢</string>
+    <string name="hud_toolbar_action_radar">周辺レーダー</string>
+    <string name="hud_toolbar_action_script_debug">スクリプトデバッグ</string>
+    <string name="hud_toolbar_action_sit">座る</string>
+    <string name="hud_toolbar_action_snapshot">スナップショット</string>
+    <string name="hud_toolbar_action_teleport_home">ホームへテレポート</string>
+    <string name="hud_toolbar_action_terrain">地形</string>
+    <string name="hud_toolbar_action_world_map">ワールドマップ</string>
+    <string name="hud_toolbar_action_worn_huds">装着中のHUD</string>
+    <string name="hud_toolbar_active_section_header">%1$sドックで有効 (%2$d)</string>
+    <string name="hud_toolbar_add_action_cd">%1$sをドックに追加</string>
+    <string name="hud_toolbar_available_section_header">利用可能なアクション</string>
+    <string name="hud_toolbar_button_style_label">ボタンスタイル</string>
+    <string name="hud_toolbar_buttons_title">ツールバーボタン</string>
+    <string name="hud_toolbar_close_cd">ツールバーボタンのカスタマイズを閉じる</string>
+    <string name="hud_toolbar_customize_button">ツールバーボタンをカスタマイズ</string>
+    <string name="hud_toolbar_dock_bottom">下部</string>
+    <string name="hud_toolbar_dock_capacity_full">上限 (%1$d/%2$d)</string>
+    <string name="hud_toolbar_dock_left">左</string>
+    <string name="hud_toolbar_dock_right">右</string>
+    <string name="hud_toolbar_dock_selector_cd">ツールバードック位置</string>
+    <string name="hud_toolbar_empty_dock">このドックにはまだボタンがありません。下のアクションをタップして追加してください。</string>
+    <string name="hud_toolbar_long_press_hint">ツールバーボタンのオプション</string>
+    <string name="hud_toolbar_menu_icons_and_labels">アイコンとラベル</string>
+    <string name="hud_toolbar_menu_icons_only">アイコンのみ</string>
+    <string name="hud_toolbar_menu_remove_button">このボタンを削除</string>
+    <string name="hud_toolbar_menu_toolbar_buttons">ツールバーボタン…</string>
+    <string name="hud_toolbar_move_down_cd">%1$sを下へ移動</string>
+    <string name="hud_toolbar_move_up_cd">%1$sを上へ移動</string>
+    <string name="hud_toolbar_no_matching_actions">一致するアクションがありません</string>
+    <string name="hud_toolbar_remove_action_cd">%1$sをドックから削除</string>
+    <string name="hud_toolbar_reset_button">リセット</string>
+    <string name="hud_toolbar_reset_undo">ツールバーボタンを初期設定に戻しました</string>
+    <string name="hud_toolbar_search_clear_cd">検索をクリア</string>
+    <string name="hud_toolbar_search_placeholder">アクションを検索…</string>
+    <string name="hud_toolbar_style_icons_and_labels">アイコンとラベル</string>
+    <string name="hud_toolbar_style_icons_only">アイコンのみ</string>
     <string name="inbound_share_banner_from_app">%1$s から共有 · JPEG2000 (.j2c) 準備完了</string>
     <string name="inbound_share_banner_generic">共有画像 · JPEG2000 (.j2c) 準備完了</string>
     <plurals name="inbound_share_batch_skipped_oversized">
@@ -1170,7 +1223,7 @@
     <string name="inventory_bulk_verb_restoring">復元中</string>
     <string name="inventory_bulk_verb_sharing">シェアリング</string>
     <string name="inventory_bulk_verb_wearing">ウェアリング</string>
-    <string name="inventory_bulk_wear_add">摩耗/加えて下さい</string>
+    <string name="inventory_bulk_wear_add">着用 / 追加</string>
     <string name="inventory_clear_filters">フィルターをクリア</string>
     <string name="inventory_clipboard_bar_item">クリップボード: %1$s</string>
     <string name="inventory_clipboard_clear">消去</string>
@@ -1210,7 +1263,7 @@
     <string name="inventory_empty_library">このグリッドにはライブラリがありません。</string>
     <string name="inventory_empty_marketplace">Marketplace の出品が見つかりません。</string>
     <string name="inventory_empty_recent">最近のアイテムはまだインデックス化されていません。</string>
-    <string name="inventory_empty_worn">摩耗性や添付ファイルが見つかりません。</string>
+    <string name="inventory_empty_worn">着用中のウェアラブルや装着品が見つかりません。</string>
     <string name="inventory_filter_animations">アニメーション</string>
     <string name="inventory_filter_clothing">衣類の服</string>
     <string name="inventory_filter_copy">コピー</string>
@@ -1642,6 +1695,9 @@
     <string name="more_profile_subtitle">自己紹介、ピック、グループ、住人詳細</string>
     <string name="my_environments_active_badge">有効</string>
     <string name="my_environments_empty">読み込み済みのインベントリフォルダーに EEP 環境アセットが見つかりません。</string>
+    <string name="my_environments_empty_filtered">現在の検索やフィルターに一致する環境はありません。</string>
+    <string name="my_environments_empty_filtered_title">一致する環境がありません</string>
+    <string name="my_environments_empty_title">環境が見つかりません</string>
     <string name="my_environments_error_load_failed">設定アセットを読み込めませんでした</string>
     <string name="my_environments_filter_all">すべて</string>
     <string name="my_environments_filter_day_cycle">デイサイクル</string>
@@ -1889,6 +1945,14 @@
     <string name="outfits_diagnostics_section_title">外観診断</string>
     <string name="outfits_empty_contents">このアウトフィットにウェアラブルやアタッチメントはありません。</string>
     <string name="outfits_expand_contents_cd">アウトフィットの内容を表示</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="other">%1$d件のアウトフィット</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">すべて</string>
+    <string name="outfits_folder_tree_back_cd">%1$sに戻る</string>
+    <string name="outfits_folder_tree_empty_folder">このフォルダにはまだアウトフィットがありません。</string>
+    <string name="outfits_folder_tree_folders_section">フォルダ (%1$d)</string>
+    <string name="outfits_folder_tree_root">マイアウトフィット</string>
     <string name="outfits_hygiene_broken_links_row">リンク切れ（%1$d）</string>
     <string name="outfits_hygiene_button">整理</string>
     <string name="outfits_hygiene_button_cd">ワードローブの整理チェックを開く</string>
@@ -2412,7 +2476,7 @@
     <string name="snapshot_preview_flickr_token_expired">Flickr の認証期限が切れました。アカウントを再接続してください。</string>
     <string name="snapshot_preview_flickr_verifier_hint">自動で戻りませんでしたか？9 桁の Flickr 確認コードを入力してください。</string>
     <string name="snapshot_preview_flickr_verifier_label">確認コード</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Flickr の確認コードを入力してください。</string>
     <string name="snapshot_preview_flickr_verify_action">サインインを完了</string>
     <string name="snapshot_preview_freeze_frame_label">フリーズフレーム</string>
@@ -2473,8 +2537,9 @@
     <string name="snapshot_preview_uploading">スナップショットをフォトアルバムにアップロード…</string>
     <string name="social_identity_alt_of_badge">%1$s のサブ垢</string>
     <string name="social_identity_alt_single_badge">リンク済みサブ垢 1件</string>
-    <string name="social_identity_alts_count_badge">リンク済みサブ垢 %1$d件</string>
-    <string name="social_identity_encounter_history_section">遭遇履歴</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="other">リンク済みサブ垢 %1$d件</item>
+    </plurals>
     <string name="social_identity_link_alt_action">サブ垢をリンク</string>
     <string name="social_identity_link_alt_dialog_title">%1$s にサブ垢をリンク</string>
     <string name="social_identity_link_alt_empty">リンク可能な一致する住人がいません。</string>
@@ -2487,11 +2552,17 @@
     <string name="social_identity_shared_note_label">リンク済みサブ垢と共有: %1$s</string>
     <string name="social_identity_unlink_alt_action">リンク解除</string>
     <string name="social_identity_unlink_alt_cd">%1$s のリンクを解除</string>
-    <string name="social_recent_encounter_count_only">%1$d回遭遇</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="other">%1$d回遭遇</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">%1$s（%2$s）で遭遇</string>
-    <string name="social_recent_encounter_parcel_region_count">%1$s（%2$s）で遭遇 · %3$d回</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="other">%1$s（%2$s）で遭遇 · %3$d回</item>
+    </plurals>
     <string name="social_recent_encounter_region">%1$sで遭遇</string>
-    <string name="social_recent_encounter_region_count">%1$sで遭遇 · %2$d回</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="other">%1$sで遭遇 · %2$d回</item>
+    </plurals>
     <string name="sound_notif_channel_radar_alerts_desc">レーダーが検出したアバターの出入り</string>
     <string name="sound_notif_channel_radar_alerts_title">レーダー在席通知</string>
     <string name="sound_spoken_readout_channel_group_chat">グループ・会議</string>
@@ -2890,10 +2961,10 @@
     <string name="uri_object_im_owner_label">所有者</string>
     <string name="uri_object_im_teleport_cta">テレポート</string>
     <string name="uri_object_im_view_owner">プロフィール</string>
-    <string name="uri_parcel_inspector_loading">積み荷の小包の細部…</string>
+    <string name="uri_parcel_inspector_loading">区画の詳細を読み込み中…</string>
     <string name="uri_parcel_inspector_no_description">説明はありません。</string>
     <string name="uri_parcel_inspector_title">パーセル情報</string>
-    <string name="uri_parcel_inspector_unavailable">小包の詳細は読み込められません。</string>
+    <string name="uri_parcel_inspector_unavailable">区画の詳細を読み込めませんでした。</string>
     <string name="uri_routine_confirm_body">%1$s から起動されたこのルーチンを実行する前に確認してください:</string>
     <string name="uri_routine_confirm_run">ルーチンを実行</string>
     <string name="uri_routine_confirm_steps_header">ステップ (%1$d)</string>
@@ -3045,7 +3116,6 @@
     <string name="world_quick_prefs_catalog_subtitle">厳選されたビューアー操作をクイック設定の上部にピン留めします。</string>
     <string name="world_quick_prefs_catalog_title">設定を追加</string>
     <string name="world_quick_prefs_catalog_type_choice">選択</string>
-    <string name="world_quick_prefs_catalog_type_slider">スライダー</string>
     <string name="world_quick_prefs_catalog_type_slider_range">スライダー · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">トグル</string>
     <string name="world_quick_prefs_edit_add_setting">設定を追加</string>
@@ -3070,7 +3140,9 @@
     <string name="world_quick_prefs_edit_reset_confirm_title">クイック設定のレイアウトをリセットしますか？</string>
     <string name="world_quick_prefs_edit_sections_header">セクション</string>
     <string name="world_quick_prefs_edit_show_section_cd">%1$s セクションを表示</string>
-    <string name="world_quick_prefs_edit_subtitle">レイアウト編集中 · %1$d 件ピン留め</string>
+    <plurals name="world_quick_prefs_edit_subtitle">
+        <item quantity="other">レイアウト編集中 · %1$d 件ピン留め</item>
+    </plurals>
     <string name="world_quick_prefs_empty_hidden_hint">すべてのクイック設定セクションが非表示です。「編集」をタップしてカスタマイズするか既定値に戻してください。</string>
     <string name="world_quick_prefs_section_audio">オーディオとチャイム</string>
     <string name="world_quick_prefs_section_beacons">ビーコンとハイライト</string>

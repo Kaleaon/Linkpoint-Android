@@ -922,6 +922,7 @@
         <item quantity="other">+%1$d mais</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">Limpar busca de permissões</string>
+    <string name="group_role_abilities_search_label">Pesquisar habilidades do cargo</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">Buscar em %1$d permissão…</item>
         <item quantity="many">Buscar em %1$d permissões…</item>
@@ -1041,6 +1042,7 @@
     <string name="hop_itinerary_name_label">Nome do roteiro</string>
     <string name="hop_itinerary_new_tour">Novo roteiro</string>
     <string name="hop_itinerary_no_stops_hint">Adicione paradas de Favoritos, Marcos, Histórico, entrada SLURL ou lembretes do Calendário.</string>
+    <string name="hop_itinerary_no_stops_title">Nenhuma parada ainda</string>
     <string name="hop_itinerary_progress_summary">Visitadas: %1$d/%2$d · Adiadas: %3$d</string>
     <string name="hop_itinerary_queued_for_login_status">Roteiro %1$s na fila para o próximo login (paradas: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">Renomear roteiro</string>
@@ -1056,6 +1058,57 @@
     <string name="hover_height_decrease_cd">Mais baixo a altura do hover por 0,01 metros.</string>
     <string name="hover_height_increase_cd">Aumente a altura do hover em 0,01 metros.</string>
     <string name="hover_height_reset">Reiniciar</string>
+    <string name="hud_toolbar_action_ao">Substituição de animação</string>
+    <string name="hud_toolbar_action_build_studio">Estúdio de construção</string>
+    <string name="hud_toolbar_action_cam">Câmera</string>
+    <string name="hud_toolbar_action_eep">Ambiente</string>
+    <string name="hud_toolbar_action_fly">Voar</string>
+    <string name="hud_toolbar_action_friends">Amigos</string>
+    <string name="hud_toolbar_action_gestures">Gestos</string>
+    <string name="hud_toolbar_action_groups">Grupos</string>
+    <string name="hud_toolbar_action_inventory">Inventário</string>
+    <string name="hud_toolbar_action_mini_map">Minimapa</string>
+    <string name="hud_toolbar_action_outfits">Trajes</string>
+    <string name="hud_toolbar_action_phototools">Ferramentas de foto</string>
+    <string name="hud_toolbar_action_places">Lugares</string>
+    <string name="hud_toolbar_action_poser">Posador de avatar</string>
+    <string name="hud_toolbar_action_posture">Postura</string>
+    <string name="hud_toolbar_action_radar">Radar próximo</string>
+    <string name="hud_toolbar_action_script_debug">Depurar scripts</string>
+    <string name="hud_toolbar_action_sit">Sentar</string>
+    <string name="hud_toolbar_action_snapshot">Captura</string>
+    <string name="hud_toolbar_action_teleport_home">Teleportar para casa</string>
+    <string name="hud_toolbar_action_terrain">Terreno</string>
+    <string name="hud_toolbar_action_world_map">Mapa do mundo</string>
+    <string name="hud_toolbar_action_worn_huds">HUDs vestidos</string>
+    <string name="hud_toolbar_active_section_header">ATIVOS NA BARRA %1$s (%2$d)</string>
+    <string name="hud_toolbar_add_action_cd">Adicionar %1$s à barra</string>
+    <string name="hud_toolbar_available_section_header">AÇÕES DISPONÍVEIS</string>
+    <string name="hud_toolbar_button_style_label">Estilo do botão</string>
+    <string name="hud_toolbar_buttons_title">Botões da barra de ferramentas</string>
+    <string name="hud_toolbar_close_cd">Fechar personalizador de botões</string>
+    <string name="hud_toolbar_customize_button">Personalizar botões da barra</string>
+    <string name="hud_toolbar_dock_bottom">Inferior</string>
+    <string name="hud_toolbar_dock_capacity_full">Cheio (%1$d/%2$d)</string>
+    <string name="hud_toolbar_dock_left">Esquerda</string>
+    <string name="hud_toolbar_dock_right">Direita</string>
+    <string name="hud_toolbar_dock_selector_cd">Borda da barra de ferramentas</string>
+    <string name="hud_toolbar_empty_dock">Nenhum botão nesta barra ainda. Toque em uma ação abaixo para adicionar.</string>
+    <string name="hud_toolbar_long_press_hint">Opções do botão da barra</string>
+    <string name="hud_toolbar_menu_icons_and_labels">Ícones e rótulos</string>
+    <string name="hud_toolbar_menu_icons_only">Somente ícones</string>
+    <string name="hud_toolbar_menu_remove_button">Remover este botão</string>
+    <string name="hud_toolbar_menu_toolbar_buttons">Botões da barra de ferramentas…</string>
+    <string name="hud_toolbar_move_down_cd">Mover %1$s para baixo</string>
+    <string name="hud_toolbar_move_up_cd">Mover %1$s para cima</string>
+    <string name="hud_toolbar_no_matching_actions">Nenhuma ação correspondente</string>
+    <string name="hud_toolbar_remove_action_cd">Remover %1$s da barra</string>
+    <string name="hud_toolbar_reset_button">Redefinir</string>
+    <string name="hud_toolbar_reset_undo">Botões da barra redefinidos para o padrão</string>
+    <string name="hud_toolbar_search_clear_cd">Limpar busca</string>
+    <string name="hud_toolbar_search_placeholder">Buscar ações…</string>
+    <string name="hud_toolbar_style_icons_and_labels">Ícones e rótulos</string>
+    <string name="hud_toolbar_style_icons_only">Somente ícones</string>
     <string name="inbound_share_banner_from_app">Compartilhado de %1$s · Pronto para JPEG2000 (.j2c)</string>
     <string name="inbound_share_banner_generic">Imagem compartilhada · Pronta para JPEG2000 (.j2c)</string>
     <plurals name="inbound_share_batch_skipped_oversized">
@@ -1780,6 +1833,9 @@
     <string name="more_profile_subtitle">Biografia, destaques, grupos e detalhes do residente</string>
     <string name="my_environments_active_badge">Ativo</string>
     <string name="my_environments_empty">Nenhum recurso de ambiente EEP encontrado nas pastas carregadas do inventário.</string>
+    <string name="my_environments_empty_filtered">Nenhum ambiente corresponde à sua busca ou filtro atual.</string>
+    <string name="my_environments_empty_filtered_title">Nenhum ambiente correspondente</string>
+    <string name="my_environments_empty_title">Nenhum ambiente encontrado</string>
     <string name="my_environments_error_load_failed">Falha ao carregar o recurso de configurações</string>
     <string name="my_environments_filter_all">Todos</string>
     <string name="my_environments_filter_day_cycle">Ciclo diário</string>
@@ -2037,6 +2093,16 @@
     <string name="outfits_diagnostics_section_title">Diagnóstico de aparência</string>
     <string name="outfits_empty_contents">Nenhum vestível ou anexo neste visual.</string>
     <string name="outfits_expand_contents_cd">Mostrar conteúdo do visual</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="one">%1$d look</item>
+        <item quantity="many">%1$d looks</item>
+        <item quantity="other">%1$d looks</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">Todos</string>
+    <string name="outfits_folder_tree_back_cd">Voltar para %1$s</string>
+    <string name="outfits_folder_tree_empty_folder">Ainda não há looks nesta pasta.</string>
+    <string name="outfits_folder_tree_folders_section">Pastas (%1$d)</string>
+    <string name="outfits_folder_tree_root">Meus looks</string>
     <string name="outfits_hygiene_broken_links_row">Links quebrados (%1$d)</string>
     <string name="outfits_hygiene_button">Manutenção</string>
     <string name="outfits_hygiene_button_cd">Abrir auditoria do guarda-roupa</string>
@@ -2600,7 +2666,7 @@
     <string name="snapshot_preview_flickr_token_expired">A autorização do Flickr expirou. Reconecte sua conta.</string>
     <string name="snapshot_preview_flickr_verifier_hint">Não retornou automaticamente? Digite o código de verificação de 9 dígitos do Flickr.</string>
     <string name="snapshot_preview_flickr_verifier_label">Código de verificação</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Digite o código de verificação do Flickr.</string>
     <string name="snapshot_preview_flickr_verify_action">Concluir login</string>
     <string name="snapshot_preview_freeze_frame_label">Congelar quadro</string>
@@ -2661,8 +2727,11 @@
     <string name="snapshot_preview_uploading">Enviando fotos para o álbum de fotos…</string>
     <string name="social_identity_alt_of_badge">Alt de %1$s</string>
     <string name="social_identity_alt_single_badge">1 alt vinculado</string>
-    <string name="social_identity_alts_count_badge">%1$d alts vinculados</string>
-    <string name="social_identity_encounter_history_section">Histórico de encontros</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="one">%1$d alt vinculado</item>
+        <item quantity="many">%1$d alts vinculados</item>
+        <item quantity="other">%1$d alts vinculados</item>
+    </plurals>
     <string name="social_identity_link_alt_action">Vincular alt</string>
     <string name="social_identity_link_alt_dialog_title">Vincular alt a %1$s</string>
     <string name="social_identity_link_alt_empty">Nenhum residente correspondente disponível para vincular.</string>
@@ -2675,11 +2744,23 @@
     <string name="social_identity_shared_note_label">Compartilhada de um alt vinculado: %1$s</string>
     <string name="social_identity_unlink_alt_action">Desvincular</string>
     <string name="social_identity_unlink_alt_cd">Desvincular %1$s</string>
-    <string name="social_recent_encounter_count_only">Encontrado %1$d vezes</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="one">Encontrado %1$d vez</item>
+        <item quantity="many">Encontrado %1$d vezes</item>
+        <item quantity="other">Encontrado %1$d vezes</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">Encontrado em %1$s, %2$s</string>
-    <string name="social_recent_encounter_parcel_region_count">Encontrado em %1$s, %2$s · %3$d vezes</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="one">Encontrado em %1$s, %2$s · %3$d vez</item>
+        <item quantity="many">Encontrado em %1$s, %2$s · %3$d vezes</item>
+        <item quantity="other">Encontrado em %1$s, %2$s · %3$d vezes</item>
+    </plurals>
     <string name="social_recent_encounter_region">Encontrado em %1$s</string>
-    <string name="social_recent_encounter_region_count">Encontrado em %1$s · %2$d vezes</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="one">Encontrado em %1$s · %2$d vez</item>
+        <item quantity="many">Encontrado em %1$s · %2$d vezes</item>
+        <item quantity="other">Encontrado em %1$s · %2$d vezes</item>
+    </plurals>
     <string name="sound_notif_channel_radar_alerts_desc">Chegadas e saídas de avatares detectadas pelo radar</string>
     <string name="sound_notif_channel_radar_alerts_title">Presença do radar</string>
     <string name="sound_spoken_readout_channel_group_chat">Grupos e conferências</string>
@@ -3100,10 +3181,10 @@
     <string name="uri_object_im_owner_label">Proprietário</string>
     <string name="uri_object_im_teleport_cta">Teleportar</string>
     <string name="uri_object_im_view_owner">Perfil</string>
-    <string name="uri_parcel_inspector_loading">Carregando detalhes de encomendas…</string>
+    <string name="uri_parcel_inspector_loading">Carregando detalhes da parcela…</string>
     <string name="uri_parcel_inspector_no_description">Sem descrição.</string>
     <string name="uri_parcel_inspector_title">Informação do Parcel</string>
-    <string name="uri_parcel_inspector_unavailable">Os detalhes do pacote não puderam ser carregados.</string>
+    <string name="uri_parcel_inspector_unavailable">Não foi possível carregar os detalhes da parcela.</string>
     <string name="uri_routine_confirm_body">Confirme antes de executar esta rotina acionada por %1$s:</string>
     <string name="uri_routine_confirm_run">Executar rotina</string>
     <string name="uri_routine_confirm_steps_header">Etapas (%1$d)</string>
@@ -3257,7 +3338,6 @@
     <string name="world_quick_prefs_catalog_subtitle">Fixe controles selecionados do visualizador no topo das Preferências rápidas.</string>
     <string name="world_quick_prefs_catalog_title">Adicionar configuração</string>
     <string name="world_quick_prefs_catalog_type_choice">Escolha</string>
-    <string name="world_quick_prefs_catalog_type_slider">Controle deslizante</string>
     <string name="world_quick_prefs_catalog_type_slider_range">Controle deslizante · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">Alternador</string>
     <string name="world_quick_prefs_edit_add_setting">Adicionar configuração</string>
@@ -3282,7 +3362,11 @@
     <string name="world_quick_prefs_edit_reset_confirm_title">Redefinir layout das Preferências rápidas?</string>
     <string name="world_quick_prefs_edit_sections_header">SEÇÕES</string>
     <string name="world_quick_prefs_edit_show_section_cd">Mostrar seção %1$s</string>
-    <string name="world_quick_prefs_edit_subtitle">Editando layout · %1$d fixados</string>
+    <plurals name="world_quick_prefs_edit_subtitle">
+        <item quantity="one">Editando layout · %1$d fixado</item>
+        <item quantity="many">Editando layout · %1$d fixados</item>
+        <item quantity="other">Editando layout · %1$d fixados</item>
+    </plurals>
     <string name="world_quick_prefs_empty_hidden_hint">Todas as seções das Preferências rápidas estão ocultas. Toque em Editar para personalizar ou restaurar os padrões.</string>
     <string name="world_quick_prefs_section_audio">Áudio e toques</string>
     <string name="world_quick_prefs_section_beacons">Sinalizadores e destaques</string>

@@ -57,7 +57,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -243,10 +246,16 @@ internal fun AppearanceTexturePickerDialog(
     ) {
         Column(modifier = Modifier.fillMaxWidth().weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             if (inventoryTextures.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.settings_outfits_appearance_no_inventory_textures),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                LinkpointStateBlock(
+                    kind = StateBlockKind.EMPTY,
+                    surface = StateBlockSurface.INLINE,
+                    icon = LinkpointIcons.Inventory.Texture,
+                    title = stringResource(R.string.settings_outfits_appearance_no_inventory_textures_title),
+                    message = stringResource(R.string.settings_outfits_appearance_no_inventory_textures),
+                    scrollable = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("appearance_picker_textures_empty"),
                 )
             } else {
                 LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 220.dp)) {
@@ -449,6 +458,19 @@ internal fun LazyGridScope.outfitsReconnectingBannerItem(isConnected: Boolean) {
         item(key = "outfits_reconnecting_banner", span = { GridItemSpan(maxLineSpan) }) {
             SimulatorReconnectingBanner(testTag = "outfits_reconnecting_banner")
         }
+    }
+}
+
+internal fun syncWearableTintBomPreview(
+    host: ViewerHost,
+    state: BodyShapeEditorState,
+    slot: WearableType,
+    itemId: UUID?,
+) {
+    if (state.isSlotDirty(slot, itemId)) {
+        host.appearanceBomPreview.previewWearableChannels(slot)
+    } else {
+        host.appearanceBomPreview.clearForWearableType(slot, recompositeRemainingDirty = true)
     }
 }
 

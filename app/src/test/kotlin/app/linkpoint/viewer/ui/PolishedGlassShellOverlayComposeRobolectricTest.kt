@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -2296,7 +2297,7 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         val viewportHeight = 915.dp
         val inventoryShortLabel = app.getString(NavDestination.INVENTORY.compactShortLabelRes)
         val inventoryFullLabel = app.getString(NavDestination.INVENTORY.labelRes)
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current

@@ -251,7 +251,7 @@ internal fun HeaderActionIcons(
             val pocketModeEnabled by host.pocketModeEnabled.collectAsStateWithLifecycle()
             if (pocketModeEnabled) {
                 PocketModeHeaderPill(
-                    compact = false,
+                    compact = collapseSecondary,
                     onClick = {
                         host.setPocketModeEnabled(false)
                     },

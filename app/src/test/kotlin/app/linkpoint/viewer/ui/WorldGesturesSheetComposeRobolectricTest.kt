@@ -3,6 +3,9 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -267,5 +270,31 @@ class WorldGesturesSheetComposeRobolectricTest {
             "Expected Quick bar ($quickBounds) to remain unclipped within 200.dp",
             quickBounds.right <= 200.dp + 1.dp,
         )
+    }
+
+    // Mirror c1172 / iOS s2097: world-gestures status error is a
+    // ThemedInline ERROR banner (assertive, no bottom action),
+    // dismissible via its trailing action, tag kept.
+    @Test
+    fun actionErrorBannerDisplaysAndDismissesCleanly() {
+        val (active, inv) = sampleData()
+        var errorMessage by mutableStateOf<String?>("Could not play gesture.")
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldGesturesSheetContent(
+                    activeGestures = active,
+                    inventoryGestures = inv,
+                    actionError = errorMessage,
+                    onDismissActionError = { errorMessage = null },
+                    embeddedInSheet = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_gestures_action_error_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Could not play gesture.").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_gestures_action_error_dismiss").performClick()
+        composeRule.onNodeWithTag("world_gestures_action_error_banner").assertDoesNotExist()
     }
 }

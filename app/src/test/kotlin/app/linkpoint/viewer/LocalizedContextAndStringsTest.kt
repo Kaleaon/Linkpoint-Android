@@ -657,7 +657,6 @@ class LocalizedContextAndStringsTest {
     @Test
     fun auditedUiScreenStringKeysExistInAllSupportedLocales() {
         val repoRoot = resolveRepoRoot()
-        val mainSrc = File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer")
         val resDir = File(repoRoot, "app/src/main/res")
 
         val baseXml = loadLocaleStringsXml(File(resDir, "values"))
@@ -669,7 +668,7 @@ class LocalizedContextAndStringsTest {
 
         val missing = mutableListOf<String>()
         for (relPath in AUDITED_UI_SCREEN_FILES) {
-            val src = readSource(File(mainSrc, relPath))
+            val src = readSource(resolveViewerSource(repoRoot, relPath))
             val referencedKeys = extractMatches(STRING_REF_PATTERN, src)
             for (key in referencedKeys) {
                 for (folder in SUPPORTED_LOCALE_FOLDERS) {
@@ -975,6 +974,7 @@ class LocalizedContextAndStringsTest {
             File(repoRoot, "media-audio/src/main/kotlin/app/linkpoint/viewer/$relPath"),
             File(repoRoot, "viewer-data/src/main/kotlin/app/linkpoint/viewer/$relPath"),
             File(repoRoot, "viewer-host/src/main/kotlin/app/linkpoint/viewer/$relPath"),
+            File(repoRoot, "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/$relPath"),
         )
         return candidates.firstOrNull { it.isFile } ?: candidates.first()
     }
@@ -1027,7 +1027,12 @@ class LocalizedContextAndStringsTest {
             "ui/ChatScreen.kt",
             "ui/ConferenceConversation.kt",
             "ui/GroupsChat.kt",
-            "ui/components/AccessibleControls.kt",
+            "ui/components/AccessibleControlDefaults.kt",
+            "ui/components/AccessibleEntityStatusControls.kt",
+            "ui/components/AccessibleFocusAndTextField.kt",
+            "ui/components/AccessiblePrecisionSliders.kt",
+            "ui/components/AccessibleSemanticsAndAnnouncers.kt",
+            "ui/components/AccessibleToggleAndMenuControls.kt",
             "ui/components/AccessibleModalOverlayHost.kt",
             "ui/components/ThemedInlineStatusBanner.kt",
             "ui/components/HoldActionAccessibility.kt",
@@ -1044,6 +1049,9 @@ class LocalizedContextAndStringsTest {
             "ui/InventoryActionBottomSheet.kt",
             "ui/ProfileExtrasDialog.kt",
             "ui/MapScreen.kt",
+            "ui/MapInspectorUi.kt",
+            "ui/WorldMapCanvasAndTiles.kt",
+            "ui/WorldMapLiveOverlayAndMinimap.kt",
             "ui/MapScreenDialogs.kt",
             "ui/MapInspectorSearchAndSelectionSection.kt",
             "ui/MapInspectorQuickActionsSection.kt",

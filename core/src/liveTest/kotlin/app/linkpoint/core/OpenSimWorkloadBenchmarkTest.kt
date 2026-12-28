@@ -665,8 +665,10 @@ class OpenSimWorkloadBenchmarkTest {
             if (materialIds.isNotEmpty()) {
                 val matStartNs = System.nanoTime()
                 materialIds.forEach { val _ = materials.request(it) }
-                eventually(timeoutMs = 60_000, what = "all ${materialIds.size} materials decoded") {
-                    Unit.takeIf { materialIds.all { materials.peek(it) != null || materials.failure(it) != null } }
+                withTimeout(60_000) {
+                    val _ = materials.completionRevision.first {
+                        materialIds.all { materials.peek(it) != null || materials.failure(it) != null }
+                    }
                 }
                 matDecodeNs = System.nanoTime() - matStartNs
                 matDecodeMs = LiveLatencyRecorder.nanosToElapsedMs(matDecodeNs)

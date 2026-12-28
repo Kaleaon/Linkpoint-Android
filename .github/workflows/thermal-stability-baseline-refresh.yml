@@ -2,8 +2,8 @@ name: Thermal Stability Baseline Refresh
 
 on:
   schedule:
-    # Nightly at 05:30 UTC to generate a fresh candidate thermal stability baseline artifact on main.
-    - cron: '30 5 * * *'
+    # Mon/Wed/Fri at 05:30 UTC to generate a fresh candidate thermal stability baseline artifact on main.
+    - cron: '30 5 * * 1,3,5'
   workflow_dispatch:
     inputs:
       soft_threshold_pct:
@@ -102,6 +102,7 @@ jobs:
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
+            -Dorg.gradle.unsafe.isolated-projects=false \
             --no-configuration-cache \
             --no-daemon \
             --stacktrace 2>&1 | tee build/reports/thermal-stability-gradle.log

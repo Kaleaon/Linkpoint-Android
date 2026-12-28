@@ -1,6 +1,10 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.FilamentDepthOfFieldPlan
+import app.linkpoint.core.scene.FilamentPostProcessPlan
+import app.linkpoint.core.scene.FilamentQualityLevel
+import app.linkpoint.core.scene.FilamentTaaQualityPlan
 import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.viewer.world.shared.GpuMemoryBreakdown
 import app.linkpoint.viewer.world.shared.OwnedDrawnGeometryTracker
@@ -77,6 +81,7 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
     val morphTargetCache: SharedMorphTargetBufferCache<*>? = sharedAvatarMorphTargetBufferCache
 
     val shadowTargetBytes = if (includeShadowAndPassBuffers) estimateFilamentShadowTargetBytes() else 0L
+    val postTargetBytes = if (includeShadowAndPassBuffers) estimateFilamentPostTargetBytes() else 0L
     val waterReflectionTargetBytes = if (includeShadowAndPassBuffers) estimateFilamentWaterReflectionTargetBytes() else 0L
     val localProbe: LocalProbeCapturePass? = if (includeShadowAndPassBuffers) localProbeCapturePass else null
     val planarMirrorTargetBytes = if (includeShadowAndPassBuffers) estimateFilamentPlanarMirrorTargetBytes() else 0L
@@ -102,7 +107,7 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
         postPassGeometryBytes = prefilterPass?.estimatedGeometryBytes ?: 0L,
         morphTargetGeometryBytes = morphTargetCache?.estimatedGpuBytes ?: 0L,
         shadowTargetBytes = shadowTargetBytes,
-        postTargetBytes = 0L,
+        postTargetBytes = postTargetBytes,
         waterReflectionTargetBytes = waterReflectionTargetBytes,
         localProbeTargetBytes = localProbe?.allocatedTargetBytes ?: 0L,
         planarMirrorTargetBytes = planarMirrorTargetBytes,
@@ -169,4 +174,164 @@ internal fun WorldRenderer.estimateFilamentWaterReflectionTargetBytes(): Long {
     if (waterReflPass?.isReady != true || viewportWidth <= 0 || viewportHeight <= 0) return 0L
     val (ww, wh) = PlanarMirrorMath.resolveMirrorTargetSize(viewportWidth, viewportHeight)
     return ww.toLong() * wh.toLong() * 8L
+}
+
+private const val DEFAULT_RENDER_SCALE_PERCENT: Int = 100
+private const val MIN_RENDER_SCALE_PERCENT: Int = 25
+private const val HDR_COLOR_LOW_MEDIUM_BPP: Long = 4L
+private const val HDR_COLOR_HIGH_ULTRA_BPP: Long = 8L
+private const val SCENE_DEPTH_BPP: Long = 4L
+private const val SSAO_TARGET_BPP: Long = 4L
+private const val MOTION_VECTOR_BPP: Long = 4L
+private const val DEFAULT_FALLBACK_BLOOM_LEVELS: Int = 4
+private const val MAX_BLOOM_LEVELS: Int = 11
+
+/**
+ * Estimates Filament offscreen post-processing render-target VRAM bytes from retained
+ * [WorldRenderer] viewport and pass state without allocating on the render thread.
+ *
+ * Null-safe against partially initialized `Unsafe.allocateInstance` test fixtures.
+ */
+internal fun WorldRenderer.estimateFilamentPostTargetBytes(): Long {
+    val currentStats: WorldStats? = stats
+    val postProcessingEnabled: Boolean? = appliedPostProcessingEnabled
+    val postProcessPlan: FilamentPostProcessPlan? = appliedPostProcessPlan
+    val dofPlan: FilamentDepthOfFieldPlan? = appliedDofPlan
+    val taaOptions: FilamentTaaQualityPlan? = appliedResolvedTaaOptions
+    val ssaoOptions: ResolvedWorldViewSsaoOptions? = appliedResolvedSsaoOptions
+    val qualityPost: WorldRenderOptimization.QualityPostOptionsProfile? = appliedQualityPostOptions
+    return estimateFilamentPostTargetBytes(
+        viewportWidth = viewportWidth,
+        viewportHeight = viewportHeight,
+        maxRenderScalePercent = currentStats?.maxRenderScalePercent ?: DEFAULT_RENDER_SCALE_PERCENT,
+        dynamicResolutionEnabled = appliedDynamicResolutionEnabled,
+        postProcessingEnabled = postProcessingEnabled,
+        postProcessPlan = postProcessPlan,
+        bloomEnabled = appliedBloomEnabled,
+        dofEnabled = appliedDofEnabled,
+        dofPlan = dofPlan,
+        resolvedTaaOptions = taaOptions,
+        resolvedSsaoOptions = ssaoOptions,
+        qualityPostOptions = qualityPost,
+    )
+}
+
+/**
+ * Pure-Kotlin, zero-allocation VRAM estimate for Filament post-processing offscreen targets
+ * (HDR scene color, scene depth, bloom mip chain, DoF, TAA, SSAO, and SSR), following the same
+ * pixel-size accounting pattern as `GlesPostBloomPass.computeAllocatedTargetBytes`.
+ */
+internal fun estimateFilamentPostTargetBytes(
+    viewportWidth: Int,
+    viewportHeight: Int,
+    maxRenderScalePercent: Int = DEFAULT_RENDER_SCALE_PERCENT,
+    dynamicResolutionEnabled: Boolean = false,
+    postProcessingEnabled: Boolean? = null,
+    postProcessPlan: FilamentPostProcessPlan? = null,
+    bloomEnabled: Boolean = false,
+    dofEnabled: Boolean = false,
+    dofPlan: FilamentDepthOfFieldPlan? = null,
+    resolvedTaaOptions: FilamentTaaQualityPlan? = null,
+    resolvedSsaoOptions: ResolvedWorldViewSsaoOptions? = null,
+    qualityPostOptions: WorldRenderOptimization.QualityPostOptionsProfile? = null,
+): Long {
+    if (viewportWidth <= 0 || viewportHeight <= 0) return 0L
+    val postEnabled = postProcessingEnabled ?: postProcessPlan?.postProcessingEnabled ?: false
+    if (!postEnabled) return 0L
+
+    val scalePercent = if (dynamicResolutionEnabled) {
+        maxRenderScalePercent.coerceIn(MIN_RENDER_SCALE_PERCENT, DEFAULT_RENDER_SCALE_PERCENT)
+    } else {
+        DEFAULT_RENDER_SCALE_PERCENT
+    }
+    val renderWidth = ((viewportWidth.toLong() * scalePercent.toLong() + 50L) / 100L).coerceAtLeast(1L)
+    val renderHeight = ((viewportHeight.toLong() * scalePercent.toLong() + 50L) / 100L).coerceAtLeast(1L)
+    val fullPixels = renderWidth * renderHeight
+    val halfPixels = (renderWidth / 2L).coerceAtLeast(1L) * (renderHeight / 2L).coerceAtLeast(1L)
+
+    val hdrQuality = qualityPostOptions?.hdrColorBufferQuality ?: FilamentQualityLevel.MEDIUM
+    val hdrColorBpp = when (hdrQuality) {
+        FilamentQualityLevel.HIGH,
+        FilamentQualityLevel.ULTRA,
+        -> HDR_COLOR_HIGH_ULTRA_BPP
+
+        FilamentQualityLevel.LOW,
+        FilamentQualityLevel.MEDIUM,
+        -> HDR_COLOR_LOW_MEDIUM_BPP
+    }
+
+    // Main offscreen HDR scene color + depth buffers.
+    var total = fullPixels * hdrColorBpp + fullPixels * SCENE_DEPTH_BPP
+
+    // Bloom mip chain (short-edge resolution & mip levels from FilamentPostProcessPlan, or half-res fallback).
+    val effectiveBloomEnabled = bloomEnabled || postProcessPlan?.bloomEnabled == true
+    if (effectiveBloomEnabled) {
+        var mipW: Long
+        var mipH: Long
+        val levels: Int
+        if (postProcessPlan != null) {
+            if (postProcessPlan.bloomResolution > 0 && postProcessPlan.bloomLevels > 0) {
+                val shortEdge = minOf(renderWidth, renderHeight)
+                val targetShort = minOf(postProcessPlan.bloomResolution.toLong(), shortEdge).coerceAtLeast(1L)
+                mipW = if (renderWidth <= renderHeight) {
+                    targetShort
+                } else {
+                    ((renderWidth * targetShort + shortEdge / 2L) / shortEdge).coerceAtLeast(1L)
+                }
+                mipH = if (renderHeight <= renderWidth) {
+                    targetShort
+                } else {
+                    ((renderHeight * targetShort + shortEdge / 2L) / shortEdge).coerceAtLeast(1L)
+                }
+                levels = postProcessPlan.bloomLevels.coerceIn(1, MAX_BLOOM_LEVELS)
+            } else {
+                mipW = 0L
+                mipH = 0L
+                levels = 0
+            }
+        } else {
+            mipW = (renderWidth / 2L).coerceAtLeast(1L)
+            mipH = (renderHeight / 2L).coerceAtLeast(1L)
+            levels = DEFAULT_FALLBACK_BLOOM_LEVELS
+        }
+        var bloomPixels = 0L
+        for (level in 0 until levels) {
+            bloomPixels += mipW * mipH
+            if (mipW <= 2L || mipH <= 2L) break
+            mipW = (mipW / 2L).coerceAtLeast(1L)
+            mipH = (mipH / 2L).coerceAtLeast(1L)
+        }
+        total += bloomPixels * hdrColorBpp
+    }
+
+    // Depth of Field: 2 ping-pong gather targets at full (nativeResolution) or half resolution.
+    val effectiveDofEnabled = dofEnabled || dofPlan?.enabled == true
+    if (effectiveDofEnabled) {
+        val dofPixels = if (dofPlan?.nativeResolution == true) fullPixels else halfPixels
+        total += dofPixels * hdrColorBpp * 2L
+    }
+
+    // Temporal Anti-Aliasing: full-res history buffer + optional motion vectors target.
+    val effectiveTaaEnabled = resolvedTaaOptions?.enabled == true || qualityPostOptions?.taaEnabled == true
+    if (effectiveTaaEnabled) {
+        total += fullPixels * hdrColorBpp
+        if (qualityPostOptions?.taaMotionVectorsEnabled == true) {
+            total += fullPixels * MOTION_VECTOR_BPP
+        }
+    }
+
+    // SSAO: 2 RGBA8 ping-pong targets (AO + bilateral blur) at half or full resolution.
+    val effectiveSsaoEnabled = resolvedSsaoOptions?.enabled == true || qualityPostOptions?.ssaoEnabled == true
+    if (effectiveSsaoEnabled) {
+        val ssaoRes = resolvedSsaoOptions?.resolution ?: qualityPostOptions?.ssaoResolution ?: 0.5f
+        val ssaoPixels = if (ssaoRes >= 0.75f) fullPixels else halfPixels
+        total += ssaoPixels * SSAO_TARGET_BPP * 2L
+    }
+
+    // Screen-Space Reflections: half-res color reflection target.
+    if (qualityPostOptions?.ssrEnabled == true) {
+        total += halfPixels * hdrColorBpp
+    }
+
+    return total
 }

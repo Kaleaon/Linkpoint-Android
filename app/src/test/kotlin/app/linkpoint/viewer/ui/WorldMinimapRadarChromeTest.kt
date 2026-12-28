@@ -5,6 +5,7 @@ import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -433,7 +434,7 @@ class WorldMinimapRadarChromeTest {
         composeRule.setContent {
             hostView = LocalView.current
             val selfPosState = remember { mutableStateOf(Vec3(128f, 128f, 25f)) }
-            val cameraYawState = remember { mutableStateOf(0f) }
+            val cameraYawState = remember { mutableFloatStateOf(0f) }
             LinkpointTheme(palette = Palettes.byKey("midnight"), layout = activePack) {
                 WorldMinimapOverlay(
                     state = MiniMapState(visible = true, showChatRings = true),
