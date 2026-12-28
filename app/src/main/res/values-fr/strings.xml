@@ -5498,6 +5498,7 @@
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Les frais d\'envoi (L$%1$d) dépassent votre plafond L$ approuvé. Modifiez l\'élément en file d\'attente pour approuver.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Impossible de lire le fichier .pfs en file.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Synchronisation interrompue. Réessayez pour reprendre sans dupliquer les prims.</string>
+    <string name="offline_outbox_sync_error_build_linkset_warnings">La construction a été générée avec des avertissements de liaison. Certains prims n\'ont pas pu être liés ou déliés correctement. Vérifiez dans le monde ou réessayez.</string>
     <string name="offline_outbox_sync_error_build_parcel_mismatch">Vous n\'êtes pas sur la parcelle cible de cette construction en file d\'attente.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Les droits de parcelle, le Land Impact ou RLVa bloquent cette construction.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Vous n\'êtes pas dans la région cible de cette construction.</string>
@@ -10106,7 +10107,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_sgc_dialing_console_grid_link">CONSOLE DE NUMÉROTATION SGC // LIEN GRID</string>
     <string name="shell_login_show_password_cd">Afficher le mot de passe</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Connexion de la grille</string>
-    <string name="shell_login_sound">Son</string>
     <string name="shell_login_start_at">Commence par</string>
     <string name="shell_login_start_custom_placeholder">Région personnalisée ou SLurl</string>
     <string name="shell_login_start_favorites">Favoris</string>
@@ -11926,6 +11926,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="social_voice_captions_model_download_low_storage">Espace libre insuffisant pour télécharger ce pack de langue hors ligne.</string>
     <string name="social_voice_captions_model_download_metered">Le téléchargement Wi-Fi uniquement est activé sur une connexion limitée.</string>
     <string name="social_voice_captions_model_download_title">Pack hors ligne requis (%1$s → %2$s, ~%3$d Mo)</string>
+    <string name="social_voice_captions_open_settings_action">Ouvrir les paramètres</string>
     <string name="social_voice_captions_save_action">Enregistrer la transcription</string>
     <string name="social_voice_captions_save_cd">Enregistrer la transcription vocale</string>
     <string name="social_voice_captions_save_failed">Impossible d’enregistrer la transcription</string>
@@ -12381,11 +12382,9 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="tab_friends">Amis</string>
     <string name="tab_groups">Groupes</string>
     <string name="tab_inventory">Inventaire</string>
-    <string name="tab_inventory_rail">Inv.</string>
     <string name="tab_map">Carte</string>
     <string name="tab_more">Plus</string>
     <string name="tab_mute_list">Liste ignorée</string>
-    <string name="tab_mute_list_rail">Muet</string>
     <string name="tab_objects">Objets</string>
     <string name="tab_outfits">Tenues</string>
     <string name="tab_parcel">Parcelle</string>
@@ -12890,6 +12889,10 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">%1$d éléments</item>
         <item quantity="other">%1$d éléments</item>
     </plurals>
+    <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">Éléments non copiables : %1$d. Ils seront retirés de l’objet et déplacés dans votre inventaire.</string>
+    <string name="unpack_move_confirm_cancelled">Le déballage a été arrêté avant tout transfert.</string>
+    <string name="unpack_move_confirm_cta">Déplacer les éléments</string>
+    <string name="unpack_move_confirm_title">Déplacer les éléments non copiables ?</string>
     <plurals name="unpack_moved_and_returned">
         <item quantity="one">%1$d élément déplacé dans « %2$s » et boîte renvoyée dans l\'inventaire.</item>
         <item quantity="many">%1$d éléments déplacés dans « %2$s » et boîte renvoyée dans l\'inventaire.</item>

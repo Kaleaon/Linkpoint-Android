@@ -2144,6 +2144,9 @@ class ViewerSession(
 
     suspend fun joinGroup(groupId: UUID): Boolean = joinGroupImpl(groupId)
     fun requestGroupNotices(groupId: UUID) = requestGroupNoticesImpl(groupId)
+    /** Opaque generation for UI cache publication; never exposes session credentials. */
+    fun groupNoticeDigestConnectionToken(): Long? =
+        groupNoticeDigestConnectionGeneration.get().takeIf { state.value == ConnectionState.CONNECTED && !isTearingDown && circuit != null }
     fun refreshGroupNoticeDigest(throttleMs: Long = UDP_BULK_THROTTLE_MS): Boolean = refreshGroupNoticeDigestImpl(throttleMs)
     fun cancelGroupNoticeDigestRefresh() = cancelGroupNoticeDigestRefreshImpl()
     fun requestGroupNoticeBody(noticeId: UUID) = requestGroupNoticeBodyImpl(noticeId)
@@ -2317,6 +2320,15 @@ class ViewerSession(
     fun restoreInventoryItemToWorldResult(item: InventoryItem, allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld): OutfitActionResult = restoreInventoryItemToWorldResultImpl(item, allowNoCopyOverride)
     suspend fun restoreInventoryItemsToWorldResult(items: List<InventoryItem>, allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld, onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): BulkInventoryResult = restoreInventoryItemsToWorldResultImpl(items, allowNoCopyOverride, onProgress)
     suspend fun wearFolderOutfitItemsResult(folderId: UUID): OutfitActionResult = wearFolderOutfitItemsResultImpl(folderId)
+    /** A short-lived, simulator- and resident-bound handle for a confirmed bulk task transfer. */
+    interface TaskInventoryTransferFence {
+        fun isCurrent(): Boolean
+        fun copyToFolder(folderId: UUID, itemId: UUID): Boolean
+    }
+
+    fun captureTaskInventoryTransferFence(localId: Long, objectId: UUID): TaskInventoryTransferFence? =
+        captureTaskInventoryTransferFenceImpl(localId, objectId)
+
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = copyTaskInventoryToFolderImpl(localId, folderId, itemId)
     fun sendAnimations(updates: List<Pair<UUID, Boolean>>) = sendAnimationsImpl(updates)
     fun playSoundInWorld(soundId: UUID, gain: Float = 1.0f): Boolean = playSoundInWorldImpl(soundId, gain)

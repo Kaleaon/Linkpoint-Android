@@ -5383,6 +5383,7 @@
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Upload fees (L$%1$d) exceed your approved L$ cap. Edit the queued item to approve.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">The queued .pfs build file could not be read.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Build sync was interrupted. Retry to resume without duplicating prims.</string>
+    <string name="offline_outbox_sync_error_build_linkset_warnings">Build rezzed with linkset warnings. Some prims could not be linked or delinked cleanly. Review in-world or retry.</string>
     <string name="offline_outbox_sync_error_build_parcel_mismatch">You are not on the target parcel for this queued build.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Parcel permissions, land impact, or RLVa blocked this build.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">You are not in the target region for this queued build.</string>
@@ -9940,7 +9941,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_sgc_dialing_console_grid_link">SGC DIALING CONSOLE // GRID LINK</string>
     <string name="shell_login_show_password_cd">Show password</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Grid Sign-In</string>
-    <string name="shell_login_sound">Sound</string>
     <string name="shell_login_start_at">Start at</string>
     <string name="shell_login_start_custom_placeholder">Custom region or SLurl</string>
     <string name="shell_login_start_favorites">Favorites</string>
@@ -11722,6 +11722,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_voice_captions_model_download_low_storage">Not enough free storage to download this offline language pack.</string>
     <string name="social_voice_captions_model_download_metered">Wi-Fi-only downloads are enabled on a metered connection.</string>
     <string name="social_voice_captions_model_download_title">Offline language pack needed (%1$s → %2$s, ~%3$d MB)</string>
+    <string name="social_voice_captions_open_settings_action">Open Settings</string>
     <string name="social_voice_captions_save_action">Save Transcript</string>
     <string name="social_voice_captions_save_cd">Save voice transcript</string>
     <string name="social_voice_captions_save_failed">Could not save transcript</string>
@@ -12189,11 +12190,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_friends">Friends</string>
     <string name="tab_groups">Groups</string>
     <string name="tab_inventory">Inventory</string>
-    <string name="tab_inventory_rail">Inv</string>
     <string name="tab_map">Map</string>
     <string name="tab_more">More</string>
     <string name="tab_mute_list">Mute List</string>
-    <string name="tab_mute_list_rail">Muted</string>
     <string name="tab_objects">Objects</string>
     <string name="tab_outfits">Outfits</string>
     <string name="tab_parcel">Parcel</string>
@@ -12201,7 +12200,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_people_compact">People</string>
     <string name="tab_radar">Radar</string>
     <string name="tab_transactions">Transactions</string>
-    <string name="tab_transactions_rail" translatable="false">L$</string>
     <string name="tab_world">World</string>
     <string name="tab_world_rail">3D World</string>
     <string name="teleport_arrived_at">Arrived at %1$s</string>
@@ -12689,6 +12687,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
+    <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">No-copy items: %1$d. They will be removed from the object and moved to your Inventory.</string>
+    <string name="unpack_move_confirm_cancelled">Unpack stopped before any items were transferred.</string>
+    <string name="unpack_move_confirm_cta">Move items</string>
+    <string name="unpack_move_confirm_title">Move no-copy items?</string>
     <plurals name="unpack_moved_and_returned">
         <item quantity="one">Moved %1$d item into \"%2$s\" and returned the box to Inventory.</item>
         <item quantity="other">Moved %1$d items into \"%2$s\" and returned the box to Inventory.</item>

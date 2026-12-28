@@ -5176,6 +5176,7 @@
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">上传费用（L$%1$d）超出你批准的 L$ 上限。请编辑队列项以批准。</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">无法读取队列中的 .pfs 建筑文件。</string>
     <string name="offline_outbox_sync_error_build_interrupted">建筑同步已中断。重试可继续而不会重复创建图元。</string>
+    <string name="offline_outbox_sync_error_build_linkset_warnings">建筑已生成，但存在链接集警告。部分图元未能正确链接或取消链接。请在世界内检查或重试。</string>
     <string name="offline_outbox_sync_error_build_parcel_mismatch">你当前不在该排队建筑的目标地块上。</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">地块权限、土地影响或 RLVa 阻止了此建筑。</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">您当前不在该待同步建筑的目标区域。</string>
@@ -9534,7 +9535,6 @@
     <string name="shell_login_sgc_dialing_console_grid_link">SGC 拨号控制台 // 网格链接</string>
     <string name="shell_login_show_password_cd">显示密码</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint 网格签名</string>
-    <string name="shell_login_sound">声音</string>
     <string name="shell_login_start_at">开始于</string>
     <string name="shell_login_start_custom_placeholder">自定义区域或 SLurl</string>
     <string name="shell_login_start_favorites">收藏夹</string>
@@ -11238,6 +11238,7 @@
     <string name="social_voice_captions_model_download_low_storage">可用存储空间不足，无法下载此离线语言包。</string>
     <string name="social_voice_captions_model_download_metered">计费网络下已启用仅通过 Wi-Fi 下载。</string>
     <string name="social_voice_captions_model_download_title">需要离线语言包（%1$s → %2$s，约 %3$d MB）</string>
+    <string name="social_voice_captions_open_settings_action">打开设置</string>
     <string name="social_voice_captions_save_action">保存文字记录</string>
     <string name="social_voice_captions_save_cd">保存语音文字记录</string>
     <string name="social_voice_captions_save_failed">无法保存文字记录</string>
@@ -11681,11 +11682,9 @@
     <string name="tab_friends">好友</string>
     <string name="tab_groups">群组</string>
     <string name="tab_inventory">物品栏</string>
-    <string name="tab_inventory_rail">物品</string>
     <string name="tab_map">地图</string>
     <string name="tab_more">更多</string>
     <string name="tab_mute_list">屏蔽列表</string>
-    <string name="tab_mute_list_rail">已静音</string>
     <string name="tab_objects">物体</string>
     <string name="tab_outfits">装扮</string>
     <string name="tab_parcel">地块</string>
@@ -12160,6 +12159,10 @@
     <plurals name="unpack_item_count">
         <item quantity="other">%1$d 个项目</item>
     </plurals>
+    <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">不可复制物品：%1$d。它们将从物体中移除并移入您的物品栏。</string>
+    <string name="unpack_move_confirm_cancelled">已在转移任何物品之前停止拆包。</string>
+    <string name="unpack_move_confirm_cta">移动物品</string>
+    <string name="unpack_move_confirm_title">移动不可复制物品？</string>
     <plurals name="unpack_moved_and_returned">
         <item quantity="other">已将 %1$d 个项目移动到“%2$s”，并将盒子退回库存。</item>
     </plurals>

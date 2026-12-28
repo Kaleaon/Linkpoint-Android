@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -562,8 +563,8 @@ internal fun Modifier.keyboardSafeScaffoldBody(scaffoldPadding: PaddingValues): 
 /**
  * Shared top-center overlay container that applies safe-area and IME inset padding once,
  * enables vertical scrolling when stacked overlays overflow the safe viewport, and stacks
- * active alert toasts, quick-reply toasts, and [PrivacyShieldScreenshotBanner] vertically
- * without overlapping.
+ * the sticky [RegionRestartCountdownBanner], active alert toasts, quick-reply toasts, and
+ * [PrivacyShieldScreenshotBanner] vertically without overlapping.
  */
 @Composable
 internal fun TopOverlayStack(
@@ -573,13 +574,23 @@ internal fun TopOverlayStack(
     topChromeInsetDp: Dp = 0.dp,
     maxHeightDp: Dp = Dp.Unspecified,
 ) {
+    val regionRestartState by host.session.regionRestartState.collectAsStateWithLifecycle()
     val activeAlertToasts by host.activeAlertToasts.collectAsStateWithLifecycle()
     val quickReplyItems by host.quickReplyToasts.items.collectAsStateWithLifecycle()
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    var dismissedRestartId by rememberSaveable { mutableStateOf<String?>(null) }
+    val activeRestartBanner = regionRestartState?.takeIf { it.notificationId != dismissedRestartId }
     val showScreenshotBanner = privacyShield.screenshotNoticeVisible && !privacyShield.isActive
-    if (activeAlertToasts.isEmpty() && quickReplyItems.isEmpty() && !showScreenshotBanner) return
+    if (
+        activeRestartBanner == null &&
+        activeAlertToasts.isEmpty() &&
+        quickReplyItems.isEmpty() &&
+        !showScreenshotBanner
+    ) {
+        return
+    }
 
     val quickReplySendUnavailableReason = remember(
         host,
@@ -624,6 +635,26 @@ internal fun TopOverlayStack(
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (activeRestartBanner != null) {
+            RegionRestartCountdownBanner(
+                restartState = activeRestartBanner,
+                isConnected = connectionState == app.linkpoint.core.model.ConnectionState.CONNECTED,
+                onTeleportHome = {
+                    if (runConnectedSessionAction(host.session) { host.session.teleportHome() }) {
+                        dismissedRestartId = activeRestartBanner.notificationId
+                        host.session.markNotificationRead(activeRestartBanner.notificationId)
+                    }
+                },
+                onStay = {
+                    dismissedRestartId = activeRestartBanner.notificationId
+                    host.session.markNotificationRead(activeRestartBanner.notificationId)
+                },
+                onDismiss = {
+                    dismissedRestartId = activeRestartBanner.notificationId
+                    host.session.dismissNotification(activeRestartBanner.notificationId)
+                },
+            )
+        }
         AlertToastHost(
             host = host,
             applyTopInsetPadding = false,
