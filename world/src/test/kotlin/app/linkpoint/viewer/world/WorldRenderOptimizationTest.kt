@@ -4,6 +4,7 @@ import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.DeviceTierThresholds
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.classifyDeviceTier
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
@@ -2618,35 +2619,11 @@ class WorldRenderOptimizationTest {
         assertFalse(thermalThrottled.guardBandEnabled)
     }
 
-    private fun readWorldSource(fileName: String): String {
-        val candidates = listOf(
-            java.io.File("src/main/kotlin/app/linkpoint/viewer/world/$fileName"),
-            java.io.File("app/src/main/kotlin/app/linkpoint/viewer/world/$fileName"),
-        )
-        val f = candidates.first { it.isFile }
-        val files = when (f.name) {
-            "WorldRenderer.kt" -> listOf(
-                f,
-                java.io.File(f.parentFile, "WorldRendererPolicies.kt"),
-                java.io.File(f.parentFile, "WorldRendererHelpers.kt"),
-                java.io.File(f.parentFile, "WorldRendererHudDelegate.kt"),
-                java.io.File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                java.io.File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                java.io.File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                java.io.File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                java.io.File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                java.io.File(f.parentFile, "WorldRendererParticleDelegate.kt"),
-                java.io.File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            else -> listOf(f)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     @Test
     fun `WorldRenderer configures Filament AA, SSAO, and SSR options via syncQualityPostOptions`() {
-        val src = readWorldSource("WorldRenderer.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue("WorldRenderer must define syncQualityPostOptions", src.contains("fun syncQualityPostOptions()"))
         assertTrue("WorldRenderer must map FSR 1.0 to View.QualityLevel.ULTRA", src.contains("FilamentQualityLevel.ULTRA -> View.QualityLevel.ULTRA"))
         assertTrue("WorldRenderer must configure opts.sharpness", src.contains("opts.sharpness = profile.upscalingSharpness"))
@@ -2662,7 +2639,9 @@ class WorldRenderOptimizationTest {
 
     @Test
     fun `WorldRenderer gates main View post-processing on software GL with unified HDR ColorGrading and Generic neutral tone mapper while RefractionPass stays off`() {
-        val rendererSrc = readWorldSource("WorldRenderer.kt")
+        val rendererSrc = loadPackage("world", "app.linkpoint.viewer.world", "WorldRenderer") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererEnvironmentDelegate") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "initializeWorldRenderer")
         // Publish #646 (403ffa68) gated the whole Filament post-processing
         // stage off on software OpenGL ES renderers, whose post-processing
         // programs abort the process; Publish #648's unit job failed this
@@ -2739,7 +2718,7 @@ class WorldRenderOptimizationTest {
             "WorldRenderer must preserve explicit ToneMapperCurve.LINEAR selection",
             rendererSrc.contains("ToneMapperCurve.LINEAR -> ToneMapper.Linear()"),
         )
-        val envRendererSrc = readWorldSource("EnvironmentRenderer.kt")
+        val envRendererSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "WorldRenderer must route adaptive exposure to camera.setExposure via resolveCameraExposure and gate qualityPostDirty without folding adaptiveExposureEv into ColorGrading",
             "applyCameraExposureForSky(" in rendererSrc &&
@@ -2759,13 +2738,13 @@ class WorldRenderOptimizationTest {
                 "localProbeCapturePass.setExposure(" !in rendererSrc,
         )
 
-        val refractionSrc = readWorldSource("RefractionPass.kt")
+        val refractionSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "RefractionPass must keep view.isPostProcessingEnabled = false",
             refractionSrc.contains("view.isPostProcessingEnabled = false"),
         )
 
-        val offscreenPlanarReflectionSrc = readWorldSource("OffscreenPlanarReflectionPass.kt")
+        val offscreenPlanarReflectionSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "OffscreenPlanarReflectionPass must keep camera.setExposure fixed at FilamentRenderPolicy 1.0 baseline constants without setExposure, apply oblique clipping via setCustomProjection with setProjection fallback, and keep offscreen view flags",
             "camera.setExposure(" in offscreenPlanarReflectionSrc &&
@@ -2782,21 +2761,21 @@ class WorldRenderOptimizationTest {
                 "view.setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, false)" in offscreenPlanarReflectionSrc,
         )
 
-        val planarMirrorSrc = readWorldSource("PlanarMirrorPass.kt")
+        val planarMirrorSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "PlanarMirrorPass must delegate to OffscreenPlanarReflectionPass without exposing setExposure",
             "OffscreenPlanarReflectionPass(" in planarMirrorSrc &&
                 "fun setExposure(" !in planarMirrorSrc,
         )
 
-        val waterPlanarReflectionSrc = readWorldSource("WaterPlanarReflectionPass.kt")
+        val waterPlanarReflectionSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "WaterPlanarReflectionPass must delegate to OffscreenPlanarReflectionPass without exposing setExposure",
             "OffscreenPlanarReflectionPass(" in waterPlanarReflectionSrc &&
                 "fun setExposure(" !in waterPlanarReflectionSrc,
         )
 
-        val localProbeSrc = readWorldSource("LocalProbeCapturePass.kt")
+        val localProbeSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "LocalProbeCapturePass must keep camera.setExposure fixed at FilamentRenderPolicy 1.0 baseline constants and keep post-processing, shadows, and MIRROR_LAYER off",
             "camera.setExposure(" in localProbeSrc &&
@@ -3093,33 +3072,7 @@ class WorldRenderOptimizationTest {
 
     @Test
     fun `WorldRenderer, DevicePowerDisplayMonitor, and MainActivity wire LUT precision and Display P3 wide gamut`() {
-        fun readSrc(relPath: String): String {
-            val f = listOf(
-                java.io.File(relPath),
-                java.io.File("app/$relPath"),
-                java.io.File("../app/$relPath"),
-            ).first { it.isFile }
-            val files = when (f.name) {
-                "WorldRenderer.kt" -> listOf(
-                    f,
-                    java.io.File(f.parentFile, "WorldRendererPolicies.kt"),
-                    java.io.File(f.parentFile, "WorldRendererHelpers.kt"),
-                    java.io.File(f.parentFile, "WorldRendererHudDelegate.kt"),
-                    java.io.File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                    java.io.File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                    java.io.File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                    java.io.File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                    java.io.File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                    java.io.File(f.parentFile, "WorldRendererParticleDelegate.kt"),
-                    java.io.File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-                )
-
-                else -> listOf(f)
-            }
-            return files.joinToString("\n") { it.readText() }
-        }
-
-        val worldRenderer = readSrc("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val worldRenderer = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "WorldRenderer must resolve ColorGradingOutputProfile in syncGlow",
             worldRenderer.contains("WorldRenderOptimization.resolveColorGradingOutputProfile("),
@@ -3139,13 +3092,13 @@ class WorldRenderOptimizationTest {
             worldRenderer.contains("engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)"),
         )
 
-        val monitor = readSrc("src/main/kotlin/app/linkpoint/viewer/world/DevicePowerDisplayMonitor.kt")
+        val monitor = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "DevicePowerDisplayMonitor must probe Display.isWideColorGamut",
             monitor.contains("display?.isWideColorGamut"),
         )
 
-        val mainActivity = readSrc("src/main/kotlin/app/linkpoint/viewer/MainActivity.kt")
+        val mainActivity = loadPackage("app", "app.linkpoint.viewer")
         assertTrue(
             "MainActivity must probe Display.isWideColorGamut",
             mainActivity.contains("isWideColorGamut"),
@@ -5138,6 +5091,299 @@ class WorldRenderOptimizationTest {
             )
             assertFalse("Skipped path $skippedPath should not trigger blendTierChanged on allowTwoPassBlend change", guard.blendTierChanged)
         }
+    }
+
+    @Test
+    fun `shouldRebindForBomSkinSssTierChange and hasRefreshFaceShaderTierChange handle opaque and masked BoM skin transitions`() {
+        // Resident opaque BoM skin face upgrades from prim_lit -> avatar_skin_sss when material warms up.
+        val opaqueUpgrade = shouldRebindForBomSkinSssTierChange(
+            bomSkinSssEligible = true,
+            appliedShaderPath = "prim_lit",
+            allowOpaqueSubsurface = true,
+            allowMaskedSubsurface = false,
+        )
+        assertTrue("Opaque BoM skin should upgrade from prim_lit when avatar_skin_sss becomes allowed", opaqueUpgrade)
+        assertTrue(
+            "Second-guard predicate must not skip rebind when bomSkinSssTierChanged is true",
+            hasRefreshFaceShaderTierChange(
+                gateStateChanged = false,
+                mirrorTierChanged = false,
+                refractTierChanged = false,
+                bomSkinSssTierChanged = opaqueUpgrade,
+                coreLitMaterialChanged = false,
+                localProbeBucketChanged = false,
+                extProbeUpgradePending = false,
+                blendTierChanged = false,
+            ),
+        )
+
+        // Once bound to avatar_skin_sss, steady-state pass takes the fast continue path.
+        val opaqueSteady = shouldRebindForBomSkinSssTierChange(
+            bomSkinSssEligible = true,
+            appliedShaderPath = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+            allowOpaqueSubsurface = true,
+            allowMaskedSubsurface = true,
+        )
+        assertFalse("Steady-state avatar_skin_sss face should not rebind", opaqueSteady)
+        assertFalse(
+            "Steady-state face with no tier changes should stay on fast continue path",
+            hasRefreshFaceShaderTierChange(
+                gateStateChanged = false,
+                mirrorTierChanged = false,
+                refractTierChanged = false,
+                bomSkinSssTierChanged = opaqueSteady,
+                coreLitMaterialChanged = false,
+                localProbeBucketChanged = false,
+                extProbeUpgradePending = false,
+                blendTierChanged = false,
+            ),
+        )
+
+        // Thermal/tier downgrade forces avatar_skin_sss -> prim_lit rebind.
+        assertTrue(
+            "Opaque BoM skin should downgrade from avatar_skin_sss when disallowed",
+            shouldRebindForBomSkinSssTierChange(
+                bomSkinSssEligible = true,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+                allowOpaqueSubsurface = false,
+                allowMaskedSubsurface = false,
+            ),
+        )
+        assertFalse(
+            "Downgraded prim_lit face should stay steady while subsurface remains disallowed",
+            shouldRebindForBomSkinSssTierChange(
+                bomSkinSssEligible = true,
+                appliedShaderPath = "prim_lit",
+                allowOpaqueSubsurface = false,
+                allowMaskedSubsurface = false,
+            ),
+        )
+
+        // Masked BoM skin face upgrades prim_lit_mask -> avatar_skin_sss_mask and downgrades back.
+        assertTrue(
+            "Masked BoM skin should upgrade from prim_lit_mask when avatar_skin_sss_mask becomes allowed",
+            shouldRebindForBomSkinSssTierChange(
+                bomSkinSssEligible = true,
+                appliedShaderPath = "prim_lit_mask",
+                allowOpaqueSubsurface = false,
+                allowMaskedSubsurface = true,
+            ),
+        )
+        assertFalse(
+            "Steady-state avatar_skin_sss_mask face should not rebind",
+            shouldRebindForBomSkinSssTierChange(
+                bomSkinSssEligible = true,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
+                allowOpaqueSubsurface = true,
+                allowMaskedSubsurface = true,
+            ),
+        )
+        assertTrue(
+            "Masked BoM skin should downgrade from avatar_skin_sss_mask under thermal/tier limits",
+            shouldRebindForBomSkinSssTierChange(
+                bomSkinSssEligible = true,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
+                allowOpaqueSubsurface = true,
+                allowMaskedSubsurface = false,
+            ),
+        )
+
+        // Ineligible faces (HUD, fullbright, non-skin slots) never trigger repeated rebinds,
+        // while an already-bound SSS face exits SSS once if it becomes ineligible.
+        for (ineligiblePath in listOf("prim", "prim_mask", "prim_lit", "prim_lit_mask", "prim_lit_blend", "hidden")) {
+            assertFalse(
+                "Ineligible face on $ineligiblePath must not rebind",
+                shouldRebindForBomSkinSssTierChange(
+                    bomSkinSssEligible = false,
+                    appliedShaderPath = ineligiblePath,
+                    allowOpaqueSubsurface = true,
+                    allowMaskedSubsurface = true,
+                ),
+            )
+        }
+        for (sssPath in listOf(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS, RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK)) {
+            assertTrue(
+                "Face on $sssPath must exit SSS when eligibility flips to false",
+                shouldRebindForBomSkinSssTierChange(
+                    bomSkinSssEligible = false,
+                    appliedShaderPath = sssPath,
+                    allowOpaqueSubsurface = true,
+                    allowMaskedSubsurface = true,
+                ),
+            )
+        }
+
+        // Blended/hidden/highlighted BoM skin faces do not thrash even when eligible.
+        for (nonSssPath in listOf("prim_lit_blend", "prim_blend", "prim_blend_highlight", "hidden")) {
+            assertFalse(
+                "Eligible BoM skin on $nonSssPath must not trigger SSS rebind",
+                shouldRebindForBomSkinSssTierChange(
+                    bomSkinSssEligible = true,
+                    appliedShaderPath = nonSssPath,
+                    allowOpaqueSubsurface = true,
+                    allowMaskedSubsurface = true,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `shouldRebindForRefractTierChange and hasRefreshFaceShaderTierChange handle transmissive PBR transitions and ineligible faces`() {
+        // Resident opaque and blended transmissive PBR faces upgrade to prim_lit_refract when allowed.
+        for (basePath in listOf("prim_lit", "prim_lit_ext", "prim_lit_blend", "prim_blend")) {
+            val refractUpgrade = shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.75f,
+                appliedShaderPath = basePath,
+                allowLitRefraction = true,
+            )
+            assertTrue("Transmissive face on $basePath should upgrade to prim_lit_refract", refractUpgrade)
+            assertTrue(
+                "Second-guard predicate must not skip rebind when refractTierChanged is true",
+                hasRefreshFaceShaderTierChange(
+                    gateStateChanged = false,
+                    mirrorTierChanged = false,
+                    refractTierChanged = refractUpgrade,
+                    bomSkinSssTierChanged = false,
+                    coreLitMaterialChanged = false,
+                    localProbeBucketChanged = false,
+                    extProbeUpgradePending = false,
+                    blendTierChanged = false,
+                ),
+            )
+        }
+
+        // Steady-state prim_lit_refract stays on fast path; thermal/power downgrade forces rebind.
+        assertFalse(
+            "Steady-state prim_lit_refract face should not rebind while allowed",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.75f,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+                allowLitRefraction = true,
+            ),
+        )
+        assertTrue(
+            "prim_lit_refract face must downgrade when refraction becomes disallowed",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.75f,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+                allowLitRefraction = false,
+            ),
+        )
+        assertFalse(
+            "Downgraded prim_lit face stays steady while refraction remains disallowed",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.75f,
+                appliedShaderPath = "prim_lit",
+                allowLitRefraction = false,
+            ),
+        )
+
+        // Ineligible faces (HUD, fullbright, unlit, unlit-only renderer, zero/NaN transmission)
+        // never trigger repeated rebinds when not on prim_lit_refract.
+        assertFalse(
+            "HUD transmissive face must not rebind",
+            shouldRebindForRefractTierChange(
+                hud = true,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.9f,
+                appliedShaderPath = "prim",
+                allowLitRefraction = true,
+            ),
+        )
+        assertFalse(
+            "Fullbright transmissive face must not rebind",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = true,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.9f,
+                appliedShaderPath = "prim",
+                allowLitRefraction = true,
+            ),
+        )
+        assertFalse(
+            "KHR_materials_unlit transmissive face must not rebind",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = true,
+                allowLit = true,
+                transmissionFactor = 0.9f,
+                appliedShaderPath = "prim",
+                allowLitRefraction = true,
+            ),
+        )
+        assertFalse(
+            "Non-lit renderer transmissive face must not rebind",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = false,
+                transmissionFactor = 0.9f,
+                appliedShaderPath = "prim",
+                allowLitRefraction = true,
+            ),
+        )
+        assertFalse(
+            "Zero-transmission face must not rebind",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = false,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0f,
+                appliedShaderPath = "prim_lit",
+                allowLitRefraction = true,
+            ),
+        )
+        // Non-refractable alpha/hidden/highlight paths do not thrash even with transmission > 0.
+        for (excludedPath in listOf("prim_lit_mask", "prim_mask", "prim_lit_ext_mask", "hidden", "prim_blend_highlight")) {
+            assertFalse(
+                "Transmissive face on $excludedPath must not trigger refraction rebind",
+                shouldRebindForRefractTierChange(
+                    hud = false,
+                    fullbright = false,
+                    isUnlit = false,
+                    allowLit = true,
+                    transmissionFactor = 0.8f,
+                    appliedShaderPath = excludedPath,
+                    allowLitRefraction = true,
+                ),
+            )
+        }
+        // If a face currently bound to prim_lit_refract becomes fullbright, it exits refraction once.
+        assertTrue(
+            "Fullbright toggle on prim_lit_refract face must trigger one exit rebind",
+            shouldRebindForRefractTierChange(
+                hud = false,
+                fullbright = true,
+                isUnlit = false,
+                allowLit = true,
+                transmissionFactor = 0.8f,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+                allowLitRefraction = true,
+            ),
+        )
     }
 
     @Test

@@ -5,8 +5,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -20,9 +26,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -295,8 +304,12 @@ class MetroMoreLiveTilesComposeRobolectricTest {
             }
         }
 
-        // SYSTEM_AND_ACCOUNT starts expanded in 4-column Metro tiles and can be collapsed and re-expanded.
+        // SYSTEM_AND_ACCOUNT starts collapsed by default and can be expanded into 4-column Metro tiles and re-collapsed.
         val sysToggle = "more_section_toggle_system_and_account"
+        composeRule.onNodeWithTag("more_item_settings").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(sysToggle))
+        val _ = composeRule.onNodeWithTag(sysToggle).assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_settings"))
         val sysFirstRowTags = listOf(
             "more_item_settings",
@@ -318,10 +331,6 @@ class MetroMoreLiveTilesComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag(sysToggle).assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("more_item_settings").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag(sysToggle).assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_settings"))
-        val _ = composeRule.onNodeWithTag("more_item_settings").assertIsDisplayed()
     }
 
     @Test
@@ -341,9 +350,14 @@ class MetroMoreLiveTilesComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // SYSTEM_AND_ACCOUNT starts expanded. On 1024dp tablet width (4 columns),
+        // Expand SYSTEM_AND_ACCOUNT (collapsed by default). On 1024dp tablet width (4 columns),
         // GRID_CONSOLE, MCP_AGENT, HELP_GRID_STATUS (with subtitles), and
         // DEVELOPER_SETTINGS (blank subtitle) share the second row of SYSTEM_AND_ACCOUNT.
+        val _ = composeRule
+            .onNodeWithTag("more_menu_list")
+            .performScrollToNode(hasTestTag("more_section_toggle_system_and_account"))
+        val _ = composeRule.onNodeWithTag("more_section_toggle_system_and_account").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_developer_settings"))
         val gridConsoleBounds = composeRule.onNodeWithTag("more_item_grid_console")
             .assertIsDisplayed()
@@ -511,6 +525,11 @@ class MetroMoreLiveTilesComposeRobolectricTest {
                 .assertTextEquals("2")
 
             // Live CACHE telemetry: formatted enforced global byte usage (grids + shared external storage).
+            val _ = composeRule
+                .onNodeWithTag("more_menu_list")
+                .performScrollToNode(hasTestTag("more_section_toggle_system_and_account"))
+            val _ = composeRule.onNodeWithTag("more_section_toggle_system_and_account").performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_cache"))
             val _ = composeRule.onNodeWithTag("more_item_cache")
                 .assertIsDisplayed()
@@ -630,5 +649,205 @@ class MetroMoreLiveTilesComposeRobolectricTest {
                 "(${outfitsBounds.left.value} vs ${teleportBounds.left.value})",
             abs(outfitsBounds.left.value - teleportBounds.left.value) <= 2f,
         )
+    }
+
+    private fun getTextLayoutResult(tag: String): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        val action = composeRule.onNodeWithTag(tag)
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsActions.GetTextLayoutResult)
+        assertTrue("Expected GetTextLayoutResult action on $tag", action != null)
+        val invoked = action?.action?.invoke(results) == true
+        assertTrue("Expected GetTextLayoutResult to populate results for $tag", invoked && results.isNotEmpty())
+        return results.first()
+    }
+
+    @Test
+    fun metroInlineSubscreenHeaderUsesLightLowercaseTypographyAndSingleLineWithoutOverlap() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val expectedTitle = app.getString(MoreScreen.AVATAR_RENDER_SETTINGS.labelRes).lowercase()
+        var returnedDestination: NavDestination? = null
+
+        try {
+            host.pendingMoreNavigation.value = 9201L to MoreScreen.AVATAR_RENDER_SETTINGS.name
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
+                    Box(Modifier.width(360.dp).fillMaxHeight()) {
+                        MoreScreen(
+                            host = host,
+                            returnDestination = NavDestination.WORLD,
+                            onReturnToDestination = { returnedDestination = it },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val titleNode = composeRule.onNodeWithTag("more_subscreen_title")
+            val _ = titleNode
+                .assertIsDisplayed()
+                .assertTextEquals(expectedTitle)
+            assertTrue(
+                "Expected heading semantics on more_subscreen_title",
+                titleNode.fetchSemanticsNode().config.contains(SemanticsProperties.Heading),
+            )
+
+            val layoutResult = getTextLayoutResult("more_subscreen_title")
+            assertEquals("Expected single-line Metro inline subscreen title", 1, layoutResult.lineCount)
+            assertEquals(FontWeight.Light, layoutResult.layoutInput.style.fontWeight)
+            assertEquals(metroPack.headerLetterSpacing.sp, layoutResult.layoutInput.style.letterSpacing)
+
+            val backBounds = composeRule.onNodeWithTag("more_back_button")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
+            val titleBounds = titleNode.getUnclippedBoundsInRoot()
+            val chipBounds = composeRule.onNodeWithTag("more_return_tab_chip")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Expected more_subscreen_title (${titleBounds.left.value}dp) not to overlap more_back_button (${backBounds.right.value}dp)",
+                backBounds.right.value <= titleBounds.left.value + 1f,
+            )
+            assertTrue(
+                "Expected more_subscreen_title (${titleBounds.right.value}dp) not to overlap more_return_tab_chip (${chipBounds.left.value}dp)",
+                titleBounds.right.value <= chipBounds.left.value + 1f,
+            )
+            assertTrue(
+                "Expected more_return_tab_chip (${chipBounds.right.value}dp) to stay within 360dp width",
+                chipBounds.right.value <= 361f,
+            )
+
+            val _ = composeRule.onNodeWithTag("more_return_tab_chip").performClick()
+            composeRule.waitForIdle()
+            assertEquals(NavDestination.WORLD, returnedDestination)
+        } finally {
+            host.pendingMoreNavigation.value = null
+        }
+    }
+
+    @Test
+    fun metroInlineSubscreenHeaderEllipsizesAtLargeFontScaleWithoutClippingReturnChip() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+
+        try {
+            host.pendingMoreNavigation.value = 9202L to MoreScreen.AVATAR_RENDER_SETTINGS.name
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
+                        Box(Modifier.width(360.dp).fillMaxHeight()) {
+                            MoreScreen(
+                                host = host,
+                                returnDestination = NavDestination.WORLD,
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val titleNode = composeRule.onNodeWithTag("more_subscreen_title")
+            val _ = titleNode.assertIsDisplayed()
+            val layoutResult = getTextLayoutResult("more_subscreen_title")
+            assertEquals("Expected single-line Metro title at fontScale=1.5f", 1, layoutResult.lineCount)
+
+            val backBounds = composeRule.onNodeWithTag("more_back_button")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
+            val titleBounds = titleNode.getUnclippedBoundsInRoot()
+            val chipBounds = composeRule.onNodeWithTag("more_return_tab_chip")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Expected title (${titleBounds.left.value}dp) clear of back button (${backBounds.right.value}dp) at fontScale=1.5f",
+                backBounds.right.value <= titleBounds.left.value + 1f,
+            )
+            assertTrue(
+                "Expected title (${titleBounds.right.value}dp) clear of return chip (${chipBounds.left.value}dp) at fontScale=1.5f",
+                titleBounds.right.value <= chipBounds.left.value + 1f,
+            )
+            assertTrue(
+                "Expected return chip (${chipBounds.right.value}dp) unclipped inside 360dp at fontScale=1.5f",
+                chipBounds.right.value <= 361f,
+            )
+        } finally {
+            host.pendingMoreNavigation.value = null
+        }
+    }
+
+    @Test
+    fun nonMetroInlineSubscreenHeaderKeepsSingleLineTitleAndBackNavigation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val expectedTitle = app.getString(MoreScreen.AVATAR_RENDER_SETTINGS.labelRes)
+        var activePack by mutableStateOf(LayoutPacks.SWISS)
+
+        try {
+            host.pendingMoreNavigation.value = 9203L to MoreScreen.AVATAR_RENDER_SETTINGS.name
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                    Box(Modifier.width(360.dp).fillMaxHeight()) {
+                        MoreScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Verify LayoutPacks.SWISS inline header.
+            val swissTitleNode = composeRule.onNodeWithTag("more_subscreen_title")
+            val _ = swissTitleNode
+                .assertIsDisplayed()
+                .assertTextEquals(expectedTitle)
+            assertTrue(
+                "Expected heading semantics on SWISS more_subscreen_title",
+                swissTitleNode.fetchSemanticsNode().config.contains(SemanticsProperties.Heading),
+            )
+            assertEquals(1, getTextLayoutResult("more_subscreen_title").lineCount)
+            composeRule.onNodeWithTag("more_return_tab_chip").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("more_back_button")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("more_subscreen_title").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("more_menu_list").assertIsDisplayed()
+
+            // Verify LayoutPacks.MAC_AQUA inline header.
+            composeRule.runOnIdle {
+                activePack = LayoutPacks.MAC_AQUA
+                host.pendingMoreNavigation.value = 9204L to MoreScreen.AVATAR_RENDER_SETTINGS.name
+            }
+            composeRule.waitForIdle()
+
+            val aquaTitleNode = composeRule.onNodeWithTag("more_subscreen_title")
+            val _ = aquaTitleNode
+                .assertIsDisplayed()
+                .assertTextEquals(expectedTitle)
+            assertEquals(1, getTextLayoutResult("more_subscreen_title").lineCount)
+            val _ = composeRule.onNodeWithTag("more_back_button")
+                .assertIsDisplayed()
+                .performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("more_subscreen_title").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("more_menu_list").assertIsDisplayed()
+        } finally {
+            host.pendingMoreNavigation.value = null
+        }
     }
 }

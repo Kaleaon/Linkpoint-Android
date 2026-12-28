@@ -9,6 +9,11 @@ import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.PresenceTransitionReason
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.autoResponseMessage
+import app.linkpoint.viewer.data.autoResponseMutedMessage
+import app.linkpoint.viewer.data.autoResponseNonFriendsMessage
+import app.linkpoint.viewer.data.awayMessage
+import app.linkpoint.viewer.data.busyMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue

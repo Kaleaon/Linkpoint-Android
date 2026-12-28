@@ -191,6 +191,7 @@
     <string name="chat_im_compose_meta_friend_offline">Friend · Offline</string>
     <string name="chat_im_compose_meta_friend_online">Friend · Online</string>
     <string name="chat_im_compose_meta_nearby_resident">Nearby resident</string>
+    <string name="chat_im_compose_search_people_label">Search residents</string>
     <string name="chat_im_compose_search_people_placeholder">Resident name (min 2 chars)</string>
     <string name="chat_im_compose_searching">Searching grid directory…</string>
     <string name="chat_im_compose_subtitle">Friends, nearby residents, or grid search</string>
@@ -370,10 +371,19 @@
     <string name="inventory_filter_date_hours">Hours</string>
     <string name="inventory_filter_date_newer_than">Newer than</string>
     <string name="inventory_filter_date_older_than">Older than</string>
+    <string name="inventory_filter_empty_folders_always_show">Always show</string>
+    <string name="inventory_filter_empty_folders_hide_empty">Hide empty</string>
+    <string name="inventory_filter_empty_folders_show_empty_system">Show empty system</string>
+    <string name="inventory_filter_empty_folders_summary">Choose how empty folders appear while browsing or filtering.</string>
+    <string name="inventory_filter_links_hide">Hide Links</string>
+    <string name="inventory_filter_links_only">Links Only</string>
+    <string name="inventory_filter_links_show">Show Links</string>
     <string name="inventory_filter_more_types_helper">Selecting an extra type clears the category filter.</string>
     <string name="inventory_filter_section_category">Category (single select)</string>
     <string name="inventory_filter_section_date">Date</string>
+    <string name="inventory_filter_section_empty_folders">Empty folders</string>
     <string name="inventory_filter_section_folder_sorting">Folder sorting</string>
+    <string name="inventory_filter_section_links">Links</string>
     <string name="inventory_filter_section_more_types">More types (multi-select)</string>
     <string name="inventory_filter_section_permissions">Permissions (multi-select)</string>
     <string name="inventory_filter_section_scope">Scope</string>
@@ -485,6 +495,28 @@
     <string name="material_editor_double_sided">Double-Sided</string>
     <string name="material_editor_emissive">Emissive</string>
     <string name="material_editor_emissive_map">Emissive Map</string>
+    <string name="material_editor_error_capability_unavailable">This region does not advertise UpdateMaterialAgentInventory.</string>
+    <string name="material_editor_error_create_timeout">Timed out waiting for simulator to create material. Please try again.</string>
+    <string name="material_editor_error_create_timeout_named">Timed out waiting for simulator to create material “%1$s”. Please try again.</string>
+    <string name="material_editor_error_in_trash">Restore this material from Trash before editing.</string>
+    <string name="material_editor_error_invalid_asset_id">The region returned an invalid material asset ID.</string>
+    <string name="material_editor_error_library_folder_read_only">Cannot create materials inside the Library.</string>
+    <string name="material_editor_error_library_read_only">Library materials are read-only. Use Save As to copy this material to your inventory.</string>
+    <string name="material_editor_error_malformed_response">Malformed UpdateMaterialAgentInventory response.</string>
+    <string name="material_editor_error_no_modify">You do not have modify permission for this material.</string>
+    <string name="material_editor_error_no_modify_named">You do not have modify permission for “%1$s”.</string>
+    <string name="material_editor_error_not_a_material">This item is not a PBR material.</string>
+    <string name="material_editor_error_not_a_material_named">“%1$s” is not a PBR material.</string>
+    <string name="material_editor_error_save_failed_state">Material save failed.</string>
+    <string name="material_editor_error_save_failed_state_detail">Material save failed (%1$s).</string>
+    <string name="material_editor_error_trash_folder_read_only">Cannot create materials inside Trash.</string>
+    <string name="material_editor_error_unresolved_item">This material link’s target is not loaded yet.</string>
+    <string name="material_editor_error_update_request_http">Material update request failed.</string>
+    <string name="material_editor_error_update_request_http_status">Material update request failed (HTTP %1$d).</string>
+    <string name="material_editor_error_upload_denied">Material upload denied by region.</string>
+    <string name="material_editor_error_upload_denied_detail">Material upload denied by region: %1$s</string>
+    <string name="material_editor_error_upload_http">Material upload failed.</string>
+    <string name="material_editor_error_upload_http_status">Material upload failed (HTTP %1$d).</string>
     <string name="material_editor_load_failed">Could not load material asset from the region.</string>
     <string name="material_editor_loading">Loading PBR material…</string>
     <string name="material_editor_metallic">Metallic</string>
@@ -504,6 +536,7 @@
     <string name="material_editor_save_as">Save As</string>
     <string name="material_editor_save_as_confirm">Create Copy</string>
     <string name="material_editor_save_as_title">Save Material As</string>
+    <string name="material_editor_save_failed">Could not save material to the region.</string>
     <string name="material_editor_saved_copy_notice">Saved copy “%1$s”.</string>
     <string name="material_editor_saved_notice">Saved material “%1$s”.</string>
     <string name="material_editor_saving">Saving…</string>
@@ -805,6 +838,8 @@
     <string name="social_chat_emoji_recent_empty">No recent emojis yet</string>
     <string name="social_chat_emoji_search_clear_cd">Clear emoji search</string>
     <string name="social_chat_emoji_search_placeholder">Search emojis…</string>
+    <string name="social_chat_gesture_chip_cd">Insert gesture trigger %1$s (%2$s)</string>
+    <string name="social_chat_gesture_play_cd">Play gesture %1$s now</string>
     <string name="social_chat_group_moderation_capability_unavailable">Group moderation is unavailable on this region.</string>
     <string name="social_chat_group_moderation_invalid_target">Invalid group or participant.</string>
     <string name="social_chat_group_moderation_not_connected">Not connected to the grid.</string>
@@ -814,6 +849,7 @@
     <string name="social_chat_group_roster_block_personally">Block Personally</string>
     <string name="social_chat_group_roster_block_personally_cd">Block %1$s personally</string>
     <string name="social_chat_group_roster_dismiss_error_cd">Dismiss error</string>
+    <string name="social_chat_group_roster_dismiss_status_cd">Dismiss status</string>
     <string name="social_chat_group_roster_empty">No active speakers in this group session yet.</string>
     <string name="social_chat_group_roster_empty_moderators">No moderators in this group session.</string>
     <string name="social_chat_group_roster_empty_muted">No muted participants in this group session.</string>
@@ -859,6 +895,7 @@
     <string name="social_chat_history_prev_cd">Previous sent message</string>
     <string name="social_chat_history_recalling">Recalling sent message</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP</string>
+    <string name="social_chat_im_pending_tp_badge" translatable="false">TP</string>
     <string name="social_chat_is_typing">%1$s is typing…</string>
     <plurals name="social_chat_landmark_avatars">
         <item quantity="one">%1$d avatar</item>
@@ -1021,6 +1058,8 @@
     <string name="social_group_tab_overview">Overview</string>
     <string name="social_group_tab_roles">Roles</string>
     <string name="social_groups_grid_sent_no_groups">The grid has not sent your groups (yet).</string>
+    <string name="social_identity_private_note_cleared_notice">Private note cleared</string>
+    <string name="social_identity_unlinked_alt_notice">Unlinked %1$s from alt group</string>
     <string name="social_info_activate_gesture">Activate Gesture</string>
     <string name="social_info_active_group_title_none">No active group title</string>
     <string name="social_info_active_group_title_tag">Active Group Title Tag</string>
@@ -1530,6 +1569,7 @@
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">Group profile unavailable for %1$s.</string>
     <string name="social_profile_groups_empty">No public groups listed.</string>
+    <string name="social_profile_groups_empty_title">No public groups</string>
     <string name="social_profile_groups_header">Public Groups (%1$d)</string>
     <string name="social_profile_groups_tap_to_inspect">Tap to inspect group</string>
     <string name="social_profile_hidden_from_search">Hidden from search</string>
@@ -1722,16 +1762,25 @@
     <string name="social_rlva_desc_alwaysrun">Always Run Locked</string>
     <string name="social_rlva_desc_camdist">Limit Camera Distance</string>
     <string name="social_rlva_desc_camunlock">Lock Camera</string>
+    <string name="social_rlva_desc_chatnormal">Block Normal Chat</string>
+    <string name="social_rlva_desc_chatshout">Block Shouting</string>
+    <string name="social_rlva_desc_chatwhisper">Block Whispering</string>
     <string name="social_rlva_desc_detach">Prevent Detach</string>
+    <string name="social_rlva_desc_emote">Block Emotes</string>
     <string name="social_rlva_desc_fartouch">Limit Touch Distance</string>
     <string name="social_rlva_desc_fly">Fly Locked</string>
     <string name="social_rlva_desc_generic">Restriction Active</string>
     <string name="social_rlva_desc_recvchat">Block Incoming Chat</string>
+    <string name="social_rlva_desc_recvemote">Block Incoming Emotes</string>
     <string name="social_rlva_desc_recvim">Block Incoming IMs</string>
+    <string name="social_rlva_desc_redirchat">Redirect Public Chat</string>
+    <string name="social_rlva_desc_rediremote">Redirect Emotes</string>
     <string name="social_rlva_desc_remattach">Prevent Removing Attachments</string>
     <string name="social_rlva_desc_remoutfit">Prevent Removing Outfit</string>
     <string name="social_rlva_desc_rez">Block Rezzing</string>
+    <string name="social_rlva_desc_sendchannel">Block Channel Chat</string>
     <string name="social_rlva_desc_sendchat">Block Local Chat</string>
+    <string name="social_rlva_desc_sendgesture">Block Gestures</string>
     <string name="social_rlva_desc_sendim">Block Outgoing IMs</string>
     <string name="social_rlva_desc_setenv">Lock Environment</string>
     <string name="social_rlva_desc_setsphere">Vision Sphere Active</string>
@@ -1741,6 +1790,7 @@
     <string name="social_rlva_desc_showloc">Hide Location</string>
     <string name="social_rlva_desc_showminimap">Hide Mini-Map</string>
     <string name="social_rlva_desc_shownames">Hide Names</string>
+    <string name="social_rlva_desc_shownametags">Hide Avatar Nameplates</string>
     <string name="social_rlva_desc_showworldmap">Hide World Map</string>
     <string name="social_rlva_desc_sit">Prevent Sitting</string>
     <string name="social_rlva_desc_sitground">Prevent Ground Sit</string>
@@ -1752,6 +1802,8 @@
     <string name="social_rlva_desc_tploc">Block Location Teleports</string>
     <string name="social_rlva_desc_tplure">Block Teleport Lures</string>
     <string name="social_rlva_desc_unsit">Prevent Standing</string>
+    <string name="social_rlva_desc_viewnote">Block reading or editing notecards</string>
+    <string name="social_rlva_desc_viewscript">Block viewing or editing scripts</string>
     <string name="social_rlva_disable">Disable RLVa</string>
     <string name="social_rlva_emergency_clear_all">Emergency Clear All Restrictions</string>
     <string name="social_rlva_flag_always_run_locked">Always Run locked</string>
@@ -1769,6 +1821,8 @@
     <string name="social_rlva_flag_sprint_locked">Sprint locked</string>
     <string name="social_rlva_flag_tp_lures_blocked">TP lures blocked</string>
     <string name="social_rlva_flag_unsit_locked">Unsit locked</string>
+    <string name="social_rlva_flag_viewnote_locked">Notecards locked</string>
+    <string name="social_rlva_flag_viewscript_locked">Scripts locked</string>
     <string name="social_rlva_flag_vision_sphere">Vision sphere</string>
     <string name="social_rlva_flag_world_map_locked">World Map locked</string>
     <string name="social_rlva_guard_cam_max">Cam ≤ %1$s</string>
@@ -1785,6 +1839,7 @@
     <string name="social_rlva_log_status_applied">Applied</string>
     <string name="social_rlva_log_status_blocked_policy">Blocked by policy</string>
     <string name="social_rlva_log_status_rejected_owner">Rejected owner</string>
+    <string name="social_rlva_log_status_unsupported">Unsupported</string>
     <string name="social_rlva_log_trust_owner">Trust Owner</string>
     <string name="social_rlva_object_fallback">Object</string>
     <string name="social_rlva_owner_public_furniture">Owner: Public Object · Allowed by Furniture Safe</string>
@@ -1883,13 +1938,7 @@
     <string name="social_voice_captions_model_download_low_storage">Not enough free storage to download this offline language pack.</string>
     <string name="social_voice_captions_model_download_metered">Wi-Fi-only downloads are enabled on a metered connection.</string>
     <string name="social_voice_captions_model_download_title">Offline language pack needed (%1$s → %2$s, ~%3$d MB)</string>
-    <string name="social_voice_captions_move_down" tools:ignore="UnusedResources">Move captions down</string>
-    <string name="social_voice_captions_move_up" tools:ignore="UnusedResources">Move captions up</string>
-    <string name="social_voice_captions_position_bottom" tools:ignore="UnusedResources">Bottom position</string>
-    <string name="social_voice_captions_position_default" tools:ignore="UnusedResources">Default position</string>
-    <string name="social_voice_captions_position_middle" tools:ignore="UnusedResources">Middle position</string>
-    <string name="social_voice_captions_position_top" tools:ignore="UnusedResources">Top position</string>
-    <string name="social_voice_captions_reset_position" tools:ignore="UnusedResources">Reset captions position</string>
+    <string name="social_voice_captions_open_settings_action">Open Settings</string>
     <string name="social_voice_captions_save_action">Save Transcript</string>
     <string name="social_voice_captions_save_cd">Save voice transcript</string>
     <string name="social_voice_captions_save_failed">Could not save transcript</string>

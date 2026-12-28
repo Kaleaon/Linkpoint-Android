@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,28 +7,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.Landscape
-import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -49,11 +36,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -86,8 +71,6 @@ import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 
-internal const val SPLIT_COCKPIT_WORLD_WEIGHT: Float = 0.56f
-internal const val SPLIT_COCKPIT_DOCKED_WEIGHT: Float = 0.44f
 internal val SPLIT_COCKPIT_EXPAND_CHIP_MIN_SIZE: Dp = 48.dp
 internal val SPLIT_COCKPIT_EXPAND_HUD_GAP: Dp = 4.dp
 
@@ -121,20 +104,6 @@ internal fun resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
     }
     val chipHeight = maxOf(SPLIT_COCKPIT_EXPAND_CHIP_MIN_SIZE, measuredExpandChipHeight.coerceAtLeast(0.dp))
     return chipHeight + menuItemVerticalPadding.coerceAtLeast(0.dp) + SPLIT_COCKPIT_EXPAND_HUD_GAP
-}
-
-/** Switchable docked supporting pane tabs for Tablets & Foldables. */
-enum class SplitCockpitPane(@param:StringRes val labelRes: Int, val icon: ImageVector) {
-    CHAT(R.string.tab_chat, Icons.AutoMirrored.Filled.Chat),
-    PEOPLE(R.string.tab_people, Icons.Filled.People),
-    INVENTORY(R.string.tab_inventory, LinkpointIcons.Inventory.Object),
-    MAP(R.string.tab_map, LinkpointIcons.Nav.WorldMap),
-    SEARCH(R.string.shell_split_cockpit_pane_search, LinkpointIcons.Action.Search),
-    OUTFITS(R.string.tab_outfits, LinkpointIcons.Avatar.Outfit),
-    VOICE(R.string.shell_split_cockpit_pane_voice, Icons.Filled.RecordVoiceOver),
-    OBJECTS(R.string.tab_objects, Icons.Filled.ViewInAr),
-    PARCEL(R.string.tab_parcel, Icons.Filled.Landscape),
-    SOUND(R.string.shell_split_cockpit_pane_sound, LinkpointIcons.Media.VolumeOn),
 }
 
 /** Cockpit-only tools that do not have dedicated primary entries on the persistent wide rail. */
@@ -330,6 +299,7 @@ fun AdaptiveSplitCockpitPane(
             },
         ),
         fillHeight = true,
+        compactHeightScrollAdaptive = false,
         bodyPaddingOverride = PaddingValues(0.dp),
         bodySpacingOverride = 0.dp,
         headerActions = {
@@ -369,7 +339,10 @@ fun AdaptiveSplitCockpitPane(
                         .testTag("split_cockpit_tools_menu_trigger"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                        modifier = Modifier.padding(
+                            horizontal = LocalLinkpointDensity.current.listSpacing,
+                            vertical = LocalLinkpointDensity.current.compactSpacing,
+                        ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
@@ -413,7 +386,7 @@ fun AdaptiveSplitCockpitPane(
                             Column(
                                 modifier = Modifier
                                     .width(IntrinsicSize.Max)
-                                    .padding(vertical = 4.dp)
+                                    .padding(vertical = LocalLinkpointDensity.current.microSpacing)
                                     .selectableGroup(),
                             ) {
                                 for (pane in COCKPIT_ONLY_TOOLS) {
@@ -505,7 +478,7 @@ fun AdaptiveSplitCockpitPane(
                     playInteractionSound = false,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.OpenInFull,
+                        imageVector = LinkpointIcons.Action.OpenExternal,
                         contentDescription = stringResource(
                             R.string.shell_root_split_cockpit_expand_fullscreen,
                             selectedLabel,
@@ -533,7 +506,8 @@ fun AdaptiveSplitCockpitPane(
             }
             .testTag("adaptive_split_cockpit_pane"),
     ) {
-        val suppressTopSubViewBar = shouldSuppressTopSubViewBar(
+        val imeVisible = rememberImeVisible()
+        val suppressTopSubViewBar = (isStackedVertical && imeVisible) || shouldSuppressTopSubViewBar(
             navChrome = LocalLinkpointLayout.current.navChrome,
             screenKey = cockpitSubViewKey,
             useStartRail = LocalShellCompactHeightPolicy.current.useStartRail,
@@ -567,90 +541,4 @@ fun AdaptiveSplitCockpitPane(
             }
         }
     }
-}
-
-internal data class RootSplitCockpitPaneInsets(
-    val isVerticalSplit: Boolean,
-    val primaryConsumedEdge: WindowInsetsSides,
-    val primaryOverlayInsets: PaddingValues,
-    val secondaryOverlayPadding: PaddingValues,
-    val secondarySafeAreaEdges: WindowInsetsSides,
-    val secondaryConsumedSeamEdge: WindowInsetsSides,
-    val primaryCoveredSafeAreaInsets: WindowInsets?,
-)
-
-@Composable
-internal fun rememberRootSplitCockpitPaneInsets(
-    splitMode: SplitCockpitMode,
-): RootSplitCockpitPaneInsets {
-    val overlayInsets = LocalShellOverlayInsets.current
-    val layoutDirection = LocalLayoutDirection.current
-    val overlayStart = overlayInsets.calculateStartPadding(layoutDirection)
-    val overlayTop = overlayInsets.calculateTopPadding()
-    val overlayEnd = overlayInsets.calculateEndPadding(layoutDirection)
-    val overlayBottom = overlayInsets.calculateBottomPadding()
-    val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP || splitMode == SplitCockpitMode.PORTRAIT_STACKED
-    val primaryConsumedEdge = if (isVerticalSplit) WindowInsetsSides.Bottom else WindowInsetsSides.End
-    val primaryOverlayInsets = if (isVerticalSplit) {
-        PaddingValues(
-            start = overlayStart,
-            top = overlayTop,
-            end = overlayEnd,
-            bottom = 0.dp,
-        )
-    } else {
-        PaddingValues(
-            start = overlayStart,
-            top = overlayTop,
-            end = 0.dp,
-            bottom = overlayBottom,
-        )
-    }
-    val leadingPaneOnlyBottomDock =
-        LocalShellLeadingPaneBottomDock.current && splitMode == SplitCockpitMode.BOOK
-    val secondaryOverlayPadding = if (isVerticalSplit) {
-        PaddingValues(
-            start = overlayStart,
-            top = 0.dp,
-            end = overlayEnd,
-            bottom = overlayBottom,
-        )
-    } else {
-        PaddingValues(
-            start = 0.dp,
-            top = 0.dp,
-            end = overlayEnd,
-            bottom = if (leadingPaneOnlyBottomDock) 0.dp else overlayBottom,
-        )
-    }
-    val secondarySafeAreaEdges = if (isVerticalSplit) {
-        WindowInsetsSides.Start + WindowInsetsSides.End + WindowInsetsSides.Bottom
-    } else {
-        WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.End
-    }
-    val secondaryConsumedSeamEdge = if (isVerticalSplit) {
-        WindowInsetsSides.Top
-    } else {
-        WindowInsetsSides.Start
-    }
-    var primaryCoveredSafeAreaSides: WindowInsetsSides? = null
-    if (overlayTop > 0.dp) {
-        primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
-    }
-    if (overlayStart > 0.dp) {
-        primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Start) ?: WindowInsetsSides.Start
-    }
-    if (!isVerticalSplit && overlayBottom > 0.dp) {
-        primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
-    }
-    val primaryCoveredSafeAreaInsets = primaryCoveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
-    return RootSplitCockpitPaneInsets(
-        isVerticalSplit = isVerticalSplit,
-        primaryConsumedEdge = primaryConsumedEdge,
-        primaryOverlayInsets = primaryOverlayInsets,
-        secondaryOverlayPadding = secondaryOverlayPadding,
-        secondarySafeAreaEdges = secondarySafeAreaEdges,
-        secondaryConsumedSeamEdge = secondaryConsumedSeamEdge,
-        primaryCoveredSafeAreaInsets = primaryCoveredSafeAreaInsets,
-    )
 }

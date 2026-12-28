@@ -4,9 +4,11 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.pm.ProviderInfo
 import android.database.Cursor
+import android.database.MatrixCursor
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -50,8 +52,11 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.sim.PfsAssetKind
+import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.OfflineBuildStudioController
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
@@ -60,9 +65,11 @@ import app.linkpoint.viewer.offlineBuildStudio
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1422,6 +1429,52 @@ class OfflineBuildStudioComposeRobolectricTest {
         }
     }
 
+    internal class TestPfsDocumentProvider : ContentProvider() {
+        override fun onCreate(): Boolean = true
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?,
+        ): Cursor? {
+            val file = filesByPath[uri.path] ?: return null
+            return MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
+                addRow(arrayOf<Any?>(file.name, file.length()))
+            }
+        }
+
+        override fun getType(uri: Uri): String = "application/zip"
+
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+
+        override fun update(
+            uri: Uri,
+            values: ContentValues?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+        ): Int = 0
+
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+            val file = filesByPath[uri.path] ?: throw FileNotFoundException("Missing test file for ${uri.path}")
+            val pfdMode = if (mode.contains('w')) {
+                ParcelFileDescriptor.MODE_WRITE_ONLY or
+                    ParcelFileDescriptor.MODE_CREATE or
+                    ParcelFileDescriptor.MODE_TRUNCATE
+            } else {
+                ParcelFileDescriptor.MODE_READ_ONLY
+            }
+            return ParcelFileDescriptor.open(file, pfdMode)
+        }
+
+        companion object {
+            val filesByPath = java.util.concurrent.ConcurrentHashMap<String, File>()
+        }
+    }
+
     @Test
     fun pfsOpenBypassesConfirmationWhenEmptyAndCleanAndPromptsWhenSceneHasPrims() {
         val state = OfflineBuildStudioState()
@@ -1496,10 +1549,13 @@ class OfflineBuildStudioComposeRobolectricTest {
         assertEquals(2, pickerLaunches.get())
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun pfsRecoverBypassesConfirmationWhenSceneIsEmptyAndClean() {
         val tempDir = Files.createTempDirectory("offline-studio-recover-empty-ui-test").toFile()
-        val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val scheduler = TestCoroutineScheduler()
+        val dispatcher = StandardTestDispatcher(scheduler)
+        val controllerScope = CoroutineScope(SupervisorJob() + dispatcher)
         try {
             val assetStore = StudioLocalAssetStore(
                 projectDir = File(tempDir, "studio_local_assets"),
@@ -1511,6 +1567,8 @@ class OfflineBuildStudioComposeRobolectricTest {
                 studioLocalAssetStore = assetStore,
                 tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
                 scope = controllerScope,
+                ioDispatcher = dispatcher,
+                mainDispatcher = dispatcher,
                 autosaveDebounceMs = 60_000L,
             )
             val store = OfflineBuildStudioController.studioProjectStore(tempDir)
@@ -1529,10 +1587,9 @@ class OfflineBuildStudioComposeRobolectricTest {
                 }
             }
             composeRule.waitForIdle()
-            composeRule.waitUntil(timeoutMillis = 15_000L) {
-                ShadowLooper.idleMainLooper()
-                controller.persistenceState.value.isInitialized
-            }
+            composeRule.runOnUiThread { scheduler.runCurrent() }
+            composeRule.waitForIdle()
+            assertTrue(controller.persistenceState.value.isInitialized)
             assertTrue(controller.persistenceState.value.showRecoveryBanner)
             assertTrue(controller.state.primsSnapshot().isEmpty())
 
@@ -1541,21 +1598,27 @@ class OfflineBuildStudioComposeRobolectricTest {
             val _ = recoverButton.performScrollTo()
             val _ = recoverButton.performClick()
             composeRule.onNodeWithTag("offline_build_pfs_overwrite_dialog").assertDoesNotExist()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
-                ShadowLooper.idleMainLooper()
-                composeRule.onAllNodesWithTag("offline_build_status_banner").fetchSemanticsNodes().isNotEmpty()
-            }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread { scheduler.runCurrent() }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("offline_build_status_banner")
+                .performScrollTo()
+                .assertIsDisplayed()
             assertFalse(controller.persistenceState.value.hasUnsavedChanges)
         } finally {
             controllerScope.cancel()
+            composeRule.runOnUiThread { scheduler.runCurrent() }
             val _ = tempDir.deleteRecursively()
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun pfsRecoverRequiresConfirmationWhenSceneHasPrimsAndEdits() {
         val tempDir = Files.createTempDirectory("offline-studio-recover-dirty-ui-test").toFile()
-        val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val scheduler = TestCoroutineScheduler()
+        val dispatcher = StandardTestDispatcher(scheduler)
+        val controllerScope = CoroutineScope(SupervisorJob() + dispatcher)
         try {
             val assetStore = StudioLocalAssetStore(
                 projectDir = File(tempDir, "studio_local_assets"),
@@ -1567,6 +1630,8 @@ class OfflineBuildStudioComposeRobolectricTest {
                 studioLocalAssetStore = assetStore,
                 tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
                 scope = controllerScope,
+                ioDispatcher = dispatcher,
+                mainDispatcher = dispatcher,
                 autosaveDebounceMs = 60_000L,
             )
             val store = OfflineBuildStudioController.studioProjectStore(tempDir)
@@ -1585,41 +1650,55 @@ class OfflineBuildStudioComposeRobolectricTest {
                 }
             }
             composeRule.waitForIdle()
-            composeRule.waitUntil(timeoutMillis = 15_000L) {
-                ShadowLooper.idleMainLooper()
-                controller.persistenceState.value.isInitialized
-            }
+            composeRule.runOnUiThread { scheduler.runCurrent() }
+            composeRule.waitForIdle()
+            assertTrue(controller.persistenceState.value.isInitialized)
             composeRule.runOnUiThread {
                 val _ = controller.state.createPrim(preset = OfflinePrimShapePreset.SPHERE)
             }
             composeRule.waitForIdle()
             assertEquals(1, controller.state.primsSnapshot().size)
             assertTrue(controller.persistenceState.value.hasUnsavedChanges)
+            // Persist the pending journal entry without advancing the 60-second autosave.
+            composeRule.runOnUiThread { scheduler.runCurrent() }
+            val persistedJournalCount = store.inspectRecovery().journalEntryCount
+            assertTrue(persistedJournalCount > 0)
 
             val recoverBtn = composeRule.onNodeWithTag("offline_build_pfs_recover_button")
             val _ = recoverBtn.performScrollTo()
             val _ = recoverBtn.performClick()
             composeRule.waitForIdle()
 
-            // Confirmation dialog must appear; cancelling preserves the prim.
+            // Confirmation dialog must appear; cancelling preserves the prim, journal, and dirty state.
             val _ = composeRule.onNodeWithTag("offline_build_pfs_overwrite_dialog").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("offline_build_pfs_overwrite_cancel").performClick()
             composeRule.waitForIdle()
             assertEquals(1, controller.state.primsSnapshot().size)
+            assertEquals(persistedJournalCount, store.inspectRecovery().journalEntryCount)
+            assertTrue(controller.persistenceState.value.hasUnsavedChanges)
 
-            // Confirming runs recovery and replaces the scene with the saved empty project.
+            // Confirming discards active session edits, restores the saved project, and shows recovered banner.
             val _ = recoverBtn.performScrollTo()
             val _ = recoverBtn.performClick()
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("offline_build_pfs_overwrite_confirm").performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
-                ShadowLooper.idleMainLooper()
-                composeRule.onAllNodesWithTag("offline_build_status_banner").fetchSemanticsNodes().isNotEmpty()
-            }
-            assertTrue(controller.state.primsSnapshot().isEmpty())
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread { scheduler.runCurrent() }
+            composeRule.waitForIdle()
+            val expectedBanner = ApplicationProvider.getApplicationContext<android.content.Context>()
+                .getString(R.string.shell_dest_pfs_recovered, 0, 0)
+            val _ = composeRule.onNodeWithTag("offline_build_status_banner")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertTextContains(expectedBanner)
+            assertEquals(0, controller.state.primsSnapshot().size)
+            assertEquals(0, store.inspectRecovery().journalEntryCount)
+            assertNull(controller.persistenceState.value.lastErrorMessage)
+            assertFalse(controller.persistenceState.value.isWorking)
             assertFalse(controller.persistenceState.value.hasUnsavedChanges)
         } finally {
             controllerScope.cancel()
+            composeRule.runOnUiThread { scheduler.runCurrent() }
             val _ = tempDir.deleteRecursively()
         }
     }
@@ -1803,5 +1882,408 @@ class OfflineBuildStudioComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("offline_build_tab_texture").performScrollTo().performClick()
         composeRule.onNodeWithTag("build_texture_readonly_notice").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("build_apply_texture").performScrollTo().assertIsEnabled()
+    }
+
+    @Test
+    fun offlineObjectTabTransformClipboardPersistsAcrossTabSwitchesAndPastesOntoAnotherPrim() {
+        val state = OfflineBuildStudioState()
+        val sourcePrim = state.createPrim(
+            preset = OfflinePrimShapePreset.BOX,
+            position = Vec3(111.5f, 122.25f, 33.75f),
+            scale = Vec3(2.5f, 3.0f, 1.25f),
+        )
+        val targetPrim = state.createPrim(
+            preset = OfflinePrimShapePreset.BOX,
+            position = Vec3(10.0f, 20.0f, 25.0f),
+            scale = Vec3(0.5f, 0.5f, 0.5f),
+        )
+        state.selectPrim(sourcePrim.localId)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state, host = null)
+            }
+        }
+
+        // Copy Position, Size, and Rotation on sourcePrim.
+        val _ = composeRule.onNodeWithTag("build_copy_pos").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_copy_size").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_copy_rot").performScrollTo().performClick()
+
+        // Switch away to Texture tab and back to Object tab.
+        val _ = composeRule.onNodeWithTag("offline_build_tab_texture").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_legacy_texture_card").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_build_tab_object").performScrollTo().performClick()
+
+        // Paste buttons remain enabled after returning from Texture tab.
+        val _ = composeRule.onNodeWithTag("build_paste_pos").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("build_paste_size").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("build_paste_rot").performScrollTo().assertIsEnabled()
+
+        // Switch to targetPrim, paste position and size, and apply transform.
+        composeRule.runOnUiThread { state.selectPrim(targetPrim.localId) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("build_paste_pos").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_paste_size").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_apply_transform").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val updatedTarget = state.scene.get(targetPrim.localId)!!
+        assertEquals(111.5f, updatedTarget.position.x, 1e-2f)
+        assertEquals(122.25f, updatedTarget.position.y, 1e-2f)
+        assertEquals(33.75f, updatedTarget.position.z, 1e-2f)
+        assertEquals(2.5f, updatedTarget.scale.x, 1e-2f)
+        assertEquals(3.0f, updatedTarget.scale.y, 1e-2f)
+        assertEquals(1.25f, updatedTarget.scale.z, 1e-2f)
+    }
+
+    @Test
+    fun unappliedMetadataAndTransformEditsPromptDiscardDialogOnTabPrimAndExit() {
+        val state = OfflineBuildStudioState()
+        val prim1 = state.createPrim(preset = OfflinePrimShapePreset.BOX, position = Vec3(10f, 20f, 25f))
+        val prim2 = state.createPrim(preset = OfflinePrimShapePreset.SPHERE, position = Vec3(15f, 20f, 25f))
+        state.selectPrim(prim1.localId)
+        var exitCount = 0
+        var registeredGuard: (() -> Boolean)? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDockedToolDismissGuardRegistrar provides { guard ->
+                    registeredGuard = guard
+                    {
+                        if (registeredGuard === guard) {
+                            registeredGuard = null
+                        }
+                    }
+                },
+            ) {
+                LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                    OfflineBuildStudioScreen(
+                        state = state,
+                        onRequestExit = { exitCount++ },
+                    )
+                }
+            }
+        }
+
+        // 1. Unapplied numeric transform edit guards tab switch.
+        val posX = composeRule.onNodeWithTag("build_pos_x")
+        val _ = posX.performScrollTo()
+        posX.performTextClearance()
+        posX.performTextInput("42.5")
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("offline_build_tab_texture").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_studio_discard_confirm").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("build_studio_discard_cancel").performClick()
+        composeRule.waitForIdle()
+
+        // Cancelling keeps us on Object tab with our buffered edit intact.
+        composeRule.onNodeWithTag("build_studio_discard_confirm").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("offline_build_tab_object").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("build_pos_x").assertTextContains("42.5")
+
+        // Confirming discard switches to Texture tab and clears buffered edit.
+        val _ = composeRule.onNodeWithTag("offline_build_tab_texture").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_studio_discard_confirm").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("offline_build_tab_texture").assertIsSelected()
+
+        // 2. Return to Object tab, type an unapplied name edit, and verify prim chip switch prompts.
+        val _ = composeRule.onNodeWithTag("offline_build_tab_object").performScrollTo().performClick()
+        val nameLabel = app.getString(R.string.world_build_studio_name)
+        val nameField = composeRule.onNodeWithText(nameLabel)
+        val _ = nameField.performScrollTo()
+        nameField.performTextInput(" Draft")
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("offline_build_prim_chip_${prim2.localId}").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_studio_discard_confirm").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("build_studio_discard_cancel").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(prim1.localId), state.selectedLocalIds)
+
+        // 3. Studio exit via dismiss guard also prompts and executes onRequestExit on confirm.
+        composeRule.runOnUiThread {
+            assertFalse(requireNotNull(registeredGuard).invoke())
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, exitCount)
+        val _ = composeRule.onNodeWithTag("build_studio_discard_confirm").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, exitCount)
+    }
+
+    @Test
+    fun textureTabFaceChipSelectionSyncsOfflineBuildStudioStateAndPersistsAcrossTabs() {
+        val state = OfflineBuildStudioState()
+        val box = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+        assertEquals(OfflineBuildStudioState.ALL_FACES_INDEX, state.selectedFaceIndex)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        // Open Texture tab and select Face 2.
+        val _ = composeRule.onNodeWithTag("offline_build_tab_texture").performScrollTo().performClick()
+        val face2Chip = composeRule.onNodeWithTag("build_face_2")
+        val _ = face2Chip.performScrollTo()
+        val _ = face2Chip.performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, state.selectedFaceIndex)
+
+        // Switch away to Object tab and return to Texture tab: Face 2 stays selected.
+        val _ = composeRule.onNodeWithTag("offline_build_tab_object").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("offline_build_tab_texture").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_face_2").performScrollTo().assertIsSelected()
+        assertEquals(2, state.selectedFaceIndex)
+
+        // Shrinking face count (Box 6 faces -> Sphere 1 face) clamps back to ALL_FACES_INDEX.
+        val backend = OfflineSceneBuildBackend(state)
+        composeRule.runOnUiThread {
+            assertTrue(
+                backend.updateObjectShape(
+                    localId = box.localId,
+                    params = PrimParams(
+                        pathCurve = OfflinePrimShapePreset.SPHERE.pathCurve,
+                        profileCurve = OfflinePrimShapePreset.SPHERE.profileCurve,
+                    ),
+                    onError = {},
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(OfflineBuildStudioState.ALL_FACES_INDEX, state.selectedFaceIndex)
+    }
+
+    @Test
+    fun controllerLessSavePfsPreservesRetainedPbrMaterialsPbrTexturesAndNonTextureAssets() {
+        val state = OfflineBuildStudioState()
+        val tempDir = Files.createTempDirectory("offline-pfs-fallback-export").toFile()
+        val localAssetStore = StudioLocalAssetStore(
+            projectDir = File(tempDir, "local-assets"),
+            pngCodec = MinimalRgbaPngCodec,
+        )
+        val pbrMatId = UUID.randomUUID()
+        val pbrTexId = UUID.randomUUID()
+        val meshAssetId = UUID.randomUUID()
+        val pngBytes = MinimalRgbaPngCodec.encodePng(ByteArray(2 * 2 * 4) { 0x7F }, 2, 2)
+        val meshBytes = byteArrayOf(0x4C, 0x4C, 0x4D, 0x45, 0x53, 0x48)
+
+        val seedState = OfflineBuildStudioState()
+        val seedPrim = seedState.createPrim(preset = OfflinePrimShapePreset.BOX)
+        seedState.scene.updateObjectLocal(seedPrim.localId) {
+            it.copy(materialIds = listOf(pbrMatId))
+        }
+        val seedProject = PrimforgeProject(
+            manifest = PfsManifest(projectName = "ImportedWithPbr"),
+            regionName = "ImportedWithPbr",
+            prims = seedState.buildLocalScenePrims(),
+            pbrMaterials = mapOf(
+                pbrMatId to GltfMaterial(
+                    metallicFactor = 0.65f,
+                    textures = mapOf(TextureSlot.BASE_COLOR to pbrTexId),
+                ),
+            ),
+            assets = mapOf(
+                pbrTexId to PfsBundledAsset(
+                    id = pbrTexId,
+                    extension = "png",
+                    bytes = pngBytes,
+                    kind = PfsAssetKind.TEXTURE,
+                ),
+                meshAssetId to PfsBundledAsset(
+                    id = meshAssetId,
+                    extension = "llmesh",
+                    bytes = meshBytes,
+                    kind = PfsAssetKind.MESH,
+                ),
+            ),
+        )
+        val importFile = File(tempDir, "import.pfs")
+        importFile.outputStream().use {
+            val _ = PrimforgeProjectCodec.write(seedProject, it)
+        }
+        val exportFile = File(tempDir, "export.pfs")
+
+        val authority = "app.linkpoint.test.pfsfallback"
+        val providerInfo = ProviderInfo().apply {
+            this.authority = authority
+            exported = false
+        }
+        val _ = Robolectric.buildContentProvider(TestPfsDocumentProvider::class.java)
+            .create(providerInfo)
+        TestPfsDocumentProvider.filesByPath["/import.pfs"] = importFile
+        TestPfsDocumentProvider.filesByPath["/export.pfs"] = exportFile
+        val importUri = "content://$authority/import.pfs".toUri()
+        val exportUri = "content://$authority/export.pfs".toUri()
+
+        var nextUriToReturn: Uri = importUri
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    val _ = dispatchResult(requestCode, nextUriToReturn)
+                }
+            }
+        }
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                    LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                        OfflineBuildStudioScreen(
+                            controller = null,
+                            state = state,
+                            localAssetStore = localAssetStore,
+                            textureStore = localAssetStore,
+                        )
+                    }
+                }
+            }
+
+            // Import .pfs in controller-less mode to populate retained PBR materials & non-texture assets.
+            nextUriToReturn = importUri
+            val _ = composeRule.onNodeWithTag("offline_build_pfs_open_button").performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                ShadowLooper.idleMainLooper()
+                state.primsSnapshot().size == 1
+            }
+
+            // Export .pfs in controller-less mode and verify full parity with retained PBR, textures, and mesh.
+            nextUriToReturn = exportUri
+            val _ = composeRule.onNodeWithTag("offline_build_pfs_save_button").performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                ShadowLooper.idleMainLooper()
+                exportFile.exists() && exportFile.length() > 0L
+            }
+
+            val exported = exportFile.inputStream().use { PrimforgeProjectCodec.read(it) }.project
+            assertEquals(1, exported.prims.size)
+            assertTrue(exported.pbrMaterials.containsKey(pbrMatId))
+            assertEquals(0.65f, exported.pbrMaterials[pbrMatId]!!.metallicFactor, 1e-4f)
+            assertTrue(exported.assets.containsKey(pbrTexId))
+            assertEquals(PfsAssetKind.TEXTURE, exported.assets[pbrTexId]?.kind)
+            assertTrue(exported.assets.containsKey(meshAssetId))
+            assertEquals(PfsAssetKind.MESH, exported.assets[meshAssetId]?.kind)
+            assertTrue(exported.assets[meshAssetId]!!.bytes.contentEquals(meshBytes))
+        } finally {
+            val _ = TestPfsDocumentProvider.filesByPath.remove("/import.pfs")
+            val _ = TestPfsDocumentProvider.filesByPath.remove("/export.pfs")
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun editLinkedBarIsHiddenForSinglePrimAndStepsThroughLinkedPartsForLinkset() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        val solo = state.createPrim(OfflinePrimShapePreset.BOX, position = Vec3(120f, 128f, 25f))
+        val child1 = state.createPrim(OfflinePrimShapePreset.SPHERE, position = Vec3(122f, 128f, 25f))
+        val child2 = state.createPrim(OfflinePrimShapePreset.CYLINDER, position = Vec3(124f, 128f, 25f))
+        val root = state.createPrim(OfflinePrimShapePreset.TORUS, position = Vec3(120f, 130f, 25f))
+        assertTrue(backend.linkObjects(listOf(child1.localId, child2.localId, root.localId)))
+        state.selectPrim(solo.localId)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        // Single unlinked prim: Edit Linked bar is hidden.
+        composeRule.onNodeWithTag("build_edit_linked_bar").assertDoesNotExist()
+
+        // Selecting the 3-prim linkset root shows BuildStudioEditLinkedBar above sub-tabs.
+        composeRule.runOnUiThread { state.selectPrim(root.localId) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("build_edit_linked_bar").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("build_edit_linked_next").assertDoesNotExist()
+
+        // Toggling Edit Linked on enables part stepping through all 3 members.
+        val _ = composeRule.onNodeWithTag("build_edit_linked_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(state.editLinkedEnabled)
+        val _ = composeRule.onNodeWithTag("build_edit_linked_badge").performScrollTo().assertIsDisplayed()
+
+        val expectedOrder = state.scene.linksetMembers(state.scene.get(root.localId)!!).map { it.localId }
+        assertEquals(3, expectedOrder.size)
+        assertEquals(expectedOrder[0], state.primarySelectedId)
+
+        val _ = composeRule.onNodeWithTag("build_edit_linked_next").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(expectedOrder[1], state.primarySelectedId)
+
+        val _ = composeRule.onNodeWithTag("build_edit_linked_next").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(expectedOrder[2], state.primarySelectedId)
+
+        // Next wraps back to root; Previous wraps back to last child.
+        val _ = composeRule.onNodeWithTag("build_edit_linked_next").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(expectedOrder[0], state.primarySelectedId)
+
+        val _ = composeRule.onNodeWithTag("build_edit_linked_prev").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(expectedOrder[2], state.primarySelectedId)
+
+        // Toggling Edit Linked off promotes child selection back to root.
+        val _ = composeRule.onNodeWithTag("build_edit_linked_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertFalse(state.editLinkedEnabled)
+        assertEquals(root.localId, state.primarySelectedId)
+    }
+
+    @Test
+    fun primChipTapsObeyEditLinkedAndMultiSelectModes() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        val childA = state.createPrim(OfflinePrimShapePreset.SPHERE, position = Vec3(122f, 128f, 25f))
+        val rootA = state.createPrim(OfflinePrimShapePreset.BOX, position = Vec3(120f, 128f, 25f))
+        assertTrue(backend.linkObjects(listOf(childA.localId, rootA.localId)))
+
+        val childB = state.createPrim(OfflinePrimShapePreset.CYLINDER, position = Vec3(132f, 128f, 25f))
+        val rootB = state.createPrim(OfflinePrimShapePreset.TORUS, position = Vec3(130f, 128f, 25f))
+        assertTrue(backend.linkObjects(listOf(childB.localId, rootB.localId)))
+        state.selectPrim(rootB.localId)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        // Default (Edit Linked OFF, Multi-Select OFF): tapping childA chip selects rootA (replaces selection).
+        val _ = composeRule.onNodeWithTag("offline_build_prim_chip_${childA.localId}").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(rootA.localId), state.selectedLocalIds)
+
+        // Edit Linked ON: tapping childA chip selects childA directly.
+        composeRule.runOnUiThread { state.toggleEditLinked(true) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("offline_build_prim_chip_${childA.localId}").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(childA.localId), state.selectedLocalIds)
+
+        // Multi-Select ON (automatically clears Edit Linked & promotes childA -> rootA):
+        // tapping childB chip toggles rootB membership.
+        composeRule.runOnUiThread { state.toggleMultiSelect(true) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(rootA.localId), state.selectedLocalIds)
+
+        val _ = composeRule.onNodeWithTag("offline_build_prim_chip_${childB.localId}").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(rootA.localId, rootB.localId), state.selectedLocalIds)
+
+        // Tapping childB chip again removes rootB from multi-selection.
+        val _ = composeRule.onNodeWithTag("offline_build_prim_chip_${childB.localId}").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(rootA.localId), state.selectedLocalIds)
     }
 }

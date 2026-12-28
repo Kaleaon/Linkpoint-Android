@@ -67,16 +67,6 @@ jobs:
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
-      - name: Restore Gradle configuration cache (baseline-profile)
-        id: restore-config-cache
-        uses: ./.github/actions/setup-gradle-config-cache
-        with:
-          scope: baseline-profile-refresh
-          key-version: v3
-          path: |
-            .gradle/configuration-cache
-            ~/.gradle/caches/*/dependencies-accessors
-
       - name: Set up and restore ccache (baseline-profile)
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
@@ -89,37 +79,49 @@ jobs:
         timeout-minutes: 80
         run: |
           set -euo pipefail
-          snapshot_config_cache() {
-            if [ -d .gradle/configuration-cache ]; then
-              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
-            fi
-          }
-          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
-          GRADLE_RC=0
+          mkdir -p build/reports
+          rm -f build/reports/baseline-profile-gradle.log
           ./gradlew \
             :macrobenchmark:assembleBenchmark \
             :macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest \
             -Plinkpoint.benchmarkAbis=x86_64 \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR \
             -Pandroid.testInstrumentationRunnerArguments.class=app.linkpoint.macrobenchmark.BaselineProfileGenerator \
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
+            -Dorg.gradle.unsafe.isolated-projects=false \
+            --no-configuration-cache \
             --no-daemon \
-            --stacktrace || GRADLE_RC=$?
-          CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
-          if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
-            echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "save_config_cache=false" >> "$GITHUB_OUTPUT"
-          fi
-          exit "$GRADLE_RC"
+            --stacktrace 2>&1 | tee build/reports/baseline-profile-gradle.log
 
       - name: Print ccache statistics
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
         run: ccache -s
+
+      - name: Publish baseline profile JUnit test report
+        if: always() && !cancelled() && steps.baseline-profile-generate.outcome != 'skipped'
+        env:
+          STEP_OUTCOME: ${{ steps.baseline-profile-generate.outcome }}
+        run: |
+          python3 tools/ci/report_junit.py \
+            --title "Baseline Profile Refresh Tests" \
+            --results-dir macrobenchmark/build/outputs/androidTest-results/managedDevice/benchmark/pixel6Api34Atd \
+            --step-outcome "$STEP_OUTCOME" \
+            --log-file build/reports/baseline-profile-gradle.log \
+            --log-title "Baseline Profile Gradle Console Log (tail)" \
+            --log-on-failure-only
+
+      - name: Upload baseline profile JUnit XML, Gradle logs, and diagnostic reports
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: baseline-profile-diagnostics-${{ github.run_attempt }}
+          path: |
+            build/reports/baseline-profile-gradle.log
+            macrobenchmark/build/outputs/androidTest-results/managedDevice/benchmark/pixel6Api34Atd/**/*.xml
+          if-no-files-found: ignore
 
       - name: Collect trace-captured baseline-prof.txt and startup-prof.txt candidates
         run: |
@@ -178,18 +180,9 @@ jobs:
             macrobenchmark/build/outputs/androidTest-results/managedDevice/benchmark/pixel6Api34Atd/**/*.xml
           if-no-files-found: ignore
 
-      - name: Save Gradle configuration cache (baseline-profile)
-        if: always() && !cancelled() && steps.baseline-profile-generate.outcome != 'skipped' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.baseline-profile-generate.outputs.save_config_cache == 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .gradle/configuration-cache
-            ~/.gradle/caches/*/dependencies-accessors
-          key: ${{ steps.restore-config-cache.outputs.cache-key }}
-
       - name: Check local ccache (baseline-profile)
         id: check-ccache
-        if: always() && !cancelled() && steps.baseline-profile-generate.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.baseline-profile-generate.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           CCACHE_DIR_PATH="${CCACHE_DIR:-${HOME}/.cache/ccache}"
@@ -200,7 +193,7 @@ jobs:
           fi
 
       - name: Save ccache (baseline-profile)
-        if: always() && !cancelled() && steps.baseline-profile-generate.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
+        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.baseline-profile-generate.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache

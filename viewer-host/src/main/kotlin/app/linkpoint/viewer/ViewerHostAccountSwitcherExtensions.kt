@@ -1,0 +1,753 @@
+package app.linkpoint.viewer
+
+import app.linkpoint.core.audio.MediaFilterRules
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SessionActionResult
+import app.linkpoint.core.scene.StudioBuildConflictResolution
+import app.linkpoint.core.scene.StudioBuildManifestProvenance
+import app.linkpoint.core.scene.StudioPlanCodec
+import app.linkpoint.core.scene.StudioPlanRezCoordinator
+import app.linkpoint.core.scene.StudioPlanRezOutcome
+import app.linkpoint.core.scene.ViewerSessionStudioPlanAdapter
+import app.linkpoint.core.sendInstantMessageResult
+import app.linkpoint.core.tools.AoProfile
+import app.linkpoint.core.tools.AoRuntimeState
+import app.linkpoint.core.tools.ContactSetState
+import app.linkpoint.viewer.data.OfflineOutboxItem
+import app.linkpoint.viewer.data.OfflineOutboxLoadResult
+import app.linkpoint.viewer.data.OfflineOutboxPayload
+import app.linkpoint.viewer.data.OfflineOutboxResult
+import app.linkpoint.viewer.data.OfflineOutboxSyncCoordinator
+import app.linkpoint.viewer.data.OfflineOutboxSyncException
+import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
+import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
+import app.linkpoint.viewer.data.OfflineOutboxSyncReport
+import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
+import app.linkpoint.viewer.data.clearMfaHash
+import app.linkpoint.viewer.data.clearRecentPeople
+import app.linkpoint.viewer.data.clearSavedPassword
+import app.linkpoint.viewer.data.loadSavedAccounts
+import app.linkpoint.viewer.data.mfaHash
+import app.linkpoint.viewer.data.removeSavedAccount
+import app.linkpoint.viewer.data.savedPassword
+import app.linkpoint.viewer.data.savedPasswordCount
+import app.linkpoint.viewer.data.tosAccepted
+import app.linkpoint.viewer.data.upsertSavedAccount
+import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.host.ViewerHostPluralKey
+import app.linkpoint.viewer.host.ViewerHostStringKey
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
+
+// ---- Multi-Account Alt Switcher ------------------------------------------------------------
+
+internal fun ViewerHost.saveAccountProfileImpl(
+    grid: Grid,
+    residentName: String,
+    startLocation: String = "last",
+): SavedAccountProfile? {
+    val cleanName = residentName.trim()
+    if (cleanName.isEmpty()) return null
+    val normalizedStart = startLocation.trim().ifBlank { "last" }
+    val targetIdentity = SavedAccountProfile(
+        gridKey = grid.key,
+        gridLabel = grid.label,
+        residentName = cleanName,
+    ).normalizedIdentity()
+    val existingLastLoginMs = prefs.loadSavedAccounts()
+        .firstOrNull { it.normalizedIdentity() == targetIdentity }
+        ?.lastLoginMs ?: 0L
+    val profile = SavedAccountProfile(
+        gridKey = grid.key,
+        gridLabel = grid.label,
+        residentName = cleanName,
+        startLocation = normalizedStart,
+        lastLoginMs = existingLastLoginMs,
+    )
+    savedAccounts.value = prefs.upsertSavedAccount(profile)
+    return profile
+}
+
+internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, alsoClearPassword: Boolean = true) {
+    val companionScope = profile.normalizedIdentity()
+    if (companionSessionManager.isMonitoring(companionScope)) {
+        val _ = scope.launch { companionSessionManager.disconnectCompanion(companionScope) }
+    }
+    if (alsoClearPassword) {
+        prefs.clearSavedPassword(profile.gridKey, profile.residentName)
+        savedPasswordCount.value = prefs.savedPasswordCount()
+    }
+    prefs.clearMfaHash(profile.gridKey, profile.residentName)
+    val removedScope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName)
+    val cleanGrid = profile.gridKey.trim()
+    val cleanName = profile.residentName.trim()
+    val legacyAccountKey = if (cleanGrid.isNotEmpty() && cleanName.isNotEmpty()) {
+        "${cleanGrid}_$cleanName"
+    } else {
+        null
+    }
+    cancelPendingLookbookWritesForAccount(removedScope)
+    val _ = outfitLookbookStore.clearAccount(removedScope)
+    val _ = snapshotJournalStore.clearAccount(removedScope)
+    val _ = spatialPinStore.clearAccount(removedScope)
+    val _ = scriptDialogShortcutsStore.clearAccount(removedScope)
+    val _ = gestureSoundboardStore.clearAccount(removedScope)
+    val _ = trackJournalStore.clearAccount(removedScope)
+    parcelAudio.clearInMemoryTrackJournalIfAccountMatches(removedScope)
+    val _ = offlineOutboxStore.clearAccount(removedScope)
+    lindenLedger.clearAccount(removedScope)
+    performanceDeckController.clearAccount(removedScope)
+    landWatchdog.clearAccount(removedScope)
+    notecardDraftStore.clearAccount(removedScope)
+    hopItineraryController.clearAccount(removedScope)
+    shoppingWishlistController.clearAccount(removedScope)
+    studioBuildSyncManifestStore.clearAccount(removedScope)
+    cancelPendingInventorySnapshotWritesForAccount(removedScope)
+    offlineInventorySnapshotStore.clearAccount(removedScope)
+    cancelPendingGroupNoticeDigestWritesForAccount(removedScope)
+    val _ = groupNoticeDigestCacheStore.clearAccount(removedScope)
+    clearInMemoryGroupNoticeDigestIfAccountMatches(removedScope)
+    scheduleAppSearchClearAccount(removedScope)
+    prefs.clearRecentPeople(removedScope)
+    savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
+    companionAlertFilterPolicy.invalidateVipFriends(profile.normalizedIdentity())
+    cachedFavoritesRevision.value += 1L
+    lastAccountCleanupJob = scope.launch(Dispatchers.IO) {
+        chatLogStore.clear(removedScope, legacyAccountKey)
+        val _ = runCatching { publishCacheOverview(caches.overview()) }
+    }
+    refreshOutfitLookbookState()
+    if (removedScope == activeAccountKey()) {
+        clearConnectedOutboxUiState()
+        vipFriendIds.value = emptySet()
+        session.setVipFriendIds(emptySet())
+        session.setUserProtectedFolderIds(emptySet())
+        contactSetState.value = ContactSetState.EMPTY
+        avatarMarkColors.value = emptyMap()
+        clearInMemoryRecentPeopleForPurgedStorage()
+        aoProfile.value = AoProfile()
+        synchronized(aoLock) {
+            aoController.reset()
+            aoRuntime.value = AoRuntimeState()
+        }
+        assetBlacklistStore.loadPermanent(
+            entries = emptyList(),
+            clearTemporary = false,
+            selfAvatarId = session.selfId,
+        )
+        mediaDomainFilterStore.loadPermanent(
+            rules = MediaFilterRules.EMPTY,
+            clearSession = false,
+        )
+        roleplayController.resetSessionState()
+    }
+}
+
+internal fun ViewerHost.clearConnectedOutboxUiStateImpl() {
+    outboxLoadJob?.cancel()
+    outboxLoadJob = null
+    outboxSyncJob?.cancel()
+    outboxSyncJob = null
+    pendingOutboxItems.value = emptyList()
+    outboxReviewBannerVisible.value = false
+    outboxReviewSheetOpen.value = false
+    outboxSyncing.value = false
+    outboxSyncNotice.value = null
+}
+
+internal fun ViewerHost.loadPendingOutboxOnConnectImpl(accountScope: String) {
+    outboxLoadJob?.cancel()
+    outboxLoadJob = scope.launch(Dispatchers.IO) {
+        val loaded = when (val result = offlineOutboxStore.recoverInterruptedSyncingItems(accountScope)) {
+            is OfflineOutboxLoadResult.Ok -> result.items
+            OfflineOutboxLoadResult.EncryptionUnavailable -> emptyList()
+        }
+        if (session.state.value != ConnectionState.CONNECTED || activeAccountKey() != accountScope) {
+            return@launch
+        }
+        pendingOutboxItems.value = loaded
+        outboxReviewBannerVisible.value = loaded.isNotEmpty()
+        if (loaded.isEmpty()) {
+            outboxReviewSheetOpen.value = false
+        }
+    }
+}
+
+internal fun ViewerHost.openOutboxReviewSheetImpl() {
+    outboxSyncNotice.value = null
+    outboxReviewSheetOpen.value = true
+}
+
+internal fun ViewerHost.dismissOutboxReviewBannerImpl() {
+    outboxReviewBannerVisible.value = false
+}
+
+internal fun ViewerHost.dismissOutboxReviewSheetImpl() {
+    outboxReviewSheetOpen.value = false
+}
+
+internal fun ViewerHost.discardPendingOutboxItemImpl(itemId: String) {
+    val accountScope = activeAccountKey()
+    scope.launch(Dispatchers.IO) {
+        val _ = offlineOutboxStore.removeItem(accountScope, itemId)
+        val remaining = offlineOutboxStore.loadItems(accountScope)
+        if (activeAccountKey() == accountScope) {
+            pendingOutboxItems.value = remaining
+            if (remaining.isEmpty()) {
+                outboxReviewBannerVisible.value = false
+                outboxReviewSheetOpen.value = false
+            }
+        }
+    }
+}
+
+internal fun ViewerHost.updatePendingOutboxImReplyImpl(itemId: String, newBody: String): OfflineOutboxResult<OfflineOutboxItem> {
+    val accountScope = activeAccountKey()
+    val result = offlineOutboxStore.updateImReply(accountScope, itemId, newBody)
+    if (result is OfflineOutboxResult.Ok) {
+        pendingOutboxItems.value = offlineOutboxStore.loadItems(accountScope)
+    }
+    return result
+}
+
+internal fun ViewerHost.updatePendingOutboxNotecardImpl(
+    itemId: String,
+    title: String,
+    description: String,
+    bodyText: String,
+): OfflineOutboxResult<OfflineOutboxItem> {
+    val accountScope = activeAccountKey()
+    val result = offlineOutboxStore.updateNotecardDraft(accountScope, itemId, title, description, bodyText)
+    if (result is OfflineOutboxResult.Ok) {
+        pendingOutboxItems.value = offlineOutboxStore.loadItems(accountScope)
+    }
+    return result
+}
+
+internal fun ViewerHost.updatePendingOutboxOutfitModeImpl(itemId: String, replace: Boolean): OfflineOutboxResult<OfflineOutboxItem> {
+    val accountScope = activeAccountKey()
+    val result = offlineOutboxStore.updateOutfitEquipMode(accountScope, itemId, replace)
+    if (result is OfflineOutboxResult.Ok) {
+        pendingOutboxItems.value = offlineOutboxStore.loadItems(accountScope)
+    }
+    return result
+}
+
+internal fun ViewerHost.queueOfflineStudioBuildSyncImpl(
+    projectId: String,
+    projectName: String,
+    pfsFilePath: String,
+    targetRegionName: String? = null,
+    targetRegionHandle: Long? = null,
+    targetParcelName: String? = null,
+    uploadBundledAssets: Boolean = true,
+    approvedUploadFeeLinden: Int? = null,
+    conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+    manifestProvenanceToken: String? = null,
+    allowInPlaceUpdates: Boolean = false,
+    replaceExistingItemId: String? = null,
+): OfflineOutboxResult<OfflineOutboxItem> {
+    val accountScope = activeAccountKey()
+    val result = offlineOutboxStore.enqueueStudioBuildSync(
+        accountScope = accountScope,
+        projectId = projectId,
+        projectName = projectName,
+        pfsFilePath = pfsFilePath,
+        targetRegionName = targetRegionName,
+        targetRegionHandle = targetRegionHandle,
+        targetParcelName = targetParcelName,
+        uploadBundledAssets = uploadBundledAssets,
+        approvedUploadFeeLinden = approvedUploadFeeLinden,
+        conflictResolution = conflictResolution,
+        manifestProvenanceToken = manifestProvenanceToken,
+        allowInPlaceUpdates = allowInPlaceUpdates,
+        replaceExistingItemId = replaceExistingItemId,
+    )
+    if (result is OfflineOutboxResult.Ok) {
+        pendingOutboxItems.value = offlineOutboxStore.loadItems(accountScope)
+    }
+    return result
+}
+
+internal fun ViewerHost.queueOfflineStudioBuildSyncImpl(
+    projectId: String,
+    projectName: String,
+    enqueueId: String = UUID.randomUUID().toString(),
+    targetRegionName: String? = null,
+    targetRegionHandle: Long? = null,
+    targetParcelName: String? = null,
+    uploadBundledAssets: Boolean = true,
+    approvedUploadFeeLinden: Int? = null,
+    conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+    manifestProvenanceToken: String? = null,
+    allowInPlaceUpdates: Boolean = false,
+    replaceExistingItemId: String? = null,
+    writeArchive: (FileOutputStream) -> Unit,
+): OfflineOutboxResult<OfflineOutboxItem> {
+    val accountScope = activeAccountKey()
+    val result = offlineOutboxStore.stageAndEnqueueStudioBuild(
+        accountScope = accountScope,
+        projectId = projectId,
+        projectName = projectName,
+        enqueueId = enqueueId,
+        targetRegionName = targetRegionName,
+        targetRegionHandle = targetRegionHandle,
+        targetParcelName = targetParcelName,
+        uploadBundledAssets = uploadBundledAssets,
+        approvedUploadFeeLinden = approvedUploadFeeLinden,
+        conflictResolution = conflictResolution,
+        manifestProvenanceToken = manifestProvenanceToken,
+        allowInPlaceUpdates = allowInPlaceUpdates,
+        replaceExistingItemId = replaceExistingItemId,
+        writeArchive = writeArchive,
+    )
+    if (result is OfflineOutboxResult.Ok) {
+        pendingOutboxItems.value = offlineOutboxStore.loadItems(accountScope)
+    }
+    return result
+}
+
+internal fun ViewerHost.updatePendingOutboxStudioBuildImpl(
+    itemId: String,
+    uploadBundledAssets: Boolean,
+    approvedUploadFeeLinden: Int?,
+    conflictResolution: StudioBuildConflictResolution,
+    targetRegionName: String? = null,
+    updateTargetRegion: Boolean = false,
+): OfflineOutboxResult<OfflineOutboxItem> {
+    val accountScope = activeAccountKey()
+    val result = if (updateTargetRegion) {
+        offlineOutboxStore.updateStudioBuildSync(
+            accountScope = accountScope,
+            itemId = itemId,
+            uploadBundledAssets = uploadBundledAssets,
+            approvedUploadFeeLinden = approvedUploadFeeLinden,
+            conflictResolution = conflictResolution,
+            targetRegionName = targetRegionName,
+        )
+    } else {
+        offlineOutboxStore.updateStudioBuildSync(
+            accountScope = accountScope,
+            itemId = itemId,
+            uploadBundledAssets = uploadBundledAssets,
+            approvedUploadFeeLinden = approvedUploadFeeLinden,
+            conflictResolution = conflictResolution,
+        )
+    }
+    if (result is OfflineOutboxResult.Ok) {
+        pendingOutboxItems.value = offlineOutboxStore.loadItems(accountScope)
+    }
+    return result
+}
+
+internal fun ViewerHost.syncApprovedOutboxItemsImpl(
+    approvedIds: Set<String>,
+    onComplete: ((OfflineOutboxSyncReport) -> Unit)? = null,
+) {
+    if (outboxSyncing.value || approvedIds.isEmpty()) return
+    val accountScope = activeAccountKey()
+    val gateway = offlineOutboxGatewayOverride ?: createLiveOutboxSyncGateway()
+    if (!gateway.isConnected()) return
+    outboxSyncJob?.cancel()
+    outboxSyncJob = scope.launch(Dispatchers.IO) {
+        outboxSyncing.value = true
+        outboxSyncNotice.value = null
+        try {
+            val coordinator = OfflineOutboxSyncCoordinator(
+                store = offlineOutboxStore,
+                gateway = gateway,
+            )
+            val report = coordinator.syncApproved(
+                accountScope = accountScope,
+                approvedIds = approvedIds,
+                onProgress = { remaining ->
+                    if (activeAccountKey() == accountScope) {
+                        pendingOutboxItems.value = remaining
+                    }
+                },
+            )
+            val remaining = offlineOutboxStore.loadItems(accountScope)
+            if (activeAccountKey() == accountScope) {
+                pendingOutboxItems.value = remaining
+                if (remaining.isEmpty()) {
+                    outboxReviewBannerVisible.value = false
+                    outboxReviewSheetOpen.value = false
+                }
+                outboxSyncNotice.value = when {
+                    report.failedCount > 0 && report.succeededCount > 0 -> {
+                        val syncedPart = app.resources.getQuantityString(
+                            ViewerHostBridge.pluralRes(ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_PARTIAL_SYNCED),
+                            report.succeededCount,
+                            report.succeededCount,
+                        )
+                        val failedPart = app.resources.getQuantityString(
+                            ViewerHostBridge.pluralRes(ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_PARTIAL_FAILED),
+                            report.failedCount,
+                            report.failedCount,
+                        )
+                        app.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_OUTBOX_SYNC_NOTICE_PARTIAL), syncedPart, failedPart)
+                    }
+
+                    report.failedCount > 0 -> app.resources.getQuantityString(
+                        ViewerHostBridge.pluralRes(ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_FAILED),
+                        report.failedCount,
+                        report.failedCount,
+                    )
+
+                    report.succeededCount > 0 -> app.resources.getQuantityString(
+                        ViewerHostBridge.pluralRes(ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_SUCCEEDED),
+                        report.succeededCount,
+                        report.succeededCount,
+                    )
+
+                    else -> null
+                }
+            }
+            onComplete?.invoke(report)
+        } finally {
+            outboxSyncing.value = false
+        }
+    }
+}
+
+internal fun ViewerHost.createLiveOutboxSyncGateway(): OfflineOutboxSyncGateway = object : OfflineOutboxSyncGateway {
+    override fun isConnected(): Boolean = session.state.value == ConnectionState.CONNECTED
+
+    override fun currentAccountScope(): String = activeAccountKey()
+
+    override suspend fun sendInstantMessage(
+        peerId: UUID,
+        messageBody: String,
+        peerDisplayName: String,
+    ): SessionActionResult = session.sendInstantMessageResult(
+        toId = peerId,
+        text = messageBody,
+        peerName = peerDisplayName,
+    )
+
+    override suspend fun createNotecard(title: String, description: String, bodyText: String) {
+        val inv = session.inventory.value
+        val folderId = inv.personalSystemFolderId(7)
+            ?: inv.rootId
+            ?: throw OfflineOutboxSyncException(OfflineOutboxSyncFailureCode.INVENTORY_NOT_READY)
+        val _ = session.createNotecardAsync(
+            folderId = folderId,
+            name = title,
+            bodyText = bodyText,
+            description = description,
+        )
+    }
+
+    override suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean): OutfitActionResult = session.wearOutfitFolderResult(folderId = folderId, replace = replace)
+
+    override suspend fun syncStudioBuild(
+        payload: OfflineOutboxPayload.DeferredStudioBuildSync,
+    ): StudioBuildSyncGatewayResult {
+        if (!isConnected()) {
+            return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.NOT_CONNECTED)
+        }
+        val pfsFile = File(payload.pfsFilePath)
+        if (!pfsFile.isFile) {
+            return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_FILE_UNAVAILABLE)
+        }
+        val project = runCatching {
+            pfsFile.inputStream().use { stream ->
+                StudioPlanCodec.readProject(stream, prefs.deviceTierDefaults.pfsReadLimits)
+            }
+        }.getOrElse {
+            return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_FILE_UNAVAILABLE)
+        }
+        val currentRegion = session.region.value
+        val targetMismatch = validateStudioBuildSyncTarget(
+            payload = payload,
+            currentRegionHandle = currentRegion?.handle,
+            currentRegionName = currentRegion?.name,
+            currentParcelName = session.parcel.value?.name,
+        )
+        if (targetMismatch != null) {
+            return StudioBuildSyncGatewayResult.Failed(targetMismatch)
+        }
+        val coordinator = StudioPlanRezCoordinator(
+            session = ViewerSessionStudioPlanAdapter(session),
+            manifestStore = studioBuildSyncManifestStore,
+            accountScope = activeAccountKey(),
+            assetBatchConcurrency = prefs.deviceTierDefaults.assetBatchConcurrency,
+        )
+        val manifestProvenance = payload.manifestProvenanceToken
+            ?.takeIf { it.isNotBlank() }
+            ?.let { StudioBuildManifestProvenance.VerifiedToken(it) }
+            ?: StudioBuildManifestProvenance.UntrustedExternal
+        val preflight = coordinator.evaluatePreflight(project, provenance = manifestProvenance)
+        if (!preflight.canRez) {
+            return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED)
+        }
+        val quoteSummary = if (payload.uploadBundledAssets) {
+            val quote = coordinator.quoteAssetUploads(project, provenance = manifestProvenance)
+            val approvedCap = payload.approvedUploadFeeLinden
+            if (quote.totalUploadPrice > 0 && (approvedCap == null || quote.totalUploadPrice > approvedCap)) {
+                return StudioBuildSyncGatewayResult.Failed(
+                    code = OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED,
+                    quotedUploadFeeLinden = quote.totalUploadPrice,
+                )
+            }
+            quote
+        } else {
+            null
+        }
+        return mapStudioPlanRezOutcomeToGatewayResult(
+            coordinator.rezOrReconcileProject(
+                project = project,
+                uploadBundledAssets = payload.uploadBundledAssets,
+                prequotedTextureUploads = quoteSummary?.quotesByLocalId.orEmpty(),
+                prequotedMaterialUploads = quoteSummary?.materialQuotesByLocalId.orEmpty(),
+                conflictResolution = payload.conflictResolution,
+                manifestProvenance = manifestProvenance,
+                approveInPlaceUpdates = payload.allowInPlaceUpdates,
+            ),
+        )
+    }
+}
+
+internal fun mapStudioPlanRezOutcomeToGatewayResult(
+    outcome: StudioPlanRezOutcome,
+): StudioBuildSyncGatewayResult = when (outcome) {
+    is StudioPlanRezOutcome.Completed ->
+        if (outcome.hasLinksetWarnings) {
+            StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNINGS)
+        } else {
+            StudioBuildSyncGatewayResult.Completed
+        }
+
+    is StudioPlanRezOutcome.Blocked ->
+        StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED)
+
+    is StudioPlanRezOutcome.ConflictDetected ->
+        StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_CONFLICT_DETECTED)
+
+    is StudioPlanRezOutcome.Interrupted,
+    is StudioPlanRezOutcome.Cancelled,
+    -> StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_SYNC_INTERRUPTED)
+
+    is StudioPlanRezOutcome.Failed ->
+        StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.SYNC_FAILED)
+}
+
+internal fun ViewerHost.openAltMonitorSheetImpl(accountScope: String? = null) {
+    val active = companionSessionManager.companionAlts.value
+    val targetScope = accountScope?.takeIf { key -> active.any { it.accountScope == key } }
+        ?: selectedCompanionAccountScope.value?.takeIf { key -> active.any { it.accountScope == key } }
+        ?: active.firstOrNull()?.accountScope
+    selectedCompanionAccountScope.value = targetScope
+    if (targetScope != null) {
+        companionSessionManager.markAltRead(targetScope)
+        backgroundNotifications.clearCompanionNotifications(targetScope)
+    }
+    altMonitorSheetOpen.value = true
+}
+
+internal fun ViewerHost.closeAltMonitorSheetImpl() {
+    altMonitorSheetOpen.value = false
+}
+
+internal fun ViewerHost.selectCompanionAltImpl(accountScope: String) {
+    selectedCompanionAccountScope.value = accountScope
+    companionSessionManager.markAltRead(accountScope)
+    backgroundNotifications.clearCompanionNotifications(accountScope)
+}
+
+internal fun ViewerHost.startCompanionAccountImpl(profile: SavedAccountProfile): CompanionStartResult {
+    val targetGrid = Grid.byKey(profile.gridKey, customGrids.value)
+    val pwd = prefs.savedPassword(profile.gridKey, profile.residentName)
+    val mfaHash = prefs.mfaHash(profile.gridKey, profile.residentName)
+    val result = companionSessionManager.startCompanion(
+        profile = profile,
+        grid = targetGrid,
+        password = pwd,
+        mfaHash = mfaHash,
+        tosAccepted = prefs.tosAccepted(targetGrid.key),
+    )
+    when (result) {
+        is CompanionStartResult.Started -> {
+            selectedCompanionAccountScope.value = result.accountScope
+            altMonitorSheetOpen.value = true
+            connectivityObserver?.start()
+            syncForegroundService()
+        }
+
+        is CompanionStartResult.AlreadyActive -> {
+            selectedCompanionAccountScope.value = result.accountScope
+            altMonitorSheetOpen.value = true
+            connectivityObserver?.start()
+            syncForegroundService()
+        }
+
+        is CompanionStartResult.LimitReached,
+        CompanionStartResult.MissingSavedPassword,
+        CompanionStartResult.TermsNotAccepted,
+        CompanionStartResult.MatchesPrimaryAccount,
+        -> Unit
+    }
+    return result
+}
+
+internal fun ViewerHost.reconnectCompanionAccountImpl(profile: SavedAccountProfile): CompanionStartResult {
+    val targetGrid = Grid.byKey(profile.gridKey, customGrids.value)
+    val pwd = prefs.savedPassword(profile.gridKey, profile.residentName)
+    val mfaHash = prefs.mfaHash(profile.gridKey, profile.residentName)
+    val result = companionSessionManager.reconnectCompanion(
+        profile = profile,
+        grid = targetGrid,
+        password = pwd,
+        mfaHash = mfaHash,
+        tosAccepted = prefs.tosAccepted(targetGrid.key),
+    )
+    when (result) {
+        is CompanionStartResult.Started -> {
+            selectedCompanionAccountScope.value = result.accountScope
+            connectivityObserver?.start()
+            syncForegroundService()
+        }
+
+        is CompanionStartResult.AlreadyActive -> {
+            selectedCompanionAccountScope.value = result.accountScope
+            connectivityObserver?.start()
+            syncForegroundService()
+        }
+
+        is CompanionStartResult.LimitReached,
+        CompanionStartResult.MissingSavedPassword,
+        CompanionStartResult.TermsNotAccepted,
+        CompanionStartResult.MatchesPrimaryAccount,
+        -> Unit
+    }
+    return result
+}
+
+internal fun ViewerHost.disconnectCompanionAccountImpl(accountScope: String) {
+    val _ = scope.launch {
+        companionSessionManager.disconnectCompanion(accountScope)
+        if (companionSessionManager.companionAlts.value.isEmpty()) {
+            altMonitorSheetOpen.value = false
+        }
+    }
+}
+
+internal fun ViewerHost.promoteCompanionToPrimaryImpl(profile: SavedAccountProfile) {
+    altMonitorSheetOpen.value = false
+    val accountScope = profile.normalizedIdentity()
+    val _ = scope.launch {
+        companionSessionManager.disconnectCompanion(accountScope)
+        switchToSavedAccount(profile)
+    }
+}
+
+internal fun ViewerHost.selectCompanionReplyTargetImpl(
+    accountScope: String,
+    peerId: UUID,
+    peerName: String,
+) {
+    companionSessionManager.selectReplyTarget(accountScope, peerId, peerName)
+}
+
+internal fun ViewerHost.sendCompanionInstantMessageImpl(
+    accountScope: String,
+    peerId: UUID,
+    text: String,
+    peerName: String? = null,
+): Boolean = companionSessionManager.sendInstantMessage(
+    accountScope = accountScope,
+    peerId = peerId,
+    text = text,
+    peerName = peerName,
+)
+
+internal fun ViewerHost.switchToSavedAccountImpl(profile: SavedAccountProfile) {
+    val previousScope = activeAccountKey()
+    val targetScope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName)
+    if (previousScope != targetScope) {
+        scheduleAppSearchClearAccount(previousScope)
+    }
+    userWantsConnected = false
+    retainedGrid = null
+    retainedSecret = ""
+    retainedRemember = false
+    autoReconnectController.cancel()
+    loginJob?.cancel()
+    loginJob = null
+    loginUi.value = LoginUi.Idle
+    val _ = worldTransitionEpoch.incrementAndGet()
+    if (worldSession.value != null) {
+        worldSession.value?.leave()
+        worldSession.value = null
+        activeWorldGrid = null
+    }
+    clearSessionTransientStateBridge(userInitiated = true)
+    invalidateSessionPersistenceScope()
+    if (session.state.value == ConnectionState.DISCONNECTED) {
+        retainedGrid = null
+        prefs.rememberedName = profile.residentName
+        prefs.startLocation = profile.startLocation
+        prefs.remember = true
+        prefs.gridKey = profile.gridKey
+        val pwd = prefs.savedPassword(profile.gridKey, profile.residentName)
+        val targetGrid = Grid.byKey(profile.gridKey, customGrids.value)
+        if (pwd.isNotEmpty() && prefs.tosAccepted(targetGrid.key)) {
+            val _ = syncActiveGridStateInMemory()
+            login(
+                grid = targetGrid,
+                name = profile.residentName,
+                password = pwd,
+                remember = true,
+                start = profile.startLocation,
+                mfaToken = "",
+                savePassword = true,
+                tosAccepted = true,
+            )
+        } else {
+            selectActiveGrid(profile.gridKey)
+        }
+        return
+    }
+    // Reflect the target grid immediately, even while the old session is
+    // still logging out in the coroutine below; otherwise activeGrid
+    // keeps resolving to the previous prefs.gridKey until activateGrid.
+    prefs.gridKey = profile.gridKey
+    val _ = syncActiveGridStateInMemory()
+    scope.launch {
+        session.logout()
+        stopSessionForegroundService()
+        repeat(40) {
+            if (session.state.value == ConnectionState.DISCONNECTED) return@repeat
+            delay(100L)
+        }
+        retainedGrid = null
+        prefs.gridKey = profile.gridKey
+        prefs.rememberedName = profile.residentName
+        prefs.startLocation = profile.startLocation
+        prefs.remember = true
+        val pwd = prefs.savedPassword(profile.gridKey, profile.residentName)
+        val targetGrid = Grid.byKey(profile.gridKey, customGrids.value)
+        if (pwd.isNotEmpty() && prefs.tosAccepted(targetGrid.key)) {
+            val _ = syncActiveGridStateInMemory()
+            login(
+                grid = targetGrid,
+                name = profile.residentName,
+                password = pwd,
+                remember = true,
+                start = profile.startLocation,
+                mfaToken = "",
+                savePassword = true,
+                tosAccepted = true,
+            )
+        } else {
+            activateGrid(profile.gridKey)
+        }
+    }
+}

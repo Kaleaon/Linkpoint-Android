@@ -42,10 +42,9 @@ object BundledAnims {
         UUID.fromString("6ed24bd8-91aa-4b12-ccc7-c97c857ab4e0") to "walk.anim", // ANIM_AGENT_WALK
         UUID.fromString("f5fc7433-043d-e819-8298-f519a119b688") to "walk.anim", // ANIM_AGENT_FEMALE_WALK
         UUID.fromString("d60c41d2-7c24-7074-d3fa-6101cea22a51") to "walk.anim", // ANIM_AGENT_FEMALE_WALK_NEW
-        UUID.fromString("3147d815-6338-b932-f011-16b56d9ac18b") to "walk.anim", // ANIM_AGENT_WALK_ADJUST / AIM_HANDGUN_R
         UUID.fromString("05ddbff8-aaa9-92a1-2b74-8fe77a29b445") to "run.anim", // ANIM_AGENT_RUN
         UUID.fromString("1ab1b236-cd08-21e6-0cbc-0d923fc6eca2") to "run.anim", // ANIM_AGENT_RUN_NEW
-        UUID.fromString("33339176-7ddc-9397-94a4-bf3403cbc8f5") to "run.anim", // ANIM_AGENT_WALK_NEW / FEMALE_RUN_NEW alias
+        UUID.fromString("33339176-7ddc-9397-94a4-bf3403cbc8f5") to "walk.anim", // ANIM_AGENT_WALK_NEW
         UUID.fromString("85995026-eade-5d78-d364-94a64512cb66") to "run.anim", // ANIM_AGENT_FEMALE_RUN_NEW
         UUID.fromString("1cb562b0-ba21-2202-efb3-30f82cdf9595") to "stride.anim", // ANIM_AGENT_STRIDE
         // Sits

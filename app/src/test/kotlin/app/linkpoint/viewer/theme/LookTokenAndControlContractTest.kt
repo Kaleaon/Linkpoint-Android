@@ -20,10 +20,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.ui.NotificationAlertSeverity
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
@@ -44,12 +46,15 @@ import app.linkpoint.viewer.ui.components.resolveArtDecoRadioColors
 import app.linkpoint.viewer.ui.components.resolveBrutalistControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveChamferedSliderInactiveStrokeColor
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
+import app.linkpoint.viewer.ui.components.resolveEditorialControlBorderWidth
+import app.linkpoint.viewer.ui.components.resolveEditorialRadioBorderWidth
 import app.linkpoint.viewer.ui.components.resolveFrostedControlSurface
 import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import app.linkpoint.viewer.ui.components.resolveParcelAudioBarFrostedSurface
 import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackHeight
+import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackStrokeWidth
 import app.linkpoint.viewer.ui.components.resolveSegmentedBlockCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
@@ -98,6 +103,7 @@ import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
 import app.linkpoint.viewer.ui.resolveNotificationCardSurfaceStyle
 import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
 import app.linkpoint.viewer.ui.resolveRadarCardBorderStyle
+import app.linkpoint.viewer.ui.resolveViewportHoverTooltipFrameStyle
 import app.linkpoint.viewer.ui.shouldEmitFloaterHeaderDivider
 import app.linkpoint.viewer.ui.wireframeOuterCornerRadius
 import app.linkpoint.viewer.ui.worldDockedViewportHostShapeFor
@@ -138,18 +144,22 @@ class LookTokenAndControlContractTest {
         error("Could not locate app module from ${File(".").absolutePath}")
     }
 
+    private fun resolveUiDirs(): List<File> {
+        val appUiDir = File(resolveAppDir(), "src/main/kotlin/app/linkpoint/viewer/ui")
+        val viewerThemeUiDir = listOf(
+            File("../viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
+        ).firstOrNull { it.isDirectory }
+            ?: error("Could not locate viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui from ${File(".").absolutePath}")
+        return listOf(appUiDir, viewerThemeUiDir)
+    }
+
     private fun readAppSource(relPath: String): String {
         val file = File(resolveAppDir(), relPath)
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-            )
-
-            else -> listOf(file)
+        if (file.name == "WorldScreen.kt" || file.name == "AppearancePicker.kt") {
+            return KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         }
-        return files.joinToString("\n") { it.readText() }
+        return KotlinPackageSourceLookup.readAppSource(relPath)
     }
 
     private fun loadSkinContractsRoot(): JsonObject {
@@ -283,6 +293,145 @@ class LookTokenAndControlContractTest {
             .getValue("shadows").jsonObject
         val win95Blur = win95ShadowsJson.getValue("blur").jsonPrimitive.content.toFloat()
         assertEquals("win95_classic in canonical-tokens.json must use zero-blur shadows", 0f, win95Blur, 0f)
+
+        val expectedWin95Da = LayoutPacks.WIN95.desktopAdaptation
+        val win95DaJson = win95PaletteJson.getValue("desktopAdaptation").jsonObject
+        val win95ChromeJson = win95DaJson.getValue("windowChrome").jsonObject
+        val win95ChromeShadowJson = win95ChromeJson.getValue("shadow").jsonObject
+        assertEquals(
+            expectedWin95Da.windowChrome.titleBarHeight.value,
+            win95ChromeJson.getValue("titleBarHeightDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.windowChrome.headerStyle.name,
+            win95ChromeJson.getValue("headerStyle").jsonPrimitive.content,
+        )
+        assertEquals(
+            expectedWin95Da.windowChrome.cornerStyle.name,
+            win95ChromeJson.getValue("cornerStyle").jsonPrimitive.content,
+        )
+        assertEquals(
+            expectedWin95Da.windowChrome.panelRadius.value,
+            win95ChromeJson.getValue("panelRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.windowChrome.controlRadius.value,
+            win95ChromeJson.getValue("controlRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.windowChrome.borderWidth.value,
+            win95ChromeJson.getValue("borderWidthDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.windowChrome.shadow.offsetX.value,
+            win95ChromeShadowJson.getValue("offsetXDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.windowChrome.shadow.offsetY.value,
+            win95ChromeShadowJson.getValue("offsetYDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.windowChrome.shadow.blurRadius.value,
+            win95ChromeShadowJson.getValue("blurRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+
+        val win95MenuJson = win95DaJson.getValue("menuBar").jsonObject
+        val win95MenuShadowJson = win95MenuJson.getValue("dropdownShadow").jsonObject
+        assertEquals(
+            expectedWin95Da.menuBar.height.value,
+            win95MenuJson.getValue("heightDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.menuBar.fontSize.value,
+            win95MenuJson.getValue("fontSizeSp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.menuBar.letterSpacingEm,
+            win95MenuJson.getValue("letterSpacingEm").jsonPrimitive.content.toFloat(),
+            0.0001f,
+        )
+        assertEquals(
+            expectedWin95Da.menuBar.textTransform.name,
+            win95MenuJson.getValue("textTransform").jsonPrimitive.content,
+        )
+        assertEquals(
+            expectedWin95Da.menuBar.dropdownRadius.value,
+            win95MenuJson.getValue("dropdownRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.menuBar.dropdownShadow.blurRadius.value,
+            win95MenuShadowJson.getValue("blurRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+
+        val win95TaskbarJson = win95DaJson.getValue("taskbar").jsonObject
+        assertEquals(
+            expectedWin95Da.taskbar.height.value,
+            win95TaskbarJson.getValue("heightDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.taskbar.buttonRadius.value,
+            win95TaskbarJson.getValue("buttonRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.taskbar.dockAlignment.name,
+            win95TaskbarJson.getValue("dockAlignment").jsonPrimitive.content,
+        )
+        assertEquals(
+            expectedWin95Da.taskbar.quickChatBorderRadius.value,
+            win95TaskbarJson.getValue("quickChatBorderRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+
+        val win95CameraJson = win95DaJson.getValue("cameraHud").jsonObject
+        val win95CameraShadowJson = win95CameraJson.getValue("shadow").jsonObject
+        assertEquals(
+            expectedWin95Da.cameraHud.panelRadius.value,
+            win95CameraJson.getValue("panelRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.cameraHud.buttonRadius.value,
+            win95CameraJson.getValue("buttonRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.cameraHud.shadow.blurRadius.value,
+            win95CameraShadowJson.getValue("blurRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+
+        val win95SweepJson = win95DaJson.getValue("sweep").jsonObject
+        assertEquals(
+            expectedWin95Da.sweep.elbowWidth.value,
+            win95SweepJson.getValue("elbowWidthDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.sweep.titleCapRadius.value,
+            win95SweepJson.getValue("titleCapRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.sweep.accentBand.name,
+            win95SweepJson.getValue("accentBand").jsonPrimitive.content,
+        )
+        assertEquals(
+            expectedWin95Da.sweep.showElbowBar,
+            win95SweepJson.getValue("showElbowBar").jsonPrimitive.content.toBooleanStrict(),
+        )
     }
 
     @Test
@@ -305,6 +454,27 @@ class LookTokenAndControlContractTest {
         assertEquals(0.dp, win95Layout.cornerSmall)
         assertEquals(0.dp, win95Layout.cornerMedium)
         assertEquals(0.dp, win95Layout.cornerLarge)
+
+        val paletteDa = palette.desktopAdaptation
+        assertNotNull("Palettes.byKey(\"win95_classic\") must declare desktopAdaptation", paletteDa)
+        assertEquals(
+            "Palettes.byKey(\"win95_classic\").desktopAdaptation must match LayoutPacks.WIN95.desktopAdaptation",
+            LayoutPacks.WIN95.desktopAdaptation,
+            paletteDa,
+        )
+        assertEquals(DesktopCornerStyle.SHARP, paletteDa!!.windowChrome.cornerStyle)
+        assertEquals(0.dp, paletteDa.windowChrome.panelRadius)
+        assertEquals(0.dp, paletteDa.windowChrome.controlRadius)
+        assertEquals(2.dp, paletteDa.windowChrome.borderWidth)
+        assertEquals(0.dp, paletteDa.windowChrome.shadow.blurRadius)
+        assertEquals(DesktopTextTransform.NONE, paletteDa.menuBar.textTransform)
+        assertEquals(0.dp, paletteDa.menuBar.dropdownRadius)
+        assertEquals(0.dp, paletteDa.menuBar.dropdownShadow.blurRadius)
+        assertEquals(0.dp, paletteDa.taskbar.buttonRadius)
+        assertEquals(0.dp, paletteDa.taskbar.quickChatBorderRadius)
+        assertEquals(0.dp, paletteDa.cameraHud.panelRadius)
+        assertEquals(0.dp, paletteDa.cameraHud.buttonRadius)
+        assertEquals(0.dp, paletteDa.cameraHud.shadow.blurRadius)
     }
 
     @Test
@@ -938,7 +1108,16 @@ class LookTokenAndControlContractTest {
 
     @Test
     fun skinNativeControlsHaveZeroMaterial3FallbackBranches() {
-        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt")
+        val skinControlFiles = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControlPalettes.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinCheckboxControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinRadioControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSliderControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinProgressControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinMacAquaProgressIndicators.kt",
+        )
+        val src = skinControlFiles.joinToString("\n") { readAppSource(it) }
         assertFalse("SkinNativeControls must not import Material 3 Switch", src.contains("import androidx.compose.material3.Switch"))
         assertFalse("SkinNativeControls must not import Material 3 Checkbox", src.contains("import androidx.compose.material3.Checkbox"))
         assertFalse("SkinNativeControls must not import Material 3 RadioButton", src.contains("import androidx.compose.material3.RadioButton"))
@@ -953,7 +1132,7 @@ class LookTokenAndControlContractTest {
 
     @Test
     fun screenFilesHaveZeroRawMaterial3ControlImportsOrCallSites() {
-        val uiDir = File(resolveAppDir(), "src/main/kotlin/app/linkpoint/viewer/ui")
+        val uiDirs = resolveUiDirs()
         val forbiddenWidgets = listOf(
             "Button",
             "FilledTonalButton",
@@ -980,40 +1159,45 @@ class LookTokenAndControlContractTest {
             "Tab",
         )
         val importPattern = Regex("""^\s*import\s+androidx\.compose\.material3\.(${forbiddenWidgets.joinToString("|")})\s*$""", RegexOption.MULTILINE)
-        val callPattern = Regex("""(?<![A-Za-z0-9_.])(${forbiddenWidgets.joinToString("|")})\s*\(""")
+        val callPattern = Regex("""(?<!\bclass\s)(?<![A-Za-z0-9_.])(${forbiddenWidgets.joinToString("|")})\s*\(""")
         val allowedComponentWrapperFiles = setOf(
             "components${File.separator}ThemedControls.kt",
-            "components${File.separator}SkinNativeControls.kt",
+            "components${File.separator}ThemedTextFields.kt",
+            "components${File.separator}ThemedSelectionControls.kt",
+            "components${File.separator}ThemedDialogsAndMenus.kt",
+            "components${File.separator}SkinSliderControl.kt",
         )
 
         val matchedWrapperFiles = mutableSetOf<String>()
         val violations = mutableListOf<String>()
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .forEach { file ->
-                val rel = file.relativeTo(uiDir).path
-                val isAllowedWrapper = rel in allowedComponentWrapperFiles
-                val src = file.readText()
-                importPattern.findAll(src).forEach { match ->
-                    if (isAllowedWrapper) {
-                        matchedWrapperFiles += rel
-                    } else {
-                        violations += "$rel: forbidden M3 import '${match.groupValues[1]}'"
+        for (uiDir in uiDirs) {
+            uiDir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .forEach { file ->
+                    val rel = file.relativeTo(uiDir).path
+                    val isAllowedWrapper = rel in allowedComponentWrapperFiles
+                    val src = file.readText()
+                    importPattern.findAll(src).forEach { match ->
+                        if (isAllowedWrapper) {
+                            matchedWrapperFiles += rel
+                        } else {
+                            violations += "$rel: forbidden M3 import '${match.groupValues[1]}'"
+                        }
+                    }
+                    // Strip single-line comments before checking call sites
+                    val codeOnly = src.lines().joinToString("\n") { line ->
+                        val idx = line.indexOf("//")
+                        if (idx >= 0) line.substring(0, idx) else line
+                    }
+                    callPattern.findAll(codeOnly).forEach { match ->
+                        if (isAllowedWrapper) {
+                            matchedWrapperFiles += rel
+                        } else {
+                            violations += "$rel: forbidden raw M3 call '${match.groupValues[1]}('"
+                        }
                     }
                 }
-                // Strip single-line comments before checking call sites
-                val codeOnly = src.lines().joinToString("\n") { line ->
-                    val idx = line.indexOf("//")
-                    if (idx >= 0) line.substring(0, idx) else line
-                }
-                callPattern.findAll(codeOnly).forEach { match ->
-                    if (isAllowedWrapper) {
-                        matchedWrapperFiles += rel
-                    } else {
-                        violations += "$rel: forbidden raw M3 call '${match.groupValues[1]}('"
-                    }
-                }
-            }
+        }
 
         for (allowedRel in allowedComponentWrapperFiles) {
             if (allowedRel !in matchedWrapperFiles) {
@@ -1055,21 +1239,23 @@ class LookTokenAndControlContractTest {
             syntheticViolations.size,
         )
 
-        val uiDir = File(resolveAppDir(), "src/main/kotlin/app/linkpoint/viewer/ui")
-        val allowedWrapperFile = "components${File.separator}ThemedControls.kt"
+        val uiDirs = resolveUiDirs()
+        val allowedWrapperFile = "components${File.separator}ThemedSurfacesAndCards.kt"
         var allowedWrapperHitCount = 0
         val violations = mutableListOf<String>()
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .forEach { file ->
-                val rel = file.relativeTo(uiDir).path
-                val fileViolations = findRawInteractiveSurfaceViolations(rel, file.readText())
-                if (rel == allowedWrapperFile) {
-                    allowedWrapperHitCount += fileViolations.size
-                } else {
-                    violations += fileViolations
+        for (uiDir in uiDirs) {
+            uiDir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .forEach { file ->
+                    val rel = file.relativeTo(uiDir).path
+                    val fileViolations = findRawInteractiveSurfaceViolations(rel, file.readText())
+                    if (rel == allowedWrapperFile) {
+                        allowedWrapperHitCount += fileViolations.size
+                    } else {
+                        violations += fileViolations
+                    }
                 }
-            }
+        }
 
         if (allowedWrapperHitCount == 0) {
             violations += "$allowedWrapperFile: stale allowedWrapperFile entry " +
@@ -1271,7 +1457,8 @@ class LookTokenAndControlContractTest {
         val chat = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt")
         assertTrue("ChatScreen must gate thread strips on look.chips", chat.contains("look.chips"))
 
-        val login = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
+        val login = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginHeaderAndBanners.kt")
         assertTrue("LoginScreen must switch on look.loginHeaderStyle", login.contains("when (look.loginHeaderStyle)"))
         assertTrue("LoginScreen must expose login_header_swiss", login.contains("login_header_swiss"))
         assertTrue("LoginScreen must expose login_header_brutalist", login.contains("login_header_brutalist"))
@@ -1285,7 +1472,12 @@ class LookTokenAndControlContractTest {
         assertTrue("AppearancePicker must consume LocalLinkpointLook", picker.contains("LocalLinkpointLook"))
         assertTrue("AppearancePicker must consume previewCardChrome", picker.contains("previewCardChrome"))
 
-        val controls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt")
+        val controls = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinCheckboxControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinRadioControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSliderControl.kt",
+        ).joinToString("\n") { readAppSource(it) }
         assertTrue("SkinNativeControls must consume resolved.controlTrackShape", controls.contains("resolved.controlTrackShape"))
         assertTrue("SkinNativeControls must consume resolved.controlThumbShape", controls.contains("resolved.controlThumbShape"))
         assertTrue("SkinNativeControls must consume resolved.checkboxShape", controls.contains("resolved.checkboxShape"))
@@ -1295,9 +1487,12 @@ class LookTokenAndControlContractTest {
 
     @Test
     fun allTenSemanticResolvedLookTokensHaveVerifiedUiConsumers() {
-        val uiDir = File(resolveAppDir(), "src/main/kotlin/app/linkpoint/viewer/ui")
-        val allUiSource = uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
+        val allUiSource = resolveUiDirs()
+            .flatMap { uiDir ->
+                uiDir.walkTopDown()
+                    .filter { it.isFile && it.extension == "kt" }
+                    .toList()
+            }
             .joinToString("\n") { it.readText() }
 
         val requiredTokens = listOf(
@@ -1328,13 +1523,20 @@ class LookTokenAndControlContractTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootNavigationEffects.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootModalAndOverlayHosts.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootDestinationRouting.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootNavChromeShells.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootLcarsShell.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt",
         )
-        val tabEntriesPattern = Regex("""\bTab\.entries\b""")
+        val legacyOrStaticNavPattern =
+            Regex("""\b(Tab\.entries|NavDestination\.(ALL_ITEMS|COMPACT_ITEMS|COMPACT_PIVOT_ITEMS))\b""")
         for (path in shellFiles) {
             val src = readAppSource(path)
             assertFalse(
-                "$path must not iterate over legacy 5-item Tab.entries; use NavDestination.ALL_ITEMS / COMPACT_ITEMS",
-                tabEntriesPattern.containsMatchIn(src),
+                "$path must not iterate over legacy Tab.entries or hardcoded static NavDestination lists; read state.navLayout projections",
+                legacyOrStaticNavPattern.containsMatchIn(src),
             )
             assertFalse(
                 "$path must not reference removed LocalTabBadges; read state.badgeCount(dest)",
@@ -1344,19 +1546,19 @@ class LookTokenAndControlContractTest {
 
         val canonical = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/CanonicalPackShells.kt")
         assertEquals(
-            "CanonicalPackShells must iterate NavDestination.ALL_ITEMS across all 4 rails",
+            "CanonicalPackShells must iterate state.navLayout.wideItems across all 4 rails",
             4,
-            Regex("""NavDestination\.ALL_ITEMS\.forEach""").findAll(canonical).count(),
+            Regex("""state\.navLayout\.wideItems\.forEach""").findAll(canonical).count(),
         )
         assertEquals(
-            "CanonicalPackShells must iterate NavDestination.COMPACT_ITEMS across both compact bottom bars",
+            "CanonicalPackShells must iterate state.navLayout.compactItems across both compact bottom bars",
             2,
-            Regex("""NavDestination\.COMPACT_ITEMS\.forEach""").findAll(canonical).count(),
+            Regex("""state\.navLayout\.compactItems\.forEach""").findAll(canonical).count(),
         )
         assertEquals(
-            "All 4 compact bottom bars must highlight More via compactSelection()",
+            "All 4 compact bottom bars must resolve active selection via state.navLayout.compactSelectionFor",
             4,
-            Regex("""state\.selectedDestination\.compactSelection\(\)\s*==\s*dest""").findAll(canonical).count(),
+            Regex("""state\.navLayout\.compactSelectionFor\(state\.selectedDestination\)\s*==\s*dest""").findAll(canonical).count(),
         )
         assertEquals(
             "All 8 canonical shell nav loops must invoke state.onSelectDestination(dest)",
@@ -1706,6 +1908,36 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun pressCompactAndSectionCardStacksPreserveLegacySpacingForEveryOtherPack() {
+        assertEquals(4.dp, LookResolver.densityTokensFor(DensityProfile.COMPACT).compactSpacing)
+        assertEquals(12.dp, LookResolver.densityTokensFor(DensityProfile.COMPACT).sectionSpacing)
+        assertEquals(6.dp, LookResolver.densityTokensFor(DensityProfile.STANDARD).compactSpacing)
+        assertEquals(16.dp, LookResolver.densityTokensFor(DensityProfile.STANDARD).sectionSpacing)
+        assertEquals(8.dp, LookResolver.densityTokensFor(DensityProfile.COMFORTABLE).compactSpacing)
+        assertEquals(20.dp, LookResolver.densityTokensFor(DensityProfile.COMFORTABLE).sectionSpacing)
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            for (compactDensityEnabled in listOf(false, true)) {
+                val resolved = LookResolver.resolve(pack, scheme, extra, compactDensityEnabled = compactDensityEnabled)
+                val original = LookResolver.densityTokensFor(pack, compactDensityEnabled)
+                val press = pack.key == LayoutPacks.PRESS.key
+                assertEquals(
+                    "${pack.key} compact card stack (compact override=$compactDensityEnabled)",
+                    if (press) 0.dp else original.compactSpacing,
+                    resolved.compactCardStackSpacing,
+                )
+                assertEquals(
+                    "${pack.key} section card stack (compact override=$compactDensityEnabled)",
+                    if (press) 0.dp else original.sectionSpacing,
+                    resolved.sectionCardStackSpacing,
+                )
+            }
+        }
+    }
+
+    @Test
     fun textTabSegmentedDividerMeetsWcagChromeContrastAcrossAll64Palettes() {
         assertEquals(64, Palettes.ALL.size)
         val textPacks = LayoutPacks.ALL.filter { it.look.seg == SegStyle.TEXT }
@@ -1754,7 +1986,15 @@ class LookTokenAndControlContractTest {
 
     @Test
     fun sharedChromeAndPackNativeControlsFollowLookTokens() {
-        val shellPrimitives = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ShellChromePrimitives.kt")
+        val shellPrimitives = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/ShellChromePrimitives.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ShellCyberpunkTelemetry.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ShellTabLabelsAndBadges.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ShellBookBottomDockChrome.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ShellNavigationRails.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ShellHeaderFrames.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ShellMetroCompactChrome.kt",
+        ).joinToString("\n", transform = ::readAppSource)
         assertTrue("ShellTabBadgeImpl must read LocalLinkpointLook", shellPrimitives.contains("LocalLinkpointLook.current"))
         assertTrue("ShellTabBadgeImpl must use look.badgeShape", shellPrimitives.contains("shape = look.badgeShape"))
         assertFalse("ShellChromePrimitives must not hardcode CircleShape", shellPrimitives.contains("CircleShape"))
@@ -1766,13 +2006,18 @@ class LookTokenAndControlContractTest {
         assertTrue("WorldScreen must use look.buttonShape on HUD buttons", worldScreen.contains("shape = look.buttonShape"))
         assertTrue("WorldScreen must use ThemedDockedSheetSurface on docked tool host", worldScreen.contains("ThemedDockedSheetSurface("))
 
-        val skinControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt")
+        val skinControls = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinCheckboxControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinRadioControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSliderControl.kt",
+        ).joinToString("\n") { readAppSource(it) }
         for (prop in listOf("switchStyle", "checkboxStyle", "radioStyle", "sliderThumbStyle")) {
             assertTrue("SkinNativeControls must dispatch exhaustively on profile.$prop", skinControls.contains("when (profile.$prop)"))
         }
 
         val themedControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt")
-        val buttonBody = themedControls.substringAfter("fun ThemedButton(").substringBefore("fun ThemedTextField(")
+        val buttonBody = themedControls.substringAfter("fun ThemedButton(").substringBefore("fun ThemedIconButton(")
         assertTrue("ThemedButton must apply bevel3DFrame", buttonBody.contains("bevel3DFrame("))
         assertTrue("ThemedButton must check WIN95_CLASSIC", buttonBody.contains("NavChrome.WIN95_CLASSIC"))
         assertTrue("ThemedButton must check WINAMP_CLASSIC", buttonBody.contains("NavChrome.WINAMP_CLASSIC"))
@@ -2689,7 +2934,7 @@ class LookTokenAndControlContractTest {
                 } else {
                     val expectedShadow = if (look.overlayShadowPolicy == ShadowPolicy.NONE || look.cardSurface == Color.Transparent) 0.dp else 6.dp
                     assertEquals("$tag non-shader card shadowElevation", expectedShadow, defaultPolicy.shadowElevation)
-                    if (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET || pack.look.card == CardStyle.FLAT || LookResolver.isSharpBevel(look)) {
+                    if (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET || pack.look.card == CardStyle.FLAT || (pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)) {
                         assertNull("$tag ${pack.look.card} card suppresses 4-sided solid caller border", explicitBorderPolicy.surfaceBorder)
                     } else {
                         assertEquals("$tag non-shader card preserves caller border", callerBorder, explicitBorderPolicy.surfaceBorder)
@@ -2738,7 +2983,7 @@ class LookTokenAndControlContractTest {
                     shadowElevation = 4.dp,
                 )
                 assertFalse("$tag glassEnabled=false must disable useShaderBackdrop", fallbackPolicy.useShaderBackdrop)
-                if (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET || pack.look.card == CardStyle.FLAT || LookResolver.isSharpBevel(look)) {
+                if (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET || pack.look.card == CardStyle.FLAT || (pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)) {
                     assertNull("$tag ${pack.look.card} glassEnabled=false suppresses 4-sided solid caller border", fallbackPolicy.surfaceBorder)
                 } else {
                     assertEquals("$tag glassEnabled=false must restore caller border on Surface", callerBorder, fallbackPolicy.surfaceBorder)
@@ -2808,6 +3053,7 @@ class LookTokenAndControlContractTest {
                         assertEquals("$tag ThemedSurface($role) non-shader shadow obeys ShadowPolicy", expectedShadow, surfacePolicy.shadowElevation)
                         val suppressesSolidSurfaceBorder = (role == ThemedSurfaceRole.CARD && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
                             ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT) ||
+                            (role != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) ||
                             LookResolver.isSharpBevel(look)
                         if (suppressesSolidSurfaceBorder) {
                             assertNull("$tag ${pack.look.card} ThemedSurface($role) suppresses 4-sided solid caller border", explicitSurfacePolicy.surfaceBorder)
@@ -2838,6 +3084,7 @@ class LookTokenAndControlContractTest {
                     assertFalse("$tag ThemedSurface($role) glassEnabled=false disables shader", fallbackSurfacePolicy.useShaderBackdrop)
                     val suppressesSolidFallbackBorder = (role == ThemedSurfaceRole.CARD && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
                         ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT) ||
+                        (role != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) ||
                         LookResolver.isSharpBevel(look)
                     if (suppressesSolidFallbackBorder) {
                         assertNull("$tag ${pack.look.card} ThemedSurface($role) glassEnabled=false suppresses 4-sided solid caller border", fallbackSurfacePolicy.surfaceBorder)
@@ -3319,6 +3566,67 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun compactDockHoverTooltipAndRoundedSliderTrackScaleBordersInHighContrast() {
+        assertEquals(SliderTrackStyle.ROUNDED, LookResolver.sliderTrackStyleFor(LayoutPacks.COMPACT))
+        assertEquals(64, Palettes.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            val tag = "${palette.key} × ${LayoutPacks.COMPACT.key}"
+            val stdScheme = buildLinkpointColorScheme(palette, LayoutPacks.COMPACT, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(palette, LayoutPacks.COMPACT, stdScheme, highContrast = false)
+            val stdLook = LookResolver.resolve(LayoutPacks.COMPACT, stdScheme, stdExtra, highContrast = false)
+
+            val hcScheme = buildLinkpointColorScheme(palette, LayoutPacks.COMPACT, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, LayoutPacks.COMPACT, hcScheme, highContrast = true)
+            val hcLook = LookResolver.resolve(LayoutPacks.COMPACT, hcScheme, hcExtra, highContrast = true)
+
+            val stdTooltip = resolveViewportHoverTooltipFrameStyle(LayoutPacks.COMPACT, stdLook, stdScheme, stdExtra)
+            val hcTooltip = resolveViewportHoverTooltipFrameStyle(LayoutPacks.COMPACT, hcLook, hcScheme, hcExtra)
+            assertEquals("$tag standard-contrast tooltip borderWidthDp must be 1.dp", 1.dp, stdTooltip.borderWidthDp)
+            assertEquals("$tag high-contrast tooltip borderWidthDp must be 2.dp", 2.dp, hcTooltip.borderWidthDp)
+
+            assertEquals("$tag standard-contrast rounded slider stroke must be 1.dp", 1.dp, resolveRoundedSliderTrackStrokeWidth(stdLook))
+            assertEquals("$tag high-contrast rounded slider stroke must be 2.dp", 2.dp, resolveRoundedSliderTrackStrokeWidth(hcLook))
+        }
+
+        // Verify sharp non-tonal (METRO) and tonal (M3_EXPRESSIVE) tooltip branches preserve standard contrast and scale in high contrast
+        val samplePalette = Palettes.ALL.first()
+        val metroStdScheme = buildLinkpointColorScheme(samplePalette, LayoutPacks.METRO, highContrast = false)
+        val metroStdExtra = buildLinkpointExtraColors(samplePalette, LayoutPacks.METRO, metroStdScheme, highContrast = false)
+        val metroStdLook = LookResolver.resolve(LayoutPacks.METRO, metroStdScheme, metroStdExtra, highContrast = false)
+        val metroHcScheme = buildLinkpointColorScheme(samplePalette, LayoutPacks.METRO, highContrast = true)
+        val metroHcExtra = buildLinkpointExtraColors(samplePalette, LayoutPacks.METRO, metroHcScheme, highContrast = true)
+        val metroHcLook = LookResolver.resolve(LayoutPacks.METRO, metroHcScheme, metroHcExtra, highContrast = true)
+        assertEquals(
+            "METRO sharp tooltip standard-contrast borderWidthDp must be 1.dp",
+            1.dp,
+            resolveViewportHoverTooltipFrameStyle(LayoutPacks.METRO, metroStdLook, metroStdScheme, metroStdExtra).borderWidthDp,
+        )
+        assertEquals(
+            "METRO sharp tooltip high-contrast borderWidthDp must match controlBorderWidth",
+            metroHcLook.controlBorderWidth,
+            resolveViewportHoverTooltipFrameStyle(LayoutPacks.METRO, metroHcLook, metroHcScheme, metroHcExtra).borderWidthDp,
+        )
+
+        val m3StdScheme = buildLinkpointColorScheme(samplePalette, LayoutPacks.M3_EXPRESSIVE, highContrast = false)
+        val m3StdExtra = buildLinkpointExtraColors(samplePalette, LayoutPacks.M3_EXPRESSIVE, m3StdScheme, highContrast = false)
+        val m3StdLook = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, m3StdScheme, m3StdExtra, highContrast = false)
+        val m3HcScheme = buildLinkpointColorScheme(samplePalette, LayoutPacks.M3_EXPRESSIVE, highContrast = true)
+        val m3HcExtra = buildLinkpointExtraColors(samplePalette, LayoutPacks.M3_EXPRESSIVE, m3HcScheme, highContrast = true)
+        val m3HcLook = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, m3HcScheme, m3HcExtra, highContrast = true)
+        assertEquals(
+            "M3_EXPRESSIVE tonal tooltip standard-contrast borderWidthDp must be 0.dp",
+            0.dp,
+            resolveViewportHoverTooltipFrameStyle(LayoutPacks.M3_EXPRESSIVE, m3StdLook, m3StdScheme, m3StdExtra).borderWidthDp,
+        )
+        assertEquals(
+            "M3_EXPRESSIVE tonal tooltip high-contrast borderWidthDp must be 2.dp",
+            2.dp,
+            resolveViewportHoverTooltipFrameStyle(LayoutPacks.M3_EXPRESSIVE, m3HcLook, m3HcScheme, m3HcExtra).borderWidthDp,
+        )
+    }
+
+    @Test
     fun artDecoDiamondControlsConsumeResolvedContrastTokensAcrossAll64Palettes() {
         assertEquals(64, Palettes.ALL.size)
 
@@ -3478,7 +3786,10 @@ class LookTokenAndControlContractTest {
     @Test
     fun skinSliderAlphaAndThemedIconButtonContainerStyleMatchPackContracts() {
         assertEquals(1f, resolveSkinSliderAlpha(enabled = true), 0.0001f)
+        assertEquals(1f, resolveSkinSliderAlpha(enabled = true, highContrast = true), 0.0001f)
         assertEquals(0.45f, resolveSkinSliderAlpha(enabled = false), 0.0001f)
+        assertEquals(0.45f, resolveSkinSliderAlpha(enabled = false, highContrast = false), 0.0001f)
+        assertEquals(0.65f, resolveSkinSliderAlpha(enabled = false, highContrast = true), 0.0001f)
         assertEquals(ChamferedCornerShape(8.dp), ChamferedCornerShape(8.dp))
 
         val palette = Palettes.ALL.first()
@@ -3853,7 +4164,7 @@ class LookTokenAndControlContractTest {
                     borderColor = scheme.error,
                     useDefaultBorder = true,
                 )
-                val suppressesCardBorderColor = isRuleCard || pack.look.card == CardStyle.FLAT || LookResolver.isSharpBevel(look)
+                val suppressesCardBorderColor = isRuleCard || pack.look.card == CardStyle.FLAT || (pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)
                 if (suppressesCardBorderColor) {
                     assertNull("$tag ThemedSurface(CARD) with borderColor must omit 4-sided style border", tintedCardStyle.border)
                     assertNull("$tag ThemedSurface(CARD) with borderColor must omit 4-sided surfaceBorder", tintedCardSurfacePolicy.surfaceBorder)
@@ -3884,7 +4195,7 @@ class LookTokenAndControlContractTest {
                     borderColor = scheme.error,
                     useDefaultBorder = true,
                 )
-                if (isRuleCard || pack.look.card == CardStyle.FLAT || LookResolver.isSharpBevel(look)) {
+                if (isRuleCard || pack.look.card == CardStyle.FLAT || (pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)) {
                     assertNull("$tag ${pack.look.card} ThemedSurface(CARD) must suppress SolidColor explicit border", explicitCardSurfacePolicy.surfaceBorder)
                     assertNull("$tag ${pack.look.card} ThemedCard must suppress SolidColor explicit border", explicitThemedCardPolicy.surfaceBorder)
                 } else {
@@ -3934,7 +4245,7 @@ class LookTokenAndControlContractTest {
                         borderColor = scheme.error,
                         useDefaultBorder = true,
                     )
-                    if ((pack.look.card == CardStyle.FLAT && nonCardRole == ThemedSurfaceRole.TILE) || LookResolver.isSharpBevel(look)) {
+                    if ((pack.look.card == CardStyle.FLAT && nonCardRole == ThemedSurfaceRole.TILE) || (nonCardRole != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)) {
                         assertNull("$tag ${pack.look.card} $nonCardRole must omit 4-sided borderColor stroke", nonCardStyle.border)
                         assertNull("$tag ${pack.look.card} $nonCardRole must omit 4-sided surfaceBorder", nonCardPolicy.surfaceBorder)
                     } else {
@@ -4341,6 +4652,47 @@ class LookTokenAndControlContractTest {
         val shaderColors = resolveFrutigerAeroGlossColors(scheme)
         assertEquals(scheme.secondary, shaderColors.accent)
         assertEquals(ColorContrast.specularHighlightFor(scheme), shaderColors.highlight)
+    }
+
+    @Test
+    fun polishedUsesRoundedButtonAndSegShapesWhilePreservingSoftPackPillsAndChips() {
+        val polishedPack = LayoutPacks.POLISHED
+        val orbitalPack = LayoutPacks.ORBITAL
+        val macAquaPack = LayoutPacks.MAC_AQUA
+        val pspXmbPack = LayoutPacks.PSP_XMB
+        val palette = Palettes.ALL.first()
+
+        assertEquals(RoundedCornerShape(polishedPack.cornerSmall), LookResolver.buttonShapeFor(polishedPack))
+        assertEquals(RoundedCornerShape(10.dp), LookResolver.buttonShapeFor(polishedPack))
+        assertEquals(RoundedCornerShape(999.dp), LookResolver.buttonShapeFor(orbitalPack))
+        assertEquals(RoundedCornerShape(999.dp), LookResolver.buttonShapeFor(macAquaPack))
+        assertEquals(RoundedCornerShape(8.dp), LookResolver.buttonShapeFor(pspXmbPack))
+
+        val polishedLook = LookResolver.resolve(
+            polishedPack,
+            buildLinkpointColorScheme(palette, polishedPack),
+            buildLinkpointExtraColors(palette, polishedPack),
+        )
+        assertEquals(RoundedCornerShape(10.dp), polishedLook.buttonShape)
+        assertEquals(RoundedCornerShape(10.dp), polishedLook.segShape)
+        assertEquals(RoundedCornerShape(999.dp), polishedLook.chipShape)
+        assertEquals(RoundedCornerShape(999.dp), LookResolver.trackShapeFor(polishedPack))
+
+        val orbitalLook = LookResolver.resolve(
+            orbitalPack,
+            buildLinkpointColorScheme(palette, orbitalPack),
+            buildLinkpointExtraColors(palette, orbitalPack),
+        )
+        assertEquals(RoundedCornerShape(999.dp), orbitalLook.buttonShape)
+        assertEquals(RoundedCornerShape(999.dp), orbitalLook.segShape)
+
+        val macAquaLook = LookResolver.resolve(
+            macAquaPack,
+            buildLinkpointColorScheme(palette, macAquaPack),
+            buildLinkpointExtraColors(palette, macAquaPack),
+        )
+        assertEquals(RoundedCornerShape(999.dp), macAquaLook.buttonShape)
+        assertEquals(RoundedCornerShape(999.dp), macAquaLook.segShape)
     }
 
     @Test
@@ -6627,15 +6979,57 @@ class LookTokenAndControlContractTest {
                     border = solidBorder,
                     useDefaultBorder = true,
                 )
-                val expectedTintedStroke = look.borderStroke(
+                // The policy resolves borderColor against the raw container
+                // (clampOpaque = false, no explicit container), then the style
+                // resolver contrast-clamps the resulting SolidColor stroke
+                // against the composited container backdrop (clampOpaque =
+                // true) — the same clamp the HUD overlay case below models.
+                // For translucent containers (VIEWPORT_OVERLAY) that second
+                // pass can raise alpha by a step (retro_os: 159 -> 160/255),
+                // so the expectation must model both passes, not just one.
+                fun contrastBackdrop(containerColor: Color): Color = when {
+                    containerColor == Color.Transparent -> cs.surface
+                    containerColor.alpha < 1f -> containerColor.compositeOver(cs.surface)
+                    else -> containerColor
+                }
+                val policyTintedStroke = look.borderStroke(
                     color = tintedBorderColor,
                     containerColor = colorStyle.containerColor,
                     clampOpaque = false,
                 )
+                val expectedTintedStroke = BorderStroke(
+                    policyTintedStroke.width,
+                    look.resolveInteractiveBorderColor(
+                        color = (policyTintedStroke.brush as SolidColor).value,
+                        containerColor = contrastBackdrop(colorStyle.containerColor),
+                        clampOpaque = true,
+                    ),
+                )
+                val expectedSolidStroke = BorderStroke(
+                    solidBorder.width,
+                    look.resolveInteractiveBorderColor(
+                        color = (solidBorder.brush as SolidColor).value,
+                        containerColor = contrastBackdrop(solidStyle.containerColor),
+                        clampOpaque = true,
+                    ),
+                )
                 assertEquals("$tag Metro $preservedRole preserves borderColor style", expectedTintedStroke, colorStyle.border)
                 assertEquals("$tag Metro $preservedRole preserves borderColor surfaceBorder", expectedTintedStroke, colorPolicy.surfaceBorder)
-                assertEquals("$tag Metro $preservedRole preserves SolidColor style", solidBorder, solidStyle.border)
-                assertEquals("$tag Metro $preservedRole preserves SolidColor surfaceBorder", solidBorder, solidPolicy.surfaceBorder)
+                assertEquals("$tag Metro $preservedRole preserves SolidColor style", expectedSolidStroke, solidStyle.border)
+                assertEquals("$tag Metro $preservedRole preserves SolidColor surfaceBorder", expectedSolidStroke, solidPolicy.surfaceBorder)
+                for ((resolved, containerColor) in listOf(
+                    colorStyle.border to colorStyle.containerColor,
+                    solidStyle.border to solidStyle.containerColor,
+                )) {
+                    val actualColor = (requireNotNull(resolved).brush as SolidColor).value
+                    assertTrue(
+                        "$tag Metro $preservedRole rendered border must meet 3.0:1 contrast",
+                        ColorContrast.compositedContrastRatio(
+                            actualColor,
+                            contrastBackdrop(containerColor),
+                        ) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
             }
 
             val overlayBorder = look.viewportOverlayBorder
@@ -8068,31 +8462,67 @@ class LookTokenAndControlContractTest {
                 shapes.statusDotShape,
             )
 
-            if (pack.cornerProfile == CornerProfile.SHARP) {
-                assertEquals(
-                    "${pack.key} sharp pack statusDotShape must be RectangleShape",
-                    RectangleShape,
-                    shapes.statusDotShape,
-                )
-                assertNotEquals(
-                    "${pack.key} sharp pack avatarShape must not hardcode CircleShape",
-                    CircleShape,
-                    shapes.avatarShape,
-                )
-            } else {
-                assertEquals(
-                    "${pack.key} non-sharp pack statusDotShape must be CircleShape",
-                    CircleShape,
-                    shapes.statusDotShape,
-                )
-            }
+            when {
+                pack.look.card == CardStyle.CHAMFER -> {
+                    assertEquals(
+                        "${pack.key} chamfered pack statusDotShape must match badgeShape",
+                        resolved.badgeShape,
+                        shapes.statusDotShape,
+                    )
+                    assertTrue(
+                        "${pack.key} chamfered pack statusDotShape must be CutCornerShape",
+                        shapes.statusDotShape is CutCornerShape,
+                    )
+                    assertTrue(
+                        "${pack.key} chamfered pack avatarShape must be CutCornerShape",
+                        shapes.avatarShape is CutCornerShape,
+                    )
+                }
 
-            if (pack.look.card == CardStyle.CHAMFER) {
-                assertTrue(
-                    "${pack.key} chamfered pack avatarShape must be CutCornerShape",
-                    shapes.avatarShape is CutCornerShape,
-                )
+                pack.cornerProfile == CornerProfile.SHARP -> {
+                    assertEquals(
+                        "${pack.key} sharp pack statusDotShape must be RectangleShape",
+                        RectangleShape,
+                        shapes.statusDotShape,
+                    )
+                    assertNotEquals(
+                        "${pack.key} sharp pack avatarShape must not hardcode CircleShape",
+                        CircleShape,
+                        shapes.avatarShape,
+                    )
+                }
+
+                else -> {
+                    assertEquals(
+                        "${pack.key} non-sharp pack statusDotShape must be CircleShape",
+                        CircleShape,
+                        shapes.statusDotShape,
+                    )
+                }
             }
+        }
+
+        for (chamferPack in listOf(LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE)) {
+            val chamferScheme = buildLinkpointColorScheme(samplePalette, chamferPack)
+            val chamferLook = LookResolver.resolve(
+                chamferPack,
+                chamferScheme,
+                buildLinkpointExtraColors(samplePalette, chamferPack, chamferScheme),
+            )
+            val chamferShapes = resolveImComposeResidentShapeTokens(chamferLook)
+            assertTrue(
+                "${chamferPack.key} avatarShape must be CutCornerShape",
+                chamferShapes.avatarShape is CutCornerShape,
+            )
+            assertEquals(
+                "${chamferPack.key} statusDotShape must match badgeShape",
+                chamferLook.badgeShape,
+                chamferShapes.statusDotShape,
+            )
+            assertTrue(
+                "${chamferPack.key} statusDotShape must be CutCornerShape",
+                chamferShapes.statusDotShape is CutCornerShape,
+            )
         }
 
         val ruleRailScheme = buildLinkpointColorScheme(samplePalette, LayoutPacks.RULE_RAIL)
@@ -8165,6 +8595,44 @@ class LookTokenAndControlContractTest {
 
         assertTrue(
             "LCARS wireframe elbow contrast failures:\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lcarsWireframeElbowColorsMeetHighContrastFloorsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val baseScheme = buildLinkpointColorScheme(palette, LayoutPacks.DEFAULT)
+            val hcScheme = buildLinkpointColorScheme(palette, LayoutPacks.DEFAULT, highContrast = true)
+            for (selected in listOf(true, false)) {
+                assertEquals(
+                    "${palette.key} (selected=$selected) highContrast=false must match default",
+                    lcarsWireframeElbowColors(baseScheme, selected = selected, frameBg = baseScheme.scrim),
+                    lcarsWireframeElbowColors(baseScheme, selected = selected, frameBg = baseScheme.scrim, highContrast = false),
+                )
+
+                val elbowColors = lcarsWireframeElbowColors(
+                    colorScheme = hcScheme,
+                    selected = selected,
+                    frameBg = hcScheme.scrim,
+                    highContrast = true,
+                )
+                val topRatio = ColorContrast.contrastRatio(elbowColors.topElbow, hcScheme.scrim)
+                if (topRatio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME) {
+                    failures += "${palette.key} (selected=$selected) hc topElbow contrast=$topRatio < ${ColorContrast.WCAG_HIGH_CONTRAST_CHROME}"
+                }
+                val lowerRatio = ColorContrast.contrastRatio(elbowColors.lowerElbow, hcScheme.scrim)
+                if (lowerRatio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME) {
+                    failures += "${palette.key} (selected=$selected) hc lowerElbow contrast=$lowerRatio < ${ColorContrast.WCAG_HIGH_CONTRAST_CHROME}"
+                }
+            }
+        }
+
+        assertTrue(
+            "LCARS wireframe elbow high-contrast failures:\n${failures.joinToString("\n")}",
             failures.isEmpty(),
         )
     }
@@ -8512,6 +8980,147 @@ class LookTokenAndControlContractTest {
                 scheme.surfaceContainerHigh,
                 style.containerColor,
             )
+        }
+    }
+
+    @Test
+    fun pressEditorialControlBordersScaleWithControlBorderWidthInHighContrastMode() {
+        val press = LayoutPacks.PRESS
+        assertEquals(1.dp, press.borderWidth)
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, press)
+            val extra = buildLinkpointExtraColors(palette, press, scheme)
+
+            val standard = LookResolver.resolve(press, scheme, extra, highContrast = false)
+            assertEquals(SwitchControlStyle.EDITORIAL_RULE, standard.controlProfile.switchStyle)
+            assertEquals(CheckboxControlStyle.EDITORIAL_RULE, standard.controlProfile.checkboxStyle)
+            assertEquals(RadioControlStyle.EDITORIAL_SQUARE, standard.controlProfile.radioStyle)
+            assertEquals(SliderThumbStyle.EDITORIAL_MARKER, standard.controlProfile.sliderThumbStyle)
+            assertEquals("${palette.key} PRESS standard controlBorderWidth must be 1.dp", 1.dp, standard.controlBorderWidth)
+            assertEquals(
+                "${palette.key} PRESS standard switch/checkbox border width must stay 1.dp",
+                1.dp,
+                resolveEditorialControlBorderWidth(standard),
+            )
+            assertEquals(
+                "${palette.key} PRESS standard unselected radio border width must stay 1.dp",
+                1.dp,
+                resolveEditorialRadioBorderWidth(standard, selected = false),
+            )
+            assertEquals(
+                "${palette.key} PRESS standard selected radio border width must preserve 1.5.dp emphasis",
+                1.5.dp,
+                resolveEditorialRadioBorderWidth(standard, selected = true),
+            )
+
+            val highContrast = LookResolver.resolve(press, scheme, extra, highContrast = true)
+            assertEquals("${palette.key} PRESS high-contrast controlBorderWidth must be 2.dp", 2.dp, highContrast.controlBorderWidth)
+            assertEquals(
+                "${palette.key} PRESS high-contrast switch/checkbox border width must scale to 2.dp",
+                2.dp,
+                resolveEditorialControlBorderWidth(highContrast),
+            )
+            assertEquals(
+                "${palette.key} PRESS high-contrast unselected radio border width must scale to 2.dp",
+                2.dp,
+                resolveEditorialRadioBorderWidth(highContrast, selected = false),
+            )
+            assertEquals(
+                "${palette.key} PRESS high-contrast selected radio border width must scale to 2.dp",
+                2.dp,
+                resolveEditorialRadioBorderWidth(highContrast, selected = true),
+            )
+        }
+    }
+
+    @Test
+    fun nonFrostedControlTrackOnEnforcesChromeContrastAgainstCardSurfaceForLowContrastSchemes() {
+        val nonFrostedPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) != SurfaceTreatment.FROSTED
+        }
+        assertTrue("Expected Press to be included in non-frosted packs", LayoutPacks.PRESS in nonFrostedPacks)
+
+        val lightPalette = Palettes.ALL.first { it.light }
+        val darkPalette = Palettes.ALL.first { !it.light }
+
+        for (pack in nonFrostedPacks) {
+            for (highContrast in listOf(false, true)) {
+                val expectedChromeFloor = ColorContrast.chromeFloor(highContrast)
+                val expectedTextFloor = ColorContrast.textFloor(highContrast)
+
+                val baseLightScheme = buildLinkpointColorScheme(lightPalette, pack)
+                val lightExtra = buildLinkpointExtraColors(lightPalette, pack, baseLightScheme)
+                val lowContrastLightScheme = baseLightScheme.copy(
+                    primary = Color(0xFFE6E6E6),
+                    onPrimary = Color(0xFFDFDFDF),
+                    surface = Color(0xFFF5F5F5),
+                    surfaceContainer = Color(0xFFF2F2F2),
+                    surfaceContainerLow = Color(0xFFF4F4F4),
+                    surfaceContainerHigh = Color(0xFFEEEEEE),
+                    background = Color(0xFFF5F5F5),
+                )
+                val resolvedLight = LookResolver.resolve(
+                    pack,
+                    lowContrastLightScheme,
+                    lightExtra,
+                    highContrast = highContrast,
+                )
+                val lightTag = "${pack.key} low-contrast light (hc=$highContrast)"
+                assertNotEquals(
+                    "$lightTag controlTrackOn must shift away from low-contrast raw primary",
+                    lowContrastLightScheme.primary,
+                    resolvedLight.controlTrackOn,
+                )
+                assertMinContrast(
+                    "$lightTag controlTrackOn vs cardContrastSurface",
+                    resolvedLight.controlTrackOn,
+                    resolvedLight.cardContrastSurface,
+                    expectedChromeFloor,
+                )
+                assertMinContrast(
+                    "$lightTag controlThumbOn vs controlTrackOn",
+                    resolvedLight.controlThumbOn,
+                    resolvedLight.controlTrackOn,
+                    expectedTextFloor,
+                )
+
+                val baseDarkScheme = buildLinkpointColorScheme(darkPalette, pack)
+                val darkExtra = buildLinkpointExtraColors(darkPalette, pack, baseDarkScheme)
+                val lowContrastDarkScheme = baseDarkScheme.copy(
+                    primary = Color(0xFF282828),
+                    onPrimary = Color(0xFF2F2F2F),
+                    surface = Color(0xFF181818),
+                    surfaceContainer = Color(0xFF1B1B1B),
+                    surfaceContainerLow = Color(0xFF191919),
+                    surfaceContainerHigh = Color(0xFF1E1E1E),
+                    background = Color(0xFF181818),
+                )
+                val resolvedDark = LookResolver.resolve(
+                    pack,
+                    lowContrastDarkScheme,
+                    darkExtra,
+                    highContrast = highContrast,
+                )
+                val darkTag = "${pack.key} low-contrast dark (hc=$highContrast)"
+                assertNotEquals(
+                    "$darkTag controlTrackOn must shift away from low-contrast raw primary",
+                    lowContrastDarkScheme.primary,
+                    resolvedDark.controlTrackOn,
+                )
+                assertMinContrast(
+                    "$darkTag controlTrackOn vs cardContrastSurface",
+                    resolvedDark.controlTrackOn,
+                    resolvedDark.cardContrastSurface,
+                    expectedChromeFloor,
+                )
+                assertMinContrast(
+                    "$darkTag controlThumbOn vs controlTrackOn",
+                    resolvedDark.controlThumbOn,
+                    resolvedDark.controlTrackOn,
+                    expectedTextFloor,
+                )
+            }
         }
     }
 }

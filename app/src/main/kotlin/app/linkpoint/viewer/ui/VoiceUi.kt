@@ -1,16 +1,15 @@
 package app.linkpoint.viewer.ui
 
-import android.media.AudioDeviceInfo
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,15 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BluetoothAudio
-import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
-import androidx.compose.material.icons.filled.Gavel
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Headset
-import androidx.compose.material.icons.filled.Hearing
-import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -75,17 +67,18 @@ import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.audio.HeadTrackingStatus
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -100,9 +93,9 @@ import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -116,12 +109,10 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
+import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
-import app.linkpoint.viewer.voice.VoiceAudioRoute
-import app.linkpoint.viewer.voice.VoiceAudioRouteKind
-import app.linkpoint.viewer.voice.VoiceAudioRoutingState
 import kotlinx.coroutines.CoroutineScope
 import java.util.UUID
 
@@ -259,14 +250,14 @@ fun VoiceCockpitPill(
     val icon = when (voiceState) {
         VoiceSessionState.CONNECTED -> when {
             audioFocusSuspended -> LinkpointIcons.Media.VolumeMuted
-            !activeCallLabel.isNullOrBlank() -> Icons.Filled.Call
-            micMuted || listenOnly || moderatorMuted -> Icons.Filled.MicOff
+            !activeCallLabel.isNullOrBlank() -> LinkpointIcons.Comms.VoiceCall
+            micMuted || listenOnly || moderatorMuted -> LinkpointIcons.Media.VoiceMicOff
             else -> LinkpointIcons.Media.VoiceMic
         }
 
-        VoiceSessionState.CONNECTING -> Icons.Filled.GraphicEq
+        VoiceSessionState.CONNECTING -> LinkpointIcons.Media.AudioEqualizer
 
-        else -> Icons.Filled.RecordVoiceOver
+        else -> LinkpointIcons.Comms.VoiceSpeaking
     }
 
     val directHoldToTalk = shouldUseDirectHoldToTalkPill(
@@ -289,6 +280,7 @@ fun VoiceCockpitPill(
             val pack = LocalLinkpointLayout.current
             val lp = LocalLinkpoint.current
             val resolvedLook = LocalLinkpointLook.current
+            val highContrast = LocalHighContrastEnabled.current
             val holdIdleLabel = stringResource(R.string.social_voice_pill_ptt)
             val holdToTalkLabel = stringResource(R.string.social_voice_ptt_hold_to_talk)
             val holdTransmittingLabel = stringResource(R.string.social_voice_ptt_transmitting)
@@ -311,6 +303,7 @@ fun VoiceCockpitPill(
                 navChrome = pack.navChrome,
                 colorScheme = cs,
                 extra = lp,
+                highContrast = highContrast,
             )
             val containerColor = if (pttActive) {
                 baseBg
@@ -324,6 +317,7 @@ fun VoiceCockpitPill(
                         navChrome = pack.navChrome,
                         colorScheme = cs,
                         extra = lp,
+                        highContrast = highContrast,
                     ),
                     width = resolvedLook.hudChipActiveBorderWidth,
                 )
@@ -334,12 +328,14 @@ fun VoiceCockpitPill(
                         accent = cs.primary,
                         navChrome = pack.navChrome,
                         colorScheme = cs,
+                        extra = lp,
+                        highContrast = highContrast,
                     ),
                     width = resolvedLook.controlBorderWidth.coerceAtLeast(0.75.dp),
                 )
             }
             val displayLabel = if (pack.uppercaseHeaders) holdLabel.uppercase() else holdLabel
-            val holdIcon = if (pttActive) LinkpointIcons.Media.VoiceMic else Icons.Filled.MicOff
+            val holdIcon = if (pttActive) LinkpointIcons.Media.VoiceMic else LinkpointIcons.Media.VoiceMicOff
             ThemedHoldActionButton(
                 active = pttActive,
                 onHoldStart = { voice.setUserPttState(true) },
@@ -519,7 +515,7 @@ fun VoiceCockpitPill(
                     )
                 }
             } else {
-                ThemedHudChip(
+                ThemedChip(
                     label = label,
                     icon = icon,
                     enabled = pillEnabled,
@@ -533,7 +529,7 @@ fun VoiceCockpitPill(
             }
         }
         if (!iconOnly && (voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.FAILED)) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.social_voice_pill_mixer),
                 icon = LinkpointIcons.System.SlidersHorizontal,
                 onClick = onOpenControls,
@@ -584,11 +580,11 @@ fun IncomingVoiceCallBanner(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(LocalLinkpointLook.current.badgeShape)
-                        .background(cs.subtleContainerTint(ContainerTone.PRIMARY)),
+                        .background(cs.themedSubtleContainerTint(ContainerTone.PRIMARY)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Call,
+                        imageVector = LinkpointIcons.Comms.VoiceCall,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier.size(18.dp),
@@ -651,7 +647,7 @@ fun IncomingVoiceCallBanner(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("voice_incoming_accept_button"),
                 ) {
-                    Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Comms.VoiceCall, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.social_voice_call_accept), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -932,9 +928,9 @@ private fun VoiceChannelSwitcherSection(
             horizontalSpacing = 8.dp,
             verticalSpacing = 8.dp,
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.social_voice_channel_nearby_spatial),
-                icon = Icons.Filled.RecordVoiceOver,
+                icon = LinkpointIcons.Comms.VoiceSpeaking,
                 selected = state == VoiceSessionState.CONNECTED && isSpatialChannel,
                 enabled = isConnected && !busy,
                 role = Role.Tab,
@@ -942,9 +938,9 @@ private fun VoiceChannelSwitcherSection(
                 modifier = Modifier.testTag("voice_channel_spatial_chip"),
             )
             if (activeMultiagentCall != null) {
-                ThemedHudChip(
+                ThemedChip(
                     label = activeCallLabel?.takeIf { !isSpatialChannel } ?: activeMultiagentCall.label,
-                    icon = Icons.Filled.Call,
+                    icon = LinkpointIcons.Comms.VoiceCall,
                     selected = state == VoiceSessionState.CONNECTED && !isSpatialChannel,
                     enabled = isConnected && !busy,
                     role = Role.Tab,
@@ -953,7 +949,7 @@ private fun VoiceChannelSwitcherSection(
                 )
             }
             if (state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CONNECTING) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_voice_action_leave),
                     icon = Icons.Filled.CallEnd,
                     accent = cs.error,
@@ -964,15 +960,14 @@ private fun VoiceChannelSwitcherSection(
             }
         }
     } else {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.social_voice_action_join_spatial),
-            icon = Icons.Filled.RecordVoiceOver,
+            labelMaxLines = 2,
+            icon = LinkpointIcons.Comms.VoiceSpeaking,
             active = true,
             enabled = isConnected && !busy,
             onClick = onSwitchToSpatial,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("voice_join_button"),
+            modifier = Modifier.fillMaxWidth().testTag("voice_join_button"),
         )
     }
 }
@@ -989,14 +984,12 @@ internal fun VoiceSpatialModerationSection(
     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     ThemedSectionTitle(stringResource(R.string.social_voice_moderation_title))
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("voice_spatial_moderation_bar"),
+        modifier = Modifier.fillMaxWidth().testTag("voice_spatial_moderation_bar"),
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.social_voice_moderation_mute_all),
-            icon = Icons.Filled.MicOff,
+            icon = LinkpointIcons.Media.VoiceMicOff,
             accent = cs.error,
             enabled = !busy,
             onClick = onMuteAll,
@@ -1004,7 +997,7 @@ internal fun VoiceSpatialModerationSection(
                 .weight(1f)
                 .testTag("voice_moderate_mute_all"),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.social_voice_moderation_unmute_all),
             icon = LinkpointIcons.Media.VoiceMic,
             enabled = !busy,
@@ -1233,13 +1226,14 @@ fun VoiceControlsSheet(
         VoiceSheetReconnectingAndMuteHeader(isConnected, audioSettings.masterMuted, host)
 
         if (!failure.isNullOrBlank()) {
-            Text(
-                text = failure.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("voice_failure_message"),
+            // Mirror c1194 (Apple s2136 parity): voice failure -> ThemedInline
+            // ERROR/assertive, bodySmall + voice_failure_message tag kept.
+            ThemedInlineStatusBanner(
+                message = failure.orEmpty(),
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("voice_failure_message"),
             )
         }
 
@@ -1347,9 +1341,7 @@ fun VoiceControlsSheet(
                         null
                     },
                     pointerInputKey = voice,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("voice_ptt_hold_button"),
+                    modifier = Modifier.fillMaxWidth().testTag("voice_ptt_hold_button"),
                 ) {
                     Row(
                         modifier = Modifier
@@ -1359,7 +1351,7 @@ fun VoiceControlsSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = if (pttActive) LinkpointIcons.Media.VoiceMic else Icons.Filled.MicOff,
+                            imageVector = if (pttActive) LinkpointIcons.Media.VoiceMic else LinkpointIcons.Media.VoiceMicOff,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
                         )
@@ -1390,7 +1382,7 @@ fun VoiceControlsSheet(
                         .testTag("voice_ptt_toggle_button"),
                 ) {
                     Icon(
-                        imageVector = if (pttActive) LinkpointIcons.Media.VoiceMic else Icons.Filled.MicOff,
+                        imageVector = if (pttActive) LinkpointIcons.Media.VoiceMic else LinkpointIcons.Media.VoiceMicOff,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
                     )
@@ -1436,7 +1428,7 @@ fun VoiceControlsSheet(
                         .testTag("voice_toggle_mic_button"),
                 ) {
                     Icon(
-                        imageVector = if (micMuted || listenOnly || moderatorMuted) Icons.Filled.MicOff else LinkpointIcons.Media.VoiceMic,
+                        imageVector = if (micMuted || listenOnly || moderatorMuted) LinkpointIcons.Media.VoiceMicOff else LinkpointIcons.Media.VoiceMic,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
                     )
@@ -1547,10 +1539,13 @@ fun VoiceControlsSheet(
                     )
                 }
             }
-            Text(
-                text = stringResource(R.string.social_voice_hardware_ptt_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+            // Mirror c1198: hardware-PTT hint -> ThemedInline NEUTRAL
+            // polite, incumbent bodySmall kept, no bottom action.
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.social_voice_hardware_ptt_hint),
+                tone = StatusBadgeTone.NEUTRAL,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Polite,
             )
         }
 
@@ -1562,26 +1557,28 @@ fun VoiceControlsSheet(
 
         val selfModNotice = moderatorSelfMutedNotice
         if (selfModNotice != null) {
-            Text(
-                text = if (selfModNotice) {
+            // Mirror c1193 (Apple s2135 parity): ThemedInline WARNING/assertive
+            // when muted, NEUTRAL/polite when unmuted; tag kept, no Dismiss sibling.
+            ThemedInlineStatusBanner(
+                message = if (selfModNotice) {
                     stringResource(R.string.social_voice_moderator_muted_self)
                 } else {
                     stringResource(R.string.social_voice_moderator_unmuted_self)
                 },
-                style = MaterialTheme.typography.bodySmall,
-                color = if (selfModNotice) cs.error else cs.primary,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("voice_moderator_self_notice"),
+                tone = if (selfModNotice) StatusBadgeTone.WARNING else StatusBadgeTone.NEUTRAL,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = if (selfModNotice) LiveRegionMode.Assertive else LiveRegionMode.Polite,
+                modifier = Modifier.testTag("voice_moderator_self_notice"),
             )
         }
-
         if (state == VoiceSessionState.CONNECTING || state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CLOSING) {
-            Text(
-                text = statusSubtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.linkpointPoliteStatus(),
+            // Mirror c1197: voice status subtitle -> ThemedInline NEUTRAL
+            // polite, incumbent labelSmall kept, no bottom action.
+            ThemedInlineStatusBanner(
+                message = statusSubtitle,
+                tone = StatusBadgeTone.NEUTRAL,
+                textStyle = MaterialTheme.typography.labelSmall,
+                liveRegionMode = LiveRegionMode.Polite,
             )
         }
 
@@ -1620,14 +1617,17 @@ fun VoiceControlsSheet(
         ThemedSectionTitle(stringResource(R.string.social_voice_active_speakers_header, participants.size))
 
         if (participants.isEmpty()) {
-            Text(
-                text = if (state == VoiceSessionState.CONNECTED) {
+            // Mirror c1196: empty-speakers notice -> ThemedInline NEUTRAL
+            // polite, incumbent bodySmall kept, no bottom action.
+            ThemedInlineStatusBanner(
+                message = if (state == VoiceSessionState.CONNECTED) {
                     stringResource(R.string.social_voice_no_speakers_connected)
                 } else {
                     stringResource(R.string.social_voice_no_speakers_idle)
                 },
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                tone = StatusBadgeTone.NEUTRAL,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Polite,
             )
         } else {
             Column(
@@ -1671,6 +1671,9 @@ fun VoiceControlsSheet(
                 }
             }
         }
+
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+        VoiceMicrophoneInputCard(host = host)
 
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSectionTitle(stringResource(R.string.social_voice_audio_processing_title))
@@ -1772,16 +1775,16 @@ private fun ParticipantMixerRow(
                     text = initials,
                     baseSize = 36.dp,
                     containerColor = if (participant.speaking) {
-                        cs.subtleContainerTint(ContainerTone.PRIMARY)
+                        cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
                     } else {
                         cs.surfaceContainerHigh
                     },
                     contentColor = if (participant.speaking) cs.primary else cs.onSurfaceVariant,
                     shape = initialsBadgeShape,
                     textStyle = MaterialTheme.typography.labelMedium,
-                    border = BorderStroke(
-                        width = if (participant.speaking) 2.dp else 1.dp,
+                    border = LocalLinkpointLook.current.borderStroke(
                         color = if (participant.speaking) cs.primary else cs.outlineVariant,
+                        width = if (participant.speaking) 2.dp else 1.dp,
                     ),
                 )
                 Column(
@@ -1816,7 +1819,7 @@ private fun ParticipantMixerRow(
                             val speakingLabel = stringResource(R.string.social_voice_badge_speaking)
                             ThemedStatusBadge(
                                 label = speakingLabel,
-                                icon = Icons.Filled.GraphicEq,
+                                icon = LinkpointIcons.Media.AudioEqualizer,
                                 tone = StatusBadgeTone.PRIMARY,
                                 stateDescriptionText = speakingLabel,
                             )
@@ -1855,7 +1858,7 @@ private fun ParticipantMixerRow(
                         stringResource(R.string.social_voice_moderation_mute_speaker_cd, displayName)
                     }
                     ThemedEntityIconButton(
-                        icon = Icons.Filled.Gavel,
+                        icon = LinkpointIcons.System.Moderation,
                         actionLabel = modCd,
                         entityName = displayName,
                         onClick = { onModeratorToggleMute(!participant.muted) },
@@ -2219,8 +2222,8 @@ fun ChatVoiceBar(
         else -> cs.onSurfaceVariant
     }
     val modeContainerColor = when {
-        moderatorMuted -> cs.subtleContainerTint(ContainerTone.ERROR)
-        mode == ChatVoiceMode.SPEAKING -> cs.subtleContainerTint(ContainerTone.PRIMARY)
+        moderatorMuted -> cs.themedSubtleContainerTint(ContainerTone.ERROR)
+        mode == ChatVoiceMode.SPEAKING -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
         else -> cs.surfaceContainerHigh
     }
     val modeBorderColor = when {
@@ -2230,7 +2233,7 @@ fun ChatVoiceBar(
         else -> cs.outlineVariant
     }
     val modeIcon = when {
-        moderatorMuted || listenOnly || mode == ChatVoiceMode.MUTED -> Icons.Filled.MicOff
+        moderatorMuted || listenOnly || mode == ChatVoiceMode.MUTED -> LinkpointIcons.Media.VoiceMicOff
         else -> LinkpointIcons.Media.VoiceMic
     }
     val modeCd = stringResource(R.string.social_voice_chat_bar_mode_cd, rawModeLabel)
@@ -2251,6 +2254,247 @@ fun ChatVoiceBar(
         else -> rawModeLabel
     }
 
+    val modeActionNeedsNetwork = listenOnly || (voiceState != VoiceSessionState.CONNECTED && voiceState != VoiceSessionState.CONNECTING)
+    val compactSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing
+    val horizontalBarPadding = LocalLinkpointDensity.current.textButtonHorizontalPadding
+
+    val modeControl: @Composable () -> Unit = {
+        ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
+            containerColor = modeContainerColor,
+            contentColor = modeContentColor,
+            shape = look.chipShape,
+            border = look.borderStroke(
+                color = modeBorderColor,
+                width = look.controlBorderWidth.coerceAtLeast(0.75.dp),
+            ),
+            modifier = Modifier
+                .defaultMinSize(
+                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                )
+                .clip(look.chipShape)
+                .audioClickable(
+                    enabled = !moderatorMuted &&
+                        (!channelBusy || !modeActionNeedsNetwork) &&
+                        (isConnected || voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.CONNECTING),
+                    role = Role.Button,
+                    sound = null,
+                    onClick = {
+                        when {
+                            moderatorMuted -> Unit
+
+                            listenOnly -> {
+                                performUiAudio(UiInteractionSound.SELECTION_TICK)
+                                requestMicAndEnableSpeaking()
+                            }
+
+                            else -> {
+                                performUiAudio(UiInteractionSound.SELECTION_TICK)
+                                when (nextChatVoiceMode(mode)) {
+                                    ChatVoiceMode.SPEAKING -> requestMicAndEnableSpeaking()
+
+                                    ChatVoiceMode.PTT_READY -> host.setVoicePttEnabled(true)
+
+                                    ChatVoiceMode.MUTED -> {
+                                        host.setVoicePttEnabled(false)
+                                        voice.setMicrophoneMuted(true)
+                                    }
+                                }
+                            }
+                        }
+                    },
+                )
+                .semantics(mergeDescendants = true) {
+                    contentDescription = modeCd
+                    stateDescription = rawModeLabel
+                }
+                .testTag("chat_voice_mode_button"),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+            ) {
+                Icon(
+                    imageVector = modeIcon,
+                    contentDescription = null,
+                    tint = modeContentColor,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = modeLabel,
+                    style = voiceControlLabelStyle(
+                        baseStyle = MaterialTheme.typography.labelSmall,
+                        pack = pack,
+                        fontWeight = FontWeight.Bold,
+                        fallbackLetterSpacing = 0.4.sp,
+                    ),
+                    color = modeContentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+
+    val channelControl: @Composable (Modifier, Alignment.Horizontal) -> Unit = { channelModifier, alignment ->
+        Row(
+            modifier = channelModifier
+                .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                .clip(look.chipShape)
+                .audioClickable(
+                    role = Role.Button,
+                    onClick = onOpenControls,
+                )
+                .semantics {
+                    contentDescription = channelCd
+                    stateDescription = channelStateDesc
+                }
+                .padding(horizontal = 6.dp, vertical = 6.dp)
+                .testTag("chat_voice_channel_button"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(compactSpacing, alignment),
+        ) {
+            Text(
+                text = channelLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            VoiceActivityMeter(
+                isSpeaking = isSpeaking,
+                reducedMotion = reducedMotion,
+            )
+        }
+    }
+
+    val primaryActionControl: @Composable () -> Unit = {
+        if (useHoldToTalk) {
+            val holdIdleLabel = stringResource(R.string.social_voice_ptt_hold_to_talk)
+            val holdActiveLabel = stringResource(R.string.social_voice_ptt_transmitting)
+            val holdLabel = if (pttActive) holdActiveLabel else holdIdleLabel
+            val holdStateDesc = stringResource(
+                if (pttActive) {
+                    R.string.social_voice_ptt_state_transmitting
+                } else {
+                    R.string.social_voice_ptt_state_idle
+                },
+            )
+            val holdContainerColor = if (pttActive) cs.secondaryContainer else cs.primaryContainer
+            val holdContentColor = if (pttActive) cs.onSecondaryContainer else cs.onPrimaryContainer
+            ThemedHoldActionButton(
+                active = pttActive,
+                onHoldStart = { voice.setUserPttState(true) },
+                onHoldEnd = { voice.setUserPttState(false) },
+                onAccessibleActivate = { voice.toggleUserPttState() },
+                contentDescription = holdLabel,
+                stateDescription = holdStateDesc,
+                shape = look.chipShape,
+                containerColor = holdContainerColor,
+                contentColor = holdContentColor,
+                pointerInputKey = voice,
+                modifier = Modifier.testTag("chat_voice_hold_to_talk_button"),
+            ) {
+                Text(
+                    text = holdLabel.uppercase(),
+                    style = voiceControlLabelStyle(
+                        baseStyle = MaterialTheme.typography.labelSmall,
+                        pack = pack,
+                        fontWeight = FontWeight.Bold,
+                        fallbackLetterSpacing = 0.4.sp,
+                    ),
+                    color = holdContentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                )
+            }
+        } else {
+            val effectiveMuted = when {
+                moderatorMuted || listenOnly -> true
+                pttEnabled -> !pttActive
+                else -> micMuted
+            }
+            val rawActionLabel = when {
+                moderatorMuted -> stringResource(R.string.social_voice_chat_bar_mode_muted)
+                effectiveMuted -> stringResource(R.string.social_voice_chat_bar_action_unmute)
+                else -> stringResource(R.string.social_voice_chat_bar_action_mute)
+            }
+            val actionStateDesc = if (effectiveMuted) {
+                stringResource(R.string.social_voice_chat_bar_mode_muted)
+            } else {
+                stringResource(R.string.social_voice_chat_bar_mode_speaking)
+            }
+            val actionContainerColor = when {
+                moderatorMuted -> cs.surfaceContainerHighest
+                effectiveMuted -> cs.primaryContainer
+                else -> cs.surfaceContainerHighest
+            }
+            val actionContentColor = when {
+                moderatorMuted -> cs.onSurfaceVariant
+                effectiveMuted -> cs.onPrimaryContainer
+                else -> cs.onSurface
+            }
+            val muteActionNeedsNetwork = listenOnly || (voiceState != VoiceSessionState.CONNECTED && voiceState != VoiceSessionState.CONNECTING)
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                useDefaultBorder = false,
+                containerColor = actionContainerColor,
+                contentColor = actionContentColor,
+                shape = look.chipShape,
+                modifier = Modifier
+                    .defaultMinSize(
+                        minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                        minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    )
+                    .clip(look.chipShape)
+                    .audioClickable(
+                        enabled = !moderatorMuted && (!channelBusy || !muteActionNeedsNetwork),
+                        role = Role.Button,
+                        sound = null,
+                        onClick = {
+                            if (!moderatorMuted) {
+                                val nextMuted = !effectiveMuted
+                                LinkpointUiAudio.performToggle(performUiAudio, !nextMuted)
+                                when {
+                                    listenOnly -> requestMicAndEnableSpeaking()
+                                    pttEnabled -> voice.toggleUserPttState()
+                                    micMuted -> requestMicAndEnableSpeaking()
+                                    else -> voice.setMicrophoneMuted(true)
+                                }
+                            }
+                        },
+                    )
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = rawActionLabel
+                        stateDescription = actionStateDesc
+                    }
+                    .testTag("chat_voice_mute_button"),
+            ) {
+                Box(
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = rawActionLabel.uppercase(),
+                        style = voiceControlLabelStyle(
+                            baseStyle = MaterialTheme.typography.labelSmall,
+                            pack = pack,
+                            fontWeight = FontWeight.Bold,
+                            fallbackLetterSpacing = 0.4.sp,
+                        ),
+                        color = actionContentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         containerColor = cs.surfaceContainer,
@@ -2261,432 +2505,49 @@ fun ChatVoiceBar(
             .testTag("chat_voice_bar"),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    .padding(horizontal = horizontalBarPadding, vertical = 4.dp),
             ) {
-                // Left: 3-state mode cycle control (MUTED -> SPEAKING -> PTT READY -> MUTED)
-                val modeActionNeedsNetwork = listenOnly || (voiceState != VoiceSessionState.CONNECTED && voiceState != VoiceSessionState.CONNECTING)
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
-                    containerColor = modeContainerColor,
-                    contentColor = modeContentColor,
-                    shape = look.chipShape,
-                    border = look.borderStroke(
-                        color = modeBorderColor,
-                        width = look.controlBorderWidth.coerceAtLeast(0.75.dp),
-                    ),
-                    modifier = Modifier
-                        .defaultMinSize(
-                            minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                            minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                        )
-                        .clip(look.chipShape)
-                        .audioClickable(
-                            enabled = !moderatorMuted &&
-                                (!channelBusy || !modeActionNeedsNetwork) &&
-                                (isConnected || voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.CONNECTING),
-                            role = Role.Button,
-                            sound = null,
-                            onClick = {
-                                when {
-                                    moderatorMuted -> Unit
-
-                                    listenOnly -> {
-                                        performUiAudio(UiInteractionSound.SELECTION_TICK)
-                                        requestMicAndEnableSpeaking()
-                                    }
-
-                                    else -> {
-                                        performUiAudio(UiInteractionSound.SELECTION_TICK)
-                                        when (nextChatVoiceMode(mode)) {
-                                            ChatVoiceMode.SPEAKING -> requestMicAndEnableSpeaking()
-
-                                            ChatVoiceMode.PTT_READY -> host.setVoicePttEnabled(true)
-
-                                            ChatVoiceMode.MUTED -> {
-                                                host.setVoicePttEnabled(false)
-                                                voice.setMicrophoneMuted(true)
-                                            }
-                                        }
-                                    }
-                                }
-                            },
-                        )
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = modeCd
-                            stateDescription = rawModeLabel
-                        }
-                        .testTag("chat_voice_mode_button"),
-                ) {
+                val isCompact = isCompactActionBarSpace(
+                    maxWidth = maxWidth,
+                    fontScale = currentEffectiveFontScale(),
+                )
+                if (!isCompact) {
                     Row(
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(compactSpacing),
                     ) {
-                        Icon(
-                            imageVector = modeIcon,
-                            contentDescription = null,
-                            tint = modeContentColor,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = modeLabel,
-                            style = voiceControlLabelStyle(
-                                baseStyle = MaterialTheme.typography.labelSmall,
-                                pack = pack,
-                                fontWeight = FontWeight.Bold,
-                                fallbackLetterSpacing = 0.4.sp,
-                            ),
-                            color = modeContentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                // Center: Channel label + 5-bar activity meter (opens VoiceControlsSheet on tap)
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
-                        .clip(look.chipShape)
-                        .audioClickable(
-                            role = Role.Button,
-                            onClick = onOpenControls,
-                        )
-                        .semantics {
-                            contentDescription = channelCd
-                            stateDescription = channelStateDesc
-                        }
-                        .padding(horizontal = 6.dp, vertical = 6.dp)
-                        .testTag("chat_voice_channel_button"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
-                ) {
-                    Text(
-                        text = channelLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    VoiceActivityMeter(
-                        isSpeaking = isSpeaking,
-                        reducedMotion = reducedMotion,
-                    )
-                }
-
-                // Right: Inline HOLD TO TALK (in PTT hold mode) or MUTE / UNMUTE
-                if (useHoldToTalk) {
-                    val holdIdleLabel = stringResource(R.string.social_voice_ptt_hold_to_talk)
-                    val holdActiveLabel = stringResource(R.string.social_voice_ptt_transmitting)
-                    val holdLabel = if (pttActive) holdActiveLabel else holdIdleLabel
-                    val holdStateDesc = stringResource(
-                        if (pttActive) {
-                            R.string.social_voice_ptt_state_transmitting
-                        } else {
-                            R.string.social_voice_ptt_state_idle
-                        },
-                    )
-                    val holdContainerColor = if (pttActive) cs.secondaryContainer else cs.primaryContainer
-                    val holdContentColor = if (pttActive) cs.onSecondaryContainer else cs.onPrimaryContainer
-                    ThemedHoldActionButton(
-                        active = pttActive,
-                        onHoldStart = { voice.setUserPttState(true) },
-                        onHoldEnd = { voice.setUserPttState(false) },
-                        onAccessibleActivate = { voice.toggleUserPttState() },
-                        contentDescription = holdLabel,
-                        stateDescription = holdStateDesc,
-                        shape = look.chipShape,
-                        containerColor = holdContainerColor,
-                        contentColor = holdContentColor,
-                        pointerInputKey = voice,
-                        modifier = Modifier.testTag("chat_voice_hold_to_talk_button"),
-                    ) {
-                        Text(
-                            text = holdLabel.uppercase(),
-                            style = voiceControlLabelStyle(
-                                baseStyle = MaterialTheme.typography.labelSmall,
-                                pack = pack,
-                                fontWeight = FontWeight.Bold,
-                                fallbackLetterSpacing = 0.4.sp,
-                            ),
-                            color = holdContentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                        )
+                        modeControl()
+                        channelControl(Modifier.weight(1f), Alignment.CenterHorizontally)
+                        primaryActionControl()
                     }
                 } else {
-                    val effectiveMuted = when {
-                        moderatorMuted || listenOnly -> true
-                        pttEnabled -> !pttActive
-                        else -> micMuted
-                    }
-                    val rawActionLabel = when {
-                        moderatorMuted -> stringResource(R.string.social_voice_chat_bar_mode_muted)
-                        effectiveMuted -> stringResource(R.string.social_voice_chat_bar_action_unmute)
-                        else -> stringResource(R.string.social_voice_chat_bar_action_mute)
-                    }
-                    val actionStateDesc = if (effectiveMuted) {
-                        stringResource(R.string.social_voice_chat_bar_mode_muted)
-                    } else {
-                        stringResource(R.string.social_voice_chat_bar_mode_speaking)
-                    }
-                    val actionContainerColor = when {
-                        moderatorMuted -> cs.surfaceContainerHighest
-                        effectiveMuted -> cs.primaryContainer
-                        else -> cs.surfaceContainerHighest
-                    }
-                    val actionContentColor = when {
-                        moderatorMuted -> cs.onSurfaceVariant
-                        effectiveMuted -> cs.onPrimaryContainer
-                        else -> cs.onSurface
-                    }
-                    val muteActionNeedsNetwork = listenOnly || (voiceState != VoiceSessionState.CONNECTED && voiceState != VoiceSessionState.CONNECTING)
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
-                        useDefaultBorder = false,
-                        containerColor = actionContainerColor,
-                        contentColor = actionContentColor,
-                        shape = look.chipShape,
-                        modifier = Modifier
-                            .defaultMinSize(
-                                minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                                minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                            )
-                            .clip(look.chipShape)
-                            .audioClickable(
-                                enabled = !moderatorMuted && (!channelBusy || !muteActionNeedsNetwork),
-                                role = Role.Button,
-                                sound = null,
-                                onClick = {
-                                    if (!moderatorMuted) {
-                                        val nextMuted = !effectiveMuted
-                                        LinkpointUiAudio.performToggle(performUiAudio, !nextMuted)
-                                        when {
-                                            listenOnly -> requestMicAndEnableSpeaking()
-                                            pttEnabled -> voice.toggleUserPttState()
-                                            micMuted -> requestMicAndEnableSpeaking()
-                                            else -> voice.setMicrophoneMuted(true)
-                                        }
-                                    }
-                                },
-                            )
-                            .semantics(mergeDescendants = true) {
-                                contentDescription = rawActionLabel
-                                stateDescription = actionStateDesc
-                            }
-                            .testTag("chat_voice_mute_button"),
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(compactSpacing),
                     ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                            contentAlignment = Alignment.Center,
+                        channelControl(Modifier.fillMaxWidth(), Alignment.Start)
+                        ThemedFlowActionRow(
+                            fillMaxWidth = true,
+                            horizontalSpacing = compactSpacing,
+                            verticalSpacing = compactSpacing,
+                            itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = rawActionLabel.uppercase(),
-                                style = voiceControlLabelStyle(
-                                    baseStyle = MaterialTheme.typography.labelSmall,
-                                    pack = pack,
-                                    fontWeight = FontWeight.Bold,
-                                    fallbackLetterSpacing = 0.4.sp,
-                                ),
-                                color = actionContentColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            modeControl()
+                            primaryActionControl()
                         }
                     }
                 }
             }
             LinkpointInlineStatusBanner(
                 feedback = channelActionState.feedback,
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = horizontalBarPadding, vertical = 4.dp),
                 onDismiss = { host.voiceActionCoordinator.dismiss(VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN) },
                 testTag = "chat_voice_bar_feedback_banner",
             )
-        }
-    }
-}
-
-@Composable
-internal fun VoiceAudioOutputAndHeadTrackingSection(
-    routingState: VoiceAudioRoutingState,
-    headTrackingStatus: HeadTrackingStatus,
-    headTrackedSpatialAudioEnabled: Boolean,
-    onSelectRoute: (Int) -> Unit,
-    onRecenterHeadTracking: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val routes = routingState.availableRoutes.ifEmpty {
-        listOf(
-            VoiceAudioRoute(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, VoiceAudioRouteKind.SPEAKER),
-            VoiceAudioRoute(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, VoiceAudioRouteKind.EARPIECE),
-        )
-    }
-    val activeDeviceType = routingState.activeRoute?.deviceType
-        ?: if (routingState.defaultHandheldSpeaker) {
-            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-        } else {
-            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
-        }
-    val isVoiceHeadTrackingActive = headTrackingStatus.supportedByOs &&
-        headTrackedSpatialAudioEnabled &&
-        routingState.isHeadsetActive &&
-        headTrackingStatus.active
-
-    val headTrackingStatusText = when {
-        !headTrackingStatus.supportedByOs ->
-            stringResource(R.string.social_voice_head_tracking_requires_android_13)
-
-        !headTrackedSpatialAudioEnabled ->
-            stringResource(R.string.social_voice_head_tracking_disabled)
-
-        !routingState.isHeadsetActive ->
-            stringResource(R.string.social_voice_head_tracking_paused_handheld)
-
-        headTrackingStatus.active ->
-            stringResource(R.string.social_voice_head_tracking_active)
-
-        else ->
-            stringResource(R.string.social_voice_head_tracking_no_sensor)
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("voice_audio_output_section"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        Text(
-            text = stringResource(R.string.social_voice_audio_output_title),
-            style = MaterialTheme.typography.labelMedium,
-            color = cs.onSurfaceVariant,
-            fontWeight = FontWeight.SemiBold,
-        )
-
-        ThemedFlowActionRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup()
-                .testTag("voice_audio_output_row"),
-            horizontalSpacing = 8.dp,
-            verticalSpacing = 8.dp,
-        ) {
-            routes.forEach { route ->
-                val label = when (route.kind) {
-                    VoiceAudioRouteKind.SPEAKER ->
-                        stringResource(R.string.social_voice_route_speaker)
-
-                    VoiceAudioRouteKind.EARPIECE ->
-                        stringResource(R.string.social_voice_route_earpiece)
-
-                    VoiceAudioRouteKind.BLUETOOTH ->
-                        route.productName?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.social_voice_route_bluetooth)
-
-                    VoiceAudioRouteKind.HEARING_AID ->
-                        route.productName?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.social_voice_route_hearing_aid)
-
-                    VoiceAudioRouteKind.WIRED_HEADSET ->
-                        route.productName?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.social_voice_route_wired_headset)
-
-                    VoiceAudioRouteKind.USB_HEADSET ->
-                        route.productName?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.social_voice_route_usb_headset)
-                }
-                val icon = when (route.kind) {
-                    VoiceAudioRouteKind.SPEAKER -> LinkpointIcons.Media.VolumeOn
-
-                    VoiceAudioRouteKind.EARPIECE -> Icons.Filled.Call
-
-                    VoiceAudioRouteKind.BLUETOOTH -> Icons.Filled.BluetoothAudio
-
-                    VoiceAudioRouteKind.HEARING_AID -> Icons.Filled.Hearing
-
-                    VoiceAudioRouteKind.WIRED_HEADSET,
-                    VoiceAudioRouteKind.USB_HEADSET,
-                    -> Icons.Filled.Headset
-                }
-                ThemedHudChip(
-                    label = label,
-                    icon = icon,
-                    selected = route.deviceType == activeDeviceType,
-                    role = Role.RadioButton,
-                    onClick = { onSelectRoute(route.deviceType) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("voice_audio_route_chip_${route.kind.name.lowercase()}"),
-                )
-            }
-        }
-
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
-            shape = LocalLinkpointLook.current.cardShape,
-            containerColor = cs.surfaceContainer,
-            borderColor = cs.outlineVariant,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("voice_head_tracking_card"),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Hearing,
-                    contentDescription = null,
-                    tint = if (isVoiceHeadTrackingActive) cs.primary else cs.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                ) {
-                    Text(
-                        text = stringResource(R.string.social_voice_head_tracking_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = headTrackingStatusText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isVoiceHeadTrackingActive) cs.primary else cs.onSurfaceVariant,
-                        modifier = Modifier
-                            .linkpointPoliteStatus()
-                            .testTag("voice_head_tracking_status"),
-                    )
-                }
-                ThemedButton(
-                    onClick = onRecenterHeadTracking,
-                    enabled = isVoiceHeadTrackingActive,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("voice_head_tracking_recenter_button"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.social_voice_head_tracking_recenter),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
         }
     }
 }

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.image.MinimalRgbaPngCodec
+import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
@@ -16,12 +18,17 @@ import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.OXP_MAX_LINK_DISTANCE_METERS
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimAlignSolver
+import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.sim.PfsAssetKind
+import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -30,6 +37,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.file.Files
 import java.util.UUID
 import kotlin.math.abs
 
@@ -496,7 +504,7 @@ class OfflineBuildStudioStateTest {
         val noneEstimate = state.advisoryLandImpactEstimate()
         assertEquals(0.0, noneEstimate.physicsWeight, 1e-6)
 
-        // Staging a notecard (non-script) does not change server weight, while staging scripts adds 0.5 each (min 1.0)
+        // Staging a notecard (non-script) does not change server weight, while staging scripts adds 0.25 each (min 1.0)
         assertTrue(backend.createTaskNotecard(prim.localId, "Notes", onError = {}))
         assertEquals(0.5, state.advisoryLandImpactEstimate().serverWeight, 1e-6)
 
@@ -505,13 +513,55 @@ class OfflineBuildStudioStateTest {
 
         assertTrue(backend.createTaskScript(prim.localId, "Helper.lsl", onError = {}))
         assertTrue(backend.createTaskScript(prim.localId, "Timer.lsl", onError = {}))
+        assertEquals(1.25, state.advisoryLandImpactEstimate().serverWeight, 1e-6)
+
+        assertTrue(backend.createTaskScript(prim.localId, "Worker.lsl", onError = {}))
         val scriptedEstimate = state.advisoryLandImpactEstimate()
-        assertEquals(2.0, scriptedEstimate.serverWeight, 1e-6)
+        assertEquals(1.5, scriptedEstimate.serverWeight, 1e-6)
         assertTrue(scriptedEstimate.landImpact >= 2)
 
         // Undoing the last staged script lowers server weight immediately
         assertNotNull(state.undo())
-        assertEquals(1.5, state.advisoryLandImpactEstimate().serverWeight, 1e-6)
+        assertEquals(1.25, state.advisoryLandImpactEstimate().serverWeight, 1e-6)
+    }
+
+    @Test
+    fun localLegacyMaterialOptsLinksetIntoMeshAccountingInAdvisoryLandImpact() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        val torus = state.createPrim(OfflinePrimShapePreset.TORUS, scale = Vec3(2f, 2f, 2f))
+        assertTrue(
+            backend.updateObjectShape(
+                localId = torus.localId,
+                params = state.scene.get(torus.localId)!!.params.copy(
+                    profileHollow = 0.6f,
+                    twist = 0.9f,
+                ),
+                onError = {},
+            ),
+        )
+
+        val beforeLegacyMat = state.advisoryLandImpactEstimate()
+        assertFalse(beforeLegacyMat.usesMeshAccounting)
+        assertEquals(1, beforeLegacyMat.landImpact)
+
+        state.scene.setLocalLegacyMaterial(
+            torus.localId,
+            0,
+            LegacyMaterial(
+                diffuseAlphaMode = LegacyAlphaMode.EMISSIVE,
+                specExp = 128,
+                envIntensity = 40,
+            ),
+        )
+        val afterLegacyMat = state.advisoryLandImpactEstimate()
+        assertTrue(afterLegacyMat.usesMeshAccounting)
+        assertTrue(afterLegacyMat.landImpact > 1)
+
+        state.scene.setLocalLegacyMaterial(torus.localId, 0, null)
+        val afterClearingLegacyMat = state.advisoryLandImpactEstimate()
+        assertFalse(afterClearingLegacyMat.usesMeshAccounting)
+        assertEquals(1, afterClearingLegacyMat.landImpact)
     }
 
     @Test
@@ -1562,5 +1612,177 @@ class OfflineBuildStudioStateTest {
         val undone = state.undo()
         assertEquals(OfflineSceneEditKind.POSITION, undone?.kind)
         assertEquals(128f, state.scene.get(prim.localId)!!.position.x, 1e-4f)
+    }
+
+    @Test
+    fun selectFaceUpdatesSelectedFaceIndexAndNormalizesNegativeToAllFaces() {
+        val state = OfflineBuildStudioState()
+        assertEquals(OfflineBuildStudioState.ALL_FACES_INDEX, state.selectedFaceIndex)
+
+        state.selectFace(2)
+        assertEquals(2, state.selectedFaceIndex)
+
+        state.selectFace(0)
+        assertEquals(0, state.selectedFaceIndex)
+
+        state.selectFace(-3)
+        assertEquals(OfflineBuildStudioState.ALL_FACES_INDEX, state.selectedFaceIndex)
+    }
+
+    @Test
+    fun buildFallbackPrimforgeProjectPreservesPbrMaterialsResolvedLookupPbrTexturesAndNonTextureAssets() = runTest {
+        val tempDir = Files.createTempDirectory("fallback-primforge-project").toFile()
+        try {
+            val state = OfflineBuildStudioState()
+            val store = StudioLocalAssetStore(
+                projectDir = tempDir,
+                pngCodec = MinimalRgbaPngCodec,
+            )
+            val rgba = ByteArray(2 * 2 * 4) { (-1).toByte() }
+            val (primDiffuseEntry, _) = store.register(
+                displayName = "prim-diffuse.png",
+                width = 2,
+                height = 2,
+                rgbaBottomUp = rgba,
+                hasAlpha = false,
+                pngBytes = ByteArray(0),
+            )
+            val (pbrBaseColorEntry, _) = store.register(
+                displayName = "pbr-base.png",
+                width = 2,
+                height = 2,
+                rgbaBottomUp = rgba,
+                hasAlpha = false,
+                pngBytes = ByteArray(0),
+            )
+            val retainedMatId = UUID.randomUUID()
+            val lookupMatId = UUID.randomUUID()
+            val orphanMatId = UUID.randomUUID()
+            val orphanPbrTexId = UUID.randomUUID()
+            val meshAssetId = UUID.randomUUID()
+            val stdJ2kTexId = UUID.randomUUID()
+            val orphanAssetId = UUID.randomUUID()
+
+            val prim = state.createPrim(OfflinePrimShapePreset.BOX)
+            val _ = state.updateFaceAppearance(prim.localId, 0) {
+                it.copy(textureId = primDiffuseEntry.id)
+            }
+            val _ = state.updateFaceAppearance(prim.localId, 1) {
+                it.copy(textureId = stdJ2kTexId)
+            }
+            state.scene.updateObjectLocal(prim.localId) {
+                it.copy(
+                    materialIds = listOf(retainedMatId, lookupMatId),
+                    sculpt = SculptInfo(assetId = meshAssetId, type = 5),
+                )
+            }
+
+            val retainedMaterial = GltfMaterial(
+                textures = mapOf(TextureSlot.BASE_COLOR to pbrBaseColorEntry.id),
+                metallicFactor = 0.8f,
+            )
+            val lookupMaterial = GltfMaterial(
+                roughnessFactor = 0.25f,
+            )
+            val orphanMaterial = GltfMaterial(
+                textures = mapOf(TextureSlot.BASE_COLOR to orphanPbrTexId),
+            )
+            val meshAsset = PfsBundledAsset(
+                id = meshAssetId,
+                extension = "llmesh",
+                bytes = byteArrayOf(1, 2, 3, 4),
+                kind = PfsAssetKind.MESH,
+            )
+            val stdJ2kAsset = PfsBundledAsset(
+                id = stdJ2kTexId,
+                extension = "j2k",
+                bytes = byteArrayOf(5, 6, 7, 8),
+                kind = PfsAssetKind.TEXTURE,
+            )
+            val orphanPbrTexAsset = PfsBundledAsset(
+                id = orphanPbrTexId,
+                extension = "j2k",
+                bytes = byteArrayOf(9, 10),
+                kind = PfsAssetKind.TEXTURE,
+            )
+            val orphanAsset = PfsBundledAsset(
+                id = orphanAssetId,
+                extension = "sculpt",
+                bytes = byteArrayOf(11, 12),
+                kind = PfsAssetKind.SCULPT,
+            )
+
+            val project = buildFallbackPrimforgeProject(
+                projectName = "FallbackParityTest",
+                state = state,
+                textureStore = store,
+                retainedPbrMaterials = mapOf(
+                    retainedMatId to retainedMaterial,
+                    orphanMatId to orphanMaterial,
+                ),
+                retainedBundledAssets = mapOf(
+                    meshAssetId to meshAsset,
+                    stdJ2kTexId to stdJ2kAsset,
+                    orphanPbrTexId to orphanPbrTexAsset,
+                    orphanAssetId to orphanAsset,
+                ),
+                baseMaterialLookup = { id -> if (id == lookupMatId) lookupMaterial else null },
+            )
+
+            assertEquals("FallbackParityTest", project.manifest.projectName)
+            assertEquals(1, project.prims.size)
+            assertEquals(setOf(retainedMatId, lookupMatId), project.pbrMaterials.keys)
+            assertEquals(retainedMaterial, project.pbrMaterials[retainedMatId])
+            assertEquals(lookupMaterial, project.pbrMaterials[lookupMatId])
+            assertTrue(project.assets.containsKey(meshAssetId))
+            assertTrue(project.assets.containsKey(stdJ2kTexId))
+            assertTrue(project.assets.containsKey(primDiffuseEntry.id))
+            assertTrue(project.assets.containsKey(pbrBaseColorEntry.id))
+            assertFalse(project.assets.containsKey(orphanPbrTexId))
+            assertFalse(project.assets.containsKey(orphanAssetId))
+            assertEquals(PfsAssetKind.MESH, project.assets[meshAssetId]?.kind)
+            assertEquals(PfsAssetKind.TEXTURE, project.assets[stdJ2kTexId]?.kind)
+            assertEquals(PfsAssetKind.TEXTURE, project.assets[primDiffuseEntry.id]?.kind)
+            assertEquals(PfsAssetKind.TEXTURE, project.assets[pbrBaseColorEntry.id]?.kind)
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun createFoliageAndBackendRezFoliageSupportUndoRedoAndBlockShapeMutations() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+
+        // 1. Direct state.createFoliage for Oak tree
+        val oak = state.createFoliage(pcode = PCode.TREE, speciesId = 1)
+        assertEquals(PCode.TREE, oak.pcode)
+        assertEquals(1, oak.treeSpecies)
+        assertEquals(listOf(oak.localId), state.selectedLocalIds)
+        assertTrue(state.canUndo)
+
+        // Undo removes the tree; redo restores it with matching pcode and treeSpecies
+        assertNotNull(state.undo())
+        assertNull(state.scene.get(oak.localId))
+        assertTrue(state.canRedo)
+        assertNotNull(state.redo())
+        val restoredOak = state.scene.get(oak.localId)
+        assertNotNull(restoredOak)
+        assertEquals(PCode.TREE, restoredOak!!.pcode)
+        assertEquals(1, restoredOak.treeSpecies)
+
+        // 2. Backend rezFoliage with Random grass species (speciesId = null)
+        assertTrue(backend.rezFoliage(pcode = PCode.GRASS, speciesId = null))
+        val grass = state.primarySelectedPrim()
+        assertNotNull(grass)
+        assertEquals(PCode.GRASS, grass!!.pcode)
+        assertTrue("Expected grass species in 0..5, got ${grass.treeSpecies}", grass.treeSpecies in 0..5)
+        assertEquals(10.0f, grass.scale.x, 1e-4f)
+        assertEquals(10.0f, grass.scale.y, 1e-4f)
+        assertEquals(1.5f, grass.scale.z, 1e-4f)
+
+        // 3. Shape updates on foliage are rejected
+        assertFalse(backend.updateObjectShape(oak.localId, PrimParams()))
+        assertFalse(backend.updateObjectShape(grass.localId, PrimParams()))
     }
 }

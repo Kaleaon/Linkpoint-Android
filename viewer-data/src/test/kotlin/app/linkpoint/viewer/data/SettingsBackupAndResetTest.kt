@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import android.content.SharedPreferences
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.audio.MediaFilterRules
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
@@ -21,7 +22,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.time.Instant
 import java.util.UUID
 
@@ -136,6 +136,7 @@ class SettingsBackupAndResetTest {
             "bug_last_exit_ts" to 1730000000000L,
             "update_last_check_ms" to 1730000099999L,
             "update_skipped_tag" to "v2.1.0",
+            "update_deferred_install" to "v2.2.0\nLinkpoint 2.2.0\nlinkpoint-2.2.0.apk",
         )
         sp.data.putAll(protectedEntries)
         return protectedEntries
@@ -143,25 +144,15 @@ class SettingsBackupAndResetTest {
 
     @Test
     fun registryMapsAllNonSecretKeysInPrefsSourceAndExcludesSecretsAndDeviceKeys() {
-        val dataDirCandidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/data"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/data"),
-        )
-        val dataDir = dataDirCandidates.firstOrNull { it.isDirectory }
-            ?: error("Could not locate viewer/data directory from ${File(".").absolutePath}")
-        val prefsFiles = listOf("Prefs.kt", "PrefsLovense.kt", "PrefsMcpStudio.kt")
-            .map { File(dataDir, it) }
-            .filter { it.isFile }
-        assertTrue("Expected Prefs.kt in ${dataDir.path}", prefsFiles.any { it.name == "Prefs.kt" })
-        val src = prefsFiles.joinToString("\n") { it.readText() }
+        val src = KotlinPackageSourceLookup.readPackageSource("viewer-data", "app.linkpoint.viewer.data")
         val keyRegex = Regex("""sp\.(?:getString|getBoolean|getInt|getLong|getFloat|contains)\(\s*"([^"$]+)"\s*[),]""")
         val literalKeys = keyRegex.findAll(src).map { it.groupValues[1] }.toSet()
-        assertTrue("Expected to discover literal keys in Prefs.kt", literalKeys.size >= 50)
+        assertTrue("Expected to discover literal keys in viewer-data Prefs sources", literalKeys.size >= 50)
 
         val unmapped = literalKeys.filter { key ->
             !PrefsKeyRegistry.isExcludedKey(key) && PrefsKeyRegistry.resolve(key) == null
         }
-        assertTrue("Unmapped Prefs.kt keys missing from PrefsKeyRegistry: $unmapped", unmapped.isEmpty())
+        assertTrue("Unmapped Prefs keys missing from PrefsKeyRegistry: $unmapped", unmapped.isEmpty())
 
         // Verify no duplicate exact keys in registry
         val exactKeys = PrefsKeyRegistry.EXACT_KEYS.map { it.key }
@@ -187,6 +178,7 @@ class SettingsBackupAndResetTest {
             "bug_last_exit_ts",
             "update_last_check_ms",
             "update_skipped_tag",
+            "update_deferred_install",
             "mute_raw_agni_123",
             "mute_crc_agni_123",
             "notifications_agni_123",

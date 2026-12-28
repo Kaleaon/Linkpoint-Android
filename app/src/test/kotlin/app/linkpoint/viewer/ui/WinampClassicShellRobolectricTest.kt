@@ -4,17 +4,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -52,6 +57,7 @@ class WinampClassicShellRobolectricTest {
         isWide: Boolean,
         selected: NavDestination,
         isCompactHeight: Boolean = false,
+        destinationBadges: Map<NavDestination, Int> = mapOf(NavDestination.CHAT to 3),
         onSelect: (NavDestination) -> Unit = {},
     ): ShellChromeState = ShellChromeState(
         title = "Local Chat",
@@ -61,7 +67,7 @@ class WinampClassicShellRobolectricTest {
         isCompactHeight = isCompactHeight,
         snack = SnackbarHostState(),
         host = testHost(),
-        destinationBadges = mapOf(NavDestination.CHAT to 3),
+        destinationBadges = destinationBadges,
         onOpenBalance = {},
         onOpenMyProfile = {},
         onOpenAppearance = {},
@@ -334,76 +340,184 @@ class WinampClassicShellRobolectricTest {
 
         assertEquals("Winamp look.buttonShape must be RectangleShape", RectangleShape, capturedButtonShape)
 
-        val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
-        assertTrue("Master mute button width ${muteBounds.width} must be >= 48.dp", muteBounds.width >= 47.5.dp)
-        assertTrue("Master mute button height ${muteBounds.height} must be >= 48.dp", muteBounds.height >= 47.5.dp)
+        val soundBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
+        assertTrue("Sound button width ${soundBounds.width} must be >= 48.dp", soundBounds.width >= 47.5.dp)
+        assertTrue("Sound button height ${soundBounds.height} must be >= 48.dp", soundBounds.height >= 47.5.dp)
 
-        val voiceBounds = composeRule.onNodeWithTag("topbar_voice_status_button").getUnclippedBoundsInRoot()
-        assertTrue("Voice status button width ${voiceBounds.width} must be >= 48.dp", voiceBounds.width >= 47.5.dp)
-        assertTrue("Voice status button height ${voiceBounds.height} must be >= 48.dp", voiceBounds.height >= 47.5.dp)
-
-        val winampMuteNode = composeRule.onNodeWithTag("topbar_master_mute_button", useUnmergedTree = true).fetchSemanticsNode()
-        val winampMuteModifiers = winampMuteNode.layoutInfo.getModifierInfo().map { it.modifier }
-        val winampMuteBevels = winampMuteModifiers.filterIsInstance<Bevel3DFrameElement>()
-        assertEquals("Winamp topbar_master_mute_button must attach one Bevel3DFrameElement", 1, winampMuteBevels.size)
-        assertFalse("Unmuted Winamp topbar_master_mute_button must render raised bevel", winampMuteBevels.single().sunken)
+        val winampSoundNode = composeRule.onNodeWithTag("topbar_sound_button", useUnmergedTree = true).fetchSemanticsNode()
+        val winampSoundModifiers = winampSoundNode.layoutInfo.getModifierInfo().map { it.modifier }
+        val winampSoundBevels = winampSoundModifiers.filterIsInstance<Bevel3DFrameElement>()
+        assertEquals("Winamp topbar_sound_button must attach one Bevel3DFrameElement", 1, winampSoundBevels.size)
+        assertFalse("Idle Winamp topbar_sound_button must render raised bevel", winampSoundBevels.single().sunken)
+        assertTrue(
+            "Winamp topbar_sound_button must not attach a flat border modifier",
+            winampSoundModifiers.none { it.javaClass.simpleName.contains("Border") },
+        )
 
         // Toggle master mute and verify bevel polarity flips to sunken.
-        val _ = composeRule.onNodeWithTag("topbar_master_mute_button").performClick()
+        composeRule.runOnUiThread { host.toggleMasterMute() }
         composeRule.waitForIdle()
-        val mutedWinampNode = composeRule.onNodeWithTag("topbar_master_mute_button", useUnmergedTree = true).fetchSemanticsNode()
+        val mutedWinampNode = composeRule.onNodeWithTag("topbar_sound_button", useUnmergedTree = true).fetchSemanticsNode()
         val mutedWinampBevels = mutedWinampNode.layoutInfo
             .getModifierInfo()
             .map { it.modifier }
             .filterIsInstance<Bevel3DFrameElement>()
-        assertEquals("Muted Winamp topbar_master_mute_button must attach one Bevel3DFrameElement", 1, mutedWinampBevels.size)
-        assertTrue("Muted Winamp topbar_master_mute_button must render sunken bevel", mutedWinampBevels.single().sunken)
+        assertEquals("Muted Winamp topbar_sound_button must attach one Bevel3DFrameElement", 1, mutedWinampBevels.size)
+        assertTrue("Muted Winamp topbar_sound_button must render sunken bevel", mutedWinampBevels.single().sunken)
         // Restore unmuted host state.
-        val _ = composeRule.onNodeWithTag("topbar_master_mute_button").performClick()
+        composeRule.runOnUiThread { host.toggleMasterMute() }
         composeRule.waitForIdle()
-
-        val winampVoiceNode = composeRule.onNodeWithTag("topbar_voice_status_button", useUnmergedTree = true).fetchSemanticsNode()
-        val winampVoiceModifiers = winampVoiceNode.layoutInfo.getModifierInfo().map { it.modifier }
-        val winampVoiceBevels = winampVoiceModifiers.filterIsInstance<Bevel3DFrameElement>()
-        assertEquals("Winamp topbar_voice_status_button must attach one Bevel3DFrameElement", 1, winampVoiceBevels.size)
-        assertFalse("Idle Winamp topbar_voice_status_button must render raised bevel", winampVoiceBevels.single().sunken)
-        assertTrue(
-            "Winamp topbar_voice_status_button must not attach a flat border modifier",
-            winampVoiceModifiers.none { it.javaClass.simpleName.contains("Border") },
-        )
 
         // Switch to non-retro pack and verify flat border is preserved without retro bevels.
         activePackKey = "firestorm"
         composeRule.waitForIdle()
 
-        val flatMuteModifiers = composeRule
-            .onNodeWithTag("topbar_master_mute_button", useUnmergedTree = true)
+        val flatSoundModifiers = composeRule
+            .onNodeWithTag("topbar_sound_button", useUnmergedTree = true)
             .fetchSemanticsNode()
             .layoutInfo
             .getModifierInfo()
             .map { it.modifier }
         assertTrue(
-            "Non-retro topbar_master_mute_button must not attach Bevel3DFrameElement",
-            flatMuteModifiers.none { it is Bevel3DFrameElement },
+            "Non-retro topbar_sound_button must not attach Bevel3DFrameElement",
+            flatSoundModifiers.none { it is Bevel3DFrameElement },
         )
         assertTrue(
-            "Non-retro topbar_master_mute_button must keep a flat border modifier",
-            flatMuteModifiers.any { it.javaClass.simpleName.contains("Border") },
+            "Non-retro topbar_sound_button must keep a flat border modifier",
+            flatSoundModifiers.any { it.javaClass.simpleName.contains("Border") },
         )
+    }
 
-        val flatVoiceModifiers = composeRule
-            .onNodeWithTag("topbar_voice_status_button", useUnmergedTree = true)
-            .fetchSemanticsNode()
-            .layoutInfo
-            .getModifierInfo()
-            .map { it.modifier }
-        assertTrue(
-            "Non-retro topbar_voice_status_button must not attach Bevel3DFrameElement",
-            flatVoiceModifiers.none { it is Bevel3DFrameElement },
+    private fun rectsOverlap(a: DpRect, b: DpRect): Boolean {
+        val horizontalOverlap = a.left < b.right && b.left < a.right
+        val verticalOverlap = a.top < b.bottom && b.top < a.bottom
+        return horizontalOverlap && verticalOverlap
+    }
+
+    private fun assertBadgedWinampChatTabGeometry(
+        contextLabel: String,
+        layoutDirection: LayoutDirection,
+    ) {
+        val tabBounds = composeRule.onNodeWithTag("nav_tab_chat").getUnclippedBoundsInRoot()
+        val pipBounds = composeRule.onNodeWithTag("winamp_tab_pip_chat", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val iconBounds = composeRule.onNodeWithTag("nav_tab_icon_glyph_chat", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val badgeBounds = composeRule.onNodeWithTag("nav_tab_badge_chat", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val bevelInset = 1.dp
+
+        assertFalse(
+            "$contextLabel: icon ($iconBounds) must not overlap badge ($badgeBounds)",
+            rectsOverlap(iconBounds, badgeBounds),
+        )
+        assertFalse(
+            "$contextLabel: icon ($iconBounds) must not overlap LED pip ($pipBounds)",
+            rectsOverlap(iconBounds, pipBounds),
+        )
+        assertFalse(
+            "$contextLabel: badge ($badgeBounds) must not overlap LED pip ($pipBounds)",
+            rectsOverlap(badgeBounds, pipBounds),
         )
         assertTrue(
-            "Non-retro topbar_voice_status_button must keep a flat border modifier",
-            flatVoiceModifiers.any { it.javaClass.simpleName.contains("Border") },
+            "$contextLabel: icon ($iconBounds) must stay inside tab bevel ($tabBounds)",
+            iconBounds.left >= tabBounds.left + bevelInset &&
+                iconBounds.right <= tabBounds.right - bevelInset &&
+                iconBounds.top >= tabBounds.top + bevelInset &&
+                iconBounds.bottom <= tabBounds.bottom - bevelInset,
         )
+        assertTrue(
+            "$contextLabel: badge ($badgeBounds) must stay inside tab bevel ($tabBounds)",
+            badgeBounds.left >= tabBounds.left + bevelInset &&
+                badgeBounds.right <= tabBounds.right - bevelInset &&
+                badgeBounds.top >= tabBounds.top + bevelInset &&
+                badgeBounds.bottom <= tabBounds.bottom - bevelInset,
+        )
+        if (layoutDirection == LayoutDirection.Ltr) {
+            assertTrue(
+                "$contextLabel: LTR badge left (${badgeBounds.left}) must be >= icon right (${iconBounds.right})",
+                badgeBounds.left >= iconBounds.right - 0.5.dp,
+            )
+        } else {
+            assertTrue(
+                "$contextLabel: RTL badge right (${badgeBounds.right}) must be <= icon left (${iconBounds.left})",
+                badgeBounds.right <= iconBounds.left + 0.5.dp,
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactWinampBadgedChatTab_keepsIconBadgePipAndBevelSeparatedInLtrAndRtl() {
+        val winampLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.WINAMP_CLASSIC }
+        val winampPalette = Palettes.ALL.first { it.key == "winamp_classic" }
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var chatBadgeCount by mutableIntStateOf(3)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(palette = winampPalette, layout = winampLayout) {
+                    WinampClassicShell(
+                        state = makeWinampState(
+                            isWide = false,
+                            selected = NavDestination.WORLD,
+                            destinationBadges = mapOf(NavDestination.CHAT to chatBadgeCount),
+                        ),
+                    ) {
+                        Text("Compact badged geometry body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertBadgedWinampChatTabGeometry("LTR single-digit 1.0x", LayoutDirection.Ltr)
+
+        val dockHeight = composeRule.onNodeWithTag("shell_winamp_dock").getUnclippedBoundsInRoot().height
+        assertTrue("Compact Winamp dock height ($dockHeight) must remain <= 52.5.dp", dockHeight <= 52.5.dp)
+
+        composeRule.runOnUiThread { chatBadgeCount = 120 }
+        composeRule.waitForIdle()
+        assertBadgedWinampChatTabGeometry("LTR 99+ 1.0x", LayoutDirection.Ltr)
+
+        composeRule.runOnUiThread {
+            layoutDirection = LayoutDirection.Rtl
+            chatBadgeCount = 3
+        }
+        composeRule.waitForIdle()
+        assertBadgedWinampChatTabGeometry("RTL single-digit 1.0x", LayoutDirection.Rtl)
+
+        composeRule.runOnUiThread { chatBadgeCount = 120 }
+        composeRule.waitForIdle()
+        assertBadgedWinampChatTabGeometry("RTL 99+ 1.0x", LayoutDirection.Rtl)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactWinampBadgedChatTab_keepsIconBadgePipAndBevelSeparatedAt150PercentFontScale() {
+        val winampLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.WINAMP_CLASSIC }
+        val winampPalette = Palettes.ALL.first { it.key == "winamp_classic" }
+        var chatBadgeCount by mutableIntStateOf(3)
+
+        RuntimeEnvironment.setFontScale(1.5f)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = winampPalette, layout = winampLayout) {
+                    WinampClassicShell(
+                        state = makeWinampState(
+                            isWide = false,
+                            selected = NavDestination.WORLD,
+                            destinationBadges = mapOf(NavDestination.CHAT to chatBadgeCount),
+                        ),
+                    ) {
+                        Text("Compact 1.5x badged body")
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            assertBadgedWinampChatTabGeometry("LTR single-digit 1.5x", LayoutDirection.Ltr)
+
+            composeRule.runOnUiThread { chatBadgeCount = 120 }
+            composeRule.waitForIdle()
+            assertBadgedWinampChatTabGeometry("LTR 99+ 1.5x", LayoutDirection.Ltr)
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
     }
 }

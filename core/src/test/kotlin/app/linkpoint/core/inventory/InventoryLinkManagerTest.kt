@@ -1367,4 +1367,194 @@ class InventoryLinkManagerTest {
         assertEquals("Summer Casual Outfit", result.errors[0].folderName)
         assertEquals("UDP delete failed", result.errors[0].detail)
     }
+
+    @Test
+    fun findBrokenLinksMyOutfitsSubtreeMatchesFullInventoryAndExcludesTrashAndLibrary() {
+        val trashId = UUID.fromString("00000000-0000-4000-8000-000000000014")
+        val trashedOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000051")
+        val catLevel1Id = UUID.fromString("00000000-0000-4000-8000-000000000052")
+        val catLevel2Id = UUID.fromString("00000000-0000-4000-8000-000000000053")
+        val catLevel3Id = UUID.fromString("00000000-0000-4000-8000-000000000054")
+        val catLevel4Id = UUID.fromString("00000000-0000-4000-8000-000000000055")
+        val deepOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000056")
+        val missingTarget = UUID.fromString("99999999-0000-4000-8000-000000000555")
+
+        val folders = baseFolders() + mapOf(
+            trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+            trashedOutfitId to InventoryFolder(trashedOutfitId, trashId, "Trashed Outfit", 47, 1),
+            catLevel1Id to InventoryFolder(catLevel1Id, myOutfitsId, "Seasons", -1, 1),
+            catLevel2Id to InventoryFolder(catLevel2Id, catLevel1Id, "Winter", -1, 1),
+            catLevel3Id to InventoryFolder(catLevel3Id, catLevel2Id, "Formal", -1, 1),
+            catLevel4Id to InventoryFolder(catLevel4Id, catLevel3Id, "Gala", -1, 1),
+            deepOutfitId to InventoryFolder(deepOutfitId, catLevel4Id, "Deep Velvet Gown", 47, 1),
+        )
+
+        val directMyOutfitsBroken = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000301"),
+            parentId = myOutfitsId,
+            targetId = missingTarget,
+            name = "Root Broken Link",
+        )
+        val summerBroken = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000302"),
+            parentId = outfitSummerId,
+            targetId = missingTarget,
+            name = "Summer Broken Link",
+        )
+        val deepBroken = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000303"),
+            parentId = deepOutfitId,
+            targetId = UUID(0L, 0L),
+            name = "Deep Zero Link",
+        )
+        val trashedBroken = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000304"),
+            parentId = trashedOutfitId,
+            targetId = missingTarget,
+            name = "Trashed Broken Link",
+        )
+        val libraryBroken = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000305"),
+            parentId = libOutfitsId,
+            targetId = missingTarget,
+            name = "Library Broken Link",
+            ownerId = libOwnerId,
+        )
+        val clothingBroken = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000306"),
+            parentId = clothingId,
+            targetId = missingTarget,
+            name = "Clothing Broken Link",
+        )
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = folders,
+            items = mapOf(
+                myOutfitsId to listOf(directMyOutfitsBroken),
+                outfitSummerId to listOf(summerBroken),
+                deepOutfitId to listOf(deepBroken),
+                trashedOutfitId to listOf(trashedBroken),
+                libOutfitsId to listOf(libraryBroken),
+                clothingId to listOf(clothingBroken),
+            ),
+            loaded = folders.keys,
+        )
+
+        for (isCrawlComplete in listOf(false, true)) {
+            val expectedFromAll = InventoryLinkScanner.findBrokenLinks(
+                state = state,
+                scope = BrokenLinkScope.ALL_INVENTORY,
+                isCrawlComplete = isCrawlComplete,
+            ).filter { it.isInMyOutfits }
+
+            val actualMyOutfits = InventoryLinkScanner.findBrokenLinks(
+                state = state,
+                scope = BrokenLinkScope.MY_OUTFITS,
+                isCrawlComplete = isCrawlComplete,
+            )
+
+            assertEquals(
+                "MY_OUTFITS scope must produce identical entries and sort order (isCrawlComplete=$isCrawlComplete)",
+                expectedFromAll,
+                actualMyOutfits,
+            )
+        }
+        val completeIds = InventoryLinkScanner.findBrokenLinks(
+            state = state,
+            scope = BrokenLinkScope.MY_OUTFITS,
+            isCrawlComplete = true,
+        ).map { it.linkItem.id }
+        assertEquals(
+            listOf(directMyOutfitsBroken.id, deepBroken.id, summerBroken.id),
+            completeIds,
+        )
+    }
+
+    @Test
+    fun findBrokenLinksMyOutfitsScalesWithOutfitsSubtreeOnLargeSyntheticInventory() {
+        val unrelatedFolderCount = 500
+        val itemsPerUnrelatedFolder = 20 // 10,000 unrelated items total
+        val folders = LinkedHashMap<UUID, InventoryFolder>(baseFolders())
+        val items = LinkedHashMap<UUID, List<InventoryItem>>()
+        val missingTarget = UUID.fromString("99999999-0000-4000-8000-000000000777")
+
+        items[clothingId] = listOf(sourceBody)
+        val validOutfitLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000401"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Valid Body Link",
+        )
+        val brokenOutfitLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000402"),
+            parentId = outfitClubId,
+            targetId = missingTarget,
+            name = "Missing Neon Boots",
+        )
+        items[outfitSummerId] = listOf(validOutfitLink)
+        items[outfitClubId] = listOf(brokenOutfitLink)
+
+        for (f in 0 until unrelatedFolderCount) {
+            val fid = UUID(0x0000000000010000L, f.toLong() + 1L)
+            folders[fid] = InventoryFolder(fid, rootId, "Unrelated Folder $f", -1, 1)
+            val folderItems = ArrayList<InventoryItem>(itemsPerUnrelatedFolder)
+            for (i in 0 until itemsPerUnrelatedFolder) {
+                val itemId = UUID(0x0000000000020000L + f.toLong(), i.toLong() + 1L)
+                folderItems += InventoryItem(
+                    id = itemId,
+                    parentId = fid,
+                    name = "Item $f-$i",
+                    description = "",
+                    assetType = 6,
+                    invType = 6,
+                    assetId = UUID(0x0000000000030000L + f.toLong(), i.toLong() + 1L),
+                )
+            }
+            items[fid] = folderItems
+        }
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = folders,
+            items = items,
+            loaded = folders.keys,
+        )
+
+        // Warm up lazy indexes and JIT.
+        val expected = InventoryLinkScanner.findBrokenLinks(state, BrokenLinkScope.ALL_INVENTORY, isCrawlComplete = true)
+            .filter { it.isInMyOutfits }
+        val actual = InventoryLinkScanner.findBrokenLinks(state, BrokenLinkScope.MY_OUTFITS, isCrawlComplete = true)
+        assertEquals(expected, actual)
+        assertEquals(listOf(brokenOutfitLink.id), actual.map { it.linkItem.id })
+
+        val iterations = 50
+        val fullStartNs = System.nanoTime()
+        var fullChecksum = 0
+        repeat(iterations) {
+            fullChecksum += InventoryLinkScanner.findBrokenLinks(state, BrokenLinkScope.ALL_INVENTORY, isCrawlComplete = true).size
+        }
+        val fullElapsedNs = System.nanoTime() - fullStartNs
+
+        val scopedStartNs = System.nanoTime()
+        var scopedChecksum = 0
+        repeat(iterations) {
+            scopedChecksum += InventoryLinkScanner.findBrokenLinks(state, BrokenLinkScope.MY_OUTFITS, isCrawlComplete = true).size
+        }
+        val scopedElapsedNs = System.nanoTime() - scopedStartNs
+
+        assertEquals(iterations, fullChecksum)
+        assertEquals(iterations, scopedChecksum)
+        println(
+            "InventoryLinkScanner.findBrokenLinks (500 unrelated folders, 10,000 unrelated items, $iterations iters): " +
+                "ALL_INVENTORY=${fullElapsedNs / 1_000_000.0}ms, MY_OUTFITS=${scopedElapsedNs / 1_000_000.0}ms",
+        )
+        // Timing is reported above for visibility; the wall-clock speedup
+        // assertion itself belongs in benchmarkTest (NoWallClockPollingGuardrailTest),
+        // while this unit test keeps the checksum correctness assertions.
+    }
 }

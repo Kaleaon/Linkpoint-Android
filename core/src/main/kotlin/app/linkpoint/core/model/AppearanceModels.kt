@@ -450,6 +450,25 @@ data class StarterOutfitEntry(
     val categoryLabel: String,
 )
 
+/** An organizing category subfolder nested under `My Outfits`. */
+data class OutfitCategoryFolderNode(
+    val folder: InventoryFolder,
+    val parentId: UUID,
+    val relativePath: String,
+    val directChildCategoryIds: List<UUID> = emptyList(),
+    val directOutfitIds: List<UUID> = emptyList(),
+    val totalNestedOutfitCount: Int = 0,
+)
+
+/** Recursive projection of personal wearable outfits and organizing category subfolders under `My Outfits`. */
+data class PersonalOutfitsTree(
+    val myOutfitsId: UUID? = null,
+    val wearableOutfitFolders: List<InventoryFolder> = emptyList(),
+    val categoryFolders: List<OutfitCategoryFolderNode> = emptyList(),
+    val relativePathsByFolderId: Map<UUID, String> = emptyMap(),
+    val allDescendantFolderIds: Set<UUID> = emptySet(),
+)
+
 /**
  * Scoped inventory projection for the Outfits screen, updated only when the Current Outfit Folder,
  * My Outfits folder, active base outfit link, saved outfit folders/contents, or Library starter
@@ -462,10 +481,13 @@ data class OutfitsInventorySnapshot(
     val activeOutfitTitle: String? = null,
     val cofItems: List<InventoryItem> = emptyList(),
     val savedOutfitFolders: List<InventoryFolder> = emptyList(),
+    val outfitCategoryFolders: List<OutfitCategoryFolderNode> = emptyList(),
+    val outfitFolderRelativePaths: Map<UUID, String> = emptyMap(),
     val outfitFolderItems: Map<UUID, List<InventoryItem>> = emptyMap(),
     val cofLoaded: Boolean = false,
     val myOutfitsLoaded: Boolean = false,
     val loadedOutfitFolderIds: Set<UUID> = emptySet(),
+    val loadedOutfitCategoryFolderIds: Set<UUID> = emptySet(),
     val linkTargetRevision: Long = 0L,
     val starterOutfitsRootId: UUID? = null,
     val starterOutfitFolders: List<StarterOutfitEntry> = emptyList(),
@@ -481,7 +503,51 @@ data class OutfitsInventorySnapshot(
                 val _ = add(myOutfitsId)
             }
             val _ = addAll(loadedOutfitFolderIds)
+            val _ = addAll(loadedOutfitCategoryFolderIds)
         }
+
+    /** Returns the [OutfitCategoryFolderNode] for [folderId], or `null` if not a known category folder. */
+    fun categoryFolderById(folderId: UUID?): OutfitCategoryFolderNode? = if (folderId == null) null else outfitCategoryFolders.firstOrNull { it.folder.id == folderId }
+
+    /** Returns direct child category subfolders under [parentId] (or under `My Outfits` when `null`). */
+    fun directChildCategories(parentId: UUID?): List<OutfitCategoryFolderNode> {
+        val targetParentId = parentId ?: myOutfitsId ?: return emptyList()
+        return outfitCategoryFolders.filter { it.parentId == targetParentId }
+    }
+
+    /** Returns direct wearable outfit folders under [parentId] (or under `My Outfits` when `null`). */
+    fun directWearableOutfits(parentId: UUID?): List<InventoryFolder> {
+        val targetParentId = parentId ?: myOutfitsId ?: return emptyList()
+        return savedOutfitFolders.filter { it.parentId == targetParentId }
+    }
+
+    /**
+     * Resolves the ordered breadcrumb chain of category folders from the top-level child of
+     * `My Outfits` down to [currentFolderId] (empty when at `My Outfits` root or unknown).
+     */
+    fun breadcrumbTrail(currentFolderId: UUID?): List<OutfitCategoryFolderNode> {
+        if (currentFolderId == null || currentFolderId == myOutfitsId) return emptyList()
+        val byId = outfitCategoryFolders.associateBy { it.folder.id }
+        val trail = ArrayList<OutfitCategoryFolderNode>()
+        val visited = HashSet<UUID>()
+        var cursor: UUID? = currentFolderId
+        while (cursor != null && cursor != myOutfitsId && visited.add(cursor)) {
+            val node = byId[cursor] ?: break
+            val _ = trail.add(node)
+            cursor = node.parentId
+        }
+        trail.reverse()
+        return trail
+    }
+
+    /**
+     * Returns the parent category folder UUID for [currentFolderId], or `null` when stepping up
+     * returns to the `My Outfits` root.
+     */
+    fun parentCategoryFolderId(currentFolderId: UUID?): UUID? {
+        val node = categoryFolderById(currentFolderId) ?: return null
+        return node.parentId.takeUnless { it == myOutfitsId }
+    }
 }
 
 /** Standard Second Life attachment point IDs (0 = Default/Last worn, 1..55). */
