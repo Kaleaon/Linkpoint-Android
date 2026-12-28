@@ -1,9 +1,11 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.diagnostics.TextureConsoleSnapshot
 import app.linkpoint.core.image.evictTextures
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.collectEntityRefreshResources
+import app.linkpoint.viewer.world.shared.buildTextureConsoleSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -14,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import java.util.UUID
 
 /**
  * UI-observable lifecycle for long-running disk cache operations (clearing buckets/grids,
@@ -202,4 +205,37 @@ fun ViewerHost.refreshSelfAvatarTextures(): Int {
     if (session.state.value != ConnectionState.CONNECTED) return 0
     val selfAvatar = session.selfId?.let { session.scene.findByFullId(it) } ?: return 0
     return refreshEntityTextures(selfAvatar)
+}
+
+/**
+ * Thread-safe, bounded per-texture diagnostics snapshot for the live Texture Console.
+ *
+ * Delegates to the active [app.linkpoint.viewer.world.WorldRenderEngine] when mounted, or falls
+ * back to [sharedRenderPool]'s lock-free texture streamer tracks when no renderer is attached.
+ */
+fun ViewerHost.textureConsoleSnapshot(
+    maxEntries: Int = TextureConsoleSnapshot.DEFAULT_MAX_ENTRIES,
+): TextureConsoleSnapshot {
+    val activeEngine = currentActiveWorldRenderEngine()
+    if (activeEngine != null) {
+        return activeEngine.textureConsoleSnapshot(maxEntries)
+    }
+    return buildTextureConsoleSnapshot(
+        residentSnapshots = emptyMap(),
+        streamTracks = sharedRenderPool.textureStreamer.streamTrackSnapshots(),
+        maxEntries = maxEntries,
+    )
+}
+
+/**
+ * Evict a single texture UUID from [textures] (`TextureFetcher.evictTextures`),
+ * [sharedRenderPool], and the active render engine's GPU cache (`WorldRenderEngine.evictTextures`)
+ * so the renderer triggers a fresh fetch on the next visible frame.
+ */
+fun ViewerHost.evictSingleTexture(id: UUID): Boolean {
+    val ids = listOf(id)
+    val evictedFetcher = textures.evictTextures(ids) > 0
+    val evictedPool = sharedRenderPool.removeTexture(id)
+    val dispatchedRenderer = activeRenderEngineRegistry.dispatchEvictTextures(ids)
+    return evictedFetcher || evictedPool || dispatchedRenderer
 }

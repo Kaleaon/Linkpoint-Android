@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.tools.ContactSets
+import app.linkpoint.viewer.data.loadCachedFavoriteLandmarks
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.search.AppSearchNamespaces
 import app.linkpoint.viewer.search.FriendIndexEntry

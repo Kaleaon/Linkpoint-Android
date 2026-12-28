@@ -2,13 +2,7 @@ package app.linkpoint.viewer
 
 import android.util.Log
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.core.diagnostics.BugReportSeverity
-import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
-import app.linkpoint.core.diagnostics.RenderDebugFilter
-import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
-import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
-import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
-import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
+import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.env.PrecipitationKind
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.login.Grid
@@ -29,6 +23,7 @@ import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.MobileMaterialCompiler
@@ -259,7 +254,7 @@ class McpSessionBridgeImpl(
             "apply_avatar_pose" -> {
                 val presetName = arguments.argLower("preset")
                 if (presetName == "reset" || presetName == "off" || presetName == "clear") {
-                    host.resetAvatarPose()
+                    host.avatarPoser.resetAvatarPose()
                     McpExecutionResult(text = "Avatar Poser reset and disabled.")
                 } else {
                     val preset = AvatarPoser.BUILT_IN_PRESETS.firstOrNull {
@@ -268,7 +263,7 @@ class McpSessionBridgeImpl(
                         isError = true,
                         text = "Unknown pose preset '$presetName'. Try relaxed, wave, heroic, editorial, or reset.",
                     )
-                    host.applyPosePreset(preset)
+                    host.avatarPoser.applyPosePreset(preset)
                     McpExecutionResult(text = "Applied Avatar Poser preset '${preset.name}'.")
                 }
             }
@@ -292,7 +287,7 @@ class McpSessionBridgeImpl(
                 if (intensity != null) {
                     next = next.copy(intensity = intensity.coerceIn(0f, 1f))
                 }
-                host.updateWeatherSettings(next)
+                host.auroraWeather.updateWeatherSettings(next)
                 McpExecutionResult(text = "Dynamic weather set to '${preset.label}' (intensity ${(next.intensity * 100).toInt()}%).")
             }
 
@@ -320,7 +315,7 @@ class McpSessionBridgeImpl(
                 arguments.argFloat("focusDistanceMeters")?.let { focus ->
                     current = current.copy(dofFocusDistanceMeters = focus.coerceIn(0.6f, 64f))
                 }
-                host.updateCinematicLook(current)
+                host.auroraWeather.updateCinematicLook(current)
                 McpExecutionResult(
                     text = "Cinematic look updated: filter=${current.lookFilter.label}, backdrop=${current.studioBackdrop.label}, dof=${current.dofEnabled}.",
                 )
@@ -1001,7 +996,7 @@ class McpSessionBridgeImpl(
         ): InventoryItem? {
             val trimmed = query.trim()
             if (trimmed.isEmpty()) return null
-            val candidates = ArrayList<InventoryItem>()
+            val candidates = ArrayList<Pair<InventoryItem, Int>>()
             for ((folderId, folderItems) in inv.items) {
                 if (inv.isLibraryFolder(folderId)) continue
                 if (isTrashFolderOrDescendant(inv, folderId)) continue
@@ -1012,31 +1007,25 @@ class McpSessionBridgeImpl(
                     if (inv.isItemOrTargetInTrash(item)) continue
                     val inCurrentOutfit = folderInCurrentOutfit || inv.isItemInCurrentOutfit(item)
                     if (!includeCurrentOutfit && inCurrentOutfit) continue
-                    if (inCurrentOutfit && item.assetType == ViewerSession.AT_LINK_FOLDER) continue
-                    if (item.name.contains(trimmed, ignoreCase = true)) {
-                        candidates.add(item)
-                    }
+                    if (item.assetType == ViewerSession.AT_LINK_FOLDER) continue
+                    if (!item.name.contains(trimmed, ignoreCase = true)) continue
+                    val effectiveType = inv.effectiveAssetType(item)
+                    if (effectiveType != 5 && effectiveType != 6 && effectiveType != 13 && effectiveType != 49 && effectiveType != ViewerSession.AT_LINK) continue
+                    candidates.add(item to effectiveType)
                 }
             }
             if (candidates.isEmpty()) return null
             return candidates.minWith(
-                compareBy<InventoryItem>(
-                    { item ->
-                        if (preferredWornItemIds.isEmpty()) {
-                            0
-                        } else if (isWornInventoryMatch(inv, item, preferredWornItemIds)) {
-                            0
-                        } else {
-                            1
-                        }
-                    },
-                    { if (it.name.trim().equals(trimmed, ignoreCase = true)) 0 else 1 },
-                    { if (inv.isItemInCurrentOutfit(it)) 1 else 0 },
-                    { it.name.lowercase(Locale.ROOT) },
-                    { it.name },
-                    { it.id.toString() },
+                compareBy<Pair<InventoryItem, Int>>(
+                    { (item, _) -> if (preferredWornItemIds.isEmpty() || isWornInventoryMatch(inv, item, preferredWornItemIds)) 0 else 1 },
+                    { (item, _) -> if (item.name.trim().equals(trimmed, ignoreCase = true)) 0 else 1 },
+                    { (_, effectiveType) -> if (effectiveType == ViewerSession.AT_LINK) 1 else 0 },
+                    { (item, _) -> if (inv.isItemInCurrentOutfit(item)) 1 else 0 },
+                    { (item, _) -> item.name.lowercase(Locale.ROOT) },
+                    { (item, _) -> item.name },
+                    { (item, _) -> item.id.toString() },
                 ),
-            )
+            ).first
         }
 
         fun resolveDetachItemByQuery(
@@ -1291,9 +1280,7 @@ class McpSessionBridgeImpl(
                 if (session.state.value != ConnectionState.CONNECTED) {
                     return McpExecutionResult(isError = true, text = "Not connected to a region.")
                 }
-                if (!session.rlva.canTeleportLandmark() && !session.rlva.canTeleportLocation()) {
-                    return McpExecutionResult(isError = true, text = "Teleport Home blocked by active RLVa restriction.")
-                }
+                checkMcpTeleportHomeRlvaAllowed(session.rlva)?.let { return it }
                 session.teleportHome()
                 McpExecutionResult(text = "Teleport Home initiated.")
             }
@@ -1484,7 +1471,7 @@ class McpSessionBridgeImpl(
 
         return when (mode) {
             "shared", "region" -> {
-                host.useSharedEnvironment()
+                host.auroraWeather.useSharedEnvironment()
                 McpExecutionResult(text = "Reverted to shared parcel/region EEP environment.")
             }
 
@@ -1506,7 +1493,7 @@ class McpSessionBridgeImpl(
                         text = "EEP settings item '${presetArg.ifEmpty { itemUuidArg }}' not found in loaded inventory.",
                     )
                 }
-                val parsed = runCatching { host.applyInventorySettingsLocally(targetItem) }.getOrNull()
+                val parsed = runCatching { host.auroraWeather.applyInventorySettingsLocally(targetItem) }.getOrNull()
                 if (parsed != null) {
                     McpExecutionResult(text = "Applied inventory EEP environment '${targetItem.name}'.")
                 } else {
@@ -1520,7 +1507,7 @@ class McpSessionBridgeImpl(
             else -> {
                 val skyName = presetArg.ifEmpty { "Midday" }
                 if (skyName.equals("region", ignoreCase = true) || skyName.equals("shared", ignoreCase = true)) {
-                    host.useSharedEnvironment()
+                    host.auroraWeather.useSharedEnvironment()
                     return McpExecutionResult(text = "Reverted to shared parcel/region EEP environment.")
                 }
                 val (azDeg, elDeg) = when (skyName.lowercase()) {
@@ -1530,7 +1517,7 @@ class McpSessionBridgeImpl(
                     "midnight", "night" -> 0f to -30f
                     else -> null to null
                 }
-                host.setPhototoolsSkyPreset(
+                host.auroraWeather.setPhototoolsSkyPreset(
                     preset = skyName,
                     azimuthDeg = azDeg,
                     elevationDeg = elDeg,

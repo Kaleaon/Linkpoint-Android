@@ -34,7 +34,7 @@ class TeleportSessionLifecycleTest {
 
     @Test
     fun manualTeleportLifecycleTransitionsThroughAllPhases() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(DummyHttp(), scope)
 
         assertNull(session.teleportSession.value)
@@ -78,7 +78,7 @@ class TeleportSessionLifecycleTest {
 
     @Test
     fun teleportFailureTransitionsToFailedStateWithError() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(DummyHttp(), scope)
 
         session.startTeleportSession("Full Region")
@@ -110,7 +110,7 @@ class TeleportSessionLifecycleTest {
      */
     @Test
     fun retryTeleportOnDisconnectedSessionFailsSynchronously() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(DummyHttp(), scope)
 
         session.startTeleportSession("Retry Target")
@@ -141,7 +141,7 @@ class TeleportSessionLifecycleTest {
      */
     @Test
     fun staleAttemptFailureDoesNotClobberNewerSession() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(DummyHttp(), scope)
 
         val first = session.startTeleportSession("First Target")
@@ -172,7 +172,7 @@ class TeleportSessionLifecycleTest {
      */
     @Test
     fun guardedFailureDoesNotResurrectClearedSession() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(DummyHttp(), scope)
 
         val started = session.startTeleportSession("Gone Target")
@@ -187,7 +187,7 @@ class TeleportSessionLifecycleTest {
 
     @Test
     fun silentLocalTeleportCompletesImmediatelyWithoutDelayAndHoverHeightClampsAndUpdatesScene() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(DummyHttp(), scope)
         try {
             val silent = session.startTeleportSession("Ahern", TeleportPresentationMode.SILENT_LOCAL)
@@ -255,7 +255,7 @@ class TeleportSessionLifecycleTest {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(200, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             val login = LoginResult(
@@ -375,7 +375,7 @@ class TeleportSessionLifecycleTest {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(200, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             val login = LoginResult(
@@ -398,8 +398,19 @@ class TeleportSessionLifecycleTest {
                 raw = emptyMap(),
             )
             session.connect(login)
-            delay(80)
+            val _ = session.capabilitiesSettled.awaitState(timeoutMs = 5_000L, what = "capabilities settled") { it }
             assertNull("AgentPreferences must be absent in this test", session.capabilities.value["AgentPreferences"])
+
+            // Seed populated self appearance so legacy AgentSetAppearance fallback can transmit real shape params.
+            val serverParams = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 177.toByte() }
+            val _ = session.scene.applyAvatarAppearance(
+                avatarId = sim.agent,
+                textureEntryBytes = ByteArray(0),
+                visualParams = serverParams,
+                appearanceVersion = 1,
+                cofVersion = 1,
+                hoverHeight = Vec3.ZERO,
+            )
 
             fun readHoverZFromAppearancePacket(body: ByteArray): Float {
                 val r = WireReader(body)
@@ -520,7 +531,7 @@ class TeleportSessionLifecycleTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             val login = LoginResult(
@@ -698,7 +709,7 @@ class TeleportSessionLifecycleTest {
     fun incomingAvatarAppearanceAppliesImmediatelyAndClearsPendingHoverOverrideOnConfirmGraceAndRegionChange() = runBlocking {
         val sim = FakeSim()
         val sim2 = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         var fakeClockMs = 10_000L
         val session = ViewerSession(DummyHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         session.hoverClockMs = { fakeClockMs }
@@ -785,7 +796,7 @@ class TeleportSessionLifecycleTest {
             // 3. Pending override expires after grace window so server update (+0.15m) is not shadowed forever.
             session.setLocalHoverHeight(1.20f, syncToGrid = false)
             assertTrue(session.hasPendingHoverHeightOverride)
-            fakeClockMs += ViewerSession.HOVER_OVERRIDE_GRACE_MS + 100L
+            fakeClockMs += HOVER_OVERRIDE_GRACE_MS + 100L
             sim.inject(buildAvatarAppearancePacket(sim.agent, cofVersion = 5, hoverZ = 0.15f))
             val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "cofVersion >= 5") { s ->
                 s.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 5 }
@@ -926,7 +937,7 @@ class TeleportSessionLifecycleTest {
             // A pending hover override must remain active when AppearanceHover is omitted, even past the grace window.
             session.setLocalHoverHeight(0.75f, syncToGrid = false)
             assertTrue(session.hasPendingHoverHeightOverride)
-            fakeClockMs += ViewerSession.HOVER_OVERRIDE_GRACE_MS + 500L
+            fakeClockMs += HOVER_OVERRIDE_GRACE_MS + 500L
             sim.inject(buildPacket(sim.agent, cofVersion = 3, hoverZ = null, attachments = null))
             val selfAfterOverrideOmitted = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "self cofVersion >= 3") { s ->
                 s.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 3 }
@@ -1027,7 +1038,8 @@ class TeleportSessionLifecycleTest {
             out.write(appData.array())
             out.write(1) // AppearanceHover count = 1
             out.write(ByteArray(12))
-            return Outgoing(Msg.AvatarAppearance, out.toByteArray(), reliable = false)
+            // This test isolates region COF ordering, not UDP loss. FakeSim retransmits reliable packets.
+            return Outgoing(Msg.AvatarAppearance, out.toByteArray(), reliable = true)
         }
 
         val http = FakeHttp { url, _ ->
@@ -1043,7 +1055,7 @@ class TeleportSessionLifecycleTest {
             FakeSim("NonSsaDest", 2000, 2001).use { destZero ->
                 FakeSim("LowCofDest", 3000, 3001).use { destTwo ->
                     val sharedAgent = origin.agent
-                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                    val scope = liveIoTestScope()
                     val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                     try {
                         session.connect(
@@ -1081,6 +1093,11 @@ class TeleportSessionLifecycleTest {
                             it?.takeIf { r -> r.name == "NonSsaDest" }
                         }
 
+                        // RegionHandshake can publish the new name before movement/capability setup completes.
+                        val _ = destZero.awaitPacket(Msg.CompleteAgentMovement, timeoutMs = 8_000)
+                        val _ = session.capabilities.awaitStateValue(timeoutMs = 8_000, what = "destZero EventQueueGet") {
+                            it["EventQueueGet"]?.takeIf { url -> url == eq("destZero") }
+                        }
                         val destZeroTex = UUID.fromString("20000000-0000-4000-8000-000000000000")
                         destZero.inject(avatarAppearancePacket(sharedAgent, destZeroTex, cofVersion = 0))
                         val destZeroState = session.scene.awaitSceneValue(timeoutMs = 8_000, what = "destZero appearance") {
@@ -1100,6 +1117,10 @@ class TeleportSessionLifecycleTest {
                             it?.takeIf { r -> r.name == "LowCofDest" }
                         }
 
+                        val _ = destTwo.awaitPacket(Msg.CompleteAgentMovement, timeoutMs = 8_000)
+                        val _ = session.capabilities.awaitStateValue(timeoutMs = 8_000, what = "destTwo EventQueueGet") {
+                            it["EventQueueGet"]?.takeIf { url -> url == eq("destTwo") }
+                        }
                         val destTwoTex = UUID.fromString("30000000-0000-4000-8000-000000000002")
                         destTwo.inject(avatarAppearancePacket(sharedAgent, destTwoTex, cofVersion = 2))
                         val destTwoState = session.scene.awaitSceneValue(timeoutMs = 8_000, what = "destTwo appearance") {
@@ -1167,7 +1188,7 @@ class TeleportSessionLifecycleTest {
 
         FakeSim("Origin", 1000, 1001).use { origin ->
             FakeSim("Destination", 2000, 2001).use { dest ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val recovery = ErrorRecoveryManager(BasicNetworkMonitor(initialOnline = true), scope)
                 val session = ViewerSession(
                     http = singleUseHttp,
@@ -1215,7 +1236,7 @@ class TeleportSessionLifecycleTest {
                     val _ = session.capabilities.awaitStateValue(timeoutMs = 5_000, what = "dest EventQueueGet") {
                         it["EventQueueGet"]?.takeIf { eq -> eq == "https://caps.test/dest/eq" }
                     }
-                    assertEquals(ViewerSession.TeleportProtocolStage.IDLE, session.currentTeleportProtocolStage)
+                    assertEquals(TeleportProtocolStage.IDLE, session.currentTeleportProtocolStage)
                     val destCircuit = session.currentCircuit
 
                     // Populate scene and heightmap in Destination, then deliver late duplicates on both transports.
@@ -1241,7 +1262,7 @@ class TeleportSessionLifecycleTest {
                     assertEquals(destCircuit, session.currentCircuit)
                     assertEquals(
                         "late duplicate TeleportFinish must keep teleportProtocolStage at IDLE",
-                        ViewerSession.TeleportProtocolStage.IDLE,
+                        TeleportProtocolStage.IDLE,
                         session.currentTeleportProtocolStage,
                     )
                     assertNotNull("scene must not be cleared by duplicate TeleportFinish", session.scene.findByFullId(markerId))

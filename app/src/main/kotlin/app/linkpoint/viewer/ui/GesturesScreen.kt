@@ -5,8 +5,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -16,6 +14,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -35,10 +34,13 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -49,6 +51,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -58,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -72,6 +76,7 @@ import java.util.UUID
  */
 @Composable
 fun GesturesScreen(host: ViewerHost) {
+    val rlvaInventoryLocked = rememberRlvaInventoryLocked(host)
     val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
@@ -82,8 +87,16 @@ fun GesturesScreen(host: ViewerHost) {
     var editingGestureTarget by remember { mutableStateOf<GestureEditorTarget?>(null) }
     var actionError by remember { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(rlvaInventoryLocked) {
+        if (rlvaInventoryLocked) {
+            creatingGestureFolderId = null
+            editingGestureTarget = null
+        }
+    }
+
     // Fetch the Gestures system folder (typeDefault == 21) automatically when opened.
-    LaunchedEffect(inv.folders.size) {
+    LaunchedEffect(inv.folders.size, rlvaInventoryLocked) {
+        if (rlvaInventoryLocked) return@LaunchedEffect
         val gestureFolder = inv.personalSystemFolderId(21)
         if (gestureFolder != null && gestureFolder !in inv.loaded) {
             try {
@@ -100,7 +113,20 @@ fun GesturesScreen(host: ViewerHost) {
     val defaultLocale = Locale.getDefault()
     var inventoryGestures by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
     var hasLoadedGestures by remember { mutableStateOf(false) }
-    LaunchedEffect(inv.items, inv.folders, inv.libraryRootId, inv.libraryOwnerId, activeLocaleTags, defaultLocale) {
+    LaunchedEffect(
+        inv.items,
+        inv.folders,
+        inv.libraryRootId,
+        inv.libraryOwnerId,
+        activeLocaleTags,
+        defaultLocale,
+        rlvaInventoryLocked,
+    ) {
+        if (rlvaInventoryLocked) {
+            inventoryGestures = emptyList()
+            hasLoadedGestures = false
+            return@LaunchedEffect
+        }
         val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
             queryChanged = false,
             isCrawling = crawlProgress.isCrawling,
@@ -118,6 +144,17 @@ fun GesturesScreen(host: ViewerHost) {
             locale = defaultLocale,
         )
         hasLoadedGestures = true
+    }
+
+    if (rlvaInventoryLocked) {
+        RlvaLockedScreenPlaceholder(
+            title = stringResource(R.string.world_gestures_title),
+            message = stringResource(R.string.world_rlva_inventory_locked_message),
+            onEmergencyClear = { host.session.clearRlvaRestrictions() },
+            onDisableRlva = { host.setRlvaEnabled(false) },
+            modifier = Modifier.testTag("gestures_rlva_locked"),
+        )
+        return
     }
 
     GesturesScreenContent(
@@ -295,7 +332,7 @@ internal fun GesturesScreenContent(
 
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val headerExtraBottomSpace = (densityTokens.compactSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
+    val headerExtraBottomSpace = (densityTokens.compactSpacing - look.compactCardStackSpacing).coerceAtLeast(0.dp)
 
     ResponsiveScreenContainer(
         modifier = Modifier.fillMaxSize(),
@@ -306,14 +343,15 @@ internal fun GesturesScreenContent(
             subtitle = pluralStringResource(R.plurals.world_gestures_subtitle, activeGestures.size, activeGestures.size),
             modifier = Modifier.fillMaxSize().testTag("gestures_screen"),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+            Column(modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
                 LazyColumn(
                     modifier = Modifier
-                        .weight(1f)
+                        .then(if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                         .fillMaxWidth()
                         .testTag("gestures_list"),
                     contentPadding = PaddingValues().withShellOverlayBottom(),
-                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.compactCardStackSpacing),
                 ) {
                     item(key = "gestures_controls") {
                         Column(
@@ -341,6 +379,23 @@ internal fun GesturesScreenContent(
                                 )
                             }
 
+                            // Mirror c1171 / iOS s2096: create-capability
+                            // warning. Android cause is the target
+                            // gestures folder being unavailable, which
+                            // previously only disabled New silently.
+                            // Warning tone with assertive override
+                            // (warning defaults polite), explicit
+                            // bodySmall (footnote analog), no action.
+                            if (!canCreateGesture) {
+                                ThemedInlineStatusBanner(
+                                    message = stringResource(R.string.world_gestures_create_unavailable_banner),
+                                    tone = StatusBadgeTone.WARNING,
+                                    textStyle = MaterialTheme.typography.bodySmall,
+                                    liveRegionMode = LiveRegionMode.Assertive,
+                                    modifier = Modifier.testTag("gestures_create_capability_banner"),
+                                )
+                            }
+
                             if (!gesturesEnabled) {
                                 ThemedSurface(
                                     role = ThemedSurfaceRole.CARD,
@@ -360,6 +415,7 @@ internal fun GesturesScreenContent(
                                         Text(
                                             text = stringResource(R.string.world_gestures_disabled_banner),
                                             style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.linkpointPoliteStatus(mergeDescendants = true),
                                         )
                                         ThemedButton(
                                             onClick = { onSetGesturesEnabled(true) },
@@ -571,6 +627,7 @@ private fun GesturesSearchAndFilterBar(
     ThemedTextField(
         value = searchQuery,
         onValueChange = onSearchQueryChange,
+        accessibilityLabel = stringResource(R.string.world_gestures_search_placeholder),
         placeholder = { Text(stringResource(R.string.world_gestures_search_placeholder)) },
         leadingIcon = {
             Icon(
@@ -644,7 +701,7 @@ private fun GesturesSearchAndFilterBar(
                     ) {
                         Text(stringResource(R.string.world_gestures_sort_chip, sortLabel))
                         Icon(
-                            Icons.Filled.ArrowDropDown,
+                            LinkpointIcons.Nav.ArrowDropDown,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -713,7 +770,9 @@ private fun ActiveGestureRow(
 
     ThemedCard(
         containerColor = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else null,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("gesture_active_card_${gesture.itemId}"),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -840,7 +899,7 @@ private fun ActiveGestureRow(
 }
 
 @Composable
-private fun InventoryGestureRow(
+internal fun InventoryGestureRow(
     item: InventoryItem,
     isActive: Boolean,
     gesturesEnabled: Boolean,
@@ -867,102 +926,105 @@ private fun InventoryGestureRow(
         containerColor = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            if (selectionMode) {
-                ThemedCheckbox(
-                    checked = isSelected,
-                    onCheckedChange = { onToggleSelection() },
-                    modifier = Modifier
-                        .semantics { contentDescription = selectItemCd }
-                        .testTag("gesture_inv_select_checkbox_${item.id}"),
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .semantics { selected = isSelected }
-                    .audioCombinedClickable(
-                        role = Role.Button,
-                        onClickLabel = if (selectionMode) selectItemCd else playItemCd,
-                        onLongClickLabel = if (selectionMode) null else selectItemCd,
-                        sound = if (selectionMode) UiInteractionSound.SELECTION_TICK else UiInteractionSound.BUTTON_TAP,
-                        longClickSound = UiInteractionSound.SELECTION_TICK,
-                        onClick = if (selectionMode) onToggleSelection else onPlay,
-                        onLongClick = if (selectionMode) null else onLongPressSelect,
+        val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+        AdaptiveContentActionRow(
+            horizontalSpacing = listSpacing,
+            content = {
+                if (selectionMode) {
+                    ThemedCheckbox(
+                        checked = isSelected,
+                        onCheckedChange = { onToggleSelection() },
+                        modifier = Modifier
+                            .semantics { contentDescription = selectItemCd }
+                            .testTag("gesture_inv_select_checkbox_${item.id}"),
                     )
-                    .testTag("gesture_inv_row_${item.id}"),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    itemName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    if (isActive) activeLabel else item.description.ifBlank { inactiveLabel },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isActive) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedIconButton(
-                onClick = onPlay,
-                enabled = gesturesEnabled,
-                modifier = Modifier
-                    .testTag("gesture_inv_play_${item.id}")
-                    .minimumInteractiveComponentSize(),
-            ) {
-                Icon(
-                    LinkpointIcons.Media.Play,
-                    contentDescription = stringResource(R.string.world_gestures_play_cd, itemName),
-                )
-            }
-            ThemedIconButton(
-                onClick = onEdit,
-                modifier = Modifier
-                    .testTag("gesture_inv_edit_${item.id}")
-                    .minimumInteractiveComponentSize(),
-            ) {
-                Icon(
-                    LinkpointIcons.Action.Edit,
-                    contentDescription = stringResource(R.string.world_gesture_editor_edit_item_cd, itemName),
-                )
-            }
-            if (!selectionMode) {
-                ThemedIconButton(
-                    onClick = if (isActive) onDeactivate else onActivate,
-                    modifier = Modifier.minimumInteractiveComponentSize(),
+                    Spacer(Modifier.width(listSpacing))
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics { selected = isSelected }
+                        .audioCombinedClickable(
+                            role = Role.Button,
+                            onClickLabel = if (selectionMode) selectItemCd else playItemCd,
+                            onLongClickLabel = if (selectionMode) null else selectItemCd,
+                            sound = if (selectionMode) UiInteractionSound.SELECTION_TICK else UiInteractionSound.BUTTON_TAP,
+                            longClickSound = UiInteractionSound.SELECTION_TICK,
+                            onClick = if (selectionMode) onToggleSelection else onPlay,
+                            onLongClick = if (selectionMode) null else onLongPressSelect,
+                        )
+                        .testTag("gesture_inv_row_${item.id}"),
+                    verticalArrangement = Arrangement.Center,
                 ) {
-                    Icon(
-                        LinkpointIcons.System.PowerDisconnect,
-                        contentDescription = stringResource(
-                            if (isActive) {
-                                R.string.world_gestures_deactivate_cd
-                            } else {
-                                R.string.world_gestures_activate_cd
-                            },
-                            itemName,
-                        ),
-                        tint = if (isActive) {
+                    Text(
+                        itemName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        if (isActive) activeLabel else item.description.ifBlank { inactiveLabel },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isActive) {
                             MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
-        }
+            },
+            actions = {
+                ThemedIconButton(
+                    onClick = onPlay,
+                    enabled = gesturesEnabled,
+                    modifier = Modifier
+                        .testTag("gesture_inv_play_${item.id}")
+                        .minimumInteractiveComponentSize(),
+                ) {
+                    Icon(
+                        LinkpointIcons.Media.Play,
+                        contentDescription = stringResource(R.string.world_gestures_play_cd, itemName),
+                    )
+                }
+                ThemedIconButton(
+                    onClick = onEdit,
+                    modifier = Modifier
+                        .testTag("gesture_inv_edit_${item.id}")
+                        .minimumInteractiveComponentSize(),
+                ) {
+                    Icon(
+                        LinkpointIcons.Action.Edit,
+                        contentDescription = stringResource(R.string.world_gesture_editor_edit_item_cd, itemName),
+                    )
+                }
+                if (!selectionMode) {
+                    ThemedIconButton(
+                        onClick = if (isActive) onDeactivate else onActivate,
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                    ) {
+                        Icon(
+                            LinkpointIcons.System.PowerDisconnect,
+                            contentDescription = stringResource(
+                                if (isActive) {
+                                    R.string.world_gestures_deactivate_cd
+                                } else {
+                                    R.string.world_gestures_activate_cd
+                                },
+                                itemName,
+                            ),
+                            tint = if (isActive) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                }
+            },
+        )
     }
 }
 
@@ -986,7 +1048,9 @@ private fun GesturesBulkActionBar(
         ),
         horizontalSpacing = densityTokens.listSpacing,
         verticalSpacing = densityTokens.listSpacing,
-        modifier = Modifier.testTag("gestures_bulk_action_bar"),
+        modifier = Modifier
+            .shellOverlayBottomPadding()
+            .testTag("gestures_bulk_action_bar"),
         summary = {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),

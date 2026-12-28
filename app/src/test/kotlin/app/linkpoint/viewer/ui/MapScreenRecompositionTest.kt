@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -99,14 +100,9 @@ class MapScreenRecompositionTest {
         advanceUntilIdle()
     }
 
-    private fun readMapScreenSource(): String {
-        val file =
-            listOf(
-                File("src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt"),
-                File("app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt"),
-            ).first { it.exists() }
-        return file.readText()
-    }
+    private fun readMapUiSymbolSource(symbolName: String): String = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", symbolName)
+
+    private fun readMapUiDeclarationBlock(symbolName: String): String = KotlinPackageSourceLookup.readDeclarationBlock("app", "app.linkpoint.viewer.ui", symbolName)
 
     private fun sampleRegion(): RegionInfo = RegionInfo(
         name = "Ahern",
@@ -423,13 +419,11 @@ class MapScreenRecompositionTest {
 
     @Test
     fun mapScreenSourceEnforcesLayerIsolationAndDeferredStateReads() {
-        val src = readMapScreenSource()
-        val tileLayerIdx = src.indexOf("internal fun WorldMapTileLayer(")
-        assertTrue("WorldMapTileLayer must be extracted in MapScreen.kt", tileLayerIdx > 0)
-
-        val mapScreenStart = src.indexOf("fun MapScreen(host: ViewerHost)")
-        assertTrue("MapScreen root must precede extracted composables", mapScreenStart in 0 until tileLayerIdx)
-        val mapScreenRoot = src.substring(mapScreenStart, tileLayerIdx)
+        val mapScreenRoot = readMapUiSymbolSource("MapScreen") +
+            "\n" +
+            readMapUiDeclarationBlock("WorldMapCanvasPanel") +
+            "\n" +
+            readMapUiSymbolSource("MapInspectorSheet")
 
         assertFalse(
             "MapScreen root must not collect host.session.nearby",
@@ -456,16 +450,11 @@ class MapScreenRecompositionTest {
         assertTrue("MapScreen must delegate inspector subtitle to MapInspectorSubtitle", mapScreenRoot.contains("MapInspectorSubtitle("))
         assertTrue("MapScreen must delegate mini-map to MiniMapView", mapScreenRoot.contains("MiniMapView("))
 
-        val tileLayerEnd = src.indexOf("internal fun WorldMapTile(")
-        assertTrue("WorldMapTile must be extracted", tileLayerEnd > tileLayerIdx)
-        val tileLayerBody = src.substring(tileLayerIdx, tileLayerEnd)
+        val tileLayerBody = readMapUiDeclarationBlock("WorldMapTileLayer")
         assertTrue("WorldMapTileLayer must key each tile with key(gx, gy)", tileLayerBody.contains("key(gx, gy)"))
         assertTrue("WorldMapTileLayer must invoke WorldMapTile", tileLayerBody.contains("WorldMapTile("))
 
-        val liveOverlayIdx = src.indexOf("private fun WorldMapLiveOverlayContent(")
-        val subtitleIdx = src.indexOf("internal fun MapInspectorSubtitle(")
-        assertTrue("WorldMapLiveOverlayContent must precede MapInspectorSubtitle", liveOverlayIdx in 0 until subtitleIdx)
-        val liveOverlayBody = src.substring(liveOverlayIdx, subtitleIdx)
+        val liveOverlayBody = readMapUiDeclarationBlock("WorldMapLiveOverlayContent")
         val canvasIdx = liveOverlayBody.indexOf("Canvas(")
         val surfaceIdx = liveOverlayBody.indexOf("Surface(")
         val offsetIdx = liveOverlayBody.indexOf(".offset {")
@@ -486,9 +475,7 @@ class MapScreenRecompositionTest {
             betweenSurfaceAndOffset.contains("agentPosState.value"),
         )
 
-        val miniMapIdx = src.indexOf("internal fun MiniMapView(")
-        assertTrue("MapInspectorSubtitle must precede MiniMapView", miniMapIdx > subtitleIdx)
-        val subtitleBody = src.substring(subtitleIdx, miniMapIdx)
+        val subtitleBody = readMapUiDeclarationBlock("MapInspectorSubtitle")
         assertTrue("MapInspectorSubtitle must use derivedStateOf", subtitleBody.contains("derivedStateOf"))
     }
 

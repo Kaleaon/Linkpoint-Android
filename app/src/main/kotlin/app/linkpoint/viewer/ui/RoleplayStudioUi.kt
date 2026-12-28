@@ -75,12 +75,12 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
@@ -120,7 +120,6 @@ internal fun RoleplayChatStrip(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
-    val layout = LocalLinkpointLayout.current
     val performHaptic = rememberHapticPerformer()
 
     val oocMode by host.roleplayOocMode.collectAsStateWithLifecycle()
@@ -152,7 +151,7 @@ internal fun RoleplayChatStrip(
             role = ThemedSurfaceRole.PANEL,
             shape = MaterialTheme.shapes.medium,
             containerColor = cs.surfaceContainer,
-            border = look.borderStroke(cs.outlineVariant, width = layout.borderWidth),
+            border = look.borderStroke(cs.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             LinkpointHorizontalScrollStrip(
@@ -198,7 +197,6 @@ internal fun RoleplayChatStrip(
                     containerColor = cs.surfaceContainerHigh,
                     border = look.borderStroke(
                         if (activePersona != null) cs.primary else cs.outlineVariant,
-                        width = layout.borderWidth,
                     ),
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -242,7 +240,7 @@ internal fun RoleplayChatStrip(
                         shape = look.chipShape,
                         containerColor = diceColors.container,
                         contentColor = diceColors.content,
-                        border = look.borderStroke(cs.secondary, width = layout.borderWidth),
+                        border = look.borderStroke(cs.secondary),
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(look.chipShape)
@@ -296,7 +294,7 @@ internal fun RoleplayChatStrip(
                 role = ThemedSurfaceRole.PANEL,
                 shape = MaterialTheme.shapes.medium,
                 containerColor = cs.surfaceContainerHigh,
-                border = look.borderStroke(cs.outlineVariant, width = layout.borderWidth),
+                border = look.borderStroke(cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("roleplay_dice_tray"),
@@ -472,13 +470,9 @@ internal fun PersonaStudioSheet(
 
     val outfitFolders = remember(inventory) {
         val myOutfitsId = host.session.myOutfitsFolderId()
-        if (myOutfitsId == null) {
-            emptyList()
-        } else {
-            inventory.folders.values
-                .filter { it.parentId == myOutfitsId }
-                .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
-        }
+        inventory.collectPersonalOutfitsTree(myOutfitsId)
+            .wearableOutfitFolders
+            .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
     }
 
     var editingPersona by remember { mutableStateOf<RoleplayPersona?>(null) }
@@ -1038,7 +1032,7 @@ private fun PersonaEditorForm(
                 .testTag("persona_editor_range_group"),
         ) {
             for (option in PersonaChatRange.entries) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(option.toLocalChatRange().shortLabelRes),
                     selected = chatRange == option,
                     role = Role.RadioButton,
@@ -1060,7 +1054,7 @@ private fun PersonaEditorForm(
                 .testTag("persona_editor_ooc_style_group"),
         ) {
             for (style in OocBracketStyle.entries) {
-                ThemedHudChip(
+                ThemedChip(
                     label = style.displayLabel,
                     selected = oocStyle == style,
                     role = Role.RadioButton,
@@ -1323,6 +1317,7 @@ private fun <T : Any> PersonaOptionPickerDialog(
             ThemedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
+                accessibilityLabel = stringResource(R.string.roleplay_persona_picker_search_hint),
                 placeholder = { Text(stringResource(R.string.roleplay_persona_picker_search_hint)) },
                 leadingIcon = {
                     Icon(

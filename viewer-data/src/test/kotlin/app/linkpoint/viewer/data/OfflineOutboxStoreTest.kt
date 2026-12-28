@@ -2,6 +2,7 @@ package app.linkpoint.viewer.data
 
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.inventory.NotecardParser
+import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -153,29 +154,36 @@ class OfflineOutboxStoreTest {
         val key = newAesKey()
         val store1 = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key })
         val scope = "agni_builder"
+        val stagedBuild = store1.stageStudioBuild(scope, projectId = "proj-tower-1", enqueueId = "v1") { out ->
+            out.write("clock-tower-v1".toByteArray())
+        }
 
         val first = store1.enqueueStudioBuildSync(
             accountScope = scope,
             projectId = "proj-tower-1",
             projectName = "Clock Tower",
-            pfsFilePath = "/app/files/offline_outbox_builds/proj-tower-1.pfs",
+            pfsFilePath = stagedBuild.absolutePath,
             targetRegionName = "Sandbox Alpha",
             targetRegionHandle = 42L,
             uploadBundledAssets = true,
             approvedUploadFeeLinden = 20,
         )
         assertTrue(first is OfflineOutboxResult.Ok)
+        val firstItemId = (first as OfflineOutboxResult.Ok).value.id
 
-        // Re-queuing the same projectId replaces the prior entry instead of duplicating.
+        // Re-queuing with an explicit verified replaceExistingItemId replaces the prior entry.
         val second = store1.enqueueStudioBuildSync(
             accountScope = scope,
             projectId = "proj-tower-1",
             projectName = "Clock Tower v2",
-            pfsFilePath = "/app/files/offline_outbox_builds/proj-tower-1.pfs",
+            pfsFilePath = stagedBuild.absolutePath,
             targetRegionName = "Sandbox Alpha",
             targetRegionHandle = 42L,
             uploadBundledAssets = true,
             approvedUploadFeeLinden = 30,
+            manifestProvenanceToken = "deadbeef01234567",
+            allowInPlaceUpdates = true,
+            replaceExistingItemId = firstItemId,
         )
         assertTrue(second is OfflineOutboxResult.Ok)
         val itemId = (second as OfflineOutboxResult.Ok).value.id
@@ -204,6 +212,8 @@ class OfflineOutboxStoreTest {
         assertEquals("proj-tower-1", payload.projectId)
         assertEquals("Clock Tower v2", payload.projectName)
         assertEquals(50, payload.approvedUploadFeeLinden)
+        assertEquals("deadbeef01234567", payload.manifestProvenanceToken)
+        assertTrue(payload.allowInPlaceUpdates)
         assertEquals(
             app.linkpoint.core.scene.StudioBuildConflictResolution.OVERWRITE_REMOTE,
             payload.conflictResolution,
@@ -801,6 +811,7 @@ class OfflineOutboxStoreTest {
             pfsFilePath = file1.absolutePath,
         )
         assertTrue(firstRes is OfflineOutboxResult.Ok)
+        val firstItemId = (firstRes as OfflineOutboxResult.Ok).value.id
 
         val file2 = store.stageStudioBuild(scope, projectId = "proj-1", enqueueId = "enq-2") { out ->
             out.write("pfs-v2-bytes-longer".toByteArray())
@@ -810,6 +821,7 @@ class OfflineOutboxStoreTest {
             projectId = "proj-1",
             projectName = "Tower v2",
             pfsFilePath = file2.absolutePath,
+            replaceExistingItemId = firstItemId,
         )
         assertTrue(secondRes is OfflineOutboxResult.Ok)
 
@@ -1053,13 +1065,16 @@ class OfflineOutboxStoreTest {
         val key = newAesKey()
         val store1 = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key })
         val scope = "agni_builder"
+        val stagedBuild = store1.stageStudioBuild(scope, projectId = "proj-retarget", enqueueId = "1") { out ->
+            out.write("harbor-dock".toByteArray())
+        }
 
         val enqueued = (
             store1.enqueueStudioBuildSync(
                 accountScope = scope,
                 projectId = "proj-retarget",
                 projectName = "Harbor Dock",
-                pfsFilePath = "/app/files/offline_outbox/proj-retarget.pfs",
+                pfsFilePath = stagedBuild.absolutePath,
                 targetRegionName = "Ahern",
                 targetRegionHandle = 123456789L,
                 targetParcelName = "Welcome Area",
@@ -1298,5 +1313,240 @@ class OfflineOutboxStoreTest {
         assertEquals(OfflineOutboxLoadResult.EncryptionUnavailable, failedRegenStore.loadItemsResult(scope))
         assertTrue(outboxFile.isFile)
         assertTrue(peersFile.isFile)
+    }
+
+    @Test
+    fun enqueueStudioBuildSyncWithCollidingProjectIdDoesNotReplaceWithoutExplicitTarget() {
+        val rootDir = File(tempFolder.root, "offline_outbox_project_isolation")
+        val key = newAesKey()
+        val store = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key })
+        val scope = "agni_builder"
+
+        val victimFile = store.stageStudioBuild(scope, projectId = "proj-victim", enqueueId = "victim") { out ->
+            out.write("victim-pfs-bytes".toByteArray())
+        }
+        val victimRes = store.enqueueStudioBuildSync(
+            accountScope = scope,
+            projectId = "proj-victim",
+            projectName = "Victim Build",
+            pfsFilePath = victimFile.absolutePath,
+            approvedUploadFeeLinden = 20,
+            manifestProvenanceToken = "trusted-token",
+            allowInPlaceUpdates = true,
+        )
+        assertTrue(victimRes is OfflineOutboxResult.Ok)
+        val victimItem = (victimRes as OfflineOutboxResult.Ok).value
+
+        // An untrusted import with the same self-declared projectId must NOT replace or delete the victim's queued build.
+        val craftedFile = store.stageStudioBuild(scope, projectId = "proj-victim", enqueueId = "crafted") { out ->
+            out.write("crafted-pfs-bytes".toByteArray())
+        }
+        val craftedRes = store.enqueueStudioBuildSync(
+            accountScope = scope,
+            projectId = "proj-victim",
+            projectName = "Crafted Import",
+            pfsFilePath = craftedFile.absolutePath,
+            approvedUploadFeeLinden = 0,
+        )
+        assertTrue(craftedRes is OfflineOutboxResult.Ok)
+        val craftedItem = (craftedRes as OfflineOutboxResult.Ok).value
+
+        val loaded = store.loadItems(scope)
+        assertEquals(2, loaded.size)
+        assertTrue(victimFile.isFile)
+        assertEquals("victim-pfs-bytes", victimFile.readText())
+        assertTrue(craftedFile.isFile)
+
+        val preservedVictim = loaded.single { it.id == victimItem.id }
+        val victimPayload = preservedVictim.payload as OfflineOutboxPayload.DeferredStudioBuildSync
+        assertEquals("Victim Build", victimPayload.projectName)
+        assertEquals("trusted-token", victimPayload.manifestProvenanceToken)
+        assertTrue(victimPayload.allowInPlaceUpdates)
+
+        val isolatedCrafted = loaded.single { it.id == craftedItem.id }
+        val craftedPayload = isolatedCrafted.payload as OfflineOutboxPayload.DeferredStudioBuildSync
+        assertEquals("Crafted Import", craftedPayload.projectName)
+        assertEquals(null, craftedPayload.manifestProvenanceToken)
+        assertFalse(craftedPayload.allowInPlaceUpdates)
+    }
+
+    @Test
+    fun stageAndEnqueueStudioBuildProtectsInFlightTmpAndPfsFromConcurrentSweepsAndReclaim() {
+        val rootDir = File(tempFolder.root, "offline_outbox_concurrent_stage_lease")
+        val key = newAesKey()
+        val store = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key })
+        val scope = "agni_${"e".repeat(64)}"
+
+        // Seed a genuine unleased orphan file that SHOULD be swept while the leased build survives.
+        val genuineOrphan = store.stageStudioBuild(scope, projectId = "proj-orphan", enqueueId = "orphan-1") { out ->
+            out.write(ByteArray(1024) { 0x55 })
+        }
+        assertTrue(genuineOrphan.isFile)
+
+        val tmpWrittenLatch = CountDownLatch(1)
+        val allowFinishLatch = CountDownLatch(1)
+        var stageResult: OfflineOutboxResult<OfflineOutboxItem>? = null
+        var stageFailure: Throwable? = null
+
+        val stagingThread = Thread {
+            try {
+                stageResult = store.stageAndEnqueueStudioBuild(
+                    accountScope = scope,
+                    projectId = "proj-live",
+                    projectName = "Live Build",
+                    enqueueId = "live-1",
+                    targetRegionName = "Sandcastle",
+                ) { out ->
+                    out.write("live-build-payload".toByteArray())
+                    out.flush()
+                    tmpWrittenLatch.countDown()
+                    assertTrue(allowFinishLatch.await(10, TimeUnit.SECONDS))
+                }
+            } catch (t: Throwable) {
+                stageFailure = t
+            }
+        }
+        stagingThread.start()
+
+        assertTrue("Staging thread should reach writeArchive", tmpWrittenLatch.await(10, TimeUnit.SECONDS))
+
+        // While the .tmp file is actively being written, run all three maintenance triggers concurrently.
+        val buildsDir = store.stagedBuildsDir(scope)
+        val liveTmp = File(buildsDir, "proj-live_live-1.pfs.tmp")
+        assertTrue("Active .tmp file must exist mid-write", liveTmp.isFile)
+        assertTrue("Active staging lease must be registered", store.activeStagingPathCountForTests() >= 2)
+
+        val sweepRes = store.sweepOrphanedStagedBuilds()
+        assertEquals("Only the genuine unleased orphan should be swept", 1, sweepRes.filesRemoved)
+        assertFalse("Genuine orphan must be removed", genuineOrphan.exists())
+        assertTrue("Leased .tmp file must survive sweepOrphanedStagedBuilds", liveTmp.isFile)
+
+        val reclaimRes = store.reclaimBytes(bytesToFree = 64L * 1024L)
+        assertEquals(0, reclaimRes.filesRemoved)
+        assertTrue("Leased .tmp file must survive reclaimBytes", liveTmp.isFile)
+
+        store.updateLimits(
+            maxCachedPeersPerAccount = OfflineOutboxStore.MAX_CACHED_PEERS_PER_ACCOUNT,
+            maxTotalBytes = OfflineOutboxStore.DEFAULT_MAX_TOTAL_BYTES,
+            maxStagedBuildBytes = 64L * 1024L,
+        )
+        assertTrue("Leased .tmp file must survive updateLimits", liveTmp.isFile)
+
+        // Sibling outbox writes must NOT be blocked while archive serialization is in flight.
+        val siblingRes = store.enqueueNotecardDraft(scope, "Concurrent Note", "", "Written while staging")
+        assertTrue("Sibling outbox write should succeed without blocking", siblingRes is OfflineOutboxResult.Ok)
+
+        allowFinishLatch.countDown()
+        stagingThread.join(10_000L)
+        assertFalse("Staging thread should finish promptly", stagingThread.isAlive)
+        assertEquals(null, stageFailure)
+
+        val ok = stageResult as? OfflineOutboxResult.Ok
+        assertTrue("stageAndEnqueueStudioBuild should succeed, got $stageResult", ok != null)
+        val payload = ok!!.value.payload as OfflineOutboxPayload.DeferredStudioBuildSync
+        val finalPfs = File(payload.pfsFilePath)
+        assertTrue("Final .pfs file must exist on disk after enqueue", finalPfs.isFile)
+        assertEquals("live-build-payload", finalPfs.readText())
+        assertFalse("Temporary .tmp file must not remain after rename", liveTmp.exists())
+        assertEquals("Staging lease must be released after commit", 0, store.activeStagingPathCountForTests())
+
+        // Subsequent sweep must keep the committed build intact.
+        val postCommitSweep = store.sweepOrphanedStagedBuilds()
+        assertEquals(0, postCommitSweep.filesRemoved)
+        assertTrue(finalPfs.isFile)
+    }
+
+    @Test
+    fun enqueueStudioBuildSyncRejectsMissingOrDeletedPfsWithoutWritingOutbox() {
+        val rootDir = File(tempFolder.root, "offline_outbox_missing_pfs")
+        val key = newAesKey()
+        val store = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key })
+        val scope = "agni_missing_test"
+
+        val missingFile = File(store.stagedBuildsDir(scope), "deleted_build.pfs")
+        assertFalse(missingFile.exists())
+
+        val result = store.enqueueStudioBuildSync(
+            accountScope = scope,
+            projectId = "proj-missing",
+            projectName = "Missing Build",
+            pfsFilePath = missingFile.absolutePath,
+        )
+        assertTrue("Expected Error for missing pfsFilePath, got $result", result is OfflineOutboxResult.Error)
+        assertEquals(OfflineOutboxError.INVALID_TARGET, (result as OfflineOutboxResult.Error).code)
+        assertTrue("Nothing should be committed to outbox.enc", store.loadItems(scope).isEmpty())
+        val encFile = File(File(rootDir, OfflineOutboxStore.sanitizeScope(scope)), "outbox.enc")
+        assertFalse("outbox.enc must not be created for rejected missing build", encFile.exists())
+    }
+
+    @Test
+    fun stageAndEnqueueStudioBuildCleansUpFilesAndReleasesLeaseOnQueueFullEncryptionFailureAndCancellation() {
+        val rootDir = File(tempFolder.root, "offline_outbox_stage_failures")
+        val key = newAesKey()
+        val failKey = AtomicBoolean(false)
+        val store = OfflineOutboxStore(
+            rootDir = rootDir,
+            keyProvider = {
+                if (failKey.get()) {
+                    throw KeyStoreException("Simulated keystore unavailable")
+                }
+                key
+            },
+        )
+        val scope = "agni_failure_paths"
+        val buildsDir = store.stagedBuildsDir(scope)
+
+        // 1. Cancellation during writeArchive cleans up .tmp/.pfs and releases lease.
+        var caughtCancel: CancellationException? = null
+        try {
+            val _ = store.stageAndEnqueueStudioBuild(
+                accountScope = scope,
+                projectId = "proj-cancel",
+                projectName = "Cancelled Build",
+                enqueueId = "cancel-1",
+            ) { out ->
+                out.write("partial-bytes".toByteArray())
+                throw CancellationException("User cancelled staging")
+            }
+        } catch (ce: CancellationException) {
+            caughtCancel = ce
+        }
+        assertTrue("CancellationException must be rethrown", caughtCancel != null)
+        assertEquals(0, store.activeStagingPathCountForTests())
+        assertTrue("No orphan files after cancellation", buildsDir.listFiles().orEmpty().isEmpty())
+
+        // 2. Encryption failure during enqueue cleans up uncommitted .pfs and releases lease.
+        failKey.set(true)
+        val encFailRes = store.stageAndEnqueueStudioBuild(
+            accountScope = scope,
+            projectId = "proj-enc-fail",
+            projectName = "Encryption Fail Build",
+            enqueueId = "enc-1",
+        ) { out ->
+            out.write("uncommitted-pfs-bytes".toByteArray())
+        }
+        assertTrue(encFailRes is OfflineOutboxResult.Error)
+        assertEquals(OfflineOutboxError.ENCRYPTION_UNAVAILABLE, (encFailRes as OfflineOutboxResult.Error).code)
+        assertEquals(0, store.activeStagingPathCountForTests())
+        assertTrue("No orphan files after encryption failure", buildsDir.listFiles().orEmpty().isEmpty())
+        failKey.set(false)
+
+        // 3. QUEUE_FULL cleans up uncommitted .pfs and releases lease.
+        repeat(OfflineOutboxStore.MAX_ITEMS_PER_ACCOUNT) { idx ->
+            val res = store.enqueueNotecardDraft(scope, "Filler $idx", "", "Body $idx")
+            assertTrue(res is OfflineOutboxResult.Ok)
+        }
+        val queueFullRes = store.stageAndEnqueueStudioBuild(
+            accountScope = scope,
+            projectId = "proj-full",
+            projectName = "Queue Full Build",
+            enqueueId = "full-1",
+        ) { out ->
+            out.write("overflow-pfs-bytes".toByteArray())
+        }
+        assertTrue(queueFullRes is OfflineOutboxResult.Error)
+        assertEquals(OfflineOutboxError.QUEUE_FULL, (queueFullRes as OfflineOutboxResult.Error).code)
+        assertEquals(0, store.activeStagingPathCountForTests())
+        assertTrue("No orphan files after QUEUE_FULL", buildsDir.listFiles().orEmpty().isEmpty())
     }
 }

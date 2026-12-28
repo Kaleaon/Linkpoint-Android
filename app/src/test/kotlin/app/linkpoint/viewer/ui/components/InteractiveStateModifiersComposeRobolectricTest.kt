@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -40,9 +41,12 @@ import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.FloaterWindowFrame
 import app.linkpoint.viewer.ui.resolveFloaterEffectiveElevation
 import kotlinx.coroutines.CoroutineScope
@@ -240,6 +244,20 @@ class InteractiveStateModifiersComposeRobolectricTest {
             )
         }
 
+        // Hovering the text entry must not tint the independent Say action.
+        val input = composeRule.onNodeWithTag("desktop_taskbar_chat_input")
+        val sayBefore = captureNodeBitmap(rootView, "desktop_taskbar_chat_say")
+        input.performMouseInput { enter(center) }
+        composeRule.waitForIdle()
+        val sayWhileInputHovered = captureNodeBitmap(rootView, "desktop_taskbar_chat_say")
+        assertEquals(
+            "Text field hover must not draw a second state layer over the Say action",
+            0,
+            sayBefore.diffPixelCount(sayWhileInputHovered),
+        )
+        input.performMouseInput { exit() }
+        composeRule.waitForIdle()
+
         // Disabled desktop controls remain visually inert on pointer hover.
         for (disabledTag in listOf("desktop_dropdown_disabled", "desktop_toggle_disabled")) {
             val node = composeRule.onNodeWithTag(disabledTag)
@@ -273,7 +291,7 @@ class InteractiveStateModifiersComposeRobolectricTest {
             "win95" to LayoutPacks.WIN95, // retro bevel
         )
 
-        var activeThemeIndex by mutableStateOf(0)
+        var activeThemeIndex by mutableIntStateOf(0)
         val buttonInteraction = MutableInteractionSource()
         val chipInteraction = MutableInteractionSource()
         val tabInteraction = MutableInteractionSource()
@@ -513,6 +531,53 @@ class InteractiveStateModifiersComposeRobolectricTest {
                 baseElevation = 8.dp,
                 isDragging = false,
                 dragElevationDelta = 6.dp,
+            ),
+        )
+        assertEquals(
+            8.dp,
+            resolveFloaterEffectiveElevation(
+                baseElevation = 8.dp,
+                isDragging = true,
+                dragElevationDelta = 6.dp,
+                shadowPolicy = ShadowPolicy.BEVEL,
+            ),
+        )
+        assertEquals(
+            8.dp,
+            resolveFloaterEffectiveElevation(
+                baseElevation = 8.dp,
+                isDragging = true,
+                dragElevationDelta = 6.dp,
+                shadowPolicy = ShadowPolicy.NONE,
+            ),
+        )
+
+        val palette = Palettes.byKey("midnight")
+        val winampCs = buildLinkpointColorScheme(palette, LayoutPacks.WINAMP)
+        val winampLp = buildLinkpointExtraColors(palette, LayoutPacks.WINAMP)
+        val winampLook = LookResolver.resolve(LayoutPacks.WINAMP, winampCs, winampLp)
+        val winampTokens = ThemedControlStateTokens.resolve(winampLook, winampCs, winampLp.trackFill)
+        assertEquals(
+            0.dp,
+            resolveFloaterEffectiveElevation(
+                baseElevation = 0.dp,
+                isDragging = true,
+                dragElevationDelta = winampTokens.dragElevationDelta,
+                shadowPolicy = winampLook.shadowPolicy,
+            ),
+        )
+
+        val m3Cs = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Lp = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Look = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, m3Cs, m3Lp)
+        val m3Tokens = ThemedControlStateTokens.resolve(m3Look, m3Cs, m3Lp.trackFill)
+        assertEquals(
+            6.dp,
+            resolveFloaterEffectiveElevation(
+                baseElevation = 0.dp,
+                isDragging = true,
+                dragElevationDelta = m3Tokens.dragElevationDelta,
+                shadowPolicy = m3Look.shadowPolicy,
             ),
         )
 

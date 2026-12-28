@@ -2,9 +2,12 @@ package app.linkpoint.viewer
 
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
 /**
@@ -20,14 +23,29 @@ class ScreenSubViewRegistry(
 
     fun entriesFor(screenKey: String): List<SubViewEntry> = definitions[screenKey.uppercase()].orEmpty()
 
-    fun activeSubView(screenKey: String): String {
-        val key = screenKey.uppercase()
-        val entries = definitions[key].orEmpty()
-        val current = _activeSubViews.value[key]
+    private fun resolveSubView(
+        selections: Map<String, String>,
+        normalizedKey: String,
+        entries: List<SubViewEntry>,
+    ): String {
+        val current = selections[normalizedKey]
         if (current != null && (entries.isEmpty() || entries.any { it.id == current })) {
             return current
         }
-        return defaultSelectionFor(key, entries).orEmpty()
+        return defaultSelectionFor(normalizedKey, entries).orEmpty()
+    }
+
+    fun activeSubView(screenKey: String): String {
+        val key = screenKey.uppercase()
+        return resolveSubView(_activeSubViews.value, key, definitions[key].orEmpty())
+    }
+
+    fun activeSubViewFlow(screenKey: String): Flow<String> {
+        val key = screenKey.uppercase()
+        val entries = definitions[key].orEmpty()
+        return _activeSubViews
+            .map { selections -> resolveSubView(selections, key, entries) }
+            .distinctUntilChanged()
     }
 
     fun select(screenKey: String, subViewId: String) {
@@ -386,16 +404,22 @@ class ScreenSubViewRegistry(
                     code = "02",
                 ),
                 SubViewEntry(
+                    id = "favorites",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_FAVORITES),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_FAVORITES),
+                    code = "03",
+                ),
+                SubViewEntry(
                     id = "starters",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_STARTERS),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_STARTERS),
-                    code = "03",
+                    code = "04",
                 ),
                 SubViewEntry(
                     id = "appearance",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_BODY_SHAPE),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_OUTFITS_APPEARANCE_SHORT),
-                    code = "04",
+                    code = "05",
                 ),
             ),
             SCREEN_OBJECTS to listOf(

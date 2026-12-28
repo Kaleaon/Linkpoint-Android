@@ -13,16 +13,18 @@ import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Incoming
+import app.linkpoint.core.net.LookAtTargetType
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -35,6 +37,9 @@ import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class AutoPilotStepTest {
 
@@ -47,7 +52,7 @@ class AutoPilotStepTest {
         regionSizeY: Float = RegionInfo.DEFAULT_SIZE_METERS,
         monotonicClock: () -> Long = { System.nanoTime() / 1_000_000L },
     ): Pair<ViewerSession, CoroutineScope> {
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         val s = createTestViewerSession(
             noHttp,
             sc,
@@ -84,7 +89,7 @@ class AutoPilotStepTest {
         sim: FakeSim,
         monotonicClock: () -> Long = System::currentTimeMillis,
     ): Triple<ViewerSession, CoroutineScope, ScriptedEventQueue> {
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         val eq = ScriptedEventQueue()
         val http = FakeHttp { url, _ ->
             when {
@@ -424,7 +429,7 @@ class AutoPilotStepTest {
 
     @Test
     fun startAutoPilotToAndTeleportLocalReturnFalseWhenDisconnectedOrReconnecting() = runBlocking {
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         val sim = FakeSim("AutoPilotReconnectSim")
         val monitor = BasicNetworkMonitor(initialOnline = true)
         val recovery = ErrorRecoveryManager(monitor, sc)
@@ -903,7 +908,7 @@ class AutoPilotStepTest {
     fun pausedSessionDoesNotWakeAgentUpdateLoopOnLocomotionStart() = runBlocking {
         FakeSim().use { sim ->
             val fakeMono = FakeMonotonicClock(1_000L)
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = createTestViewerSession(
                 http = noHttp,
                 scope = sc,
@@ -1249,7 +1254,7 @@ class AutoPilotStepTest {
                 assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
 
                 // No vertical progress across vertical stall window -> completes on horizontal arrival.
-                nowMs.addAndGet(ViewerSession.AUTOPILOT_VERTICAL_STALL_TIMEOUT_MS)
+                nowMs.addAndGet(AUTOPILOT_VERTICAL_STALL_TIMEOUT_MS)
                 s.stepAutoPilot()
                 assertEquals(
                     "Blocked altitude within horizontal stop distance must complete cleanly",
@@ -1261,7 +1266,7 @@ class AutoPilotStepTest {
                 s.setAgentPositionForTest(Vec3(100f, 100f, 25f))
                 assertTrue(s.startAutoPilotTo(160f, 100f, z = null, label = "Blocked Wall"))
                 assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
-                nowMs.addAndGet(ViewerSession.AUTOPILOT_STALL_TIMEOUT_MS)
+                nowMs.addAndGet(AUTOPILOT_STALL_TIMEOUT_MS)
                 s.stepAutoPilot()
                 assertEquals(AutoPilotState.Idle, s.autoPilot.value)
                 assertTrue(
@@ -1283,7 +1288,7 @@ class AutoPilotStepTest {
                 )
                 assertTrue(s.startFollowAvatar(friendId, "Stationary Friend"))
                 assertTrue(s.autoPilot.value is AutoPilotState.Following)
-                nowMs.addAndGet(ViewerSession.AUTOPILOT_STALL_TIMEOUT_MS * 3)
+                nowMs.addAndGet(AUTOPILOT_STALL_TIMEOUT_MS * 3)
                 s.stepAutoPilot()
                 assertTrue("Following must not abort due to stall timeout", s.autoPilot.value is AutoPilotState.Following)
                 s.stopAutoPilot()
@@ -1372,7 +1377,7 @@ class AutoPilotStepTest {
     }
 
     @Test
-    fun seatedAutoPilotAndFollowRejectUpFrontWithStandUpNotice() = runBlocking {
+    fun queuedAutoPilotAndFollowCannotReportSuccessAfterGroundSit() = runBlocking {
         FakeSim().use { sim ->
             val (s, sc) = connectSession(sim, foregroundIdleUpdateIntervalMs = 30_000L)
             try {
@@ -1388,24 +1393,80 @@ class AutoPilotStepTest {
                         rotation = Quat.IDENTITY,
                     ),
                 )
+                val requests = listOf<() -> Boolean>(
+                    { s.startAutoPilotTo(145f, 128f, z = 25f, label = "Plaza") },
+                    { s.startFollowAvatar(targetId, "Nearby Friend") },
+                )
+                for (request in requests) {
+                    val result = java.util.concurrent.atomic.AtomicReference<Boolean?>()
+                    val worker = synchronized(s.sitStateLock) {
+                        val waiting = kotlin.concurrent.thread(isDaemon = true) { result.set(request()) }
+                        val deadline = System.nanoTime() + 5_000_000_000L
+                        while (waiting.state != Thread.State.BLOCKED && waiting.isAlive && System.nanoTime() < deadline) {
+                            Thread.yield()
+                        }
+                        assertEquals(Thread.State.BLOCKED, waiting.state)
+                        assertTrue(s.sitOnGround())
+                        assertTrue(s.isSeated.value)
+                        waiting
+                    }
+                    worker.join(5_000L)
+                    assertFalse(worker.isAlive)
+                    assertEquals(false, result.get())
+                    assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                    assertFalse(s.chat.value.any { it.text.contains("Following Nearby Friend") || it.text.contains("Auto-Pilot walking to Plaza") })
+                    assertTrue(s.standUp())
+                }
+            } finally {
+                if (s.state.value != ConnectionState.DISCONNECTED) s.logout()
+                sc.cancel()
+            }
+        }
+    }
 
+    @Test
+    fun seatedAutoPilotAndFollowRejectUpFrontWithStandUpNotice() = runBlocking {
+        FakeSim().use { sim ->
+            val nowMs = java.util.concurrent.atomic.AtomicLong(10_000L)
+            val (s, sc) = connectSession(sim, foregroundIdleUpdateIntervalMs = 30_000L, monotonicClock = nowMs::get)
+            try {
+                s.setAgentPositionForTest(Vec3(128f, 128f, 25f))
+                val targetId = UUID.randomUUID()
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 801L,
+                        fullId = targetId,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(140f, 128f, 25f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+
+                // Let the initial AgentUpdate complete before establishing the seated fixture.
+                val _ = s._agentUpdateCycleProgress.awaitState(what = "initial AgentUpdate cycle") { it.completed > 0L }
+                val wakesBeforeSit = s.agentUpdateLoopWakeCount.value
                 assertTrue(s.sitOnGround())
                 assertTrue(s.isSeated.value)
 
-                // Ground-sit itself wakes the agent update loop and arms a latch that keeps
-                // it on the active cadence; drain those sit-driven cycles first so the wake
-                // baselines below measure only what the seated rejections do.
-                var quiesced = false
-                repeat(40) {
-                    if (!quiesced) {
-                        val wakesNow = s.agentUpdateLoopWakeCount.value
-                        val nextWake = withTimeoutOrNull(250L) {
-                            s.agentUpdateLoopWakeCount.first { it > wakesNow }
-                        }
-                        quiesced = nextWake == null && s.agentUpdateDelayMs() == 30_000L
-                    }
+                // Ground sit deliberately wakes the update loop. Have the simulator confirm
+                // sitting, then advance past even the pending transition grace, not just the
+                // 600 ms control latch. An expired unconfirmed sit is not a seated fixture.
+                val _ = s.agentUpdateLoopWakeCount.awaitState(what = "ground sit AgentUpdate wake") { it > wakesBeforeSit }
+                sim.inject(avatarAnimationPacket(sim.agent, AvatarAnimations.SIT_GROUND_IDS.first()))
+                val _ = s.scene.awaitSceneValue(what = "simulator ground sit animation") {
+                    it.avatarAppearance(sim.agent)?.animations?.takeIf(AvatarAnimations::isGroundSitting)
                 }
-                assertTrue("Agent update loop must quiesce after ground sit", quiesced)
+                nowMs.addAndGet(SIT_TRANSITION_GRACE_MS + 1L)
+                val previousWakeGen = s._agentUpdateCycleProgress.value.requestedWakeGen
+                s.onBackgroundHeartbeatAndFlush()
+                val _ = s._agentUpdateCycleProgress.awaitState(what = "seated idle AgentUpdate cycle") {
+                    it.requestedWakeGen > previousWakeGen && it.completedWakeGen == it.requestedWakeGen
+                }
+                assertTrue("Simulator-confirmed ground sit must survive transition grace", s.isSeated.value)
+                assertTrue(s.isGroundSitting.value)
+                assertEquals(0L, s.sitOnGroundLatchUntilMs)
+                assertEquals(30_000L, s.agentUpdateDelayMs())
 
                 val notices = s.notices.recordIn(sc)
                 val wakesBeforeWalk = s.agentUpdateLoopWakeCount.value
@@ -1452,9 +1513,17 @@ class AutoPilotStepTest {
                     s.agentUpdateLoopWakeCount.value,
                 )
 
-                // Standing up restores normal follow and autopilot starts.
+                // Standing up restores normal follow and autopilot starts. Confirm the
+                // simulator has cleared its ground-sit animation before starting movement.
                 assertTrue(s.standUp())
+                sim.inject(avatarAnimationPacket(sim.agent))
+                val _ = s.scene.awaitSceneValue(what = "simulator ground sit animation cleared") {
+                    it.avatarAppearance(sim.agent)?.animations?.takeIf { animations ->
+                        !AvatarAnimations.isGroundSitting(animations)
+                    }
+                }
                 assertFalse(s.isSeated.value)
+                assertFalse(s.isGroundSitting.value)
                 assertTrue(s.startFollowAvatar(targetId, "Nearby Friend"))
                 assertTrue(s.autoPilot.value is AutoPilotState.Following)
                 assertTrue(s.startAutoPilotTo(145f, 128f, z = 25f, label = "Plaza"))
@@ -1526,7 +1595,7 @@ class AutoPilotStepTest {
                 )
 
                 // While friend remains stationary at the same airborne coordinates, do not re-engage FLY.
-                nowMs.addAndGet(ViewerSession.AUTOPILOT_FLIGHT_SUPPRESSION_COOLDOWN_MS)
+                nowMs.addAndGet(AUTOPILOT_FLIGHT_SUPPRESSION_COOLDOWN_MS)
                 s.stepAutoPilot()
                 assertFalse("Static airborne friend must stay suppressed after forced landing", s.isFlying.value)
                 assertFalse(s.flightStateSnapshotForTest().third)
@@ -1574,7 +1643,7 @@ class AutoPilotStepTest {
                 assertTrue("Initial follow toward airborne friend should engage flight", s.isFlying.value)
 
                 // Stall vertically for 2500 ms -> flight suppression latches.
-                nowMs.addAndGet(ViewerSession.AUTOPILOT_VERTICAL_STALL_TIMEOUT_MS)
+                nowMs.addAndGet(AUTOPILOT_VERTICAL_STALL_TIMEOUT_MS)
                 s.stepAutoPilot()
                 assertTrue(s.autoPilot.value is AutoPilotState.Following)
                 assertEquals(
@@ -1595,7 +1664,7 @@ class AutoPilotStepTest {
                 )
 
                 // Once cooldown elapses, the prior shift from suppressed target clears suppression and resumes flight.
-                nowMs.addAndGet(ViewerSession.AUTOPILOT_FLIGHT_SUPPRESSION_COOLDOWN_MS)
+                nowMs.addAndGet(AUTOPILOT_FLIGHT_SUPPRESSION_COOLDOWN_MS)
                 s.stepAutoPilot()
                 assertNull("Suppression must clear after cooldown when target shifted", s.autoPilotFlightSuppression)
                 assertTrue("Follower must resume flight once target shifted into open air", s.isFlying.value)
@@ -1702,6 +1771,372 @@ class AutoPilotStepTest {
                 s.stepAutoPilot()
                 assertFalse("RLVa @fly=n must block flight even after parcel flight is restored", s.isFlying.value)
                 assertFalse(s.flightStateSnapshotForTest().third)
+            } finally {
+                if (s.state.value != ConnectionState.DISCONNECTED) {
+                    s.logout()
+                }
+                sc.cancel()
+            }
+        }
+    }
+
+    private fun extractControlFlags(agentUpdateBody: ByteArray): Long = ByteBuffer.wrap(agentUpdateBody)
+        .order(ByteOrder.LITTLE_ENDIAN)
+        .getInt(109)
+        .toLong() and 0xFFFFFFFFL
+
+    @Test
+    fun primaryFireDuringActiveAutoPilotPreservesFlightLocomotionAndReleasePulse() = runBlocking {
+        FakeSim().use { sim ->
+            val (s, sc) = connectSession(sim)
+            try {
+                s.setAgentPositionForTest(Vec3(100f, 100f, 25f))
+                assertTrue(s.startAutoPilotTo(140f, 100f, z = 40f, label = "Sky Platform"))
+                assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
+                assertTrue(s.isFlying.value)
+                assertEquals(1, s.locomotion.value.forward)
+                assertEquals(1, s.locomotion.value.up)
+                val autoPilotYaw = s.bodyYawRadians
+
+                // Press primary fire without directional input during active Auto-Pilot.
+                sim.agentUpdates.clear()
+                s.setMovement(
+                    forward = 0,
+                    strafe = 0,
+                    up = 0,
+                    yaw = -2.1f,
+                    fly = false,
+                    fast = false,
+                    turn = 0,
+                    mouselook = false,
+                    fromAutoPilot = false,
+                    primaryFire = true,
+                )
+                assertTrue("Holding primary fire must keep Auto-Pilot active", s.autoPilot.value is AutoPilotState.WalkingTo)
+                assertTrue("Holding primary fire must preserve Auto-Pilot flight", s.isFlying.value)
+                assertTrue(s.locomotion.value.isFlying)
+                assertEquals(1, s.locomotion.value.forward)
+                assertEquals(1, s.locomotion.value.up)
+                assertEquals(autoPilotYaw, s.bodyYawRadians, 1e-4f)
+                assertTrue(s.primaryFireState.isHeld)
+
+                val downFlags = sim.awaitState(what = "LBUTTON_DOWN with Auto-Pilot flight") { f ->
+                    f.agentUpdates.map(::extractControlFlags).firstOrNull { flags ->
+                        (flags and AgentControl.LBUTTON_DOWN) != 0L
+                    }
+                }
+                assertTrue((downFlags and AgentControl.FLY) != 0L)
+                assertTrue((downFlags and AgentControl.AT_POS) != 0L)
+                assertEquals(0L, downFlags and (AgentControl.LBUTTON_UP or AgentControl.ML_LBUTTON_UP))
+
+                // Stepping Auto-Pilot while primary fire is held must not clear fire or emit LBUTTON_UP.
+                sim.agentUpdates.clear()
+                repeat(3) { stepIdx ->
+                    s.setAgentPositionForTest(Vec3(102f + stepIdx * 2f, 100f, 27f + stepIdx))
+                    s.stepAutoPilot()
+                }
+                val afterTicks = sim.awaitState(what = "Auto-Pilot tick AgentUpdates while firing") { f ->
+                    f.agentUpdates.takeIf { it.size >= 3 }?.map(::extractControlFlags)
+                }
+                assertTrue("Auto-Pilot ticks must preserve primaryFireHeld", s.primaryFireState.isHeld)
+                assertTrue(afterTicks.all { (it and AgentControl.LBUTTON_DOWN) != 0L })
+                assertTrue(
+                    "Auto-Pilot ticks must not emit premature LBUTTON_UP while fire is held",
+                    afterTicks.none { (it and (AgentControl.LBUTTON_UP or AgentControl.ML_LBUTTON_UP)) != 0L },
+                )
+
+                // Releasing primary fire with zero directional input must emit one LBUTTON_UP without cancelling Auto-Pilot.
+                sim.agentUpdates.clear()
+                s.setMovement(
+                    forward = 0,
+                    strafe = 0,
+                    up = 0,
+                    yaw = -2.1f,
+                    fly = false,
+                    fast = false,
+                    turn = 0,
+                    mouselook = false,
+                    fromAutoPilot = false,
+                    primaryFire = false,
+                )
+                assertFalse(s.primaryFireState.isHeld)
+                assertTrue("Releasing primary fire must not cancel Auto-Pilot", s.autoPilot.value is AutoPilotState.WalkingTo)
+                assertTrue("Releasing primary fire must preserve Auto-Pilot flight", s.isFlying.value)
+                assertEquals(1, s.locomotion.value.forward)
+                assertEquals(autoPilotYaw, s.bodyYawRadians, 1e-4f)
+
+                val upFlags = sim.awaitState(what = "LBUTTON_UP on fire release during Auto-Pilot") { f ->
+                    f.agentUpdates.map(::extractControlFlags).firstOrNull { flags ->
+                        (flags and AgentControl.LBUTTON_UP) != 0L
+                    }
+                }
+                assertEquals(0L, upFlags and AgentControl.LBUTTON_DOWN)
+                assertTrue((upFlags and AgentControl.FLY) != 0L)
+                assertTrue((upFlags and AgentControl.AT_POS) != 0L)
+
+                // Subsequent Auto-Pilot tick must not re-emit LBUTTON_UP.
+                sim.agentUpdates.clear()
+                s.stepAutoPilot()
+                val postRelease = sim.awaitState(what = "Post-release Auto-Pilot AgentUpdate") { f ->
+                    f.agentUpdates.lastOrNull()?.let(::extractControlFlags)
+                }
+                assertEquals(0L, postRelease and (AgentControl.LBUTTON_UP or AgentControl.LBUTTON_DOWN))
+            } finally {
+                if (s.state.value != ConnectionState.DISCONNECTED) {
+                    s.logout()
+                }
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun primaryFireMouselookDuringFollowingPreservesFollowAndEmitsMatchingPulse() = runBlocking {
+        FakeSim().use { sim ->
+            val (s, sc) = connectSession(sim)
+            try {
+                val targetId = UUID.randomUUID()
+                s.setAgentPositionForTest(Vec3(100f, 100f, 25f))
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 4242L,
+                        fullId = targetId,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(120f, 100f, 25f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                assertTrue(s.startFollowAvatar(targetId, "Follow Target"))
+                assertTrue(s.autoPilot.value is AutoPilotState.Following)
+
+                // Hold mouselook primary fire while Follow is active.
+                sim.agentUpdates.clear()
+                s.setMovement(
+                    forward = 0,
+                    strafe = 0,
+                    up = 0,
+                    fly = false,
+                    mouselook = true,
+                    fromAutoPilot = false,
+                    primaryFire = true,
+                )
+                assertTrue(s.autoPilot.value is AutoPilotState.Following)
+                assertTrue(s.primaryFireState.isHeld)
+                val mlDown = sim.awaitState(what = "ML_LBUTTON_DOWN during Following") { f ->
+                    f.agentUpdates.map(::extractControlFlags).firstOrNull { (it and AgentControl.ML_LBUTTON_DOWN) != 0L }
+                }
+                assertEquals(0L, mlDown and AgentControl.ML_LBUTTON_UP)
+
+                // Move within follow stop distance so stepAutoPilotAdmission takes the paused-follow setMovement(..., fromAutoPilot = true) branch.
+                s.setAgentPositionForTest(Vec3(119f, 100f, 25f))
+                sim.agentUpdates.clear()
+                s.stepAutoPilot()
+                val pausedFollowFlags = sim.awaitState(what = "Paused follow AgentUpdate while firing") { f ->
+                    f.agentUpdates.lastOrNull()?.let(::extractControlFlags)
+                }
+                assertTrue(s.autoPilot.value is AutoPilotState.Following)
+                assertTrue(s.primaryFireState.isHeld)
+                assertTrue((pausedFollowFlags and AgentControl.ML_LBUTTON_DOWN) != 0L)
+                assertEquals(0L, pausedFollowFlags and (AgentControl.ML_LBUTTON_UP or AgentControl.LBUTTON_UP))
+
+                // Release primary fire -> emits ML_LBUTTON_UP and keeps Following active.
+                sim.agentUpdates.clear()
+                s.setMovement(
+                    forward = 0,
+                    strafe = 0,
+                    up = 0,
+                    fly = false,
+                    mouselook = true,
+                    fromAutoPilot = false,
+                    primaryFire = false,
+                )
+                assertFalse(s.primaryFireState.isHeld)
+                assertTrue(s.autoPilot.value is AutoPilotState.Following)
+                val mlUp = sim.awaitState(what = "ML_LBUTTON_UP on release during Following") { f ->
+                    f.agentUpdates.map(::extractControlFlags).firstOrNull { (it and AgentControl.ML_LBUTTON_UP) != 0L }
+                }
+                assertEquals(0L, mlUp and AgentControl.ML_LBUTTON_DOWN)
+            } finally {
+                if (s.state.value != ConnectionState.DISCONNECTED) {
+                    s.logout()
+                }
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun concurrentPrimaryFireReleaseAndEffectiveControlFlagsNeverDropUpPulses() = runBlocking {
+        // 1. High-contention CAS stress test on PrimaryFireControlState directly.
+        val fireState = PrimaryFireControlState()
+        val iterations = 2_000
+        val consumedUpCount = AtomicInteger(0)
+        val producerDone = CountDownLatch(1)
+        val startGate = CountDownLatch(1)
+
+        val consumer = Thread {
+            assertTrue(startGate.await(5, TimeUnit.SECONDS))
+            while (producerDone.count > 0L) {
+                val flags = fireState.consumeEffectiveFlags()
+                if ((flags and (AgentControl.LBUTTON_UP or AgentControl.ML_LBUTTON_UP)) != 0L) {
+                    consumedUpCount.incrementAndGet()
+                }
+            }
+            // Final drain after producer completes.
+            val tail = fireState.consumeEffectiveFlags()
+            if ((tail and (AgentControl.LBUTTON_UP or AgentControl.ML_LBUTTON_UP)) != 0L) {
+                consumedUpCount.incrementAndGet()
+            }
+        }
+        consumer.start()
+        startGate.countDown()
+
+        repeat(iterations) { idx ->
+            val mouselook = (idx and 1) == 1
+            // Wait until any previous release pulse has been consumed before pressing again,
+            // since a new press intentionally supersedes an unconsumed up-pulse.
+            while (true) {
+                if (fireState.update(pressed = true, mouselook = mouselook)) break
+            }
+            if ((idx and 3) == 0) {
+                fireState.release(emitUpPulse = true)
+            } else {
+                val _ = fireState.update(pressed = false, mouselook = mouselook)
+            }
+            // Ensure this pulse is observed before the next press overwrites it.
+            while (consumedUpCount.get() <= idx) {
+                Thread.yield()
+            }
+        }
+        producerDone.countDown()
+        consumer.join(5_000L)
+        assertFalse("Consumer thread must finish cleanly", consumer.isAlive)
+        assertEquals("Every release pulse must be delivered exactly once", iterations, consumedUpCount.get())
+
+        // 2. Concurrent ViewerSession setMovement/haltMovement vs effectiveControlFlags().
+        FakeSim().use { sim ->
+            val (s, sc) = connectSession(sim)
+            try {
+                sim.agentUpdates.clear()
+                val sessionIterations = 40
+                val readerConsumedUp = AtomicInteger(0)
+                val sessionDone = CountDownLatch(1)
+                val sessionStart = CountDownLatch(1)
+
+                val reader = Thread {
+                    assertTrue(sessionStart.await(5, TimeUnit.SECONDS))
+                    while (sessionDone.count > 0L) {
+                        val flags = s.effectiveControlFlags()
+                        if ((flags and (AgentControl.LBUTTON_UP or AgentControl.ML_LBUTTON_UP)) != 0L) {
+                            readerConsumedUp.incrementAndGet()
+                        }
+                    }
+                    val tail = s.effectiveControlFlags()
+                    if ((tail and (AgentControl.LBUTTON_UP or AgentControl.ML_LBUTTON_UP)) != 0L) {
+                        readerConsumedUp.incrementAndGet()
+                    }
+                }
+                reader.start()
+                sessionStart.countDown()
+
+                fun totalObservedUpPulses(): Int {
+                    val simUp = sim.agentUpdates.toList().count { pkt ->
+                        (extractControlFlags(pkt) and (AgentControl.LBUTTON_UP or AgentControl.ML_LBUTTON_UP)) != 0L
+                    }
+                    return readerConsumedUp.get() + simUp
+                }
+
+                repeat(sessionIterations) { idx ->
+                    val mouselook = (idx and 1) == 1
+                    s.setMovement(forward = 0, strafe = 0, mouselook = mouselook, primaryFire = true)
+                    if ((idx and 1) == 0) {
+                        s.haltMovement()
+                    } else {
+                        s.setMovement(forward = 0, strafe = 0, mouselook = mouselook, primaryFire = false)
+                    }
+                    // Wait until this release pulse is observed by either the concurrent reader or FakeSim.
+                    val deadlineMs = System.currentTimeMillis() + 5_000L
+                    while (totalObservedUpPulses() <= idx && System.currentTimeMillis() < deadlineMs) {
+                        Thread.yield()
+                    }
+                }
+                sessionDone.countDown()
+                reader.join(5_000L)
+                assertFalse("Session reader thread must finish cleanly", reader.isAlive)
+                assertEquals(
+                    "Every setMovement/haltMovement release pulse must be delivered without drops",
+                    sessionIterations,
+                    totalObservedUpPulses(),
+                )
+            } finally {
+                if (s.state.value != ConnectionState.DISCONNECTED) {
+                    s.logout()
+                }
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun mouselookAndLookAtSurviveAutoPilotStepsStopAndExplicitToggle() = runBlocking {
+        FakeSim().use { sim ->
+            val (s, sc) = connectSession(sim)
+            try {
+                val sessionId = UUID.randomUUID()
+                s.setAgentPositionForTest(Vec3(100f, 100f, 25f))
+                s.updateCameraPose(eye = Vec3(100f, 100f, 26f), center = Vec3(110f, 100f, 26f))
+
+                s.setMouselook(true)
+                assertTrue(s.isMouselookActive)
+                sim.agentUpdates.clear()
+
+                assertTrue(s.startAutoPilotTo(140f, 100f, label = "North Plaza"))
+                assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
+                val walkingFlags = sim.awaitState(what = "AutoPilot step preserving MOUSELOOK") { f ->
+                    f.agentUpdates.map(::extractControlFlags).firstOrNull { flags ->
+                        (flags and AgentControl.AT_POS) != 0L && (flags and AgentControl.MOUSELOOK) != 0L
+                    }
+                }
+                assertTrue((walkingFlags and AgentControl.MOUSELOOK) != 0L)
+                assertTrue(s.isMouselookActive)
+                val lookAtDuringAp = s.buildOutgoingLookAtPacket(sim.agent, sessionId)!!
+                val decodedDuringAp = Messages.parse(lookAtDuringAp.id, lookAtDuringAp.body) as Incoming.ViewerEffect
+                assertEquals(LookAtTargetType.MOUSELOOK, decodedDuringAp.effects.single().lookAt!!.lookAtType)
+
+                // Explicit setMouselook(false) during AutoPilot must clear MOUSELOOK without cancelling AutoPilot.
+                sim.agentUpdates.clear()
+                s.setMouselook(false)
+                assertTrue("setMouselook(false) must not cancel AutoPilot", s.autoPilot.value is AutoPilotState.WalkingTo)
+                assertFalse(s.isMouselookActive)
+                val clearedFlags = sim.awaitState(what = "setMouselook(false) during AutoPilot") { f ->
+                    f.agentUpdates.map(::extractControlFlags).firstOrNull { flags ->
+                        (flags and AgentControl.AT_POS) != 0L && (flags and AgentControl.MOUSELOOK) == 0L
+                    }
+                }
+                assertEquals(0L, clearedFlags and AgentControl.MOUSELOOK)
+
+                // Re-enable mouselook during AutoPilot, step again, then stopAutoPilot -> MOUSELOOK stays set.
+                sim.agentUpdates.clear()
+                s.setMouselook(true)
+                assertTrue("setMouselook(true) must not cancel AutoPilot", s.autoPilot.value is AutoPilotState.WalkingTo)
+                s.setAgentPositionForTest(Vec3(110f, 100f, 25f))
+                s.stepAutoPilot()
+                assertTrue(s.isMouselookActive)
+
+                sim.agentUpdates.clear()
+                s.stopAutoPilot()
+                assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                assertTrue("stopAutoPilot must preserve MOUSELOOK", s.isMouselookActive)
+                val stoppedFlags = sim.awaitState(what = "stopAutoPilot AgentUpdate preserving MOUSELOOK") { f ->
+                    f.agentUpdates.map(::extractControlFlags).firstOrNull { flags ->
+                        (flags and AgentControl.AT_POS) == 0L && (flags and AgentControl.MOUSELOOK) != 0L
+                    }
+                }
+                assertTrue((stoppedFlags and AgentControl.MOUSELOOK) != 0L)
+                val lookAtAfterStop = s.buildOutgoingLookAtPacket(sim.agent, sessionId)!!
+                val decodedAfterStop = Messages.parse(lookAtAfterStop.id, lookAtAfterStop.body) as Incoming.ViewerEffect
+                assertEquals(LookAtTargetType.MOUSELOOK, decodedAfterStop.effects.single().lookAt!!.lookAtType)
             } finally {
                 if (s.state.value != ConnectionState.DISCONNECTED) {
                     s.logout()

@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """CI ratchet guardrail preventing new .kt source-scraping tests.
 
-Scans every module test source set (app, core, wear, mockgrid,
-macrobenchmark; test, androidTest, benchmarkTest, liveTest, settingsTest,
-and macrobenchmark/src/main/kotlin) for files that read
-production .kt source paths via readText(), readLines(), useLines, forEachLine, or Java NIO
+Scans every discovered module test and benchmark source set (via
+tools/ci/kotlin_source_roots.py, including test, androidTest, benchmarkTest,
+liveTest, settingsTest, and macrobenchmark/src/main/kotlin, while explicitly
+excluding core/src/testFixtures/kotlin and world/src/testFixtures/kotlin) for
+files that read production .kt source paths via readText(), readLines(),
+useLines, forEachLine, or Java NIO
 Files.readAllLines()/Files.readString()/Files.lines()/Files.readAllBytes(),
 enforces per-file scraping-check ceilings from
 tools/ci/source_scraping_test_allowlist.txt, rejects unlisted .kt scrapers,
@@ -19,47 +21,42 @@ import re
 import sys
 from pathlib import Path
 
-ALLOWLIST_REL_PATH = Path("tools/ci/source_scraping_test_allowlist.txt")
-# Every Kotlin test source set in the repo. core/src/testFixtures is
-# deliberately excluded: it holds shared harness/scanner fixtures
-# (e.g. WallClockPollingScanner), not tests. Roots that do not exist
-# in a given tree (sparse/import checkouts, guardrail test fixtures)
-# are skipped; a missing root cannot hide an allowlisted scraper,
-# because its allowlist entries then fail as stale.
-TEST_ROOT_REL_PATHS = (
-    Path("app/src/test/kotlin"),
-    Path("app/src/androidTest/kotlin"),
-    Path("app/src/benchmarkTest/kotlin"),
-    Path("viewer-contracts/src/test/kotlin"),
-    Path("world/src/test/kotlin"),
-    Path("world/src/benchmarkTest/kotlin"),
-    Path("viewer-data/src/test/kotlin"),
-    Path("viewer-data/src/benchmarkTest/kotlin"),
-    Path("media-audio/src/test/kotlin"),
-    Path("media-audio/src/benchmarkTest/kotlin"),
-    Path("viewer-host/src/test/kotlin"),
-    Path("wear-contract/src/test/kotlin"),
-    Path("core/src/test/kotlin"),
-    Path("core/src/settingsTest/kotlin"),
-    Path("core/src/benchmarkTest/kotlin"),
-    Path("core/src/liveTest/kotlin"),
-    Path("mockgrid/src/test/kotlin"),
-    Path("wear/src/test/kotlin"),
-    Path("macrobenchmark/src/main/kotlin"),
+_TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_CI_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_CI_DIR)
+
+from kotlin_lexing_helpers import KOTLIN_TOKEN_RE, strip_kotlin_comments
+from kotlin_source_roots import (
+    BENCHMARK_MAIN_ROOTS,
+    TEST_AND_BENCHMARK_SOURCE_SETS,
+    discover_source_scraping_test_roots,
 )
+
+ALLOWLIST_REL_PATH = Path("tools/ci/source_scraping_test_allowlist.txt")
 ROBOLECTRIC_EXAMPLE_PATH = (
     "app/src/test/kotlin/app/linkpoint/viewer/ui/CoreScreensComposeRobolectricTest.kt"
 )
 
+_PACKAGE_LOOKUP_CALL_PATTERN = (
+    r"(?:readPackageSource|readPackageSources|readSymbolSource|readDeclarationBlock|listPackageFiles)\s*\("
+)
 _READ_CALL_PATTERN = (
     r"\b(?:"
     r"(?:readText|readLines|Files\.(?:readAllLines|readString|lines|readAllBytes))\s*\("
-    r"|(?:useLines|forEachLine)\s*[({]"
+    r"|" + _PACKAGE_LOOKUP_CALL_PATTERN
+    + r"|(?:useLines|forEachLine)\s*[({]"
     r")"
 )
 READ_CALL_RE = re.compile(_READ_CALL_PATTERN)
 KT_SOURCE_REF_RE = re.compile(
-    r'(?:"[^"\n]*\.kt"|\'[^\'\n]*\.kt\'|\bextension\s*==\s*"kt"|\bendsWith\s*\(\s*"\.kt"\s*\)|src/main/kotlin)'
+    r'(?:"[^"\n]*\.kt"|\'[^\'\n]*\.kt\'|\bextension\s*==\s*"kt"|\bendsWith\s*\(\s*"\.kt"\s*\)|src/main/kotlin|\b'
+    + _PACKAGE_LOOKUP_CALL_PATTERN
+    + r")"
+)
+FIXTURE_SELF_TEST_REL_PATHS = frozenset(
+    {
+        "core/src/test/kotlin/app/linkpoint/core/KotlinPackageSourceLookupTest.kt",
+    }
 )
 SCRAPING_CHECK_RE = re.compile(
     _READ_CALL_PATTERN
@@ -79,23 +76,54 @@ ALLOWLIST_HEADER = """# Allowlist of legacy tests (any module/source set) that r
 """
 
 
-_KOTLIN_TOKEN_RE = re.compile(
-    r'"""[\s\S]*?"""'
-    r'|"(?:\\.|[^"\\])*"'
-    r"|//[^\n]*"
-    r"|/\*[\s\S]*?\*/"
+# Kotlin rewrites `needle in source` to `source.contains(needle)`. Count literal
+# membership checks inside Boolean assertions, but not loops, comments,
+# quoted examples, or unrelated non-literal enum/list membership.
+_ASSERT_CALL_RE = re.compile(r"\b(?:assertTrue|assertFalse|assert)\s*\(")
+_LITERAL_MEMBERSHIP_RE = re.compile(r'""\s*!?\bin\s+([A-Za-z_]\w*)')
+_LOCAL_DECL_RE = re.compile(r"\b(val|var)\s+([A-Za-z_]\w*)\s*(?::[^=\n]+)?=\s*([A-Za-z_]\w*)")
+_COLLECTION_DECL_RE = re.compile(
+    r"(?m)^\s*val\s+([A-Za-z_]\w*)\s*=\s*"
+    r"(?:listOf|mutableListOf|setOf|mutableSetOf|arrayOf|mapOf|mutableMapOf|emptyList|emptySet|emptyMap|hashSetOf|hashMapOf|linkedSetOf|linkedMapOf)"
+    r"(?:<[^>\n]+>)?\([^()\n]*\)\s*$"
 )
 
 
-def strip_kotlin_comments(source: str) -> str:
-    """Strip // and /* ... */ comments while preserving string literals."""
-    def _replace(match: re.Match[str]) -> str:
-        token = match.group(0)
-        if token.startswith('"'):
-            return token
-        return "\n" * token.count("\n")
-
-    return _KOTLIN_TOKEN_RE.sub(_replace, source)
+def count_assert_literal_memberships(code: str) -> int:
+    # Mask literal content, retaining a recognizable token. Comments have already
+    # been stripped; nested parentheses in quoted source samples must not count.
+    masked = KOTLIN_TOKEN_RE.sub(
+        lambda match: '""' if match.group(0).startswith('"') else "",
+        code,
+    )
+    # Ignore clearly unrelated collection literals assigned to a unique immutable
+    # local name. Do not infer types for ambiguous or reassigned receivers.
+    declarations: dict[str, list[tuple[str, str]]] = {}
+    for kind, name, factory in _LOCAL_DECL_RE.findall(masked):
+        declarations.setdefault(name, []).append((kind, factory))
+    collection_names = {
+        name for name in _COLLECTION_DECL_RE.findall(masked)
+        if len(declarations.get(name, ())) == 1
+    }
+    count = 0
+    start = 0
+    while match := _ASSERT_CALL_RE.search(masked, start):
+        depth = 1
+        end = match.end()
+        while end < len(masked) and depth:
+            if masked[end] == "(":
+                depth += 1
+            elif masked[end] == ")":
+                depth -= 1
+            end += 1
+        if depth:
+            break
+        count += sum(
+            receiver not in collection_names
+            for receiver in _LITERAL_MEMBERSHIP_RE.findall(masked[match.end() : end - 1])
+        )
+        start = end
+    return count
 
 
 def analyze_test_file(path: Path) -> tuple[bool, int]:
@@ -106,7 +134,7 @@ def analyze_test_file(path: Path) -> tuple[bool, int]:
         return False, 0
     if not KT_SOURCE_REF_RE.search(code):
         return False, 0
-    count = len(SCRAPING_CHECK_RE.findall(code))
+    count = len(SCRAPING_CHECK_RE.findall(code)) + count_assert_literal_memberships(code)
     return True, count
 
 
@@ -114,18 +142,24 @@ def scan_test_tree(repo_root: Path) -> dict[str, int]:
     """Scan all test source sets; return {rel_path: scraping_check_count}."""
     scrapers: dict[str, int] = {}
     present_roots = [
-        repo_root / rel for rel in TEST_ROOT_REL_PATHS if (repo_root / rel).is_dir()
+        repo_root / rel
+        for rel in discover_source_scraping_test_roots(repo_root)
+        if (repo_root / rel).is_dir()
     ]
     if not present_roots:
+        expected_sets = sorted(TEST_AND_BENCHMARK_SOURCE_SETS)
+        benchmark_mains = sorted(rel.as_posix() for rel in BENCHMARK_MAIN_ROOTS)
         raise FileNotFoundError(
             f"Expected at least one test directory under '{repo_root}' "
-            f"(looked for {[rel.as_posix() for rel in TEST_ROOT_REL_PATHS]})"
+            f"(looked for */src/<{', '.join(expected_sets)}>/kotlin or {benchmark_mains})"
         )
     for test_root in present_roots:
         for kt_file in sorted(test_root.rglob("*.kt")):
+            rel_path = kt_file.relative_to(repo_root).as_posix()
+            if rel_path in FIXTURE_SELF_TEST_REL_PATHS:
+                continue
             is_scraper, count = analyze_test_file(kt_file)
             if is_scraper:
-                rel_path = kt_file.relative_to(repo_root).as_posix()
                 scrapers[rel_path] = count
     return scrapers
 

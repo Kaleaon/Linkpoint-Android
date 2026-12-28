@@ -49,7 +49,10 @@ import app.linkpoint.viewer.world.BuildStudioViewportRenderer
 import app.linkpoint.viewer.world.DressingRoomLightingPreset
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
+import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.StudioRenderSettings
+import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
@@ -89,6 +92,7 @@ class OfflineBuildStudioViewportWiringRobolectricTest {
     ) : BuildStudioViewportRenderer {
         override val gizmoState: StateFlow<ProjectedGizmoState> = MutableStateFlow(ProjectedGizmoState())
         val appliedTiers = ArrayList<DeviceTier>()
+        val appliedSettings = ArrayList<StudioRenderSettings>()
         val trimmedTiers = ArrayList<MemoryTrimTier>()
         val gpuCacheInvalidations = ArrayList<Triple<Boolean, Boolean, Boolean>>()
         val attachedSurfaces = ArrayList<SurfaceView>()
@@ -105,6 +109,10 @@ class OfflineBuildStudioViewportWiringRobolectricTest {
         }
 
         override fun setPaused(paused: Boolean) = Unit
+
+        override fun updateSettings(settings: StudioRenderSettings) {
+            val _ = appliedSettings.add(settings)
+        }
 
         override fun updateCamera(next: BuildStudioCameraState) {
             val _ = appliedCameras.add(next)
@@ -1302,5 +1310,64 @@ class OfflineBuildStudioViewportWiringRobolectricTest {
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("build_pos_x").assertTextContains("128.000")
+    }
+
+    @Test
+    fun powerAndFramePacingSettingsPropagateLiveToBuildStudioRendererWithoutRecreation() {
+        val originalBatterySaver = host.batterySaverEnabled.value
+        val originalFrameRateCap = host.frameRateCap.value
+        val originalVsyncMode = host.vsyncMode.value
+        val state = OfflineBuildStudioState()
+        val createdRenderers = ArrayList<RecordingBuildStudioRenderer>()
+
+        try {
+            host.batterySaverEnabled.value = true
+            host.setFrameRateCap(FrameRateCap.FPS_45)
+            host.vsyncMode.value = VSyncMode.STRICT
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                    OfflineBuildStudioScreen(
+                        state = state,
+                        host = host,
+                        preFlightEvaluator = filamentSupportedPreFlight,
+                        rendererFactory = { _, _ ->
+                            RecordingBuildStudioRenderer().also { val _ = createdRenderers.add(it) }
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(1, createdRenderers.size)
+            val renderer = createdRenderers.single()
+            assertEquals(
+                StudioRenderSettings(
+                    batterySaverEnabled = true,
+                    frameRateCap = FrameRateCap.FPS_45,
+                    vsyncMode = VSyncMode.STRICT,
+                ),
+                renderer.appliedSettings.last(),
+            )
+
+            host.batterySaverEnabled.value = false
+            host.setFrameRateCap(FrameRateCap.FPS_24)
+            host.vsyncMode.value = VSyncMode.LOW_LATENCY
+            composeRule.waitForIdle()
+
+            assertEquals("Settings updates must not recreate Build Studio renderer", 1, createdRenderers.size)
+            assertEquals(
+                StudioRenderSettings(
+                    batterySaverEnabled = false,
+                    frameRateCap = FrameRateCap.FPS_24,
+                    vsyncMode = VSyncMode.LOW_LATENCY,
+                ),
+                renderer.appliedSettings.last(),
+            )
+        } finally {
+            host.batterySaverEnabled.value = originalBatterySaver
+            host.setFrameRateCap(originalFrameRateCap)
+            host.vsyncMode.value = originalVsyncMode
+        }
     }
 }

@@ -31,6 +31,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 
@@ -46,6 +47,9 @@ internal fun InventoryDestinationFolderPickerDialog(
     dialogTestTag: String? = null,
     errorMessage: String? = null,
     errorTestTag: String? = null,
+    enabled: Boolean = true,
+    statusNotice: String? = null,
+    statusNoticeTestTag: String? = "inventory_mutation_gate_notice",
     onSelectFolder: (InventoryFolder) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -91,6 +95,17 @@ internal fun InventoryDestinationFolderPickerDialog(
                         modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                     )
                 }
+            }
+            if (!statusNotice.isNullOrBlank()) {
+                Text(
+                    text = statusNotice,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointPoliteStatus()
+                        .let { if (statusNoticeTestTag != null) it.testTag(statusNoticeTestTag) else it },
+                )
             }
             ThemedTextField(
                 value = searchQuery,
@@ -142,9 +157,13 @@ internal fun InventoryDestinationFolderPickerDialog(
                             modifier = if (isCurrentParent && disableCurrentParent) {
                                 Modifier.fillMaxWidth()
                             } else {
-                                Modifier.fillMaxWidth().audioClickable(role = Role.Button) {
-                                    onSelectFolder(dest)
-                                }
+                                Modifier
+                                    .fillMaxWidth()
+                                    .themedEnabledState(enabled)
+                                    .audioClickable(enabled = enabled, role = Role.Button) {
+                                        if (!enabled) return@audioClickable
+                                        onSelectFolder(dest)
+                                    }
                             },
                         )
                     }

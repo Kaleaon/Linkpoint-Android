@@ -94,7 +94,7 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
         terrainSculptLockedHeight,
     ) {
         val selectedBuildIds = when {
-            buildMultiSelectMode && buildMultiSelectedIds.isNotEmpty() -> buildMultiSelectedIds
+            buildMultiSelectedIds.isNotEmpty() -> buildMultiSelectedIds
             buildStudioTarget?.first?.obj != null -> listOf(buildStudioTarget!!.first!!.obj.localId)
             else -> emptyList()
         }
@@ -135,6 +135,18 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
                 },
             ),
         )
+    }
+    LaunchedEffect(renderer, activeTool, buildBoxSelectMode) {
+        val active = activeTool == ActiveWorldTool.BUILD_STUDIO && buildBoxSelectMode
+        renderer.boxSelectModeEnabled = active
+        if (!active) {
+            buildMarqueeRect = null
+            renderer.cancelActiveTouchGestures()
+        }
+        if (activeTool != ActiveWorldTool.BUILD_STUDIO) {
+            buildBoxSelectMode = false
+            buildCopySelectionMode = false
+        }
     }
     AccessibleAutoDismissEffect(
         key = terrainSculptUndoFeedback,
@@ -236,9 +248,9 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
                     poserSelectedBone = boneName
                 },
                 onPoserBoneDrag = { boneName, rotation, isFinal ->
-                    host.setAvatarPoseBone(boneName, rotation.clamped())
+                    host.avatarPoser.setAvatarPoseBone(boneName, rotation.clamped())
                     if (isFinal) {
-                        host.commitAvatarPoseEdit()
+                        host.avatarPoser.commitAvatarPoseEdit()
                     }
                 },
                 onMeasurePinDrag = { pin, worldPoint, _ ->
@@ -580,6 +592,9 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
                 buildMultiSelectMode = false
                 buildMultiSelectedIds = emptyList()
                 buildEditLinkedMode = false
+                buildBoxSelectMode = false
+                buildMarqueeRect = null
+                buildCopySelectionMode = false
                 quickTouchBanner = null
                 if (activeTool == ActiveWorldTool.BUILD_STUDIO) {
                     activeTool = ActiveWorldTool.NONE
@@ -596,6 +611,9 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             buildMultiSelectMode = false
             buildMultiSelectedIds = emptyList()
             buildEditLinkedMode = false
+            buildBoxSelectMode = false
+            buildMarqueeRect = null
+            buildCopySelectionMode = false
             sharedMediaTarget = null
             inspectAvatarAttachmentsTarget = null
             host.session.clearObjectMediaFocus()
@@ -638,7 +656,7 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         renderer.onHudVisibilityPolicyChanged()
     }
     LaunchedEffect(pendingOpenEepEditor, rlvaEnabled, rlvaRestrictions) {
-        if (pendingOpenEepEditor && host.consumePendingOpenEepEditor()) {
+        if (pendingOpenEepEditor && host.auroraWeather.consumePendingOpenEepEditor()) {
             if (canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
                 activeTool = ActiveWorldTool.EEP_EDITOR
             }
@@ -649,6 +667,7 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         renderer.updateRenderDebugFilter { current ->
             current.copy(
                 mouselookSelfVisibility = mouselookSelfVisibility,
+                renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
                 showScriptedBeacons = renderDebugFilter.showScriptedBeacons,
                 showTouchScriptedBeacons = renderDebugFilter.showTouchScriptedBeacons,
                 showPhysicalBeacons = renderDebugFilter.showPhysicalBeacons,

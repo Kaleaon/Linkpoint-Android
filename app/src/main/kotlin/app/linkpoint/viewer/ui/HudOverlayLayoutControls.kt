@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -10,11 +9,11 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,12 +22,10 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragIndicator
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -59,10 +57,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -72,7 +70,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
@@ -103,11 +100,9 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.showUndoSnackbar
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private const val SCALE_STEP = 0.05f
@@ -300,6 +295,7 @@ fun HudOverlayLayoutControls(
     modifier: Modifier = Modifier,
     onOneHandedModeChange: (OneHandedHudMode) -> Unit = {},
     onEdit2dLayout: (() -> Unit)? = null,
+    onCustomizeToolbarButtons: (() -> Unit)? = null,
     onTopEssentialsScaleChange: (Float) -> Unit = {},
     onMovementPadScaleChange: (Float) -> Unit = {},
     onActionClusterScaleChange: (Float) -> Unit = {},
@@ -390,6 +386,14 @@ fun HudOverlayLayoutControls(
                             .testTag("${tagPrefix}_one_handed_${mode.key}"),
                     )
                 }
+            }
+            if (normalized.oneHandedMode.isActive && normalized.clusterPositionsFor(Hud2dLayoutOrientation.PORTRAIT).isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.hud_layout_one_handed_custom_positions_paused),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.secondary,
+                    modifier = Modifier.testTag("${tagPrefix}_one_handed_custom_positions_notice"),
+                )
             }
         }
 
@@ -575,6 +579,9 @@ fun HudOverlayLayoutControls(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
         ) {
+            if (onCustomizeToolbarButtons != null) {
+                HudToolbarCustomizeButton(onClick = onCustomizeToolbarButtons, tagPrefix = tagPrefix)
+            }
             if (onEdit2dLayout != null) {
                 ThemedButton(
                     onClick = onEdit2dLayout,
@@ -601,7 +608,7 @@ fun HudOverlayLayoutControls(
                     .testTag("${tagPrefix}_reset_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.RestartAlt,
+                    imageVector = LinkpointIcons.Action.Restart,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -856,6 +863,11 @@ internal fun isPreviewClusterVisible(
  * using [HudOverlayLayoutSettings.clusterPositionsFor], [WorldHudSlotLayout.defaultClusterPosition],
  * [HudClusterVisibilitySettings], [ThumbstickPlacement], and portrait-only one-handed stacking.
  *
+ * When portrait one-handed mode is active, saved portrait custom positions are suspended so the
+ * preview matches the live World HUD: `ACTION_CLUSTER` and `MOVEMENT_PAD` stack on the active
+ * thumb edge, `TOP_ESSENTIALS` relocates inward of the thumb stack as the vertical utility rail,
+ * and remaining clusters fall back to [WorldHudSlotLayout.defaultClusterPosition].
+ *
  * All returned rectangles are clamped inside the padded safe-area guide even at maximum cluster
  * scale and edge padding.
  */
@@ -983,15 +995,16 @@ internal fun computeHudOverlayPreviewBlocks(
         }
     }
 
-    val customPositions = normalized.clusterPositionsFor(orientation)
-    val applyOneHandedStacking = orientation == Hud2dLayoutOrientation.PORTRAIT &&
-        normalized.oneHandedMode.isActive &&
-        customPositions.isEmpty()
+    val applyOneHandedStacking = orientation == Hud2dLayoutOrientation.PORTRAIT && normalized.oneHandedMode.isActive
+    val customPositions = if (applyOneHandedStacking) emptyMap() else normalized.clusterPositionsFor(orientation)
 
     val (_, chatH) = clusterSize(Hud2dClusterId.CHAT_BAR)
     val (moveSize, _) = clusterSize(Hud2dClusterId.MOVEMENT_PAD)
+    val (actionW, _) = clusterSize(Hud2dClusterId.ACTION_CLUSTER)
     val chatVisible = isPreviewClusterVisible(Hud2dClusterId.CHAT_BAR, visibility)
     val moveVisible = isPreviewClusterVisible(Hud2dClusterId.MOVEMENT_PAD, visibility)
+    val actionVisible = isPreviewClusterVisible(Hud2dClusterId.ACTION_CLUSTER, visibility)
+    val outerStackWidth = maxOf(if (moveVisible) moveSize else 0f, if (actionVisible) actionW else 0f)
     val oneHandedBottomAnchor = if (chatVisible) {
         (innerBottom - chatH - innerGap).coerceAtLeast(innerTop)
     } else {
@@ -1018,13 +1031,27 @@ internal fun computeHudOverlayPreviewBlocks(
     val blocks = ArrayList<HudOverlayPreviewBlock>(renderOrder.size)
     for (clusterId in renderOrder) {
         if (!isPreviewClusterVisible(clusterId, visibility)) continue
-        val (w, h) = clusterSize(clusterId)
+        val (rawW, rawH) = clusterSize(clusterId)
+        val (w, h) = if (applyOneHandedStacking && clusterId == Hud2dClusterId.TOP_ESSENTIALS) {
+            val railWMax = maxHalfW.coerceAtMost(innerWidth)
+            val railHMax = (safeHeight * 0.42f).coerceAtMost(innerHeight)
+            val railW = rawH.coerceIn(minOf(5f.dpToPx(), railWMax), railWMax)
+            val railH = rawW.coerceIn(minOf(14f.dpToPx(), railHMax), railHMax)
+            railW to railH
+        } else {
+            rawW to rawH
+        }
         val maxLeft = (innerRight - w).coerceAtLeast(innerLeft)
         val maxTop = (innerBottom - h).coerceAtLeast(innerTop)
-        val (left, top) = if (
-            applyOneHandedStacking &&
-            (clusterId == Hud2dClusterId.MOVEMENT_PAD || clusterId == Hud2dClusterId.ACTION_CLUSTER)
-        ) {
+        val (left, top) = if (applyOneHandedStacking && clusterId == Hud2dClusterId.TOP_ESSENTIALS) {
+            val stackGap = if (outerStackWidth > 0f) innerGap else 0f
+            val railLeft = when (normalized.oneHandedMode) {
+                OneHandedHudMode.RIGHT_THUMB -> (innerRight - outerStackWidth - stackGap - w).coerceIn(innerLeft, maxLeft)
+                OneHandedHudMode.LEFT_THUMB -> (innerLeft + outerStackWidth + stackGap).coerceIn(innerLeft, maxLeft)
+                OneHandedHudMode.OFF -> innerLeft
+            }
+            railLeft to (oneHandedBottomAnchor - h).coerceIn(innerTop, maxTop)
+        } else if (applyOneHandedStacking && (clusterId == Hud2dClusterId.MOVEMENT_PAD || clusterId == Hud2dClusterId.ACTION_CLUSTER)) {
             val stackedLeft = when (normalized.oneHandedMode) {
                 OneHandedHudMode.RIGHT_THUMB -> maxLeft
                 OneHandedHudMode.LEFT_THUMB -> innerLeft
@@ -1111,7 +1138,7 @@ private fun HudOverlayLayoutPreview(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(104.dp)
+                .defaultMinSize(minHeight = 104.dp)
                 .padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
         ) {
             val frameCornerPx = previewStyle.frameCornerDp.toPx()
@@ -1988,8 +2015,8 @@ internal fun BoxScope.Hud2dClusterSlotBox(
         Box(
             modifier = Modifier
                 .align(defaultAlignment)
-                .then(defaultModeModifier)
-                .then(modifier)
+                .widthIn(max = viewportWidthDp)
+                .then(defaultModeModifier).then(modifier)
                 .onSizeChanged { size ->
                     latestOnContentSizeMeasured?.invoke(
                         with(density) { size.width.toDp().value },
@@ -2107,7 +2134,8 @@ internal fun BoxScope.Hud2dClusterSlotBox(
     val clusterCenterXDp = displayXDp + actualContentWidthDp * 0.5f
     val safeAreaCenterXDp = safeArea.left + safeArea.width * 0.5f
     val isRightHalf = clusterCenterXDp > safeAreaCenterXDp
-    val handleAlignment = if (isRightHalf) Alignment.TopEnd else Alignment.TopStart
+    // Solver coordinates are physical viewport coordinates, including in RTL locales.
+    val handleAlignment = if (isRightHalf) AbsoluteAlignment.TopRight else AbsoluteAlignment.TopLeft
     val clusterRightDp = (displayXDp + actualContentWidthDp).coerceAtMost(safeArea.right)
     val maxHandleWidthDp = if (isRightHalf) {
         (clusterRightDp - safeArea.left).coerceAtMost(safeArea.width).coerceAtLeast(48f)
@@ -2117,8 +2145,8 @@ internal fun BoxScope.Hud2dClusterSlotBox(
 
     Box(
         modifier = Modifier
-            .align(Alignment.TopStart)
-            .offset {
+            .align(AbsoluteAlignment.TopLeft)
+            .absoluteOffset {
                 IntOffset(
                     x = (displayXDp * density.density).roundToInt(),
                     y = (displayYDp * density.density).roundToInt(),
@@ -2210,10 +2238,28 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                     rawBounds = unprotectedRaw,
                 )
             }
-
+            val handleCd = stringResource(R.string.hud_layout_edit_2d_handle_cd, clusterLabel, gridCol, gridRow)
+            val dragSurfaceSemantics = Modifier.semantics { contentDescription = handleCd }
             val dragModifier = Modifier.pointerInput(clusterId, density) {
-                var lastCandidate: Hud2dClusterPosition? = null
-                var lastPreview: WorldHudSlotLayout.Hud2dDragPreviewResult? = null
+                data class PreviewInputs(
+                    val candidate: Hud2dClusterPosition,
+                    val context: WorldHudSlotLayout.Hud2dDragPreviewContext?,
+                    val widthDp: Float,
+                    val heightDp: Float,
+                    val safeArea: HudRect,
+                    val protectedTopEndBounds: HudRect?,
+                )
+
+                fun previewInputs(candidate: Hud2dClusterPosition): PreviewInputs = PreviewInputs(
+                    candidate = candidate,
+                    context = latestDragPreviewContext,
+                    widthDp = latestWidthDp,
+                    heightDp = latestHeightDp,
+                    safeArea = latestSafeArea,
+                    protectedTopEndBounds = latestProtectedTopEndBounds,
+                )
+
+                var lastInputs: PreviewInputs? = null
                 detectDragGestures(
                     onDragStart = {
                         isDragging = true
@@ -2228,8 +2274,7 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                             snapToGrid = true,
                         )
                         val preview = resolveCandidatePreview(candidate)
-                        lastCandidate = candidate
-                        lastPreview = preview
+                        lastInputs = previewInputs(candidate)
                         latestOnDragGuide(
                             Hud2dActiveDragGuide(
                                 clusterId = clusterId,
@@ -2254,10 +2299,10 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                             safeArea = latestSafeArea,
                             snapToGrid = true,
                         )
-                        if (candidate != lastCandidate || lastPreview == null) {
+                        val inputs = previewInputs(candidate)
+                        if (inputs != lastInputs) {
                             val preview = resolveCandidatePreview(candidate)
-                            lastCandidate = candidate
-                            lastPreview = preview
+                            lastInputs = inputs
                             latestOnDragGuide(
                                 Hud2dActiveDragGuide(
                                     clusterId = clusterId,
@@ -2280,30 +2325,24 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                             safeArea = latestSafeArea,
                             snapToGrid = true,
                         )
-                        val preview = if (candidate == lastCandidate && lastPreview != null) {
-                            lastPreview!!
-                        } else {
-                            resolveCandidatePreview(candidate)
-                        }
-                        lastCandidate = null
-                        lastPreview = null
+                        // Obstacles and measured geometry can change even within the same grid cell.
+                        val preview = resolveCandidatePreview(candidate)
+                        lastInputs = null
                         isDragging = false
                         latestOnDragGuide(null)
                         latestOnCommit(clusterId, preview.placement.snappedPosition)
                     },
                     onDragCancel = {
-                        lastCandidate = null
-                        lastPreview = null
+                        lastInputs = null
                         isDragging = false
                         latestOnDragGuide(null)
                     },
                 )
             }
-            val handleCd = stringResource(R.string.hud_layout_edit_2d_handle_cd, clusterLabel, gridCol, gridRow)
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .semantics { contentDescription = handleCd }
+                    .then(dragSurfaceSemantics)
                     .consumeAllPointerEvents()
                     .then(dragModifier)
                     .testTag("world_hud_2d_drag_surface_${clusterId.key}"),
@@ -2314,6 +2353,60 @@ internal fun BoxScope.Hud2dClusterSlotBox(
             val nudgeUpLabel = stringResource(R.string.hud_layout_edit_2d_nudge_up, clusterLabel)
             val nudgeDownLabel = stringResource(R.string.hud_layout_edit_2d_nudge_down, clusterLabel)
             val resetClusterLabel = stringResource(R.string.hud_layout_edit_2d_reset_cluster, clusterLabel)
+            val context = LocalContext.current
+            var nudgeAnnouncement by remember(clusterId) { mutableStateOf<String?>(null) }
+
+            fun performDirectionalNudge(dxCells: Int, dyCells: Int) = dispatchHud2dDirectionalNudge(
+                context = context,
+                clusterId = clusterId,
+                clusterLabel = clusterLabel,
+                currentSnappedPosition = latestResolvedSnappedPos,
+                dxCells = dxCells,
+                dyCells = dyCells,
+                clusterWidthDp = latestWidthDp,
+                clusterHeightDp = latestHeightDp,
+                viewportWidthDp = viewportWidthDp.value,
+                viewportHeightDp = viewportHeightDp.value,
+                safeArea = latestSafeArea,
+                layoutSettings = layoutSettings,
+                thumbstickPlacement = thumbstickPlacement,
+                protectedTopEndBounds = latestProtectedTopEndBounds,
+                dragPreviewContext = latestDragPreviewContext,
+                onCommit = latestOnCommit,
+                onAnnouncement = { nudgeAnnouncement = it },
+            )
+
+            nudgeAnnouncement?.let { announcement ->
+                Box(
+                    modifier = Modifier
+                        .size(0.dp)
+                        .linkpointPoliteStatus(announcement)
+                        .testTag("world_hud_2d_nudge_status_${clusterId.key}"),
+                )
+            }
+
+            val handleCustomActions = listOf(
+                audioCustomAccessibilityAction(nudgeLeftLabel) {
+                    performDirectionalNudge(dxCells = -1, dyCells = 0)
+                    true
+                },
+                audioCustomAccessibilityAction(nudgeRightLabel) {
+                    performDirectionalNudge(dxCells = 1, dyCells = 0)
+                    true
+                },
+                audioCustomAccessibilityAction(nudgeUpLabel) {
+                    performDirectionalNudge(dxCells = 0, dyCells = -1)
+                    true
+                },
+                audioCustomAccessibilityAction(nudgeDownLabel) {
+                    performDirectionalNudge(dxCells = 0, dyCells = 1)
+                    true
+                },
+                audioCustomAccessibilityAction(resetClusterLabel) {
+                    onResetClusterPosition(clusterId)
+                    true
+                },
+            )
 
             Box(
                 modifier = Modifier.matchParentSize(),
@@ -2327,52 +2420,7 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .semantics(mergeDescendants = true) {
                             contentDescription = handleCd
-                            customActions = listOf(
-                                CustomAccessibilityAction(nudgeLeftLabel) {
-                                    val candidate = latestResolvedSnappedPos.nudged(dxCells = -1, dyCells = 0)
-                                    val resolved = if (latestDragPreviewContext != null) {
-                                        resolveCandidatePreview(candidate).placement.snappedPosition
-                                    } else {
-                                        candidate
-                                    }
-                                    latestOnCommit(clusterId, resolved)
-                                    true
-                                },
-                                CustomAccessibilityAction(nudgeRightLabel) {
-                                    val candidate = latestResolvedSnappedPos.nudged(dxCells = 1, dyCells = 0)
-                                    val resolved = if (latestDragPreviewContext != null) {
-                                        resolveCandidatePreview(candidate).placement.snappedPosition
-                                    } else {
-                                        candidate
-                                    }
-                                    latestOnCommit(clusterId, resolved)
-                                    true
-                                },
-                                CustomAccessibilityAction(nudgeUpLabel) {
-                                    val candidate = latestResolvedSnappedPos.nudged(dxCells = 0, dyCells = -1)
-                                    val resolved = if (latestDragPreviewContext != null) {
-                                        resolveCandidatePreview(candidate).placement.snappedPosition
-                                    } else {
-                                        candidate
-                                    }
-                                    latestOnCommit(clusterId, resolved)
-                                    true
-                                },
-                                CustomAccessibilityAction(nudgeDownLabel) {
-                                    val candidate = latestResolvedSnappedPos.nudged(dxCells = 0, dyCells = 1)
-                                    val resolved = if (latestDragPreviewContext != null) {
-                                        resolveCandidatePreview(candidate).placement.snappedPosition
-                                    } else {
-                                        candidate
-                                    }
-                                    latestOnCommit(clusterId, resolved)
-                                    true
-                                },
-                                CustomAccessibilityAction(resetClusterLabel) {
-                                    onResetClusterPosition(clusterId)
-                                    true
-                                },
-                            )
+                            customActions = handleCustomActions
                         }
                         .linkpointDpadCapture(
                             onCapturedKeyEvent = { event ->
@@ -2387,16 +2435,10 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                                         else -> null
                                     }
                                     if (nudgeDelta != null) {
-                                        val candidate = latestResolvedSnappedPos.nudged(
+                                        performDirectionalNudge(
                                             dxCells = nudgeDelta.first,
                                             dyCells = nudgeDelta.second,
                                         )
-                                        val resolved = if (latestDragPreviewContext != null) {
-                                            resolveCandidatePreview(candidate).placement.snappedPosition
-                                        } else {
-                                            candidate
-                                        }
-                                        latestOnCommit(clusterId, resolved)
                                         true
                                     } else {
                                         false
@@ -2440,55 +2482,6 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                     }
                 }
             }
-        }
-    }
-}
-
-/**
- * Snapshots custom 2D HUD cluster positions, resets them to defaults, and presents an
- * accessibility-aware Undo snackbar that restores the prior cluster positions while
- * preserving scale and padding settings.
- */
-internal fun resetHud2dClusterPositionsWithUndo(
-    host: ViewerHost,
-    ctx: Context,
-    scope: CoroutineScope,
-    snackbarHost: SnackbarHostState?,
-    orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.PORTRAIT,
-) {
-    val previousPositions = host.hudOverlayLayoutSettings.value.clusterPositionsFor(orientation).toMap()
-    if (previousPositions.isEmpty()) return
-    host.resetHud2dClusterPositions(orientation)
-    if (snackbarHost == null) return
-    val orientationLabel = ctx.getString(hud2dOrientationLabelRes(orientation))
-    val msg = ctx.getString(R.string.hud_layout_edit_2d_reset_undo, orientationLabel)
-    val undoLabel = ctx.getString(R.string.shell_undo_action)
-    scope.launch {
-        val _ = showUndoSnackbar(snackbarHost, msg, undoLabel) {
-            host.updateHudOverlayLayoutSettings { it.withClusterPositions(previousPositions, orientation) }
-        }
-    }
-}
-
-/**
- * Snapshots all [HudOverlayLayoutSettings] fields, resets them to defaults, and presents an
- * accessibility-aware Undo snackbar that restores the full prior snapshot.
- */
-internal fun resetHudOverlayLayoutSettingsWithUndo(
-    host: ViewerHost,
-    ctx: Context,
-    scope: CoroutineScope,
-    snackbarHost: SnackbarHostState?,
-) {
-    val previousLayout = host.hudOverlayLayoutSettings.value
-    if (previousLayout.isDefault) return
-    host.resetHudOverlayLayoutSettings()
-    if (snackbarHost == null) return
-    val msg = ctx.getString(R.string.hud_layout_reset_undo)
-    val undoLabel = ctx.getString(R.string.shell_undo_action)
-    scope.launch {
-        val _ = showUndoSnackbar(snackbarHost, msg, undoLabel) {
-            host.updateHudOverlayLayoutSettings { previousLayout }
         }
     }
 }

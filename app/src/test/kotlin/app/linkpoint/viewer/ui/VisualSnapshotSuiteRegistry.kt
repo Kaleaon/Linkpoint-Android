@@ -71,6 +71,7 @@ object VisualSnapshotSuiteRegistry {
         CatalogOverlayVisualSnapshotSpec,
         CompactDockVisualSnapshotSpec,
         DesktopFloaterChromeMatrixVisualSnapshotSpec,
+        DesktopRealPanelsVisualSnapshotSpec,
         LayoutPackVisualSnapshotSpec,
         LcarsVisualSnapshotSpec,
         M3ExpressiveVisualSnapshotSpec,
@@ -114,6 +115,28 @@ object VisualSnapshotTestSupport {
         ),
     )
 
+    /**
+     * Runs one snapshot capture. When [collectFailures] is non-null, a Roborazzi
+     * changed/missing-golden [AssertionError] is appended to it instead of aborting,
+     * so a multi-capture loop reports every changed snapshot in one run rather than
+     * masking all captures after the first. Any other failure (crash, OOM,
+     * not-displayed) rethrows immediately. Callers must assert the list is empty.
+     */
+    fun captureCollectingSnapshotFailures(
+        collectFailures: MutableList<String>?,
+        capture: () -> Unit,
+    ) {
+        try {
+            capture()
+        } catch (error: AssertionError) {
+            val message = error.message.orEmpty()
+            if (collectFailures == null || !message.startsWith("Roborazzi:")) {
+                throw error
+            }
+            collectFailures += message
+        }
+    }
+
     fun invariantConfigNameForSnapshot(snapshotFileName: String): String {
         val base = snapshotFileName
             .removePrefix("app.linkpoint.viewer.ui.")
@@ -145,6 +168,7 @@ object VisualSnapshotTestSupport {
         interactionMode: LayoutInteractionMode = LayoutInteractionMode.TOUCH,
         roborazziOptions: RoborazziOptions = DEFAULT_SNAPSHOT_OPTIONS,
         baselineEntries: Set<String> = LayoutInvariantBaseline.loadEntries(),
+        collectFailures: MutableList<String>? = null,
     ) {
         val configuration = ApplicationProvider.getApplicationContext<Context>().resources.configuration
         val resolvedWidthDp = viewportWidthDp ?: configuration.screenWidthDp.toFloat()
@@ -167,20 +191,22 @@ object VisualSnapshotTestSupport {
             composeRule.onRoot()
         }
 
-        when {
-            filePath != null -> captureTarget.captureRoboImage(
-                filePath = filePath,
-                roborazziOptions = roborazziOptions,
-            )
+        captureCollectingSnapshotFailures(collectFailures) {
+            when {
+                filePath != null -> captureTarget.captureRoboImage(
+                    filePath = filePath,
+                    roborazziOptions = roborazziOptions,
+                )
 
-            file != null -> captureTarget.captureRoboImage(
-                file = file,
-                roborazziOptions = roborazziOptions,
-            )
+                file != null -> captureTarget.captureRoboImage(
+                    file = file,
+                    roborazziOptions = roborazziOptions,
+                )
 
-            else -> captureTarget.captureRoboImage(
-                roborazziOptions = roborazziOptions,
-            )
+                else -> captureTarget.captureRoboImage(
+                    roborazziOptions = roborazziOptions,
+                )
+            }
         }
 
         val resolvedInvariantRoot = invariantRootNode ?: targetNode?.fetchSemanticsNode()
@@ -203,10 +229,16 @@ object VisualSnapshotTestSupport {
             observedViolations = violations,
             baselineEntries = baselineEntries,
         )
-        assertTrue(
-            evaluation.formatFailureReport(),
-            evaluation.isClean,
-        )
+        if (collectFailures != null) {
+            if (!evaluation.isClean) {
+                collectFailures += evaluation.formatFailureReport()
+            }
+        } else {
+            assertTrue(
+                evaluation.formatFailureReport(),
+                evaluation.isClean,
+            )
+        }
     }
 
     /**
@@ -222,6 +254,7 @@ object VisualSnapshotTestSupport {
         file: File? = null,
         captureSnapshot: Boolean = true,
         roborazziOptions: RoborazziOptions = DEFAULT_SNAPSHOT_OPTIONS,
+        collectFailures: MutableList<String>? = null,
     ): List<LayoutInvariantViolation> {
         if (entry.id == "cache") {
             val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
@@ -235,20 +268,22 @@ object VisualSnapshotTestSupport {
             composeRule.waitForIdle()
         }
         if (captureSnapshot) {
-            when {
-                filePath != null -> composeRule.onRoot().captureRoboImage(
-                    filePath = filePath,
-                    roborazziOptions = roborazziOptions,
-                )
+            captureCollectingSnapshotFailures(collectFailures) {
+                when {
+                    filePath != null -> composeRule.onRoot().captureRoboImage(
+                        filePath = filePath,
+                        roborazziOptions = roborazziOptions,
+                    )
 
-                file != null -> composeRule.onRoot().captureRoboImage(
-                    file = file,
-                    roborazziOptions = roborazziOptions,
-                )
+                    file != null -> composeRule.onRoot().captureRoboImage(
+                        file = file,
+                        roborazziOptions = roborazziOptions,
+                    )
 
-                else -> composeRule.onRoot().captureRoboImage(
-                    roborazziOptions = roborazziOptions,
-                )
+                    else -> composeRule.onRoot().captureRoboImage(
+                        roborazziOptions = roborazziOptions,
+                    )
+                }
             }
         }
         return CatalogScreenRegistry.collectInvariantViolations(
