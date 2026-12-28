@@ -44,6 +44,7 @@ import app.linkpoint.core.cache.ExternalStorageContributor
 import app.linkpoint.core.cache.ExternalStorageSnapshot
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
+import app.linkpoint.core.cancelAllGesturePlayback
 import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.ChatOutboundOptions
@@ -818,6 +819,9 @@ class ViewerHost(
     @Volatile
     private var gestureSoundboardStoreRef: GestureSoundboardStore? = null
 
+    @Volatile
+    private var scriptDialogShortcutsStoreRef: ScriptDialogShortcutsStore? = null
+
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile
@@ -1204,6 +1208,12 @@ class ViewerHost(
                 perGridBytesProvider = { gestureSoundboardStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_SCRIPT_DIALOG_SHORTCUTS,
+                purgePriority = 22,
+                perGridBytesProvider = { scriptDialogShortcutsStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
         ),
         onStreamingDirDeleted = { dir -> streamingCacheRef?.deleteStreamingDirectory(dir) },
         initialExternalLocation = effectiveInitialExternal,
@@ -1367,6 +1377,9 @@ class ViewerHost(
     fun setGesturesEnabled(enabled: Boolean) {
         prefs.gesturesEnabled = enabled
         gesturesEnabled.value = enabled
+        if (!enabled) {
+            session.cancelAllGesturePlayback()
+        }
     }
 
     fun setBiometricPaymentConfirmEnabled(enabled: Boolean) {
@@ -2795,7 +2808,7 @@ class ViewerHost(
     ).also { spatialPinStoreRef = it }
     val scriptDialogShortcutsStore = ScriptDialogShortcutsStore(
         rootDir = File(app.filesDir, "script_dialog_shortcuts"),
-    )
+    ).also { scriptDialogShortcutsStoreRef = it }
     val gestureSoundboardStore = GestureSoundboardStore(
         rootDir = File(app.filesDir, "gesture_soundboard"),
     ).also { gestureSoundboardStoreRef = it }
@@ -4356,6 +4369,9 @@ class ViewerHost(
             override fun onCompanionStateChanged(activeCount: Int) {
                 syncPowerWifiLock()
                 syncBackgroundKeepalive()
+                if (disconnectAllInProgress && activeCount == 0) {
+                    return
+                }
                 if (shouldRetainSessionForegroundService(session.state.value, loginUi.value is LoginUi.Working, isAutoReconnectActive(), activeCount > 0 || companionSessionManager.hasActiveCompanionSessions(), companionSessionManager.hasActiveAutoReconnect())) {
                     connectivityObserver?.start()
                     syncForegroundService()
@@ -6076,6 +6092,8 @@ class ViewerHost(
         entries: List<CachedOutfitMetadata>,
         accountScope: String? = resolveActiveAccountScopeOrNull(),
         persistenceScope: SessionPersistenceScope? = null,
+        pruneMissing: Boolean = true,
+        excludedFolderIds: Set<UUID> = emptySet(),
     ): Job? {
         val targetScope = (persistenceScope?.accountKey ?: accountScope)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return null
@@ -6085,6 +6103,8 @@ class ViewerHost(
                 accountScope = targetScope,
                 entries = entries,
                 expectedEpoch = epoch,
+                pruneMissing = pruneMissing,
+                excludedFolderIds = excludedFolderIds,
             ) ?: return@trackLookbookWriteJob
             if (!currentCoroutineContext().isActive) return@trackLookbookWriteJob
             if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return@trackLookbookWriteJob
@@ -6635,7 +6655,17 @@ class ViewerHost(
         clearTransientUserStores = clearTransientUserStores,
     )
 
+    @Volatile
+    internal var disconnectAllInProgress: Boolean = false
+
     fun logout() = logoutImpl()
+
+    /**
+     * Full teardown entry point (used by [ViewerService.ACTION_DISCONNECT]) that logs out the
+     * primary session and disconnects all companion sessions concurrently before stopping
+     * [ViewerService].
+     */
+    fun disconnectAllSessions() = performLogoutImpl(includeCompanions = true)
 
     /**
      * Triggers graceful [logout] for an authenticated local-network handoff release request and
@@ -9156,11 +9186,13 @@ class ViewerHost(
     fun setAppUpdatesTone(toneUri: String?) = toneRequestCoordinator.setAppUpdatesTone(toneUri)
 
     fun setAuroraGodRaysEnabled(enabled: Boolean) {
+        if (rlvaEnabled.value && !session.rlva.canSetEnvironment()) return
         prefs.auroraGodRaysEnabled = enabled
         auroraSettings.update { it.copy(godRaysEnabled = enabled).normalized() }
     }
 
     fun setAuroraGodRaysIntensity(intensity: Float) {
+        if (rlvaEnabled.value && !session.rlva.canSetEnvironment()) return
         val clamped = intensity.coerceIn(0f, 1f)
         prefs.auroraGodRaysIntensity = clamped
         auroraSettings.update { it.copy(godRaysIntensity = clamped).normalized() }
@@ -9779,10 +9811,12 @@ class ViewerHost(
     }
 
     fun setAuroraSkyForcePreview(preview: Boolean) {
+        if (rlvaEnabled.value && !session.rlva.canSetEnvironment()) return
         auroraSettings.update { it.copy(skyAuroraForcePreview = preview).normalized() }
     }
 
     fun setAuroraFogDensityMultiplier(multiplier: Float) {
+        if (rlvaEnabled.value && !session.rlva.canSetEnvironment()) return
         val clamped = multiplier.coerceIn(0f, 2f)
         prefs.auroraFogDensityMultiplier = clamped
         auroraSettings.update { it.copy(fogDensityMultiplier = clamped).normalized() }

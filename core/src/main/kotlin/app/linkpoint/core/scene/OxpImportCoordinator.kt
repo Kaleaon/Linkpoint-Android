@@ -718,6 +718,9 @@ class OxpImportCoordinator(
                 return null
             }
 
+            var cachedInventoryState: InventoryState? = null
+            var cachedInventoryIndex: RestorableInventoryIndex? = null
+
             for ((index, prim) in archive.linkset.withIndex()) {
                 currentCoroutineContext().ensureActive()
                 if (session.state.value != ConnectionState.CONNECTED) {
@@ -949,8 +952,22 @@ class OxpImportCoordinator(
                         } else {
                             null
                         }
+                    } else if (contentItem.assetId?.takeIf { it != Llsd.NIL_UUID } == null) {
+                        null
                     } else {
-                        findRestorableAgentInventoryItem(session.inventory.value, contentItem)
+                        val currentInventory = session.inventory.value
+                        val inventoryIndex = if (currentInventory !== cachedInventoryState) {
+                            buildRestorableInventoryIndex(currentInventory).also {
+                                cachedInventoryState = currentInventory
+                                cachedInventoryIndex = it
+                            }
+                        } else {
+                            cachedInventoryIndex ?: buildRestorableInventoryIndex(currentInventory).also {
+                                cachedInventoryState = currentInventory
+                                cachedInventoryIndex = it
+                            }
+                        }
+                        inventoryIndex.find(contentItem)
                     }
                     if (invItem != null) {
                         session.copyInventoryToTask(assignedLocalId, invItem)
@@ -1326,27 +1343,33 @@ class OxpImportCoordinator(
         else -> 2
     }
 
-    private fun findRestorableAgentInventoryItem(
-        inventory: InventoryState,
-        contentItem: OxpInventoryItem,
-    ): InventoryItem? {
-        val targetAssetId = contentItem.assetId?.takeIf { it != Llsd.NIL_UUID } ?: return null
-        var fallbackMatch: InventoryItem? = null
+    private class RestorableInventoryIndex(
+        private val exactByAssetAndType: HashMap<Pair<UUID, Int>, InventoryItem>,
+        private val fallbackByAssetId: HashMap<UUID, InventoryItem>,
+    ) {
+        fun find(contentItem: OxpInventoryItem): InventoryItem? {
+            val targetAssetId = contentItem.assetId?.takeIf { it != Llsd.NIL_UUID } ?: return null
+            return exactByAssetAndType[targetAssetId to contentItem.assetType] ?: fallbackByAssetId[targetAssetId]
+        }
+    }
+
+    private fun buildRestorableInventoryIndex(inventory: InventoryState): RestorableInventoryIndex {
+        val exactByAssetAndType = HashMap<Pair<UUID, Int>, InventoryItem>()
+        val fallbackByAssetId = HashMap<UUID, InventoryItem>()
         for ((folderId, folderItems) in inventory.items) {
             if (folderId == Llsd.NIL_UUID || inventory.isLibraryFolder(folderId)) continue
             for (item in folderItems) {
                 if (item.id == Llsd.NIL_UUID || item.parentId == Llsd.NIL_UUID) continue
                 if (item.isLink || inventory.isLibraryItem(item) || inventory.isItemInTrash(item)) continue
-                if (item.assetId != targetAssetId) continue
-                if (item.assetType == contentItem.assetType) {
-                    return item
-                }
-                if (fallbackMatch == null) {
-                    fallbackMatch = item
-                }
+                val assetId = item.assetId?.takeIf { it != Llsd.NIL_UUID } ?: continue
+                val _ = exactByAssetAndType.putIfAbsent(assetId to item.assetType, item)
+                val _ = fallbackByAssetId.putIfAbsent(assetId, item)
             }
         }
-        return fallbackMatch
+        return RestorableInventoryIndex(
+            exactByAssetAndType = exactByAssetAndType,
+            fallbackByAssetId = fallbackByAssetId,
+        )
     }
 
     private fun isUploadableOggSound(bytes: ByteArray): Boolean {

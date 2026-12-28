@@ -5,11 +5,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -20,22 +22,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.layout.ModifierInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
@@ -45,6 +53,9 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.supportsGlassEffects
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
+import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
+import app.linkpoint.viewer.ui.components.DesktopTaskbarToggleButton
+import app.linkpoint.viewer.ui.components.DesktopTaskbarWindowPill
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -89,6 +100,33 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
     }
 
     private fun modifierInfoForTag(tag: String): List<ModifierInfo> = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().layoutInfo.getModifierInfo()
+
+    private fun subtreeModifiersForTag(tag: String): List<Modifier> {
+        val rootNode = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+        val rootLayout = rootNode.layoutInfo
+        val visited = LinkedHashSet<LayoutInfo>()
+        fun collectUpToRoot(start: LayoutInfo?) {
+            var current = start
+            while (current != null && visited.add(current)) {
+                if (current == rootLayout) break
+                current = current.parentInfo
+            }
+        }
+        fun walkSemantics(node: SemanticsNode) {
+            collectUpToRoot(node.layoutInfo)
+            node.children.forEach(::walkSemantics)
+        }
+        walkSemantics(rootNode)
+        val out = mutableListOf<Modifier>()
+        visited.forEach { info ->
+            info.getModifierInfo().forEach { modInfo ->
+                modInfo.modifier.foldIn(Unit) { _, element ->
+                    out += element
+                }
+            }
+        }
+        return out
+    }
 
     @Test
     fun roundedTactileBevelElementAndPaletteResolveDistinctRaisedRecessedAndDisabledStates() {
@@ -772,6 +810,400 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
                 1,
                 previewModifiers.count { it.isNonZeroShadowModifier() },
             )
+        }
+    }
+
+    @Test
+    fun skeuomorphShellWideRailAndCompactDockTabsDepressOnPressAndSelectOnRelease() {
+        val host = testApp().host
+        var useLight by mutableStateOf(true)
+        var wideMode by mutableStateOf(true)
+        var selectedDestination by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val palette = if (useLight) lightPalette() else darkPalette()
+            LinkpointTheme(palette = palette, layout = LayoutPacks.SKEUOMORPH) {
+                val state = ShellChromeState(
+                    title = "Local Chat",
+                    subtitle = "Welcome Island · 128,128",
+                    balance = "L$1,250",
+                    isWide = wideMode,
+                    snack = remember { SnackbarHostState() },
+                    host = host,
+                    destinationBadges = emptyMap(),
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = selectedDestination,
+                    onSelectDestination = { selectedDestination = it },
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                )
+                SkeuomorphShell(state = state) {
+                    Box(modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+
+        for (light in listOf(true, false)) {
+            for (wide in listOf(true, false)) {
+                composeRule.runOnUiThread {
+                    useLight = light
+                    wideMode = wide
+                    selectedDestination = NavDestination.CHAT
+                }
+                composeRule.waitForIdle()
+
+                val containerTag = if (wide) "shell_skeuomorph_rail" else "shell_skeuomorph_dock"
+                val _ = composeRule.onNodeWithTag(containerTag).assertIsDisplayed()
+
+                val activeTabBevel = modifierInfoForTag("nav_tab_chat")
+                    .map { it.modifier }
+                    .filterIsInstance<RoundedTactileBevelElement>()
+                    .single()
+                assertFalse("Active Skeuomorph tab must be recessed (light=$light, wide=$wide)", activeTabBevel.raised)
+
+                val inactiveTabNode = composeRule.onNodeWithTag("nav_tab_world")
+                val _ = inactiveTabNode.assertIsDisplayed()
+                val idleBevel = modifierInfoForTag("nav_tab_world")
+                    .map { it.modifier }
+                    .filterIsInstance<RoundedTactileBevelElement>()
+                    .single()
+                assertTrue("Inactive Skeuomorph tab must start raised (light=$light, wide=$wide)", idleBevel.raised)
+
+                val _ = inactiveTabNode.performTouchInput { down(center) }
+                composeRule.mainClock.advanceTimeBy(150L)
+                composeRule.waitForIdle()
+                val pressedBevel = modifierInfoForTag("nav_tab_world")
+                    .map { it.modifier }
+                    .filterIsInstance<RoundedTactileBevelElement>()
+                    .single()
+                assertFalse("Pressed Skeuomorph tab must depress (light=$light, wide=$wide)", pressedBevel.raised)
+
+                val _ = inactiveTabNode.performTouchInput { up() }
+                composeRule.waitForIdle()
+                assertEquals(
+                    "Releasing Skeuomorph tab must trigger tab selection (light=$light, wide=$wide)",
+                    NavDestination.WORLD,
+                    selectedDestination,
+                )
+                val selectedBevel = modifierInfoForTag("nav_tab_world")
+                    .map { it.modifier }
+                    .filterIsInstance<RoundedTactileBevelElement>()
+                    .single()
+                assertFalse("Newly selected Skeuomorph tab must remain recessed (light=$light, wide=$wide)", selectedBevel.raised)
+                val previouslySelectedBevel = modifierInfoForTag("nav_tab_chat")
+                    .map { it.modifier }
+                    .filterIsInstance<RoundedTactileBevelElement>()
+                    .single()
+                assertTrue("Previously selected Skeuomorph tab must return to raised (light=$light, wide=$wide)", previouslySelectedBevel.raised)
+            }
+        }
+    }
+
+    @Test
+    fun skeuomorphHudChipDepressesOnPressAndDisabledChipDoesNotDepress() {
+        var useLight by mutableStateOf(true)
+        var chipSelected by mutableStateOf(false)
+        var disabledClicks by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            val palette = if (useLight) lightPalette() else darkPalette()
+            LinkpointTheme(palette = palette, layout = LayoutPacks.SKEUOMORPH) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemedHudChip(
+                        label = "Hover",
+                        selected = chipSelected,
+                        onClick = { chipSelected = !chipSelected },
+                        modifier = Modifier.testTag("press_hud_chip_enabled"),
+                    )
+                    ThemedHudChip(
+                        label = "Locked",
+                        enabled = false,
+                        onClick = { disabledClicks += 1 },
+                        modifier = Modifier.testTag("press_hud_chip_disabled"),
+                    )
+                }
+            }
+        }
+
+        for (light in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                useLight = light
+                chipSelected = false
+                disabledClicks = 0
+            }
+            composeRule.waitForIdle()
+
+            val enabledNode = composeRule.onNodeWithTag("press_hud_chip_enabled")
+            val idleBevel = modifierInfoForTag("press_hud_chip_enabled")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertTrue("Inactive enabled HUD chip must start raised (light=$light)", idleBevel.raised)
+
+            val _ = enabledNode.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            val pressedBevel = modifierInfoForTag("press_hud_chip_enabled")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertFalse("Pressed enabled HUD chip must depress (light=$light)", pressedBevel.raised)
+
+            val _ = enabledNode.performTouchInput { up() }
+            composeRule.waitForIdle()
+            assertTrue("Releasing enabled HUD chip must toggle selection (light=$light)", chipSelected)
+            val selectedBevel = modifierInfoForTag("press_hud_chip_enabled")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertFalse("Selected HUD chip must stay recessed (light=$light)", selectedBevel.raised)
+
+            val disabledNode = composeRule.onNodeWithTag("press_hud_chip_disabled")
+            val disabledIdleBevel = modifierInfoForTag("press_hud_chip_disabled")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertTrue("Disabled HUD chip must start raised (light=$light)", disabledIdleBevel.raised)
+            assertFalse("Disabled HUD chip must forward enabled=false (light=$light)", disabledIdleBevel.enabled)
+
+            val _ = disabledNode.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            val disabledPressedBevel = modifierInfoForTag("press_hud_chip_disabled")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertTrue("Disabled HUD chip must not depress on pointer down (light=$light)", disabledPressedBevel.raised)
+
+            val _ = disabledNode.performTouchInput { up() }
+            composeRule.waitForIdle()
+            assertEquals("Disabled HUD chip must not fire clicks (light=$light)", 0, disabledClicks)
+        }
+    }
+
+    @Test
+    fun skeuomorphMoreHubTileAndProfileCardDepressOnPressAndRestoreOnRelease() {
+        var useLight by mutableStateOf(true)
+        var profileClicks by mutableIntStateOf(0)
+        var tileClicks by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            val palette = if (useLight) lightPalette() else darkPalette()
+            LinkpointTheme(palette = palette, layout = LayoutPacks.SKEUOMORPH) {
+                val layout = LocalLinkpointLayout.current
+                val look = LocalLinkpointLook.current
+                val hubChrome = resolveMoreHubChromeConfig(
+                    layout = layout,
+                    look = look,
+                    glassEnabled = false,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MoreProfileCard(
+                        accountLabel = "Resident Tester",
+                        presenceStatus = PresenceStatus.ONLINE,
+                        layout = layout,
+                        look = look,
+                        hubChrome = hubChrome,
+                        glassEnabled = false,
+                        onClick = { profileClicks += 1 },
+                    )
+                    MoreHubTile(
+                        tile = MoreHubTileModel(
+                            testTag = "more_item_outfits",
+                            title = "Outfits",
+                            subtitle = "Saved looks",
+                            icon = Icons.Filled.Tune,
+                            onClick = { tileClicks += 1 },
+                        ),
+                        layout = layout,
+                        look = look,
+                        hubChrome = hubChrome,
+                        tileShape = look.tileShape,
+                        tileSurfaceColor = hubChrome.tileSurfaceColor,
+                        profileAndTileBorder = hubChrome.profileAndTileBorder,
+                        isFrosted = false,
+                    )
+                }
+            }
+        }
+
+        for (light in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                useLight = light
+                profileClicks = 0
+                tileClicks = 0
+            }
+            composeRule.waitForIdle()
+
+            for (tag in listOf("more_item_my_profile", "more_item_outfits")) {
+                val node = composeRule.onNodeWithTag(tag)
+                val _ = node.assertExists().assertIsDisplayed()
+                val idleBevel = modifierInfoForTag(tag)
+                    .map { it.modifier }
+                    .filterIsInstance<RoundedTactileBevelElement>()
+                    .single()
+                assertTrue("Skeuomorph $tag must start raised (light=$light)", idleBevel.raised)
+
+                val _ = node.performTouchInput { down(center) }
+                composeRule.waitForIdle()
+                val pressedBevel = modifierInfoForTag(tag)
+                    .map { it.modifier }
+                    .filterIsInstance<RoundedTactileBevelElement>()
+                    .single()
+                assertFalse("Skeuomorph $tag must depress on pointer down (light=$light)", pressedBevel.raised)
+
+                val _ = node.performTouchInput { up() }
+                composeRule.waitForIdle()
+                val releasedBevel = modifierInfoForTag(tag)
+                    .map { it.modifier }
+                    .filterIsInstance<RoundedTactileBevelElement>()
+                    .single()
+                assertTrue("Skeuomorph $tag must restore raised=true on release (light=$light)", releasedBevel.raised)
+            }
+            assertEquals("MoreProfileCard must fire click on release (light=$light)", 1, profileClicks)
+            assertEquals("MoreHubTile must fire click on release (light=$light)", 1, tileClicks)
+        }
+    }
+
+    @Test
+    fun skeuomorphDesktopChromeControlsDepressOnPressAndPreserveRetroBevels() {
+        var pack by mutableStateOf<LayoutPack>(LayoutPacks.SKEUOMORPH)
+        var useLight by mutableStateOf(true)
+        var triggerExpanded by mutableStateOf(false)
+        var pillFocused by mutableStateOf(false)
+        var toggleActive by mutableStateOf(false)
+        var disabledToggleClicks by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            val palette = if (useLight) lightPalette() else darkPalette()
+            LinkpointTheme(palette = palette, layout = pack) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DesktopMenuBarTrigger(
+                        label = "World",
+                        expanded = triggerExpanded,
+                        containerColor = if (triggerExpanded) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        onClick = { triggerExpanded = !triggerExpanded },
+                        modifier = Modifier.testTag("press_desktop_trigger"),
+                    )
+                    DesktopTaskbarWindowPill(
+                        title = "Inventory",
+                        isFocused = pillFocused,
+                        isMinimized = false,
+                        onClick = { pillFocused = !pillFocused },
+                        modifier = Modifier.testTag("press_desktop_pill"),
+                    )
+                    DesktopTaskbarToggleButton(
+                        accessibleLabel = "Camera",
+                        active = toggleActive,
+                        enabled = true,
+                        onClick = { toggleActive = !toggleActive },
+                        modifier = Modifier.testTag("press_desktop_toggle_enabled"),
+                    ) {
+                        Text("CAM")
+                    }
+                    DesktopTaskbarToggleButton(
+                        accessibleLabel = "Locked",
+                        active = false,
+                        enabled = false,
+                        onClick = { disabledToggleClicks += 1 },
+                        modifier = Modifier.testTag("press_desktop_toggle_disabled"),
+                    ) {
+                        Text("OFF")
+                    }
+                }
+            }
+        }
+
+        for (light in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                pack = LayoutPacks.SKEUOMORPH
+                useLight = light
+                triggerExpanded = false
+                pillFocused = false
+                toggleActive = false
+                disabledToggleClicks = 0
+            }
+            composeRule.waitForIdle()
+
+            for (tag in listOf("press_desktop_trigger", "press_desktop_pill", "press_desktop_toggle_enabled")) {
+                val node = composeRule.onNodeWithTag(tag)
+                val _ = node.assertExists().assertIsDisplayed()
+                val idleMods = subtreeModifiersForTag(tag)
+                assertTrue("Skeuomorph $tag must attach zero Bevel3DFrameElements (light=$light)", idleMods.none { it is Bevel3DFrameElement })
+                val idleBevel = idleMods.filterIsInstance<RoundedTactileBevelElement>().single()
+                assertTrue("Skeuomorph $tag must start raised (light=$light)", idleBevel.raised)
+
+                val _ = node.performTouchInput { down(center) }
+                composeRule.waitForIdle()
+                val pressedBevel = subtreeModifiersForTag(tag)
+                    .filterIsInstance<RoundedTactileBevelElement>()
+                    .single()
+                assertFalse("Skeuomorph $tag must depress on pointer down (light=$light)", pressedBevel.raised)
+
+                val _ = node.performTouchInput { up() }
+                composeRule.waitForIdle()
+            }
+            assertTrue("Releasing DesktopMenuBarTrigger toggles expanded (light=$light)", triggerExpanded)
+            assertTrue("Releasing DesktopTaskbarWindowPill toggles focused (light=$light)", pillFocused)
+            assertTrue("Releasing DesktopTaskbarToggleButton toggles active (light=$light)", toggleActive)
+
+            val disabledToggleNode = composeRule.onNodeWithTag("press_desktop_toggle_disabled")
+            val disabledIdleBevel = subtreeModifiersForTag("press_desktop_toggle_disabled")
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertTrue("Disabled DesktopTaskbarToggleButton must start raised (light=$light)", disabledIdleBevel.raised)
+
+            val _ = disabledToggleNode.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            val disabledPressedBevel = subtreeModifiersForTag("press_desktop_toggle_disabled")
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertTrue("Disabled DesktopTaskbarToggleButton must not depress on pointer down (light=$light)", disabledPressedBevel.raised)
+
+            val _ = disabledToggleNode.performTouchInput { up() }
+            composeRule.waitForIdle()
+            assertEquals("Disabled DesktopTaskbarToggleButton must not fire clicks (light=$light)", 0, disabledToggleClicks)
+        }
+
+        // Win95 and Winamp preserve Bevel3DFrameElement polarity and attach zero RoundedTactileBevelElements.
+        for (retroPack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+            composeRule.runOnUiThread {
+                pack = retroPack
+                useLight = true
+                triggerExpanded = false
+                pillFocused = false
+                toggleActive = false
+            }
+            composeRule.waitForIdle()
+
+            for (tag in listOf("press_desktop_trigger", "press_desktop_pill", "press_desktop_toggle_enabled")) {
+                val node = composeRule.onNodeWithTag(tag)
+                val idleMods = subtreeModifiersForTag(tag)
+                assertTrue(
+                    "${retroPack.key} $tag must attach zero RoundedTactileBevelElements",
+                    idleMods.none { it is RoundedTactileBevelElement },
+                )
+                val idleSharp = idleMods.filterIsInstance<Bevel3DFrameElement>().single()
+                assertFalse("${retroPack.key} idle $tag Bevel3DFrameElement must be raised (sunken=false)", idleSharp.sunken)
+
+                val _ = node.performTouchInput { down(center) }
+                composeRule.waitForIdle()
+                val pressedSharp = subtreeModifiersForTag(tag)
+                    .filterIsInstance<Bevel3DFrameElement>()
+                    .single()
+                assertFalse(
+                    "${retroPack.key} $tag Bevel3DFrameElement must keep unchanged polarity on pointer down",
+                    pressedSharp.sunken,
+                )
+
+                val _ = node.performTouchInput { up() }
+                composeRule.waitForIdle()
+            }
         }
     }
 }

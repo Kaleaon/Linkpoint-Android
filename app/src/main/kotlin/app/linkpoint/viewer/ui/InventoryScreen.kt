@@ -675,6 +675,7 @@ fun InventoryScreen(
             totalCount = totalCount,
             verb = verb,
             pastTense = pastTense,
+            isConnected = { host.session.state.value == ConnectionState.CONNECTED },
             syncSelection = syncSelection,
             block = block,
         )
@@ -694,6 +695,7 @@ fun InventoryScreen(
             totalCount = totalCount,
             verb = verb,
             pastTense = pastTense,
+            isConnected = { host.session.state.value == ConnectionState.CONNECTED },
             syncSelection = syncSelection,
             undoLabel = undoActionLabel,
             buildUndoCommand = buildUndoCommand,
@@ -767,7 +769,14 @@ fun InventoryScreen(
             stringResource(R.string.social_info_my_inventory)
         }
 
-        fun runMutation(actionLabel: String, block: suspend () -> Unit) = launchInventoryMutation(ctx, uiScope, uiState, actionLabel, block = block)
+        fun runMutation(actionLabel: String, block: suspend () -> Unit) = launchInventoryMutation(
+            ctx = ctx,
+            uiScope = uiScope,
+            uiState = uiState,
+            actionLabel = actionLabel,
+            isConnected = { host.session.state.value == ConnectionState.CONNECTED },
+            block = block,
+        )
 
         fun runReversibleMutation(
             actionLabel: String,
@@ -779,6 +788,7 @@ fun InventoryScreen(
             uiScope = uiScope,
             uiState = uiState,
             actionLabel = actionLabel,
+            isConnected = { host.session.state.value == ConnectionState.CONNECTED },
             onSuccess = {
                 host.inventoryUndoCoordinator.record(command)
                 uiScope.launch {
@@ -867,6 +877,7 @@ fun InventoryScreen(
                 totalCount = copyableItems.size,
                 verb = bulkVerbCopying,
                 pastTense = bulkPastCopied,
+                isConnected = { host.session.state.value == ConnectionState.CONNECTED },
                 syncSelection = true,
                 routeSingleTotalFailureToErrorBanner = true,
                 onResult = { result ->
@@ -912,6 +923,7 @@ fun InventoryScreen(
                 totalCount = linkableItems.size,
                 verb = bulkVerbLinking,
                 pastTense = bulkPastLinked,
+                isConnected = { host.session.state.value == ConnectionState.CONNECTED },
                 syncSelection = true,
                 routeSingleTotalFailureToErrorBanner = true,
                 onResult = { result ->
@@ -1926,38 +1938,6 @@ private fun ClassicInventoryBody(
     }
 }
 
-private fun launchInventoryMutation(
-    ctx: android.content.Context,
-    uiScope: CoroutineScope,
-    uiState: InventoryUiState,
-    actionLabel: String,
-    onSuccess: (() -> Unit)? = null,
-    block: suspend () -> Unit,
-) {
-    with(uiState) {
-        uiScope.launch {
-            mutationBusy = true
-            error = null
-            canRetryInventoryLoad = false
-            lastFailedRefreshFolderId = null
-            var succeeded = false
-            try {
-                block()
-                succeeded = true
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = e.toUserFacingError(ctx, fallbackMessage = ctx.getString(R.string.social_inventory_action_failed, actionLabel))
-            } finally {
-                mutationBusy = false
-            }
-            if (succeeded) {
-                onSuccess?.invoke()
-            }
-        }
-    }
-}
-
 private fun handleInventoryPrimaryItemTap(
     inv: InventoryState,
     uiState: InventoryUiState,
@@ -2079,108 +2059,6 @@ internal fun resolveUndoFailureFeedback(
         message = message,
         failureDetails = failureDetails,
     )
-}
-
-private fun launchBulkInventoryOperation(
-    ctx: android.content.Context,
-    uiScope: CoroutineScope,
-    uiState: InventoryUiState,
-    snack: SnackbarHostState,
-    totalCount: Int,
-    verb: String,
-    pastTense: String,
-    syncSelection: Boolean = true,
-    undoLabel: String? = null,
-    buildUndoCommand: ((BulkInventoryResult) -> InventoryUndoCommand?)? = null,
-    onRecordUndoCommand: ((InventoryUndoCommand) -> Unit)? = null,
-    onUndoAction: (() -> Unit)? = null,
-    routeSingleTotalFailureToErrorBanner: Boolean = false,
-    onResult: ((BulkInventoryResult) -> String?)? = null,
-    block: suspend (onProgress: (Int, Int) -> Unit) -> BulkInventoryResult,
-) {
-    with(uiState) {
-        uiScope.launch {
-            mutationBusy = true
-            bulkActionVerb = verb
-            bulkProgress = 0 to totalCount
-            bulkFailureDetails = emptyList()
-            error = null
-            canRetryInventoryLoad = false
-            lastFailedRefreshFolderId = null
-            var completionSummary: String? = null
-            var undoRecorded = false
-            var failureMessage: String? = null
-            try {
-                val result = block { done, total ->
-                    bulkProgress = done to total
-                }
-                selectionState = InventoryActionLogic.resolveSelectionAfterBulkOperation(
-                    selectionState = selectionState,
-                    result = result,
-                    syncSelection = syncSelection,
-                )
-                if (result.hasFailures) {
-                    val details = InventoryActionLogic.formatBulkFailureDetails(ctx, result)
-                        .filter { it.isNotBlank() }
-                        .distinct()
-                    if (routeSingleTotalFailureToErrorBanner && result.succeeded == 0 && result.failed == 1 && details.size == 1) {
-                        bulkFailureDetails = emptyList()
-                        error = details.single()
-                    } else if (routeSingleTotalFailureToErrorBanner && result.succeeded == 0 && details.isEmpty()) {
-                        bulkFailureDetails = emptyList()
-                        error = ctx.getString(R.string.social_inventory_complete_failed, verb)
-                    } else {
-                        bulkFailureDetails = details
-                    }
-                }
-                val undoCommand = buildUndoCommand?.invoke(result)
-                if (undoCommand != null && onRecordUndoCommand != null) {
-                    onRecordUndoCommand(undoCommand)
-                    undoRecorded = true
-                }
-                completionSummary = onResult?.invoke(result)
-                    ?: InventoryActionLogic.formatBulkActionSummary(
-                        actionPastTense = pastTense,
-                        succeeded = result.succeeded,
-                        failed = result.failed,
-                    ).asString(ctx)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val msg = e.toUserFacingError(ctx, fallbackMessage = ctx.getString(R.string.social_inventory_complete_failed, verb))
-                error = msg
-                failureMessage = msg
-            } finally {
-                bulkProgress = null
-                bulkActionVerb = null
-                mutationBusy = false
-            }
-            val summary = completionSummary
-            val failure = failureMessage
-            if (summary != null) {
-                if (undoRecorded && onUndoAction != null) {
-                    val _ = showUndoSnackbar(
-                        hostState = snack,
-                        message = summary,
-                        undoLabel = undoLabel,
-                        onUndo = onUndoAction,
-                    )
-                } else {
-                    snack.currentSnackbarData?.dismiss()
-                    val _ = snack.showSnackbar(
-                        message = summary,
-                        duration = SnackbarDuration.Short,
-                    )
-                }
-            } else if (failure != null) {
-                snack.currentSnackbarData?.dismiss()
-                val _ = snack.showSnackbar(
-                    message = failure,
-                    duration = SnackbarDuration.Short,
-                )
-            }
-        }
-    }
 }
 
 @Composable

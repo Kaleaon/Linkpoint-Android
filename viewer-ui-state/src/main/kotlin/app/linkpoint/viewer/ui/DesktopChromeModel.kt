@@ -230,6 +230,7 @@ data class DesktopChromeState(
     val hasOpenWorldOverlay: () -> Boolean = { false },
     val menuBarActivationNonce: Int = 0,
     val onReleaseMenuFocus: () -> Unit = {},
+    val onReturnFocusToViewport: () -> Unit = {},
 )
 
 /**
@@ -711,9 +712,10 @@ object DesktopMenuNavigationReducer {
                 val item = items.getOrNull(state.activeItemIndex)?.takeIf { it.isInteractive }
                 if (item != null) {
                     DesktopMenuKeyResult(
-                        state = closeMenu(state, restoreFocus = true),
+                        state = closeMenu(state, restoreFocus = false),
                         consumed = true,
                         invokedAction = item.action,
+                        releaseFocus = true,
                     )
                 } else {
                     DesktopMenuKeyResult(state = state, consumed = true)
@@ -759,6 +761,67 @@ object DesktopMenuNavigationReducer {
         val rem = this % modulus
         return if (rem < 0) rem + modulus else rem
     }
+}
+
+/**
+ * Returns `true` when invoking [action] from the desktop menu bar should release menu focus
+ * back to the 3D world viewport instead of leaving focus for a newly opened/focused floater,
+ * modal dialog, or world tool overlay.
+ */
+fun shouldReleaseMenuFocusAfterAction(
+    action: DesktopMenuAction,
+    floaters: List<DesktopFloaterEntry>,
+    isDesktopFloatersMode: Boolean,
+): Boolean = when (action) {
+    DesktopMenuAction.Undo,
+    DesktopMenuAction.Redo,
+    DesktopMenuAction.ToggleBuildTools,
+    DesktopMenuAction.BuildModeFocus,
+    DesktopMenuAction.BuildModeMove,
+    DesktopMenuAction.BuildModeRotate,
+    DesktopMenuAction.BuildModeStretch,
+    DesktopMenuAction.TeleportHome,
+    DesktopMenuAction.ToggleMiniMap,
+    DesktopMenuAction.ToggleFly,
+    DesktopMenuAction.ToggleSit,
+    DesktopMenuAction.ToggleShowFriendsOnly,
+    DesktopMenuAction.Logout,
+    -> true
+
+    is DesktopMenuAction.ToggleFloater ->
+        isDesktopFloatersMode &&
+            floaters.any { it.id == action.floaterId && it.isVisibleInViewMenu } &&
+            floaters.none { it.id != action.floaterId && it.isVisibleInViewMenu }
+
+    DesktopMenuAction.ToggleWorldMap ->
+        isDesktopFloatersMode &&
+            floaters.any { it.id == "map" && it.isVisibleInViewMenu } &&
+            floaters.none { it.id != "map" && it.isVisibleInViewMenu }
+
+    DesktopMenuAction.UploadAsset,
+    DesktopMenuAction.TakeSnapshot,
+    DesktopMenuAction.OpenPreferences,
+    DesktopMenuAction.OpenCommandPalette,
+    DesktopMenuAction.OpenAppearance,
+    DesktopMenuAction.OpenMyProfile,
+    DesktopMenuAction.OpenOutfits,
+    DesktopMenuAction.OpenAo,
+    DesktopMenuAction.OpenGestures,
+    DesktopMenuAction.OpenPlaces,
+    DesktopMenuAction.OpenEnvironment,
+    DesktopMenuAction.OpenParcel,
+    DesktopMenuAction.OpenVoice,
+    DesktopMenuAction.OpenScriptDebug,
+    DesktopMenuAction.OpenAreaSearch,
+    DesktopMenuAction.ShowKeyboardShortcuts,
+    DesktopMenuAction.OpenDiagnostics,
+    DesktopMenuAction.OpenAvatarHealth,
+    DesktopMenuAction.OpenCache,
+    DesktopMenuAction.OpenAbout,
+    DesktopMenuAction.CycleWindowOrPaneForward,
+    DesktopMenuAction.CycleWindowOrPaneBackward,
+    DesktopMenuAction.FocusMenuBar,
+    -> false
 }
 
 /**

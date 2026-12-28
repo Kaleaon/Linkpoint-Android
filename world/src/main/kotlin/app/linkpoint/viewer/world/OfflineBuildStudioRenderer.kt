@@ -72,6 +72,7 @@ class OfflineBuildStudioRenderer(
     internal val gridKey: String = GridCacheKey.DEFAULT,
     requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
     filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
+    settings: StudioRenderSettings = StudioRenderSettings(),
     internal val gridCacheKeyResolver: (String) -> String = GridCacheKey::sanitize,
     val session: OfflineBuildStudioSession = OfflineBuildStudioSession(),
     private val projectBaseMaterialProvider: (UUID) -> GltfMaterial? = { null },
@@ -87,6 +88,9 @@ class OfflineBuildStudioRenderer(
 
     @Volatile
     internal var deviceTier: DeviceTier = deviceTier
+
+    @Volatile
+    private var currentSettings: StudioRenderSettings = settings
 
     @Volatile
     internal var started = false
@@ -132,7 +136,9 @@ class OfflineBuildStudioRenderer(
         }
     }
     private val pendingDeviceTier = PendingDeviceTierSignal()
-    private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
+    private val displayPowerMonitor = DevicePowerDisplayMonitor(context).apply {
+        updateAppBatterySaver(settings.batterySaverEnabled)
+    }
     private val vsyncController = AdaptiveVSyncController()
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
     private val performanceHintController = RenderPerformanceHintController.create(context)
@@ -140,12 +146,6 @@ class OfflineBuildStudioRenderer(
     internal var appliedRenderProfile: BuildStudioRenderProfile? = null
     private var vsyncDirty: Boolean = true
     private var profileDirty: Boolean = true
-    private var currentVSyncDecision: VSyncDecision = vsyncController.resolve(
-        mode = VSyncMode.ADAPTIVE,
-        displayRefreshHz = AdaptiveVSyncController.DEFAULT_REFRESH_HZ,
-        power = DevicePowerState(),
-        deviceTier = deviceTier,
-    )
 
     private val engineInitResult: FilamentEngineInitResult<Engine> = createFilamentEngineWithFallback(
         requestedApi = requestedFilamentApi,
@@ -186,11 +186,22 @@ class OfflineBuildStudioRenderer(
         thermalTier = initialPowerState.thermalTier,
         gameMode = initialPowerState.gameMode,
     )
+    private var currentVSyncDecision: VSyncDecision = vsyncController.resolve(
+        mode = settings.vsyncMode,
+        displayRefreshHz = AdaptiveVSyncController.DEFAULT_REFRESH_HZ,
+        power = initialPowerState,
+        userFrameRateCap = PlanetRendererConfig.resolveEffectiveFrameRateCap(
+            userFrameRateCap = settings.frameRateCap,
+            capTo30Fps = initialRenderProfile.capTo30Fps,
+        ),
+        deviceTier = deviceTier,
+    )
 
     internal val framePacer: BuildStudioFramePacer = BuildStudioFramePacer(
         capTo30Fps = initialRenderProfile.capTo30Fps,
         scheduleFrame = { Choreographer.getInstance().postFrameCallback(this) },
         cancelFrame = { Choreographer.getInstance().removeFrameCallback(this) },
+        initialVSyncDecision = currentVSyncDecision,
     )
 
     private val trimDispatcher = RenderThreadTrimDispatcher(
@@ -555,6 +566,28 @@ class OfflineBuildStudioRenderer(
         }
     }
 
+    override fun updateSettings(settings: StudioRenderSettings) {
+        if (destroyed || settings == currentSettings) return
+        val vsyncChanged = settings.vsyncMode != currentSettings.vsyncMode ||
+            settings.batterySaverEnabled != currentSettings.batterySaverEnabled ||
+            settings.frameRateCap != currentSettings.frameRateCap
+        currentSettings = settings
+        displayPowerMonitor.updateAppBatterySaver(settings.batterySaverEnabled)
+        profileDirty = true
+        if (vsyncChanged) {
+            vsyncController.resetLoadState()
+            vsyncDirty = true
+        }
+        framePacer.markDirty(started = started, destroyed = destroyed)
+        if (!framePacer.isFrameScheduled) {
+            val _ = mainHandler.post {
+                if (!destroyed && !framePacer.isFrameScheduled) {
+                    syncVSyncAndDisplayInfo()
+                }
+            }
+        }
+    }
+
     private fun drainPendingDeviceTier() {
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
@@ -801,7 +834,6 @@ class OfflineBuildStudioRenderer(
             visible = profile.shadowsEnabled,
         )
         val _ = materials?.setAnisotropy(profile.anisotropyLevel)
-        framePacer.updateCapTo30Fps(profile.capTo30Fps)
     }
 
     private fun syncRenderProfile() {
@@ -844,12 +876,13 @@ class OfflineBuildStudioRenderer(
             appliedDisplayTelemetry = telemetry
         }
         val activeProfile = appliedRenderProfile ?: initialRenderProfile
+        val settings = currentSettings
         val effectiveFrameRateCap = PlanetRendererConfig.resolveEffectiveFrameRateCap(
-            userFrameRateCap = FrameRateCap.AUTO,
+            userFrameRateCap = settings.frameRateCap,
             capTo30Fps = activeProfile.capTo30Fps,
         )
         val decision = vsyncController.resolve(
-            mode = VSyncMode.ADAPTIVE,
+            mode = settings.vsyncMode,
             displayRefreshHz = telemetry.refreshRateHz,
             power = telemetry.powerState,
             userFrameRateCap = effectiveFrameRateCap,
@@ -857,6 +890,7 @@ class OfflineBuildStudioRenderer(
         )
         if (decision != currentVSyncDecision || forceSync) {
             currentVSyncDecision = decision
+            framePacer.updateVSyncDecision(decision)
             r.frameRateOptions = Renderer.FrameRateOptions(
                 decision.headRoomRatio,
                 decision.scaleRate,
