@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.nfc.NfcAdapter
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,7 +21,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,9 +43,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.mcp.AutomationCondition
 import app.linkpoint.core.mcp.AutomationConditionMatchMode
@@ -73,15 +68,12 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.MapTiles
-import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.viewer.AutomationBannerState
 import app.linkpoint.viewer.DefaultNfcAvailabilityChecker
 import app.linkpoint.viewer.LauncherShortcutPublisher
 import app.linkpoint.viewer.NfcAvailabilityChecker
-import app.linkpoint.viewer.NfcPairingHelper
-import app.linkpoint.viewer.NfcWriteResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
@@ -3175,166 +3167,6 @@ private fun triggerTypeLabel(type: AutomationTriggerType): String = when (type) 
     AutomationTriggerType.NETWORK_CELLULAR -> stringResource(R.string.automation_trigger_network_cellular)
     AutomationTriggerType.CAR_MODE_CONNECTED -> stringResource(R.string.automation_trigger_car_connected)
     AutomationTriggerType.CAR_MODE_DISCONNECTED -> stringResource(R.string.automation_trigger_car_disconnected)
-}
-
-@Composable
-private fun RoutineNfcWriteDialog(
-    routine: QuickRoutine,
-    statusMessage: String?,
-    statusIsError: Boolean,
-    onWriteFeedback: (message: String, isError: Boolean, dismiss: Boolean) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val context = LocalContext.current
-    val activity = LocalActivity.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val targetUri = remember(routine.id) { PairingPayloadCodec.encodeRoutineTrigger(routine.id).orEmpty() }
-    var nfcEnabled by remember(context) {
-        val adapter = runCatching { NfcAdapter.getDefaultAdapter(context) }.getOrNull()
-        val enabled = adapter == null || runCatching { adapter.isEnabled }.getOrDefault(false)
-        mutableStateOf(enabled)
-    }
-
-    DisposableEffect(routine.id, targetUri, context, activity, lifecycleOwner) {
-        val adapter = runCatching { NfcAdapter.getDefaultAdapter(context) }.getOrNull()
-        if (activity == null || adapter == null || targetUri.isEmpty()) {
-            return@DisposableEffect onDispose {}
-        }
-
-        var readerModeEnabled = false
-
-        fun isAdapterEnabled(): Boolean = runCatching { adapter.isEnabled }.getOrDefault(false)
-
-        fun enableReaderMode() {
-            if (readerModeEnabled || !isAdapterEnabled()) return
-            val enabled = runCatching {
-                adapter.enableReaderMode(
-                    activity,
-                    { tag ->
-                        val result = NfcPairingHelper.writeUriToTag(tag, targetUri)
-                        activity.runOnUiThread {
-                            when (result) {
-                                NfcWriteResult.Success -> onWriteFeedback(
-                                    context.getString(R.string.qr_nfc_write_success),
-                                    false,
-                                    true,
-                                )
-
-                                NfcWriteResult.InvalidPayload -> onWriteFeedback(
-                                    context.getString(R.string.qr_nfc_error_invalid_payload),
-                                    true,
-                                    false,
-                                )
-
-                                NfcWriteResult.TagNotWritable -> onWriteFeedback(
-                                    context.getString(R.string.qr_nfc_error_not_writable),
-                                    true,
-                                    false,
-                                )
-
-                                is NfcWriteResult.TagTooSmall -> onWriteFeedback(
-                                    context.resources.getQuantityString(
-                                        R.plurals.qr_nfc_error_too_small,
-                                        result.requiredBytes,
-                                        result.requiredBytes,
-                                        result.maxBytes,
-                                    ),
-                                    true,
-                                    false,
-                                )
-
-                                is NfcWriteResult.IoError -> onWriteFeedback(
-                                    context.getString(R.string.qr_nfc_error_failed, result.message),
-                                    true,
-                                    false,
-                                )
-                            }
-                        }
-                    },
-                    NfcPairingHelper.READER_MODE_FLAGS,
-                    null,
-                )
-            }.isSuccess
-            if (enabled) {
-                readerModeEnabled = true
-            }
-        }
-
-        fun disableReaderMode() {
-            if (!readerModeEnabled) return
-            readerModeEnabled = false
-            val _ = runCatching { adapter.disableReaderMode(activity) }
-        }
-
-        fun refreshAndSyncReaderMode(lifecycle: Lifecycle) {
-            val currentlyEnabled = isAdapterEnabled()
-            nfcEnabled = currentlyEnabled
-            if (currentlyEnabled && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                enableReaderMode()
-            } else {
-                disableReaderMode()
-            }
-        }
-
-        val lifecycle = lifecycleOwner.lifecycle
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> refreshAndSyncReaderMode(lifecycle)
-                Lifecycle.Event.ON_PAUSE -> disableReaderMode()
-                else -> Unit
-            }
-        }
-        lifecycle.addObserver(observer)
-        refreshAndSyncReaderMode(lifecycle)
-
-        onDispose {
-            lifecycle.removeObserver(observer)
-            disableReaderMode()
-        }
-    }
-
-    ThemedAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.automation_nfc_write_dialog_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-                Text(
-                    text = stringResource(
-                        R.string.automation_nfc_write_dialog_summary,
-                        routine.localizedName(),
-                        targetUri,
-                    ),
-                )
-                Text(
-                    text = stringResource(
-                        if (nfcEnabled) {
-                            R.string.qr_nfc_waiting_body
-                        } else {
-                            R.string.qr_nfc_error_disabled
-                        },
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (nfcEnabled) cs.primary else cs.error,
-                )
-                statusMessage?.let { status ->
-                    Text(
-                        text = status,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (statusIsError) cs.error else cs.primary,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            ThemedButton(
-                onClick = onDismiss,
-                variant = ThemedButtonVariant.TEXT,
-            ) {
-                Text(stringResource(R.string.automation_cancel_button))
-            }
-        },
-    )
 }
 
 @Composable

@@ -574,8 +574,8 @@ class OverlayMatrixCompletenessTest {
                 "Private inline routine builder sheet helper scoped to RoutinesAndRulesScreen.",
             "RoutinesAndRulesScreen.kt#AutomationRuleEditorSheet" to
                 "Private inline automation rule editor sheet helper scoped to RoutinesAndRulesScreen.",
-            "RoutinesAndRulesScreen.kt#RoutineNfcWriteDialog" to
-                "Private inline NFC write confirmation dialog helper scoped to RoutinesAndRulesScreen.",
+            "RoutineNfcWriteDialog.kt#RoutineNfcWriteDialog" to
+                "NFC write confirmation dialog in RoutineNfcWriteDialog.kt.",
             "SoundScreen.kt#BookmarkEditDialog" to
                 "Private inline stream bookmark edit dialog helper scoped to SoundScreen.",
             "SoundScreen.kt#ParcelVideoPlayerDialog" to

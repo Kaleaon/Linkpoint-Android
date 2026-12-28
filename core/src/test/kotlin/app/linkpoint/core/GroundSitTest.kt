@@ -48,7 +48,7 @@ class GroundSitTest {
     fun groundSitAnimationTrackingStandUpLatchAndRlvaGates() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -148,7 +148,7 @@ class GroundSitTest {
     fun unconfirmedSitOnGroundLatchUsesMonotonicClockAndReturnsToIdleInForegroundAndBackground() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val wallClock = java.util.concurrent.atomic.AtomicLong(1_700_000_000_000L)
             val monoClock = java.util.concurrent.atomic.AtomicLong(10_000L)
             try {
@@ -241,7 +241,7 @@ class GroundSitTest {
     @Test
     fun sitOnGroundReturnsFalseWhenDisconnectedOrReconnecting() = runBlocking {
         val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val sim = FakeSim("GroundSitReconnectSim")
         val monitor = BasicNetworkMonitor(initialOnline = true)
         val recovery = ErrorRecoveryManager(monitor, scope)
@@ -310,7 +310,7 @@ class GroundSitTest {
     fun sitOnGroundWhileSeatedOnObjectStandsUpFirstThenGroundSits() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -385,7 +385,7 @@ class GroundSitTest {
     fun queuedGroundSitAfterStandCancelsOnTimeoutAndManualMovement() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val monoClock = java.util.concurrent.atomic.AtomicLong(20_000L)
             try {
                 val login = LoginClient.login(
@@ -460,7 +460,7 @@ class GroundSitTest {
     fun rlvaSitGroundSittpAndForceSitBypassWorkEndToEnd() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -539,7 +539,7 @@ class GroundSitTest {
     fun groundSitToObjectSitPreservesSitCameraAcrossDelayedParentingAndCleansUpOnTimeout() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val monoClock = java.util.concurrent.atomic.AtomicLong(50_000L)
             try {
                 val login = LoginClient.login(
@@ -657,7 +657,7 @@ class GroundSitTest {
     fun passiveCameraHeadingUpdatesPreserveQueuedGroundSitAfterStandWhileExplicitTurnCancelsIt() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -735,7 +735,7 @@ class GroundSitTest {
     fun deferredGroundSitAfterStandHonorsSitGroundRestrictionAppliedMidTransition() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -788,7 +788,7 @@ class GroundSitTest {
     fun sitOnBlockedByRlvaUnsitWhenParentedBeforeIsSeatedReconciles() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -843,7 +843,7 @@ class GroundSitTest {
     fun sitOnGroundClearsDirectionalMovementAndSprintFlagsWhilePreservingMouselook() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -915,7 +915,7 @@ class GroundSitTest {
     fun queuedGroundSitAfterStandSkipsAirborneUnparentAndConsumesPendingRequest() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
