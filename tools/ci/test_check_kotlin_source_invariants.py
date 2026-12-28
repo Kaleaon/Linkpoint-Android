@@ -27,6 +27,7 @@ from check_kotlin_source_invariants import (
     VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH,
     VIEWER_DATA_MAIN_KOTLIN_REL_PATH,
     VIEWER_HOST_MAIN_KOTLIN_REL_PATH,
+    VIEWER_THEME_MAIN_KOTLIN_REL_PATH,
     WORLD_HUD_DRAWER_ALLOWED_FILES,
     WORLD_MAIN_KOTLIN_REL_PATH,
     check_repo,
@@ -36,6 +37,7 @@ from check_kotlin_source_invariants import (
     find_compose_stability_config_violations,
     find_creative_studio_sheet_spec_usage_violations,
     find_dialog_properties_insets_violations,
+    find_duplicate_app_and_library_kotlin_path_violations,
     find_fixed_dp_rounded_corner_shape_violations,
     find_inverted_fill_max_before_width_in,
     find_local_config_screen_dimension_violations,
@@ -1875,6 +1877,24 @@ fun ScrollableToolSheet(embeddedInSheet: Boolean = false) {
         self.assertIn("ActiveWorldTool.SCROLLABLE", violations[0])
         self.assertIn("ScrollableToolSheet", violations[0])
 
+        # Relocating WorldModalToolSheet(...) into a companion host file must still enforce the contract
+        # and must not be confused by a `fun WorldModalToolSheet(...)` declaration elsewhere.
+        relocated_ui = {
+            "WorldModalToolSheet.kt": """
+@Composable
+fun WorldModalToolSheet(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
+    content()
+}
+""",
+            "WorldModalToolSheetHost.kt": host_src,
+            **{k: v for k, v in broken_ui.items() if k != "WorldOverlaySheetHost.kt"},
+        }
+        relocated_violations = find_world_modal_tool_sheet_scroll_contract_violations(relocated_ui)
+        self.assertEqual(len(relocated_violations), 1)
+        self.assertIn("WorldModalToolSheetHost.kt", relocated_violations[0])
+        self.assertIn("ActiveWorldTool.SCROLLABLE", relocated_violations[0])
+        self.assertIn("ScrollableToolSheet", relocated_violations[0])
+
     def test_filament_effective_draw_distance_wiring_contract(self) -> None:
         from check_kotlin_source_invariants import (
             find_filament_effective_draw_distance_violations,
@@ -2437,6 +2457,95 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         )
         self.assertEqual(len(fn_hits), 1)
         self.assertIn("CircleShape", fn_hits[0])
+
+    def test_unexempted_circle_shape_and_themed_control_overrides(self) -> None:
+        from dataclasses import replace
+        from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+            find_themed_button_or_surface_circle_shape_violations,
+            find_unexempted_circle_shape_violations,
+        )
+
+        # 1. Direct helper: flags unexempted CircleShape, ignores comments/strings/imports, allows exempt files.
+        sample = (
+            "import androidx.compose.foundation.shape.CircleShape\n"
+            "// CircleShape in comment\n"
+            'val label = "CircleShape"\n'
+            "Box(modifier = Modifier.clip(CircleShape))\n"
+        )
+        hits = find_unexempted_circle_shape_violations(
+            sample,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/FeatureScreen.kt",
+            exempt_files=frozenset({"VirtualTouchJoystick.kt"}),
+            rel_ui="FeatureScreen.kt",
+        )
+        self.assertEqual(len(hits), 1)
+        self.assertIn("FeatureScreen.kt:4:", hits[0])
+        self.assertIn("forbidden unexempted CircleShape literal", hits[0])
+
+        exempt_hits = find_unexempted_circle_shape_violations(
+            sample,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/VirtualTouchJoystick.kt",
+            exempt_files=frozenset({"VirtualTouchJoystick.kt"}),
+            rel_ui="VirtualTouchJoystick.kt",
+        )
+        self.assertEqual(exempt_hits, [])
+
+        # 2. ThemedButton / ThemedSurface shape = CircleShape rejection (without blaming slot lambdas).
+        bad_controls = (
+            "ThemedButton(onClick = {}, shape = CircleShape) { Text(\"Buy\") }\n"
+            "ThemedSurface(role = ThemedSurfaceRole.BADGE, shape = CircleShape) { Text(\"2x\") }\n"
+            "ThemedSurface(role = ThemedSurfaceRole.BADGE) { Box(modifier = Modifier.clip(CircleShape)) }\n"
+            "ThemedButton(onClick = {}) { Text(\"Buy\") }\n"
+        )
+        ctrl_hits = find_themed_button_or_surface_circle_shape_violations(bad_controls, "Sample.kt")
+        self.assertEqual(len(ctrl_hits), 2)
+        self.assertIn("Sample.kt:1: ThemedButton overrides look.buttonShape with CircleShape", ctrl_hits[0])
+        self.assertIn("Sample.kt:2: ThemedSurface overrides look.badgeShape", ctrl_hits[1])
+
+        # 3. Orchestrator: rejects unexempted file, allows exempt file, and flags stale exempt entry under strict checks.
+        base_manifest = default_ui_token_exemption_manifest()
+        narrow_manifest = replace(
+            base_manifest,
+            raw_black_white_exempt_files=frozenset(),
+            raw_dialog_exempt_files=frozenset(),
+            raw_dropdown_menu_exempt_files=frozenset(),
+            raw_material3_control_exempt_files=frozenset(),
+            raw_snackbar_host_exempt_files=frozenset(),
+            verified_container_alpha_exemption_files=frozenset(),
+            decorative_or_glass_gated_surface_fill_counts={},
+            core_chrome_wrapper_files=frozenset(),
+            core_divider_wrapper_files=frozenset(),
+            desktop_chrome_adaptive_height_files=(),
+            viewport_overlay_guarded_files=(),
+            circle_shape_exempt_files=frozenset({"ExemptOrb.kt", "StaleExempt.kt"}),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ui_sources = {
+                "ExemptOrb.kt": "val orbShape = CircleShape\n",
+                "StaleExempt.kt": "val dotShape = look.hudStatusIndicatorShape\n",
+                "RegressingScreen.kt": "Box(modifier = Modifier.clip(CircleShape))\n",
+            }
+            violations = check_ui_semantic_token_invariants(
+                root,
+                ui_sources,
+                narrow_manifest,
+                strict_manifest_checks=True,
+            )
+            self.assertTrue(
+                any("RegressingScreen.kt:1: forbidden unexempted CircleShape literal" in v for v in violations),
+                f"Expected unexempted CircleShape violation, got: {violations}",
+            )
+            self.assertFalse(
+                any("ExemptOrb.kt" in v and "CircleShape" in v for v in violations),
+                f"Expected ExemptOrb.kt to be allowed, got: {violations}",
+            )
+            self.assertTrue(
+                any("StaleExempt.kt:1: stale circle_shape_exempt_files entry" in v for v in violations),
+                f"Expected stale circle_shape_exempt_files violation, got: {violations}",
+            )
 
     def test_raw_material3_controls_dropdown_snackbar_surface_border_divider(self) -> None:
         from ui_semantic_token_invariants import (
@@ -3791,6 +3900,57 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ),
             [],
         )
+
+    # --- Invariant 22: Duplicate Kotlin paths across :app and library modules ---
+
+    def test_duplicate_app_and_library_kotlin_path_is_rejected_and_passes_when_removed(self) -> None:
+        rel_kt = Path("app/linkpoint/viewer/ui/components/XmbSilkWaveMath.kt")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            app_file = root / MAIN_KOTLIN_REL_PATH / rel_kt
+            theme_file = root / VIEWER_THEME_MAIN_KOTLIN_REL_PATH / rel_kt
+            app_file.parent.mkdir(parents=True, exist_ok=True)
+            theme_file.parent.mkdir(parents=True, exist_ok=True)
+            app_file.write_text(
+                "package app.linkpoint.viewer.ui.components\n"
+                "internal object XmbSilkWaveMath\n",
+                encoding="utf-8",
+            )
+            theme_file.write_text(
+                "package app.linkpoint.viewer.ui.components\n"
+                "object XmbSilkWaveMath\n",
+                encoding="utf-8",
+            )
+
+            direct_violations = find_duplicate_app_and_library_kotlin_path_violations(root)
+            self.assertEqual(len(direct_violations), 1)
+            self.assertIn(
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/components/XmbSilkWaveMath.kt",
+                direct_violations[0],
+            )
+            self.assertIn(
+                "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/XmbSilkWaveMath.kt",
+                direct_violations[0],
+            )
+
+            repo_violations, _, _ = check_repo(root)
+            self.assertTrue(
+                any(
+                    "duplicate Kotlin source path" in v
+                    and "app/src/main/kotlin/app/linkpoint/viewer/ui/components/XmbSilkWaveMath.kt" in v
+                    and "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/XmbSilkWaveMath.kt" in v
+                    for v in repo_violations
+                ),
+                msg=f"Expected duplicate Kotlin path violation from check_repo, got: {repo_violations}",
+            )
+
+            app_file.unlink()
+            self.assertEqual(find_duplicate_app_and_library_kotlin_path_violations(root), [])
+            repo_violations_after, _, _ = check_repo(root)
+            self.assertFalse(
+                any("duplicate Kotlin source path" in v for v in repo_violations_after),
+                msg=f"Expected no duplicate Kotlin path violation after removing :app copy, got: {repo_violations_after}",
+            )
 
 
 if __name__ == "__main__":

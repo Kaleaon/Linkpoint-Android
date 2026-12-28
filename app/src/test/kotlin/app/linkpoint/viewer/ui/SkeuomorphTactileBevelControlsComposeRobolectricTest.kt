@@ -379,6 +379,185 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
     }
 
     @Test
+    fun chipCheckedAndActiveBevelPolarityAndPrecedenceUnderSkeuomorph() {
+        var checked by mutableStateOf(false)
+        var active by mutableStateOf(false)
+        var precedenceChecked by mutableStateOf(false)
+        var precedenceActive by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = lightPalette(), layout = LayoutPacks.SKEUOMORPH) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemedChip(
+                            onClick = { checked = !checked },
+                            label = { Text("Checked") },
+                            checked = checked,
+                            modifier = Modifier.testTag("skeuo_chip_checked"),
+                        )
+                        ThemedChip(
+                            onClick = { active = !active },
+                            label = { Text("Active") },
+                            active = active,
+                            modifier = Modifier.testTag("skeuo_chip_active"),
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemedChip(
+                            onClick = {},
+                            label = { Text("Precedence") },
+                            checked = precedenceChecked,
+                            active = precedenceActive,
+                            modifier = Modifier.testTag("skeuo_chip_precedence"),
+                        )
+                        ThemedChip(
+                            onClick = {},
+                            label = { Text("DisabledInactive") },
+                            active = false,
+                            enabled = false,
+                            modifier = Modifier.testTag("skeuo_chip_disabled_inactive"),
+                        )
+                        ThemedChip(
+                            onClick = {},
+                            label = { Text("DisabledActive") },
+                            active = true,
+                            enabled = false,
+                            modifier = Modifier.testTag("skeuo_chip_disabled_active"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val checkedNode = composeRule.onNodeWithTag("skeuo_chip_checked")
+        val _ = checkedNode.assertExists().assertIsDisplayed()
+        assertTrue("checked = false chip must be raised", collectRoundedBevels(checkedNode.fetchSemanticsNode()).any { it.raised })
+
+        val _ = checkedNode.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertTrue("Pressed unchecked chip must depress (raised = false)", collectRoundedBevels(checkedNode.fetchSemanticsNode()).any { !it.raised })
+
+        val _ = checkedNode.performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertTrue("Clicking checked chip toggles checked state", checked)
+        assertTrue("checked = true chip must be sunken (raised = false)", collectRoundedBevels(checkedNode.fetchSemanticsNode()).any { !it.raised })
+
+        val activeNode = composeRule.onNodeWithTag("skeuo_chip_active")
+        val _ = activeNode.assertExists().assertIsDisplayed()
+        assertTrue("active = false chip must be raised", collectRoundedBevels(activeNode.fetchSemanticsNode()).any { it.raised })
+
+        val _ = activeNode.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertTrue("Pressed inactive chip must depress (raised = false)", collectRoundedBevels(activeNode.fetchSemanticsNode()).any { !it.raised })
+
+        val _ = activeNode.performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertTrue("Clicking active chip toggles active state", active)
+        assertTrue("active = true chip must be sunken (raised = false)", collectRoundedBevels(activeNode.fetchSemanticsNode()).any { !it.raised })
+
+        val precedenceNode = composeRule.onNodeWithTag("skeuo_chip_precedence")
+        val _ = precedenceNode.assertExists().assertIsDisplayed()
+        assertTrue(
+            "checked = false with active = true must stay raised because effectiveSelected takes precedence over active",
+            collectRoundedBevels(precedenceNode.fetchSemanticsNode()).any { it.raised },
+        )
+
+        composeRule.runOnUiThread {
+            precedenceChecked = true
+            precedenceActive = false
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "checked = true with active = false must be sunken (raised = false)",
+            collectRoundedBevels(precedenceNode.fetchSemanticsNode()).any { !it.raised },
+        )
+
+        val disabledInactiveBevels = collectRoundedBevels(
+            composeRule.onNodeWithTag("skeuo_chip_disabled_inactive").fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Disabled inactive chip must preserve enabled = false and remain raised",
+            disabledInactiveBevels.any { it.raised && !it.enabled },
+        )
+
+        val disabledActiveBevels = collectRoundedBevels(
+            composeRule.onNodeWithTag("skeuo_chip_disabled_active").fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Disabled active chip must preserve enabled = false and remain sunken",
+            disabledActiveBevels.any { !it.raised && !it.enabled },
+        )
+    }
+
+    @Test
+    fun stringLabelChipOverloadCheckedAndActiveBevelPolarityUnderSkeuomorph() {
+        var checked by mutableStateOf(false)
+        var active by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = lightPalette(), layout = LayoutPacks.SKEUOMORPH) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemedChip(
+                        label = "Filter",
+                        onClick = { checked = !checked },
+                        checked = checked,
+                        modifier = Modifier.testTag("skeuo_string_chip_checked"),
+                    )
+                    ThemedChip(
+                        label = "Mode",
+                        onClick = { active = !active },
+                        active = active,
+                        modifier = Modifier.testTag("skeuo_string_chip_active"),
+                    )
+                    ThemedChip(
+                        label = "Override",
+                        onClick = {},
+                        checked = false,
+                        active = true,
+                        modifier = Modifier.testTag("skeuo_string_chip_precedence"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val checkedNode = composeRule.onNodeWithTag("skeuo_string_chip_checked")
+        assertTrue(
+            "String-label chip with checked = false must be raised",
+            collectRoundedBevels(checkedNode.fetchSemanticsNode()).any { it.raised },
+        )
+        val _ = checkedNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Clicking string-label checked chip toggles checked state", checked)
+        assertTrue(
+            "String-label chip with checked = true must be sunken (raised = false)",
+            collectRoundedBevels(checkedNode.fetchSemanticsNode()).any { !it.raised },
+        )
+
+        val activeNode = composeRule.onNodeWithTag("skeuo_string_chip_active")
+        assertTrue(
+            "String-label chip with active = false must be raised",
+            collectRoundedBevels(activeNode.fetchSemanticsNode()).any { it.raised },
+        )
+        val _ = activeNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Clicking string-label active chip toggles active state", active)
+        assertTrue(
+            "String-label chip with active = true must be sunken (raised = false)",
+            collectRoundedBevels(activeNode.fetchSemanticsNode()).any { !it.raised },
+        )
+
+        val precedenceNode = composeRule.onNodeWithTag("skeuo_string_chip_precedence")
+        assertTrue(
+            "String-label chip with checked = false and active = true must stay raised",
+            collectRoundedBevels(precedenceNode.fetchSemanticsNode()).any { it.raised },
+        )
+    }
+
+    @Test
     fun tabRowAndTabRenderRecessedContainerAndRaisedSunkenPressedTabsUnderSkeuomorph() {
         var pack by mutableStateOf<LayoutPack>(LayoutPacks.SKEUOMORPH)
         var useLight by mutableStateOf(true)
