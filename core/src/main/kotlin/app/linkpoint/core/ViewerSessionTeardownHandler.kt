@@ -6,10 +6,10 @@ import app.linkpoint.core.net.*
 import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.ResolvedFavoritesSnapshot
 import app.linkpoint.core.tools.RlvaVisionSphereState
-import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.withLock
+import java.util.UUID
 
 /** Immediately aborts an in-flight connection or logout without waiting on simulator replies. */
 internal suspend fun ViewerSession.cancelConnectionImpl(preserveReconnectState: Boolean = false) {
