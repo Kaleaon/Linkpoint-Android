@@ -832,6 +832,7 @@ internal fun GlesWorldRenderer.computeGpuMemoryBreakdown(
         waterReflectionTargetBytes = waterReflectionPass?.allocatedTargetBytes ?: 0L,
         localProbeTargetBytes = localProbeCapturePass?.allocatedTargetBytes ?: 0L,
         planarMirrorTargetBytes = planarMirrorPass?.allocatedTargetBytes ?: 0L,
+        pboStagingBytes = tex?.pboRingBytes ?: 0L,
     )
 }
 
