@@ -1089,6 +1089,7 @@ class ParcelAudioPlayer(
     fun reconnectMusic() {
         userPaused.value = false
         stoppedMusicUrl.value = null
+        if (castCoordinator?.routeState?.value?.isConnected == true) return
         val _ = audioFocusCoordinator?.requestMediaFocusRecovery()
         music.reconnect()
     }
@@ -1096,6 +1097,7 @@ class ParcelAudioPlayer(
     /** Force reload/reconnect the currently active parcel media stream. */
     fun reloadMedia() {
         userPaused.value = false
+        if (castCoordinator?.routeState?.value?.isConnected == true) return
         val _ = audioFocusCoordinator?.requestMediaFocusRecovery()
         media.reconnect()
     }
@@ -1118,6 +1120,7 @@ class ParcelAudioPlayer(
     fun reconnectActiveStreams() {
         suspendedForCacheReset = false
         onCacheResetReconnectForTesting?.invoke()
+        if (castCoordinator?.routeState?.value?.isConnected == true) return
         if (!music.canReconnect && !media.canReconnect) return
         val focusState = audioFocusCoordinator?.setMediaPlaybackWanted(true) ?: MediaFocusState.GAINED
         if (focusState == MediaFocusState.PAUSED) return
