@@ -2009,32 +2009,40 @@ internal fun resolveRadialPieSliceColors(
         emptyList()
     }
     val isBrutalist = look.navChrome == NavChrome.BRUTALIST || look.chromeProfile == ChromeProfile.BRUTALIST
-    val useOpaqueHudBorders = isBrutalist || (!isFrostedSurface && look.hudOverlayBorderAlpha >= 1f)
+    val useOpaqueHudBorders = isBrutalist || (isFrostedSurface && !glassEnabled) || (!isFrostedSurface && look.hudOverlayBorderAlpha >= 1f)
     val activeFill = colorScheme.primaryContainer
     val inactiveFill = if (isFrostedSurface && !glassEnabled) {
         colorScheme.hudOverlaySurface(look).copy(alpha = 1f)
     } else {
         colorScheme.hudOverlaySurface(look)
     }
-    val activeStroke = if (useOpaqueHudBorders) {
-        val border = colorScheme.hudOverlayBorderColor(
-            look = look,
-            baseColor = colorScheme.onPrimaryContainer,
-            minAlpha = 1f,
-            surfaceBackground = activeFill,
-            glassEnabled = glassEnabled,
+    val activeStroke = when {
+        useFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onPrimaryContainer,
+            backgrounds = listOf(activeFill.copy(alpha = 1f)),
+            minRatio = chromeFloor,
         )
-        if (effectiveHighContrast && !look.highContrast) {
-            ColorContrast.ensureMinContrastAgainstAll(
-                fg = border,
-                backgrounds = listOf(activeFill.copy(alpha = 1f)),
-                minRatio = chromeFloor,
-            ).copy(alpha = 1f)
-        } else {
-            border
+
+        useOpaqueHudBorders -> {
+            val border = colorScheme.hudOverlayBorderColor(
+                look = look,
+                baseColor = colorScheme.onPrimaryContainer,
+                minAlpha = 1f,
+                surfaceBackground = activeFill,
+                glassEnabled = glassEnabled,
+            )
+            if (effectiveHighContrast && !look.highContrast) {
+                ColorContrast.ensureMinContrastAgainstAll(
+                    fg = border,
+                    backgrounds = listOf(activeFill.copy(alpha = 1f)),
+                    minRatio = chromeFloor,
+                ).copy(alpha = 1f)
+            } else {
+                border
+            }
         }
-    } else {
-        colorScheme.onPrimaryContainer.copy(alpha = 0.28f)
+
+        else -> colorScheme.onPrimaryContainer.copy(alpha = 0.28f)
     }
     val inactiveStroke = when {
         useFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
