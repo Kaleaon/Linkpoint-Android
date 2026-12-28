@@ -129,4 +129,16 @@ class AdaptiveSheetHeightPolicyTest {
             )
         }
     }
+
+    @Test
+    fun dialogListSizingModeUsesWrapWeightWhenUnifiedScrollInactiveAndSafeFallbackWhenActive() {
+        assertEquals(
+            AdaptiveDialogListSizingMode.WRAP_WEIGHT,
+            resolveAdaptiveDialogListSizingMode(unifiedScroll = false),
+        )
+        assertEquals(
+            AdaptiveDialogListSizingMode.UNIFIED_SCROLL_SAFE,
+            resolveAdaptiveDialogListSizingMode(unifiedScroll = true),
+        )
+    }
 }

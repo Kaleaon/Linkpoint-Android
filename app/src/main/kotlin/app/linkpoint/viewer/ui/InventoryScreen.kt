@@ -42,6 +42,7 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.PreserveScrollTopOnFold
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -1733,9 +1734,11 @@ private fun ClassicInventoryBody(
     onCopySelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
     onLinkSelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
 ) {
+    val isGridLayout = uiState.layoutMode == InventoryLayoutMode.GRID
     ResponsiveScreenContainer(
         modifier = Modifier.fillMaxSize(),
-        maxWidth = 840.dp,
+        widthPolicy = if (isGridLayout) PanelContentWidthPolicy.WIDE_GRID else PanelContentWidthPolicy.READING,
+        maxWidth = if (isGridLayout) PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth else 840.dp,
         respectLookMeasure = false,
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner inventory header, list, and marketplace views own scroll insets
         contentModifier = Modifier.testTag("inventory_screen_content"),
