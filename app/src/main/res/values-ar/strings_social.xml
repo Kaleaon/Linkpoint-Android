@@ -2203,6 +2203,7 @@
     <string name="social_voice_captions_model_download_low_storage">لا توجد مساحة تخزين حرة كافية لتنزيل حزمة اللغة دون اتصال.</string>
     <string name="social_voice_captions_model_download_metered">التنزيل عبر Wi-Fi فقط مفعّل على اتصال محدود.</string>
     <string name="social_voice_captions_model_download_title">يلزم تنزيل حزمة لغة دون اتصال (%1$s ← %2$s، ~%3$d MB)</string>
+    <string name="social_voice_captions_open_settings_action">فتح الإعدادات</string>
     <string name="social_voice_captions_save_action">حفظ النص</string>
     <string name="social_voice_captions_save_cd">حفظ نص الصوت</string>
     <string name="social_voice_captions_save_failed">تعذر حفظ النص</string>

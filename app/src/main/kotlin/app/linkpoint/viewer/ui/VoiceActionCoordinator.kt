@@ -235,6 +235,7 @@ internal fun VoiceLiveCaptionsMixerHostSection(
         onSelectLayoutMode = { host.setVoiceLiveCaptionsLayoutMode(it) },
         onConfirmModelDownload = { host.voiceLiveCaptions.confirmPendingModelDownload() },
         onDismissModelDownload = { host.voiceLiveCaptions.dismissPendingModelDownload() },
+        onOpenSettings = { launchAppDetailsSettings(ctx) },
         modifier = modifier,
     )
 }
@@ -254,6 +255,7 @@ internal fun VoiceLiveCaptionsMixerSection(
     onSelectLayoutMode: (VoiceCaptionLayoutMode) -> Unit = {},
     onConfirmModelDownload: () -> Unit = {},
     onDismissModelDownload: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
 ) {
     if (!state.supported) return
     val cs = MaterialTheme.colorScheme
@@ -281,8 +283,9 @@ internal fun VoiceLiveCaptionsMixerSection(
             // live-captions error -> ThemedInline WARNING with
             // assertive override, incumbent bodySmall explicit,
             // voice_mixer_live_captions_error tag, no bottom
-            // action. Settings-button sibling is Android
-            // catch-up (new string + app-settings intent).
+            // action. Settings sibling below mirrors iOS:
+            // shown only for LANGUAGE_UNAVAILABLE (Android
+            // has no permissionDenied caption variant).
             val errorRes = when (captionError) {
                 VoiceCaptionError.LANGUAGE_UNAVAILABLE ->
                     R.string.social_voice_captions_error_language_unavailable
@@ -303,6 +306,17 @@ internal fun VoiceLiveCaptionsMixerSection(
                 liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("voice_mixer_live_captions_error"),
             )
+            if (captionError == VoiceCaptionError.LANGUAGE_UNAVAILABLE) {
+                ThemedChip(
+                    label = stringResource(
+                        R.string.social_voice_captions_open_settings_action,
+                    ),
+                    onClick = onOpenSettings,
+                    modifier = Modifier.testTag(
+                        "voice_mixer_live_captions_open_settings",
+                    ),
+                )
+            }
         }
         if (state.enabled) {
             VoiceCaptionLayoutModeChips(

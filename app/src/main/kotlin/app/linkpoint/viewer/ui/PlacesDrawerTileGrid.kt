@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -222,7 +221,7 @@ internal fun PlacesHistoryRow(
                 ) {
                     val stateTokens = rememberThemedControlStateTokens()
                     Icon(
-                        imageVector = Icons.Filled.AddLocationAlt,
+                        imageVector = LinkpointIcons.World.AddLocation,
                         contentDescription = stringResource(R.string.world_places_history_save_landmark_cd, entry.regionName),
                         tint = if (canSaveLandmark) cs.primary else stateTokens.iconButtonDisabledContentColor,
                     )
@@ -280,7 +279,7 @@ internal fun PlacesHistoryRow(
                             text = { Text(stringResource(R.string.world_places_history_save_landmark)) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.AddLocationAlt,
+                                    imageVector = LinkpointIcons.World.AddLocation,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )

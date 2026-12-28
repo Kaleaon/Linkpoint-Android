@@ -1,82 +1,348 @@
 package app.linkpoint.wear.ui
 
 import androidx.annotation.ColorInt
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import app.linkpoint.core.tools.PresenceStatus
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
- * Shared accessible color palette for the `:wear` companion UI and Wear Tile.
- *
- * All status foreground colors ([ONLINE_ARGB], [AWAY_ARGB], [BUSY_ARGB], [OFFLINE_ARGB],
- * [ERROR_ARGB]) meet WCAG AA (>= 4.5:1) contrast against both [CARD_SURFACE_ARGB] and
- * [TILE_BACKGROUND_ARGB].
+ * Immutable, OLED-safe, WCAG 2.1 AA contrast-verified semantic palette for `:wear` Compose screens
+ * and Wear ProtoLayout Tiles.
  */
-object WearStatusPalette {
-    @ColorInt
-    const val ONLINE_ARGB: Int = 0xFF4CAF50.toInt()
-
-    @ColorInt
-    const val AWAY_ARGB: Int = 0xFFCC7A00.toInt()
-
-    @ColorInt
-    const val BUSY_ARGB: Int = 0xFFCC7A00.toInt()
-
-    @ColorInt
-    const val OFFLINE_ARGB: Int = 0xFF8C97A8.toInt()
-
-    @ColorInt
-    const val ERROR_ARGB: Int = 0xFFFF8A80.toInt()
-
-    @ColorInt
-    const val CARD_SURFACE_ARGB: Int = 0xFF171A21.toInt()
-
-    @ColorInt
-    const val TILE_BACKGROUND_ARGB: Int = 0xFF000000.toInt()
-
-    @ColorInt
-    const val TEXT_PRIMARY_ARGB: Int = 0xFFF3F6FA.toInt()
-
-    @ColorInt
-    const val TEXT_SECONDARY_ARGB: Int = 0xFFB6C0D0.toInt()
-
-    @ColorInt
-    const val TEXT_ON_AMBER_ARGB: Int = 0xFF000000.toInt()
-
-    @ColorInt
-    const val VOICE_LIVE_ARGB: Int = 0xFF238650.toInt()
-
-    @ColorInt
-    const val VOICE_MUTED_ARGB: Int = 0xFF5A6577.toInt()
-
-    @ColorInt
-    const val CHIP_SURFACE_ARGB: Int = 0xFF283142.toInt()
-
-    @ColorInt
-    const val CHIP_DISABLED_ARGB: Int = 0xFF1E2430.toInt()
-
-    @ColorInt
-    const val DANGER_ARGB: Int = 0xFFB71C1C.toInt()
-
-    val Online: Color = Color(ONLINE_ARGB)
-    val Away: Color = Color(AWAY_ARGB)
-    val Busy: Color = Color(BUSY_ARGB)
-    val Offline: Color = Color(OFFLINE_ARGB)
-    val Error: Color = Color(ERROR_ARGB)
-    val CardSurface: Color = Color(CARD_SURFACE_ARGB)
-    val TextPrimary: Color = Color(TEXT_PRIMARY_ARGB)
-    val TextSecondary: Color = Color(TEXT_SECONDARY_ARGB)
-    val TextOnAmber: Color = Color(TEXT_ON_AMBER_ARGB)
-    val VoiceLive: Color = Color(VOICE_LIVE_ARGB)
-    val VoiceMuted: Color = Color(VOICE_MUTED_ARGB)
-    val Danger: Color = Color(DANGER_ARGB)
+@Immutable
+data class WearResolvedPalette(
+    val paletteKey: String,
+    @param:ColorInt val tileBackgroundArgb: Int,
+    @param:ColorInt val cardSurfaceArgb: Int,
+    @param:ColorInt val chipSurfaceArgb: Int,
+    @param:ColorInt val chipDisabledArgb: Int,
+    @param:ColorInt val outlineArgb: Int,
+    @param:ColorInt val primaryArgb: Int,
+    @param:ColorInt val onPrimaryArgb: Int,
+    @param:ColorInt val primaryContainerArgb: Int,
+    @param:ColorInt val onPrimaryContainerArgb: Int,
+    @param:ColorInt val secondaryArgb: Int,
+    @param:ColorInt val onSecondaryArgb: Int,
+    @param:ColorInt val onlineArgb: Int,
+    @param:ColorInt val awayArgb: Int,
+    @param:ColorInt val onAwayArgb: Int,
+    @param:ColorInt val busyArgb: Int,
+    @param:ColorInt val onBusyArgb: Int,
+    @param:ColorInt val offlineArgb: Int,
+    @param:ColorInt val errorArgb: Int,
+    @param:ColorInt val textPrimaryArgb: Int,
+    @param:ColorInt val textSecondaryArgb: Int,
+    @param:ColorInt val voiceLiveArgb: Int,
+    @param:ColorInt val onVoiceLiveArgb: Int,
+    @param:ColorInt val voiceMutedArgb: Int,
+    @param:ColorInt val onVoiceMutedArgb: Int,
+    @param:ColorInt val dangerArgb: Int,
+    @param:ColorInt val onDangerArgb: Int,
+) {
+    val tileBackground: Color get() = Color(tileBackgroundArgb)
+    val cardSurface: Color get() = Color(cardSurfaceArgb)
+    val chipSurface: Color get() = Color(chipSurfaceArgb)
+    val chipDisabled: Color get() = Color(chipDisabledArgb)
+    val outline: Color get() = Color(outlineArgb)
+    val primary: Color get() = Color(primaryArgb)
+    val onPrimary: Color get() = Color(onPrimaryArgb)
+    val primaryContainer: Color get() = Color(primaryContainerArgb)
+    val onPrimaryContainer: Color get() = Color(onPrimaryContainerArgb)
+    val secondary: Color get() = Color(secondaryArgb)
+    val onSecondary: Color get() = Color(onSecondaryArgb)
+    val online: Color get() = Color(onlineArgb)
+    val away: Color get() = Color(awayArgb)
+    val onAway: Color get() = Color(onAwayArgb)
+    val busy: Color get() = Color(busyArgb)
+    val onBusy: Color get() = Color(onBusyArgb)
+    val offline: Color get() = Color(offlineArgb)
+    val error: Color get() = Color(errorArgb)
+    val textPrimary: Color get() = Color(textPrimaryArgb)
+    val textSecondary: Color get() = Color(textSecondaryArgb)
+    val voiceLive: Color get() = Color(voiceLiveArgb)
+    val onVoiceLive: Color get() = Color(onVoiceLiveArgb)
+    val voiceMuted: Color get() = Color(voiceMutedArgb)
+    val onVoiceMuted: Color get() = Color(onVoiceMutedArgb)
+    val danger: Color get() = Color(dangerArgb)
+    val onDanger: Color get() = Color(onDangerArgb)
 
     @ColorInt
     fun statusArgb(connected: Boolean, presenceStatus: PresenceStatus): Int = when {
-        !connected -> OFFLINE_ARGB
-        presenceStatus == PresenceStatus.AWAY -> AWAY_ARGB
-        presenceStatus == PresenceStatus.BUSY -> BUSY_ARGB
-        else -> ONLINE_ARGB
+        !connected -> offlineArgb
+        presenceStatus == PresenceStatus.AWAY -> awayArgb
+        presenceStatus == PresenceStatus.BUSY -> busyArgb
+        else -> onlineArgb
     }
 
     fun statusColor(connected: Boolean, presenceStatus: PresenceStatus): Color = Color(statusArgb(connected, presenceStatus))
+}
+
+/**
+ * Shared accessible color palette resolver for the `:wear` companion UI and Wear Tile.
+ *
+ * Resolves any phone palette key via [GeneratedWearDesignTokens] into an OLED-safe dark
+ * [WearResolvedPalette] where:
+ * - [PresenceStatus.AWAY] and [PresenceStatus.BUSY] always receive distinct semantic colors.
+ * - Every status and text foreground meets WCAG 2.1 AA (`>= 4.5:1`) against both the card surface
+ *   and pure OLED black tile background.
+ * - Every interactive button container/content pair meets WCAG 2.1 AA (`>= 4.5:1`).
+ */
+object WearStatusPalette {
+    private const val MIN_AA_CONTRAST = 4.6
+    private const val MAX_CARD_LUMINANCE = 0.035
+    private const val MAX_CHIP_LUMINANCE = 0.065
+    private const val MAX_MUTED_LUMINANCE = 0.12
+    private const val CHANNEL_MASK = 0xFF
+    private const val ALPHA_OPAQUE = 0xFF shl 24
+
+    val DEFAULT: WearResolvedPalette = resolve(GeneratedWearDesignTokens.DEFAULT_PALETTE_KEY)
+
+    @ColorInt val ONLINE_ARGB: Int = DEFAULT.onlineArgb
+
+    @ColorInt val AWAY_ARGB: Int = DEFAULT.awayArgb
+
+    @ColorInt val BUSY_ARGB: Int = DEFAULT.busyArgb
+
+    @ColorInt val OFFLINE_ARGB: Int = DEFAULT.offlineArgb
+
+    @ColorInt val ERROR_ARGB: Int = DEFAULT.errorArgb
+
+    @ColorInt val CARD_SURFACE_ARGB: Int = DEFAULT.cardSurfaceArgb
+
+    @ColorInt val TILE_BACKGROUND_ARGB: Int = DEFAULT.tileBackgroundArgb
+
+    @ColorInt val TEXT_PRIMARY_ARGB: Int = DEFAULT.textPrimaryArgb
+
+    @ColorInt val TEXT_SECONDARY_ARGB: Int = DEFAULT.textSecondaryArgb
+
+    @ColorInt val TEXT_ON_AMBER_ARGB: Int = DEFAULT.onAwayArgb
+
+    @ColorInt val VOICE_LIVE_ARGB: Int = DEFAULT.voiceLiveArgb
+
+    @ColorInt val ON_VOICE_LIVE_ARGB: Int = DEFAULT.onVoiceLiveArgb
+
+    @ColorInt val VOICE_MUTED_ARGB: Int = DEFAULT.voiceMutedArgb
+
+    @ColorInt val ON_VOICE_MUTED_ARGB: Int = DEFAULT.onVoiceMutedArgb
+
+    @ColorInt val CHIP_SURFACE_ARGB: Int = DEFAULT.chipSurfaceArgb
+
+    @ColorInt val CHIP_DISABLED_ARGB: Int = DEFAULT.chipDisabledArgb
+
+    @ColorInt val DANGER_ARGB: Int = DEFAULT.dangerArgb
+
+    @ColorInt val ON_DANGER_ARGB: Int = DEFAULT.onDangerArgb
+
+    val Online: Color = DEFAULT.online
+    val Away: Color = DEFAULT.away
+    val Busy: Color = DEFAULT.busy
+    val Offline: Color = DEFAULT.offline
+    val Error: Color = DEFAULT.error
+    val CardSurface: Color = DEFAULT.cardSurface
+    val TextPrimary: Color = DEFAULT.textPrimary
+    val TextSecondary: Color = DEFAULT.textSecondary
+    val TextOnAmber: Color = DEFAULT.onAway
+    val VoiceLive: Color = DEFAULT.voiceLive
+    val VoiceMuted: Color = DEFAULT.voiceMuted
+    val Danger: Color = DEFAULT.danger
+
+    fun resolve(paletteKey: String): WearResolvedPalette {
+        val canonical = GeneratedWearDesignTokens.resolve(paletteKey)
+        val tileBg = GeneratedWearDesignTokens.OLED_BACKGROUND_ARGB
+        val cardSurface = ensureDarkSurfaceArgb(canonical.surfaceArgb, MAX_CARD_LUMINANCE)
+        val chipSurface = ensureDarkSurfaceArgb(canonical.surfaceVariantArgb, MAX_CHIP_LUMINANCE)
+        val chipDisabled = ensureDarkSurfaceArgb(canonical.surfaceArgb, MAX_CARD_LUMINANCE)
+
+        val textPrimary = ensureMinContrastOnDarkArgb(canonical.inkArgb, chipSurface)
+        val textSecondary = ensureMinContrastOnDarkArgb(canonical.inkSecondaryArgb, chipSurface)
+
+        val primary = ensureMinContrastOnDarkArgb(canonical.primaryArgb, cardSurface)
+        val onPrimary = pickAccessibleOnColorArgb(primary, canonical.onPrimaryArgb)
+        val primaryContainer = ensureDarkSurfaceArgb(canonical.primaryContainerArgb, MAX_MUTED_LUMINANCE)
+        val onPrimaryContainer = pickAccessibleOnColorArgb(primaryContainer, canonical.onPrimaryContainerArgb)
+
+        val secondary = ensureMinContrastOnDarkArgb(canonical.secondaryArgb, cardSurface)
+        val onSecondary = pickAccessibleOnColorArgb(secondary, canonical.onSecondaryArgb)
+
+        val online = ensureMinContrastOnDarkArgb(canonical.okArgb, cardSurface)
+        val away = ensureMinContrastOnDarkArgb(canonical.warnArgb, cardSurface)
+        val onAway = pickAccessibleOnColorArgb(away, canonical.onWarnArgb)
+
+        val busyCandidate = pickDistinctBusyCandidate(canonical, away, cardSurface)
+        val busy = ensureMinContrastOnDarkArgb(busyCandidate, cardSurface)
+        val onBusy = pickAccessibleOnColorArgb(busy, canonical.onErrorArgb)
+
+        val offline = ensureMinContrastOnDarkArgb(canonical.inkSecondaryArgb, cardSurface)
+        val error = ensureMinContrastOnDarkArgb(canonical.errorArgb, cardSurface)
+
+        val voiceLive = ensureMinContrastOnDarkArgb(canonical.okArgb, cardSurface)
+        val onVoiceLive = pickAccessibleOnColorArgb(voiceLive, canonical.onOkArgb)
+
+        val voiceMuted = ensureDarkSurfaceArgb(canonical.surfaceVariantArgb, MAX_MUTED_LUMINANCE)
+        val onVoiceMuted = pickAccessibleOnColorArgb(voiceMuted, textPrimary)
+
+        val danger = canonical.errorArgb
+        val onDanger = pickAccessibleOnColorArgb(danger, canonical.onErrorArgb)
+
+        return WearResolvedPalette(
+            paletteKey = canonical.key,
+            tileBackgroundArgb = tileBg,
+            cardSurfaceArgb = cardSurface,
+            chipSurfaceArgb = chipSurface,
+            chipDisabledArgb = chipDisabled,
+            outlineArgb = canonical.outlineArgb,
+            primaryArgb = primary,
+            onPrimaryArgb = onPrimary,
+            primaryContainerArgb = primaryContainer,
+            onPrimaryContainerArgb = onPrimaryContainer,
+            secondaryArgb = secondary,
+            onSecondaryArgb = onSecondary,
+            onlineArgb = online,
+            awayArgb = away,
+            onAwayArgb = onAway,
+            busyArgb = busy,
+            onBusyArgb = onBusy,
+            offlineArgb = offline,
+            errorArgb = error,
+            textPrimaryArgb = textPrimary,
+            textSecondaryArgb = textSecondary,
+            voiceLiveArgb = voiceLive,
+            onVoiceLiveArgb = onVoiceLive,
+            voiceMutedArgb = voiceMuted,
+            onVoiceMutedArgb = onVoiceMuted,
+            dangerArgb = danger,
+            onDangerArgb = onDanger,
+        )
+    }
+
+    @ColorInt
+    fun statusArgb(connected: Boolean, presenceStatus: PresenceStatus): Int = DEFAULT.statusArgb(connected, presenceStatus)
+
+    fun statusColor(connected: Boolean, presenceStatus: PresenceStatus): Color = DEFAULT.statusColor(connected, presenceStatus)
+
+    internal fun contrastRatio(@ColorInt foregroundArgb: Int, @ColorInt backgroundArgb: Int): Double {
+        val l1 = relativeLuminance(foregroundArgb)
+        val l2 = relativeLuminance(backgroundArgb)
+        val lighter = max(l1, l2)
+        val darker = min(l1, l2)
+        return (lighter + 0.05) / (darker + 0.05)
+    }
+
+    internal fun relativeLuminance(@ColorInt argb: Int): Double {
+        val r = linearizeChannel(((argb shr 16) and CHANNEL_MASK) / 255.0)
+        val g = linearizeChannel(((argb shr 8) and CHANNEL_MASK) / 255.0)
+        val b = linearizeChannel((argb and CHANNEL_MASK) / 255.0)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+
+    private fun linearizeChannel(channel: Double): Double = if (channel <= 0.03928) channel / 12.92 else ((channel + 0.055) / 1.055).pow(2.4)
+
+    @ColorInt
+    private fun pickDistinctBusyCandidate(
+        canonical: WearCanonicalPalette,
+        @ColorInt awayArgb: Int,
+        @ColorInt cardSurfaceArgb: Int,
+    ): Int {
+        val candidates = listOf(canonical.errorArgb, canonical.infoArgb, canonical.secondaryArgb)
+        for (candidate in candidates) {
+            val adjusted = ensureMinContrastOnDarkArgb(candidate, cardSurfaceArgb)
+            if (isVisuallyDistinct(adjusted, awayArgb)) {
+                return adjusted
+            }
+        }
+        // Fallback for monochrome themes: shift red/blue balance away from the amber/warn channel.
+        val r = ((awayArgb shr 16) and CHANNEL_MASK)
+        val g = ((awayArgb shr 8) and CHANNEL_MASK)
+        val b = (awayArgb and CHANNEL_MASK)
+        val shifted = packRgb(
+            r = (r + 48).coerceAtMost(255),
+            g = (g - 72).coerceAtLeast(40),
+            b = (b + 96).coerceAtMost(255),
+        )
+        return ensureMinContrastOnDarkArgb(shifted, cardSurfaceArgb)
+    }
+
+    private fun isVisuallyDistinct(@ColorInt a: Int, @ColorInt b: Int): Boolean {
+        val dr = abs(((a shr 16) and CHANNEL_MASK) - ((b shr 16) and CHANNEL_MASK))
+        val dg = abs(((a shr 8) and CHANNEL_MASK) - ((b shr 8) and CHANNEL_MASK))
+        val db = abs((a and CHANNEL_MASK) - (b and CHANNEL_MASK))
+        return (dr + dg + db) >= 48
+    }
+
+    @ColorInt
+    private fun ensureDarkSurfaceArgb(@ColorInt surfaceArgb: Int, maxLuminance: Double): Int {
+        if (relativeLuminance(surfaceArgb) <= maxLuminance) return surfaceArgb
+        var lo = 0.0
+        var hi = 1.0
+        var best = GeneratedWearDesignTokens.OLED_BACKGROUND_ARGB
+        repeat(14) {
+            val mid = (lo + hi) * 0.5
+            val candidate = blendArgb(surfaceArgb, GeneratedWearDesignTokens.OLED_BACKGROUND_ARGB, mid)
+            if (relativeLuminance(candidate) <= maxLuminance) {
+                best = candidate
+                hi = mid
+            } else {
+                lo = mid
+            }
+        }
+        return best
+    }
+
+    @ColorInt
+    private fun ensureMinContrastOnDarkArgb(
+        @ColorInt foregroundArgb: Int,
+        @ColorInt backgroundArgb: Int,
+    ): Int {
+        if (contrastRatio(foregroundArgb, backgroundArgb) >= MIN_AA_CONTRAST) {
+            return foregroundArgb
+        }
+        var lo = 0.0
+        var hi = 1.0
+        var best = GeneratedWearDesignTokens.ON_DARK_ARGB
+        repeat(14) {
+            val mid = (lo + hi) * 0.5
+            val candidate = blendArgb(foregroundArgb, GeneratedWearDesignTokens.ON_DARK_ARGB, mid)
+            if (contrastRatio(candidate, backgroundArgb) >= MIN_AA_CONTRAST) {
+                best = candidate
+                hi = mid
+            } else {
+                lo = mid
+            }
+        }
+        return best
+    }
+
+    @ColorInt
+    private fun pickAccessibleOnColorArgb(
+        @ColorInt containerArgb: Int,
+        @ColorInt preferredArgb: Int,
+    ): Int {
+        if (contrastRatio(preferredArgb, containerArgb) >= MIN_AA_CONTRAST) {
+            return preferredArgb
+        }
+        val onDark = GeneratedWearDesignTokens.ON_DARK_ARGB
+        val onLight = GeneratedWearDesignTokens.ON_LIGHT_ARGB
+        return if (contrastRatio(onDark, containerArgb) >= contrastRatio(onLight, containerArgb)) {
+            onDark
+        } else {
+            onLight
+        }
+    }
+
+    @ColorInt
+    private fun blendArgb(@ColorInt from: Int, @ColorInt to: Int, fraction: Double): Int {
+        val f = fraction.coerceIn(0.0, 1.0)
+        val r = (((from shr 16) and CHANNEL_MASK) * (1.0 - f) + ((to shr 16) and CHANNEL_MASK) * f).roundToInt()
+        val g = (((from shr 8) and CHANNEL_MASK) * (1.0 - f) + ((to shr 8) and CHANNEL_MASK) * f).roundToInt()
+        val b = ((from and CHANNEL_MASK) * (1.0 - f) + (to and CHANNEL_MASK) * f).roundToInt()
+        return packRgb(r, g, b)
+    }
+
+    @ColorInt
+    private fun packRgb(r: Int, g: Int, b: Int): Int = ALPHA_OPAQUE or ((r and CHANNEL_MASK) shl 16) or ((g and CHANNEL_MASK) shl 8) or (b and CHANNEL_MASK)
 }

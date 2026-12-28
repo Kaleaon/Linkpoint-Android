@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -892,7 +891,7 @@ internal fun ContactSetsManagerContent(
                                                     .testTag("contact_set_members_btn_${set.id}"),
                                             ) {
                                                 Icon(
-                                                    Icons.Filled.People,
+                                                    LinkpointIcons.Avatar.People,
                                                     contentDescription = stringResource(R.string.social_contact_sets_members),
                                                 )
                                             }

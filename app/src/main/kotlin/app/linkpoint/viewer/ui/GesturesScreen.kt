@@ -774,127 +774,130 @@ private fun ActiveGestureRow(
             .fillMaxWidth()
             .testTag("gesture_active_card_${gesture.itemId}"),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            if (selectionMode) {
-                ThemedCheckbox(
-                    checked = isSelected,
-                    onCheckedChange = { onToggleSelection() },
+        val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+        AdaptiveContentActionRow(
+            horizontalSpacing = listSpacing,
+            content = {
+                if (selectionMode) {
+                    ThemedCheckbox(
+                        checked = isSelected,
+                        onCheckedChange = { onToggleSelection() },
+                        modifier = Modifier
+                            .semantics { contentDescription = selectItemCd }
+                            .testTag("gesture_select_checkbox_${gesture.itemId}"),
+                    )
+                    Spacer(Modifier.width(listSpacing))
+                }
+                Column(
                     modifier = Modifier
-                        .semantics { contentDescription = selectItemCd }
-                        .testTag("gesture_select_checkbox_${gesture.itemId}"),
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .semantics { selected = isSelected }
-                    .audioCombinedClickable(
-                        role = Role.Button,
-                        onClickLabel = if (selectionMode) selectItemCd else playItemCd,
-                        onLongClickLabel = if (selectionMode) null else selectItemCd,
-                        sound = if (selectionMode) UiInteractionSound.SELECTION_TICK else UiInteractionSound.BUTTON_TAP,
-                        longClickSound = UiInteractionSound.SELECTION_TICK,
-                        onClick = if (selectionMode) onToggleSelection else onPlay,
-                        onLongClick = if (selectionMode) null else onLongPressSelect,
-                    )
-                    .testTag("gesture_active_row_${gesture.itemId}"),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics { selected = isSelected }
+                        .audioCombinedClickable(
+                            role = Role.Button,
+                            onClickLabel = if (selectionMode) selectItemCd else playItemCd,
+                            onLongClickLabel = if (selectionMode) null else selectItemCd,
+                            sound = if (selectionMode) UiInteractionSound.SELECTION_TICK else UiInteractionSound.BUTTON_TAP,
+                            longClickSound = UiInteractionSound.SELECTION_TICK,
+                            onClick = if (selectionMode) onToggleSelection else onPlay,
+                            onLongClick = if (selectionMode) null else onLongPressSelect,
+                        )
+                        .testTag("gesture_active_row_${gesture.itemId}"),
+                    verticalArrangement = Arrangement.Center,
                 ) {
-                    Text(
-                        text = gestureName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (hotkeyLabel != null) {
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
-                            shape = MaterialTheme.shapes.extraSmall,
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier
-                                .semantics(mergeDescendants = true) {
-                                    if (hotkeyBadgeCd != null) {
-                                        contentDescription = hotkeyBadgeCd
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    ) {
+                        Text(
+                            text = gestureName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (hotkeyLabel != null) {
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.BADGE,
+                                shape = MaterialTheme.shapes.extraSmall,
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier
+                                    .semantics(mergeDescendants = true) {
+                                        if (hotkeyBadgeCd != null) {
+                                            contentDescription = hotkeyBadgeCd
+                                        }
                                     }
-                                }
-                                .testTag("gesture_active_hotkey_${gesture.itemId}"),
-                        ) {
-                            Text(
-                                text = hotkeyLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
+                                    .testTag("gesture_active_hotkey_${gesture.itemId}"),
+                            ) {
+                                Text(
+                                    text = hotkeyLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
                         }
                     }
-                }
-                val triggerInfo = buildString {
-                    if (triggerLabel.isNotBlank()) append(triggerLabel)
-                    if (gesture.replaceWith.isNotBlank()) {
-                        if (isNotEmpty()) append(" ${LocaleFormatters.directionalArrow()} ")
-                        append(gesture.replaceWith)
+                    val triggerInfo = buildString {
+                        if (triggerLabel.isNotBlank()) append(triggerLabel)
+                        if (gesture.replaceWith.isNotBlank()) {
+                            if (isNotEmpty()) append(" ${LocaleFormatters.directionalArrow()} ")
+                            append(gesture.replaceWith)
+                        }
+                        if (isNotEmpty()) append(" · ")
+                        append(stepsOrLoadingLabel)
                     }
-                    if (isNotEmpty()) append(" · ")
-                    append(stepsOrLoadingLabel)
+                    Text(
+                        text = triggerInfo.ifBlank { "—" },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Text(
-                    text = triggerInfo.ifBlank { "—" },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedFilledTonalIconButton(
-                onClick = onPlay,
-                enabled = gesturesEnabled,
-                modifier = Modifier
-                    .testTag("gesture_play_${gesture.itemId}")
-                    .minimumInteractiveComponentSize(),
-            ) {
-                Icon(
-                    LinkpointIcons.Media.Play,
-                    contentDescription = stringResource(R.string.world_gestures_play_cd, gestureName),
-                )
-            }
-            ThemedIconButton(
-                onClick = { onEdit(gestureName) },
-                modifier = Modifier
-                    .testTag("gesture_edit_${gesture.itemId}")
-                    .minimumInteractiveComponentSize(),
-            ) {
-                Icon(
-                    LinkpointIcons.Action.Edit,
-                    contentDescription = stringResource(R.string.world_gesture_editor_edit_item_cd, gestureName),
-                )
-            }
-            if (!selectionMode) {
-                ThemedIconButton(
-                    onClick = onDeactivate,
+            },
+            actions = {
+                ThemedFilledTonalIconButton(
+                    onClick = onPlay,
+                    enabled = gesturesEnabled,
                     modifier = Modifier
-                        .testTag("gesture_deactivate_${gesture.itemId}")
+                        .testTag("gesture_play_${gesture.itemId}")
                         .minimumInteractiveComponentSize(),
                 ) {
                     Icon(
-                        LinkpointIcons.Action.Close,
-                        contentDescription = stringResource(R.string.world_gestures_deactivate_cd, gestureName),
+                        LinkpointIcons.Media.Play,
+                        contentDescription = stringResource(R.string.world_gestures_play_cd, gestureName),
                     )
                 }
-            }
-        }
+                ThemedIconButton(
+                    onClick = { onEdit(gestureName) },
+                    modifier = Modifier
+                        .testTag("gesture_edit_${gesture.itemId}")
+                        .minimumInteractiveComponentSize(),
+                ) {
+                    Icon(
+                        LinkpointIcons.Action.Edit,
+                        contentDescription = stringResource(R.string.world_gesture_editor_edit_item_cd, gestureName),
+                    )
+                }
+                if (!selectionMode) {
+                    ThemedIconButton(
+                        onClick = onDeactivate,
+                        modifier = Modifier
+                            .testTag("gesture_deactivate_${gesture.itemId}")
+                            .minimumInteractiveComponentSize(),
+                    ) {
+                        Icon(
+                            LinkpointIcons.Action.Close,
+                            contentDescription = stringResource(R.string.world_gestures_deactivate_cd, gestureName),
+                        )
+                    }
+                }
+            },
+        )
     }
 }
 
