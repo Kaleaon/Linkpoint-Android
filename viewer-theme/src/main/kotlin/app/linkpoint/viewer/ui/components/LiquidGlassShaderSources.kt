@@ -213,6 +213,13 @@ data class SurfaceCornerRadii(
             bottomEnd = bottom,
             bottomStart = bottom,
         )
+
+        fun cyberpunkChamfer(cutSize: Dp = 8.dp): SurfaceCornerRadii = SurfaceCornerRadii(
+            topStart = 0.dp,
+            topEnd = cutSize,
+            bottomEnd = 0.dp,
+            bottomStart = cutSize,
+        )
     }
 }
 

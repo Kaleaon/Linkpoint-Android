@@ -39,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AttachmentPickResolver
+import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraFocusTarget
@@ -154,6 +155,13 @@ fun WorldActionSheet(
     val ownerId = props?.ownerId ?: obj.ownerId
     val creatorId = props?.creatorId
     val attachRoot = if (!hit.isAvatar) session.scene.attachmentRoot(obj) else null
+    val isHud = !hit.isAvatar && (
+        AttachmentPoint.isHud(obj.attachmentPoint) ||
+            (attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint))
+        )
+    val canShowHoverText = remember(rlvaEnabled, rlvaRestrictions, targetId, isHud) {
+        !rlvaEnabled || session.rlva.canShowHoverTextForObject(targetId, isHud = isHud)
+    }
     val particleOwnerId =
         if (!hit.isAvatar) {
             resolveParticleOwnerId(
@@ -239,7 +247,13 @@ fun WorldActionSheet(
                 targetId?.let { knownNames[it] }?.takeIf { it.isNotBlank() } ?: nearbyResidentLabel
             }
         } else {
-            resolveObjectDisplayName(obj, props, knownNames, fallbackLabel = unnamedObjectLabel)
+            resolveObjectDisplayName(
+                obj,
+                props,
+                knownNames,
+                fallbackLabel = unnamedObjectLabel,
+                allowHoverTextFallback = canShowHoverText,
+            )
         }
     val ownerName = resolveObjectOwnerName(obj, props, knownNames)
     val particleOwnerName =
@@ -321,7 +335,7 @@ fun WorldActionSheet(
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "world_action_reconnecting_banner")
             }
-            if (!obj.text.isNullOrBlank()) {
+            if (canShowHoverText && !obj.text.isNullOrBlank()) {
                 Text(
                     text = obj.text.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
