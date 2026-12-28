@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.model.BulkContentPermissionsProgress
 import app.linkpoint.core.model.BulkContentPermissionsResult
 import app.linkpoint.core.model.InventoryItem
@@ -750,6 +751,10 @@ class OfflineSceneBuildBackend(
     ): Boolean {
         val obj = scene.get(localId) ?: return false
         if (rejectIfLocked(localId, onError)) return false
+        if (LocalTextureRegistry.isLocalTextureId(materialId)) {
+            onError(OFFLINE_LOCAL_TEXTURE_BASE_MATERIAL_MESSAGE)
+            return false
+        }
         val validFaces = faceIndices.filter { it >= 0 }.distinct()
         if (validFaces.isEmpty()) return false
         val maxFace = validFaces.max()
@@ -1222,6 +1227,8 @@ class OfflineSceneBuildBackend(
             "Script execution, reset, and recompilation require a live simulator connection"
         const val OFFLINE_LOCKED_OBJECT_MESSAGE: String =
             "Object is locked. Unlock it in the Permissions tab before editing."
+        const val OFFLINE_LOCAL_TEXTURE_BASE_MATERIAL_MESSAGE: String =
+            "Local image textures cannot be assigned as a PBR base material. Use Blank Material or a glTF material UUID."
 
         fun maxPrimsExceededMessage(primCount: Int): String = "Duplicating $primCount prim(s) would exceed the ${PrimforgeProjectCodec.MAX_PRIMS}-prim offline scene limit."
 
