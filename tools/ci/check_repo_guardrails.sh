@@ -735,9 +735,19 @@ if str(tools_ci_dir) not in sys.path:
     sys.path.insert(0, str(tools_ci_dir))
 
 _MODULE_CACHE = {}
+_FAILED_TOOLS: list[tuple[str, int]] = []
 
 
-def run_tool(script_name: str, argv: list[str]) -> None:
+def _format_tool_label(script_name: str, argv: list[str]) -> str:
+    for flag in ("--validate-baseline", "--validate-latency-baseline"):
+        if flag in argv:
+            idx = argv.index(flag)
+            if idx + 1 < len(argv):
+                return f"{script_name} ({Path(argv[idx + 1]).name})"
+    return script_name
+
+
+def run_tool(script_name: str, argv: list[str]) -> int:
     script_path = tools_ci_dir / script_name
     mod = _MODULE_CACHE.get(script_name)
     if mod is None:
@@ -760,10 +770,11 @@ def run_tool(script_name: str, argv: list[str]) -> None:
     finally:
         sys.argv = old_argv
 
+    sys.stdout.flush()
+    sys.stderr.flush()
     if rc:
-        sys.stdout.flush()
-        sys.stderr.flush()
-        sys.exit(rc)
+        _FAILED_TOOLS.append((_format_tool_label(script_name, argv), rc))
+    return rc
 
 
 def baseline_has_calibrated_metadata(path: str, kind: str) -> bool:
@@ -865,7 +876,8 @@ if benchmark_record_path.is_file():
     if errors:
         for err in errors:
             print(f"ERROR: {err}", file=sys.stderr)
-        sys.exit(1)
+        sys.stderr.flush()
+        _FAILED_TOOLS.append(("benchmark-record.yml", 1))
 
 opensim_workload_args = [
     "--validate-baseline", "tools/ci/opensim_workload_baseline.json",
@@ -949,6 +961,16 @@ opensim_latency_args = [
     "--require-run-provenance",
 ]
 run_tool("report_junit.py", opensim_latency_args)
+
+if _FAILED_TOOLS:
+    summary_items = ", ".join(f"{name} (exit {rc})" for name, rc in _FAILED_TOOLS)
+    print(
+        f"check_repo_guardrails error: {len(_FAILED_TOOLS)} Python guardrail check(s) failed: {summary_items}",
+        file=sys.stderr,
+    )
+    sys.stdout.flush()
+    sys.stderr.flush()
+    sys.exit(_FAILED_TOOLS[0][1] if len(_FAILED_TOOLS) == 1 else 1)
 PY
 
 # Verify app/src/main/baseline-prof.txt and app/src/main/startup-prof.txt anti-placeholder guardrails:

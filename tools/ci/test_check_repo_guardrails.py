@@ -148,6 +148,20 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (root / "app/src/test/kotlin/app/linkpoint/viewer/ui").mkdir(
                 parents=True, exist_ok=True
             )
+            (
+                root
+                / "app/src/test/kotlin/app/linkpoint/viewer/ui/NoWallClockPollingGuardrailTest.kt"
+            ).write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "\n"
+                "internal class NoWallClockPollingGuardrailTest {\n"
+                "    fun verify() {\n"
+                '        WallClockPollingScanner.verifyModuleAgainstBaseline("app")\n'
+                '        WallClockPollingScanner.verifyRealDispatcherBaseline("app")\n'
+                "    }\n"
+                "}\n",
+                encoding="utf-8",
+            )
             (root / "app/src/main/kotlin/app/linkpoint/viewer/ui").mkdir(
                 parents=True, exist_ok=True
             )
@@ -5316,6 +5330,19 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         with self.subTest(case="android_library_module_with_src_test_omits_limiter"):
             fixture = self._create_repo_fixture()
             (fixture / "world/src/test/kotlin").mkdir(parents=True, exist_ok=True)
+            (
+                fixture / "world/src/test/kotlin/NoWallClockPollingGuardrailTest.kt"
+            ).write_text(
+                "package app.linkpoint.viewer.world\n"
+                "\n"
+                "internal class NoWallClockPollingGuardrailTest {\n"
+                "    fun verify() {\n"
+                '        WallClockPollingScanner.verifyModuleAgainstBaseline("world")\n'
+                '        WallClockPollingScanner.verifyRealDispatcherBaseline("world")\n'
+                "    }\n"
+                "}\n",
+                encoding="utf-8",
+            )
             world_gradle = fixture / "world/build.gradle.kts"
             content = world_gradle.read_text(encoding="utf-8")
             target = '    id("linkpoint.android-library")\n'
@@ -7876,6 +7903,74 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("diff summarizer checkout must pin ref: main", result.stderr)
+
+    def test_aggregates_multiple_python_guardrail_failures_before_exiting(self) -> None:
+        with self.subTest(case="two-guardrail-scripts-fail"):
+            fixture = self._create_repo_fixture(
+                writable_dirs=("app/src/main/kotlin", "tools/ci"),
+            )
+            stub_rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/AggregationStub.kt"
+            stub_path = fixture / stub_rel
+            stub_path.parent.mkdir(parents=True, exist_ok=True)
+            stub_path.write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "\n"
+                "import java.util.UUID\n"
+                "\n"
+                "internal fun aggregationStub(): Int = 1\n",
+                encoding="utf-8",
+            )
+            allowlist_path = fixture / "tools/ci/kotlin_file_size_allowlist.txt"
+            allowlist_path.write_text(
+                allowlist_path.read_text(encoding="utf-8") + f"{stub_rel} 2100\n",
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("check_kotlin_file_size", result.stderr)
+            self.assertIn("check_unused_kotlin_imports error:", result.stderr)
+            self.assertIn(
+                "check_repo_guardrails error: 2 Python guardrail check(s) failed: "
+                "check_kotlin_file_size.py (exit 1), check_unused_kotlin_imports.py (exit 1)",
+                result.stderr,
+            )
+
+        with self.subTest(case="guardrail-and-baseline-workflow-both-reported"):
+            fixture = self._create_repo_fixture(
+                writable_dirs=("app/src/main/kotlin", ".github"),
+            )
+            stub_rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/AggregationBaselineStub.kt"
+            stub_path = fixture / stub_rel
+            stub_path.parent.mkdir(parents=True, exist_ok=True)
+            stub_path.write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "\n"
+                "import java.util.UUID\n"
+                "\n"
+                "internal fun aggregationBaselineStub(): Int = 2\n",
+                encoding="utf-8",
+            )
+            wf_path = fixture / ".github/workflows/benchmark-record.yml"
+            wf_text = wf_path.read_text(encoding="utf-8")
+            self.assertIn("contents: read", wf_text)
+            wf_path.write_text(
+                wf_text.replace("contents: read", "contents: write", 1),
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("check_unused_kotlin_imports error:", result.stderr)
+            self.assertIn(
+                "diagnostic benchmark-record workflow must not request contents: write",
+                result.stderr,
+            )
+            self.assertIn(
+                "check_repo_guardrails error: 2 Python guardrail check(s) failed: "
+                "check_unused_kotlin_imports.py (exit 1), benchmark-record.yml (exit 1)",
+                result.stderr,
+            )
 
 
 def load_tests(
