@@ -33,6 +33,7 @@ class UiErrorMappingGuardrailTest {
             "ShapeXmlImportPreviewSheet.kt",
             "WorldAoDrawer.kt",
             "DestinationScreens.kt",
+            "OfflineGridScreen.kt",
             "MeshUploadDialog.kt",
             "BuildStudioContentsTab.kt",
             "SnapshotPreviewSheet.kt",
