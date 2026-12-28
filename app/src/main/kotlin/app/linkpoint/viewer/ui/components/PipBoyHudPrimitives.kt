@@ -239,6 +239,7 @@ internal fun DrawScope.drawPipBoyJoystickReticle(
     runDetentStroke: Stroke,
     knobHaloStroke: Stroke,
     knobRingStroke: Stroke,
+    knobHaloColor: Color = colors.outerHalo,
 ) {
     // High-opacity themed base fill for strong separation over bright/dark 3D scenes
     drawCircle(
@@ -330,14 +331,14 @@ internal fun DrawScope.drawPipBoyJoystickReticle(
         )
     }
 
-    // Hollow crosshair thumbstick knob
+    // Hollow crosshair thumbstick knob with contrasting halos for overhanging deflection
     drawCircle(
         color = knobFillColor,
         radius = knobRadius,
         center = knobCenter,
     )
     drawCircle(
-        color = colors.outerHalo,
+        color = knobHaloColor,
         radius = knobRadius,
         center = knobCenter,
         style = knobHaloStroke,
@@ -351,6 +352,39 @@ internal fun DrawScope.drawPipBoyJoystickReticle(
     val crossOuter = knobRadius * 0.72f
     val crossGap = knobRadius * 0.24f
     val crossWidth = strokePx * 1.35f
+    val crossHaloWidth = crossWidth + strokePx * 1.6f
+    val pipRadius = (knobRadius * 0.14f).coerceAtLeast(2f)
+    val pipHaloRadius = pipRadius + strokePx * 0.9f
+    // Contrasting halo strokes behind all four crosshair arms and the center pip
+    drawLine(
+        color = knobHaloColor,
+        start = Offset(knobCenter.x - crossOuter, knobCenter.y),
+        end = Offset(knobCenter.x - crossGap, knobCenter.y),
+        strokeWidth = crossHaloWidth,
+    )
+    drawLine(
+        color = knobHaloColor,
+        start = Offset(knobCenter.x + crossGap, knobCenter.y),
+        end = Offset(knobCenter.x + crossOuter, knobCenter.y),
+        strokeWidth = crossHaloWidth,
+    )
+    drawLine(
+        color = knobHaloColor,
+        start = Offset(knobCenter.x, knobCenter.y - crossOuter),
+        end = Offset(knobCenter.x, knobCenter.y - crossGap),
+        strokeWidth = crossHaloWidth,
+    )
+    drawLine(
+        color = knobHaloColor,
+        start = Offset(knobCenter.x, knobCenter.y + crossGap),
+        end = Offset(knobCenter.x, knobCenter.y + crossOuter),
+        strokeWidth = crossHaloWidth,
+    )
+    drawCircle(
+        color = knobHaloColor,
+        radius = pipHaloRadius,
+        center = knobCenter,
+    )
     drawLine(
         color = knobAccentColor,
         start = Offset(knobCenter.x - crossOuter, knobCenter.y),
@@ -377,7 +411,7 @@ internal fun DrawScope.drawPipBoyJoystickReticle(
     )
     drawCircle(
         color = knobAccentColor,
-        radius = (knobRadius * 0.14f).coerceAtLeast(2f),
+        radius = pipRadius,
         center = knobCenter,
     )
 }

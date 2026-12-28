@@ -779,6 +779,10 @@ fun ResolvedLook.usesRetroBevelChrome(): Boolean = surfaceTreatment == SurfaceTr
 fun ResolvedLook.usesSkeuomorphTactileBevel(): Boolean = surfaceTreatment == SurfaceTreatment.BEVEL &&
     navChrome == NavChrome.SKEUOMORPH
 
+fun ResolvedLook.shouldDrawInteractiveBorder(): Boolean = !retroControlBevel.enabled &&
+    !usesRetroBevelChrome() &&
+    !usesSkeuomorphTactileBevel()
+
 fun resolveRetroBevelPolarity(
     selectedOrChecked: Boolean = false,
     pressed: Boolean = false,

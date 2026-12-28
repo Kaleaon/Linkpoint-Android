@@ -80,10 +80,15 @@
 set -euo pipefail
 
 RULESET_ONLY=false
+DOCS_ONLY=false
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --ruleset-only)
             RULESET_ONLY=true
+            shift
+            ;;
+        --docs-only)
+            DOCS_ONLY=true
             shift
             ;;
         *)
@@ -188,6 +193,7 @@ fi
 
 echo "[check_repo_guardrails] OK: all ${#REQUIRED_EXECUTABLES[@]} required files exist, are executable on disk, and have git index mode 100755."
 
+if [ "$DOCS_ONLY" != true ]; then
 # Verify Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 before invoking ./gradlew.
 EXPECTED_DIST_SHA256="b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b"
 EXPECTED_WRAPPER_JAR_SHA256="621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8"
@@ -694,8 +700,10 @@ print(
     f"{skipped_bom} BOM-managed skipped; key-servers={'enabled' if key_servers_enabled else 'disabled'})."
 )
 PY
+fi
 
 ./tools/ci/check_pinned_actions.sh
+if [ "$DOCS_ONLY" != true ]; then
 # One-way CI ratchets flipped from 0 -> 1 automatically by tools/ci/promote_device_baselines.py
 # on the first calibrated promotion PR for each scope (also auto-enforced whenever a committed
 # baseline carries CI run provenance or renderer* trace metrics).
@@ -720,10 +728,12 @@ PHYSICAL_THERMAL_STABILITY_STRICT="$PHYSICAL_THERMAL_STABILITY_STRICT" \
 OPENSIM_WORKLOAD_STRICT="$OPENSIM_WORKLOAD_STRICT" \
 OPENSIM_LIVE_LATENCY_STRICT="$OPENSIM_LIVE_LATENCY_STRICT" \
 python3 - "$REPO_ROOT" <<'PY'
+from concurrent.futures import ThreadPoolExecutor
 import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -813,22 +823,101 @@ xml_localization_args = ["--repo-root", repo_root_str]
 if (repo_root / "wear/build.gradle.kts").is_file():
     xml_localization_args.append("--require-wear")
 
-for script_name, args in (
-    ("check_android_string_escaping.py", ["--repo-root", repo_root_str]),
-    ("check_revyl_config.py", ["--repo-root", repo_root_str]),
-    ("check_source_scraping_tests.py", ["--repo-root", repo_root_str]),
-    ("check_kotlin_source_invariants.py", ["--repo-root", repo_root_str]),
-    ("check_kotlin_file_size.py", kotlin_file_size_args),
-    ("check_compose_stability_conf.py", ["--repo-root", repo_root_str]),
-    ("check_module_abi_guardrails.py", ["--repo-root", repo_root_str]),
-    ("check_unused_kotlin_imports.py", ["--repo-root", repo_root_str]),
-    ("check_test_fork_and_robolectric_guardrails.py", ["--repo-root", repo_root_str]),
-    ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
-    ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
-    ("sort_string_catalogs.py", ["--check"]),
-    ("check_xml_localization_guardrails.py", xml_localization_args),
-):
-    run_tool(script_name, args)
+def _resolve_scanner_workers(scanner_count: int) -> int:
+    default_workers = min(4, os.cpu_count() or 1)
+    raw_workers = os.environ.get("GUARDRAIL_SCANNER_WORKERS", "").strip()
+    if not raw_workers:
+        workers = default_workers
+    else:
+        try:
+            workers = int(raw_workers)
+        except ValueError:
+            sys.stderr.write(
+                f"check_repo_guardrails error: invalid GUARDRAIL_SCANNER_WORKERS={raw_workers!r} (expected positive integer).\n"
+            )
+            sys.exit(2)
+        if workers < 1:
+            sys.stderr.write(
+                f"check_repo_guardrails error: invalid GUARDRAIL_SCANNER_WORKERS={raw_workers!r} (must be >= 1).\n"
+            )
+            sys.exit(2)
+    return max(1, min(workers, scanner_count))
+
+
+def _run_scanner_subprocess(
+    script_name: str, argv: list[str]
+) -> tuple[int, str, str]:
+    script_path = tools_ci_dir / script_name
+    proc = subprocess.run(
+        [sys.executable, str(script_path), *argv],
+        cwd=repo_root_str,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return (proc.returncode, proc.stdout, proc.stderr)
+
+
+# Submit the heaviest scanners first (LPT scheduling) to minimize tail latency while
+# still emitting buffered stdout/stderr in the canonical tuple order below.
+_HEAVY_SCANNER_PRIORITY = {
+    "check_kotlin_source_invariants.py": 0,
+    "check_source_scraping_tests.py": 1,
+    "check_xml_localization_guardrails.py": 2,
+    "check_test_timeout_and_scope_guardrails.py": 3,
+    "check_unused_kotlin_imports.py": 4,
+    "check_test_fork_and_robolectric_guardrails.py": 5,
+    "check_compose_stability_conf.py": 6,
+    "check_kotlin_file_size.py": 7,
+}
+
+
+def run_scanners_parallel(scanners: tuple[tuple[str, list[str]], ...]) -> None:
+    max_workers = _resolve_scanner_workers(len(scanners))
+    indexed = list(enumerate(scanners))
+    submit_order = sorted(
+        indexed,
+        key=lambda item: (_HEAVY_SCANNER_PRIORITY.get(item[1][0], 100), item[0]),
+    )
+    futures_by_index = {}
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        for idx, (script_name, args) in submit_order:
+            futures_by_index[idx] = executor.submit(
+                _run_scanner_subprocess, script_name, args
+            )
+        results = [futures_by_index[idx].result() for idx in range(len(scanners))]
+
+    first_failure_rc = 0
+    for rc, out_text, err_text in results:
+        if out_text:
+            sys.stdout.write(out_text)
+        if err_text:
+            sys.stderr.write(err_text)
+        if rc != 0 and first_failure_rc == 0:
+            first_failure_rc = rc
+    sys.stdout.flush()
+    sys.stderr.flush()
+    if first_failure_rc != 0:
+        sys.exit(first_failure_rc)
+
+
+run_scanners_parallel(
+    (
+        ("check_android_string_escaping.py", ["--repo-root", repo_root_str]),
+        ("check_revyl_config.py", ["--repo-root", repo_root_str]),
+        ("check_source_scraping_tests.py", ["--repo-root", repo_root_str]),
+        ("check_kotlin_source_invariants.py", ["--repo-root", repo_root_str]),
+        ("check_kotlin_file_size.py", kotlin_file_size_args),
+        ("check_compose_stability_conf.py", ["--repo-root", repo_root_str]),
+        ("check_module_abi_guardrails.py", ["--repo-root", repo_root_str]),
+        ("check_unused_kotlin_imports.py", ["--repo-root", repo_root_str]),
+        ("check_test_fork_and_robolectric_guardrails.py", ["--repo-root", repo_root_str]),
+        ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
+        ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
+        ("sort_string_catalogs.py", ["--check"]),
+        ("check_xml_localization_guardrails.py", xml_localization_args),
+    )
+)
 
 jvm_args = [
     "--validate-baseline", "tools/ci/benchmark_baseline.json",
@@ -1228,6 +1317,7 @@ print(
     "and merge=gradle-verification-metadata."
 )
 ' "$REPO_ROOT"
+fi
 fi
 
 ruby -ryaml -rjson - "$REPO_ROOT" "$RULESET_ONLY" <<'CHECK_REPO_GUARDRAILS_RUBY_EOF'
@@ -5245,6 +5335,11 @@ print(
     f"[check_repo_guardrails] OK: audit_open_prs.py and detect_ci_changes.py enforce all {pattern_count} sensitive-path pattern(s) from .github/sensitive-paths.json (and {len(gradle_scripts)} Gradle script(s) covered by security)."
 )
 ' "$REPO_ROOT"
+
+if [ "$DOCS_ONLY" = true ]; then
+    echo "[check_repo_guardrails] OK: --docs-only guardrails verified (executable bits, workflows, rulesets, sensitive paths, and docs parity)."
+    exit 0
+fi
 
 # Enforce the repository no-R8 build policy across Gradle scripts, build-logic sources, *.pro files, GitHub workflows, and composite actions.
 python3 -c 'import os, re, subprocess, sys

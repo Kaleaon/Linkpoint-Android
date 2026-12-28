@@ -551,8 +551,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 if job_id in CANONICAL_SETUP_GRADLE_WRITERS:
                     self.assertEqual(
                         cache_ro,
-                        "${{ github.event_name == 'pull_request' }}",
-                        f"{job_id}: canonical setup-gradle writer must allow non-PR cache writes",
+                        "${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}",
+                        f"{job_id}: canonical setup-gradle writer must only allow main non-PR cache writes",
                     )
                     self.assertEqual(
                         setup_gradle_with.get("cache-cleanup"),
@@ -607,6 +607,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertIn("always()", build_save_if)
                     self.assertIn("!cancelled()", build_save_if)
                     self.assertIn("github.event_name != 'pull_request'", build_save_if)
+                    self.assertIn("github.ref == 'refs/heads/main'", build_save_if)
                     self.assertIn("steps.restore-build-cache.outputs.cache-hit != 'true'", build_save_if)
 
                     prune_steps = [
@@ -729,6 +730,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertIn("always()", build_save_if)
                     self.assertIn("!cancelled()", build_save_if)
                     self.assertIn("github.event_name != 'pull_request'", build_save_if)
+                    self.assertIn("github.ref == 'refs/heads/main'", build_save_if)
                     self.assertIn("steps.restore-lint-build-cache.outcome == 'success'", build_save_if)
                     self.assertIn("steps.restore-lint-build-cache.outputs.cache-hit != 'true'", build_save_if)
                     self.assertIn("steps.package-lint-build-cache-delta.outputs.has_entries == 'true'", build_save_if)
@@ -3635,6 +3637,7 @@ fi
                         save_if,
                     )
                 self.assertIn("github.event_name != 'pull_request'", save_if)
+                self.assertIn("github.ref == 'refs/heads/main'", save_if)
                 self.assertIn("steps.restore-ccache.outcome == 'success'", save_if)
                 self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", save_if)
                 step_ids_by_name = {
@@ -3662,6 +3665,7 @@ fi
                 self.assertIn("always()", check_ccache_if)
                 self.assertIn("!cancelled()", check_ccache_if)
                 self.assertIn("github.event_name != 'pull_request'", check_ccache_if)
+                self.assertIn("github.ref == 'refs/heads/main'", check_ccache_if)
                 self.assertIn("steps.restore-ccache.outcome == 'success'", check_ccache_if)
                 self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", check_ccache_if)
                 if job_id == "app-build":
@@ -3833,6 +3837,7 @@ fi
         self.assertIn("always()", sync_config_save_if)
         self.assertIn("!cancelled()", sync_config_save_if)
         self.assertNotIn("success()", sync_config_save_if)
+        self.assertIn("github.ref == 'refs/heads/main'", sync_config_save_if)
         self.assertIn("steps.verify-import-build-compile.outcome != 'skipped'", sync_config_save_if)
         self.assertIn("steps.restore-config-cache.outcome == 'success'", sync_config_save_if)
         self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", sync_config_save_if)
@@ -3865,6 +3870,7 @@ fi
             self.assertIn("always()", cond)
             self.assertIn("!cancelled()", cond)
             self.assertNotIn("success()", cond)
+            self.assertIn("github.ref == 'refs/heads/main'", cond)
             self.assertIn("steps.verify-import-build-compile.outcome != 'skipped'", cond)
             self.assertIn("steps.restore-ccache.outcome == 'success'", cond)
             self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", cond)
@@ -4615,8 +4621,8 @@ fi
                             seen_canonical_writers.add((wf_path.name, job_id))
                             self.assertEqual(
                                 cache_ro,
-                                "${{ github.event_name == 'pull_request' }}",
-                                f"{location}: canonical setup-gradle writer must only allow non-PR cache writes",
+                                "${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}",
+                                f"{location}: canonical setup-gradle writer must only allow main non-PR cache writes",
                             )
                             self.assertEqual(
                                 setup_gradle_with.get("cache-cleanup"),
@@ -4939,9 +4945,11 @@ fi
         self.assertIn("-Plinkpoint.enableSpotless=false", isolation_run)
         self.assertNotIn("-Plinkpoint.skipNativeBuild=true", isolation_run)
 
+        wear_job = self._jobs["wear-test-and-lint"]
+        self.assertEqual(wear_job.get("needs"), ["detect-changes"])
         wear_step = next(
             step
-            for step in self._jobs["wear-test-and-lint"]["steps"]
+            for step in wear_job["steps"]
             if isinstance(step, dict) and step.get("id") == "wear-tests"
         )
         wear_run = str(wear_step.get("run") or "")
