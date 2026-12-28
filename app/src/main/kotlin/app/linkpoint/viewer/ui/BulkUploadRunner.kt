@@ -56,6 +56,7 @@ internal object BulkUploadRunner {
         insufficientBalanceMessage: String = "Insufficient L\$ balance for the updated upload fee.",
         maxConcurrency: Int = 1,
         quoteChangedMessage: String = "Upload quote changed. Request and confirm a new quote.",
+        failureMessage: (Throwable) -> String = { defaultFailureMessage },
     ): BulkUploadRunResult {
         val uploadable = items.filter { it.isUploadableNow }
         val total = uploadable.size
@@ -207,7 +208,7 @@ internal object BulkUploadRunner {
                         } catch (err: Exception) {
                             // Raw exception text must not reach the UI (UiErrorMapping guardrail);
                             // the caller supplies the localized failure message.
-                            val message = defaultFailureMessage
+                            val message = failureMessage(err)
                             mutex.withLock {
                                 // A post-commit UI/progress callback may fail after success was
                                 // recorded. Do not overwrite the authoritative result.

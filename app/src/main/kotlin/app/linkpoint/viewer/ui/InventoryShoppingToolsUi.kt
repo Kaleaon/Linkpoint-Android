@@ -1703,7 +1703,7 @@ fun InventoryUnpackStatusBanner(
 
     val unconfirmedState = state as? UnpackProgressState.Unconfirmed
     val doneState = state as? UnpackProgressState.Done
-    var confirmDeleteUnpackedBox by remember(unconfirmedState?.boxLocalId) { mutableStateOf(false) }
+    var confirmDeleteUnpackedBox by remember(unconfirmedState) { mutableStateOf(false) }
     var showTriageSheet by remember(doneState?.destFolderId) { mutableStateOf(false) }
     var lastTriageResult by remember(doneState?.destFolderId) { mutableStateOf<TriageBatchExecutionResult?>(null) }
     var undoBusy by remember(doneState?.destFolderId) { mutableStateOf(false) }
@@ -1832,6 +1832,24 @@ fun InventoryUnpackStatusBanner(
                     )
                 }
                 if (doneState != null && doneState.destFolderId != null) {
+                    lastTriageResult?.takeIf { it.failedCount > 0 }?.let { result ->
+                        Text(
+                            text = if (result.folderMoveFailed) {
+                                stringResource(R.string.core_notice_inv_move_folder_failed)
+                            } else {
+                                stringResource(R.string.world_action_error_request_failed)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = content,
+                        )
+                        if (result.folderMoveFailed && result.failedCount > 1) {
+                            Text(
+                                text = stringResource(R.string.world_action_error_request_failed),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = content,
+                            )
+                        }
+                    }
                     val triageCommand = lastTriageResult?.recordedUndoCommand
                     val canUndoTriage = triageCommand != null && undoState.peekUndo === triageCommand
                     val canOpenTriage = lastTriageResult == null ||
@@ -1890,7 +1908,7 @@ fun InventoryUnpackStatusBanner(
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedButton(
-                            onClick = { host.takeUnpackedBox(unconfirmed.boxLocalId) },
+                            onClick = { host.takeUnpackedBox(unconfirmed) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("inventory_unpack_banner_take_box"),
@@ -1952,7 +1970,7 @@ fun InventoryUnpackStatusBanner(
             confirmLabel = stringResource(R.string.social_info_delete_box),
             onConfirm = {
                 confirmDeleteUnpackedBox = false
-                host.deleteUnpackedBox(unconfirmedState.boxLocalId)
+                host.deleteUnpackedBox(unconfirmedState)
             },
             onDismiss = { confirmDeleteUnpackedBox = false },
             confirmTestTag = "inventory_unpack_delete_box_confirm",

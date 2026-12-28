@@ -443,7 +443,7 @@ fun shouldDockPipBoyTelemetryInRail(
     mergeHeaderIntoRail: Boolean,
     dividerThickness: Dp,
     fontScale: Float = 1f,
-    itemCount: Int = NavDestination.ALL_ITEMS.size,
+    itemCount: Int = NavDestination.PRIMARY_ITEMS.size,
 ): Boolean {
     if (!useStartRail) return false
     if (!availableRailHeight.isSpecified || !availableRailHeight.isFinite) return true

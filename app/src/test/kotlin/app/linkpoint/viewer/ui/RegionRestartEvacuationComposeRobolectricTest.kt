@@ -260,4 +260,60 @@ class RegionRestartEvacuationComposeRobolectricTest {
 
         assertEquals(landmarkAssetId, selectedForTeleport?.assetId)
     }
+
+    @Test
+    fun stickyRestartBannerRendersCapsuleBadgeWithoutAssertiveLiveRegionAnd48dpActions() {
+        val nowMs = AtomicLong(2_000_000L)
+        var teleportHomeCount = 0
+        var stayCount = 0
+        var dismissCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                RegionRestartCountdownBanner(
+                    restartState = RegionRestartState(
+                        regionName = "Caledon Oxbridge",
+                        restartAtMs = 2_000_000L + 125_000L, // 02:05
+                        rawMessage = "Region will restart in 2 minutes.",
+                        notificationId = "alert:banner:1",
+                        updatedAtMs = 2_000_000L,
+                    ),
+                    isConnected = true,
+                    onTeleportHome = { teleportHomeCount++ },
+                    onStay = { stayCount++ },
+                    onDismiss = { dismissCount++ },
+                    nowMsProvider = { nowMs.get() },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("region_restart_countdown_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("region_restart_banner_headline")
+            .assertTextContains("Caledon Oxbridge is restarting")
+        val _ = composeRule.onNodeWithTag("region_restart_banner_countdown")
+            .assertIsDisplayed()
+            .assertTextContains("02:05")
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
+
+        nowMs.addAndGet(1_000L)
+        composeRule.mainClock.advanceTimeBy(1_050L)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("region_restart_banner_countdown").assertTextContains("02:04")
+
+        val _ = composeRule.onNodeWithTag("region_restart_banner_teleport_home")
+            .assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("region_restart_banner_stay")
+            .assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("region_restart_banner_dismiss")
+            .assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertEquals(1, teleportHomeCount)
+        assertEquals(1, stayCount)
+        assertEquals(1, dismissCount)
+    }
 }

@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -798,7 +796,7 @@ internal fun MuteEntryCard(
                     ThemedInlineStatusBanner(
                         message = stringResource(R.string.shell_more_mute_all_channels_off),
                         tone = StatusBadgeTone.WARNING,
-                        icon = Icons.Filled.WarningAmber,
+                        icon = LinkpointIcons.Status.WarningAmber,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("blocked_all_channels_off_${entry.id}"),

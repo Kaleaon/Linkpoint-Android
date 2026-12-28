@@ -15,8 +15,8 @@ class NavigationLayoutProjectionMapperTest {
         val projection = NavigationLayoutSettings.DEFAULT.toProjection()
 
         assertEquals(NavDestination.COMPACT_ITEMS, projection.compactItems)
-        assertEquals(13, projection.wideItems.size)
-        assertEquals(NavDestination.ALL_ITEMS.toSet(), projection.wideItems.toSet())
+        assertEquals(6, projection.wideItems.size)
+        assertEquals(NavDestination.PRIMARY_ITEMS, projection.wideItems)
         assertEquals(NavDestination.MORE, projection.wideItems.last())
         assertEquals(NavDestination.COMPACT_PIVOT_ITEMS, projection.pivotItems)
         assertEquals(
@@ -26,12 +26,16 @@ class NavigationLayoutProjectionMapperTest {
     }
 
     @Test
-    fun allFourPresetsProjectAllThirteenDestinationsAndEnforceRecoveryFloors() {
+    fun allFourPresetsProjectExpectedWideDestinationsAndEnforceRecoveryFloors() {
         for (preset in NavigationLayoutPreset.entries) {
             val projection = preset.toSettings().toProjection()
 
-            assertEquals(13, projection.wideItems.size)
-            assertEquals(NavDestination.ALL_ITEMS.toSet(), projection.wideItems.toSet())
+            if (preset == NavigationLayoutPreset.DEFAULT) {
+                assertEquals(NavDestination.PRIMARY_ITEMS, projection.wideItems)
+            } else {
+                assertEquals(13, projection.wideItems.size)
+                assertEquals(NavDestination.ALL_ITEMS.toSet(), projection.wideItems.toSet())
+            }
             assertTrue(NavDestination.WORLD in projection.compactItems)
             assertTrue(NavDestination.MORE in projection.compactItems)
             assertTrue(NavDestination.WORLD in projection.wideItems)
