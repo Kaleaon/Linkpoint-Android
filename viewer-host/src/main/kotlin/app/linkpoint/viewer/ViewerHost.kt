@@ -1454,6 +1454,7 @@ class ViewerHost(
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
         tentativeAutoPlay = { prefs.mediaTentativeAutoPlay },
         mirrorScriptDebugToLocalChat = { prefs.scriptDebugMirrorToLocalChat },
+        mirrorObjectChatToLocalChat = { prefs.scriptDebugMirrorObjectChat },
         gesturesEnabled = { prefs.gesturesEnabled },
         defaultCreationPermissions = { defaultCreationPermissions.value },
         muteCacheStore = prefs.muteCacheStore,

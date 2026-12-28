@@ -100,6 +100,7 @@ class ViewerSession(
     internal val parcelMediaAutoPlayEnabled: () -> Boolean = { true },
     internal val tentativeAutoPlay: () -> Boolean = { true },
     internal val mirrorScriptDebugToLocalChat: () -> Boolean = { false },
+    internal val mirrorObjectChatToLocalChat: () -> Boolean = { true },
     internal val gesturesEnabled: () -> Boolean = { true },
     internal val defaultCreationPermissions: () -> DefaultCreationPermissions = { DefaultCreationPermissions.DEFAULT },
     internal val muteCacheStore: MuteCacheStore = InMemoryMuteCacheStore(),

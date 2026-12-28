@@ -921,7 +921,7 @@ internal fun ViewerSession.resetSessionState() {
     _resolvedLures.value = emptyList()
     _dialogs.value = emptyList()
     clearDialogHistoryAndMacros(fromDisconnect = true)
-    _scriptDebugState.value = scriptDebugStore.clearAll()
+    _scriptDebugState.value = scriptDebugStore.clearAll(clearHistory = true)
     overheadChatBuffer.clear()
     scene.clear()
     heightmap.clear()

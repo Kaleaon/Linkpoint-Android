@@ -69,7 +69,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             }
             // RLVa owner-say interception (sourceType 2 = object, chatType 8 = owner say).
             val selfId = agentIdBacking
-            if (m.sourceType == 2 && m.chatType == 8 && rlva.enabled &&
+            if (m.sourceType == 2 && m.chatType == ChatType.OWNER && rlva.enabled &&
                 rlva.isRlvaCommand(m.message) && selfId != null
             ) {
                 val ownerAuthorized = rlva.isAuthorizedOwner(m.ownerId, selfId)
@@ -112,14 +112,14 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             // Lovense OwnerSay interception (opt-in, disabled by default): a recognized
             // command from a trusted/approved object is handled by the bridge and kept
             // out of chat; anything else falls through as ordinary object chat.
-            if (m.sourceType == 2 && m.chatType == 8 &&
+            if (m.sourceType == 2 && m.chatType == ChatType.OWNER &&
                 lovense.handleOwnerSay(m.sourceId, m.fromName, m.ownerId, "", m.message)
             ) {
                 return
             }
             // Firestorm/Linkpoint LSL Client Bridge OwnerSay interception: owner-verified
             // bridge protocol frames update bridge state and are filtered out of local chat.
-            if (m.sourceType == 2 && m.chatType == 8 &&
+            if (m.sourceType == 2 && m.chatType == ChatType.OWNER &&
                 lslBridge.handleOwnerSay(m.sourceId, m.fromName, m.ownerId, m.message)
             ) {
                 return
@@ -145,6 +145,8 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                         position = pos,
                         message = m.message,
                         timestampMs = nowMs,
+                        kind = ScriptDebugMessageKind.DEBUG_ERROR,
+                        chatType = m.chatType,
                     ),
                 )
                 if (mirrorScriptDebugToLocalChat()) {
@@ -167,6 +169,42 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             }
             if (RlvaChatFilter.evaluateIncoming(rlva, m.sourceType, m.sourceId, m.message) == RlvaIncomingChatDecision.DROP) return
             if (m.sourceType == 1) noteLocalTypingPeer(m.sourceId, m.fromName, typing = false)
+            val isObjectChat = m.sourceType == 2 &&
+                m.chatType != ChatType.START_TYPING &&
+                m.chatType != ChatType.STOP_TYPING
+            if (isObjectChat) {
+                val nowMs = clock()
+                val pos = Vec3(
+                    m.position.getOrElse(0) { 0f },
+                    m.position.getOrElse(1) { 0f },
+                    m.position.getOrElse(2) { 0f },
+                )
+                val resolvedName = m.fromName.trim().ifEmpty {
+                    names[m.sourceId]?.trim()?.ifEmpty { null } ?: "Object"
+                }
+                val ownerUuid = m.ownerId.takeIf { it != MuteListCodec.NULL_UUID }
+                val messageKind = if (m.chatType == ChatType.OWNER) {
+                    ScriptDebugMessageKind.OWNER_SAY
+                } else {
+                    ScriptDebugMessageKind.OBJECT_CHAT
+                }
+                _scriptDebugState.value = scriptDebugStore.record(
+                    ScriptDebugEntry(
+                        id = nextId(),
+                        objectId = m.sourceId,
+                        objectName = resolvedName,
+                        ownerId = ownerUuid,
+                        position = pos,
+                        message = m.message,
+                        timestampMs = nowMs,
+                        kind = messageKind,
+                        chatType = m.chatType,
+                    ),
+                )
+                if (!mirrorObjectChatToLocalChat()) {
+                    return
+                }
+            }
             val _ = appendLiveChat { chatEntryId ->
                 val chatTimestampMs = clock()
                 if (m.sourceType != 0 &&

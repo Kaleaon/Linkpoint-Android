@@ -1062,7 +1062,8 @@ object WorldLabelProjector {
 
         val candidates = ArrayList<ProjectedScriptErrorBadge>(groups.size.coerceAtMost(maxBadges))
         for (group in groups) {
-            if (group.entries.isEmpty()) continue
+            val errorCount = group.errorCount
+            if (errorCount <= 0) continue
             val obj = scene.findByFullId(group.objectId) ?: continue
             if (obj.isAvatar) continue
             if (obj.localId == selfLocalId) continue
@@ -1115,7 +1116,7 @@ object WorldLabelProjector {
             candidates += ProjectedScriptErrorBadge(
                 objectId = group.objectId,
                 objectName = group.objectName,
-                errorCount = group.entries.size,
+                errorCount = errorCount,
                 screenX = projected.x,
                 screenY = projected.y,
                 distanceMeters = sqrt(distSq),
