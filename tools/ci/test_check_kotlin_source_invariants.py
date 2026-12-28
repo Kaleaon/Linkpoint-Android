@@ -3139,6 +3139,18 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         manifest, errors = load_ui_token_exemption_manifest(repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH)
         self.assertEqual(errors, [])
         self.assertEqual(manifest.schema_version, 1)
+        self.assertEqual(
+            manifest.ui_kotlin_source_roots,
+            (
+                "app/src/main/kotlin/app/linkpoint/viewer/ui",
+                "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui",
+                "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
+                "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
+                "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
+            ),
+        )
+        for rel_root in manifest.ui_kotlin_source_roots:
+            self.assertTrue((repo_root / rel_root).is_dir(), f"Missing UI root: {rel_root}")
         for rel_path in manifest.tracked_live_regression_budgets:
             self.assertTrue((repo_root / rel_path).is_file(), f"Missing tracked budget file: {rel_path}")
         for rel_ui in manifest.core_chrome_wrapper_files | manifest.verified_container_alpha_exemption_files:
@@ -3829,6 +3841,100 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ),
             [],
         )
+
+    def test_viewer_ui_state_lcars_token_violations_fail_check_repo(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            app_ui = tmp_root / "app/src/main/kotlin/app/linkpoint/viewer/ui"
+            app_ui.mkdir(parents=True)
+            (app_ui / "Clean.kt").write_text("package app.linkpoint.viewer.ui\n", encoding="utf-8")
+
+            state_ui = tmp_root / "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui"
+            state_ui.mkdir(parents=True)
+            (state_ui / "LcarsRegressed.kt").write_text(
+                "\n".join(
+                    [
+                        "package app.linkpoint.viewer.ui",
+                        "fun LcarsChip(chrome: NavChrome) {",
+                        "    when (chrome) {",
+                        "        NavChrome.LCARS_CONSOLE -> {",
+                        "            val shape = RoundedCornerShape(12.dp)",
+                        "            val weight = FontWeight.Black",
+                        "        }",
+                        "    }",
+                        "}",
+                        "",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+
+            violations, ui_count, _ = check_repo(tmp_root)
+            self.assertEqual(ui_count, 2)
+            state_rel = "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/LcarsRegressed.kt"
+            self.assertTrue(
+                any(state_rel in v and "RoundedCornerShape" in v for v in violations),
+                msg=f"Expected RoundedCornerShape violation in viewer-ui-state, got: {violations}",
+            )
+            self.assertTrue(
+                any(state_rel in v and "FontWeight" in v for v in violations),
+                msg=f"Expected FontWeight violation in viewer-ui-state, got: {violations}",
+            )
+
+    def test_unregistered_ui_source_root_fails_completeness_invariant(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            app_ui = tmp_root / "app/src/main/kotlin/app/linkpoint/viewer/ui"
+            app_ui.mkdir(parents=True)
+            (app_ui / "Clean.kt").write_text("package app.linkpoint.viewer.ui\n", encoding="utf-8")
+
+            extra_ui = tmp_root / "viewer-extra/src/main/kotlin/app/linkpoint/viewer/ui"
+            extra_ui.mkdir(parents=True)
+            (extra_ui / "Extra.kt").write_text("package app.linkpoint.viewer.ui\n", encoding="utf-8")
+
+            violations, _, _ = check_repo(tmp_root)
+            self.assertTrue(
+                any(
+                    "viewer-extra/src/main/kotlin/app/linkpoint/viewer/ui" in v
+                    and "ui_kotlin_source_roots" in v
+                    for v in violations
+                ),
+                msg=f"Expected unregistered UI source root violation, got: {violations}",
+            )
+
+    def test_duplicate_relative_filenames_across_ui_modules_are_both_scanned(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            app_comp = tmp_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/components"
+            theme_comp = tmp_root / "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components"
+            app_comp.mkdir(parents=True)
+            theme_comp.mkdir(parents=True)
+
+            (app_comp / "XmbSilkWaveMath.kt").write_text(
+                "package app.linkpoint.viewer.ui.components\nval appBad = Color(0xFF123456)\n",
+                encoding="utf-8",
+            )
+            (theme_comp / "XmbSilkWaveMath.kt").write_text(
+                "package app.linkpoint.viewer.ui.components\nval themeBad = Color(0xFF654321)\n",
+                encoding="utf-8",
+            )
+
+            violations, ui_count, _ = check_repo(tmp_root)
+            self.assertEqual(ui_count, 2)
+            self.assertTrue(
+                any(
+                    "app/src/main/kotlin/app/linkpoint/viewer/ui/components/XmbSilkWaveMath.kt" in v
+                    for v in violations
+                ),
+                msg=f"Expected app XmbSilkWaveMath.kt violation without overwrite, got: {violations}",
+            )
+            self.assertTrue(
+                any(
+                    "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/XmbSilkWaveMath.kt" in v
+                    for v in violations
+                ),
+                msg=f"Expected viewer-theme XmbSilkWaveMath.kt violation, got: {violations}",
+            )
 
     # --- Invariant 22: Duplicate Kotlin paths across :app and library modules ---
 
