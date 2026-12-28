@@ -14,7 +14,7 @@ material {
     refractionMode : screenspace,
     refractionType : solid,
     doubleSided : false,
-    postLightingBlending : add,
+    postLightingBlending : transparent,
     specularAntiAliasing : true,
     variantFilter : [ stereo, fog ],
     parameters : [
@@ -83,26 +83,22 @@ fragment {
         }
         material.emissive = vec4(emissive, 1.0);
 //!include pbr_lit_normal_and_post.glsl
-        // Aerial and water fog for refractive PBR: scale diffuse baseColor, emissive,
-        // and postAdd by transmittance without touching material.reflectance
-        // (mutually exclusive with material.ior), then add fog in-scatter via
-        // postLightingColor (alpha 0.0 under postLightingBlending : add).
-        vec3 waterFogAdd = vec3(0.0);
+        // Aerial and water fog for refractive PBR: apply through Filament's
+        // postLightingBlending : transparent (`post.rgb + lit.rgb * (1 - post.a)`)
+        // so the full post-lighting output (including material.transmission and
+        // Fresnel reflections from material.ior) is attenuated uniformly before
+        // adding fog in-scatter, without touching material.reflectance.
         vec3 fragPos = getWorldPosition();
+        float exposure = getExposure();
         if (fragPos.z > materialParams.uWaterHeight) {
 //!include pbr_aerial_fog.glsl
-            float aerialTrans = 1.0 - fogFactor;
-            material.baseColor.rgb *= aerialTrans;
-            material.emissive.rgb *= aerialTrans;
-            postAdd *= aerialTrans;
-            waterFogAdd = fogColor * fogFactor;
+            material.postLightingColor = vec4((postAdd * (1.0 - fogFactor) + fogColor * fogFactor) * exposure, fogFactor);
         } else {
 //!include pbr_water_fog.glsl
-            material.baseColor.rgb *= D;
-            material.emissive.rgb *= D;
-            postAdd *= D;
-            waterFogAdd = srgbToLinear(materialParams.uWaterFogColor) * L;
+            material.postLightingColor = vec4(
+                (postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L) * exposure,
+                clamp(1.0 - D, 0.0, 1.0)
+            );
         }
-        material.postLightingColor = vec4((postAdd + waterFogAdd) * getExposure(), 0.0);
     }
 }

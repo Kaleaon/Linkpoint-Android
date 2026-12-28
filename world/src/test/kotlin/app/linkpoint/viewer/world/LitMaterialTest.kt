@@ -1270,7 +1270,7 @@ class LitMaterialTest {
             assertEquals("$name must use solid refractionType", "solid", parsed.refractionType)
             assertEquals("$name must omit screenspace reflections", "default", parsed.reflections)
             assertTrue("$name must enable specularAntiAliasing", parsed.specularAntiAliasing)
-            assertEquals("$name must preserve add postLightingBlending", "add", parsed.postLightingBlending)
+            assertEquals("$name must preserve transparent postLightingBlending", "transparent", parsed.postLightingBlending)
         }
 
         val subsurfaceLitMaterials = mapOf(
@@ -1881,8 +1881,8 @@ class LitMaterialTest {
 
     @Test
     fun extendedPbrAndRefractShadersIncludeAerialFogAboveWater() {
-        val transparentExtMats = listOf("prim_lit_ext.mat", "prim_lit_ext_mask.mat")
-        val additiveMats = listOf("prim_lit_ext_blend.mat", "prim_lit_refract.mat")
+        val transparentExtMats = listOf("prim_lit_ext.mat", "prim_lit_ext_mask.mat", "prim_lit_refract.mat")
+        val additiveMats = listOf("prim_lit_ext_blend.mat")
         for (name in transparentExtMats + additiveMats) {
             val src = mat(name)
             val parsed = MatFileParser.parse(src)
@@ -1917,11 +1917,16 @@ class LitMaterialTest {
         )
         val refractSrc = mat("prim_lit_refract.mat")
         assertTrue(
-            "prim_lit_refract.mat must scale baseColor, emissive, and postAdd by aerialTrans",
-            refractSrc.contains("material.baseColor.rgb *= aerialTrans;") &&
-                refractSrc.contains("material.emissive.rgb *= aerialTrans;") &&
-                refractSrc.contains("postAdd *= aerialTrans;") &&
-                refractSrc.contains("waterFogAdd = fogColor * fogFactor;"),
+            "prim_lit_refract.mat must composite underwater fog via postLightingColor transparent blend",
+            refractSrc.contains("(postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L) * exposure,") &&
+                refractSrc.contains("clamp(1.0 - D, 0.0, 1.0)"),
+        )
+        assertFalse(
+            "prim_lit_refract.mat must not double-attenuate baseColor or emissive in aerial or water fog",
+            refractSrc.contains("material.baseColor.rgb *= aerialTrans;") ||
+                refractSrc.contains("material.emissive.rgb *= aerialTrans;") ||
+                refractSrc.contains("material.baseColor.rgb *= D;") ||
+                refractSrc.contains("material.emissive.rgb *= D;"),
         )
         assertFalse(
             "prim_lit_refract.mat must not scale material.reflectance in fog (Filament rejects reflectance with ior)",

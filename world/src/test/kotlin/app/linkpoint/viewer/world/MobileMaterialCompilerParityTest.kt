@@ -281,7 +281,7 @@ class MobileMaterialCompilerParityTest {
         assertEquals("opaque", parsed.blending)
         assertFalse("prim_lit_refract.mat must keep doubleSided : false", parsed.doubleSided)
         assertTrue("prim_lit_refract.mat must enable specularAntiAliasing", parsed.specularAntiAliasing)
-        assertEquals("add", parsed.postLightingBlending)
+        assertEquals("transparent", parsed.postLightingBlending)
         assertEquals("screenspace", parsed.refractionMode)
         assertEquals("solid", parsed.refractionType)
 
@@ -290,6 +290,7 @@ class MobileMaterialCompilerParityTest {
                 name : prim_lit_refract,
                 shadingModel : lit,
                 blending : opaque,
+                postLightingBlending : transparent,
                 refractionMode : screenspace,
                 refractionType : solid
             }
@@ -297,11 +298,14 @@ class MobileMaterialCompilerParityTest {
         """.trimIndent()
         val thinSrc = baseSrc.replace("refractionType : solid", "refractionType : thin")
         val noRefractSrc = baseSrc.replace("refractionMode : screenspace", "refractionMode : none")
+        val addPostBlendSrc = baseSrc.replace("postLightingBlending : transparent", "postLightingBlending : add")
         val baseKey = MobileMaterialCompiler.cacheFileName("prim_lit_refract", MaterialTargetApi.OPENGL.name, baseSrc)
         val thinKey = MobileMaterialCompiler.cacheFileName("prim_lit_refract", MaterialTargetApi.OPENGL.name, thinSrc)
         val noRefractKey = MobileMaterialCompiler.cacheFileName("prim_lit_refract", MaterialTargetApi.OPENGL.name, noRefractSrc)
+        val addPostBlendKey = MobileMaterialCompiler.cacheFileName("prim_lit_refract", MaterialTargetApi.OPENGL.name, addPostBlendSrc)
         assertNotEquals("Changing refractionType must invalidate filamat_cache filename", baseKey, thinKey)
         assertNotEquals("Changing refractionMode must invalidate filamat_cache filename", baseKey, noRefractKey)
+        assertNotEquals("Changing postLightingBlending must invalidate filamat_cache filename", baseKey, addPostBlendKey)
     }
 
     @Test
