@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -1783,5 +1784,317 @@ class PspXmbShellAccessibilityRobolectricTest {
             secondPivotDest,
             selectedDestination,
         )
+    }
+
+    @Test
+    fun standardRailBadgedTabIconsStayUnclippedAcrossBadgeCountsAndFontScales() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var fontScale by mutableFloatStateOf(1.0f)
+        var badgeCount by mutableIntStateOf(1)
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PSP_XMB) {
+                    Box(Modifier.width(960.dp).height(720.dp)) {
+                        PspXmbShell(
+                            state = ShellChromeState(
+                                title = "World",
+                                subtitle = "Region",
+                                balance = "L$ 0",
+                                isWide = true,
+                                viewportWidthDp = 960.dp,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                destinationBadges = mapOf(
+                                    NavDestination.WORLD to badgeCount,
+                                    NavDestination.CHAT to badgeCount,
+                                ),
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = selected,
+                                onSelectDestination = { selected = it },
+                                layout = LayoutPacks.PSP_XMB,
+                            ),
+                        ) {
+                            Text("Content")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (scale in listOf(1.0f, 1.3f)) {
+            for (count in listOf(1, 12, 120)) {
+                composeRule.runOnIdle {
+                    fontScale = scale
+                    badgeCount = count
+                }
+                composeRule.waitForIdle()
+
+                val railBounds = composeRule.onNodeWithTag("shell_psp_xmb_rail").getUnclippedBoundsInRoot()
+                for (dest in listOf(NavDestination.WORLD, NavDestination.CHAT)) {
+                    val tabInteraction = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+                    val _ = tabInteraction.performScrollTo()
+                    composeRule.waitForIdle()
+                    val _ = tabInteraction.assertWidthIsAtLeast(48.dp)
+                    val _ = tabInteraction.assertHeightIsAtLeast(48.dp)
+                    val tabBounds = tabInteraction.getUnclippedBoundsInRoot()
+                    val iconContainerBounds = composeRule
+                        .onNodeWithTag("nav_tab_icon_${dest.testTagKey}", useUnmergedTree = true)
+                        .getUnclippedBoundsInRoot()
+                    val glyphBounds = composeRule
+                        .onNodeWithTag("nav_tab_icon_glyph_${dest.testTagKey}", useUnmergedTree = true)
+                        .getUnclippedBoundsInRoot()
+                    val badgeBounds = composeRule
+                        .onNodeWithTag("nav_tab_badge_${dest.testTagKey}", useUnmergedTree = true)
+                        .getUnclippedBoundsInRoot()
+                    val context = "standard rail ${dest.name} (active=${dest == selected}, badge=$count, fontScale=$scale)"
+
+                    assertTrue(
+                        "$context glyph ($glyphBounds) must stay inside icon container ($iconContainerBounds) without negative horizontal offset",
+                        glyphBounds.left >= iconContainerBounds.left - 0.5.dp &&
+                            glyphBounds.right <= iconContainerBounds.right + 0.5.dp,
+                    )
+                    assertTrue(
+                        "$context glyph ($glyphBounds) must stay inside tab ($tabBounds) and rail ($railBounds)",
+                        glyphBounds.left >= tabBounds.left - 0.5.dp &&
+                            glyphBounds.right <= tabBounds.right + 0.5.dp &&
+                            glyphBounds.top >= tabBounds.top - 0.5.dp &&
+                            glyphBounds.bottom <= tabBounds.bottom + 0.5.dp &&
+                            glyphBounds.left >= railBounds.left - 0.5.dp &&
+                            glyphBounds.right <= railBounds.right + 0.5.dp,
+                    )
+                    assertTrue(
+                        "$context badge ($badgeBounds) must stay inside tab ($tabBounds) and rail ($railBounds)",
+                        badgeBounds.left >= tabBounds.left - 0.5.dp &&
+                            badgeBounds.right <= tabBounds.right + 0.5.dp &&
+                            badgeBounds.top >= tabBounds.top - 0.5.dp &&
+                            badgeBounds.bottom <= tabBounds.bottom + 0.5.dp &&
+                            badgeBounds.left >= railBounds.left - 0.5.dp &&
+                            badgeBounds.right <= railBounds.right + 0.5.dp,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun compressedRailBadgedTabIconsAndLabelsFitInsideRailAcrossBadgeCountsAndFontScales() {
+        RuntimeEnvironment.setQualifiers("w840dp-h412dp")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var fontScale by mutableFloatStateOf(1.0f)
+        var badgeCount by mutableIntStateOf(1)
+        val selected = NavDestination.WORLD
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PSP_XMB) {
+                    Box(Modifier.width(840.dp).height(412.dp)) {
+                        PspXmbShell(
+                            state = ShellChromeState(
+                                title = "World",
+                                subtitle = "Region",
+                                balance = "L$ 0",
+                                isWide = true,
+                                isCompactHeight = true,
+                                viewportWidthDp = 840.dp,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                destinationBadges = mapOf(
+                                    NavDestination.WORLD to badgeCount,
+                                    NavDestination.CHAT to badgeCount,
+                                ),
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = selected,
+                                onSelectDestination = {},
+                                layout = LayoutPacks.PSP_XMB,
+                            ),
+                        ) {
+                            Text("Content")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val railFitMetrics = composeRule
+            .onNode(
+                SemanticsMatcher.keyIsDefined(ShellRailFitMetricsKey) and
+                    hasAnyAncestor(hasTestTag("shell_psp_xmb_rail")),
+            )
+            .fetchSemanticsNode()
+            .config[ShellRailFitMetricsKey]
+        assertTrue(
+            "Precondition: compact-height 412dp PSP XMB rail must enter compressed mode (compressionPass=${railFitMetrics.compressionPass})",
+            railFitMetrics.compressionPass > 0,
+        )
+
+        for (scale in listOf(1.0f, 1.3f)) {
+            for (count in listOf(1, 12, 120)) {
+                composeRule.runOnIdle {
+                    fontScale = scale
+                    badgeCount = count
+                }
+                composeRule.waitForIdle()
+
+                val railBounds = composeRule.onNodeWithTag("shell_psp_xmb_rail").getUnclippedBoundsInRoot()
+                for (dest in listOf(NavDestination.WORLD, NavDestination.CHAT)) {
+                    val tabInteraction = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+                    val _ = tabInteraction.performScrollTo()
+                    composeRule.waitForIdle()
+                    val _ = tabInteraction.assertWidthIsAtLeast(48.dp)
+                    val _ = tabInteraction.assertHeightIsAtLeast(48.dp)
+                    val tabBounds = tabInteraction.getUnclippedBoundsInRoot()
+                    val iconContainerBounds = composeRule
+                        .onNodeWithTag("nav_tab_icon_${dest.testTagKey}", useUnmergedTree = true)
+                        .getUnclippedBoundsInRoot()
+                    val glyphBounds = composeRule
+                        .onNodeWithTag("nav_tab_icon_glyph_${dest.testTagKey}", useUnmergedTree = true)
+                        .getUnclippedBoundsInRoot()
+                    val badgeBounds = composeRule
+                        .onNodeWithTag("nav_tab_badge_${dest.testTagKey}", useUnmergedTree = true)
+                        .getUnclippedBoundsInRoot()
+                    val labelInteraction = composeRule
+                        .onNodeWithTag("nav_tab_label_${dest.testTagKey}", useUnmergedTree = true)
+                    val _ = labelInteraction.assertIsDisplayed()
+                    val labelBounds = labelInteraction.getUnclippedBoundsInRoot()
+                    val context = "compressed rail ${dest.name} (active=${dest == selected}, badge=$count, fontScale=$scale)"
+
+                    assertTrue(
+                        "$context glyph ($glyphBounds) must stay inside icon container ($iconContainerBounds) without negative horizontal offset",
+                        glyphBounds.left >= iconContainerBounds.left - 0.5.dp &&
+                            glyphBounds.right <= iconContainerBounds.right + 0.5.dp,
+                    )
+                    assertTrue(
+                        "$context glyph ($glyphBounds) must stay inside tab ($tabBounds) and rail ($railBounds)",
+                        glyphBounds.left >= tabBounds.left - 0.5.dp &&
+                            glyphBounds.right <= tabBounds.right + 0.5.dp &&
+                            glyphBounds.top >= tabBounds.top - 0.5.dp &&
+                            glyphBounds.bottom <= tabBounds.bottom + 0.5.dp &&
+                            glyphBounds.left >= railBounds.left - 0.5.dp &&
+                            glyphBounds.right <= railBounds.right + 0.5.dp,
+                    )
+                    assertTrue(
+                        "$context badge ($badgeBounds) must stay inside tab ($tabBounds) and rail ($railBounds)",
+                        badgeBounds.left >= tabBounds.left - 0.5.dp &&
+                            badgeBounds.right <= tabBounds.right + 0.5.dp &&
+                            badgeBounds.top >= tabBounds.top - 0.5.dp &&
+                            badgeBounds.bottom <= tabBounds.bottom + 0.5.dp &&
+                            badgeBounds.left >= railBounds.left - 0.5.dp &&
+                            badgeBounds.right <= railBounds.right + 0.5.dp,
+                    )
+                    assertTrue(
+                        "$context label ($labelBounds) must stay inside tab ($tabBounds) and rail ($railBounds)",
+                        labelBounds.left >= tabBounds.left - 0.5.dp &&
+                            labelBounds.right <= tabBounds.right + 0.5.dp &&
+                            labelBounds.top >= tabBounds.top - 0.5.dp &&
+                            labelBounds.bottom <= tabBounds.bottom + 0.5.dp &&
+                            labelBounds.left >= railBounds.left - 0.5.dp &&
+                            labelBounds.right <= railBounds.right + 0.5.dp,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun bottomCrossbarBadgedTabIconsStayUnclippedAcrossBadgeCountsAndFontScales() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var fontScale by mutableFloatStateOf(1.0f)
+        var badgeCount by mutableIntStateOf(1)
+        val selected = NavDestination.WORLD
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PSP_XMB) {
+                    Box(Modifier.width(360.dp).height(720.dp)) {
+                        PspXmbShell(
+                            state = ShellChromeState(
+                                title = "World",
+                                subtitle = "Region",
+                                balance = "L$ 0",
+                                isWide = false,
+                                viewportWidthDp = 360.dp,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                destinationBadges = mapOf(
+                                    NavDestination.WORLD to badgeCount,
+                                    NavDestination.CHAT to badgeCount,
+                                ),
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = selected,
+                                onSelectDestination = {},
+                                layout = LayoutPacks.PSP_XMB,
+                            ),
+                        ) {
+                            Text("Content")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (scale in listOf(1.0f, 1.3f)) {
+            for (count in listOf(1, 12, 120)) {
+                composeRule.runOnIdle {
+                    fontScale = scale
+                    badgeCount = count
+                }
+                composeRule.waitForIdle()
+
+                val crossbarBounds = composeRule.onNodeWithTag("shell_psp_xmb_crossbar").getUnclippedBoundsInRoot()
+                for (dest in listOf(NavDestination.WORLD, NavDestination.CHAT)) {
+                    val tabInteraction = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+                    val _ = tabInteraction.assertWidthIsAtLeast(48.dp)
+                    val _ = tabInteraction.assertHeightIsAtLeast(48.dp)
+                    val tabBounds = tabInteraction.getUnclippedBoundsInRoot()
+                    val glyphBounds = composeRule
+                        .onNodeWithTag("nav_tab_icon_glyph_${dest.testTagKey}", useUnmergedTree = true)
+                        .getUnclippedBoundsInRoot()
+                    val badgeBounds = composeRule
+                        .onNodeWithTag("nav_tab_badge_${dest.testTagKey}", useUnmergedTree = true)
+                        .getUnclippedBoundsInRoot()
+                    val context = "bottom crossbar ${dest.name} (active=${dest == selected}, badge=$count, fontScale=$scale)"
+
+                    assertTrue(
+                        "$context glyph ($glyphBounds) must stay inside tab ($tabBounds) and crossbar ($crossbarBounds)",
+                        glyphBounds.left >= tabBounds.left - 0.5.dp &&
+                            glyphBounds.right <= tabBounds.right + 0.5.dp &&
+                            glyphBounds.top >= tabBounds.top - 0.5.dp &&
+                            glyphBounds.bottom <= tabBounds.bottom + 0.5.dp &&
+                            glyphBounds.left >= crossbarBounds.left - 0.5.dp &&
+                            glyphBounds.right <= crossbarBounds.right + 0.5.dp,
+                    )
+                    assertTrue(
+                        "$context badge ($badgeBounds) must stay inside tab ($tabBounds) and crossbar ($crossbarBounds)",
+                        badgeBounds.left >= tabBounds.left - 0.5.dp &&
+                            badgeBounds.right <= tabBounds.right + 0.5.dp &&
+                            badgeBounds.top >= tabBounds.top - 0.5.dp &&
+                            badgeBounds.bottom <= tabBounds.bottom + 0.5.dp &&
+                            badgeBounds.left >= crossbarBounds.left - 0.5.dp &&
+                            badgeBounds.right <= crossbarBounds.right + 0.5.dp,
+                    )
+                }
+            }
+        }
     }
 }

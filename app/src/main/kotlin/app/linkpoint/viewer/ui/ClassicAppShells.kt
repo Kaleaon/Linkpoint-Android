@@ -1722,32 +1722,25 @@ internal fun PspXmbShell(
                             isCompressed = isCompressed,
                             modifier = itemModifier,
                             icon = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(
-                                            if (isCompressed) {
-                                                if (active) 24.dp else 20.dp
-                                            } else {
-                                                if (active) 32.dp else 24.dp
-                                            },
-                                        )
-                                        .clip(activeHaloShape)
-                                        .background(if (active) cs.primary.copy(alpha = 0.24f) else Color.Transparent),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    ShellBadgedTabIcon(
-                                        destination = dest,
-                                        badgeCount = state.badgeCount(dest),
-                                        tint = if (active) chromeColors.accentForeground else chromeColors.secondaryForeground,
-                                        modifier = Modifier.testTag("nav_tab_icon_${dest.testTagKey}"),
-                                        iconSize = if (isCompressed) {
-                                            if (active) 18.dp else 16.dp
-                                        } else {
-                                            if (active) 24.dp else 19.dp
-                                        },
-                                        active = active,
-                                    )
-                                }
+                                PspXmbBadgedTabIcon(
+                                    destination = dest,
+                                    badgeCount = state.badgeCount(dest),
+                                    tint = if (active) chromeColors.accentForeground else chromeColors.secondaryForeground,
+                                    haloSize = if (isCompressed) {
+                                        if (active) 24.dp else 20.dp
+                                    } else {
+                                        if (active) 32.dp else 24.dp
+                                    },
+                                    iconSize = if (isCompressed) {
+                                        if (active) 18.dp else 16.dp
+                                    } else {
+                                        if (active) 24.dp else 19.dp
+                                    },
+                                    active = active,
+                                    haloShape = activeHaloShape,
+                                    haloColor = cs.primary.copy(alpha = 0.24f),
+                                    iconModifier = Modifier.testTag("nav_tab_icon_${dest.testTagKey}"),
+                                )
                             },
                             label = {
                                 Text(
@@ -1970,21 +1963,16 @@ internal fun PspXmbShell(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(if (active) 32.dp else 24.dp)
-                                            .clip(activeHaloShape)
-                                            .background(if (active) cs.primary.copy(alpha = 0.24f) else Color.Transparent),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        ShellBadgedTabIcon(
-                                            destination = dest,
-                                            badgeCount = state.badgeCount(dest),
-                                            tint = if (active) chromeColors.accentForeground else chromeColors.secondaryForeground,
-                                            iconSize = if (active) 22.dp else 18.dp,
-                                            active = active,
-                                        )
-                                    }
+                                    PspXmbBadgedTabIcon(
+                                        destination = dest,
+                                        badgeCount = state.badgeCount(dest),
+                                        tint = if (active) chromeColors.accentForeground else chromeColors.secondaryForeground,
+                                        haloSize = if (active) 32.dp else 24.dp,
+                                        iconSize = if (active) 22.dp else 18.dp,
+                                        active = active,
+                                        haloShape = activeHaloShape,
+                                        haloColor = cs.primary.copy(alpha = 0.24f),
+                                    )
                                     Text(
                                         text = localizedTabLabel(dest),
                                         style = MaterialTheme.typography.labelSmall,
@@ -2002,6 +1990,41 @@ internal fun PspXmbShell(
                 content = content,
             )
         }
+    }
+}
+
+@Composable
+private fun PspXmbBadgedTabIcon(
+    destination: NavDestination,
+    badgeCount: Int,
+    tint: Color,
+    haloSize: Dp,
+    iconSize: Dp,
+    active: Boolean,
+    haloShape: Shape,
+    haloColor: Color,
+    iconModifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = Modifier.defaultMinSize(minWidth = haloSize, minHeight = haloSize),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (active) {
+            Box(
+                modifier = Modifier
+                    .size(haloSize)
+                    .clip(haloShape)
+                    .background(haloColor),
+            )
+        }
+        ShellBadgedTabIcon(
+            destination = destination,
+            badgeCount = badgeCount,
+            tint = tint,
+            modifier = iconModifier,
+            iconSize = iconSize,
+            active = active,
+        )
     }
 }
 
