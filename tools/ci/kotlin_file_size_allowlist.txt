@@ -35,7 +35,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt 2646
 app/src/main/kotlin/app/linkpoint/viewer/ui/SoundRadarOverlay.kt 2468
 app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt 2767
 app/src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt 2243
-app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt 2692
+app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt 2515
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheet.kt 2848
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt 2899
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt 2207
@@ -65,11 +65,8 @@ viewer-data/src/main/kotlin/app/linkpoint/viewer/data/OfflineOutboxStore.kt 2297
 viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt 11394
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt 7502
 world/src/main/kotlin/app/linkpoint/viewer/world/ArSpatialInspectorRenderer.kt 2370
-world/src/main/kotlin/app/linkpoint/viewer/world/OfflineDressingRoomRenderer.kt 2918
-world/src/main/kotlin/app/linkpoint/viewer/world/SnapshotCapture.kt 2880
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderOptimization.kt 2494
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererFrameLoopDelegate.kt 2493
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesDrawList.kt 2733
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesPostBloomPass.kt 2561
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesTextureCache.kt 2530
-world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedAvatarPoseCoordinator.kt 2792

@@ -15,6 +15,8 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -43,6 +45,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -95,6 +98,34 @@ class StarterAvatarsPickerRobolectricTest {
             categoryLabel = "People",
         ),
     )
+
+    @Test
+    fun prefetchDrainsAllBatchesWithoutRequiringFolderIdChanges() = runBlocking {
+        val ids = (1L..28L).map { UUID(0, it) }
+        val loaded = mutableSetOf(ids.first())
+        val requests = mutableListOf<List<UUID>>()
+        val error = prefetchStarterFolderBatches(ids, { loaded }) { batch ->
+            requests += batch
+            loaded += batch
+            null
+        }
+        assertEquals(null, error)
+        assertEquals(ids.drop(1), requests.flatten())
+        assertTrue(requests.all { it.size <= 12 })
+        assertEquals(ids.toSet(), loaded)
+    }
+
+    @Test
+    fun prefetchStopsAfterVisibleFailureInsteadOfSpinning() = runBlocking {
+        val ids = (1L..28L).map { UUID(0, it) }
+        var calls = 0
+        val error = prefetchStarterFolderBatches(ids, { emptySet() }) {
+            calls++
+            "Unavailable"
+        }
+        assertEquals("Unavailable", error)
+        assertEquals(1, calls)
+    }
 
     @Test
     fun filterStarterOutfitsFiltersByCategoryAndSearchQuery() {
@@ -160,12 +191,18 @@ class StarterAvatarsPickerRobolectricTest {
         assertTrue(composeRule.onAllNodesWithTag("outfit_remove_$aidenId").fetchSemanticsNodes().isEmpty())
 
         // Category chip filtering hides non-matching cards.
-        val _ = composeRule.onNodeWithTag("starters_category_chip_classic").assertHeightIsAtLeast(48.dp).performClick()
+        val _ = composeRule.onNodeWithTag("starters_category_chip_all").assertIsSelected()
+        val classicChip = composeRule.onNodeWithTag("starters_category_chip_classic")
+        val _ = classicChip.assertHeightIsAtLeast(48.dp).assertIsNotSelected().performClick()
+        val _ = classicChip.assertIsSelected()
+        val _ = composeRule.onNodeWithTag("starters_category_chip_all").assertIsNotSelected()
         val _ = composeRule.onNodeWithTag("starter_card_$kiraId").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("starter_card_$aidenId").fetchSemanticsNodes().isEmpty())
 
         // Reset to All and search by name.
         val _ = composeRule.onNodeWithTag("starters_category_chip_all").performClick()
+        val _ = composeRule.onNodeWithTag("starters_category_chip_all").assertIsSelected()
+        val _ = classicChip.assertIsNotSelected()
         composeRule.onNodeWithTag("starters_search_field").performTextInput("Aiden")
         val _ = composeRule.onNodeWithTag("starter_card_$aidenId").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("starter_card_$kiraId").fetchSemanticsNodes().isEmpty())

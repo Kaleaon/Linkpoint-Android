@@ -55,7 +55,12 @@ object PlacesUiLogic {
         showFavoritesBarPref: Boolean,
         rlvaEnabled: Boolean,
         canTeleportLandmark: Boolean,
-    ): Boolean = !isZen && showFavoritesBarPref && (!rlvaEnabled || canTeleportLandmark)
+        destination: NavDestination? = null,
+        showFavoritesBarOnChatPref: Boolean = false,
+    ): Boolean = !isZen &&
+        showFavoritesBarPref &&
+        (destination != NavDestination.CHAT || showFavoritesBarOnChatPref) &&
+        (!rlvaEnabled || canTeleportLandmark)
 
     fun isLandmarkPinned(
         item: InventoryItem,
