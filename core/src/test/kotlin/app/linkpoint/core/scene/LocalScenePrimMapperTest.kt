@@ -12,6 +12,7 @@ import app.linkpoint.core.sim.PrimforgeProjectCodec
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -461,5 +462,73 @@ class LocalScenePrimMapperTest {
 
         val unmaskedPrim = mapped.copy(physicalMaterial = 0xA0 or PhysicalMaterial.GLASS)
         assertEquals(PhysicalMaterial.GLASS, unmaskedPrim.toSimObject().physicalMaterial)
+    }
+
+    @Test
+    fun restoreSceneSnapshotExtractsLinkOrderAndStandalonePrimNamesWithoutSyntheticInspectInfo() {
+        val root = SimObject(
+            localId = 4001L,
+            fullId = UUID(0L, 4001L),
+            position = Vec3(128f, 128f, 25f),
+            scale = Vec3(2f, 2f, 1f),
+        ).toLocalScenePrim(name = "Archway Root", linkOrder = 1)
+        val childA = SimObject(
+            localId = 4002L,
+            fullId = UUID(0L, 4002L),
+            parentId = 4001L,
+            position = Vec3(0f, 1f, 1f),
+            scale = Vec3(0.5f, 0.5f, 2f),
+        ).toLocalScenePrim(name = "Left Column", linkOrder = 3)
+        val childB = SimObject(
+            localId = 4003L,
+            fullId = UUID(0L, 4003L),
+            parentId = 4001L,
+            position = Vec3(0f, -1f, 1f),
+            scale = Vec3(0.5f, 0.5f, 2f),
+        ).toLocalScenePrim(name = "Right Column", linkOrder = 2)
+        val unlinked = SimObject(
+            localId = 4004L,
+            fullId = UUID(0L, 4004L),
+            position = Vec3(132f, 128f, 25f),
+            scale = Vec3(1f, 1f, 1f),
+        ).toLocalScenePrim(name = "Loose Crate", linkOrder = 0)
+
+        val restored = LocalScenePrimMapper.restoreSceneSnapshot(listOf(root, childA, childB, unlinked))
+
+        assertEquals(4, restored.objects.size)
+        assertTrue(restored.inspectInfoByLocalId.isEmpty())
+        assertEquals(mapOf(4001L to 1, 4002L to 3, 4003L to 2), restored.linkOrderByLocalId)
+        assertEquals(
+            mapOf(
+                4001L to "Archway Root",
+                4002L to "Left Column",
+                4003L to "Right Column",
+                4004L to "Loose Crate",
+            ),
+            restored.primNameByLocalId,
+        )
+
+        val reExported = restored.objects.map { obj ->
+            LocalScenePrimMapper.toLocalScenePrim(
+                obj = obj,
+                name = restored.primNameByLocalId[obj.localId],
+                linkOrder = restored.linkOrderByLocalId[obj.localId] ?: 0,
+                inspectInfo = restored.inspectInfoByLocalId[obj.localId],
+            )
+        }
+        val reExportedById = reExported.associateBy { it.localId }
+        assertEquals(listOf(4003L, 4002L), reExported.filter { it.parentId == 4001L }.sortedBy { it.linkOrder }.map { it.localId })
+        assertEquals("Archway Root", reExportedById.getValue(4001L).name)
+        assertEquals(1, reExportedById.getValue(4001L).linkOrder)
+        assertNull(reExportedById.getValue(4001L).inspectInfo)
+        assertEquals("Left Column", reExportedById.getValue(4002L).name)
+        assertEquals(3, reExportedById.getValue(4002L).linkOrder)
+        assertNull(reExportedById.getValue(4002L).inspectInfo)
+        assertEquals("Right Column", reExportedById.getValue(4003L).name)
+        assertEquals(2, reExportedById.getValue(4003L).linkOrder)
+        assertNull(reExportedById.getValue(4003L).inspectInfo)
+        assertEquals("Loose Crate", reExportedById.getValue(4004L).name)
+        assertEquals(0, reExportedById.getValue(4004L).linkOrder)
+        assertNull(reExportedById.getValue(4004L).inspectInfo)
     }
 }

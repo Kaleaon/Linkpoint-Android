@@ -17,11 +17,10 @@ Verifies across all files in ``.github/workflows/`` that:
    ``--no-configuration-cache``, ``--stop``, and ``import-build``).
 5. Every ``actions/cache/save`` step targeting ``opensim-big-oar-*`` requires
    ``github.ref == 'refs/heads/main'`` in its ``if:`` guard.
-6. Every ``actions/cache/save`` step in a scheduled + ``workflow_dispatch``
-   workflow (without ``push`` triggers) — and in any ``workflow_dispatch``-only
-   job of a mixed ``push`` + ``workflow_dispatch`` workflow — requires
-   ``github.ref == 'refs/heads/main'`` as a top-level ``&&`` clause in either
-   the job ``if:`` or step ``if:`` guard.
+6. Every ``actions/cache/save`` step in a repository workflow (including
+   ``workflow_call``, ``push``, ``schedule``, and ``workflow_dispatch``
+   workflows) requires ``github.ref == 'refs/heads/main'`` as a top-level
+   ``&&`` clause in either the job ``if:`` or step ``if:`` guard.
 """
 
 from __future__ import annotations
@@ -50,9 +49,6 @@ _MAIN_REF_CLAUSE_RE = re.compile(
 )
 _NON_PR_EVENT_CLAUSE_RE = re.compile(
     r"^github\.event_name\s*!=\s*(?:'pull_request'|\"pull_request\")$"
-)
-_WORKFLOW_DISPATCH_EVENT_CLAUSE_RE = re.compile(
-    r"^github\.event_name\s*==\s*(?:'workflow_dispatch'|\"workflow_dispatch\")$"
 )
 _GRADLEW_CMD_RE = re.compile(r"(?:^|[\s'\"(&|;])\./gradlew(?=$|[\s'\"])")
 _ARRAY_EXPANSION_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\[@\]\}")
@@ -155,13 +151,6 @@ def _requires_non_pr_main_ref_guard(step_if: str) -> bool:
     has_non_pr = any(_NON_PR_EVENT_CLAUSE_RE.match(clause) for clause in clauses)
     has_main_ref = any(_MAIN_REF_CLAUSE_RE.match(clause) for clause in clauses)
     return has_non_pr and has_main_ref
-
-
-def _requires_workflow_dispatch_event(job_if: str) -> bool:
-    return any(
-        _WORKFLOW_DISPATCH_EVENT_CLAUSE_RE.match(clause)
-        for clause in _split_top_level_and_clauses(job_if)
-    )
 
 
 def _is_monolithic_cache_step(step: object) -> bool:
@@ -747,11 +736,7 @@ def find_unguarded_scheduled_dispatch_cache_saves(
     workflow_name: str, workflow: dict
 ) -> list[str]:
     triggers = _workflow_triggers(workflow)
-    if "workflow_dispatch" not in triggers:
-        return []
-    audit_all_jobs = "schedule" in triggers and "push" not in triggers
-    audit_dispatch_only_jobs = "push" in triggers
-    if not (audit_all_jobs or audit_dispatch_only_jobs):
+    if not triggers:
         return []
 
     jobs = workflow.get("jobs")
@@ -763,8 +748,6 @@ def find_unguarded_scheduled_dispatch_cache_saves(
         if not isinstance(job, dict):
             continue
         job_if = str(job.get("if") or "")
-        if not audit_all_jobs and not _requires_workflow_dispatch_event(job_if):
-            continue
         job_guarded = _requires_main_ref_guard(job_if)
         for step in job.get("steps") or []:
             if not _is_cache_save_step(step):
@@ -775,7 +758,7 @@ def find_unguarded_scheduled_dispatch_cache_saves(
             step_name = str(step.get("name") or "<unnamed>")
             errors.append(
                 f"{workflow_name} (job '{job_id}', step '{step_name}'): "
-                f"scheduled/workflow_dispatch cache save must require "
+                f"workflow cache save must require "
                 f"github.ref == 'refs/heads/main' as a top-level && clause "
                 f"in either the job if: or step if: guard"
             )
@@ -903,7 +886,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
         writer_with = non_readonly_setup_gradle[0][2]
         self.assertEqual(
             writer_with.get("cache-read-only"),
-            "${{ github.event_name == 'pull_request' }}",
+            "${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}",
         )
         self.assertEqual(writer_with.get("cache-cleanup"), "never")
 
@@ -1214,7 +1197,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                 "    runs-on: ubuntu-latest\n"
                 "    steps:\n"
                 "      - name: Save ccache\n"
-                "        if: always()\n"
+                "        if: always() && github.ref == 'refs/heads/main'\n"
                 "        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9\n"
                 "        with:\n"
                 "          path: ~/.cache/ccache\n"
@@ -1874,88 +1857,53 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             audit_workflow("synthetic-refresh-job-guarded.yml", job_guarded_wf), []
         )
 
-    def test_synthetic_mixed_push_dispatch_workflow_audits_dispatch_only_jobs(self) -> None:
-        base_mixed_wf = {
-            "on": {
-                "push": {"branches": ["main"]},
-                "schedule": [{"cron": "17 * * * *"}],
-                "workflow_dispatch": {},
-            },
-            "jobs": {
-                "dispatch-verify": {
-                    "if": "github.event_name == 'workflow_dispatch' && inputs.verify_build == true",
-                    "steps": [
-                        {
-                            "name": "Save config cache",
-                            "if": "always() && !cancelled() && steps.restore.outputs.cache-hit != 'true'",
-                            "uses": "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-                            "with": {
-                                "path": ".gradle/configuration-cache",
-                                "key": "gradle-config-cache-v4-sync",
-                            },
+    def test_synthetic_workflow_call_and_push_dispatch_cache_saves_require_main_ref_guard(
+        self,
+    ) -> None:
+        for label, on_config in (
+            ("workflow_call", {"workflow_call": {}}),
+            (
+                "push_dispatch",
+                {"push": {"branches": ["main"]}, "workflow_dispatch": {}},
+            ),
+        ):
+            with self.subTest(trigger=label):
+                unguarded_wf = {
+                    "on": on_config,
+                    "jobs": {
+                        "verify": {
+                            "steps": [
+                                {
+                                    "name": "Save config cache",
+                                    "if": (
+                                        "always() && !cancelled() && "
+                                        "github.event_name != 'pull_request' && "
+                                        "steps.restore.outputs.cache-hit != 'true'"
+                                    ),
+                                    "uses": "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                                    "with": {
+                                        "path": ".gradle/configuration-cache",
+                                        "key": f"gradle-config-cache-v4-{label}",
+                                    },
+                                }
+                            ]
                         }
-                    ],
-                },
-                "shared-push-job": {
-                    "if": "github.event_name == 'push' || github.event_name == 'workflow_dispatch'",
-                    "steps": [
-                        {
-                            "name": "Save shared build cache",
-                            "if": "always() && !cancelled() && steps.restore.outputs.cache-hit != 'true'",
-                            "uses": "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-                            "with": {
-                                "path": "~/.gradle/caches/build-cache-1",
-                                "key": "gradle-build-cache-v2-shared",
-                            },
-                        }
-                    ],
-                },
-            },
-        }
-        # Only the workflow_dispatch-only job fails; the shared push||workflow_dispatch job is not flagged.
-        errors = audit_workflow("synthetic-mixed-unguarded.yml", base_mixed_wf)
-        self.assertEqual(len(errors), 1)
-        self.assertIn("dispatch-verify", errors[0])
-        self.assertIn("github.ref == 'refs/heads/main'", errors[0])
+                    },
+                }
+                errors = audit_workflow(f"synthetic-{label}-unguarded.yml", unguarded_wf)
+                self.assertEqual(len(errors), 1)
+                self.assertIn("github.ref == 'refs/heads/main'", errors[0])
 
-        # Weakened OR condition at step or job level on the workflow_dispatch-only job must still fail.
-        or_step_wf = json.loads(json.dumps(base_mixed_wf))
-        or_step_wf["jobs"]["dispatch-verify"]["steps"][0]["if"] = (
-            "always() && !cancelled() && "
-            "(github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')"
-        )
-        or_step_errors = audit_workflow("synthetic-mixed-or-step.yml", or_step_wf)
-        self.assertEqual(len(or_step_errors), 1)
-        self.assertIn("dispatch-verify", or_step_errors[0])
-
-        or_job_wf = json.loads(json.dumps(base_mixed_wf))
-        or_job_wf["jobs"]["dispatch-verify"]["if"] = (
-            "github.event_name == 'workflow_dispatch' && "
-            "(github.ref == 'refs/heads/main' || inputs.verify_build == true)"
-        )
-        or_job_errors = audit_workflow("synthetic-mixed-or-job.yml", or_job_wf)
-        self.assertEqual(len(or_job_errors), 1)
-        self.assertIn("dispatch-verify", or_job_errors[0])
-
-        # Step-level top-level && main-ref guard passes.
-        step_guarded_wf = json.loads(json.dumps(base_mixed_wf))
-        step_guarded_wf["jobs"]["dispatch-verify"]["steps"][0]["if"] = (
-            "always() && !cancelled() && github.ref == 'refs/heads/main' && "
-            "steps.restore.outputs.cache-hit != 'true'"
-        )
-        self.assertEqual(
-            audit_workflow("synthetic-mixed-step-guarded.yml", step_guarded_wf), []
-        )
-
-        # Job-level top-level && main-ref guard passes.
-        job_guarded_wf = json.loads(json.dumps(base_mixed_wf))
-        job_guarded_wf["jobs"]["dispatch-verify"]["if"] = (
-            "github.event_name == 'workflow_dispatch' && "
-            "github.ref == 'refs/heads/main' && inputs.verify_build == true"
-        )
-        self.assertEqual(
-            audit_workflow("synthetic-mixed-job-guarded.yml", job_guarded_wf), []
-        )
+                guarded_wf = json.loads(json.dumps(unguarded_wf))
+                guarded_wf["jobs"]["verify"]["steps"][0]["if"] = (
+                    "always() && !cancelled() && "
+                    "github.event_name != 'pull_request' && "
+                    "github.ref == 'refs/heads/main' && "
+                    "steps.restore.outputs.cache-hit != 'true'"
+                )
+                self.assertEqual(
+                    audit_workflow(f"synthetic-{label}-guarded.yml", guarded_wf), []
+                )
 
     def test_baseline_refresh_check_ccache_steps_also_gate_to_main(self) -> None:
         ccache_refresh_workflows = (

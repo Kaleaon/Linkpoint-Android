@@ -26,7 +26,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -228,30 +227,5 @@ internal fun OfflineBuildViewportControlBar(
                     .testTag("offline_build_viewport_inspect_ar"),
             )
         }
-    }
-}
-
-@Composable
-internal fun OfflineBuildStudioEditLinkedBarHost(
-    state: OfflineBuildStudioState,
-    selectedPrim: SimObject?,
-    runGuardedAction: (() -> Unit) -> Unit,
-) {
-    if (selectedPrim == null) return
-    val linksetMembers = remember(selectedPrim.localId, state.revision) {
-        state.scene.linksetMembers(selectedPrim)
-    }
-    if (linksetMembers.size >= 2) {
-        BuildStudioEditLinkedBar(
-            liveSelectedObject = selectedPrim,
-            linksetMembers = linksetMembers,
-            editLinkedEnabled = state.editLinkedEnabled,
-            onToggleEditLinked = { enabled ->
-                runGuardedAction { state.toggleEditLinked(enabled) }
-            },
-            onSelectObject = { next ->
-                runGuardedAction { state.selectPrim(next.localId) }
-            },
-        )
     }
 }
