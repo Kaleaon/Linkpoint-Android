@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -41,11 +42,13 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
@@ -300,128 +303,175 @@ private fun BuildStudioLinksetOutlinerRow(
     }
     val showRootBadge = part.isRoot && part.groupSize >= 2
     val hasBadges = showRootBadge || part.isScripted || part.isLocked
+    val fontScale = currentEffectiveFontScale()
+    val trailingActions: @Composable () -> Unit = {
+        ThemedFlowActionRow(
+            horizontalSpacing = densityTokens.microSpacing,
+            verticalSpacing = densityTokens.microSpacing,
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing, Alignment.End),
+            itemVerticalAlignment = Alignment.CenterVertically,
+            fillMaxWidth = false,
+        ) {
+            ThemedIconButton(
+                onClick = onFocus,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("build_linkset_outliner_focus_${part.localId}"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.World.FocusCamera,
+                    contentDescription = stringResource(R.string.world_build_studio_outliner_focus_cd, part.name),
+                    tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
 
-    Row(
+            if (canDelink) {
+                ThemedIconButton(
+                    onClick = onRequestDelink,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("build_linkset_outliner_delink_${part.localId}"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Unlink,
+                        contentDescription = stringResource(R.string.world_build_studio_outliner_delink_cd, part.name),
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
             .background(rowBg)
             .audioClickable(role = Role.Button, onClick = onSelect)
             .semantics { selected = isSelected }
-            .padding(start = startPadding, end = densityTokens.microSpacing)
-            .testTag("build_linkset_outliner_row_${part.localId}"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
-    ) {
-        if (showGroupToggle) {
-            val toggleCd = stringResource(
-                if (isGroupCollapsed) {
-                    R.string.world_build_studio_outliner_group_expand_cd
-                } else {
-                    R.string.world_build_studio_outliner_group_collapse_cd
-                },
-                part.name,
+            .padding(
+                start = startPadding,
+                end = densityTokens.microSpacing,
+                top = densityTokens.microSpacing,
+                bottom = densityTokens.microSpacing,
             )
-            ThemedIconButton(
-                onClick = onToggleGroup,
-                modifier = Modifier.testTag("build_linkset_outliner_group_toggle_${part.localId}"),
-            ) {
-                Icon(
-                    imageVector = if (isGroupCollapsed) {
-                        LinkpointIcons.Nav.ChevronRight
-                    } else {
-                        LinkpointIcons.Nav.ChevronDown
-                    },
-                    contentDescription = toggleCd,
-                    tint = cs.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-
+            .testTag("build_linkset_outliner_row_${part.localId}"),
+    ) {
+        val stackTrailingActions = shouldStackCompactRosterActions(
+            containerWidth = maxWidth,
+            canModerate = canDelink || showGroupToggle,
+            effectiveFontScale = fontScale,
+        )
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(vertical = densityTokens.microSpacing),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
             ) {
-                Text(
-                    text = "#${part.linkIndex}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = indexColor,
-                    maxLines = 1,
-                )
-                Text(
-                    text = part.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = textColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("build_linkset_outliner_name_${part.localId}"),
-                )
-            }
-            if (hasBadges) {
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
-                ) {
-                    if (showRootBadge) {
-                        ThemedStatusBadge(
-                            label = stringResource(R.string.world_inspector_linkset_root_badge),
-                            tone = StatusBadgeTone.NEUTRAL,
-                            modifier = Modifier.testTag("build_linkset_outliner_badge_root_${part.localId}"),
-                        )
-                    }
-                    if (part.isScripted) {
-                        ThemedStatusBadge(
-                            label = stringResource(R.string.world_area_search_scripted),
-                            tone = StatusBadgeTone.PRIMARY,
-                            modifier = Modifier.testTag("build_linkset_outliner_badge_scripted_${part.localId}"),
-                        )
-                    }
-                    if (part.isLocked) {
-                        ThemedStatusBadge(
-                            label = stringResource(R.string.world_build_studio_flag_locked),
-                            tone = StatusBadgeTone.WARNING,
-                            modifier = Modifier.testTag("build_linkset_outliner_badge_locked_${part.localId}"),
+                if (showGroupToggle) {
+                    val toggleCd = stringResource(
+                        if (isGroupCollapsed) {
+                            R.string.world_build_studio_outliner_group_expand_cd
+                        } else {
+                            R.string.world_build_studio_outliner_group_collapse_cd
+                        },
+                        part.name,
+                    )
+                    ThemedIconButton(
+                        onClick = onToggleGroup,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("build_linkset_outliner_group_toggle_${part.localId}"),
+                    ) {
+                        Icon(
+                            imageVector = if (isGroupCollapsed) {
+                                LinkpointIcons.Nav.ChevronRight
+                            } else {
+                                LinkpointIcons.Nav.ChevronDown
+                            },
+                            contentDescription = toggleCd,
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    ) {
+                        Text(
+                            text = "#${part.linkIndex}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = indexColor,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = part.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = textColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("build_linkset_outliner_name_${part.localId}"),
+                        )
+                    }
+                    if (hasBadges) {
+                        ThemedFlowActionRow(
+                            horizontalSpacing = densityTokens.compactSpacing,
+                            verticalSpacing = densityTokens.microSpacing,
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (showRootBadge) {
+                                ThemedStatusBadge(
+                                    label = stringResource(R.string.world_inspector_linkset_root_badge),
+                                    tone = StatusBadgeTone.NEUTRAL,
+                                    modifier = Modifier.testTag("build_linkset_outliner_badge_root_${part.localId}"),
+                                )
+                            }
+                            if (part.isScripted) {
+                                ThemedStatusBadge(
+                                    label = stringResource(R.string.world_area_search_scripted),
+                                    tone = StatusBadgeTone.PRIMARY,
+                                    modifier = Modifier.testTag("build_linkset_outliner_badge_scripted_${part.localId}"),
+                                )
+                            }
+                            if (part.isLocked) {
+                                ThemedStatusBadge(
+                                    label = stringResource(R.string.world_build_studio_flag_locked),
+                                    tone = StatusBadgeTone.WARNING,
+                                    modifier = Modifier.testTag("build_linkset_outliner_badge_locked_${part.localId}"),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (!stackTrailingActions) {
+                    trailingActions()
+                }
             }
-        }
 
-        ThemedIconButton(
-            onClick = onFocus,
-            modifier = Modifier.testTag("build_linkset_outliner_focus_${part.localId}"),
-        ) {
-            Icon(
-                imageVector = LinkpointIcons.World.FocusCamera,
-                contentDescription = stringResource(R.string.world_build_studio_outliner_focus_cd, part.name),
-                tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-
-        if (canDelink) {
-            ThemedIconButton(
-                onClick = onRequestDelink,
-                modifier = Modifier.testTag("build_linkset_outliner_delink_${part.localId}"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Unlink,
-                    contentDescription = stringResource(R.string.world_build_studio_outliner_delink_cd, part.name),
-                    tint = cs.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
+            if (stackTrailingActions) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    trailingActions()
+                }
             }
         }
     }
