@@ -9,8 +9,9 @@ import app.linkpoint.viewer.data.HudOverlayLayoutSettings
  * [scale], active horizontal edge insets, and optional foldable [safePaneWidthDp], ensuring it
  * stays within viewport and hinge-safe pane bounds, caps at
  * [HUD_SHORT_VIEWPORT_CHAT_BAR_MAX_WIDTH] (`360.dp`) on short landscape viewports (`< 480.dp` tall),
- * and reserves space for [DesktopCameraHudTaskbarToggle] plus [HUD_SLOT_HORIZONTAL_GUTTER] on
- * desktop HUD viewports (`>= 840.dp x 480.dp`).
+ * and reserves space for [DesktopCameraHudTaskbarToggle] plus [HUD_SLOT_HORIZONTAL_GUTTER] whenever
+ * the full viewport qualifies as a desktop HUD viewport (`>= 840.dp x 480.dp`), including when
+ * [safePaneWidthDp] constrains the bar to a narrower trailing book pane.
  */
 fun computeChatBarMaxWidthDp(
     viewportWidthDp: Dp,
@@ -29,7 +30,7 @@ fun computeChatBarMaxWidthDp(
     }
     val isDesktopViewport = viewportHeightDp != Dp.Unspecified &&
         isDesktopHudViewport(
-            viewportWidthDp = effectiveWidthDp,
+            viewportWidthDp = viewportWidthDp,
             viewportHeightDp = viewportHeightDp,
         )
     val horizontalReservePerSide = if (isDesktopViewport && !hasDesktopTaskbar) {

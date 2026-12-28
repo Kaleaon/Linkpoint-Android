@@ -3,8 +3,9 @@ name: CodeQL
 # Concurrency-controlled, path-filtered CodeQL security scanning workflow
 # replacing GitHub Default Setup (`dynamic/github-code-scanning/codeql`).
 #
-# - Cancels superseded pull_request runs immediately while coalescing pending
-#   `main` runs so merge bursts never saturate runners.
+# - Cancels superseded runs immediately so merge bursts never saturate runners.
+# - No push-to-main trigger: pull_request scans cover merged code and the
+#   weekly schedule re-scans main (CI trim, Dec 27, 2026).
 # - Skips draft pull requests with zero runner allocation until marked ready
 #   for review (`ready_for_review`).
 # - Uses build-mode: none across `java-kotlin`, `python`, and `actions` so
@@ -17,19 +18,6 @@ name: CodeQL
 #   `docs/CI-DEFAULT-SETUP-CUTOVER.md`.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '**/*.kt'
-      - '**/*.kts'
-      - '**/*.java'
-      - '**/*.py'
-      - '.github/workflows/**'
-      - '.github/actions/**'
-      - 'gradle/libs.versions.toml'
-      - 'gradle.properties'
-      - 'settings.gradle.kts'
-      - 'build.gradle.kts'
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
@@ -55,7 +43,7 @@ permissions:
 
 concurrency:
   group: codeql-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
   analyze:

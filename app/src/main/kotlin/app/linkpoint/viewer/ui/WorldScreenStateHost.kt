@@ -350,6 +350,12 @@ internal class WorldScreenState(
     var buildMultiSelectMode by mutableStateOf(false)
     var buildMultiSelectedIds by mutableStateOf<List<Long>>(emptyList())
     var buildEditLinkedMode by mutableStateOf(false)
+    var buildBoxSelectMode by mutableStateOf(false)
+    var buildMarqueeRect by mutableStateOf<app.linkpoint.viewer.world.shared.MarqueeSelectionRect?>(null)
+    var buildCopySelectionMode by mutableStateOf(false)
+    var buildCopySelectionKeepTool by mutableStateOf(false)
+    var buildCopySelectionCenterCopy by mutableStateOf(true)
+    var buildCopySelectionRotateCopy by mutableStateOf(true)
     var buildFaceDropperActive by mutableStateOf(false)
     var buildFaceDropperSwatchSession: BuildStudioMaterialSwatchSession? = null
     var buildFaceDropperPreviousDetent by mutableStateOf<DockedViewportDetent?>(null)

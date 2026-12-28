@@ -10,10 +10,7 @@ import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.Vec3
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -89,7 +86,7 @@ class SessionYawSyncTest {
     @Test
     fun `enterSimulator AgentMovementComplete and TeleportLocal emit parsed lookAt yaw on forcedYawEvents`() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = noHttp, scope = scope)
             try {
                 session.connect(buildLogin(sim))
@@ -140,7 +137,7 @@ class SessionYawSyncTest {
     @Test
     fun `stepAutoPilot throttles tiny yaw changes and stopAutoPilot emits final heading preventing coupled snap-back`() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = noHttp, scope = scope)
             try {
                 session.connect(buildLogin(sim))

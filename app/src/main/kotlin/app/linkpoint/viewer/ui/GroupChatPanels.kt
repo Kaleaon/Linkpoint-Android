@@ -34,12 +34,15 @@ import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -498,4 +501,66 @@ internal fun GroupRosterStateCollector(
         )
     }
     content(rosterParticipants)
+}
+
+@Composable
+internal fun GroupRosterModerationBanners(
+    moderationError: String?,
+    onDismissError: (() -> Unit)?,
+    moderationStatus: String?,
+    onDismissStatus: (() -> Unit)?,
+) {
+    if (!moderationError.isNullOrBlank()) {
+        ThemedInlineStatusBanner(
+            message = moderationError,
+            tone = StatusBadgeTone.ERROR,
+            trailingAction = onDismissError?.let { dismiss ->
+                {
+                    ThemedIconButton(
+                        onClick = dismiss,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("group_roster_error_dismiss"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Close,
+                            contentDescription = stringResource(R.string.social_chat_group_roster_dismiss_error_cd),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            },
+            modifier = Modifier.testTag("group_roster_error_banner"),
+        )
+    }
+
+    // Mirror c1170 / iOS s2101: eject outcome is dynamic —
+    // failure stays on the assertive error banner above,
+    // success lands here as a neutral polite status with
+    // no bottom action and explicit bodySmall (footnote
+    // analog); tag matches the iOS identifier.
+    if (!moderationStatus.isNullOrBlank()) {
+        ThemedInlineStatusBanner(
+            message = moderationStatus,
+            tone = StatusBadgeTone.NEUTRAL,
+            textStyle = MaterialTheme.typography.bodySmall,
+            trailingAction = onDismissStatus?.let { dismiss ->
+                {
+                    ThemedIconButton(
+                        onClick = dismiss,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("group_roster_status_dismiss"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Close,
+                            contentDescription = stringResource(R.string.social_chat_group_roster_dismiss_status_cd),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            },
+            modifier = Modifier.testTag("group_roster_eject_status_banner"),
+        )
+    }
 }

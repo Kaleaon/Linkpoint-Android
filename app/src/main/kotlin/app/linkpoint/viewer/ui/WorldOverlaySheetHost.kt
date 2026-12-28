@@ -1281,6 +1281,9 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                         buildEditLinkedMode = enabled
                                         if (enabled) {
                                             buildMultiSelectMode = false
+                                            buildBoxSelectMode = false
+                                            buildMarqueeRect = null
+                                            buildCopySelectionMode = false
                                         } else {
                                             val currentObj = buildStudioTarget?.first?.obj
                                             if (currentObj != null) {
@@ -1291,6 +1294,40 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                             }
                                         }
                                     },
+                                    selectionModes = BuildStudioSelectionModes(
+                                        boxSelectEnabled = buildBoxSelectMode,
+                                        onToggleBoxSelect = { enabled ->
+                                            buildBoxSelectMode = enabled
+                                            if (enabled) {
+                                                buildEditLinkedMode = false
+                                                buildCopySelectionMode = false
+                                                val currentObj = buildStudioTarget?.first?.obj
+                                                if (currentObj != null) {
+                                                    val rootObj = host.session.scene.linksetRoot(currentObj)
+                                                    if (rootObj != null && rootObj.localId != currentObj.localId) {
+                                                        selectBuildStudioObject(rootObj)
+                                                    }
+                                                }
+                                            } else {
+                                                buildMarqueeRect = null
+                                            }
+                                        },
+                                        copySelectionEnabled = buildCopySelectionMode,
+                                        copySelectionKeepTool = buildCopySelectionKeepTool,
+                                        copySelectionCenterCopy = buildCopySelectionCenterCopy,
+                                        copySelectionRotateCopy = buildCopySelectionRotateCopy,
+                                        onToggleCopySelection = { enabled ->
+                                            buildCopySelectionMode = enabled
+                                            if (enabled) {
+                                                buildEditLinkedMode = false
+                                                buildBoxSelectMode = false
+                                                buildMarqueeRect = null
+                                            }
+                                        },
+                                        onToggleCopySelectionKeepTool = { buildCopySelectionKeepTool = it },
+                                        onToggleCopySelectionCenterCopy = { buildCopySelectionCenterCopy = it },
+                                        onToggleCopySelectionRotateCopy = { buildCopySelectionRotateCopy = it },
+                                    ),
                                     onSelectObject = { nextObj ->
                                         selectBuildStudioObject(nextObj)
                                     },
@@ -1314,6 +1351,9 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                         buildMultiSelectMode = false
                                         buildMultiSelectedIds = emptyList()
                                         buildEditLinkedMode = false
+                                        buildBoxSelectMode = false
+                                        buildMarqueeRect = null
+                                        buildCopySelectionMode = false
                                         buildFaceDropperActive = false
                                         buildFaceDropperSwatchSession = null
                                         buildFaceDropperPreviousDetent = null
@@ -2152,19 +2192,3 @@ internal fun shouldShowLiveCaptionsPlaceholder(
     !isOneHandedActive &&
     !camControlsExpanded &&
     activeToolPresentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT
-
-internal fun openHudLayoutSettingsFromWornHudSheet(
-    setHudMenuOpen: (Boolean) -> Unit,
-    clearSelectedPick: () -> Unit,
-    setCamControlsExpanded: (Boolean) -> Unit,
-    setHudEditLayoutMode: (Boolean) -> Unit,
-    setActiveTool: (ActiveWorldTool) -> Unit,
-    onOpenHudLayoutSettings: () -> Unit,
-) {
-    setHudMenuOpen(false)
-    clearSelectedPick()
-    setCamControlsExpanded(false)
-    setHudEditLayoutMode(false)
-    setActiveTool(ActiveWorldTool.NONE)
-    onOpenHudLayoutSettings()
-}

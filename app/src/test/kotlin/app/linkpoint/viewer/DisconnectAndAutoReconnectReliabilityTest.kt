@@ -1,5 +1,8 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.liveIoTestDispatcher
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ViewerNotice
@@ -10,7 +13,6 @@ import app.linkpoint.core.net.ReconnectAttemptResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -39,26 +41,11 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class DisconnectAndAutoReconnectReliabilityTest {
 
-    private fun resolveHostFile(): File = listOf(
-        File("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
-        File("../viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
-        File("viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
-    ).firstOrNull { it.exists() } ?: File("viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
-
-    private fun readHostSources(): String {
-        val hostFile = resolveHostFile()
-        return listOf(
-            hostFile,
-            File(hostFile.parentFile, "ViewerHostSessionRegionCollectors.kt"),
-            File(hostFile.parentFile, "ViewerHostPresenceNotificationCollectors.kt"),
-            File(hostFile.parentFile, "ViewerHostReconnectExtensions.kt"),
-            File(hostFile.parentFile, "ViewerHostAccountSwitcherExtensions.kt"),
-        ).joinToString("\n") { it.readText() }
-    }
+    private fun readHostSources(): String = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
 
     @Test
     fun kickDisconnectStopsAutoReconnectAndViewerServiceEvenWhenCollectorsRaceAcrossDispatchers() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val monitor = BasicNetworkMonitor(initialOnline = true)
             val controller = AutoReconnectController(
@@ -80,8 +67,8 @@ class DisconnectAndAutoReconnectReliabilityTest {
             val stateSubscribed = CompletableDeferred<Unit>()
             val noticesSubscribed = CompletableDeferred<Unit>()
 
-            // Collector 1 (Dispatchers.Default): reacts to DISCONNECTED (simulates racing ahead of notices).
-            val stateJob = scope.launch(Dispatchers.Default) {
+            // Collector 1 (live IO dispatcher): reacts to DISCONNECTED (simulates racing ahead of notices).
+            val stateJob = scope.launch(liveIoTestDispatcher()) {
                 stateSubscribed.complete(Unit)
                 stateFlow.collect { st ->
                     if (st == ConnectionState.DISCONNECTED) {
@@ -102,10 +89,10 @@ class DisconnectAndAutoReconnectReliabilityTest {
                 }
             }
 
-            // Collector 2 (Dispatchers.IO): intentionally waits until DISCONNECTED was already processed,
+            // Collector 2 (live IO dispatcher): intentionally waits until DISCONNECTED was already processed,
             // proving that the ViewerNotice.Disconnected(kicked = true) handler still cancels reconnect
             // and stops ViewerService even in the worst-case cross-dispatcher ordering.
-            val noticesJob = scope.launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+            val noticesJob = scope.launch(liveIoTestDispatcher(), start = CoroutineStart.UNDISPATCHED) {
                 noticesSubscribed.complete(Unit)
                 noticesFlow.collect { notice ->
                     if (notice is ViewerNotice.Disconnected && notice.kicked) {
@@ -146,7 +133,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
 
     @Test
     fun retryTimeoutCancelsStalledLoginJobAndSessionSoAttempt2Succeeds() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val monitor = BasicNetworkMonitor(initialOnline = true)
             val controller = AutoReconnectController(
@@ -292,7 +279,6 @@ class DisconnectAndAutoReconnectReliabilityTest {
         assertTrue(hostSrc.contains("retainedRemember = remember"))
         val reconnectFn = hostSrc
             .substringAfter("internal fun ViewerHost.scheduleAutoReconnect()")
-            .substringBefore("internal fun ViewerHost.switchToSavedAccountImpl(")
         assertTrue(reconnectFn.contains("val remember = retainedRemember"))
         assertTrue(reconnectFn.contains("remember = remember,"))
         assertFalse(
@@ -302,7 +288,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
 
         // Requirement 6: ConnectionState.CONNECTED syncs foreground service once and avoids ViewerService.updateNotification directly.
         val connectedBranch = hostSrc
-            .substringAfter("session.state.collect { st ->")
+            .substringAfterLast("session.state.collect { st ->")
             .substringAfter("if (st == ConnectionState.CONNECTED) {")
             .substringBefore("if (st == ConnectionState.DISCONNECTED) {")
         assertEquals(
@@ -427,8 +413,8 @@ class DisconnectAndAutoReconnectReliabilityTest {
         assertTrue(reconnectFn.contains("session.clearReconnectSnapshot()"))
 
         val loginFn = hostSrc
-            .substringAfter("fun login(")
-            .substringBefore("fun cancelLogin()")
+            .substringAfter("internal fun ViewerHost.loginImpl(")
+            .substringBefore("internal fun ViewerHost.clearSessionTransientStateImpl(")
         assertTrue(loginFn.contains("isAutoReconnect: Boolean = false"))
         assertTrue(loginFn.contains("resolveCriticalReadFlag("))
         assertTrue(loginFn.contains("shouldRecordCriticalMessageSeen("))
@@ -462,8 +448,8 @@ class DisconnectAndAutoReconnectReliabilityTest {
         assertTrue(kickBlock.contains("session.clearReconnectSnapshot()"))
 
         val clearTransientFn = hostSrc
-            .substringAfter("private fun clearSessionTransientState(")
-            .substringBefore("fun logout()")
+            .substringAfter("internal fun ViewerHost.clearSessionTransientStateImpl(")
+            .substringBefore("internal fun ViewerHost.logoutImpl(")
         assertTrue(clearTransientFn.contains("clearSessionNotifications()"))
 
         // Verify terminal disconnect and reconnect-abort paths clear voice continuity while active retries preserve it.
@@ -506,8 +492,6 @@ class DisconnectAndAutoReconnectReliabilityTest {
         val reconnectFn = hostSrc
             .split("internal fun ViewerHost.scheduleAutoReconnect()")
             .last()
-            .split("fun handleNotificationDeepLink(")
-            .first()
         val onNeedsMfaBlock = reconnectFn
             .split("onNeedsMfa = {")
             .last()
@@ -762,7 +746,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
             },
         )
 
-        val driver = launch(Dispatchers.Default) {
+        val driver = launch(liveIoTestDispatcher()) {
             userWantsConnected.subscriptionCount.first { it > 0 }
             connectionState.subscriptionCount.first { it > 0 }
             loginUi.subscriptionCount.first { it > 0 }
@@ -805,7 +789,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
         val loginUi = MutableStateFlow<LoginUi>(LoginUi.Idle)
         val timeoutCleanups = AtomicInteger(0)
 
-        val driver = launch(Dispatchers.Default) {
+        val driver = launch(liveIoTestDispatcher()) {
             userWantsConnected.subscriptionCount.first { it > 0 }
             connectionState.subscriptionCount.first { it > 0 }
             loginUi.subscriptionCount.first { it > 0 }
@@ -834,7 +818,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
 
     @Test
     fun awaitReconnectAttemptAbortsImmediatelyOnUserDisconnectReleasesWakeLockAndStopsController() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val monitor = BasicNetworkMonitor(initialOnline = true)
             val controller = AutoReconnectController(
@@ -919,7 +903,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
 
     @Test
     fun controllerCancelMidAttemptRunsNonCancellableCleanupCancelsLoginJobAndReleasesWakeLock() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val monitor = BasicNetworkMonitor(initialOnline = true)
             val controller = AutoReconnectController(
@@ -1038,7 +1022,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
 
     @Test
     fun controllerCancelAfterConnectedSkipsCleanupAndPreservesLiveSession() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val monitor = BasicNetworkMonitor(initialOnline = true)
             val controller = AutoReconnectController(
@@ -1096,7 +1080,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
 
     @Test
     fun staleReconnectCleanupDoesNotClobberNewerManualLoginJobOrWorkingUi() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val reconnectJob = scope.launch { CompletableDeferred<Unit>().await() }
             val manualLoginJob = scope.launch { CompletableDeferred<Unit>().await() }
@@ -1139,7 +1123,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
 
     @Test
     fun kickUserSessionFlagSuppressesAutoReconnectBeforeNoticeDelivery() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             assertTrue(
                 "Session kick flag alone must mark disconnect as kicked before notices.collect runs",
@@ -1343,7 +1327,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
         assertTrue("MFA abort during auto-reconnect must clear until-relog group snoozes", untilRelogSnoozes.isEmpty())
 
         // 4. Exhausted auto-reconnect loop must clear both states via onExhausted.
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             meteredAudioOverride = true
             untilRelogSnoozes = setOf("group-3")
