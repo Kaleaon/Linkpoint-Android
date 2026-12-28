@@ -11,10 +11,7 @@ import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.tools.MapTiles
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -75,7 +72,7 @@ class OfflineTeleportPrecheckTest {
             sim.knownRegions += Triple("DownSim", 1005, 1005)
             sim.regionAccessByName["DownSim"] = 254
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val settleDelayCalls = AtomicInteger(0)
             val session = createTestViewerSession(
                 http = noopHttp,
@@ -111,7 +108,7 @@ class OfflineTeleportPrecheckTest {
             sim.knownRegions += Triple("OnlineSim", 1006, 1006)
             sim.regionAccessByName["OnlineSim"] = 13
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val settleDelayCalls = AtomicInteger(0)
             val session = createTestViewerSession(
                 http = noopHttp,
@@ -144,7 +141,7 @@ class OfflineTeleportPrecheckTest {
     @Test
     fun teleportByRegionHandleFailsImmediatelyForFreshOfflineBlockWithoutSettlingOrSending() = runBlocking {
         FakeSim(regionName = "OriginSim", gridX = 1000, gridY = 1000).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val fakeNow = AtomicLong(1_000_000L)
             val settleDelayCalls = AtomicInteger(0)
             val session = createTestViewerSession(
@@ -239,7 +236,7 @@ class OfflineTeleportPrecheckTest {
         advanceClockMs: Long,
     ) {
         FakeSim(regionName = "OriginSim", gridX = 1000, gridY = 1000).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val fakeNow = AtomicLong(2_000_000L)
             val settleDelayCalls = AtomicInteger(0)
             val session = createTestViewerSession(

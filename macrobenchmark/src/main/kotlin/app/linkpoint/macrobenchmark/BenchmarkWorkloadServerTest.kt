@@ -2,6 +2,7 @@ package app.linkpoint.macrobenchmark
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.linkpoint.core.benchmark.CanonicalWorkloads
+import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.llsd.Llsd
@@ -29,6 +30,7 @@ import app.linkpoint.core.scene.VisualParams
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -38,7 +40,7 @@ import java.net.DatagramSocket
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.SocketTimeoutException
-import java.net.URL
+import java.net.URI
 import java.util.UUID
 
 /**
@@ -51,6 +53,97 @@ import java.util.UUID
  */
 @RunWith(AndroidJUnit4::class)
 class BenchmarkWorkloadServerTest {
+
+    @Test
+    fun teleportRouteDiagnosticsCountRealRequestsWithoutExposingNamesOrHandles() {
+        BenchmarkWorkloadServer(workload = BenchmarkWorkload.TELEPORT_CHURN).start().use { server ->
+            val login = httpGet(server.loginUrl)
+            assertEquals(200, login.first)
+            val udpPort = extractSimPort(String(login.second, Charsets.UTF_8))
+            val address = InetAddress.getByName("127.0.0.1")
+            val privateMarker = "private-unknown-region-marker"
+            DatagramSocket().use { socket ->
+                fun sendMap(seq: Int, name: String) {
+                    val packet = Messages.mapNameRequest(server.agentId, server.sessionId, name)
+                    sendUdpPacket(socket, address, udpPort, seq, packet.id, packet.body)
+                }
+                fun sendLocation(seq: Int, handle: Long) {
+                    val packet = Messages.teleportLocationRequest(server.agentId, server.sessionId, handle, 128f, 128f, 25f)
+                    sendUdpPacket(socket, address, udpPort, seq, packet.id, packet.body)
+                }
+                sendMap(1, server.regions[1].name)
+                sendMap(2, "Bench teleport-churn")
+                sendMap(3, privateMarker)
+                sendLocation(4, server.regions[1].regionHandle)
+                sendLocation(5, 1L)
+                val expected = mapOf(
+                    "mapNameReceived" to 3,
+                    "mapNameExact" to 1,
+                    "mapNamePartial" to 1,
+                    "mapNameMiss" to 1,
+                    "locationReceived" to 2,
+                    "locationKnown" to 1,
+                    "locationUnknownFallback" to 1,
+                )
+                val deadline = System.nanoTime() + 3_000_000_000L
+                while (server.teleportRouteDiagnostics() != expected && System.nanoTime() < deadline) {
+                    Thread.sleep(10L)
+                }
+                assertEquals(expected, server.teleportRouteDiagnostics())
+                assertFalse(server.teleportRouteDiagnostics().toString().contains(privateMarker))
+                assertEquals(0, server.completedTeleportCount)
+                assertEquals(0, server.textureHits)
+                assertEquals(0, server.meshHits)
+            }
+        }
+    }
+
+    @Test
+    fun separateWorkloadServersDoNotAliasPersistentAssetCacheKeys() {
+        BenchmarkWorkloadServer(workload = BenchmarkWorkload.SPARSE_BASELINE, textureDimension = 128).start().use { first ->
+            BenchmarkWorkloadServer(workload = BenchmarkWorkload.SPARSE_BASELINE, textureDimension = 128).start().use { second ->
+                fun ids(server: BenchmarkWorkloadServer): Set<UUID> = server.regions.flatMap { region ->
+                    region.primTextureIds + region.terrainTextureIds + region.staticMeshAssetIds +
+                        region.riggedMeshAssetIds + region.pbrMaterialIds + region.legacyMaterialIds +
+                        listOfNotNull(region.sculptTextureId)
+                }.toSet()
+                assertEquals(ids(first).size, ids(second).size)
+                assertTrue(ids(first).intersect(ids(second)).isEmpty())
+                assertFalse(FaceAppearance.NULL_ID in ids(first))
+                assertFalse(FaceAppearance.NULL_ID in ids(second))
+                assertEquals(first.agentId, second.agentId)
+                assertEquals(first.sessionId, second.sessionId)
+                assertEquals(first.regions.map { it.name to it.regionHandle }, second.regions.map { it.name to it.regionHandle })
+                val a = first.regions.first()
+                val b = second.regions.first()
+                val firstMesh = httpGet("${first.baseUrl}/mesh?mesh_id=${a.staticMeshAssetIds.first()}")
+                assertEquals(200, firstMesh.first)
+                val cacheDir = kotlin.io.path.createTempDirectory("benchmark-mesh-cache").toFile()
+                try {
+                    val disk = DiskByteCache(cacheDir, 4L * 1024L * 1024L)
+                    // The actual MeshSliceDownloader legacy disk key is mesh_<uuid>.
+                    disk.put("mesh_${a.staticMeshAssetIds.first()}", firstMesh.second)
+                    assertTrue(firstMesh.second.contentEquals(disk.get("mesh_${a.staticMeshAssetIds.first()}")))
+                    assertNull(disk.get("mesh_${b.staticMeshAssetIds.first()}"))
+                } finally {
+                    val _ = cacheDir.deleteRecursively()
+                }
+                val secondMesh = httpGet("${second.baseUrl}/mesh?mesh_id=${b.staticMeshAssetIds.first()}")
+                assertEquals(200, secondMesh.first)
+                assertTrue(firstMesh.second.contentEquals(secondMesh.second))
+                val firstTexture = httpGet("${first.baseUrl}/tex?texture_id=${a.primTextureIds.first()}")
+                val secondTexture = httpGet("${second.baseUrl}/tex?texture_id=${b.primTextureIds.first()}")
+                assertEquals(200, firstTexture.first)
+                assertEquals(200, secondTexture.first)
+                assertTrue(firstTexture.second.contentEquals(secondTexture.second))
+                assertEquals(404, httpGet("${second.baseUrl}/mesh?mesh_id=${a.staticMeshAssetIds.first()}").first)
+                assertEquals(404, httpGet("${second.baseUrl}/tex?texture_id=${a.primTextureIds.first()}").first)
+                assertEquals(1, second.meshHits)
+                assertEquals(1, second.textureHits)
+                assertEquals(2, second.notFoundResponseCount)
+            }
+        }
+    }
 
     @Test
     fun notFoundDiagnosticsClassifyMissesWithoutChangingStatusOrExposingRequestData() {
@@ -491,6 +584,19 @@ class BenchmarkWorkloadServerTest {
         assertEquals(5, StartupBenchmark.resolveStartupIterations(3))
         assertEquals(5, StartupBenchmark.resolveStartupIterations(5))
         assertEquals(8, StartupBenchmark.resolveStartupIterations(8))
+
+        for (backend in BenchmarkBackend.entries) {
+            assertEquals(
+                "Expected 5 min iterations for $backend (requireHardwareVulkan=false)",
+                5,
+                FrameTimingBenchmark.resolveMinIterations(backend, requireHardwareVulkan = false),
+            )
+            assertEquals(
+                "Expected 5 min iterations for $backend (requireHardwareVulkan=true)",
+                5,
+                FrameTimingBenchmark.resolveMinIterations(backend, requireHardwareVulkan = true),
+            )
+        }
     }
 
     @Test
@@ -614,12 +720,28 @@ class BenchmarkWorkloadServerTest {
             val expected = CanonicalWorkloads.tierById(tierId)
             BenchmarkWorkloadServer(workload = workload).start().use { server ->
                 assertEquals("Tier spec id mismatch for $workload", expected.id, server.tierSpec.id)
+                assertEquals("Manifest version mismatch for $tierId", CanonicalWorkloads.manifest.schemaVersion, server.manifestVersion)
+                assertEquals(
+                    "Execution mode mismatch for $tierId",
+                    CanonicalWorkloads.EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING,
+                    server.executionMode,
+                )
+                val summary = server.diagnosticSummary()
+                assertTrue("Expected manifestVersion in summary: $summary", summary.contains("manifestVersion=${server.manifestVersion}"))
+                assertTrue("Expected tier in summary: $summary", summary.contains("tier=${expected.id}"))
+                assertTrue("Expected executionMode in summary: $summary", summary.contains("executionMode=${server.executionMode}"))
                 assertEquals("Region count mismatch for $tierId", expected.regionCount, server.regions.size)
                 val region0 = server.regions.first()
                 assertEquals(
                     "Texture budget mismatch for $tierId",
                     expected.textureBudgetPerRegion,
                     region0.primTextureIds.size,
+                )
+                val observedTexDims = region0.primTextureIds.mapNotNull { server.textureDimensionFor(it) }.toSet()
+                assertEquals(
+                    "Texture dimensions mismatch for $tierId",
+                    expected.textureDimensions.toSet(),
+                    observedTexDims,
                 )
                 assertEquals(
                     "PBR material count mismatch for $tierId",
@@ -644,6 +766,7 @@ class BenchmarkWorkloadServerTest {
 
                 val objects = ArrayList<SimObject>()
                 val appearances = ArrayList<Incoming.AvatarAppearance>()
+                var terseUpdatesReceived = 0
                 DatagramSocket().use { clientSocket ->
                     clientSocket.soTimeout = 400
                     val serverAddr = InetAddress.getByName("127.0.0.1")
@@ -666,7 +789,8 @@ class BenchmarkWorkloadServerTest {
                         try {
                             clientSocket.receive(dp)
                         } catch (_: SocketTimeoutException) {
-                            if (objects.isNotEmpty() && appearances.isNotEmpty()) break
+                            val terseSatisfied = expected.terseUpdateIntervalMs == 0L || terseUpdatesReceived > 0
+                            if (objects.isNotEmpty() && appearances.isNotEmpty() && terseSatisfied) break
                             continue
                         }
                         val pkt = PacketCodec.decode(buf, dp.length)
@@ -684,6 +808,10 @@ class BenchmarkWorkloadServerTest {
                                 if (parsed != null) {
                                     val _ = appearances.add(parsed)
                                 }
+                            }
+
+                            Msg.ImprovedTerseObjectUpdate -> {
+                                terseUpdatesReceived += 1
                             }
                         }
                     }
@@ -760,6 +888,28 @@ class BenchmarkWorkloadServerTest {
                         )
                     }
                 }
+                if (expected.terseUpdateIntervalMs > 0L) {
+                    assertTrue(
+                        "Expected terseUpdatePacketsSent > 0 for $tierId (interval=${expected.terseUpdateIntervalMs}ms), " +
+                            "got ${server.terseUpdatePacketsSent}",
+                        server.terseUpdatePacketsSent > 0,
+                    )
+                    assertTrue(
+                        "Expected ImprovedTerseObjectUpdate packets on wire for $tierId, got $terseUpdatesReceived",
+                        terseUpdatesReceived > 0,
+                    )
+                } else {
+                    assertEquals(
+                        "Expected 0 terseUpdatePacketsSent for $tierId (interval=0ms)",
+                        0,
+                        server.terseUpdatePacketsSent,
+                    )
+                    assertEquals(
+                        "Expected 0 ImprovedTerseObjectUpdate packets on wire for $tierId",
+                        0,
+                        terseUpdatesReceived,
+                    )
+                }
                 assertEquals("Expected zero HTTP 404s for $tierId", 0, server.notFoundResponseCount)
             }
         }
@@ -784,7 +934,7 @@ class BenchmarkWorkloadServerTest {
     }
 
     private fun httpGet(url: String): Pair<Int, ByteArray> {
-        val conn = URL(url).openConnection() as HttpURLConnection
+        val conn = URI(url).toURL().openConnection() as HttpURLConnection
         return try {
             conn.requestMethod = "GET"
             conn.connectTimeout = 5_000
@@ -799,7 +949,7 @@ class BenchmarkWorkloadServerTest {
     }
 
     private fun httpPost(url: String, payload: ByteArray, contentType: String): Pair<Int, ByteArray> {
-        val conn = URL(url).openConnection() as HttpURLConnection
+        val conn = URI(url).toURL().openConnection() as HttpURLConnection
         return try {
             conn.requestMethod = "POST"
             conn.doOutput = true

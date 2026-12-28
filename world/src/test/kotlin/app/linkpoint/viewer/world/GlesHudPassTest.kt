@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import android.opengl.GLES20
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.image.J2kImage
@@ -53,6 +54,7 @@ import app.linkpoint.viewer.world.gles.GlesShaderCatalogTestFixtures
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
+import app.linkpoint.viewer.world.gles.RealGlesHudDrawOps
 import app.linkpoint.viewer.world.shared.PackedGlesMeshFace
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudPassCoordinator
@@ -718,6 +720,7 @@ class GlesHudPassTest {
         var uvTransformCalls = 0
         var uvRotCalls = 0
         var alphaCutoffCalls = 0
+        var blendAlphaCalls = 0
         var khrBaseXformCalls = 0
         var khrBaseRotCalls = 0
         var emissiveFactorCalls = 0
@@ -733,6 +736,7 @@ class GlesHudPassTest {
         var lastUvTransformLoc = -1
         var lastUvRotLoc = -1
         var lastAlphaCutoffLoc = -1
+        var lastBlendAlphaLoc = -1
         var lastKhrBaseXformLoc = -1
         var lastKhrBaseRotLoc = -1
         var lastEmissiveFactorLoc = -1
@@ -748,10 +752,12 @@ class GlesHudPassTest {
         var lastEmissiveG = Float.NaN
         var lastEmissiveB = Float.NaN
         var lastGlow = Float.NaN
+        var lastBlendAlpha = Float.NaN
+        var lastModelMatrix: FloatArray? = null
 
         val totalUniformCalls: Int
             get() = modelMatrixCalls + texFlipYCalls + emissiveFlipYCalls + colorCalls + uvTransformCalls +
-                uvRotCalls + alphaCutoffCalls + khrBaseXformCalls + khrBaseRotCalls +
+                uvRotCalls + alphaCutoffCalls + blendAlphaCalls + khrBaseXformCalls + khrBaseRotCalls +
                 emissiveFactorCalls + khrEmissiveXformCalls + khrEmissiveRotCalls + glowCalls
 
         fun resetCounts() {
@@ -764,6 +770,7 @@ class GlesHudPassTest {
             uvTransformCalls = 0
             uvRotCalls = 0
             alphaCutoffCalls = 0
+            blendAlphaCalls = 0
             khrBaseXformCalls = 0
             khrBaseRotCalls = 0
             emissiveFactorCalls = 0
@@ -783,6 +790,7 @@ class GlesHudPassTest {
 
         override fun uniformModelMatrix(loc: Int, matrix: FloatArray) {
             lastModelLoc = loc
+            lastModelMatrix = matrix.copyOf()
             modelMatrixCalls++
         }
 
@@ -818,6 +826,12 @@ class GlesHudPassTest {
         override fun uniformAlphaCutoff(loc: Int, value: Float) {
             lastAlphaCutoffLoc = loc
             alphaCutoffCalls++
+        }
+
+        override fun uniformBlendAlpha(loc: Int, value: Float) {
+            lastBlendAlphaLoc = loc
+            lastBlendAlpha = value
+            blendAlphaCalls++
         }
 
         override fun uniformKhrBaseXform(loc: Int, offsetU: Float, offsetV: Float, scaleU: Float, scaleV: Float) {
@@ -2791,5 +2805,190 @@ class GlesHudPassTest {
         } finally {
             harness.close()
         }
+    }
+
+    @Test
+    fun spinningHudMemberUpdatesModelMatrixPerFrameOnCachedPlanWithoutRebuildingSlotGeometry() {
+        val harness = createHudPassHarness(facesPerPrim = 1)
+        try {
+            val baseNs = 1_000_000_000L
+            val texId = UUID.randomUUID()
+            harness.pool.putTexture(texId, sampleRgbaTexture(size = 16))
+            val hudRoot = SimObject(
+                localId = 850L,
+                fullId = UUID.randomUUID(),
+                parentId = 1L,
+                pcode = PCode.PRIM,
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                position = Vec3.ZERO,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.05f, 0.25f, 0.25f),
+                angularVelocity = Vec3((kotlin.math.PI / 2.0).toFloat(), 0f, 0f),
+                motionTimestampNanos = baseNs,
+                textures = TextureEntry(default = faceApp(texId), faces = emptyMap()),
+            )
+            harness.session.scene.putForTest(hudRoot)
+            harness.hudPass.setViewport(1000, 1000)
+
+            // Frame 0: builds slot and draw plan once.
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = listOf(850L),
+                transformFor = { HudLayoutTransform() },
+                elapsedSeconds = 0f,
+                nowNanos = baseNs,
+                structuralVersion = harness.session.scene.structuralVersion,
+                hudStateRevision = 1L,
+            )
+            val matrixAtT0 = harness.uploader.lastModelMatrix!!.copyOf()
+            assertEquals(1, harness.hudPass.slotRebuildCount)
+            assertEquals(1, harness.hudPass.planBuildCount)
+            assertEquals(0, harness.hudPass.planReuseCount)
+            assertEquals(1, harness.hudPass.angularStepCount)
+
+            // Frame 1 at +1.0s (past 0.5s dead-reckoning cap): reuses cached plan & slot geometry,
+            // steps spinning member matrix in place.
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = listOf(850L),
+                transformFor = { HudLayoutTransform() },
+                elapsedSeconds = 1f,
+                nowNanos = baseNs + 1_000_000_000L,
+                structuralVersion = harness.session.scene.structuralVersion,
+                hudStateRevision = 1L,
+            )
+            val matrixAtT1 = harness.uploader.lastModelMatrix!!.copyOf()
+            assertEquals("Spinning HUD must not rebuild slot geometry each frame", 1, harness.hudPass.slotRebuildCount)
+            assertEquals("Spinning HUD must reuse cached draw plan", 1, harness.hudPass.planBuildCount)
+            assertEquals(1, harness.hudPass.planReuseCount)
+            assertEquals(2, harness.hudPass.angularStepCount)
+
+            // Verify model matrix rotated by 90 degrees (rotation elements differ significantly).
+            var maxRotDiff = 0f
+            for (i in 0 until 12) {
+                val diff = kotlin.math.abs(matrixAtT1[i] - matrixAtT0[i])
+                if (diff > maxRotDiff) maxRotDiff = diff
+            }
+            assertTrue("Expected rotated modelMatrix after 1.0s spin, maxRotDiff=$maxRotDiff", maxRotDiff > 0.2f)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun hudShaderSeparatesOutputAlphaFromAlphaCutoffInBothEs3AndEs2() {
+        val required = GlesShaderCatalogTestFixtures.requiredUniforms(GlesShaderProgramId.HUD)
+        assertTrue("HUD requiredUniforms must include uBlendAlpha", "uBlendAlpha" in required)
+        for (useEs3 in listOf(true, false)) {
+            val label = if (useEs3) "ES3" else "ES2"
+            val pair = GlesShaderCatalog.shaderPair(GlesShaderProgramId.HUD, useEs3 = useEs3)
+            val fs = pair.fragmentSource
+            assertTrue("$label HUD shader must declare uBlendAlpha", "uniform float uBlendAlpha;" in fs)
+            assertTrue(
+                "$label HUD shader must keep alpha cutoff discard",
+                "if (uAlphaCutoff > 0.0 && alpha < uAlphaCutoff) discard;" in fs,
+            )
+            assertTrue(
+                "$label HUD shader must output 1.0 alpha unless uBlendAlpha > 0.5",
+                "uBlendAlpha > 0.5 ? alpha : 1.0" in fs,
+            )
+            assertFalse(
+                "$label HUD shader must not tie output alpha to uAlphaCutoff",
+                "uAlphaCutoff > 0.0 ? alpha : 1.0" in fs,
+            )
+        }
+    }
+
+    @Test
+    fun hudDrawPlannerAndStateTrackerUploadOpaqueAlphaForMaskedAndBlendedAlphaForBlended() {
+        val texId = UUID.randomUUID()
+        val alphaTex = GlesTexture(glId = 55, hasAlpha = true, width = 64, height = 64)
+        val opaquePbr = pbrMaterial(alphaMode = AlphaMode.OPAQUE)
+        val maskPbr = pbrMaterial(alphaMode = AlphaMode.MASK, alphaCutoff = 0.5f)
+        val maskZeroCutoffPbr = pbrMaterial(alphaMode = AlphaMode.MASK, alphaCutoff = 0f)
+        val blendPbr = pbrMaterial(baseColor = floatArrayOf(1f, 1f, 1f, 0.7f), alphaMode = AlphaMode.BLEND)
+
+        val plan = GlesHudDrawPlanner.plan(
+            candidates = listOf(
+                GlesHudFaceCandidate(0, -0.03f, identityMatrix, "opaque-face", faceApp(texId), pbr = opaquePbr),
+                GlesHudFaceCandidate(0, -0.02f, identityMatrix, "mask-face", faceApp(texId), pbr = maskPbr),
+                GlesHudFaceCandidate(0, -0.01f, identityMatrix, "mask-zero-cutoff", faceApp(texId), pbr = maskZeroCutoffPbr),
+                GlesHudFaceCandidate(0, 0.0f, identityMatrix, "blend-face", faceApp(texId), pbr = blendPbr),
+            ),
+            whiteTextureId = 1,
+            resolveTexture = { id -> if (id == texId) alphaTex else null },
+        )
+
+        val opaqueCmd = plan.opaque.first { it.mesh == "opaque-face" }
+        val maskCmd = plan.opaque.first { it.mesh == "mask-face" }
+        val maskZeroCmd = plan.opaque.first { it.mesh == "mask-zero-cutoff" }
+        val blendCmd = plan.blended.first { it.mesh == "blend-face" }
+        assertFalse("OPAQUE face must not enable blended output alpha", opaqueCmd.blendAlpha)
+        assertEquals(0f, opaqueCmd.alphaCutoff, 1e-6f)
+        assertFalse("MASK face must not enable blended output alpha", maskCmd.blendAlpha)
+        assertEquals(0.5f, maskCmd.alphaCutoff, 1e-6f)
+        assertFalse("MASK face with alphaCutoff == 0f must still output opaque 1.0 alpha", maskZeroCmd.blendAlpha)
+        assertEquals(0f, maskZeroCmd.alphaCutoff, 1e-6f)
+        assertTrue("BLEND face must enable blended output alpha", blendCmd.blendAlpha)
+        assertEquals(0.01f, blendCmd.alphaCutoff, 1e-6f)
+
+        val program = GlesProgram(
+            id = GlesShaderProgramId.HUD,
+            handle = 1,
+            glslVersionLabel = "300 es",
+            maxBones = 0,
+        )
+        val locations = mapOf(
+            "uModel" to 3,
+            "uAlphaCutoff" to 8,
+            "uBlendAlpha" to 17,
+        )
+        program.resolveDrawLocations(
+            uniformLookup = { name -> locations[name] ?: -1 },
+            attribLookup = { -1 },
+        )
+        assertEquals(17, program.uBlendAlphaLoc)
+
+        val tracker = GlesHudDrawStateTracker()
+        val uploader = RecordingUniformUploader()
+        val uploadedModes = ArrayList<Pair<String, Float>>()
+        val ops = RecordingHudDrawOps()
+
+        GlesHudDrawPlanner.execute(
+            plan = plan,
+            ops = ops,
+            onPrepareProgram = { tracker.reset() },
+            onDrawCommand = { cmd ->
+                tracker.applyCommand(program, cmd, uploader)
+                uploadedModes += cmd.mesh to uploader.lastBlendAlpha
+            },
+        )
+
+        assertEquals(17, uploader.lastBlendAlphaLoc)
+        // Two opaque MASK commands share blendAlpha=0f (1 upload), followed by blended commands with blendAlpha=1f (1 upload).
+        assertEquals(2, uploader.blendAlphaCalls)
+        assertEquals(0f, uploadedModes.first { it.first == "mask-face" }.second, 0f)
+        assertEquals(0f, uploadedModes.first { it.first == "mask-zero-cutoff" }.second, 0f)
+        assertEquals(1f, uploadedModes.first { it.first == "blend-face" }.second, 0f)
+    }
+
+    @Test
+    fun realGlesHudDrawOpsPreservesDestinationAlphaWithGlBlendFuncSeparate() {
+        var captured: List<Int>? = null
+        val ops = RealGlesHudDrawOps(
+            blendFuncSeparate = { srcRgb, dstRgb, srcAlpha, dstAlpha ->
+                captured = listOf(srcRgb, dstRgb, srcAlpha, dstAlpha)
+            },
+        )
+        ops.blendFuncSrcAlphaOneMinusSrcAlpha()
+        assertEquals(
+            listOf(
+                GLES20.GL_SRC_ALPHA,
+                GLES20.GL_ONE_MINUS_SRC_ALPHA,
+                GLES20.GL_ZERO,
+                GLES20.GL_ONE,
+            ),
+            captured,
+        )
     }
 }

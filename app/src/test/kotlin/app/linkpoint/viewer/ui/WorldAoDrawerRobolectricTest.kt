@@ -21,6 +21,7 @@ import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.loadAoProfile
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals

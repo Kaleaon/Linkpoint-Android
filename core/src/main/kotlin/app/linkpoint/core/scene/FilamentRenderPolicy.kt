@@ -8,6 +8,7 @@ import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.Sky
 import kotlin.math.abs
 import kotlin.math.pow
+import kotlin.math.sqrt
 
 /**
  * Unified Filament runtime power-and-load guard state combining Battery Saver, GPU load step-down,
@@ -115,6 +116,19 @@ enum class FilamentQualityLevel {
     HIGH,
     ULTRA,
 }
+
+/**
+ * Shared pure-Kotlin policy for Filament `View.RenderQuality.hdrColorBuffer` precision and
+ * `View.Dithering` across the main world renderer and all secondary 3D views.
+ *
+ * Keeps HDR framebuffer precision and temporal dithering consistent across device tiers,
+ * power/thermal throttling states, and software OpenGL ES renderers without Android or
+ * Filament JNI dependencies.
+ */
+data class FilamentViewBufferDitheringPlan(
+    val hdrColorBufferQuality: FilamentQualityLevel,
+    val dithering: FilamentDithering,
+)
 
 /** Filament `View.ShadowType` policy mirror in pure Kotlin. */
 enum class FilamentShadowType {
@@ -473,6 +487,47 @@ object FilamentRenderPolicy {
         thermalThrottling = thermalThrottling,
         conserveMode = conserveMode,
     )
+
+    /**
+     * Resolve the baseline Filament `View.RenderQuality.hdrColorBuffer` precision and
+     * `View.Dithering` mode from [deviceTier], [postProcessingSupported], and [reducedQuality]
+     * (active Battery Saver, `AndroidGameMode.BATTERY`, thermal throttling, GPU overload, or
+     * budget conservation).
+     *
+     * - When [postProcessingSupported] is `false` (software OpenGL ES), returns
+     *   [FilamentQualityLevel.LOW] HDR buffer precision and [FilamentDithering.NONE].
+     * - When [deviceTier] is [DeviceTier.CONSTRAINED] or [reducedQuality] is `true`, returns
+     *   [FilamentQualityLevel.MEDIUM] (32-bit `R11F_G11F_B10F`) and [FilamentDithering.NONE].
+     * - Otherwise returns [FilamentQualityLevel.HIGH] (64-bit `RGBA16F`) and
+     *   `RenderTierPolicy.forTier(deviceTier).dithering` ([FilamentDithering.TEMPORAL] on
+     *   `STANDARD` and `HIGH_END`).
+     */
+    fun resolveViewBufferAndDithering(
+        deviceTier: DeviceTier,
+        postProcessingSupported: Boolean = true,
+        reducedQuality: Boolean = false,
+    ): FilamentViewBufferDitheringPlan {
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        val hdrColorBufferQuality = when {
+            !postProcessingSupported -> FilamentQualityLevel.LOW
+
+            reducedQuality ||
+                deviceTier == DeviceTier.CONSTRAINED ||
+                !tierPolicy.allowHeavyPostAndAa ||
+                tierPolicy.hdrColorBufferQuality < FilamentQualityLevel.HIGH -> FilamentQualityLevel.MEDIUM
+
+            else -> FilamentQualityLevel.HIGH
+        }
+        val dithering = if (!postProcessingSupported || reducedQuality) {
+            FilamentDithering.NONE
+        } else {
+            tierPolicy.dithering
+        }
+        return FilamentViewBufferDitheringPlan(
+            hdrColorBufferQuality = hdrColorBufferQuality,
+            dithering = dithering,
+        )
+    }
 
     /**
      * Map a [ToneMapperCurve] to its canonical telemetry label for [RenderPipelineTelemetry].
@@ -1285,6 +1340,29 @@ object FilamentRenderPolicy {
     }
 
     /**
+     * Resolve whether Filament `View.isScreenSpaceRefractionEnabled` should be enabled for an
+     * interactive view under the active post-processing, device-tier, power, thermal, frame-budget,
+     * and material-capability envelope.
+     *
+     * Returns `true` only when post-processing is supported, the view's scene can bind refractive
+     * materials, [RenderTierPolicy.allowScreenSpaceRefraction] is enabled for [deviceTier], and
+     * neither Battery Saver, thermal throttling, nor `BudgetTier.CONSERVE` is active.
+     */
+    fun resolveScreenSpaceRefractionEnabled(
+        postProcessingSupported: Boolean,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaverEnabled: Boolean = false,
+        thermalThrottling: Boolean = false,
+        conserveMode: Boolean = false,
+        hasRefractiveMaterials: Boolean = true,
+    ): Boolean = postProcessingSupported &&
+        hasRefractiveMaterials &&
+        RenderTierPolicy.forTier(deviceTier).allowScreenSpaceRefraction &&
+        !batterySaverEnabled &&
+        !thermalThrottling &&
+        !conserveMode
+
+    /**
      * Resolve Filament `View.FogOptions`.
      *
      * Always disabled so Filament's built-in Y-up `View.FogOptions` never double-fogs world
@@ -1449,14 +1527,13 @@ object FilamentRenderPolicy {
     ): Boolean {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         if (!tierPolicy.allowWaterRefraction) return false
-        if (!showWater || isolatedObject || isUnderwater) return false
-        if (batterySaver || gpuOverloaded || !powerPolicy.allowWaterRefraction) return false
-        // Low preset (shadowDetail <= 0) always uses fast analytic water, even with custom water prims.
-        if (shadowDetail <= 0) return false
+        if (!showWater || isolatedObject) return false
+        if (batterySaver || gpuOverloaded || !powerPolicy.allowWaterRefraction || shadowDetail <= 0) return false
         if (!hasWaterPrims) {
-            val altitudeAboveWater = cameraZ - regionWaterHeight
-            if (altitudeAboveWater > REFRACTION_MAX_ALTITUDE_METERS) return false
-            if (altitudeAboveWater > REFRACTION_LOOK_UP_ALTITUDE_METERS && cameraForwardZ > 0.15f) return false
+            val deltaZ = if (isUnderwater) regionWaterHeight - cameraZ else cameraZ - regionWaterHeight
+            if (deltaZ > REFRACTION_MAX_ALTITUDE_METERS) return false
+            if (isUnderwater && cameraForwardZ < -0.55f) return false
+            if (!isUnderwater && deltaZ > REFRACTION_LOOK_UP_ALTITUDE_METERS && cameraForwardZ > 0.15f) return false
         }
         return true
     }
@@ -1567,6 +1644,119 @@ object FilamentRenderPolicy {
             REFRACTION_STEADY_CADENCE_FRAMES
         }
         return framesSinceLastRedraw >= cadence
+    }
+
+    // --- Offscreen Scene Depth Pass Adaptive Cadence & Camera-Delta Throttling ---
+
+    /** Minimum eye translation (meters) before a stationary camera triggers a scene-depth redraw. */
+    const val SCENE_DEPTH_CAMERA_POS_EPSILON_METERS: Float = REFRACTION_CAMERA_POS_EPSILON_METERS
+
+    /** Minimum forward-direction delta (`1 - dot`) before a stationary camera triggers a scene-depth redraw. */
+    const val SCENE_DEPTH_CAMERA_DIR_EPSILON: Float = REFRACTION_CAMERA_DIR_EPSILON
+
+    /** Large camera jump (meters) that bypasses cadence throttling to avoid visible soft-particle depth lag. */
+    const val SCENE_DEPTH_CAMERA_SNAP_METERS: Float = REFRACTION_CAMERA_SNAP_METERS
+
+    /** Large camera rotation (`1 - dot`, ~18 deg) that bypasses cadence throttling. */
+    const val SCENE_DEPTH_CAMERA_SNAP_DIR_DELTA: Float = REFRACTION_CAMERA_SNAP_DIR_DELTA
+
+    /** Offscreen scene-depth redraw cadence during steady camera motion (every 2nd frame = 50% draw reduction). */
+    const val SCENE_DEPTH_STEADY_CADENCE_FRAMES: Int = 2
+
+    /** Reduced offscreen scene-depth redraw cadence under moderate load (every 3rd frame). */
+    const val SCENE_DEPTH_MODERATE_LOAD_CADENCE_FRAMES: Int = 3
+
+    /** Maximum frames to hold a cached scene-depth target before refreshing moving opaque geometry. */
+    const val SCENE_DEPTH_MAX_STALE_FRAMES: Int = 12
+
+    /**
+     * Decide whether to re-render the offscreen `SceneDepthPass` on the current frame when
+     * soft-particle scene depth is active without a reusable water refraction depth target,
+     * or reuse the previously rendered depth texture to avoid redundant opaque scene draws.
+     */
+    fun shouldRedrawSceneDepthPass(
+        hasValidTarget: Boolean,
+        wasActivePreviousFrame: Boolean,
+        framesSinceLastRedraw: Int,
+        previousPose: CameraPose?,
+        currentPose: CameraPose,
+        moderateLoad: Boolean,
+    ): Boolean {
+        if (!hasValidTarget || !wasActivePreviousFrame || previousPose == null) {
+            return true
+        }
+        // A projection or roll change changes screen-space depth even when eye/forward are stationary.
+        if (previousPose.fovYDegrees != currentPose.fovYDegrees ||
+            sceneDepthUpDirectionDelta(previousPose, currentPose) >= SCENE_DEPTH_CAMERA_DIR_EPSILON
+        ) {
+            return true
+        }
+        val dx = currentPose.eye.x - previousPose.eye.x
+        val dy = currentPose.eye.y - previousPose.eye.y
+        val dz = currentPose.eye.z - previousPose.eye.z
+        val posDeltaSq = dx * dx + dy * dy + dz * dz
+
+        val prevFx = previousPose.center.x - previousPose.eye.x
+        val prevFy = previousPose.center.y - previousPose.eye.y
+        val prevFz = previousPose.center.z - previousPose.eye.z
+        val prevLenSq = prevFx * prevFx + prevFy * prevFy + prevFz * prevFz
+        val currFx = currentPose.center.x - currentPose.eye.x
+        val currFy = currentPose.center.y - currentPose.eye.y
+        val currFz = currentPose.center.z - currentPose.eye.z
+        val currLenSq = currFx * currFx + currFy * currFy + currFz * currFz
+        val dirDot = if (prevLenSq > 0f && currLenSq > 0f) {
+            val invPrevLen = 1f / sqrt(prevLenSq)
+            val invCurrLen = 1f / sqrt(currLenSq)
+            ((prevFx * currFx + prevFy * currFy + prevFz * currFz) * invPrevLen * invCurrLen)
+                .coerceIn(-1f, 1f)
+        } else {
+            0f
+        }
+        val dirDelta = 1f - dirDot
+
+        if (posDeltaSq >= SCENE_DEPTH_CAMERA_SNAP_METERS * SCENE_DEPTH_CAMERA_SNAP_METERS ||
+            dirDelta >= SCENE_DEPTH_CAMERA_SNAP_DIR_DELTA
+        ) {
+            return true
+        }
+
+        val cameraMoved = posDeltaSq >= SCENE_DEPTH_CAMERA_POS_EPSILON_METERS * SCENE_DEPTH_CAMERA_POS_EPSILON_METERS ||
+            dirDelta >= SCENE_DEPTH_CAMERA_DIR_EPSILON
+
+        if (!cameraMoved) {
+            return framesSinceLastRedraw >= SCENE_DEPTH_MAX_STALE_FRAMES
+        }
+
+        val cadence = if (moderateLoad) {
+            SCENE_DEPTH_MODERATE_LOAD_CADENCE_FRAMES
+        } else {
+            SCENE_DEPTH_STEADY_CADENCE_FRAMES
+        }
+        return framesSinceLastRedraw >= cadence
+    }
+
+    /**
+     * A cached depth sample cannot be used after a camera snap, changed FOV, or meaningful
+     * roll even if the optional pass is deferred by the offscreen budget. Ordinary small
+     * camera motion still uses the existing cadence rather than requiring every-frame redraw.
+     */
+    fun isParticleDepthPoseCompatible(previousPose: CameraPose?, currentPose: CameraPose): Boolean = !shouldRedrawSceneDepthPass(
+        hasValidTarget = true,
+        wasActivePreviousFrame = true,
+        framesSinceLastRedraw = 0,
+        previousPose = previousPose,
+        currentPose = currentPose,
+        moderateLoad = false,
+    )
+
+    private fun sceneDepthUpDirectionDelta(previousPose: CameraPose, currentPose: CameraPose): Float {
+        val a = previousPose.up
+        val b = currentPose.up
+        val aLenSq = a.x * a.x + a.y * a.y + a.z * a.z
+        val bLenSq = b.x * b.x + b.y * b.y + b.z * b.z
+        if (aLenSq <= 0f || bLenSq <= 0f) return 1f
+        val dot = (a.x * b.x + a.y * b.y + a.z * b.z) / sqrt(aLenSq * bLenSq)
+        return 1f - dot.coerceIn(-1f, 1f)
     }
 
     /** Minimum projector origin translation (meters) before triggering a projector shadow redraw. */
@@ -2106,23 +2296,21 @@ object FilamentRenderPolicy {
         cascadeReduction: Int = 0,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): Int {
-        if (shadowDetail <= 0) return 0
+        if (shadowDetail <= 0 || batterySaver || gpuOverloaded) return 0
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        if (tierPolicy.maxSunShadowCascades <= 0) return 0
+        val safeReduction = cascadeReduction.coerceAtLeast(0)
+        if (safeReduction >= 2) return 0
+        if (deviceTier == DeviceTier.CONSTRAINED && safeReduction >= 1 && shadowDetail <= 1) return 0
         val baseCascades = when (shadowDetail) {
             1 -> 2
             2 -> 3
             else -> 4
         }
-        val reduced = when {
-            gpuOverloaded -> (baseCascades - 1).coerceAtLeast(1)
-            batterySaver -> baseCascades.coerceAtMost(2)
-            else -> baseCascades
-        }
-        val safeReduction = cascadeReduction.coerceAtLeast(0)
         val resolved = if (safeReduction > 0) {
-            minOf(reduced, (baseCascades - safeReduction).coerceAtLeast(1))
+            (baseCascades - safeReduction).coerceAtLeast(1)
         } else {
-            reduced
+            baseCascades
         }
         return resolved.coerceAtMost(tierPolicy.maxSunShadowCascades)
     }
@@ -2492,221 +2680,15 @@ object FilamentRenderPolicy {
         OffscreenPassKind.WATER_REFRACTION,
         OffscreenPassKind.PLANAR_MIRROR,
         OffscreenPassKind.WATER_PLANAR_REFLECTION,
+        OffscreenPassKind.SCENE_DEPTH,
         -> OFFSCREEN_CAMERA_PASS_STARVATION_CEILING_FRAMES
 
-        OffscreenPassKind.PROJECTOR_SHADOW -> OFFSCREEN_PROJECTOR_SHADOW_STARVATION_CEILING_FRAMES
+        OffscreenPassKind.PROJECTOR_SHADOW,
+        OffscreenPassKind.PROJECTOR_GOBO_ATLAS,
+        -> OFFSCREEN_PROJECTOR_SHADOW_STARVATION_CEILING_FRAMES
 
         OffscreenPassKind.LOCAL_PROBE,
         OffscreenPassKind.SKY_GGX_PREFILTER,
         -> OFFSCREEN_BACKGROUND_PASS_STARVATION_CEILING_FRAMES
-    }
-}
-
-/**
- * The six offscreen GPU render passes coordinated by [OffscreenPassBudgetArbiter] within a single
- * `beginFrame`..`endFrame` command buffer.
- */
-enum class OffscreenPassKind(
-    /** Visual urgency band: 0 = camera-coupled, 1 = projector shadow, 2 = amortized background. */
-    val urgencyBand: Int,
-) {
-    WATER_REFRACTION(urgencyBand = 0),
-    PLANAR_MIRROR(urgencyBand = 0),
-    WATER_PLANAR_REFLECTION(urgencyBand = 0),
-    PROJECTOR_SHADOW(urgencyBand = 1),
-    LOCAL_PROBE(urgencyBand = 2),
-    SKY_GGX_PREFILTER(urgencyBand = 2),
-}
-
-/**
- * Pure-Kotlin budget tier mirroring `AdaptiveFrameGovernor.BudgetTier` without coupling `:core`
- * to Android/world classes.
- */
-enum class OffscreenPassBudgetTier {
-    FULL,
-    BALANCED,
-    CONSERVE,
-}
-
-/**
- * Candidate offscreen pass submitted to [OffscreenPassBudgetArbiter.planFrame] for the current frame.
- */
-data class OffscreenPassRequest(
-    val pass: OffscreenPassKind,
-    val eligible: Boolean,
-    val costUnits: Int = FilamentRenderPolicy.OFFSCREEN_PASS_SINGLE_VIEW_COST,
-    val missingOrInvalidTarget: Boolean = false,
-    val isOptional: Boolean = true,
-)
-
-/**
- * Arbitrated per-frame offscreen pass execution plan produced by [OffscreenPassBudgetArbiter].
- */
-data class OffscreenPassFramePlan(
-    val budgetCapUnits: Int,
-    val usedCostUnits: Int,
-    val executedPasses: Set<OffscreenPassKind>,
-    val deferredPasses: Set<OffscreenPassKind>,
-    val starvedPromotedPasses: Set<OffscreenPassKind> = emptySet(),
-) {
-    /** True when [pass] was granted budget to execute on this frame. */
-    fun shouldExecute(pass: OffscreenPassKind): Boolean = pass in executedPasses
-
-    /** True when [pass] was eligible on this frame but deferred to a subsequent frame. */
-    fun isDeferred(pass: OffscreenPassKind): Boolean = pass in deferredPasses
-}
-
-/**
- * Pure-Kotlin per-frame offscreen pass budget arbiter coordinating all six offscreen passes:
- * sky GGX prefilter, projector shadows, water refraction, planar mirrors, water planar
- * reflections, and local reflection probe capture/prefilter.
- *
- * Guarantees:
- * - Bounds total offscreen pass cost per frame to the tier-scaled cap (with a single-pass floor
- *   when `budgetCapUnits >= 1` so 2-unit passes never deadlock under `BALANCED`).
- * - Orders eligible passes by visual urgency: starved promotions -> missing/invalid targets ->
- *   camera-coupled passes -> projector shadows -> amortized background passes, with deferral-age
- *   fairness within each urgency band.
- * - Tracks consecutive deferred frames per pass and promotes any pass that reaches its starvation
- *   ceiling to top priority so background passes always converge under continuous camera motion.
- */
-class OffscreenPassBudgetArbiter(
-    private val starvationCeilings: Map<OffscreenPassKind, Int> = emptyMap(),
-) {
-    private val consecutiveDeferred = IntArray(OffscreenPassKind.entries.size)
-
-    /** Current consecutive deferred frame count for [pass]. */
-    fun consecutiveDeferredFrames(pass: OffscreenPassKind): Int = consecutiveDeferred[pass.ordinal]
-
-    /** Configured starvation promotion ceiling (frames) for [pass]. */
-    fun starvationCeilingFor(pass: OffscreenPassKind): Int = (starvationCeilings[pass] ?: FilamentRenderPolicy.defaultOffscreenPassStarvationCeiling(pass))
-        .coerceAtLeast(1)
-
-    /** Reset all per-pass deferral counters (e.g. on surface/world reset). */
-    fun reset() {
-        consecutiveDeferred.fill(0)
-    }
-
-    /**
-     * Arbitrate [requests] for a single frame under [budgetCapUnits] and update internal
-     * consecutive-deferral counters.
-     */
-    fun planFrame(
-        budgetCapUnits: Int,
-        requests: List<OffscreenPassRequest>,
-    ): OffscreenPassFramePlan {
-        val safeCap = budgetCapUnits.coerceAtLeast(0)
-        val byPass = arrayOfNulls<OffscreenPassRequest>(OffscreenPassKind.entries.size)
-        for (i in requests.indices) {
-            val req = requests[i]
-            byPass[req.pass.ordinal] = req
-        }
-
-        val eligible = ArrayList<OffscreenPassRequest>(OffscreenPassKind.entries.size)
-        val starvedSet = LinkedHashSet<OffscreenPassKind>()
-        for (pass in OffscreenPassKind.entries) {
-            val req = byPass[pass.ordinal]
-            if (req == null || !req.eligible) {
-                consecutiveDeferred[pass.ordinal] = 0
-                continue
-            }
-            eligible.add(req)
-            if (consecutiveDeferred[pass.ordinal] >= starvationCeilingFor(pass)) {
-                starvedSet.add(pass)
-            }
-        }
-
-        if (eligible.isEmpty()) {
-            return OffscreenPassFramePlan(
-                budgetCapUnits = safeCap,
-                usedCostUnits = 0,
-                executedPasses = emptySet(),
-                deferredPasses = emptySet(),
-                starvedPromotedPasses = emptySet(),
-            )
-        }
-
-        eligible.sortWith { a, b -> compareCandidates(a, b, starvedSet) }
-
-        val executed = LinkedHashSet<OffscreenPassKind>()
-        val deferred = LinkedHashSet<OffscreenPassKind>()
-        var usedCost = 0
-
-        if (safeCap == 0) {
-            for (i in eligible.indices) {
-                val req = eligible[i]
-                val cost = req.costUnits.coerceAtLeast(1)
-                if (!req.isOptional && executed.isEmpty()) {
-                    executed.add(req.pass)
-                    usedCost += cost
-                } else {
-                    deferred.add(req.pass)
-                }
-            }
-        } else {
-            for (i in eligible.indices) {
-                val req = eligible[i]
-                val cost = req.costUnits.coerceAtLeast(1)
-                val starvedSinglePassFloor = executed.isEmpty() && req.pass in starvedSet
-                if (usedCost + cost <= safeCap || starvedSinglePassFloor) {
-                    executed.add(req.pass)
-                    usedCost += cost
-                } else {
-                    deferred.add(req.pass)
-                }
-            }
-            // Single-pass floor: when budgetCap >= 1 and no eligible pass fit within safeCap
-            // (e.g. only 2-unit passes are eligible under a 1-unit BALANCED cap), execute the
-            // highest-priority pass so multi-view passes never deadlock.
-            if (executed.isEmpty() && eligible.isNotEmpty()) {
-                val top = eligible[0]
-                executed.add(top.pass)
-                deferred.remove(top.pass)
-                usedCost += top.costUnits.coerceAtLeast(1)
-            }
-        }
-
-        for (pass in executed) {
-            consecutiveDeferred[pass.ordinal] = 0
-        }
-        for (pass in deferred) {
-            consecutiveDeferred[pass.ordinal]++
-        }
-
-        return OffscreenPassFramePlan(
-            budgetCapUnits = safeCap,
-            usedCostUnits = usedCost,
-            executedPasses = executed,
-            deferredPasses = deferred,
-            starvedPromotedPasses = starvedSet,
-        )
-    }
-
-    private fun compareCandidates(
-        a: OffscreenPassRequest,
-        b: OffscreenPassRequest,
-        starvedSet: Set<OffscreenPassKind>,
-    ): Int {
-        val aStarved = a.pass in starvedSet
-        val bStarved = b.pass in starvedSet
-        if (aStarved != bStarved) return if (aStarved) -1 else 1
-        if (aStarved && bStarved) {
-            val aExcess = consecutiveDeferred[a.pass.ordinal] - starvationCeilingFor(a.pass)
-            val bExcess = consecutiveDeferred[b.pass.ordinal] - starvationCeilingFor(b.pass)
-            if (aExcess != bExcess) return bExcess.compareTo(aExcess)
-            val aDef = consecutiveDeferred[a.pass.ordinal]
-            val bDef = consecutiveDeferred[b.pass.ordinal]
-            if (aDef != bDef) return bDef.compareTo(aDef)
-        }
-        if (a.missingOrInvalidTarget != b.missingOrInvalidTarget) {
-            return if (a.missingOrInvalidTarget) -1 else 1
-        }
-        if (a.pass.urgencyBand != b.pass.urgencyBand) {
-            return a.pass.urgencyBand.compareTo(b.pass.urgencyBand)
-        }
-        val aDef = consecutiveDeferred[a.pass.ordinal]
-        val bDef = consecutiveDeferred[b.pass.ordinal]
-        if (aDef != bDef) return bDef.compareTo(aDef)
-        return a.pass.ordinal.compareTo(b.pass.ordinal)
     }
 }

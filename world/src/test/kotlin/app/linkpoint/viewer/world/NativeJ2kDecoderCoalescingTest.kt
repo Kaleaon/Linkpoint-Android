@@ -18,6 +18,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -27,6 +28,12 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 class NativeJ2kDecoderCoalescingTest {
+    @After
+    fun tearDown() {
+        NativeJ2kDecoder.resetTelemetry()
+        J2kDecoder.resetTelemetry()
+    }
+
     @Test
     fun nativeJ2kDecoderDegradesGracefullyOnHostJvm() {
         assertFalse("liblinkpoint_j2k.so must report unavailable on host JVM", NativeJ2kDecoder.isAvailable)
