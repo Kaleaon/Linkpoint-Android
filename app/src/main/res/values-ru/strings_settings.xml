@@ -2340,6 +2340,7 @@
         <item quantity="other">Видимо %1$d из %2$d · %3$s</item>
     </plurals>
     <string name="settings_nav_layout_panel_title">Макет навигации</string>
+    <string name="settings_nav_layout_pivot_preview_title">Предпросмотр панели разделов</string>
     <string name="settings_nav_layout_preset_builder">Строитель</string>
     <string name="settings_nav_layout_preset_custom">Пользовательский</string>
     <string name="settings_nav_layout_preset_default">По умолчанию</string>
@@ -2353,12 +2354,16 @@
     <string name="settings_nav_layout_show_cd">Показать %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Компактная панель и боковая панель</string>
     <string name="settings_nav_layout_status_hidden">Скрыто</string>
+    <string name="settings_nav_layout_status_pivot_bar">Панель разделов и боковая панель</string>
+    <string name="settings_nav_layout_status_pivot_overflow">Ещё и широкая боковая панель</string>
     <string name="settings_nav_layout_status_protected">Обязательно · всегда доступно</string>
     <string name="settings_nav_layout_status_rail_only">Широкая боковая панель и меню</string>
     <string name="settings_nav_layout_status_swap_source">Выбрано для обмена · выберите другой раздел</string>
+    <string name="settings_nav_layout_status_wide_rail">Широкая боковая панель</string>
     <string name="settings_nav_layout_swap_cancel_cd">Отменить обмен для %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Поменять %1$s местами с %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Поменять %1$s местами с другим разделом</string>
+    <string name="settings_nav_layout_wide_rail_preview_title">Предпросмотр широкой боковой панели</string>
     <string name="settings_notification_channel_shortcut">Настройки канала Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Настройки уведомлений</string>
     <string name="settings_notifications_allow_button">Разрешить уведомления</string>

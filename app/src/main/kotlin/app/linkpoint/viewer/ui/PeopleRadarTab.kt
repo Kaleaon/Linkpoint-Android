@@ -179,7 +179,20 @@ internal fun RadarScreenContent(
         val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
         val activeRadarSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_RADAR] ?: "avatar"
         val isObjectMode = activeRadarSubView == "object"
-        val nearby = remember(rawNearby) { nearbyWithIdentity(rawNearby) }
+        val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+        val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+        val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
+            rlvaEnabled && !host.session.rlva.canShowNames()
+        }
+        val hideLocation = remember(rlvaEnabled, rlvaRestrictions) {
+            rlvaEnabled && !host.session.rlva.canShowLocation()
+        }
+        val hideNearby = remember(rlvaEnabled, rlvaRestrictions) {
+            rlvaEnabled && !host.session.rlva.canShowNearby()
+        }
+        val nearby = remember(rawNearby, hideNearby) {
+            if (hideNearby) emptyList() else nearbyWithIdentity(rawNearby)
+        }
         val objectTick = rememberRadarObjectSceneTick(
             isObjectMode = isObjectMode,
             scene = host.session.scene,
@@ -223,14 +236,6 @@ internal fun RadarScreenContent(
         }
         val canManageEstate = remember(region, host.session.selfId) {
             host.session.canManageEstate(region)
-        }
-        val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
-        val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
-        val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
-            rlvaEnabled && !host.session.rlva.canShowNames()
-        }
-        val hideLocation = remember(rlvaEnabled, rlvaRestrictions) {
-            rlvaEnabled && !host.session.rlva.canShowLocation()
         }
         val cs = MaterialTheme.colorScheme
         val lp = LocalLinkpoint.current
@@ -285,8 +290,8 @@ internal fun RadarScreenContent(
                 }
             }
         }
-        LaunchedEffect(hideNames, isObjectMode) {
-            if (hideNames && !isObjectMode && searchQuery.isNotEmpty()) {
+        LaunchedEffect(hideNames, hideNearby, isObjectMode) {
+            if ((hideNames || hideNearby) && !isObjectMode && searchQuery.isNotEmpty()) {
                 searchQuery = ""
             }
         }
@@ -584,6 +589,7 @@ internal fun RadarScreenContent(
                         autoPilot = autoPilot,
                         hideNames = hideNames,
                         hideLocation = hideLocation,
+                        hideNearby = hideNearby,
                         searchQuery = searchQuery,
                         onSearchQueryChange = { searchQuery = it },
                         avatarFilter = avatarFilter,
@@ -876,6 +882,7 @@ private fun RadarNearbyFilterHeader(
     autoPilot: AutoPilotState,
     hideNames: Boolean,
     hideLocation: Boolean,
+    hideNearby: Boolean,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     avatarFilter: RadarAvatarFilter,
@@ -959,15 +966,23 @@ private fun RadarNearbyFilterHeader(
                 if (isPortrait) headerDensity.microSpacing else headerDensity.listSpacing,
             ),
         ) {
-            Text(
-                text = censusText,
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.testTag("radar_census_header"),
-            )
-            val searchEnabled = isObjectMode || !hideNames
+            if (!isObjectMode && hideNearby) {
+                Text(
+                    text = stringResource(R.string.outfits_action_blocked_by_rlva),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.testTag("radar_nearby_restricted_notice"),
+                )
+            } else {
+                Text(
+                    text = censusText,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.testTag("radar_census_header"),
+                )
+            }
+            val searchEnabled = isObjectMode || (!hideNames && !hideNearby)
             val searchPlaceholder = when {
                 isObjectMode -> stringResource(R.string.radar_search_objects_placeholder)
-                hideNames -> stringResource(R.string.radar_search_avatars_hidden_placeholder)
+                hideNames || hideNearby -> stringResource(R.string.radar_search_avatars_hidden_placeholder)
                 else -> stringResource(R.string.radar_search_avatars_placeholder)
             }
             ThemedTextField(

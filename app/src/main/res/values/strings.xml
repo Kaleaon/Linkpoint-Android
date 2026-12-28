@@ -1363,6 +1363,134 @@
     <string name="inventory_folder_meta_folder">Folder · %1$s</string>
     <string name="inventory_folder_meta_library_readonly">Library (read-only) · %1$s</string>
     <string name="inventory_folder_meta_system">System folder · %1$s</string>
+    <string name="inventory_hygiene_action_failed">Some hygiene actions failed. Try again after inventory syncs.</string>
+    <string name="inventory_hygiene_badge_folder_protected">Protected folder</string>
+    <string name="inventory_hygiene_badge_keep">Keep</string>
+    <string name="inventory_hygiene_badge_no_copy_protected">No Copy · Protected</string>
+    <string name="inventory_hygiene_badge_worn_protected">Worn · Protected</string>
+    <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
+    <string name="inventory_hygiene_bloat_empty">No populated personal folders to rank yet.</string>
+    <string name="inventory_hygiene_bloat_rank">#%1$d</string>
+    <string name="inventory_hygiene_broken_cycle">Circular link</string>
+    <plurals name="inventory_hygiene_broken_deleted_notice">
+        <item quantity="one">Removed %1$d broken link.</item>
+        <item quantity="other">Removed %1$d broken links.</item>
+    </plurals>
+    <string name="inventory_hygiene_broken_empty">No broken inventory links found.</string>
+    <string name="inventory_hygiene_broken_links_caption">Broken links are removed directly</string>
+    <string name="inventory_hygiene_broken_null_target">Missing link target ID</string>
+    <string name="inventory_hygiene_broken_target_missing">Target missing</string>
+    <string name="inventory_hygiene_clean_badge">Clean</string>
+    <string name="inventory_hygiene_confirm_action">Confirm</string>
+    <plurals name="inventory_hygiene_confirm_broken_body">
+        <item quantity="one">Delete %1$d broken link permanently?</item>
+        <item quantity="other">Delete %1$d broken links permanently?</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_demos_body">
+        <item quantity="one">Move %1$d demo entry to Trash?</item>
+        <item quantity="other">Move %1$d demo entries to Trash?</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_duplicates_body">
+        <item quantity="one">Move %1$d duplicate copy to Trash? You can restore it from Trash or undo.</item>
+        <item quantity="other">Move %1$d duplicate copies to Trash? You can restore them from Trash or undo.</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_empty_body">
+        <item quantity="one">Move %1$d empty folder to Trash?</item>
+        <item quantity="other">Move %1$d empty folders to Trash?</item>
+    </plurals>
+    <string name="inventory_hygiene_confirm_title">Confirm hygiene cleanup</string>
+    <plurals name="inventory_hygiene_copy_count">
+        <item quantity="one">%1$d copy</item>
+        <item quantity="other">%1$d copies</item>
+    </plurals>
+    <plurals name="inventory_hygiene_copy_links_meta">
+        <item quantity="one">%1$d link · Copy</item>
+        <item quantity="other">%1$d links · Copy</item>
+    </plurals>
+    <string name="inventory_hygiene_crawl_incomplete_progress">Scanned %1$d of %2$d personal folders. Scan remaining folders for complete results.</string>
+    <plurals name="inventory_hygiene_delete_broken_links">
+        <item quantity="one">Delete %1$d broken link</item>
+        <item quantity="other">Delete %1$d broken links</item>
+    </plurals>
+    <string name="inventory_hygiene_demos_empty">No demo items or folders found.</string>
+    <string name="inventory_hygiene_dup_group_subtitle">%1$s · %2$s</string>
+    <string name="inventory_hygiene_duplicates_empty">No duplicate assets found in loaded folders.</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_body">Scan remaining folders before sweeping empty folders so unloaded branches are never misclassified as empty.</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_title">Empty-folder sweep paused</string>
+    <string name="inventory_hygiene_empty_folders_none">No empty user folders found.</string>
+    <plurals name="inventory_hygiene_findings_count">
+        <item quantity="one">%1$d finding</item>
+        <item quantity="other">%1$d findings</item>
+    </plurals>
+    <plurals name="inventory_hygiene_folders_scanned">
+        <item quantity="one">All %1$d personal folder scanned</item>
+        <item quantity="other">All %1$d personal folders scanned</item>
+    </plurals>
+    <plurals name="inventory_hygiene_item_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="inventory_hygiene_jump_to_folder_cd">Open folder in inventory</string>
+    <string name="inventory_hygiene_jump_to_item_cd">Jump to item in inventory</string>
+    <plurals name="inventory_hygiene_keep_links">
+        <item quantity="one">Keep · %1$d link</item>
+        <item quantity="other">Keep · %1$d links</item>
+    </plurals>
+    <plurals name="inventory_hygiene_keep_outfit_links">
+        <item quantity="one">Keep · %1$d outfit link</item>
+        <item quantity="other">Keep · %1$d outfit links</item>
+    </plurals>
+    <string name="inventory_hygiene_locked_cd">Protected item</string>
+    <string name="inventory_hygiene_menu_item">Inventory Hygiene…</string>
+    <plurals name="inventory_hygiene_move_copies_to_trash">
+        <item quantity="one">Move %1$d copy to Trash</item>
+        <item quantity="other">Move %1$d copies to Trash</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_demos_to_trash">
+        <item quantity="one">Move %1$d demo to Trash</item>
+        <item quantity="other">Move %1$d demos to Trash</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_folders_to_trash">
+        <item quantity="one">Move %1$d folder to Trash</item>
+        <item quantity="other">Move %1$d folders to Trash</item>
+    </plurals>
+    <plurals name="inventory_hygiene_nested_empty_children">
+        <item quantity="one">Includes %1$d nested empty subfolder</item>
+        <item quantity="other">Includes %1$d nested empty subfolders</item>
+    </plurals>
+    <string name="inventory_hygiene_open_full_inventory_action">Open full Inventory Hygiene</string>
+    <plurals name="inventory_hygiene_retarget_links_option">
+        <item quantity="one">Retarget %1$d link to the kept copy before trashing</item>
+        <item quantity="other">Retarget %1$d links to the kept copy before trashing</item>
+    </plurals>
+    <string name="inventory_hygiene_reversible_caption">Reversible — items move to Trash</string>
+    <string name="inventory_hygiene_scanning">Scanning inventory…</string>
+    <plurals name="inventory_hygiene_subfolder_count">
+        <item quantity="one">%1$d subfolder</item>
+        <item quantity="other">%1$d subfolders</item>
+    </plurals>
+    <plurals name="inventory_hygiene_surplus_selected">
+        <item quantity="one">%1$d surplus selected</item>
+        <item quantity="other">%1$d surplus selected</item>
+    </plurals>
+    <string name="inventory_hygiene_tab_bloat">Bloat</string>
+    <string name="inventory_hygiene_tab_broken">Broken</string>
+    <string name="inventory_hygiene_tab_demos">Demos</string>
+    <string name="inventory_hygiene_tab_duplicates">Duplicates</string>
+    <string name="inventory_hygiene_tab_empty">Empty</string>
+    <string name="inventory_hygiene_title">Inventory Hygiene</string>
+    <string name="inventory_hygiene_type_animation">Animation</string>
+    <string name="inventory_hygiene_type_body_part">Body Part</string>
+    <string name="inventory_hygiene_type_clothing">Clothing</string>
+    <string name="inventory_hygiene_type_gesture">Gesture</string>
+    <string name="inventory_hygiene_type_item">Item</string>
+    <string name="inventory_hygiene_type_landmark">Landmark</string>
+    <string name="inventory_hygiene_type_mesh">Mesh</string>
+    <string name="inventory_hygiene_type_notecard">Notecard</string>
+    <string name="inventory_hygiene_type_object">Object</string>
+    <string name="inventory_hygiene_type_script">Script</string>
+    <string name="inventory_hygiene_type_sound">Sound</string>
+    <string name="inventory_hygiene_type_texture">Texture</string>
     <plurals name="inventory_indexed_count">
         <item quantity="one">%1$d item indexed</item>
         <item quantity="other">%1$d items indexed</item>

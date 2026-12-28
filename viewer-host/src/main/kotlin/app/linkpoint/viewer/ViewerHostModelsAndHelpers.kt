@@ -543,6 +543,71 @@ fun removeSavedLookPreset(
     id: String,
 ): List<SavedLookPreset> = existing.filterNot { it.id == id }
 
+fun upsertUnifiedVisualPreset(
+    existing: List<UnifiedVisualPreset>,
+    name: String,
+    sky: UnifiedSkySnapshot?,
+    look: CinematicLookSettings?,
+    quality: UnifiedQualitySnapshot?,
+    camera: app.linkpoint.core.scene.CameraBookmark?,
+    idFactory: () -> String = { UUID.randomUUID().toString().take(8) },
+): Pair<List<UnifiedVisualPreset>, UnifiedVisualPreset>? {
+    val cleanName = UnifiedVisualPreset.sanitizeName(name)
+    if (cleanName.isEmpty()) return null
+    if (sky == null && look == null && quality == null && camera == null) return null
+    val existingId = existing.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }?.id
+    val newPreset = UnifiedVisualPreset(
+        id = existingId ?: idFactory(),
+        name = cleanName,
+        sky = sky,
+        look = look,
+        quality = quality,
+        camera = camera,
+    ).sanitized()
+    val updated = (existing.filterNot { it.name.equals(cleanName, ignoreCase = true) } + newPreset)
+        .takeLast(UnifiedVisualPreset.MAX_SAVED_PRESETS)
+    return updated to newPreset
+}
+
+fun overwriteUnifiedVisualPreset(
+    existing: List<UnifiedVisualPreset>,
+    id: String,
+    sky: UnifiedSkySnapshot?,
+    look: CinematicLookSettings?,
+    quality: UnifiedQualitySnapshot?,
+    camera: app.linkpoint.core.scene.CameraBookmark?,
+): Pair<List<UnifiedVisualPreset>, UnifiedVisualPreset>? {
+    if (sky == null && look == null && quality == null && camera == null) return null
+    val target = existing.firstOrNull { it.id == id } ?: return null
+    val updatedPreset = target.copy(
+        sky = sky,
+        look = look,
+        quality = quality,
+        camera = camera,
+    ).sanitized()
+    val updatedList = existing.map { if (it.id == id) updatedPreset else it }
+    return updatedList to updatedPreset
+}
+
+fun renameUnifiedVisualPreset(
+    existing: List<UnifiedVisualPreset>,
+    id: String,
+    newName: String,
+): List<UnifiedVisualPreset>? {
+    val cleanName = UnifiedVisualPreset.sanitizeName(newName)
+    if (cleanName.isEmpty()) return null
+    if (existing.none { it.id == id }) return null
+    if (existing.any { it.id != id && it.name.equals(cleanName, ignoreCase = true) }) return null
+    return existing.map { preset ->
+        if (preset.id == id) preset.copy(name = cleanName).sanitized() else preset
+    }
+}
+
+fun removeUnifiedVisualPreset(
+    existing: List<UnifiedVisualPreset>,
+    id: String,
+): List<UnifiedVisualPreset> = existing.filterNot { it.id == id }
+
 /**
  * Returns whether a [ViewerNotice.Error] emitted by [ViewerSession] should be filed as a
  * non-fatal auto-bug report. Expected server-side rejections (such as an offline landmark

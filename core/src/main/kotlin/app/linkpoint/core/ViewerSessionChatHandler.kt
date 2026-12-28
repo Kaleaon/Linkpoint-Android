@@ -13,6 +13,7 @@ import app.linkpoint.core.model.GroupModerationResult
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.GroupSessionParticipant
 import app.linkpoint.core.model.MuteFlags
+import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.RentalDetectionSource
@@ -311,6 +312,18 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
 
         ImDialog.TELEPORT_REQUEST -> {
             if (isInstantMessageBlockedByAntiSpam(m, GriefGuardSpamChannel.TELEPORT_LURE, includeNewlineCheck = false)) return
+            val rlvaAutoAccept = !isOffline &&
+                _state.value == ConnectionState.CONNECTED &&
+                from != agentIdBacking &&
+                rlva.shouldAutoAcceptTeleportRequest(from)
+            if (rlvaAutoAccept) {
+                system("Auto-accepted teleport request from ${m.fromName} (RLVa)")
+                circuit?.send(Messages.startLure(agentId, sessionId, from, "Join me"))
+                return
+            }
+            if (!MuteListCodec.isLinden(m.fromName) && !rlva.canAcceptTeleportRequest(from)) {
+                return
+            }
             val offerId = if (m.sessionId != UUID(0, 0)) m.sessionId else UUID.randomUUID()
             val req = PendingOffer.TeleportRequest(
                 id = offerId,

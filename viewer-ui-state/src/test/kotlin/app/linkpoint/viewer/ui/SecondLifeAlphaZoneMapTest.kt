@@ -1,0 +1,199 @@
+package app.linkpoint.viewer.ui
+
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.LLWearable
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.UUID
+
+class SecondLifeAlphaZoneMapTest {
+
+    @Test
+    fun allAnatomicalZonesHaveValidClosedUvPolygonsInNormalizedRange() {
+        for (zone in AlphaBodyZone.entries) {
+            val polygons = SecondLifeAlphaZoneMap.uvPolygonsFor(zone)
+            assertTrue("Expected UV polygons for $zone", polygons.isNotEmpty())
+            for (poly in polygons) {
+                assertTrue("Polygon for $zone must have >= 3 vertices", poly.points.size >= 3)
+                for (pt in poly.points) {
+                    assertTrue("u=${pt.u} out of [0,1] for $zone", pt.u in 0f..1f)
+                    assertTrue("v=${pt.v} out of [0,1] for $zone", pt.v in 0f..1f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun uvPolygonHitTestingMatchesExpectedZonesAcrossHeadUpperAndLower() {
+        assertEquals(AlphaBodyZone.HEAD, SecondLifeAlphaZoneMap.hitTestUv(AlphaMaskChannel.HEAD, 0.50f, 0.50f))
+        assertNull(SecondLifeAlphaZoneMap.hitTestUv(AlphaMaskChannel.HEAD, 0.01f, 0.01f))
+
+        assertEquals(AlphaBodyZone.CHEST, SecondLifeAlphaZoneMap.hitTestUv(AlphaMaskChannel.UPPER, 0.26f, 0.28f))
+        assertEquals(AlphaBodyZone.ABDOMEN, SecondLifeAlphaZoneMap.hitTestUv(AlphaMaskChannel.UPPER, 0.26f, 0.45f))
+        assertEquals(AlphaBodyZone.BACK, SecondLifeAlphaZoneMap.hitTestUv(AlphaMaskChannel.UPPER, 0.74f, 0.35f))
+        assertEquals(AlphaBodyZone.UPPER_ARM_L, SecondLifeAlphaZoneMap.hitTestUv(AlphaMaskChannel.UPPER, 0.16f, 0.68f))
+        assertEquals(AlphaBodyZone.UPPER_ARM_R, SecondLifeAlphaZoneMap.hitTestUv(AlphaMaskChannel.UPPER, 0.16f, 0.85f))
+        assertEquals(AlphaBodyZone.FOREARM_L, SecondLifeAlphaZoneMap.hitTestUv(AlphaMaskChannel.UPPER, 0.42f, 0.68f))
+        assertEquals(AlphaBodyZone.HAND_R, SecondLifeAlphaZoneMap.hitTestUv(AlphaMaskChannel.UPPER, 0.88f, 0.78f))
+
+        assertEquals(AlphaBodyZone.PELVIS, SecondLifeAlphaZoneMap.hitTestUv(AlphaMaskChannel.LOWER, 0.26f, 0.16f))
+        assertEquals(AlphaBodyZone.THIGH_L, SecondLifeAlphaZoneMap.hitTestUv(AlphaMaskChannel.LOWER, 0.15f, 0.38f))
+        assertEquals(AlphaBodyZone.CALF_R, SecondLifeAlphaZoneMap.hitTestUv(AlphaMaskChannel.LOWER, 0.36f, 0.66f))
+        assertEquals(AlphaBodyZone.FOOT_L, SecondLifeAlphaZoneMap.hitTestUv(AlphaMaskChannel.LOWER, 0.26f, 0.88f))
+        assertEquals(AlphaBodyZone.FOOT_R, SecondLifeAlphaZoneMap.hitTestUv(AlphaMaskChannel.LOWER, 0.74f, 0.88f))
+    }
+
+    @Test
+    fun silhouetteHitTestingWorksForFrontAndBackViews() {
+        // Front chest center (130/260 = 0.5, 120/460 ~= 0.26)
+        assertEquals(AlphaBodyZone.CHEST, SecondLifeAlphaZoneMap.hitTestBodyMap(AlphaBodyView.FRONT, 130f / 260f, 120f / 460f))
+        // Back torso center maps to BACK
+        assertEquals(AlphaBodyZone.BACK, SecondLifeAlphaZoneMap.hitTestBodyMap(AlphaBodyView.BACK, 130f / 260f, 150f / 460f))
+        // Left upper arm on Front (78/260, 145/460) vs Right upper arm on Back at same screen coords
+        assertEquals(AlphaBodyZone.UPPER_ARM_L, SecondLifeAlphaZoneMap.hitTestBodyMap(AlphaBodyView.FRONT, 78f / 260f, 145f / 460f))
+        assertEquals(AlphaBodyZone.UPPER_ARM_R, SecondLifeAlphaZoneMap.hitTestBodyMap(AlphaBodyView.BACK, 78f / 260f, 145f / 460f))
+        // Outside silhouette returns null
+        assertNull(SecondLifeAlphaZoneMap.hitTestBodyMap(AlphaBodyView.FRONT, 0.02f, 0.02f))
+    }
+
+    @Test
+    fun mirrorSymmetryAndUndoRedoWorkCorrectly() {
+        val initial = AlphaBodyMapState(mirrorLR = true)
+        val afterTapArm = initial.toggleZone(AlphaBodyZone.UPPER_ARM_L)
+        assertTrue(AlphaBodyZone.UPPER_ARM_L in afterTapArm.hiddenZones)
+        assertTrue(AlphaBodyZone.UPPER_ARM_R in afterTapArm.hiddenZones)
+        assertTrue(afterTapArm.canUndo)
+        assertFalse(afterTapArm.canRedo)
+
+        // Disable mirror and unhide only right arm
+        val unmirrored = afterTapArm.withMirrorLR(false).toggleZone(AlphaBodyZone.UPPER_ARM_R)
+        assertTrue(AlphaBodyZone.UPPER_ARM_L in unmirrored.hiddenZones)
+        assertFalse(AlphaBodyZone.UPPER_ARM_R in unmirrored.hiddenZones)
+
+        // Undo restores both arms hidden
+        val undone = unmirrored.undo()
+        assertEquals(setOf(AlphaBodyZone.UPPER_ARM_L, AlphaBodyZone.UPPER_ARM_R), undone.hiddenZones)
+        assertTrue(undone.canRedo)
+
+        // Redo reapplies right arm unhidden
+        val redone = undone.redo()
+        assertEquals(setOf(AlphaBodyZone.UPPER_ARM_L), redone.hiddenZones)
+    }
+
+    @Test
+    fun quickPresetsAndMinimalChannelSelectionMatchExpectedChannels() {
+        val feetState = AlphaBodyMapState().applyPreset(AlphaQuickPreset.HIDE_FEET)
+        assertEquals(setOf(AlphaBodyZone.FOOT_L, AlphaBodyZone.FOOT_R), feetState.hiddenZones)
+        assertEquals(setOf(AlphaMaskChannel.LOWER), feetState.modifiedChannels())
+        assertEquals(AlphaQuickPreset.HIDE_FEET, feetState.activePresetOrNull())
+
+        val armsState = feetState.applyPreset(AlphaQuickPreset.HIDE_ARMS)
+        assertEquals(setOf(AlphaMaskChannel.UPPER), armsState.modifiedChannels())
+
+        val legsState = armsState.applyPreset(AlphaQuickPreset.HIDE_LEGS)
+        assertEquals(setOf(AlphaMaskChannel.LOWER), legsState.modifiedChannels())
+
+        val torsoState = legsState.applyPreset(AlphaQuickPreset.HIDE_TORSO)
+        assertEquals(setOf(AlphaMaskChannel.UPPER, AlphaMaskChannel.LOWER), torsoState.modifiedChannels())
+
+        // Full-channel toggles for EYES_ALPHA and HAIR_ALPHA
+        val withEyesAndHair = torsoState
+            .toggleFullChannel(AlphaMaskChannel.EYES)
+            .toggleFullChannel(AlphaMaskChannel.HAIR)
+        assertTrue(AlphaMaskChannel.EYES in withEyesAndHair.modifiedChannels())
+        assertTrue(AlphaMaskChannel.HAIR in withEyesAndHair.modifiedChannels())
+
+        val cleared = withEyesAndHair.applyPreset(AlphaQuickPreset.CLEAR_ALL)
+        assertTrue(cleared.hiddenZones.isEmpty())
+        assertTrue(cleared.hiddenFullChannels.isEmpty())
+        assertTrue(cleared.modifiedChannels().isEmpty())
+    }
+
+    @Test
+    fun rasterizerPolarityHasOpaqueWhiteVisibleSkinAndTransparentBlackHiddenSkin() {
+        val size = 64
+        val rgba = AlphaMaskRasterizer.rasterizeChannelToRgbaTopDown(
+            channel = AlphaMaskChannel.LOWER,
+            hiddenZones = setOf(AlphaBodyZone.FOOT_L),
+            size = size,
+            featherPx = 0,
+        )
+        assertEquals(size * size * 4, rgba.size)
+
+        // Pixel inside FOOT_L UV (u=0.26, v=0.88) -> transparent black (0, 0, 0, 0)
+        val hiddenX = (0.26f * size).toInt()
+        val hiddenY = (0.88f * size).toInt()
+        val hiddenIdx = (hiddenY * size + hiddenX) * 4
+        assertEquals(0, rgba[hiddenIdx].toInt() and 0xFF)
+        assertEquals(0, rgba[hiddenIdx + 1].toInt() and 0xFF)
+        assertEquals(0, rgba[hiddenIdx + 2].toInt() and 0xFF)
+        assertEquals(0, rgba[hiddenIdx + 3].toInt() and 0xFF)
+
+        // Pixel inside unhidden PELVIS UV (u=0.26, v=0.16) -> opaque white (255, 255, 255, 255)
+        val visX = (0.26f * size).toInt()
+        val visY = (0.16f * size).toInt()
+        val visIdx = (visY * size + visX) * 4
+        assertEquals(255, rgba[visIdx].toInt() and 0xFF)
+        assertEquals(255, rgba[visIdx + 1].toInt() and 0xFF)
+        assertEquals(255, rgba[visIdx + 2].toInt() and 0xFF)
+        assertEquals(255, rgba[visIdx + 3].toInt() and 0xFF)
+
+        // Feathering creates intermediate alpha along the boundary
+        val feathered = AlphaMaskRasterizer.rasterizeChannelToRgbaTopDown(
+            channel = AlphaMaskChannel.LOWER,
+            hiddenZones = setOf(AlphaBodyZone.FOOT_L),
+            size = size,
+            featherPx = 2,
+        )
+        var hasIntermediateAlpha = false
+        var i = 3
+        while (i < feathered.size) {
+            val a = feathered[i].toInt() and 0xFF
+            if (a in 1..254) {
+                hasIntermediateAlpha = true
+                break
+            }
+            i += 4
+        }
+        assertTrue("Expected soft feathered boundary pixels", hasIntermediateAlpha)
+    }
+
+    @Test
+    fun encodeModifiedMasksAndBuildV22AlphaWearableOnlyPopulatesModifiedSlots() {
+        val state = AlphaBodyMapState().applyPreset(AlphaQuickPreset.HIDE_FEET)
+        val encoded = AlphaMaskRasterizer.encodeModifiedMasksToJ2k(state, size = 64)
+        assertEquals(setOf(AlphaMaskChannel.LOWER), encoded.keys)
+        val lowerBytes = encoded[AlphaMaskChannel.LOWER]
+        assertNotNull(lowerBytes)
+        assertTrue("Encoded J2K codestream must be non-empty", lowerBytes!!.size > 16)
+
+        val uploadedLowerUuid = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val ownerId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val wearable = AlphaMaskRasterizer.buildAlphaWearable(
+            name = "Boots Feet Alpha",
+            uploadedTextureIdsByTeIndex = mapOf(AvatarTextureSlots.LOWER_ALPHA to uploadedLowerUuid),
+            ownerId = ownerId,
+        )
+
+        assertEquals(LLWearable.FORMAT_VERSION, wearable.version)
+        assertEquals(WearableType.ALPHA, wearable.wearableType)
+        assertEquals(mapOf(AvatarTextureSlots.LOWER_ALPHA to uploadedLowerUuid), wearable.textures)
+        assertNull(wearable.textures[AvatarTextureSlots.UPPER_ALPHA])
+        assertNull(wearable.textures[AvatarTextureSlots.HEAD_ALPHA])
+        assertNull(wearable.textures[AvatarTextureSlots.EYES_ALPHA])
+        assertNull(wearable.textures[AvatarTextureSlots.HAIR_ALPHA])
+
+        // Round-trip v22 serialization & parse
+        val serialized = wearable.serialize()
+        val parsed = LLWearable.parse(serialized)
+        assertEquals(LLWearable.FORMAT_VERSION, parsed.version)
+        assertEquals(WearableType.ALPHA, parsed.wearableType)
+        assertEquals("Boots Feet Alpha", parsed.name)
+        assertEquals(mapOf(AvatarTextureSlots.LOWER_ALPHA to uploadedLowerUuid), parsed.textures)
+    }
+}
