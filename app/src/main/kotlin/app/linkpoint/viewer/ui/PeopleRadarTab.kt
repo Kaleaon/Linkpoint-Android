@@ -6,8 +6,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -181,7 +179,20 @@ internal fun RadarScreenContent(
         val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
         val activeRadarSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_RADAR] ?: "avatar"
         val isObjectMode = activeRadarSubView == "object"
-        val nearby = remember(rawNearby) { nearbyWithIdentity(rawNearby) }
+        val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+        val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+        val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
+            rlvaEnabled && !host.session.rlva.canShowNames()
+        }
+        val hideLocation = remember(rlvaEnabled, rlvaRestrictions) {
+            rlvaEnabled && !host.session.rlva.canShowLocation()
+        }
+        val hideNearby = remember(rlvaEnabled, rlvaRestrictions) {
+            rlvaEnabled && !host.session.rlva.canShowNearby()
+        }
+        val nearby = remember(rawNearby, hideNearby) {
+            if (hideNearby) emptyList() else nearbyWithIdentity(rawNearby)
+        }
         val objectTick = rememberRadarObjectSceneTick(
             isObjectMode = isObjectMode,
             scene = host.session.scene,
@@ -225,14 +236,6 @@ internal fun RadarScreenContent(
         }
         val canManageEstate = remember(region, host.session.selfId) {
             host.session.canManageEstate(region)
-        }
-        val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
-        val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
-        val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
-            rlvaEnabled && !host.session.rlva.canShowNames()
-        }
-        val hideLocation = remember(rlvaEnabled, rlvaRestrictions) {
-            rlvaEnabled && !host.session.rlva.canShowLocation()
         }
         val cs = MaterialTheme.colorScheme
         val lp = LocalLinkpoint.current
@@ -287,8 +290,8 @@ internal fun RadarScreenContent(
                 }
             }
         }
-        LaunchedEffect(hideNames, isObjectMode) {
-            if (hideNames && !isObjectMode && searchQuery.isNotEmpty()) {
+        LaunchedEffect(hideNames, hideNearby, isObjectMode) {
+            if ((hideNames || hideNearby) && !isObjectMode && searchQuery.isNotEmpty()) {
                 searchQuery = ""
             }
         }
@@ -586,6 +589,7 @@ internal fun RadarScreenContent(
                         autoPilot = autoPilot,
                         hideNames = hideNames,
                         hideLocation = hideLocation,
+                        hideNearby = hideNearby,
                         searchQuery = searchQuery,
                         onSearchQueryChange = { searchQuery = it },
                         avatarFilter = avatarFilter,
@@ -709,34 +713,43 @@ internal fun RadarScreenContent(
                 )
                 val scopeSize = minOf(availW * 0.32f, availH * 0.22f, 112.dp).coerceAtLeast(72.dp)
                 val chipBelowScope = availW < 280.dp
+                val portraitPlotLayout = !useTwoPaneRadar
+                val plotScopeSize = if (useTwoPaneRadar) 120.dp else scopeSize
+                val plotChipBelowScope = if (useTwoPaneRadar) false else chipBelowScope
+                val portraitCollapseToggle: (@Composable () -> Unit)? = if (useTwoPaneRadar) {
+                    null
+                } else {
+                    {
+                        ThemedIconButton(
+                            onClick = { portraitPlotExpanded = false },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .semantics { stateDescription = toggleStateDesc }
+                                .testTag("radar_portrait_plot_toggle"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Nav.ExpandLess,
+                                contentDescription = stringResource(R.string.settings_panel_collapse_cd, radarTitle),
+                            )
+                        }
+                    }
+                }
+                val isPortraitList = !useTwoPaneRadar
+                val scrollableListHeader = if (useTwoPaneRadar) availH < 460.dp else isCompactHeight
                 MovableTwoPaneLayout(
                     primaryContent = { paneMod ->
-                        if (useTwoPaneRadar) {
-                            radarPlot(paneMod, false, 120.dp, false, null)
-                        } else {
-                            radarPlot(paneMod, true, scopeSize, chipBelowScope) {
-                                ThemedIconButton(
-                                    onClick = { portraitPlotExpanded = false },
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .semantics { stateDescription = toggleStateDesc }
-                                        .testTag("radar_portrait_plot_toggle"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Nav.ExpandLess,
-                                        contentDescription = stringResource(R.string.settings_panel_collapse_cd, radarTitle),
-                                    )
-                                }
-                            }
-                        }
+                        radarPlot(
+                            paneMod,
+                            portraitPlotLayout,
+                            plotScopeSize,
+                            plotChipBelowScope,
+                            portraitCollapseToggle,
+                        )
                     },
                     secondaryContent = { paneMod ->
-                        if (useTwoPaneRadar) {
-                            nearbyList(paneMod, false, true, availH < 460.dp)
-                        } else {
-                            nearbyList(paneMod, true, true, isCompactHeight)
-                        }
+                        nearbyList(paneMod, isPortraitList, true, scrollableListHeader)
                     },
+                    layoutKey = useTwoPaneRadar,
                 ) { movableRadarPlot, movableNearbyList ->
                     if (useTwoPaneRadar) {
                         Row(Modifier.fillMaxSize().testTag("radar_two_pane_row")) {
@@ -878,6 +891,7 @@ private fun RadarNearbyFilterHeader(
     autoPilot: AutoPilotState,
     hideNames: Boolean,
     hideLocation: Boolean,
+    hideNearby: Boolean,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     avatarFilter: RadarAvatarFilter,
@@ -961,15 +975,23 @@ private fun RadarNearbyFilterHeader(
                 if (isPortrait) headerDensity.microSpacing else headerDensity.listSpacing,
             ),
         ) {
-            Text(
-                text = censusText,
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.testTag("radar_census_header"),
-            )
-            val searchEnabled = isObjectMode || !hideNames
+            if (!isObjectMode && hideNearby) {
+                Text(
+                    text = stringResource(R.string.outfits_action_blocked_by_rlva),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.testTag("radar_nearby_restricted_notice"),
+                )
+            } else {
+                Text(
+                    text = censusText,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.testTag("radar_census_header"),
+                )
+            }
+            val searchEnabled = isObjectMode || (!hideNames && !hideNearby)
             val searchPlaceholder = when {
                 isObjectMode -> stringResource(R.string.radar_search_objects_placeholder)
-                hideNames -> stringResource(R.string.radar_search_avatars_hidden_placeholder)
+                hideNames || hideNearby -> stringResource(R.string.radar_search_avatars_hidden_placeholder)
                 else -> stringResource(R.string.radar_search_avatars_placeholder)
             }
             ThemedTextField(
@@ -1078,7 +1100,7 @@ private fun RadarNearbyFilterHeader(
                                 onClick = { sortMenuExpanded = true },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Sort,
+                                        imageVector = LinkpointIcons.Action.Sort,
                                         contentDescription = null,
                                     )
                                 },

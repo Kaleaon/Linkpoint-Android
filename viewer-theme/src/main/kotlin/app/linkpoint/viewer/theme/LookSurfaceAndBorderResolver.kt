@@ -1048,7 +1048,11 @@ fun resolveHeaderColors(
 
         chromeProfile == ChromeProfile.TERMINAL_CRT -> {
             val baseBg = if (layout.cornerSmall == 0.dp) colorScheme.surfaceContainerHighest else colorScheme.background
-            val bg = ColorContrast.blend(baseBg, accentColor, 0.14f)
+            val bg = if (highContrast) {
+                colorScheme.background
+            } else {
+                ColorContrast.blend(baseBg, accentColor, 0.14f)
+            }
             val fg = ColorContrast.ensureMinContrast(accentColor, bg, textFloor)
             fg to bg
         }

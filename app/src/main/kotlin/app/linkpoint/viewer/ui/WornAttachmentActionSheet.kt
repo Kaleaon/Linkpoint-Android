@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,7 +28,6 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.themedEnabledState
 import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -81,6 +81,7 @@ internal fun WornAttachmentActionSheet(
                 .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
         ) {
             SafeListItem(
+                enabled = canActInScene,
                 headlineContent = { Text(touchLabel) },
                 supportingContent = {
                     Text(
@@ -95,12 +96,11 @@ internal fun WornAttachmentActionSheet(
                     Icon(
                         imageVector = LinkpointIcons.Action.TouchInteract,
                         contentDescription = null,
-                        tint = if (canActInScene) cs.primary else cs.onSurfaceVariant,
+                        tint = if (canActInScene) cs.primary else LocalContentColor.current,
                     )
                 },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .themedEnabledState(canActInScene)
                     .semantics(mergeDescendants = true) {
                         contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(touchLabel, entry.name)
                     }
@@ -110,6 +110,7 @@ internal fun WornAttachmentActionSheet(
                     .testTag("worn_attachment_action_touch"),
             )
             SafeListItem(
+                enabled = canActInScene,
                 headlineContent = { Text(editLabel) },
                 supportingContent = {
                     Text(
@@ -124,12 +125,11 @@ internal fun WornAttachmentActionSheet(
                     Icon(
                         imageVector = LinkpointIcons.System.Sliders,
                         contentDescription = null,
-                        tint = if (canActInScene) cs.primary else cs.onSurfaceVariant,
+                        tint = if (canActInScene) cs.primary else LocalContentColor.current,
                     )
                 },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .themedEnabledState(canActInScene)
                     .semantics(mergeDescendants = true) {
                         contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(editLabel, entry.name)
                     }
@@ -141,6 +141,7 @@ internal fun WornAttachmentActionSheet(
             if (inventoryItem != null) {
                 val canAttachTo = canMutate && attachToBlockReason == null
                 SafeListItem(
+                    enabled = canAttachTo,
                     headlineContent = { Text(attachToLabel) },
                     supportingContent = {
                         Text(
@@ -152,12 +153,11 @@ internal fun WornAttachmentActionSheet(
                         Icon(
                             imageVector = Icons.Filled.SwapHoriz,
                             contentDescription = null,
-                            tint = cs.onSurfaceVariant,
+                            tint = if (!canMutate) LocalContentColor.current else cs.onSurfaceVariant,
                         )
                     },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .themedEnabledState(canAttachTo)
                         .semantics(mergeDescendants = true) {
                             contentDescription =
                                 AccessibleControlsDefaults.formatEntityActionLabel(attachToLabel, entry.name)
@@ -196,6 +196,7 @@ internal fun WornAttachmentActionSheet(
             if (onDrop != null && !entry.isTemporary) {
                 val dropLabel = stringResource(R.string.world_hud_action_drop)
                 SafeListItem(
+                    enabled = canDrop,
                     headlineContent = { Text(dropLabel) },
                     supportingContent = {
                         Text(
@@ -210,12 +211,11 @@ internal fun WornAttachmentActionSheet(
                         Icon(
                             imageVector = LinkpointIcons.Nav.ArrowDownward,
                             contentDescription = null,
-                            tint = if (canDrop) cs.primary else cs.onSurfaceVariant,
+                            tint = if (canDrop) cs.primary else LocalContentColor.current,
                         )
                     },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .themedEnabledState(canDrop)
                         .semantics(mergeDescendants = true) {
                             contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(dropLabel, entry.name)
                         }
@@ -224,10 +224,11 @@ internal fun WornAttachmentActionSheet(
                 )
             }
             SafeListItem(
+                enabled = canDetach,
                 headlineContent = {
                     Text(
                         text = takeOffLabel,
-                        color = if (canDetach) cs.error else cs.onSurfaceVariant,
+                        color = if (canDetach) cs.error else LocalContentColor.current,
                     )
                 },
                 supportingContent = {
@@ -237,12 +238,11 @@ internal fun WornAttachmentActionSheet(
                     Icon(
                         imageVector = LinkpointIcons.Action.RemoveCircle,
                         contentDescription = null,
-                        tint = if (canDetach) cs.error else cs.onSurfaceVariant,
+                        tint = if (canDetach) cs.error else LocalContentColor.current,
                     )
                 },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .themedEnabledState(canDetach)
                     .semantics(mergeDescendants = true) {
                         contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(takeOffLabel, entry.name)
                     }

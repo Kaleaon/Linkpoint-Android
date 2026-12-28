@@ -121,6 +121,7 @@ private fun ViewerSession.startTeleportSessionInternal(
         preservedFailedTeleportRequest = null
         preservedFailedTeleportDestination = null
         preservedFailedTeleportIsLandmark = false
+        preservedFailedTeleportLureSenderId = null
     }
     teleportProtocolStage = TeleportProtocolStage.AWAITING_TELEPORT_START
     lastTeleportProgressMessage = ""
@@ -252,6 +253,7 @@ internal fun ViewerSession.cancelFullRegionAutoRetryState(clearPreservedRequest:
         preservedFailedTeleportRequest = null
         preservedFailedTeleportDestination = null
         preservedFailedTeleportIsLandmark = false
+        preservedFailedTeleportLureSenderId = null
     }
 }
 
@@ -374,7 +376,13 @@ private fun ViewerSession.executeTeleportRetry(
         return
     }
     val preservedReq = lastTeleportRequest ?: preservedFailedTeleportRequest
+    val preservedIsLandmark = preservedFailedTeleportIsLandmark
+    val preservedLureSenderId = preservedFailedTeleportLureSenderId
     val attempt = startTeleportSessionInternal(destination, fromAutoRetry = fromAutoRetry).attemptId
+    if (!fromAutoRetry && preservedReq != null) {
+        preservedFailedTeleportIsLandmark = preservedIsLandmark
+        preservedFailedTeleportLureSenderId = preservedLureSenderId
+    }
     if (destination.equals("home", ignoreCase = true) && preservedReq == null) {
         teleportHome()
     } else if (preservedReq != null) {

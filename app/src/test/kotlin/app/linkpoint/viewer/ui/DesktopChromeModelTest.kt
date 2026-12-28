@@ -469,6 +469,155 @@ class DesktopChromeModelTest {
     }
 
     @Test
+    fun resolveMenuFocusHandoffClassifiesViewportFloaterAndNoOpActions() {
+        val allClosed = defaultDesktopFloaters().map { it.copy(isOpen = false, isMinimized = false) }
+        val onlyInventoryOpen = allClosed.map { if (it.id == "inventory") it.copy(isOpen = true) else it }
+        val inventoryAndChatOpen = onlyInventoryOpen.map { if (it.id == "chat") it.copy(isOpen = true) else it }
+        val onlyMapOpen = allClosed.map { if (it.id == "map") it.copy(isOpen = true) else it }
+        val mapAndChatOpen = onlyMapOpen.map { if (it.id == "chat") it.copy(isOpen = true) else it }
+
+        for (worldCommand in listOf(
+            DesktopMenuAction.Undo,
+            DesktopMenuAction.Redo,
+            DesktopMenuAction.ToggleBuildTools,
+            DesktopMenuAction.BuildModeFocus,
+            DesktopMenuAction.BuildModeMove,
+            DesktopMenuAction.BuildModeRotate,
+            DesktopMenuAction.BuildModeStretch,
+            DesktopMenuAction.TeleportHome,
+            DesktopMenuAction.ToggleMiniMap,
+            DesktopMenuAction.ToggleFly,
+            DesktopMenuAction.ToggleSit,
+            DesktopMenuAction.ToggleShowFriendsOnly,
+            DesktopMenuAction.Logout,
+        )) {
+            assertEquals(
+                "Expected $worldCommand to release menu focus to viewport",
+                DesktopMenuFocusHandoff.RELEASE_TO_VIEWPORT,
+                resolveMenuFocusHandoff(worldCommand, allClosed, isDesktopFloatersMode = true),
+            )
+        }
+
+        // Opening a closed floater via toggle relies on topVisibleFloaterId change
+        assertEquals(
+            DesktopMenuFocusHandoff.NONE,
+            resolveMenuFocusHandoff(
+                DesktopMenuAction.ToggleFloater("inventory"),
+                allClosed,
+                isDesktopFloatersMode = true,
+            ),
+        )
+        assertEquals(
+            DesktopMenuFocusHandoff.NONE,
+            resolveMenuFocusHandoff(
+                DesktopMenuAction.ToggleWorldMap,
+                allClosed,
+                isDesktopFloatersMode = true,
+            ),
+        )
+
+        // Closing the last visible floater returns focus to viewport
+        assertEquals(
+            DesktopMenuFocusHandoff.RELEASE_TO_VIEWPORT,
+            resolveMenuFocusHandoff(
+                DesktopMenuAction.ToggleFloater("inventory"),
+                onlyInventoryOpen,
+                isDesktopFloatersMode = true,
+            ),
+        )
+        assertEquals(
+            DesktopMenuFocusHandoff.RELEASE_TO_VIEWPORT,
+            resolveMenuFocusHandoff(
+                DesktopMenuAction.ToggleWorldMap,
+                onlyMapOpen,
+                isDesktopFloatersMode = true,
+            ),
+        )
+
+        // Closing one floater while another remains visible hands focus to the remaining top floater
+        assertEquals(
+            DesktopMenuFocusHandoff.FOCUS_TOP_FLOATER,
+            resolveMenuFocusHandoff(
+                DesktopMenuAction.ToggleFloater("inventory"),
+                inventoryAndChatOpen,
+                isDesktopFloatersMode = true,
+            ),
+        )
+        assertEquals(
+            DesktopMenuFocusHandoff.FOCUS_TOP_FLOATER,
+            resolveMenuFocusHandoff(
+                DesktopMenuAction.ToggleWorldMap,
+                mapAndChatOpen,
+                isDesktopFloatersMode = true,
+            ),
+        )
+        assertEquals(
+            DesktopMenuFocusHandoff.NONE,
+            resolveMenuFocusHandoff(
+                DesktopMenuAction.ToggleFloater("inventory"),
+                inventoryAndChatOpen,
+                isDesktopFloatersMode = false,
+            ),
+        )
+        assertEquals(
+            DesktopMenuFocusHandoff.NONE,
+            resolveMenuFocusHandoff(
+                DesktopMenuAction.ToggleWorldMap,
+                mapAndChatOpen,
+                isDesktopFloatersMode = false,
+            ),
+        )
+
+        // Floater-opening Open* actions hand focus to top floater in desktop floaters mode only
+        for (floaterOpenAction in listOf(
+            DesktopMenuAction.OpenPreferences,
+            DesktopMenuAction.OpenMyProfile,
+            DesktopMenuAction.OpenPlaces,
+            DesktopMenuAction.OpenAreaSearch,
+            DesktopMenuAction.OpenDiagnostics,
+            DesktopMenuAction.OpenCache,
+            DesktopMenuAction.OpenOutfits,
+            DesktopMenuAction.OpenParcel,
+        )) {
+            assertEquals(
+                "Expected $floaterOpenAction to focus top floater in desktop floaters mode",
+                DesktopMenuFocusHandoff.FOCUS_TOP_FLOATER,
+                resolveMenuFocusHandoff(floaterOpenAction, allClosed, isDesktopFloatersMode = true),
+            )
+            assertEquals(
+                "Expected $floaterOpenAction to return NONE outside desktop floaters mode",
+                DesktopMenuFocusHandoff.NONE,
+                resolveMenuFocusHandoff(floaterOpenAction, allClosed, isDesktopFloatersMode = false),
+            )
+        }
+
+        // Modal, overlay, and navigation actions keep their existing focus handling
+        for (modalOrOverlayAction in listOf(
+            DesktopMenuAction.UploadAsset,
+            DesktopMenuAction.TakeSnapshot,
+            DesktopMenuAction.OpenCommandPalette,
+            DesktopMenuAction.OpenAppearance,
+            DesktopMenuAction.OpenAo,
+            DesktopMenuAction.OpenGestures,
+            DesktopMenuAction.OpenEnvironment,
+            DesktopMenuAction.OpenVoice,
+            DesktopMenuAction.OpenScriptDebug,
+            DesktopMenuAction.ShowKeyboardShortcuts,
+            DesktopMenuAction.OpenAvatarHealth,
+            DesktopMenuAction.OpenAbout,
+            DesktopMenuAction.CycleWindowOrPaneForward,
+            DesktopMenuAction.CycleWindowOrPaneBackward,
+            DesktopMenuAction.FocusMenuBar,
+        )) {
+            assertEquals(
+                "Expected $modalOrOverlayAction to return NONE",
+                DesktopMenuFocusHandoff.NONE,
+                resolveMenuFocusHandoff(modalOrOverlayAction, inventoryAndChatOpen, isDesktopFloatersMode = true),
+            )
+        }
+    }
+
+    @Test
     fun desktopShortcutResolverDispatchesCombosAndRespectsInputAndModalGuards() {
         assertEquals(
             DesktopMenuAction.TakeSnapshot,

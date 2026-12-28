@@ -794,6 +794,7 @@
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Die Upload-Gebühren (L$%1$d) überschreiten Ihr genehmigtes L$-Limit. Bearbeiten Sie den Eintrag zur Freigabe.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Die vorgemerkte .pfs-Datei konnte nicht gelesen werden.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Bau-Synchronisierung unterbrochen. Erneut versuchen, um ohne Duplikate fortzusetzen.</string>
+    <string name="offline_outbox_sync_error_build_linkset_warnings">Der Bau wurde mit Linkset-Warnungen gerezzt. Einige Prims konnten nicht sauber verknüpft oder getrennt werden. In der Welt prüfen oder erneut versuchen.</string>
     <string name="offline_outbox_sync_error_build_parcel_mismatch">Sie befinden sich nicht auf der Zielparzelle für diesen eingereihten Bau.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Parzellenrechte, Land Impact oder RLVa blockieren diesen Bau.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Du befindest dich nicht in der Zielregion für diesen Bau.</string>
@@ -1764,7 +1765,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_sgc_dialing_console_grid_link">SGC-WÄHLKONSOLE // GRID-VERBINDUNG</string>
     <string name="shell_login_show_password_cd">Passwort anzeigen</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Grid-Anmeldung</string>
-    <string name="shell_login_sound">Ton</string>
     <string name="shell_login_start_at">Beginn:</string>
     <string name="shell_login_start_custom_placeholder">Benutzerdefinierte Region oder SLurl</string>
     <string name="shell_login_start_favorites">Favoriten</string>
@@ -1903,7 +1903,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_send_teleport">Teleport senden</string>
     <string name="shell_notification_center_show_all">Alle anzeigen</string>
     <string name="shell_notification_center_submit">Einreichung</string>
-    <string name="shell_notification_center_teleport_now">Jetzt teleportieren</string>
     <string name="shell_notification_center_this_link_will_open_in">Dieser Link öffnet sich in Ihrem Gerätebrowser außerhalb von Linkpoint. Überprüfen Sie den Host, bevor Sie fortfahren.</string>
     <string name="shell_notification_drawer_open_full_screen_cd">Vollständigen Hinweis-Bildschirm öffnen</string>
     <string name="shell_notification_hub_empty_im">Keine sozialen oder umsetzbaren Hinweise</string>
@@ -2224,11 +2223,9 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_friends">Freunde</string>
     <string name="tab_groups">Gruppen</string>
     <string name="tab_inventory">Inventar</string>
-    <string name="tab_inventory_rail">Inv.</string>
     <string name="tab_map">Karte</string>
     <string name="tab_more">Mehr</string>
     <string name="tab_mute_list">Stummliste</string>
-    <string name="tab_mute_list_rail">Stumm</string>
     <string name="tab_objects">Objekte</string>
     <string name="tab_outfits">Outfits</string>
     <string name="tab_parcel">Parzelle</string>

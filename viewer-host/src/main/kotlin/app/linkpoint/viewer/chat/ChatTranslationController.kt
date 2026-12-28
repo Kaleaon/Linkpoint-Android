@@ -51,6 +51,7 @@ data class PendingModelDownloadPrompt(
     val messageId: Long?,
     val rawText: String?,
     val isLowStorage: Boolean = false,
+    val contentKey: String? = null,
 )
 
 /**
@@ -67,13 +68,18 @@ class ChatTranslationController(
     private val errorMessageProvider: (ChatTranslationError) -> String = { it.defaultMessage },
     maxMessageStates: Int = DEFAULT_MAX_MESSAGE_STATES,
     private val maxConversationDetectedLanguages: Int = DEFAULT_MAX_CONVERSATION_DETECTED_LANGUAGES,
+    private val maxContentStates: Int = DEFAULT_MAX_CONTENT_STATES,
 ) {
     init {
         require(maxMessageStates > 0) { "maxMessageStates must be positive" }
         require(maxConversationDetectedLanguages > 0) { "maxConversationDetectedLanguages must be positive" }
+        require(maxContentStates > 0) { "maxContentStates must be positive" }
     }
     private val _messageStates = MutableStateFlow<Map<Long, MessageTranslationState>>(emptyMap())
     val messageStates: StateFlow<Map<Long, MessageTranslationState>> = _messageStates.asStateFlow()
+
+    private val _contentStates = MutableStateFlow<Map<String, MessageTranslationState>>(emptyMap())
+    val contentStates: StateFlow<Map<String, MessageTranslationState>> = _contentStates.asStateFlow()
 
     private val _conversationDetectedLanguages = MutableStateFlow<Map<String, String>>(emptyMap())
     val conversationDetectedLanguages: StateFlow<Map<String, String>> = _conversationDetectedLanguages.asStateFlow()
@@ -91,6 +97,7 @@ class ChatTranslationController(
     val sessionEpoch: StateFlow<Long> = _sessionEpoch.asStateFlow()
 
     private val inFlightJobs = HashMap<Long, Job>()
+    private val inFlightContentJobs = HashMap<String, Job>()
     private val autoTranslatedIds = LinkedHashSet<Long>()
     private val stateLock = Any()
     private var maxMessageStatesLimit: Int = maxMessageStates
@@ -161,6 +168,10 @@ class ChatTranslationController(
                     _messageStates.value = retained
                     val _ = autoTranslatedIds.retainAll(retained.keys)
                 }
+                val currentContent = _contentStates.value
+                if (currentContent.isNotEmpty()) {
+                    _contentStates.value = currentContent.filterValues { it is MessageTranslationState.Loading }
+                }
             }
         }
         engine.trimMemory(tier.isAggressive)
@@ -173,10 +184,12 @@ class ChatTranslationController(
      */
     fun resetSessionState() {
         val jobsToCancel = synchronized(stateLock) {
-            val snapshot = inFlightJobs.values.toList()
+            val snapshot = inFlightJobs.values.toList() + inFlightContentJobs.values.toList()
             inFlightJobs.clear()
+            inFlightContentJobs.clear()
             autoTranslatedIds.clear()
             _messageStates.value = emptyMap()
+            _contentStates.value = emptyMap()
             _conversationDetectedLanguages.value = emptyMap()
             _pendingDownloadPrompt.value = null
             // Publish the epoch last, as the commit marker for the reset: any
@@ -434,6 +447,258 @@ class ChatTranslationController(
     }
 
     /**
+     * Translates arbitrary non-chat reader content (notecards, resident biographies, script dialog
+     * prompts) on demand using a stable string [contentKey].
+     *
+     * - Allows slash-prefixed lines (`excludeSlashCommands = false`) while preserving SLURLs/URLs.
+     * - Uses paragraph-aware chunked translation for multi-paragraph content, identifying the
+     *   source language once on the first non-empty translatable sample and passing
+     *   `sourceLanguageHint` to the engine for every paragraph.
+     * - Surfaces [pendingDownloadPrompt] with [PendingModelDownloadPrompt.contentKey] when a
+     *   required offline language pack is missing and Wi-Fi-only blocks metered downloads.
+     */
+    fun translateContent(
+        contentKey: String,
+        rawText: String,
+        allowMeteredDownload: Boolean = false,
+    ) {
+        if (TranslationExclusionPolicy.shouldExclude(rawText, excludeSlashCommands = false)) {
+            return
+        }
+        val existing = _contentStates.value[contentKey]
+        if (existing is MessageTranslationState.Translated && !allowMeteredDownload) {
+            if (existing.showingOriginal) {
+                toggleContentOriginal(contentKey)
+                return
+            }
+        }
+        val targetLang = SupportedTranslationLanguages.normalizeCode(targetLanguageProvider()) ?: "en"
+        synchronized(stateLock) {
+            val capturedEpoch = _sessionEpoch.value
+            inFlightContentJobs[contentKey]?.cancel()
+            putBoundedContentStateLocked(contentKey, MessageTranslationState.Loading)
+            val job = scope.launch {
+                val currentJob = coroutineContext[Job]
+                try {
+                    val wifiOnly = wifiOnlyProvider()
+                    val metered = isMeteredNetworkProvider()
+                    val lowStorage = governance?.hasSufficientFreeDisk() == false
+                    val canAutoDownload = !lowStorage && (allowMeteredDownload || !wifiOnly || !metered)
+                    val requireWifi = wifiOnly && !allowMeteredDownload
+                    val resolved = translateContentParagraphs(
+                        rawText = rawText,
+                        targetLang = targetLang,
+                        canAutoDownload = canAutoDownload,
+                        requireWifi = requireWifi,
+                        capturedEpoch = capturedEpoch,
+                    )
+                    if (!isSessionEpochCurrent(capturedEpoch)) return@launch
+                    when (resolved) {
+                        is TranslationResult.ModelDownloadRequired -> {
+                            synchronized(stateLock) {
+                                if (_sessionEpoch.value != capturedEpoch) return@launch
+                                _pendingDownloadPrompt.value = PendingModelDownloadPrompt(
+                                    sourceLanguage = resolved.sourceLanguage,
+                                    targetLanguage = resolved.targetLanguage,
+                                    estimatedSizeMb = resolved.estimatedSizeMb,
+                                    isMeteredConnection = metered,
+                                    wifiOnlyEnabled = wifiOnly,
+                                    messageId = null,
+                                    rawText = rawText,
+                                    isLowStorage = lowStorage,
+                                    contentKey = contentKey,
+                                )
+                                _contentStates.update { it - contentKey }
+                            }
+                        }
+
+                        else -> applyContentResult(contentKey, resolved, capturedEpoch)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    synchronized(stateLock) {
+                        if (_sessionEpoch.value == capturedEpoch) {
+                            putBoundedContentStateLocked(
+                                contentKey,
+                                MessageTranslationState.Error(
+                                    e.message ?: errorMessageProvider(ChatTranslationError.TRANSLATION_FAILED),
+                                ),
+                            )
+                        }
+                    }
+                } finally {
+                    synchronized(stateLock) {
+                        if (_sessionEpoch.value == capturedEpoch && inFlightContentJobs[contentKey] === currentJob) {
+                            val _ = inFlightContentJobs.remove(contentKey)
+                        }
+                    }
+                }
+            }
+            if (job.isActive) {
+                inFlightContentJobs[contentKey] = job
+            }
+        }
+    }
+
+    /** Toggles already-translated reader content between translated text and original text. */
+    fun toggleContentOriginal(contentKey: String) {
+        synchronized(stateLock) {
+            val existing = _contentStates.value[contentKey] as? MessageTranslationState.Translated ?: return
+            putBoundedContentStateLocked(contentKey, existing.copy(showingOriginal = !existing.showingOriginal))
+        }
+    }
+
+    /** Clears translation state and cancels any in-flight job for [contentKey]. */
+    fun clearContentState(contentKey: String) {
+        synchronized(stateLock) {
+            inFlightContentJobs.remove(contentKey)?.cancel()
+            _contentStates.update { it - contentKey }
+        }
+    }
+
+    private suspend fun translateContentParagraphs(
+        rawText: String,
+        targetLang: String,
+        canAutoDownload: Boolean,
+        requireWifi: Boolean,
+        capturedEpoch: Long,
+    ): TranslationResult {
+        val segments = splitParagraphSegments(rawText)
+        val translatableIndices = segments.indices.filter { index ->
+            val segment = segments[index]
+            !segment.isSeparator && !TranslationExclusionPolicy.shouldExclude(segment.text, excludeSlashCommands = false)
+        }
+        if (translatableIndices.isEmpty()) {
+            return TranslationResult.Skipped(app.linkpoint.core.chat.TranslationSkipReason.EXCLUDED_CONTENT)
+        }
+        if (translatableIndices.size == 1 && segments.size == 1) {
+            return translateSingleChunkWithDownload(
+                chunk = rawText,
+                targetLang = targetLang,
+                sourceLanguageHint = null,
+                canAutoDownload = canAutoDownload,
+                requireWifi = requireWifi,
+                capturedEpoch = capturedEpoch,
+            )
+        }
+
+        // Multi-paragraph content: identify source language once on the first translatable sample
+        // and pass sourceLanguageHint to every paragraph translation.
+        val firstSample = segments[translatableIndices.first()].text
+        val identifiedCode = SupportedTranslationLanguages.normalizeCode(
+            engine.identifyLanguage(firstSample, excludeSlashCommands = false),
+        )
+        if (!isSessionEpochCurrent(capturedEpoch)) {
+            return TranslationResult.Skipped(app.linkpoint.core.chat.TranslationSkipReason.BLANK)
+        }
+        if (identifiedCode != null && identifiedCode == targetLang) {
+            return TranslationResult.Skipped(app.linkpoint.core.chat.TranslationSkipReason.SAME_LANGUAGE)
+        }
+
+        var sharedSourceLanguage: String? = identifiedCode
+        var translatedAny = false
+        var lastSkipReason = app.linkpoint.core.chat.TranslationSkipReason.UNDETERMINED_LANGUAGE
+        val output = StringBuilder(rawText.length)
+        var modelDownloadedDuringRun = false
+
+        for (index in segments.indices) {
+            val segment = segments[index]
+            if (segment.isSeparator || TranslationExclusionPolicy.shouldExclude(segment.text, excludeSlashCommands = false)) {
+                val _ = output.append(segment.text)
+                continue
+            }
+            val chunkResult = translateSingleChunkWithDownload(
+                chunk = segment.text,
+                targetLang = targetLang,
+                sourceLanguageHint = sharedSourceLanguage,
+                canAutoDownload = canAutoDownload && !modelDownloadedDuringRun,
+                requireWifi = requireWifi,
+                capturedEpoch = capturedEpoch,
+                onAutoDownloadTriggered = { modelDownloadedDuringRun = true },
+            )
+            if (!isSessionEpochCurrent(capturedEpoch)) {
+                return TranslationResult.Skipped(app.linkpoint.core.chat.TranslationSkipReason.BLANK)
+            }
+            when (chunkResult) {
+                is TranslationResult.Translated -> {
+                    if (sharedSourceLanguage == null) {
+                        sharedSourceLanguage = chunkResult.sourceLanguage
+                    }
+                    translatedAny = true
+                    val _ = output.append(chunkResult.translatedText)
+                }
+
+                is TranslationResult.Skipped -> {
+                    lastSkipReason = chunkResult.reason
+                    val _ = output.append(segment.text)
+                }
+
+                is TranslationResult.ModelDownloadRequired -> return chunkResult
+
+                is TranslationResult.Error -> return chunkResult
+            }
+        }
+
+        if (!translatedAny) {
+            return TranslationResult.Skipped(lastSkipReason)
+        }
+        return TranslationResult.Translated(
+            translatedText = output.toString(),
+            sourceLanguage = sharedSourceLanguage ?: targetLang,
+            targetLanguage = targetLang,
+            fromCache = false,
+        )
+    }
+
+    private suspend fun translateSingleChunkWithDownload(
+        chunk: String,
+        targetLang: String,
+        sourceLanguageHint: String?,
+        canAutoDownload: Boolean,
+        requireWifi: Boolean,
+        capturedEpoch: Long,
+        onAutoDownloadTriggered: () -> Unit = {},
+    ): TranslationResult {
+        val firstAttempt = engine.translate(
+            text = chunk,
+            targetLanguage = targetLang,
+            sourceLanguageHint = sourceLanguageHint,
+            allowDownload = false,
+            requireWifi = requireWifi,
+            excludeSlashCommands = false,
+        )
+        return when (firstAttempt) {
+            is TranslationResult.ModelDownloadRequired -> {
+                if (!canAutoDownload) {
+                    firstAttempt
+                } else {
+                    if (!isSessionEpochCurrent(capturedEpoch)) {
+                        return TranslationResult.Skipped(app.linkpoint.core.chat.TranslationSkipReason.BLANK)
+                    }
+                    evictExcessModelsBeforeDownload(
+                        setOf(firstAttempt.sourceLanguage, firstAttempt.targetLanguage),
+                    )
+                    if (!isSessionEpochCurrent(capturedEpoch)) {
+                        return TranslationResult.Skipped(app.linkpoint.core.chat.TranslationSkipReason.BLANK)
+                    }
+                    onAutoDownloadTriggered()
+                    engine.translate(
+                        text = chunk,
+                        targetLanguage = targetLang,
+                        sourceLanguageHint = firstAttempt.sourceLanguage,
+                        allowDownload = true,
+                        requireWifi = requireWifi,
+                        excludeSlashCommands = false,
+                    )
+                }
+            }
+
+            else -> firstAttempt
+        }
+    }
+
+    /**
      * Translates outgoing composer text into [replyTargetLanguage] for live preview or send.
      * Enforces slash-command, RLVa, gesture-trigger, and SLURL guardrails.
      */
@@ -574,17 +839,30 @@ class ChatTranslationController(
         if (prompt.isLowStorage) {
             return
         }
+        val contentKey = prompt.contentKey
         val msgId = prompt.messageId
         val rawText = prompt.rawText
-        if (msgId != null && rawText != null) {
-            translateMessage(
-                messageId = msgId,
-                rawText = rawText,
-                allowMeteredDownload = allowMetered,
-            )
-        } else {
-            downloadLanguagePack(prompt.sourceLanguage, allowMeteredOverride = allowMetered)
-            downloadLanguagePack(prompt.targetLanguage, allowMeteredOverride = allowMetered)
+        when {
+            contentKey != null && rawText != null -> {
+                translateContent(
+                    contentKey = contentKey,
+                    rawText = rawText,
+                    allowMeteredDownload = allowMetered,
+                )
+            }
+
+            msgId != null && rawText != null -> {
+                translateMessage(
+                    messageId = msgId,
+                    rawText = rawText,
+                    allowMeteredDownload = allowMetered,
+                )
+            }
+
+            else -> {
+                downloadLanguagePack(prompt.sourceLanguage, allowMeteredOverride = allowMetered)
+                downloadLanguagePack(prompt.targetLanguage, allowMeteredOverride = allowMetered)
+            }
         }
     }
 
@@ -757,8 +1035,9 @@ class ChatTranslationController(
 
     fun close() {
         val jobsToCancel = synchronized(stateLock) {
-            val snapshot = inFlightJobs.values.toList()
+            val snapshot = inFlightJobs.values.toList() + inFlightContentJobs.values.toList()
             inFlightJobs.clear()
+            inFlightContentJobs.clear()
             autoTranslatedIds.clear()
             // Same commit-marker ordering as resetSessionState().
             _sessionEpoch.value += 1L
@@ -906,11 +1185,111 @@ class ChatTranslationController(
         _conversationDetectedLanguages.value = updated
     }
 
+    private fun applyContentResult(
+        contentKey: String,
+        result: TranslationResult,
+        expectedEpoch: Long,
+    ) {
+        var shouldRefreshModels = false
+        synchronized(stateLock) {
+            if (_sessionEpoch.value != expectedEpoch) return
+            when (result) {
+                is TranslationResult.Translated -> {
+                    governance?.recordUsage(result.sourceLanguage, result.targetLanguage)
+                    putBoundedContentStateLocked(
+                        contentKey,
+                        MessageTranslationState.Translated(
+                            translatedText = result.translatedText,
+                            sourceLanguage = result.sourceLanguage,
+                            targetLanguage = result.targetLanguage,
+                            showingOriginal = false,
+                        ),
+                    )
+                    shouldRefreshModels = true
+                }
+
+                is TranslationResult.Skipped -> {
+                    _contentStates.update { it - contentKey }
+                }
+
+                is TranslationResult.ModelDownloadRequired -> {
+                    putBoundedContentStateLocked(
+                        contentKey,
+                        MessageTranslationState.Error(
+                            errorMessageProvider(ChatTranslationError.OFFLINE_PACK_REQUIRED),
+                        ),
+                    )
+                }
+
+                is TranslationResult.Error -> {
+                    putBoundedContentStateLocked(
+                        contentKey,
+                        MessageTranslationState.Error(result.message),
+                    )
+                }
+            }
+        }
+        if (shouldRefreshModels) {
+            refreshDownloadedModelsAsync()
+        }
+    }
+
+    private fun putBoundedContentStateLocked(
+        contentKey: String,
+        state: MessageTranslationState,
+    ) {
+        val current = _contentStates.value
+        val updated = LinkedHashMap<String, MessageTranslationState>(
+            minOf(current.size + 1, maxContentStates + 1),
+        )
+        updated.putAll(current)
+        val _ = updated.remove(contentKey)
+        updated[contentKey] = state
+        while (updated.size > maxContentStates) {
+            val oldestKey = updated.entries.iterator().next().key
+            val _ = updated.remove(oldestKey)
+        }
+        _contentStates.value = updated
+    }
+
+    private data class ParagraphSegment(
+        val text: String,
+        val isSeparator: Boolean,
+    )
+
+    private fun splitParagraphSegments(rawText: String): List<ParagraphSegment> {
+        val matches = PARAGRAPH_BREAK_REGEX.findAll(rawText).toList()
+        if (matches.isEmpty()) {
+            return listOf(ParagraphSegment(text = rawText, isSeparator = false))
+        }
+        val segments = ArrayList<ParagraphSegment>(matches.size * 2 + 1)
+        var cursor = 0
+        for (match in matches) {
+            if (match.range.first > cursor) {
+                segments += ParagraphSegment(
+                    text = rawText.substring(cursor, match.range.first),
+                    isSeparator = false,
+                )
+            }
+            segments += ParagraphSegment(text = match.value, isSeparator = true)
+            cursor = match.range.last + 1
+        }
+        if (cursor < rawText.length) {
+            segments += ParagraphSegment(
+                text = rawText.substring(cursor),
+                isSeparator = false,
+            )
+        }
+        return segments
+    }
+
     companion object {
         const val LOCAL_CONVERSATION_ID = "local"
         const val DEFAULT_MAX_MESSAGE_STATES = DeviceTierDefaults.DEFAULT_MAX_TRANSLATION_MESSAGE_STATES
+        const val DEFAULT_MAX_CONTENT_STATES = 64
         const val DEFAULT_MAX_CONVERSATION_DETECTED_LANGUAGES = 64
         private const val RECLAIM_TIMEOUT_MS = 5_000L
+        private val PARAGRAPH_BREAK_REGEX = Regex("""\r?\n[ \t]*\r?\n+""")
         fun imConversationId(peerId: String): String = "im:$peerId"
         fun groupConversationId(groupId: String): String = "group:$groupId"
     }

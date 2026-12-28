@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -332,8 +331,10 @@ fun AttachmentPointPickerDialog(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .heightIn(max = 300.dp),
+                .adaptiveDialogListHeight(
+                    columnScope = this,
+                    unifiedScrollMaxHeight = 300.dp,
+                ),
         ) {
             items(AttachmentPoints.ALL, key = { it.first }) { (ptId, ptName) ->
                 val blockReason = pointBlockReason?.invoke(ptId, addMode)
@@ -461,7 +462,7 @@ internal fun AppearanceSyncStatusBanner(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
-                Icon(Icons.Filled.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp), tint = cs.primary)
+                Icon(LinkpointIcons.Status.CloudSynced, contentDescription = null, modifier = Modifier.size(16.dp), tint = cs.primary)
                 Text(
                     text = successMessage,
                     style = MaterialTheme.typography.labelMedium,

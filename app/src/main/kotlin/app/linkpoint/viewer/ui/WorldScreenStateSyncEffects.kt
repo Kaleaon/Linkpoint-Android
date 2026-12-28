@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -24,6 +25,7 @@ import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.SpatialPinRenderScope
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.activeLayoutPack
 import app.linkpoint.viewer.data.*
@@ -615,38 +617,58 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
         renderer.showHudHoverTextLabels = effectiveShowHoverTextHud
     }
     val spatialPinRevision by host.spatialPinStore.revision.collectAsStateWithLifecycle()
-    val activeRegion by host.session.region.collectAsStateWithLifecycle()
-    val activeRegionName = activeRegion?.name?.trim().orEmpty()
-    val activePinAccountScope = host.activeSpatialPinAccountScope()
-    val activePinGridKey = host.activeSpatialPinGridKey()
-    LaunchedEffect(
-        renderer,
-        activePinAccountScope,
-        activePinGridKey,
-        activeRegionName,
-        spatialPinRevision,
-        effectiveShowSpatialPins,
-    ) {
-        val pins = if (activeRegionName.isEmpty() || !effectiveShowSpatialPins) {
-            emptyList()
-        } else {
-            withContext(Dispatchers.IO) {
-                host.spatialPinStore.loadPinsForRegion(
-                    accountScope = activePinAccountScope,
-                    regionName = activeRegionName,
-                )
-            }
+    val activePinRegion by host.session.region.collectAsStateWithLifecycle()
+    val activePinGrid by host.activeGridCacheKey.collectAsStateWithLifecycle()
+    val activePinConnection by host.session.state.collectAsStateWithLifecycle()
+    val activePinAccountEpoch by host.spatialPinAccountEpoch.collectAsStateWithLifecycle()
+    val pinScope = remember(activePinRegion, activePinGrid, activePinConnection, activePinAccountEpoch) {
+        host.currentSpatialPinRenderScope()
+    }
+    var publishedPinScope by remember(renderer) { mutableStateOf<SpatialPinRenderScope?>(null) }
+    LaunchedEffect(renderer, pinScope, spatialPinRevision, effectiveShowSpatialPins) {
+        if (publishedPinScope != pinScope || pinScope == null || !effectiveShowSpatialPins) {
+            // Clear the previous account/region immediately, before an off-main disk read.
+            activeRegionSpatialPins = emptyList()
+            renderer.spatialPins = emptyList()
+            host.updateMiniMapRegionPins(emptyList())
+            publishedPinScope = null
+        }
+        if (pinScope == null || !effectiveShowSpatialPins) return@LaunchedEffect
+        if (host.currentSpatialPinRenderScope() != pinScope) {
+            activeRegionSpatialPins = emptyList()
+            renderer.spatialPins = emptyList()
+            host.updateMiniMapRegionPins(emptyList())
+            publishedPinScope = null
+            return@LaunchedEffect
+        }
+        val pins = withContext(Dispatchers.IO) {
+            host.spatialPinStore.loadPinsForRegion(
+                accountScope = pinScope.accountScope,
+                regionName = pinScope.regionName,
+                gridScope = pinScope.gridScope,
+            )
+        }
+        // Login, grid or region may change before Compose observes its latest StateFlow value.
+        if (host.currentSpatialPinRenderScope() != pinScope) {
+            activeRegionSpatialPins = emptyList()
+            renderer.spatialPins = emptyList()
+            host.updateMiniMapRegionPins(emptyList())
+            publishedPinScope = null
+            return@LaunchedEffect
         }
         activeRegionSpatialPins = pins
         renderer.spatialPins = pins
         host.updateMiniMapRegionPins(pins)
+        publishedPinScope = pinScope
     }
     LaunchedEffect(renderer, effectiveShowSpatialPins) {
         renderer.showSpatialPinLabels = effectiveShowSpatialPins
     }
     val griefPanicShield by host.griefPanicShieldState.collectAsStateWithLifecycle()
+    val visualComfortSettings by host.visualComfortSettings.collectAsStateWithLifecycle()
     LaunchedEffect(renderer) { renderer.setGriefGuard(host.griefGuard) }
     LaunchedEffect(renderer, griefPanicShield.active) { renderer.setGriefPanicShieldActive(griefPanicShield.active) }
+    LaunchedEffect(renderer, visualComfortSettings) { renderer.setVisualComfortSettings(visualComfortSettings) }
     val allowAvatarNames = remember(rlvaEnabled, rlvaRestrictions) {
         !(rlvaEnabled && !host.session.rlva.canShowNametags())
     }

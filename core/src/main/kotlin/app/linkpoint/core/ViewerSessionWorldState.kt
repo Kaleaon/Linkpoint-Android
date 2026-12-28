@@ -203,11 +203,16 @@ internal class ViewerSessionWorldState(
     /** One ExtEnvironment fetch per parcel id (plus one region fetch); reset on region change. */
     val environmentTracker = ParcelEnvironmentTracker()
 
-    /** In-flight ExtEnvironment fetch; cancelled when a newer request supersedes it. */
+    /** Bootstrap region environment; a parcel with no override needs this fallback. */
+    var regionEnvironmentJob: Job? = null
+
+    /** In-flight parcel fetch; cancelled when a newer parcel request supersedes it. */
     var environmentJob: Job? = null
 
     /** Region generation for ExtEnvironment fetches; a fetch applies only to the region it was requested from. */
-    var environmentGeneration = 0
+    @Volatile var environmentGeneration = 0
+
+    @Volatile var environmentParcelRequest = 0L
     val capabilitySeparator = GridCapabilitySeparator()
     val _capabilities = MutableStateFlow<Map<String, String>>(emptyMap())
     val _capabilitiesSettled = MutableStateFlow(false)
@@ -493,6 +498,11 @@ internal var ViewerSession.environmentBaseUrl: String?
         worldState.environmentBaseUrl = value
     }
 internal val ViewerSession.environmentTracker get() = worldState.environmentTracker
+internal var ViewerSession.regionEnvironmentJob: Job?
+    get() = worldState.regionEnvironmentJob
+    set(value) {
+        worldState.regionEnvironmentJob = value
+    }
 internal var ViewerSession.environmentJob: Job?
     get() = worldState.environmentJob
     set(value) {
@@ -502,6 +512,11 @@ internal var ViewerSession.environmentGeneration: Int
     get() = worldState.environmentGeneration
     set(value) {
         worldState.environmentGeneration = value
+    }
+internal var ViewerSession.environmentParcelRequest: Long
+    get() = worldState.environmentParcelRequest
+    set(value) {
+        worldState.environmentParcelRequest = value
     }
 internal val ViewerSession.capabilitySeparator get() = worldState.capabilitySeparator
 internal val ViewerSession._capabilitiesSettled get() = worldState._capabilitiesSettled

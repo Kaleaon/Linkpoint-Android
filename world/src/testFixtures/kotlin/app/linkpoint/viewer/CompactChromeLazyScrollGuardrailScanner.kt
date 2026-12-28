@@ -36,7 +36,7 @@ object CompactChromeLazyScrollGuardrailScanner {
     private val ADAPTIVE_DISABLED_RE = Regex("""\bcompactHeightScrollAdaptive\s*=\s*false\b""")
     private val SCROLLABLE_BODY_DISABLED_RE = Regex("""\bscrollableBody\s*=\s*false\b""")
     private val GUARDED_LAZY_ARGS_RE = Regex(
-        """\b(?:adaptiveSheetListHeight|viewportBoundedHeightIn|heightIn)\s*\(|\.\s*height\s*\(""",
+        """\b(?:adaptiveSheetListHeight|adaptiveDialogListHeight|viewportBoundedHeightIn|heightIn)\s*\(|\.\s*height\s*\(""",
     )
     private val UNIFIED_SCROLL_ELSE_BRANCH_RE = Regex(
         """\bLocalCompactChromeUnifiedScroll\b""",
@@ -48,11 +48,11 @@ object CompactChromeLazyScrollGuardrailScanner {
 
     private val EXCLUDED_INFRA_FILES = setOf(
         "CompactChromeScrollContract.kt",
+        "StatePrimitives.kt",
         "ThemedToolChrome.kt",
         "ThemedBottomSheet.kt",
         "ThemedDialog.kt",
         "ThemedDialogsAndMenus.kt",
-        "StatePrimitives.kt",
     )
 
     fun resolveRepoRoot(): File = TabletLayoutCoverageScanner.resolveRepoRoot()

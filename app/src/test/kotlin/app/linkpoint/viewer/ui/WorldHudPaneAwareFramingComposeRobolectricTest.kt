@@ -599,6 +599,7 @@ class WorldHudPaneAwareFramingComposeRobolectricTest {
                 )
             }
             composeRule.waitForIdle()
+            composeRule.onNodeWithTag("world_ar_passthrough_overlay").assertIsDisplayed()
             composeRule.onNodeWithTag("world_toolbar_rail_left").assertDoesNotExist()
             composeRule.onNodeWithTag("world_toolbar_rail_right").assertDoesNotExist()
 

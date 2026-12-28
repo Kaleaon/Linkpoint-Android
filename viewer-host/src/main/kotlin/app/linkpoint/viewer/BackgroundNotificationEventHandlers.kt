@@ -469,6 +469,7 @@ internal fun BackgroundNotificationManager.onCompanionGroupNoticeImpl(
 ) {
     if (appInForeground.value || !notifyGroupChat.value) return
     if (companionFilterPolicy.isGroupMuted(accountScope, notice.groupId, clock())) return
+    if (notice.groupId in companionFilterPolicy.mutedIds(accountScope)) return
     val classification = AlertEventClassifier.classifyGroupNotice(notice)
     if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
     val senderId = classification.senderId

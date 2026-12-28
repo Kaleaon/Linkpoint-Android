@@ -335,7 +335,9 @@ class NonWorldSplitSelectionState {
     /** Clears a selected object if it is no longer present in [scene]. */
     fun pruneStaleObject(scene: SceneStore) {
         val localId = selectedObjectLocalId ?: return
-        if (scene.get(localId) == null) {
+        val current = scene.get(localId)
+        val expected = selectedObjectSnapshot?.fullId
+        if (current == null || (expected != null && current.fullId != expected)) {
             clearObjectSelection()
         }
     }
@@ -387,3 +389,7 @@ class NonWorldSplitSelectionState {
  * hosted inside [NonWorldSplitHost]. Returns `null` on single-pane phone layouts.
  */
 val LocalNonWorldSplitSelection = compositionLocalOf<NonWorldSplitSelectionState?> { null }
+
+/** Simulator-local IDs may be recycled; an unknown or stale UUID must never authorize a live action. */
+fun matchesObjectInspectorIdentity(expected: UUID?, actual: UUID?): Boolean =
+    expected != null && expected != UUID(0L, 0L) && expected == actual

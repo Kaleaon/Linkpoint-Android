@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -395,8 +394,11 @@ internal fun WorldTargetPickerSheetContent(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 360.dp)
-                        .weight(1f, fill = false)
+                        .adaptiveSheetListHeight(
+                            columnScope = this,
+                            phoneMaxHeight = 360.dp,
+                            useWeightOnBottomSheet = true,
+                        )
                         .testTag("world_target_picker_list"),
                     verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
                 ) {

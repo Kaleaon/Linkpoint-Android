@@ -826,6 +826,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.TRY_ON_NOTICE_SLOT_LIST_PAIR -> R.string.try_on_notice_slot_list_pair
         ViewerHostStringKey.TRY_ON_NOTICE_UNRESOLVED_REVERT -> R.string.try_on_notice_unresolved_revert
         ViewerHostStringKey.CROWD_DIET_NOTICE_ALREADY_LIGHT -> R.string.crowd_diet_notice_already_light
+        ViewerHostStringKey.CROWD_DIET_NOTICE_NO_REVERSIBLE_ITEMS -> R.string.crowd_diet_notice_no_reversible_items
         ViewerHostStringKey.CROWD_DIET_NOTICE_NOT_CONNECTED -> R.string.crowd_diet_notice_not_connected
         ViewerHostStringKey.CROWD_DIET_NOTICE_RESTORED -> R.string.crowd_diet_notice_restored
         ViewerHostStringKey.CROWD_DIET_NOTICE_RLVA_BLOCKED_RESTORE -> R.string.crowd_diet_notice_rlva_blocked_restore
@@ -1176,12 +1177,9 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_WITH_ROLES -> R.string.social_radar_summary_with_roles
         ViewerHostStringKey.SPLIT_DETAIL_INVENTORY_TRASH_FAILED -> R.string.split_detail_inventory_trash_failed
         ViewerHostStringKey.TAB_CHAT_COMPACT -> R.string.tab_chat_compact
-        ViewerHostStringKey.TAB_INVENTORY_RAIL -> R.string.tab_inventory_rail
         ViewerHostStringKey.TAB_MORE -> R.string.tab_more
-        ViewerHostStringKey.TAB_MUTE_LIST_RAIL -> R.string.tab_mute_list_rail
         ViewerHostStringKey.TAB_PEOPLE -> R.string.tab_people
         ViewerHostStringKey.TAB_PEOPLE_COMPACT -> R.string.tab_people_compact
-        ViewerHostStringKey.TAB_TRANSACTIONS_RAIL -> R.string.tab_transactions_rail
         ViewerHostStringKey.TELEPORT_MILESTONE_STATE_COMPLETED -> R.string.teleport_milestone_state_completed
         ViewerHostStringKey.TELEPORT_MILESTONE_STATE_FAILED -> R.string.teleport_milestone_state_failed
         ViewerHostStringKey.TELEPORT_MILESTONE_STATE_IN_PROGRESS -> R.string.teleport_milestone_state_in_progress

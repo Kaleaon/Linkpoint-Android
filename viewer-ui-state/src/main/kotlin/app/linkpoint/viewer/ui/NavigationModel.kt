@@ -1,9 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Landscape
-import androidx.compose.material.icons.filled.People
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.linkpoint.viewer.data.NavigationLayoutSettings
@@ -43,7 +40,7 @@ enum class NavDestination(
         labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_PEOPLE),
         railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_FRIENDS),
         compactShortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_PEOPLE_COMPACT),
-        icon = Icons.Filled.People,
+        icon = LinkpointIcons.Avatar.People,
         isCompactPrimary = true,
         testTagKey = "people",
     ),
@@ -82,8 +79,8 @@ enum class NavDestination(
     INVENTORY(
         label = "Inventory",
         labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
-        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY_RAIL),
-        compactShortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY_RAIL),
+        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
+        compactShortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
         icon = LinkpointIcons.Inventory.Object,
         isCompactPrimary = true,
         testTagKey = "inventory",
@@ -108,14 +105,14 @@ enum class NavDestination(
         label = "Parcel",
         labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_PARCEL),
         railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_PARCEL),
-        icon = Icons.Filled.Landscape,
+        icon = LinkpointIcons.World.ParcelLandscape,
         isCompactPrimary = false,
         testTagKey = "parcel",
     ),
     TRANSACTIONS(
         label = "Transactions",
         labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_TRANSACTIONS),
-        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_TRANSACTIONS_RAIL),
+        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_TRANSACTIONS),
         icon = LinkpointIcons.System.Wallet,
         isCompactPrimary = false,
         testTagKey = "transactions",
@@ -123,7 +120,7 @@ enum class NavDestination(
     MUTE_LIST(
         label = "Mute List",
         labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_MUTE_LIST),
-        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_MUTE_LIST_RAIL),
+        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_MUTE_LIST),
         icon = LinkpointIcons.Media.VolumeMuted,
         isCompactPrimary = false,
         testTagKey = "mute_list",
@@ -166,13 +163,15 @@ enum class NavDestination(
      * Projects this destination onto the active [visibleCompactItems] rendered in a compact bar.
      *
      * - Returns `this` when present in [visibleCompactItems].
-     * - Projects [RADAR] to [FRIENDS] when [FRIENDS] is visible.
+     * - Projects [INVENTORY] to [MORE] when [MORE] is visible.
+     * - Projects [RADAR] to [FRIENDS] when [RADAR] is hidden and [FRIENDS] is visible.
      * - Otherwise falls back to [MORE] when visible, or to the first item in [visibleCompactItems].
      */
     fun compactSelection(
         visibleCompactItems: List<NavDestination> = COMPACT_ITEMS,
     ): NavDestination = when {
         this in visibleCompactItems -> this
+        this == INVENTORY && MORE in visibleCompactItems -> MORE
         this == RADAR && FRIENDS in visibleCompactItems -> FRIENDS
         MORE in visibleCompactItems -> MORE
         visibleCompactItems.isNotEmpty() -> visibleCompactItems.first()
@@ -180,8 +179,21 @@ enum class NavDestination(
     }
 
     companion object {
-        /** All 13 canonical primary destinations for wide rails, LCARS spines, and pivots. */
-        val ALL_ITEMS: List<NavDestination> = entries
+        /** Canonical primary destinations for wide rails, LCARS spines, and pivots (Radar lives under People Nearby). */
+        val ALL_ITEMS: List<NavDestination> = entries.filterNot { it == RADAR }
+
+        /**
+         * Canonical 6-item primary destination list rendered by wide navigation rails across all
+         * 21 layout-pack shells, aligned with `compactTabIds` in `navigation-taxonomy.v1.json`.
+         */
+        val PRIMARY_ITEMS: List<NavDestination> = listOf(
+            CHAT,
+            FRIENDS,
+            MAP,
+            WORLD,
+            INVENTORY,
+            MORE,
+        )
 
         /** 6-item default compact projection for phone bottom bars (`< 720.dp`). */
         val COMPACT_ITEMS: List<NavDestination> = entries.filter { it.isCompactPrimary }
@@ -206,11 +218,10 @@ enum class NavDestination(
             return COMPACT_ITEMS.map { if (it == target) GROUPS else it }
         }
 
-        /** 5-item canonical compact pivot projection (`compactPivotSections` in navigation-taxonomy.v1.json). */
+        /** 4-item canonical compact pivot projection (`compactPivotSections` in navigation-taxonomy.v1.json). */
         val COMPACT_PIVOT_ITEMS: List<NavDestination> = listOf(
             WORLD,
             CHAT,
-            RADAR,
             FRIENDS,
             INVENTORY,
         )
@@ -285,20 +296,28 @@ fun NavigationLayoutSettings.toProjection(
     } else {
         normalized
     }
-    val wide = enforceRequiredDestinations(
-        candidates = effective.visibleDestinationOrder().mapNotNull(NavDestination::fromRouteName),
-        required = NavDestination.PINNED_RECOVERY_DESTINATIONS,
-    )
+    val wide = if (effective.isDefault) {
+        NavDestination.PRIMARY_ITEMS
+    } else {
+        enforceRequiredDestinations(
+            candidates = effective.visibleDestinationOrder()
+                .mapNotNull(NavDestination::fromRouteName)
+                .filter { it in NavDestination.ALL_ITEMS },
+            required = NavDestination.PINNED_RECOVERY_DESTINATIONS,
+        )
+    }
     val compact = enforceRequiredDestinations(
-        candidates = effective.compactDestinationOrder().mapNotNull(NavDestination::fromRouteName),
+        candidates = effective.compactDestinationOrder()
+            .mapNotNull(NavDestination::fromRouteName)
+            .filter { it in NavDestination.ALL_ITEMS },
         required = NavDestination.PINNED_RECOVERY_DESTINATIONS,
     )
     val pivot = if (effective.isDefault) {
         NavDestination.COMPACT_PIVOT_ITEMS
     } else {
-        enforceRequiredDestinations(
-            candidates = wide.filter { it in NavDestination.COMPACT_PIVOT_ITEMS },
-            required = setOf(NavDestination.WORLD),
+        buildPivotItems(
+            wide = wide,
+            maxSlots = effective.compactPrimarySlots,
         )
     }
     return NavigationLayoutProjection(
@@ -309,18 +328,76 @@ fun NavigationLayoutSettings.toProjection(
     )
 }
 
+private fun buildPivotItems(
+    wide: List<NavDestination>,
+    maxSlots: Int,
+): List<NavDestination> {
+    val eligible = wide.filter { it != NavDestination.MORE }.distinct()
+    val slotCap = maxSlots.coerceAtLeast(1)
+    val selected = eligible.take(slotCap).toMutableList()
+    if (NavDestination.WORLD !in selected) {
+        val replaceIndex = selected.indexOfLast { it != NavDestination.WORLD }
+        if (replaceIndex >= 0) {
+            selected[replaceIndex] = NavDestination.WORLD
+        } else {
+            selected += NavDestination.WORLD
+        }
+    }
+    return selected
+}
+
+/**
+ * Active navigation chrome layout mode rendered by the current shell.
+ *
+ * Shared between shell rendering (`MetroPivotShell`, `PspXmbShell`, and start-rail shells) and
+ * `MoreScreen` recovery visibility so displaced destinations are surfaced without duplication.
+ */
+enum class RenderedNavChromeMode {
+    /** Start navigation rail rendering [NavigationLayoutProjection.wideItems]. */
+    START_RAIL,
+
+    /** Compact bottom bar rendering [NavigationLayoutProjection.compactItems]. */
+    COMPACT_BAR,
+
+    /** Top pivot strip rendering [NavigationLayoutProjection.pivotItems] without a compact bottom bar. */
+    PIVOT_ONLY,
+
+    /** Both top pivot strip (`pivotItems`) and compact bottom bar (`compactItems`) rendered together. */
+    DUAL_PIVOT_AND_COMPACT,
+}
+
+/**
+ * Resolves the single active [RenderedNavChromeMode] from shell chrome, rail, and posture state.
+ */
+fun resolveRenderedNavChromeMode(
+    effectiveNavChrome: NavChrome,
+    useStartRail: Boolean,
+    isUltraCompact: Boolean,
+    suppressPspPivotStrip: Boolean,
+): RenderedNavChromeMode = when {
+    useStartRail -> RenderedNavChromeMode.START_RAIL
+
+    effectiveNavChrome == NavChrome.TOP_PIVOT ->
+        if (isUltraCompact) RenderedNavChromeMode.COMPACT_BAR else RenderedNavChromeMode.PIVOT_ONLY
+
+    effectiveNavChrome == NavChrome.PSP_XMB ->
+        if (suppressPspPivotStrip) RenderedNavChromeMode.COMPACT_BAR else RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT
+
+    else -> RenderedNavChromeMode.COMPACT_BAR
+}
+
 /**
  * Selects the active visible [NavDestination] list rendered by the current shell chrome so
  * `MoreScreen` can dynamically surface displaced or hidden primary tabs for recovery.
  */
 fun resolveVisibleNavDestinations(
     navLayout: NavigationLayoutProjection,
-    useWideRail: Boolean,
-    effectiveNavChrome: NavChrome,
-): List<NavDestination> = when {
-    useWideRail -> navLayout.wideItems
-    effectiveNavChrome == NavChrome.TOP_PIVOT || effectiveNavChrome == NavChrome.PSP_XMB -> navLayout.pivotItems
-    else -> navLayout.compactItems
+    chromeMode: RenderedNavChromeMode,
+): List<NavDestination> = when (chromeMode) {
+    RenderedNavChromeMode.START_RAIL -> navLayout.wideItems
+    RenderedNavChromeMode.COMPACT_BAR -> navLayout.compactItems
+    RenderedNavChromeMode.PIVOT_ONLY -> navLayout.pivotItems
+    RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT -> (navLayout.pivotItems + navLayout.compactItems).distinct()
 }
 
 private fun enforceRequiredDestinations(
@@ -343,7 +420,7 @@ private fun enforceRequiredDestinations(
 @Immutable
 data class NavigationLayoutProjection(
     val compactItems: List<NavDestination> = NavDestination.COMPACT_ITEMS,
-    val wideItems: List<NavDestination> = NavDestination.ALL_ITEMS,
+    val wideItems: List<NavDestination> = NavDestination.PRIMARY_ITEMS,
     val pivotItems: List<NavDestination> = NavDestination.COMPACT_PIVOT_ITEMS,
     val overflowItems: List<NavDestination> = wideItems.filterNot { it in pivotItems },
 ) {

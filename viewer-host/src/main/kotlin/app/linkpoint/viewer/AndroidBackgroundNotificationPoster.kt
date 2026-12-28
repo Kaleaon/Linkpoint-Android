@@ -15,6 +15,7 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
@@ -600,6 +601,11 @@ class AndroidBackgroundNotificationPoster(
 
         fun applyVisibility(builder: NotificationCompat.Builder) {
             visibility?.let { val _ = builder.setVisibility(it) }
+            // Persist only a non-sensitive type/privacy marker on app-owned cards.
+            // Shield activation can identify fallback result cards even after poster recreation.
+            val _ = builder.addExtras(
+                Bundle().apply { putBoolean(EXTRA_UNREDACTED_DIRECT_REPLY_RESULT, !isActive) },
+            )
         }
     }
 
@@ -1129,6 +1135,29 @@ class AndroidBackgroundNotificationPoster(
         val _ = RetiredNotificationChannelCleanupQueue.drain(context)
     }
 
+    override fun cancelUnredactedStandaloneDirectReplies(activeConversationIds: Set<Int>) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val standaloneIds = try {
+            nm.activeNotifications
+                ?.asSequence()
+                ?.filter { sbn ->
+                    sbn.id !in activeConversationIds &&
+                        sbn.id != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID &&
+                        sbn.id != NotificationIdAllocator.SUMMARY_NOTIFICATION_ID &&
+                        sbn.notification?.extras?.getBoolean(EXTRA_UNREDACTED_DIRECT_REPLY_RESULT, false) == true
+                }
+                ?.map { it.id }
+                ?.toSet()
+                .orEmpty()
+        } catch (_: Exception) {
+            // Some restricted OEM ROMs disallow enumeration; never cancel unrelated cards.
+            emptySet()
+        }
+        for (id in standaloneIds) {
+            cancel(id)
+        }
+    }
+
     override fun activeBubbleNotificationIds(): Set<Int> {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || sdkIntProvider() < ConversationBubblePolicy.MIN_BUBBLE_SDK_INT) {
             return emptySet()
@@ -1200,6 +1229,7 @@ class AndroidBackgroundNotificationPoster(
 
     companion object {
         const val RECONNECT_REQUEST_CODE_OFFSET = 300_000
+        private const val EXTRA_UNREDACTED_DIRECT_REPLY_RESULT = "app.linkpoint.viewer.UNREDACTED_DIRECT_REPLY_RESULT"
 
         fun notificationAudioAttributes(): AudioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_NOTIFICATION)
