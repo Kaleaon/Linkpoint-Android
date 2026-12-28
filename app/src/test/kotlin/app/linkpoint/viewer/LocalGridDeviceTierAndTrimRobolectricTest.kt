@@ -156,28 +156,32 @@ class LocalGridDeviceTierAndTrimRobolectricTest {
     }
 
     @Test
-    fun destinationScreensFormatOarExportNoticeSurfacesLinksetNormalizationWarnings() {
+    fun destinationScreensFormatOarExportNoticeSurfacesNormalizationWarnings() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
 
         val clean = formatOarExportNotice(
             app,
-            OarExportResult(primCount = 3, bytesWritten = 2048L, assetCount = 1),
+            OarExportResult(primCount = 3, bytesWritten = 2048L),
         )
-        assertTrue("Clean export should report prim count without warnings, got: $clean", clean.startsWith("Exported 3 prims ("))
-        assertTrue("Clean export should not mention flattening, got: $clean", !clean.contains("Flattened"))
-        assertTrue("Clean export should not mention cycles, got: $clean", !clean.contains("Broke"))
+        assertTrue("Clean export should report prim count, got: $clean", clean.startsWith("Exported 3 prims ("))
+        assertTrue("Clean export should not mention normalization, got: $clean", !clean.contains("Linksets normalized"))
 
-        val flattened = formatOarExportNotice(
+        val flattenedOnly = formatOarExportNotice(
             app,
             OarExportResult(primCount = 3, bytesWritten = 2048L, flattenedPrimCount = 1),
         )
-        assertTrue("Flattened export should include singular warning, got: $flattened", flattened.contains("Flattened 1 nested child prim."))
+        assertTrue(
+            "Expected flattened warning, got: $flattenedOnly",
+            flattenedOnly.endsWith("Linksets normalized: 1 nested prim flattened."),
+        )
 
-        val both = formatOarExportNotice(
+        val cycleAndFlattened = formatOarExportNotice(
             app,
             OarExportResult(primCount = 5, bytesWritten = 4096L, flattenedPrimCount = 2, brokenCycleCount = 1),
         )
-        assertTrue("Combined export should report flattened prims, got: $both", both.contains("Flattened 2 nested child prims."))
-        assertTrue("Combined export should report broken cycles, got: $both", both.contains("Broke 1 parent cycle."))
+        assertTrue(
+            "Expected both warnings, got: $cycleAndFlattened",
+            cycleAndFlattened.endsWith("Linksets normalized: 2 nested prims flattened, 1 parent cycle broken."),
+        )
     }
 }

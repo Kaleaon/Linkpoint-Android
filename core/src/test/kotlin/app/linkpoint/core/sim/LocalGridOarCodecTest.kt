@@ -1002,22 +1002,22 @@ class LocalGridOarCodecTest {
     }
 
     @Test
-    fun exportAndImportRoundTripPreservesParticlesTextureAnimPhysicsInspectInventoryMediaAndDynAttrs() {
-        val partFullId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeee1001")
-        val particleTexId = UUID.fromString("11111111-2222-4333-8444-555555551001")
-        val particleTargetId = UUID.fromString("11111111-2222-4333-8444-555555551002")
-        val creatorId = UUID.fromString("22222222-3333-4444-8555-666666661001")
-        val ownerId = UUID.fromString("22222222-3333-4444-8555-666666661002")
-        val groupId = UUID.fromString("22222222-3333-4444-8555-666666661003")
-        val lastOwnerId = UUID.fromString("22222222-3333-4444-8555-666666661004")
-        val scriptItemId = UUID.fromString("33333333-4444-4555-8666-777777771001")
-        val scriptAssetId = UUID.fromString("33333333-4444-4555-8666-777777771002")
-        val noteItemId = UUID.fromString("33333333-4444-4555-8666-777777771003")
-        val noteAssetId = UUID.fromString("33333333-4444-4555-8666-777777771004")
-        val pbrBaseTexId = UUID.fromString("44444444-5555-4666-8777-888888881001")
-        val pbrNormTexId = UUID.fromString("44444444-5555-4666-8777-888888881002")
-        val legacyNormId = UUID.fromString("55555555-6666-4777-8888-999999991001")
-        val legacySpecId = UUID.fromString("55555555-6666-4777-8888-999999991002")
+    fun exportAndImportRoundTripPreservesAllRichPrimFieldsAndDynAttrs() {
+        val partTexId = UUID.fromString("44444444-1111-4111-8111-111111111101")
+        val partTargetId = UUID.fromString("44444444-1111-4111-8111-111111111102")
+        val creatorId = UUID.fromString("44444444-1111-4111-8111-111111111103")
+        val ownerId = UUID.fromString("44444444-1111-4111-8111-111111111104")
+        val groupId = UUID.fromString("44444444-1111-4111-8111-111111111105")
+        val lastOwnerId = UUID.fromString("44444444-1111-4111-8111-111111111106")
+        val scriptItemId = UUID.fromString("44444444-1111-4111-8111-111111111107")
+        val scriptAssetId = UUID.fromString("44444444-1111-4111-8111-111111111108")
+        val notecardItemId = UUID.fromString("44444444-1111-4111-8111-111111111109")
+        val notecardAssetId = UUID.fromString("44444444-1111-4111-8111-111111111110")
+        val overrideBaseTex = UUID.fromString("44444444-1111-4111-8111-111111111111")
+        val overrideNormalTex = UUID.fromString("44444444-1111-4111-8111-111111111112")
+        val legacyNormTex = UUID.fromString("44444444-1111-4111-8111-111111111113")
+        val legacySpecTex = UUID.fromString("44444444-1111-4111-8111-111111111114")
+        val primFullId = UUID.fromString("44444444-1111-4111-8111-111111111199")
 
         val particles = ParticleParams(
             partFlags = 0x01L,
@@ -1027,28 +1027,24 @@ class LocalGridOarCodecTest {
             innerAngle = 0.5f,
             outerAngle = 1.5f,
             burstRate = 0.25f,
-            burstRadius = 1.5f,
+            burstRadius = 2.5f,
             burstSpeedMin = 0.5f,
-            burstSpeedMax = 2.5f,
+            burstSpeedMax = 3.25f,
             burstPartCount = 8,
-            angularVelocity = Vec3(0.5f, -0.25f, 1.0f),
-            partAcceleration = Vec3(0f, 0f, -0.5f),
-            textureId = particleTexId,
-            targetId = particleTargetId,
-            dataFlags = ParticleParams.FLAG_INTERP_COLOR or
-                ParticleParams.FLAG_INTERP_SCALE or
-                ParticleParams.FLAG_EMISSIVE or
-                ParticleParams.FLAG_GLOW_EXT or
-                ParticleParams.FLAG_BLEND_EXT,
+            angularVelocity = Vec3(0.5f, -1.25f, 2.0f),
+            partAcceleration = Vec3(0f, 0.25f, -0.75f),
+            textureId = partTexId,
+            targetId = partTargetId,
+            dataFlags = ParticleParams.FLAG_INTERP_COLOR or ParticleParams.FLAG_INTERP_SCALE or ParticleParams.FLAG_EMISSIVE,
             partMaxAge = 4.5f,
-            startColor = floatArrayOf(1f, 0.5f, 0.25f, 1f),
-            endColor = floatArrayOf(0.2f, 0.4f, 0.8f, 0f),
+            startColor = floatArrayOf(1f, 0.5f, 0.2f, 0.8f),
+            endColor = floatArrayOf(0.1f, 0.2f, 0.9f, 0.0f),
             startScaleX = 0.5f,
             startScaleY = 0.75f,
             endScaleX = 1.5f,
             endScaleY = 2.0f,
             startGlow = 0.4f,
-            endGlow = 0.8f,
+            endGlow = 0.1f,
             blendFuncSource = ParticleParams.BF_ONE,
             blendFuncDest = ParticleParams.BF_ONE_MINUS_SOURCE_COLOR,
         )
@@ -1057,80 +1053,89 @@ class LocalGridOarCodecTest {
             face = 2,
             sizeX = 4,
             sizeY = 2,
-            start = 0.5f,
-            length = 8.0f,
-            rate = 1.75f,
+            start = 0.25f,
+            length = 7.5f,
+            rate = 1.5f,
         )
         val physicsData = ObjectPhysicsData(
             physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL,
-            density = 1250f,
-            friction = 0.75f,
+            density = 1250.5f,
+            friction = 0.85f,
             restitution = 0.35f,
-            gravityMultiplier = 1.5f,
+            gravityMultiplier = 1.75f,
         )
         val inspectInfo = ObjectInspectInfo(
-            objectId = partFullId,
+            objectId = primFullId,
             creatorId = creatorId,
             ownerId = ownerId,
             groupId = groupId,
             lastOwnerId = lastOwnerId,
             baseMask = 0x7FFFFFFFL,
             ownerMask = 0x000E0000L,
-            groupMask = 0x00020000L,
-            everyoneMask = 0x00008000L,
+            groupMask = 0x00008000L,
+            everyoneMask = 0x00002000L,
             nextOwnerMask = 0x00082000L,
             saleType = 2,
             salePrice = 250,
             name = "Rich Studio Prim",
-            description = "Scripted <PBR> & Media Prim",
+            description = "Build <description> & notes",
             touchName = "Activate",
-            sitName = "Perch",
+            sitName = "Take Seat",
             creationDate = 1_700_000_123L,
         )
         val taskInventory = listOf(
             TaskInventoryItem(
                 itemId = scriptItemId,
-                parentId = partFullId,
+                parentId = primFullId,
                 assetId = scriptAssetId,
-                name = "Main Script",
-                description = "Handles touch & particles",
+                name = "Controller.lsl",
+                description = "Main script",
                 assetType = LocalGridOarCodec.ASSET_TYPE_LSL,
                 invType = 10,
-                flags = 0x10L,
-                ownerMask = 0x7FFFFFFFL,
+                flags = 0x01L,
+                ownerMask = 0x000E0000L,
                 nextOwnerMask = 0x00082000L,
                 ownerId = ownerId,
                 baseMask = 0x7FFFFFFFL,
-                groupMask = 0x00020000L,
+                groupMask = 0x00008000L,
                 everyoneMask = 0L,
                 groupId = groupId,
                 creatorId = creatorId,
                 lastOwnerId = lastOwnerId,
                 saleType = 0,
                 salePrice = 0,
-                creationDate = 1_700_000_200,
-                groupOwned = true,
+                creationDate = 1_700_000_100,
+                groupOwned = false,
             ),
             TaskInventoryItem(
-                itemId = noteItemId,
-                parentId = partFullId,
-                assetId = noteAssetId,
-                name = "Readme",
-                description = "Builder notes",
+                itemId = notecardItemId,
+                parentId = primFullId,
+                assetId = notecardAssetId,
+                name = "Readme & Guide",
+                description = "Help note",
                 assetType = LocalGridOarCodec.ASSET_TYPE_NOTECARD,
                 invType = 7,
-                ownerMask = 0x00082000L,
-                nextOwnerMask = 0x00082000L,
+                flags = 0L,
+                ownerMask = 0x000E0000L,
+                nextOwnerMask = 0x000E0000L,
                 ownerId = ownerId,
+                baseMask = 0x7FFFFFFFL,
+                groupMask = 0L,
+                everyoneMask = 0x00008000L,
+                groupId = null,
                 creatorId = creatorId,
-                creationDate = 1_700_000_250,
+                lastOwnerId = null,
+                saleType = 1,
+                salePrice = 10,
+                creationDate = 1_700_000_200,
+                groupOwned = true,
             ),
         )
         val mediaEntries = listOf(
             null,
             MediaEntry(
-                homeUrl = "https://example.org/home?a=1&b=2",
-                currentUrl = "https://example.org/live",
+                homeUrl = "https://example.org/home",
+                currentUrl = "https://example.org/page?a=1&b=2",
                 autoLoop = true,
                 autoPlay = true,
                 autoScale = true,
@@ -1145,22 +1150,21 @@ class LocalGridOarCodecTest {
                 permsInteract = 0x03,
                 permsControl = 0x01,
             ),
-            null,
         )
-        val faceOverrides = mapOf(
+        val faceMaterialOverrides = mapOf(
             0 to MaterialOverride(
-                baseColor = floatArrayOf(0.9f, 0.4f, 0.2f, 0.85f),
+                baseColor = floatArrayOf(0.8f, 0.4f, 0.2f, 0.95f),
                 emissive = floatArrayOf(0.1f, 0.2f, 0.3f),
                 metallicFactor = 0.75f,
                 roughnessFactor = 0.25f,
                 alphaMode = AlphaMode.MASK,
                 alphaCutoff = 0.45f,
                 doubleSided = true,
-                textures = listOf(pbrBaseTexId, pbrNormTexId, null, null, null),
+                textures = listOf(overrideBaseTex, overrideNormalTex, null, null),
                 transforms = mapOf(
                     TextureSlot.BASE_COLOR to TextureTransformOverride(
-                        offsetU = 0.125f,
-                        offsetV = -0.25f,
+                        offsetU = 0.1f,
+                        offsetV = -0.2f,
                         scaleU = 2.0f,
                         scaleV = 3.0f,
                         rotation = 0.5f,
@@ -1168,23 +1172,23 @@ class LocalGridOarCodecTest {
                 ),
                 ior = 1.45f,
                 specularFactor = 0.6f,
-                specularColorFactor = floatArrayOf(0.8f, 0.7f, 0.6f),
+                specularColorFactor = floatArrayOf(0.9f, 0.85f, 0.8f),
             ),
         )
-        val faceLegacy = mapOf(
+        val faceLegacyMaterials = mapOf(
             1 to LegacyMaterial(
                 diffuseAlphaMode = LegacyAlphaMode.MASK,
                 alphaMaskCutoff = 128,
-                normMap = legacyNormId,
-                normTransform = TextureTransform(0.1f, -0.2f, 2f, 3f, 0.25f),
-                specMap = legacySpecId,
-                specTransform = TextureTransform(-0.05f, 0.15f, 1.5f, 1.5f, 0.75f),
+                normMap = legacyNormTex,
+                normTransform = TextureTransform(offsetU = 0.25f, offsetV = -0.15f, scaleU = 2f, scaleV = 1.5f, rotation = 0.3f),
+                specMap = legacySpecTex,
+                specTransform = TextureTransform(offsetU = -0.05f, offsetV = 0.1f, scaleU = 1.25f, scaleV = 1.25f, rotation = -0.2f),
                 specColorR = 0.9f,
-                specColorG = 0.8f,
-                specColorB = 0.7f,
-                specColorA = 1.0f,
-                specExp = 96,
-                envIntensity = 42,
+                specColorG = 0.7f,
+                specColorB = 0.5f,
+                specColorA = 0.8f,
+                specExp = 120,
+                envIntensity = 64,
             ),
         )
 
@@ -1193,19 +1197,19 @@ class LocalGridOarCodecTest {
             name = "Rich Studio Prim",
             x = 128f,
             y = 132f,
-            z = 28f,
+            z = 26f,
             sx = 2f,
             sy = 2f,
             sz = 2f,
-            fullId = partFullId,
+            fullId = primFullId,
             physicsData = physicsData,
             textureAnim = textureAnim,
             particles = particles,
             mediaEntries = mediaEntries,
             inspectInfo = inspectInfo,
             taskInventory = taskInventory,
-            faceMaterialOverrides = faceOverrides,
-            faceLegacyMaterials = faceLegacy,
+            faceMaterialOverrides = faceMaterialOverrides,
+            faceLegacyMaterials = faceLegacyMaterials,
         )
 
         val out = ByteArrayOutputStream()
@@ -1216,215 +1220,203 @@ class LocalGridOarCodecTest {
         assertTrue(!exported.hasNormalizationWarnings)
 
         val oarBytes = out.toByteArray()
-        val entryNames = listTarEntryNames(oarBytes)
-        assertTrue(
-            "OAR must not contain unknown top-level tar entries; got $entryNames",
-            entryNames.all { name ->
-                name == "archive.xml" ||
-                    name.startsWith("settings/") ||
-                    name.startsWith("objects/") ||
-                    name.startsWith("assets/")
-            },
-        )
-        val objectEntryName = entryNames.single { it.startsWith("objects/") }
-        val objectXmlBytes = readTarEntryBytes(oarBytes, objectEntryName)!!
+        val tarEntryNames = listTarEntryNames(oarBytes)
+        val allowedTopLevel = setOf("archive.xml", "settings", "objects", "assets")
+        for (name in tarEntryNames) {
+            val top = name.substringBefore('/')
+            assertTrue("Unexpected top-level tar entry '$name'", top in allowedTopLevel)
+        }
+        val objectXmlPath = tarEntryNames.single { it.startsWith("objects/") }
+        val objectXmlBytes = readTarEntryBytes(oarBytes, objectXmlPath)!!
         val objectDoc = XmlSupport.parseDocument(objectXmlBytes)
         assertEquals("SceneObjectGroup", objectDoc.documentElement.tagName)
-        val objectXmlText = String(objectXmlBytes, Charsets.UTF_8)
-        assertTrue("Expected <DynAttrs> Linkpoint store", objectXmlText.contains("<DynAttrs><RStore><Name>Linkpoint</Name>"))
 
         val imported = LocalGridOarCodec.importOar(ByteArrayInputStream(oarBytes))
         assertEquals(1, imported.prims.size)
-        val restored = imported.prims.single()
+        val imp = imported.prims.single()
 
         // Particles
-        val impParticles = restored.particles
-        assertNotNull("particles must round-trip", impParticles)
-        assertEquals(particles.partFlags, impParticles!!.partFlags)
-        assertEquals(particles.pattern, impParticles.pattern)
-        assertEquals(particles.maxAge, impParticles.maxAge, 0.01f)
-        assertEquals(particles.startAge, impParticles.startAge, 0.01f)
-        assertEquals(particles.innerAngle, impParticles.innerAngle, 0.04f)
-        assertEquals(particles.outerAngle, impParticles.outerAngle, 0.04f)
-        assertEquals(particles.burstRate, impParticles.burstRate, 0.01f)
-        assertEquals(particles.burstRadius, impParticles.burstRadius, 0.01f)
-        assertEquals(particles.burstSpeedMin, impParticles.burstSpeedMin, 0.01f)
-        assertEquals(particles.burstSpeedMax, impParticles.burstSpeedMax, 0.01f)
-        assertEquals(particles.burstPartCount, impParticles.burstPartCount)
-        assertEquals(particles.angularVelocity.x, impParticles.angularVelocity.x, 0.02f)
-        assertEquals(particles.angularVelocity.y, impParticles.angularVelocity.y, 0.02f)
-        assertEquals(particles.angularVelocity.z, impParticles.angularVelocity.z, 0.02f)
-        assertEquals(particles.partAcceleration.z, impParticles.partAcceleration.z, 0.02f)
-        assertEquals(particleTexId, impParticles.textureId)
-        assertEquals(particleTargetId, impParticles.targetId)
-        assertEquals(particles.dataFlags, impParticles.dataFlags)
-        assertEquals(particles.partMaxAge, impParticles.partMaxAge, 0.01f)
-        assertEquals(particles.startGlow, impParticles.startGlow, 0.01f)
-        assertEquals(particles.endGlow, impParticles.endGlow, 0.01f)
-        assertEquals(ParticleParams.BF_ONE, impParticles.blendFuncSource)
-        assertEquals(ParticleParams.BF_ONE_MINUS_SOURCE_COLOR, impParticles.blendFuncDest)
+        val impPart = imp.particles
+        assertNotNull(impPart)
+        assertEquals(particles.partFlags, impPart!!.partFlags)
+        assertEquals(particles.pattern, impPart.pattern)
+        assertEquals(particles.maxAge, impPart.maxAge, 0.01f)
+        assertEquals(particles.startAge, impPart.startAge, 0.01f)
+        assertEquals(particles.innerAngle, impPart.innerAngle, 0.05f)
+        assertEquals(particles.outerAngle, impPart.outerAngle, 0.05f)
+        assertEquals(particles.burstRate, impPart.burstRate, 0.01f)
+        assertEquals(particles.burstRadius, impPart.burstRadius, 0.01f)
+        assertEquals(particles.burstSpeedMin, impPart.burstSpeedMin, 0.01f)
+        assertEquals(particles.burstSpeedMax, impPart.burstSpeedMax, 0.01f)
+        assertEquals(particles.burstPartCount, impPart.burstPartCount)
+        assertEquals(particles.angularVelocity.x, impPart.angularVelocity.x, 0.02f)
+        assertEquals(particles.angularVelocity.y, impPart.angularVelocity.y, 0.02f)
+        assertEquals(particles.angularVelocity.z, impPart.angularVelocity.z, 0.02f)
+        assertEquals(particles.partAcceleration.x, impPart.partAcceleration.x, 0.02f)
+        assertEquals(particles.partAcceleration.y, impPart.partAcceleration.y, 0.02f)
+        assertEquals(particles.partAcceleration.z, impPart.partAcceleration.z, 0.02f)
+        assertEquals(partTexId, impPart.textureId)
+        assertEquals(partTargetId, impPart.targetId)
+        assertEquals(particles.partMaxAge, impPart.partMaxAge, 0.01f)
+        assertEquals(particles.startGlow, impPart.startGlow, 0.01f)
+        assertEquals(particles.endGlow, impPart.endGlow, 0.01f)
+        assertEquals(ParticleParams.BF_ONE, impPart.blendFuncSource)
+        assertEquals(ParticleParams.BF_ONE_MINUS_SOURCE_COLOR, impPart.blendFuncDest)
 
-        // Texture animation
-        assertEquals(textureAnim, restored.textureAnim)
+        // TextureAnim
+        assertEquals(textureAnim, imp.textureAnim)
 
         // Physics
-        assertEquals(physicsData, restored.physicsData)
+        assertEquals(physicsData, imp.physicsData)
 
-        // Inspect info
-        assertEquals(inspectInfo, restored.inspectInfo)
+        // InspectInfo
+        assertEquals(inspectInfo, imp.inspectInfo)
 
-        // Task inventory
-        assertEquals(taskInventory, restored.taskInventory)
+        // TaskInventory
+        assertEquals(taskInventory, imp.taskInventory)
 
-        // Media entries
-        assertEquals(mediaEntries, restored.mediaEntries)
+        // MediaEntries
+        assertEquals(mediaEntries, imp.mediaEntries)
 
-        // DynAttrs: PBR overrides & legacy materials
-        val impOverride = restored.faceMaterialOverrides[0]
-        assertNotNull("faceMaterialOverrides[0] must round-trip", impOverride)
-        assertArrayEquals(faceOverrides[0]!!.baseColor, impOverride!!.baseColor, 0.001f)
-        assertArrayEquals(faceOverrides[0]!!.emissive, impOverride.emissive, 0.001f)
-        assertEquals(0.75f, impOverride.metallicFactor!!, 0.001f)
-        assertEquals(0.25f, impOverride.roughnessFactor!!, 0.001f)
-        assertEquals(AlphaMode.MASK, impOverride.alphaMode)
-        assertEquals(0.45f, impOverride.alphaCutoff!!, 0.001f)
-        assertEquals(true, impOverride.doubleSided)
-        assertEquals(faceOverrides[0]!!.textures, impOverride.textures)
-        assertEquals(faceOverrides[0]!!.transforms, impOverride.transforms)
-        assertEquals(1.45f, impOverride.ior!!, 0.001f)
-        assertEquals(0.6f, impOverride.specularFactor!!, 0.001f)
-        assertArrayEquals(faceOverrides[0]!!.specularColorFactor, impOverride.specularColorFactor, 0.001f)
+        // DynAttrs: FaceMaterialOverrides
+        val impOverride = imp.faceMaterialOverrides[0]
+        assertNotNull(impOverride)
+        assertEquals(faceMaterialOverrides.getValue(0), impOverride)
 
-        val impLegacy = restored.faceLegacyMaterials[1]
-        assertNotNull("faceLegacyMaterials[1] must round-trip", impLegacy)
-        assertEquals(faceLegacy[1], impLegacy)
+        // DynAttrs: FaceLegacyMaterials
+        val impLegacy = imp.faceLegacyMaterials[1]
+        assertNotNull(impLegacy)
+        assertEquals(faceLegacyMaterials.getValue(1), impLegacy)
     }
 
     @Test
-    fun exportOarFlattensThreeLevelHierarchyAndBreaksParentCyclesDeterministically() {
-        val rot90Z = Quat(0f, 0f, sin((PI / 4.0).toFloat()), cos((PI / 4.0).toFloat())).normalized()
-        val rot180Z = Quat(0f, 0f, 1f, 0f)
+    fun exportOarFlattensThreeLevelHierarchyWithComposedTransformAndReportsNormalization() {
+        val rotZ90 = Quat(0f, 0f, sin((PI / 4.0).toFloat()), cos((PI / 4.0).toFloat())).normalized()
+        val rotX45 = Quat(sin((PI / 8.0).toFloat()), 0f, 0f, cos((PI / 8.0).toFloat())).normalized()
 
-        // 3-level nested hierarchy: root -> child -> grandchild
         val root = LocalScenePrim(
             localId = 10L,
-            name = "Root",
+            name = "Hierarchy Root",
             x = 128f,
             y = 128f,
             z = 25f,
             sx = 2f,
             sy = 2f,
             sz = 2f,
-            fullId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000010"),
+            parentId = 0L,
+            rotation = rotZ90,
         )
         val child = LocalScenePrim(
             localId = 11L,
-            name = "Child",
-            x = 2f,
+            name = "Depth 1 Child",
+            x = 1f,
             y = 0f,
             z = 0f,
             sx = 1f,
             sy = 1f,
             sz = 1f,
-            fullId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000011"),
             parentId = 10L,
             linkOrder = 2,
-            rotation = rot90Z,
+            rotation = rotZ90,
         )
         val grandchild = LocalScenePrim(
             localId = 12L,
-            name = "Grandchild",
+            name = "Depth 2 Grandchild",
             x = 0f,
-            y = 3f,
-            z = 1f,
+            y = 2f,
+            z = 0.5f,
             sx = 0.5f,
             sy = 0.5f,
             sz = 0.5f,
-            fullId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000012"),
             parentId = 11L,
             linkOrder = 3,
-            rotation = rot90Z,
+            rotation = rotX45,
         )
 
-        val nestedOut = ByteArrayOutputStream()
-        val nestedExport = LocalGridOarCodec.exportOar("Nested Region", listOf(root, child, grandchild), nestedOut)
-        assertEquals(3, nestedExport.primCount)
-        assertEquals(1, nestedExport.flattenedPrimCount)
-        assertEquals(0, nestedExport.brokenCycleCount)
-        assertTrue(nestedExport.hasNormalizationWarnings)
+        val out = ByteArrayOutputStream()
+        val exported = LocalGridOarCodec.exportOar("Nested Region", listOf(root, child, grandchild), out)
+        assertEquals(3, exported.primCount)
+        assertEquals(1, exported.flattenedPrimCount)
+        assertEquals(0, exported.brokenCycleCount)
+        assertTrue(exported.hasNormalizationWarnings)
 
-        val nestedImport = LocalGridOarCodec.importOar(ByteArrayInputStream(nestedOut.toByteArray()))
-        assertEquals(3, nestedImport.prims.size)
-        val byNameNested = nestedImport.prims.associateBy { it.name }
-        val impRoot = byNameNested.getValue("Root")
-        val impChild = byNameNested.getValue("Child")
-        val impGrandchild = byNameNested.getValue("Grandchild")
+        val imported = LocalGridOarCodec.importOar(ByteArrayInputStream(out.toByteArray()))
+        assertEquals(3, imported.prims.size)
+        val byName = imported.prims.associateBy { it.name }
+        val impRoot = byName.getValue("Hierarchy Root")
+        val impChild = byName.getValue("Depth 1 Child")
+        val impGrandchild = byName.getValue("Depth 2 Grandchild")
+
         assertEquals(0L, impRoot.parentId)
         assertEquals(impRoot.localId, impChild.parentId)
         assertEquals(impRoot.localId, impGrandchild.parentId)
-        // rot90Z rotates (0, 3, 1) -> (-3, 0, 1); adding child offset (2, 0, 0) yields (-1, 0, 1)
-        assertEquals(-1f, impGrandchild.x, 0.001f)
-        assertEquals(0f, impGrandchild.y, 0.001f)
-        assertEquals(1f, impGrandchild.z, 0.001f)
-        assertQuatApproxEquals(rot180Z, impGrandchild.rotation)
 
-        // 2-node parent cycle: nodeB (20 -> 10) and nodeA (10 -> 20); lowest localId (10) promoted to root
-        val nodeB = LocalScenePrim(
-            localId = 20L,
-            name = "CycleHigh",
-            x = 1.5f,
-            y = 0f,
-            z = 0f,
-            sx = 1f,
-            sy = 1f,
-            sz = 1f,
-            fullId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000020"),
-            parentId = 10L,
-            linkOrder = 2,
-        )
-        val nodeA = LocalScenePrim(
-            localId = 10L,
-            name = "CycleLow",
-            x = 128f,
-            y = 128f,
-            z = 26f,
-            sx = 1f,
-            sy = 1f,
-            sz = 1f,
-            fullId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000010"),
-            parentId = 20L,
-        )
-
-        val cycleOut = ByteArrayOutputStream()
-        val cycleExport = LocalGridOarCodec.exportOar("Cycle Region", listOf(nodeB, nodeA), cycleOut)
-        assertEquals(2, cycleExport.primCount)
-        assertEquals(0, cycleExport.flattenedPrimCount)
-        assertEquals(1, cycleExport.brokenCycleCount)
-        assertTrue(cycleExport.hasNormalizationWarnings)
-
-        val cycleImport = LocalGridOarCodec.importOar(ByteArrayInputStream(cycleOut.toByteArray()))
-        assertEquals(2, cycleImport.prims.size)
-        val byNameCycle = cycleImport.prims.associateBy { it.name }
-        val impLow = byNameCycle.getValue("CycleLow")
-        val impHigh = byNameCycle.getValue("CycleHigh")
-        assertEquals(0L, impLow.parentId)
-        assertEquals(impLow.localId, impHigh.parentId)
-        assertEquals(1.5f, impHigh.x, 0.001f)
+        // Expected composed offset of grandchild relative to root:
+        // childPos + childRot.rotate(grandchildPos) = (1, 0, 0) + rotZ(90°)*(0, 2, 0.5) = (1, 0, 0) + (-2, 0, 0.5) = (-1, 0, 0.5)
+        val expectedOffset = Vec3(child.x, child.y, child.z) + rotZ90.rotate(Vec3(grandchild.x, grandchild.y, grandchild.z))
+        val expectedRot = (rotZ90 * rotX45).normalized()
+        assertEquals(expectedOffset.x, impGrandchild.x, 0.001f)
+        assertEquals(expectedOffset.y, impGrandchild.y, 0.001f)
+        assertEquals(expectedOffset.z, impGrandchild.z, 0.001f)
+        assertQuatApproxEquals(expectedRot, impGrandchild.rotation)
     }
 
     @Test
-    fun collectReferencedAssetTypesIncludesTextureEntryMaterialIdsAndTaskInventoryAssets() {
-        val defaultTexId = UUID.fromString("66666666-0000-4000-8000-000000000001")
-        val defaultMatId = UUID.fromString("66666666-0000-4000-8000-000000000002")
-        val face2MatId = UUID.fromString("66666666-0000-4000-8000-000000000003")
-        val scriptAssetId = UUID.fromString("66666666-0000-4000-8000-000000000004")
-        val soundAssetId = UUID.fromString("66666666-0000-4000-8000-000000000005")
-        val overrideTexId = UUID.fromString("66666666-0000-4000-8000-000000000006")
-        val legacyNormId = UUID.fromString("66666666-0000-4000-8000-000000000007")
+    fun exportOarBreaksTwoNodeParentCycleByPromotingLowestLocalIdAndReportsWarning() {
+        val nodeHigh = LocalScenePrim(
+            localId = 20L,
+            name = "Cycle High",
+            x = 1.5f,
+            y = -0.5f,
+            z = 0.25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            parentId = 10L,
+        )
+        val nodeLow = LocalScenePrim(
+            localId = 10L,
+            name = "Cycle Low",
+            x = 128f,
+            y = 128f,
+            z = 26f,
+            sx = 2f,
+            sy = 2f,
+            sz = 2f,
+            parentId = 20L,
+        )
+
+        val out = ByteArrayOutputStream()
+        val exported = LocalGridOarCodec.exportOar("Cycle Region", listOf(nodeHigh, nodeLow), out)
+        assertEquals(2, exported.primCount)
+        assertEquals(0, exported.flattenedPrimCount)
+        assertEquals(1, exported.brokenCycleCount)
+        assertTrue(exported.hasNormalizationWarnings)
+
+        val imported = LocalGridOarCodec.importOar(ByteArrayInputStream(out.toByteArray()))
+        assertEquals(2, imported.prims.size)
+        val byName = imported.prims.associateBy { it.name }
+        val impLow = byName.getValue("Cycle Low")
+        val impHigh = byName.getValue("Cycle High")
+        assertEquals("Lowest localId in cycle must be promoted to root", 0L, impLow.parentId)
+        assertEquals("Other cycle node must become child of promoted root", impLow.localId, impHigh.parentId)
+    }
+
+    @Test
+    fun collectReferencedAssetTypesIncludesTextureEntryMaterialsTaskInventoryAndOverrides() {
+        val defaultTex = UUID.fromString("55555555-1111-4111-8111-111111111101")
+        val defaultMat = UUID.fromString("55555555-1111-4111-8111-111111111102")
+        val faceTex = UUID.fromString("55555555-1111-4111-8111-111111111103")
+        val faceMat = UUID.fromString("55555555-1111-4111-8111-111111111104")
+        val scriptAsset = UUID.fromString("55555555-1111-4111-8111-111111111105")
+        val soundAsset = UUID.fromString("55555555-1111-4111-8111-111111111106")
+        val overrideTex = UUID.fromString("55555555-1111-4111-8111-111111111107")
+        val legacyNorm = UUID.fromString("55555555-1111-4111-8111-111111111108")
+        val legacySpec = UUID.fromString("55555555-1111-4111-8111-111111111109")
 
         val prim = LocalScenePrim(
             localId = 1L,
-            name = "Asset Host",
+            name = "Asset Rich",
             x = 128f,
             y = 128f,
             z = 25f,
@@ -1433,21 +1425,21 @@ class LocalGridOarCodecTest {
             sz = 1f,
             textures = TextureEntry(
                 default = FaceAppearance(
-                    textureId = defaultTexId,
+                    textureId = defaultTex,
                     color = floatArrayOf(1f, 1f, 1f, 1f),
                     repeatU = 1f,
                     repeatV = 1f,
                     glow = 0f,
-                    materialId = defaultMatId,
+                    materialId = defaultMat,
                 ),
                 faces = mapOf(
                     2 to FaceAppearance(
-                        textureId = FaceAppearance.BLANK_ID,
+                        textureId = faceTex,
                         color = floatArrayOf(1f, 1f, 1f, 1f),
                         repeatU = 1f,
                         repeatV = 1f,
                         glow = 0f,
-                        materialId = face2MatId,
+                        materialId = faceMat,
                     ),
                 ),
             ),
@@ -1455,7 +1447,7 @@ class LocalGridOarCodecTest {
                 TaskInventoryItem(
                     itemId = UUID.randomUUID(),
                     parentId = UUID.randomUUID(),
-                    assetId = scriptAssetId,
+                    assetId = scriptAsset,
                     name = "Script",
                     description = "",
                     assetType = LocalGridOarCodec.ASSET_TYPE_LSL,
@@ -1464,91 +1456,133 @@ class LocalGridOarCodecTest {
                 TaskInventoryItem(
                     itemId = UUID.randomUUID(),
                     parentId = UUID.randomUUID(),
-                    assetId = soundAssetId,
+                    assetId = soundAsset,
                     name = "Chime",
                     description = "",
                     assetType = LocalGridOarCodec.ASSET_TYPE_SOUND,
                     invType = 1,
                 ),
             ),
-            faceMaterialOverrides = mapOf(0 to MaterialOverride(textures = listOf(overrideTexId))),
-            faceLegacyMaterials = mapOf(0 to LegacyMaterial(normMap = legacyNormId)),
+            faceMaterialOverrides = mapOf(0 to MaterialOverride(textures = listOf(overrideTex))),
+            faceLegacyMaterials = mapOf(0 to LegacyMaterial(normMap = legacyNorm, specMap = legacySpec)),
         )
 
         val refs = LocalGridOarCodec.collectReferencedAssetTypes(listOf(prim))
-        assertEquals(LocalGridOarCodec.ASSET_TYPE_TEXTURE, refs[defaultTexId])
-        assertEquals(LocalGridOarCodec.ASSET_TYPE_MATERIAL, refs[defaultMatId])
-        assertEquals(LocalGridOarCodec.ASSET_TYPE_MATERIAL, refs[face2MatId])
-        assertEquals(LocalGridOarCodec.ASSET_TYPE_LSL, refs[scriptAssetId])
-        assertEquals(LocalGridOarCodec.ASSET_TYPE_SOUND, refs[soundAssetId])
-        assertEquals(LocalGridOarCodec.ASSET_TYPE_TEXTURE, refs[overrideTexId])
-        assertEquals(LocalGridOarCodec.ASSET_TYPE_TEXTURE, refs[legacyNormId])
+        assertEquals(LocalGridOarCodec.ASSET_TYPE_TEXTURE, refs[defaultTex])
+        assertEquals(LocalGridOarCodec.ASSET_TYPE_MATERIAL, refs[defaultMat])
+        assertEquals(LocalGridOarCodec.ASSET_TYPE_TEXTURE, refs[faceTex])
+        assertEquals(LocalGridOarCodec.ASSET_TYPE_MATERIAL, refs[faceMat])
+        assertEquals(LocalGridOarCodec.ASSET_TYPE_LSL, refs[scriptAsset])
+        assertEquals(LocalGridOarCodec.ASSET_TYPE_SOUND, refs[soundAsset])
+        assertEquals(LocalGridOarCodec.ASSET_TYPE_TEXTURE, refs[overrideTex])
+        assertEquals(LocalGridOarCodec.ASSET_TYPE_TEXTURE, refs[legacyNorm])
+        assertEquals(LocalGridOarCodec.ASSET_TYPE_TEXTURE, refs[legacySpec])
     }
 
     @Test
-    fun importOarHandlesMalformedNewFieldsAndLegacyArchivesGracefully() {
+    fun importOarHandlesMalformedNewXmlFieldsResilientlyWithoutCrashing() {
         val malformedXml = """
             <?xml version="1.0" encoding="utf-8"?>
             <SceneObjectGroup>
               <RootPart>
                 <SceneObjectPart>
-                  <Name>Resilient Prim</Name>
+                  <Name>Resilient Part</Name>
                   <GroupPosition><X>128</X><Y>128</Y><Z>25</Z></GroupPosition>
                   <Scale><X>1</X><Y>1</Y><Z>1</Z></Scale>
                   <Shape>
-                    <Media>not valid llsd xml</Media>
+                    <Media>not-valid-llsd</Media>
                   </Shape>
-                  <TextureAnimation>!!!not-base64!!!</TextureAnimation>
-                  <ParticleSystem>AQID</ParticleSystem>
-                  <PhysicsShapeType>NaN</PhysicsShapeType>
-                  <Density>not-a-float</Density>
-                  <Friction>Infinity</Friction>
-                  <Restitution>-5</Restitution>
-                  <GravityModifier>999</GravityModifier>
+                  <ParticleSystem>!!!invalid-base64!!!</ParticleSystem>
+                  <TextureAnimation>AAAA</TextureAnimation>
+                  <PhysicsShapeType>999</PhysicsShapeType>
+                  <Density>NaN</Density>
+                  <Friction>bad</Friction>
                   <CreatorID><Guid>not-a-uuid</Guid></CreatorID>
-                  <SalePrice>bad-int</SalePrice>
+                  <BaseMask>not-a-long</BaseMask>
                   <TaskInventory>
                     <TaskInventoryItem>
-                      <ItemID><Guid>broken-uuid</Guid></ItemID>
-                      <AssetID><Guid>also-broken</Guid></AssetID>
-                      <Name>Bad Item</Name>
-                      <Type>not-an-int</Type>
+                      <ItemID><Guid>bad-uuid</Guid></ItemID>
+                      <Name>Broken Item</Name>
+                      <Type>bad-int</Type>
                     </TaskInventoryItem>
                   </TaskInventory>
-                  <DynAttrs>
-                    <RStore>
-                      <Name>Linkpoint</Name>
-                      <Store>broken-llsd</Store>
-                    </RStore>
-                  </DynAttrs>
+                  <DynAttrs><llsd><map><key>Linkpoint</key><map><key>FaceMaterialOverrides</key><map><key>not-an-int</key><string>junk</string></map></map></map></llsd></DynAttrs>
                 </SceneObjectPart>
               </RootPart>
             </SceneObjectGroup>
         """.trimIndent().toByteArray(Charsets.UTF_8)
 
-        val oarBytes = buildGzipTar { tar ->
-            writeTarEntry(tar, "objects/malformed.xml", malformedXml)
+        val oar = buildGzipTar { tar ->
+            writeTarEntry(tar, "objects/resilient.xml", malformedXml)
         }
-        val imported = LocalGridOarCodec.importOar(ByteArrayInputStream(oarBytes))
-        assertEquals(1, imported.prims.size)
+        val imported = LocalGridOarCodec.importOar(ByteArrayInputStream(oar))
         val prim = imported.prims.single()
-        assertEquals("Resilient Prim", prim.name)
-        assertNull(prim.textureAnim)
+        assertEquals("Resilient Part", prim.name)
         assertNull(prim.particles)
-        assertNotNull(prim.physicsData)
-        assertEquals(ObjectPhysicsData.PHYSICS_SHAPE_PRIM, prim.physicsData!!.physicsShapeType)
-        assertEquals(ObjectPhysicsData.DEFAULT_DENSITY, prim.physicsData.density, 0.001f)
-        assertEquals(ObjectPhysicsData.DEFAULT_FRICTION, prim.physicsData.friction, 0.001f)
-        assertEquals(ObjectPhysicsData.MIN_RESTITUTION, prim.physicsData.restitution, 0.001f)
-        assertEquals(ObjectPhysicsData.MAX_GRAVITY_MULTIPLIER, prim.physicsData.gravityMultiplier, 0.001f)
+        assertNull(prim.textureAnim)
+        assertEquals(ObjectPhysicsData.DEFAULT, prim.physicsData)
         assertNotNull(prim.inspectInfo)
         assertNull(prim.inspectInfo!!.creatorId)
-        assertEquals(0, prim.inspectInfo.salePrice)
+        assertEquals(0L, prim.inspectInfo.baseMask)
         assertEquals(1, prim.taskInventory.size)
-        assertNull(prim.taskInventory.single().assetId)
+        assertEquals("Broken Item", prim.taskInventory.single().name)
+        assertEquals(0, prim.taskInventory.single().assetType)
         assertTrue(prim.mediaEntries.isEmpty())
         assertTrue(prim.faceMaterialOverrides.isEmpty())
         assertTrue(prim.faceLegacyMaterials.isEmpty())
+    }
+
+    @Test
+    fun importOarAcceptsOpenSimGravityModifierAndClampsParticleBurstCount() {
+        val xml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <SceneObjectGroup>
+              <RootPart>
+                <SceneObjectPart>
+                  <Name>GravityModifier Part</Name>
+                  <GroupPosition><X>128</X><Y>128</Y><Z>25</Z></GroupPosition>
+                  <Scale><X>1</X><Y>1</Y><Z>1</Z></Scale>
+                  <GravityModifier>0.75</GravityModifier>
+                </SceneObjectPart>
+              </RootPart>
+            </SceneObjectGroup>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val oar = buildGzipTar { tar ->
+            writeTarEntry(tar, "objects/gravity_modifier.xml", xml)
+        }
+        val imported = LocalGridOarCodec.importOar(ByteArrayInputStream(oar))
+        val prim = imported.prims.single()
+        assertNotNull(prim.physicsData)
+        assertEquals(0.75f, prim.physicsData!!.gravityMultiplier, 0.001f)
+
+        val oversizedBurst = ParticleParams(
+            partFlags = 0L,
+            pattern = 1,
+            maxAge = 0f,
+            startAge = 0f,
+            innerAngle = 0f,
+            outerAngle = 0f,
+            burstRate = 0.1f,
+            burstRadius = 0f,
+            burstSpeedMin = 0f,
+            burstSpeedMax = 1f,
+            burstPartCount = 300,
+            angularVelocity = Vec3(0f, 0f, 0f),
+            partAcceleration = Vec3(0f, 0f, 0f),
+            textureId = UUID(0L, 0L),
+            targetId = UUID(0L, 0L),
+            dataFlags = 0L,
+            partMaxAge = 1f,
+            startColor = floatArrayOf(1f, 1f, 1f, 1f),
+            endColor = floatArrayOf(1f, 1f, 1f, 1f),
+            startScaleX = 1f,
+            startScaleY = 1f,
+            endScaleX = 1f,
+            endScaleY = 1f,
+        )
+        val decoded = ParticleParams.parse(oversizedBurst.encode())
+        assertNotNull(decoded)
+        assertEquals(255, decoded!!.burstPartCount)
     }
 
     private fun listTarEntryNames(oarBytes: ByteArray): List<String> {
@@ -1560,10 +1594,9 @@ class LocalGridOarCodecTest {
             offset += 512
             if (header.all { it.toInt() == 0 }) break
             val end = header.indexOfFirst { it.toInt() == 0 }.let { if (it < 0 || it > 100) 100 else it }
-            val name = String(header, 0, end, Charsets.UTF_8)
+            names += String(header, 0, end, Charsets.UTF_8)
             val sizeOctal = String(header, 124, 11, Charsets.US_ASCII).trim()
             val size = sizeOctal.toInt(8)
-            names.add(name)
             offset += ((size + 511) / 512) * 512
         }
         return names

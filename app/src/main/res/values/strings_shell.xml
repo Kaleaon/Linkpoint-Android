@@ -1511,15 +1511,16 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_local_grid_running">Running (%1$s)</string>
     <string name="shell_dest_local_grid_starting">Starting</string>
     <string name="shell_dest_local_grid_stopped">Stopped</string>
+    <plurals name="shell_dest_oar_export_cycle_warning">
+        <item quantity="one">%1$d parent cycle broken</item>
+        <item quantity="other">%1$d parent cycles broken</item>
+    </plurals>
     <string name="shell_dest_oar_export_failed">OAR export failed: %1$s</string>
-    <plurals name="shell_dest_oar_export_warning_cycles">
-        <item quantity="one">Broke %1$d parent cycle.</item>
-        <item quantity="other">Broke %1$d parent cycles.</item>
+    <plurals name="shell_dest_oar_export_flattened_warning">
+        <item quantity="one">%1$d nested prim flattened</item>
+        <item quantity="other">%1$d nested prims flattened</item>
     </plurals>
-    <plurals name="shell_dest_oar_export_warning_flattened">
-        <item quantity="one">Flattened %1$d nested child prim.</item>
-        <item quantity="other">Flattened %1$d nested child prims.</item>
-    </plurals>
+    <string name="shell_dest_oar_export_normalized_suffix">Linksets normalized: %1$s.</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="one">Exported %1$d prim (%2$s).</item>
         <item quantity="other">Exported %1$d prims (%2$s).</item>
