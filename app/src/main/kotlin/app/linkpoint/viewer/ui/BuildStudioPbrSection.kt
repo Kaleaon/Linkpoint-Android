@@ -443,13 +443,19 @@ internal fun BuildStudioPbrSection(
                 )
             }
 
+            val blankMaterialLabel = stringResource(R.string.world_build_studio_pbr_blank_material)
             val resolvedBaseName =
-                remember(assetDisplayNames, baseMatUuidStr, pickedBaseMatName) {
+                remember(assetDisplayNames, baseMatUuidStr, pickedBaseMatName, blankMaterialLabel) {
+                    val parsed = BuildStudioTextureLogic.parseRequiredUuid(baseMatUuidStr)
                     pickedBaseMatName
-                        ?: BuildStudioTextureLogic.resolveAssetDisplayName(
-                            assetDisplayNames,
-                            BuildStudioTextureLogic.parseRequiredUuid(baseMatUuidStr),
-                        )
+                        ?: if (parsed == BLANK_MATERIAL_ASSET_ID) {
+                            blankMaterialLabel
+                        } else {
+                            BuildStudioTextureLogic.resolveAssetDisplayName(
+                                assetDisplayNames,
+                                parsed,
+                            )
+                        }
                 }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -496,7 +502,7 @@ internal fun BuildStudioPbrSection(
                     }
                 }
                 ThemedButton(
-                    enabled = isConnected && !pbrCommitInFlight,
+                    enabled = isConnected && backend.supportsServerInventory && !pbrCommitInFlight,
                     variant = ThemedButtonVariant.OUTLINED,
                     onClick = {
                         onOpenAssetPicker(InventoryActionLogic.ASSET_MATERIAL, pickMaterialTitle) { assetId, itemName ->
@@ -533,6 +539,25 @@ internal fun BuildStudioPbrSection(
                         .then(materialEnv.worldInput?.let { Modifier.worldTextInputFocus(it) } ?: Modifier)
                         .testTag("build_pbr_base_uuid"),
                 )
+            }
+
+            if (!backend.supportsServerInventory) {
+                ThemedButton(
+                    enabled = isConnected && !pbrCommitInFlight,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    onClick = {
+                        baseMatUuidStr = BLANK_MATERIAL_ASSET_ID.toString()
+                        pickedBaseMatName = blankMaterialLabel
+                        baseMatUuidError = null
+                        applyBaseMaterial(BLANK_MATERIAL_ASSET_ID)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_pbr_blank_material"),
+                ) {
+                    Text(blankMaterialLabel)
+                }
             }
 
             AdaptiveActionButtonGroup(

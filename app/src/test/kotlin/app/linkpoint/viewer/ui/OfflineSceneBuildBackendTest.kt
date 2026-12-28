@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
@@ -16,6 +17,7 @@ import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AlignEdge
 import app.linkpoint.core.scene.AlignMode
+import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.GeometrySnapKind
@@ -192,6 +194,82 @@ class OfflineSceneBuildBackendTest {
 
         assertNotNull(state.redo())
         assertEquals(0.75f, state.scene.overridesFor(prim.localId)?.get(0)!!.metallicFactor!!, 1e-4f)
+    }
+
+    @Test
+    fun applyBaseMaterialRejectsSyntheticLocalTextureUuidWithoutMutatingSceneOrUndoHistory() = runBlocking {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        assertTrue(backend.rezPrim(PrimPreset.BOX))
+        val prim = state.primarySelectedPrim()!!
+        val objId = prim.fullId!!
+        val validMaterialId = UUID.randomUUID()
+        assertTrue(backend.applyBaseMaterial(prim.localId, objId, listOf(0), validMaterialId))
+
+        val revisionBefore = state.revision
+        val historyRevisionBefore = state.historyRevision
+        val nextUndoBefore = state.nextUndoEntry
+        val materialIdsBefore = state.scene.get(prim.localId)!!.materialIds
+        val syntheticTextureId = LocalTextureRegistry.generateSyntheticUuid(7L, 1_700_000_000_000L)
+        assertTrue(LocalTextureRegistry.isLocalTextureId(syntheticTextureId))
+
+        var reportedError: String? = null
+        val applied = backend.applyBaseMaterial(
+            localId = prim.localId,
+            objectId = objId,
+            faceIndices = listOf(0),
+            materialId = syntheticTextureId,
+            onError = { reportedError = it },
+        )
+
+        assertFalse(applied)
+        assertEquals(OfflineSceneBuildBackend.OFFLINE_LOCAL_TEXTURE_BASE_MATERIAL_ERROR_MESSAGE, reportedError)
+        assertEquals(materialIdsBefore, state.scene.get(prim.localId)!!.materialIds)
+        assertEquals(revisionBefore, state.revision)
+        assertEquals(historyRevisionBefore, state.historyRevision)
+        assertEquals(nextUndoBefore, state.nextUndoEntry)
+    }
+
+    @Test
+    fun applyBaseMaterialAllowsBlankMaterialAndNilUuid() = runBlocking {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        assertTrue(backend.rezPrim(PrimPreset.BOX))
+        val prim = state.primarySelectedPrim()!!
+        val objId = prim.fullId!!
+
+        assertFalse(LocalTextureRegistry.isLocalTextureId(BLANK_MATERIAL_ASSET_ID))
+        assertFalse(LocalTextureRegistry.isLocalTextureId(Llsd.NIL_UUID))
+
+        var errorMessage: String? = null
+        assertTrue(
+            backend.applyBaseMaterial(
+                localId = prim.localId,
+                objectId = objId,
+                faceIndices = listOf(0),
+                materialId = BLANK_MATERIAL_ASSET_ID,
+                onError = { errorMessage = it },
+            ),
+        )
+        assertNull(errorMessage)
+        assertEquals(BLANK_MATERIAL_ASSET_ID, state.scene.get(prim.localId)!!.materialIds[0])
+
+        val customMaterial = GltfMaterial(metallicFactor = 0.6f, roughnessFactor = 0.4f)
+        assertTrue(backend.commitFacesMaterialEdit(prim.localId, objId, listOf(0), customMaterial))
+        assertNotNull(state.scene.overridesFor(prim.localId)?.get(0))
+
+        assertTrue(
+            backend.applyBaseMaterial(
+                localId = prim.localId,
+                objectId = objId,
+                faceIndices = listOf(0),
+                materialId = Llsd.NIL_UUID,
+                onError = { errorMessage = it },
+            ),
+        )
+        assertNull(errorMessage)
+        assertEquals(Llsd.NIL_UUID, state.scene.get(prim.localId)!!.materialIds[0])
+        assertNull(state.scene.overridesFor(prim.localId)?.get(0))
     }
 
     @Test

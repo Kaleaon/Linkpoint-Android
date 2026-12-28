@@ -2595,6 +2595,7 @@
     <string name="world_build_studio_notecard_object_id_unavailable">Идентификатор объекта недоступен.</string>
     <string name="world_build_studio_object_contains_no_items">Объект не содержит предметов.</string>
     <string name="world_build_studio_object_contents_count">Содержимое объекта (%1$s)</string>
+    <string name="world_build_studio_offline_picker_textures_only">Автономный просмотр поддерживает только локальные текстуры.</string>
     <string name="world_build_studio_offset_u">Смещение U</string>
     <string name="world_build_studio_offset_v">Смещение V</string>
     <string name="world_build_studio_opacity">Непрозрачность</string>
@@ -2629,6 +2630,7 @@
     <string name="world_build_studio_pbr_base_color">Базовый цвет</string>
     <string name="world_build_studio_pbr_base_material">Базовый материал</string>
     <string name="world_build_studio_pbr_base_material_uuid">UUID базового материала</string>
+    <string name="world_build_studio_pbr_blank_material">Пустой материал</string>
     <string name="world_build_studio_pbr_blue">Синий</string>
     <string name="world_build_studio_pbr_capability_unavailable">Редактирование PBR-материалов недоступно в текущем регионе (отсутствует возможность ModifyMaterialParams).</string>
     <string name="world_build_studio_pbr_clear">Очистить</string>

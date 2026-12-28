@@ -2277,6 +2277,7 @@
     <string name="world_build_studio_notecard_object_id_unavailable">物体 ID 不可用。</string>
     <string name="world_build_studio_object_contains_no_items">对象没有项目 。</string>
     <string name="world_build_studio_object_contents_count">物体内容 (%1$s)</string>
+    <string name="world_build_studio_offline_picker_textures_only">离线浏览仅支持本地纹理。</string>
     <string name="world_build_studio_offset_u">偏移 U</string>
     <string name="world_build_studio_offset_v">偏移 V</string>
     <string name="world_build_studio_opacity">不透明度</string>
@@ -2311,6 +2312,7 @@
     <string name="world_build_studio_pbr_base_color">基色</string>
     <string name="world_build_studio_pbr_base_material">基础材料</string>
     <string name="world_build_studio_pbr_base_material_uuid">基础材料 UUID</string>
+    <string name="world_build_studio_pbr_blank_material">空白材质</string>
     <string name="world_build_studio_pbr_blue">蓝色</string>
     <string name="world_build_studio_pbr_capability_unavailable">目前区域没有PBR材料编辑(缺少MeterialParams能力)。</string>
     <string name="world_build_studio_pbr_clear">清除</string>

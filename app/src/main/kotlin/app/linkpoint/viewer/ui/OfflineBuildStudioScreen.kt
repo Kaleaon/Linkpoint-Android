@@ -150,11 +150,45 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.util.UUID
 
-private data class OfflineAssetPickerRequest(
+internal data class OfflineAssetPickerRequest(
     val assetType: Int,
     val title: String,
     val onPicked: (UUID, String) -> Unit,
 )
+
+@Composable
+internal fun OfflineAssetPickerHost(
+    request: OfflineAssetPickerRequest?,
+    textureStore: StudioLocalAssetStore,
+    dependencies: LocalTexturePickerDependencies,
+    onTexturePicked: (UUID, String) -> Unit,
+    onUnsupportedAssetType: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val resources = LocalContext.current.resources
+    request?.let { pickerReq ->
+        if (pickerReq.assetType == InventoryActionLogic.ASSET_TEXTURE) {
+            LocalTexturePickerSheet(
+                textureStore = textureStore,
+                onApplyLocalTexture = { entry ->
+                    pickerReq.onPicked(entry.id, entry.displayName)
+                    onTexturePicked(entry.id, entry.displayName)
+                    true
+                },
+                onPromoteToUpload = null,
+                onDismiss = onDismiss,
+                dependencies = dependencies,
+            )
+        } else {
+            LaunchedEffect(pickerReq) {
+                onUnsupportedAssetType(
+                    resources.getString(R.string.world_build_studio_offline_picker_textures_only),
+                )
+                onDismiss()
+            }
+        }
+    }
+}
 
 private enum class PendingPfsOverwriteAction {
     OPEN,
@@ -2593,19 +2627,18 @@ internal fun OfflineBuildStudioScreen(
         }
     }
 
-    activeAssetPicker?.let { pickerReq ->
-        LocalTexturePickerSheet(
-            textureStore = effectiveLocalAssetStore,
-            onApplyLocalTexture = { entry ->
-                pickerReq.onPicked(entry.id, entry.displayName)
-                state.notifySceneVersionChanged()
-                true
-            },
-            onPromoteToUpload = null,
-            onDismiss = { activeAssetPicker = null },
-            dependencies = offlineMaterialEnv.localTexturePickerDependencies,
-        )
-    }
+    OfflineAssetPickerHost(
+        request = activeAssetPicker,
+        textureStore = effectiveLocalAssetStore,
+        dependencies = offlineMaterialEnv.localTexturePickerDependencies,
+        onTexturePicked = { _, _ ->
+            state.notifySceneVersionChanged()
+        },
+        onUnsupportedAssetType = { message ->
+            setStatus(message, true)
+        },
+        onDismiss = { activeAssetPicker = null },
+    )
 }
 
 private class BuildStudioFocusCoordinator {

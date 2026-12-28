@@ -2277,6 +2277,7 @@
     <string name="world_build_studio_notecard_object_id_unavailable">오브젝트 ID를 사용할 수 없습니다.</string>
     <string name="world_build_studio_object_contains_no_items">개체는 항목이 없습니다.</string>
     <string name="world_build_studio_object_contents_count">오브젝트 내용 (%1$s)</string>
+    <string name="world_build_studio_offline_picker_textures_only">오프라인 찾아보기는 로컬 텍스처만 지원합니다.</string>
     <string name="world_build_studio_offset_u">오프셋 U</string>
     <string name="world_build_studio_offset_v">오프셋 V</string>
     <string name="world_build_studio_opacity">불투명도</string>
@@ -2311,6 +2312,7 @@
     <string name="world_build_studio_pbr_base_color">기본 색상</string>
     <string name="world_build_studio_pbr_base_material">자료표</string>
     <string name="world_build_studio_pbr_base_material_uuid">기본 물자 UUID</string>
+    <string name="world_build_studio_pbr_blank_material">빈 재질</string>
     <string name="world_build_studio_pbr_blue">(주)</string>
     <string name="world_build_studio_pbr_capability_unavailable">PBR 재료 편집은 현재 지역에서 사용할 수 없습니다 (ModifyMaterialParams 기능 누락).</string>
     <string name="world_build_studio_pbr_clear">지우기</string>

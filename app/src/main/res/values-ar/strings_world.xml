@@ -2807,6 +2807,7 @@
     <string name="world_build_studio_notecard_object_id_unavailable">معرّف الكائن غير متاح.</string>
     <string name="world_build_studio_object_contains_no_items">الاعتراض لا يحتوي على أي بنود.</string>
     <string name="world_build_studio_object_contents_count">محتويات الجسم (%1$s)</string>
+    <string name="world_build_studio_offline_picker_textures_only">يدعم التصفح دون اتصال القوام المحلي فقط.</string>
     <string name="world_build_studio_offset_u">إزاحة U</string>
     <string name="world_build_studio_offset_v">إزاحة V</string>
     <string name="world_build_studio_opacity">العتامة</string>
@@ -2841,6 +2842,7 @@
     <string name="world_build_studio_pbr_base_color">بلور القاعدة</string>
     <string name="world_build_studio_pbr_base_material">المادة الأساسية</string>
     <string name="world_build_studio_pbr_base_material_uuid">المادة الأساسية UUID</string>
+    <string name="world_build_studio_pbr_blank_material">مادة فارغة</string>
     <string name="world_build_studio_pbr_blue">الأزرق</string>
     <string name="world_build_studio_pbr_capability_unavailable">غير متاح تحرير مادة PBR في المنطقة الحالية (فقدت قدرة شركة ModifyMaterialParams).</string>
     <string name="world_build_studio_pbr_clear">خالي</string>

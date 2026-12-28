@@ -2277,6 +2277,7 @@
     <string name="world_build_studio_notecard_object_id_unavailable">オブジェクトIDが利用できません。</string>
     <string name="world_build_studio_object_contains_no_items">オブジェクトにはアイテムが含まれていません。</string>
     <string name="world_build_studio_object_contents_count">オブジェクトの中身 (%1$s)</string>
+    <string name="world_build_studio_offline_picker_textures_only">オフラインブラウズはローカルテクスチャのみに対応しています。</string>
     <string name="world_build_studio_offset_u">オフセット U</string>
     <string name="world_build_studio_offset_v">オフセット V</string>
     <string name="world_build_studio_opacity">不透明度</string>
@@ -2311,6 +2312,7 @@
     <string name="world_build_studio_pbr_base_color">基礎色</string>
     <string name="world_build_studio_pbr_base_material">基礎材料</string>
     <string name="world_build_studio_pbr_base_material_uuid">基礎材料 UUID</string>
+    <string name="world_build_studio_pbr_blank_material">ブランクマテリアル</string>
     <string name="world_build_studio_pbr_blue">ブルージュ</string>
     <string name="world_build_studio_pbr_capability_unavailable">現在の領域(ModifyMaterialParams 機能欠落)では PBR の材料編集が利用できなくなります。</string>
     <string name="world_build_studio_pbr_clear">クリア</string>

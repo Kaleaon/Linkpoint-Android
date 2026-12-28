@@ -2489,6 +2489,7 @@
     <string name="world_build_studio_notecard_object_id_unavailable">L\'identifiant de l\'objet est indisponible.</string>
     <string name="world_build_studio_object_contains_no_items">L\'objet ne contient aucun élément.</string>
     <string name="world_build_studio_object_contents_count">Contenu de l\'objet (%1$s)</string>
+    <string name="world_build_studio_offline_picker_textures_only">La navigation hors ligne ne prend en charge que les textures locales.</string>
     <string name="world_build_studio_offset_u">Décalage U</string>
     <string name="world_build_studio_offset_v">Décalage V</string>
     <string name="world_build_studio_opacity">Opacité</string>
@@ -2523,6 +2524,7 @@
     <string name="world_build_studio_pbr_base_color">Couleur de base</string>
     <string name="world_build_studio_pbr_base_material">Matériau de base</string>
     <string name="world_build_studio_pbr_base_material_uuid">Matériel de base UUID</string>
+    <string name="world_build_studio_pbr_blank_material">Matériau vierge</string>
     <string name="world_build_studio_pbr_blue">Bleu</string>
     <string name="world_build_studio_pbr_capability_unavailable">L\'édition du matériel PBR n\'est pas disponible dans la région actuelle (matérielModifyParams).</string>
     <string name="world_build_studio_pbr_clear">Effacer</string>
