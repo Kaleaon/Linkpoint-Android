@@ -1713,12 +1713,25 @@ private fun WorldScreenState.WorldMacroAndDesktopCameraClusters(
         isDesktopFloatersActive = isDesktopFloatersActive,
         hud2dEditLayoutMode = hud2dEditLayoutMode,
     )
+    val activeOrientation = Hud2dLayoutOrientation.fromViewport(
+        viewportWidthDp = state.metrics.maxWidth.value,
+        viewportHeightDp = state.metrics.maxHeight.value,
+    )
+    val hoistedResolvedBounds = resolveHoistedDesktopCameraHudBounds(
+        resolvedBounds = state.metrics.resolved2dClusterPlacements[Hud2dClusterId.DESKTOP_CAMERA_HUD]?.bounds,
+        hasCustomPosition = hudOverlayLayout.clusterPositionFor(
+            Hud2dClusterId.DESKTOP_CAMERA_HUD,
+            activeOrientation,
+        ) != null,
+        suspendCustomPositions = state.metrics.isOneHandedActive || state.metrics.foldableSafePanes.isConstrained,
+    )
     SyncHoistedDesktopCameraHudBridge(
         bridge = desktopCameraHudOverlayBridge,
         hoistActive = hoistDesktopCameraHud,
         visible = !zenMode && minimapClusters.showDesktopCameraHudContent && placement != null,
         camMode = camMode,
         placement = placement,
+        resolvedBounds = hoistedResolvedBounds,
         hudScale = hudOverlayLayout.desktopCameraHudScale,
         onAction = { action ->
             applyDesktopCameraHudAction(
@@ -1736,6 +1749,11 @@ private fun WorldScreenState.WorldMacroAndDesktopCameraClusters(
         onSizeMeasured = { widthPx, heightPx ->
             desktopCameraHudWidthPx = widthPx
             desktopCameraHudHeightPx = heightPx
+            reportHud2dClusterSize(
+                clusterId = Hud2dClusterId.DESKTOP_CAMERA_HUD,
+                widthDp = with(density) { widthPx.toDp().value },
+                heightDp = with(density) { heightPx.toDp().value },
+            )
         },
     )
     if (!hoistDesktopCameraHud && minimapClusters.mountDesktopCameraHudCluster && placement != null) {
