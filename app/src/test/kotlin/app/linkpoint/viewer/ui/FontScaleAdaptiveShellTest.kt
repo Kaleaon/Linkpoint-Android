@@ -82,6 +82,55 @@ class FontScaleAdaptiveShellTest {
     }
 
     @Test
+    fun computeCompactNavBarSlotTextBudgetDp_deductsLeadingReservedWidthAndGap() {
+        val withoutLeading = computeCompactNavBarSlotTextBudgetDp(
+            availableWidthDp = 360.dp,
+            itemCount = 5,
+            barHorizontalPadding = 4.dp,
+            interTabSpacing = 4.dp,
+            tabHorizontalPadding = 2.dp,
+            leadingReservedWidthDp = 0.dp,
+        )
+        // (360 - 8 - 16) / 5 - 4 = 67.2 - 4 = 63.2dp
+        assertEquals(63.2f, withoutLeading.value, 0.01f)
+
+        val withStartOrb = computeCompactNavBarSlotTextBudgetDp(
+            availableWidthDp = 360.dp,
+            itemCount = 5,
+            barHorizontalPadding = 4.dp,
+            interTabSpacing = 4.dp,
+            tabHorizontalPadding = 2.dp,
+            leadingReservedWidthDp = 48.dp,
+        )
+        // Leading control adds 1 extra inter-item gap: (360 - 8 - 48 - 20) / 5 - 4 = 56.8 - 4 = 52.8dp
+        assertEquals(52.8f, withStartOrb.value, 0.01f)
+        assertTrue(withStartOrb < withoutLeading)
+
+        // Degenerate inputs clamp cleanly to 0.dp
+        assertEquals(
+            0.dp,
+            computeCompactNavBarSlotTextBudgetDp(
+                availableWidthDp = 40.dp,
+                itemCount = 5,
+                barHorizontalPadding = 4.dp,
+                interTabSpacing = 4.dp,
+                tabHorizontalPadding = 2.dp,
+                leadingReservedWidthDp = 64.dp,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            computeCompactNavBarSlotTextBudgetDp(
+                availableWidthDp = 360.dp,
+                itemCount = 0,
+                barHorizontalPadding = 4.dp,
+                interTabSpacing = 4.dp,
+                tabHorizontalPadding = 2.dp,
+            ),
+        )
+    }
+
+    @Test
     fun navDestinationCompactShortLabel_usesShortLabelsOnNarrowAndMonospaceNonScrollableBars() {
         assertEquals(R.string.tab_chat_compact, NavDestination.CHAT.compactShortLabelRes)
         assertEquals(R.string.tab_people_compact, NavDestination.FRIENDS.compactShortLabelRes)
@@ -328,6 +377,7 @@ class FontScaleAdaptiveShellTest {
 
         listOf(
             "rememberShouldScrollCompactNavBar(",
+            "rememberCompactNavBarNeedsOverflowScroll(",
             "BringIntoViewRequester()",
             "LaunchedEffect(isSelected, isScrollable)",
             ".bringIntoViewRequester(bringIntoViewRequester)",
@@ -409,12 +459,12 @@ class FontScaleAdaptiveShellTest {
             "AdaptiveCompactNavBar(" in cyberpunkBody,
         )
         assertTrue(
-            "CyberpunkShell must invoke rememberCompactNavBarNeedsOverflowScroll",
-            "rememberCompactNavBarNeedsOverflowScroll(" in cyberpunkBody,
+            "CyberpunkShell must supply overflowLabelStyle to AdaptiveCompactNavBar",
+            "overflowLabelStyle =" in cyberpunkBody,
         )
         assertTrue(
-            "CyberpunkShell must pass forceScroll to AdaptiveCompactNavBar",
-            "forceScroll =" in cyberpunkBody,
+            "CyberpunkShell must supply overflowLabelCasing to AdaptiveCompactNavBar",
+            "overflowLabelCasing =" in cyberpunkBody,
         )
     }
 

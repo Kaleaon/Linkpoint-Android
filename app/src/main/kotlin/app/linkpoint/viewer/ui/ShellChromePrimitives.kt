@@ -750,12 +750,40 @@ internal fun <T> AdaptiveCompactNavBar(
     overflowChevronInset: Dp = 0.dp,
     surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
     overflowChevronTint: Color = Color.Unspecified,
+    overflowLabelStyle: TextStyle = MaterialTheme.typography.labelSmall,
+    overflowLabelCasing: ShellTabLabelCasing = ShellTabLabelCasing.DEFAULT,
+    overflowTabHorizontalPadding: Dp = 2.dp,
+    overflowActivePrefix: String = "",
+    leadingReservedWidthDp: Dp = 0.dp,
+    preferNonScrollWhenLabelsFit: Boolean = false,
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
     itemContent: @Composable RowScope.(item: T, itemModifier: Modifier, isScrollable: Boolean) -> Unit,
 ) {
     val resolvedAvailableWidthDp = availableWidthDp ?: LocalCompactNavBarAvailableWidth.current
     val thresholdScroll = rememberShouldScrollCompactNavBar(availableWidthDp = resolvedAvailableWidthDp)
-    val isScrollable = forceScroll || (!forceNonScroll && thresholdScroll)
+    val navDestinationItems = remember(items) { extractCompactNavDestinations(items) }
+    val needsOverflowScroll = if (!forceScroll && !forceNonScroll && navDestinationItems.isNotEmpty() && (preferNonScrollWhenLabelsFit || !thresholdScroll)) {
+        rememberCompactNavBarNeedsOverflowScroll(
+            items = navDestinationItems,
+            labelStyle = overflowLabelStyle,
+            casing = overflowLabelCasing,
+            barHorizontalPadding = contentPadding.averageHorizontalPadding(LocalLayoutDirection.current),
+            interTabSpacing = horizontalArrangement.spacing,
+            tabHorizontalPadding = overflowTabHorizontalPadding,
+            activePrefix = overflowActivePrefix,
+            availableWidthDp = resolvedAvailableWidthDp ?: rememberCompactNavBarAvailableWidthDp(),
+            leadingReservedWidthDp = leadingReservedWidthDp,
+        )
+    } else {
+        false
+    }
+    val isScrollable = resolveAdaptiveCompactNavBarScrollable(
+        forceScroll = forceScroll,
+        forceNonScroll = forceNonScroll,
+        preferNonScrollWhenLabelsFit = preferNonScrollWhenLabelsFit,
+        thresholdScroll = thresholdScroll,
+        needsOverflowScroll = needsOverflowScroll,
+    )
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val initialScrollSnap = rememberAdaptiveCompactNavBarInitialScrollSnap(
@@ -1777,8 +1805,9 @@ internal fun shouldUseCompactShortTabLabel(
 /**
  * Measures the non-scrollable compact tab labels for [items] against the equal-weight slot text
  * budget and returns `true` when any tab would still visually overflow (for example at elevated
- * font scales or in unshortened locales), allowing [AdaptiveCompactNavBar] to fall back to
- * horizontal scrolling with full unclipped labels.
+ * font scales, with longer customized labels, with leading Start controls, or in unshortened
+ * locales), allowing [AdaptiveCompactNavBar] to fall back to horizontal scrolling with full
+ * unclipped labels.
  */
 @Composable
 internal fun rememberCompactNavBarNeedsOverflowScroll(
@@ -1791,11 +1820,19 @@ internal fun rememberCompactNavBarNeedsOverflowScroll(
     activePrefix: String = "",
     availableWidthDp: Dp = LocalCompactNavBarAvailableWidth.current ?: rememberCompactNavBarAvailableWidthDp(),
     useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
+    leadingReservedWidthDp: Dp = 0.dp,
 ): Boolean {
     if (items.isEmpty() || availableWidthDp <= 0.dp) return false
     val density = LocalDensity.current
-    val slotWidthDp = (availableWidthDp - barHorizontalPadding * 2 - interTabSpacing * (items.size - 1)) / items.size
-    val textBudgetPx = with(density) { (slotWidthDp - tabHorizontalPadding * 2).coerceAtLeast(0.dp).toPx() }
+    val textBudgetDp = computeCompactNavBarSlotTextBudgetDp(
+        availableWidthDp = availableWidthDp,
+        itemCount = items.size,
+        barHorizontalPadding = barHorizontalPadding,
+        interTabSpacing = interTabSpacing,
+        tabHorizontalPadding = tabHorizontalPadding,
+        leadingReservedWidthDp = leadingReservedWidthDp,
+    )
+    val textBudgetPx = with(density) { textBudgetDp.toPx() }.toInt()
     val useCompactShortLabel = shouldUseCompactShortTabLabel(
         windowWidthDp = availableWidthDp,
         isScrollable = false,

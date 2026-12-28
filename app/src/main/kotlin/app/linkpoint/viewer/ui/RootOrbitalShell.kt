@@ -669,6 +669,7 @@ internal fun OrbitalHudShell(
                     forceScroll = forceScrollBookDock,
                     overflowFadeColor = cs.surfaceContainerHigh,
                     overflowChevronInset = 8.dp,
+                    overflowLabelCasing = ShellTabLabelCasing.UPPERCASE,
                 ) { dest, itemModifier, isScrollable ->
                     val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                     val badgeCount = state.badgeCount(dest)

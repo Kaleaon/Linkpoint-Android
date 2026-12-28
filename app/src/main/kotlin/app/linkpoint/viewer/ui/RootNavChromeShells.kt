@@ -663,15 +663,6 @@ internal fun TerminalWireframeShell(
                     val terminalInterTabSpacing = (listSpacing * 0.25f).coerceIn(2.dp, 4.dp)
                     val terminalTabHorizontalPadding = 2.dp
                     val terminalTabLabelStyle = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.2.sp)
-                    val terminalNeedsOverflowScroll = rememberCompactNavBarNeedsOverflowScroll(
-                        items = state.navLayout.compactItems,
-                        labelStyle = terminalTabLabelStyle,
-                        casing = ShellTabLabelCasing.UPPERCASE,
-                        barHorizontalPadding = terminalBarHorizontalPadding,
-                        interTabSpacing = terminalInterTabSpacing,
-                        tabHorizontalPadding = terminalTabHorizontalPadding,
-                        activePrefix = ">",
-                    )
                     AdaptiveCompactNavBar(
                         items = state.navLayout.compactItems,
                         selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
@@ -681,7 +672,10 @@ internal fun TerminalWireframeShell(
                         ),
                         horizontalArrangement = Arrangement.spacedBy(terminalInterTabSpacing),
                         scrollHorizontalArrangement = Arrangement.spacedBy(terminalInterTabSpacing),
-                        forceScroll = terminalNeedsOverflowScroll,
+                        overflowLabelStyle = terminalTabLabelStyle,
+                        overflowLabelCasing = ShellTabLabelCasing.UPPERCASE,
+                        overflowTabHorizontalPadding = terminalTabHorizontalPadding,
+                        overflowActivePrefix = ">",
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                         val badgeCount = state.badgeCount(dest)
@@ -959,6 +953,9 @@ internal fun MetroPivotShell(
                             ),
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.3f).coerceIn(2.dp, 4.dp)),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.3f).coerceIn(2.dp, 4.dp)),
+                            overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            overflowLabelCasing = ShellTabLabelCasing.LOWERCASE,
+                            overflowTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing,
                         ) { dest, itemModifier, isScrollable ->
                             val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                             val badgeCount = state.badgeCount(dest)
@@ -1373,15 +1370,6 @@ internal fun RuleAndRailShell(
                         state.viewportWidthDp?.takeIf { it > 0.dp }
                             ?: LocalCompactNavBarAvailableWidth.current
                             ?: rememberCompactNavBarAvailableWidthDp()
-                    val ruleRailNeedsOverflowScroll = rememberCompactNavBarNeedsOverflowScroll(
-                        items = state.navLayout.compactItems,
-                        labelStyle = ruleRailTabLabelStyle,
-                        casing = ShellTabLabelCasing.UPPERCASE,
-                        barHorizontalPadding = barHorizontalPadding,
-                        interTabSpacing = 0.dp,
-                        tabHorizontalPadding = ruleRailTabHorizontalPadding,
-                        availableWidthDp = ruleRailAvailableWidthDp,
-                    )
                     AdaptiveCompactNavBar(
                         items = state.navLayout.compactItems,
                         selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
@@ -1392,9 +1380,11 @@ internal fun RuleAndRailShell(
                         ),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
-                        forceScroll = ruleRailNeedsOverflowScroll,
                         availableWidthDp = ruleRailAvailableWidthDp,
                         overflowFadeColor = cs.surfaceContainerLow,
+                        overflowLabelStyle = ruleRailTabLabelStyle,
+                        overflowLabelCasing = ShellTabLabelCasing.UPPERCASE,
+                        overflowTabHorizontalPadding = ruleRailTabHorizontalPadding,
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                         val badgeCount = state.badgeCount(dest)
@@ -1610,6 +1600,8 @@ internal fun PressEditorialShell(
                         contentPadding = PaddingValues(horizontal = (spacingUnit * 0.25f).coerceIn(0.dp, LocalLinkpointDensity.current.microSpacing)),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
+                        overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        overflowTabHorizontalPadding = 0.dp,
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                         val badgeCount = state.badgeCount(dest)

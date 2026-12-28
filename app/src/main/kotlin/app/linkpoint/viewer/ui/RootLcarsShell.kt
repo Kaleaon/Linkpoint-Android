@@ -355,15 +355,6 @@ internal fun LcarsSplitFrameShell(
                                     collapseTopBarIntoBottomBar = worldChromePolicy.collapseTopBarIntoBottomBar,
                                     barHorizontalPadding = barHorizontalPadding,
                                 )
-                                val lcarsNeedsOverflowScroll = rememberCompactNavBarNeedsOverflowScroll(
-                                    items = state.navLayout.compactItems,
-                                    labelStyle = lcarsTabLabelStyle,
-                                    casing = ShellTabLabelCasing.UPPERCASE,
-                                    barHorizontalPadding = barHorizontalPadding,
-                                    interTabSpacing = interTabSpacing,
-                                    tabHorizontalPadding = lcarsTabHorizontalPadding,
-                                    availableWidthDp = effectiveNavBarWidth,
-                                )
                                 val barContent: @Composable (Modifier) -> Unit = { navBarModifier ->
                                     AdaptiveCompactNavBar(
                                         items = state.navLayout.compactItems,
@@ -377,8 +368,10 @@ internal fun LcarsSplitFrameShell(
                                         horizontalArrangement = Arrangement.spacedBy(interTabSpacing),
                                         scrollHorizontalArrangement = Arrangement.spacedBy(interTabSpacing),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        forceScroll = lcarsNeedsOverflowScroll,
                                         availableWidthDp = effectiveNavBarWidth,
+                                        overflowLabelStyle = lcarsTabLabelStyle,
+                                        overflowLabelCasing = ShellTabLabelCasing.UPPERCASE,
+                                        overflowTabHorizontalPadding = lcarsTabHorizontalPadding,
                                     ) { dest, itemModifier, isScrollable ->
                                         val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                                         val badgeCount = state.badgeCount(dest)
