@@ -4,7 +4,6 @@ import android.util.Log
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -36,7 +35,6 @@ import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
 import kotlinx.coroutines.flow.MutableStateFlow
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorldScreen(
     host: ViewerHost,
@@ -50,6 +48,8 @@ fun WorldScreen(
     onOpenWorldMap: () -> Unit = {},
     isSplitCockpitDocked: Boolean = false,
     isDesktopFloatersActive: Boolean = false,
+    desktopFloaterFocused: Boolean = false,
+    desktopModalOverlayOpen: Boolean = false,
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null,
     viewportFocusReturnNonce: Int = 0,
     onFirstViewportFrameReady: () -> Unit = {},
@@ -57,6 +57,7 @@ fun WorldScreen(
     hasDesktopTaskbar: Boolean = false,
     onToggleDesktopCameraHud: (() -> Unit)? = null,
     onDismissDesktopCameraHud: (() -> Unit)? = null,
+    desktopCameraHudOverlayBridge: DesktopCameraHudOverlayBridge? = null,
 ) {
     val ctx = LocalContext.current.applicationContext
     val focusManager = LocalFocusManager.current
@@ -87,7 +88,7 @@ fun WorldScreen(
         var glesMinor = 0
         var vulkanCapability = VulkanCapabilityInfo()
         var needsCorePreload = false
-        var preFlightTargetApi = FilamentBackendApi.OPENGL_ES.toMaterialTargetApi()
+        var preFlightTargetApi = FilamentBackendApi.OPENGL_ES
         var resolvedFilamentApi: FilamentBackendApi? =
             if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
                 host.renderBackendStatus.value.activeFilamentApi
@@ -196,7 +197,7 @@ fun WorldScreen(
                     vulkanRuntimeFallbackLatch = activeLatch,
                 )
                 needsCorePreload = preFlight.activeBackend == RenderEngineBackend.FILAMENT
-                preFlightTargetApi = preFlight.activeFilamentApi.toMaterialTargetApi()
+                preFlightTargetApi = preFlight.activeFilamentApi
                 resolvedFilamentApi = if (preFlight.activeBackend == RenderEngineBackend.FILAMENT) {
                     preFlight.activeFilamentApi
                 } else {
@@ -234,7 +235,7 @@ fun WorldScreen(
                 engineSelection = selection
             },
             prepareOptional = { name ->
-                val activeTargetApi = (engineHolder[0] as? WorldRenderer)?.activeFilamentApi?.toMaterialTargetApi()
+                val activeTargetApi = (engineHolder[0] as? WorldRenderer)?.activeFilamentApi
                     ?: preFlightTargetApi
                 MobileMaterialCompiler.prepareOptionalMaterialPayload(ctx, name, targetApi = activeTargetApi)
             },
@@ -320,6 +321,8 @@ fun WorldScreen(
         onOpenWorldMap = onOpenWorldMap,
         isSplitCockpitDocked = isSplitCockpitDocked,
         isDesktopFloatersActive = isDesktopFloatersActive,
+        desktopFloaterFocused = desktopFloaterFocused,
+        desktopModalOverlayOpen = desktopModalOverlayOpen,
         onOpenDockedPane = onOpenDockedPane,
         viewportFocusReturnNonce = viewportFocusReturnNonce,
         onFirstViewportFrameReady = onFirstViewportFrameReady,
@@ -327,6 +330,7 @@ fun WorldScreen(
         hasDesktopTaskbar = hasDesktopTaskbar,
         onToggleDesktopCameraHud = effectiveToggleDesktopCameraHud,
         onDismissDesktopCameraHud = effectiveDismissDesktopCameraHud,
+        desktopCameraHudOverlayBridge = desktopCameraHudOverlayBridge,
     )
 }
 

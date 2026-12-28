@@ -166,12 +166,12 @@ class CameraRigGyroDeltaTest {
         assertEquals(eyeOffset, rig.sitEyeOffset)
         assertEquals(atOffset, rig.sitAtOffset)
 
-        // While suspended, handheld gyro deltas and recenter apply normally
+        // While suspended, handheld gyro deltas and recenter apply normally (recenter aligns to active seat heading)
         val yawAfterTouch = rig.yaw
         rig.applyGyroDelta(deltaYaw = 0.2f, deltaPitch = 0f)
         assertEquals(CameraRig.wrapAngle(yawAfterTouch + 0.2f), rig.yaw, 1e-5f)
         rig.recenterGyro(avatarYaw = 0.5f)
-        assertEquals(0.5f, rig.yaw, 1e-5f)
+        assertEquals(0f, rig.yaw, 1e-5f)
 
         // Reset restores the sit camera so handheld gyro is ignored again
         rig.resetToDefault(avatarYaw = 0f)
@@ -213,12 +213,6 @@ class CameraRigGyroDeltaTest {
                 "Target avatar yaw must remain invariant in $mode",
                 initialAvatarYaw,
                 step.avatarYaw,
-                1e-4f,
-            )
-            assertEquals(
-                "avatarHeadingForMovement must remain invariant in $mode",
-                initialAvatarYaw,
-                rig.avatarHeadingForMovement(initialAvatarYaw),
                 1e-4f,
             )
 
@@ -294,9 +288,9 @@ class CameraRigGyroDeltaTest {
                 assertEquals("recenterGyro in $mode must emit effectiveTurn == 0", 0, step.effectiveTurn)
                 assertFalse("recenterGyro in $mode must not dispatch turn updates", step.shouldDispatch)
                 assertEquals(
-                    "avatarHeadingForMovement must match avatarYaw after recenterGyro in $mode",
+                    "Resolved avatarYaw must match avatarYaw after recenterGyro in $mode",
                     avatarYaw,
-                    rig.avatarHeadingForMovement(avatarYaw),
+                    step.avatarYaw,
                     1e-4f,
                 )
             }

@@ -51,6 +51,29 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SafReadGrantOwnership
+import app.linkpoint.viewer.data.appUpdatesChannelRevision
+import app.linkpoint.viewer.data.appUpdatesToneUri
+import app.linkpoint.viewer.data.dndOverrideLostChannelIds
+import app.linkpoint.viewer.data.friendPresenceLocalChat
+import app.linkpoint.viewer.data.friendPresenceSound
+import app.linkpoint.viewer.data.friendPresenceToast
+import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
+import app.linkpoint.viewer.data.incomingVoiceCallRingtoneUri
+import app.linkpoint.viewer.data.missedVoiceCallChannelRevision
+import app.linkpoint.viewer.data.missedVoiceCallToneUri
+import app.linkpoint.viewer.data.notifyAppUpdates
+import app.linkpoint.viewer.data.notifyEventReminders
+import app.linkpoint.viewer.data.notifyGroupChat
+import app.linkpoint.viewer.data.notifyIncomingVoiceCalls
+import app.linkpoint.viewer.data.notifyInventoryOffers
+import app.linkpoint.viewer.data.notifyLocalChat
+import app.linkpoint.viewer.data.notifyMcpApprovals
+import app.linkpoint.viewer.data.notifyMissedVoiceCalls
+import app.linkpoint.viewer.data.notifyPrivateIm
+import app.linkpoint.viewer.data.notifyRadarAlerts
+import app.linkpoint.viewer.data.notifyVipFriendIm
+import app.linkpoint.viewer.data.notifyWorldAlerts
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -69,6 +92,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -246,22 +270,38 @@ internal fun rememberNotificationTonePickerCoordinator(
             if (!requiresReadabilityCheck) {
                 applyTone(mappedTone)
             } else {
+                SafReadGrantOwnership.process.retainForOtherConsumer(pickedUri.toString())
+                val grantTaken = AtomicBoolean(false)
                 validationJob = scope.launch {
-                    val readable = withContext(currentIoDispatcher) {
-                        val canRead = NotificationToneUriValidator.isReadable(appContext, pickedUri)
-                        if (canRead) {
-                            val _ = NotificationToneUriValidator.takePersistableReadPermission(
-                                context = appContext,
-                                uri = pickedUri,
-                            )
+                    try {
+                        val readable = withContext(currentIoDispatcher) {
+                            val canRead = NotificationToneUriValidator.isReadable(appContext, pickedUri)
+                            if (canRead) {
+                                grantTaken.set(
+                                    NotificationToneUriValidator.takePersistableReadPermission(
+                                        context = appContext,
+                                        uri = pickedUri,
+                                    ),
+                                )
+                            }
+                            canRead
                         }
-                        canRead
-                    }
-                    if (validationGeneration.get() != generation) return@launch
-                    if (readable) {
-                        applyTone(mappedTone)
-                    } else {
-                        unreadableToneErrorVisible = true
+                        if (validationGeneration.get() != generation) {
+                            if (grantTaken.get()) {
+                                val _ = currentHost.releaseUnreferencedSafReadGrant(pickedUri.toString())
+                            }
+                            return@launch
+                        }
+                        if (readable) {
+                            applyTone(mappedTone)
+                        } else {
+                            unreadableToneErrorVisible = true
+                        }
+                    } catch (ce: CancellationException) {
+                        if (grantTaken.get()) {
+                            val _ = currentHost.releaseUnreferencedSafReadGrant(pickedUri.toString())
+                        }
+                        throw ce
                     }
                 }
             }

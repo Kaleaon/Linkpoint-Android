@@ -3,7 +3,6 @@ package app.linkpoint.core
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
 import com.sun.net.httpserver.HttpServer
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -26,7 +25,7 @@ class UrlConnectionHttpDnsRebindingTest {
         val lookupCount = AtomicInteger(0)
 
         ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { listener ->
-            val acceptJob = launch(Dispatchers.IO) {
+            val acceptJob = launch(liveIoTestDispatcher()) {
                 try {
                     while (true) {
                         listener.accept().use { sock ->

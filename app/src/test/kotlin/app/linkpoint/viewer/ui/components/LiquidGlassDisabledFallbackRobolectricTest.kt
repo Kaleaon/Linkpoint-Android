@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -267,7 +268,7 @@ class LiquidGlassDisabledFallbackRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var isWide by mutableStateOf(false)
         var selected by mutableStateOf(NavDestination.WORLD)
-        var chipClicks by mutableStateOf(0)
+        var chipClicks by mutableIntStateOf(0)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
@@ -351,7 +352,7 @@ class LiquidGlassDisabledFallbackRobolectricTest {
         var glassEnabled by mutableStateOf(false)
         var text by mutableStateOf("Search")
         var chipSelected by mutableStateOf(true)
-        var selectedTab by mutableStateOf(0)
+        var selectedTab by mutableIntStateOf(0)
         var showRadial by mutableStateOf(true)
         val slices = resolveRadialPieSlices(
             isAvatar = false,
@@ -856,7 +857,7 @@ class LiquidGlassDisabledFallbackRobolectricTest {
                         ParcelAudioBarContent(
                             audioState = ParcelAudioState(
                                 activeMusicUrl = "https://radio.example.com/live",
-                                music = StreamStatus.STOPPED,
+                                music = StreamStatus.IDLE,
                             ),
                             audioSettings = AudioSettings(musicOn = true, musicVolume = 0.5f),
                             compact = true,

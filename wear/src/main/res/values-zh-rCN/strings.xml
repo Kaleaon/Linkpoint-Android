@@ -14,6 +14,11 @@
     <string name="wear_action_sync">同步手机</string>
     <string name="wear_action_teleport_home">传送回家</string>
     <string name="wear_action_unmute">取消静音</string>
+    <string name="wear_audio_phone_muted">手机端已静音</string>
+    <string name="wear_audio_sounds_muted">手表音效已静音</string>
+    <string name="wear_audio_sounds_on">手表音效已开启</string>
+    <string name="wear_audio_tap_to_mute">点按以静音手表</string>
+    <string name="wear_audio_tap_to_unmute">点按以取消静音</string>
     <string name="wear_camera_capturing">正在拍摄…</string>
     <string name="wear_camera_countdown">%1$d秒后拍摄…</string>
     <string name="wear_camera_error_viewport">请先在手机上打开 3D 视图</string>

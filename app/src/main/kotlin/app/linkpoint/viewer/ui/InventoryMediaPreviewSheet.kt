@@ -13,10 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -53,8 +50,11 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -500,7 +500,7 @@ internal fun InventoryMediaPreviewSheetContent(
                         imageVector = if (kind == InventoryMediaPreviewKind.SOUND) {
                             LinkpointIcons.Media.VolumeOn
                         } else {
-                            Icons.Filled.Animation
+                            LinkpointIcons.Avatar.Animation
                         },
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
@@ -573,8 +573,8 @@ internal fun InventoryMediaPreviewSheetContent(
                         kind == InventoryMediaPreviewKind.SOUND && soundLoadState is SoundAssetLoadState.Failed -> {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
-                                containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.ERROR),
-                                borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f),
+                                containerColor = MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.ERROR),
+                                borderColor = MaterialTheme.colorScheme.error,
                                 modifier = Modifier
                                     .weight(1f, fill = false)
                                     .linkpointAssertiveAlert(mergeDescendants = true)
@@ -610,14 +610,14 @@ internal fun InventoryMediaPreviewSheetContent(
                         playbackNotice != PreviewPlaybackNotice.NONE -> {
                             val isWarning = playbackNotice.isWarning()
                             val pillContainer = if (isWarning) {
-                                MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.ERROR)
+                                MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.ERROR)
                             } else {
-                                MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
+                                MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
                             }
                             val pillBorder = if (isWarning) {
-                                MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+                                MaterialTheme.colorScheme.error
                             } else {
-                                MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
+                                MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY)
                             }
                             val dotColor = if (isWarning) {
                                 MaterialTheme.colorScheme.error
@@ -699,72 +699,44 @@ internal fun InventoryMediaPreviewSheetContent(
             }
         }
 
-        // 4. Primary Control Row: Two equal-width 48dp pill buttons
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedButton(
-                onClick = onPlayLocally,
-                variant = ThemedButtonVariant.PRIMARY,
-                enabled = canPlayLocally,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        // 4. Primary Control Row: Adaptive two-button bar (stacks cleanly at compact/2x)
+        AdaptiveCardActionBar(
+            actions = listOf(
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.inventory_preview_play_locally),
+                    onClick = onPlayLocally,
+                    enabled = canPlayLocally,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    icon = Icons.Filled.Headphones,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding),
+                    playInteractionSound = playPrimaryInteractionSound,
+                    testTag = "inventory_preview_play_local",
                 ),
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding),
-                playInteractionSound = playPrimaryInteractionSound,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("inventory_preview_play_local"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Headphones,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(modifier = Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                Text(
-                    text = stringResource(R.string.inventory_preview_play_locally),
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            ThemedButton(
-                onClick = onPlayInWorld,
-                variant = ThemedButtonVariant.OUTLINED,
-                enabled = canPlayInWorld,
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.inventory_preview_play_in_world),
+                    onClick = onPlayInWorld,
+                    enabled = canPlayInWorld,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    icon = LinkpointIcons.World.PublicGlobe,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    border = LocalLinkpointLook.current.borderStroke(MaterialTheme.colorScheme.outlineVariant),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding),
+                    playInteractionSound = playPrimaryInteractionSound,
+                    testTag = "inventory_preview_play_world",
                 ),
-                border = LocalLinkpointLook.current.borderStroke(MaterialTheme.colorScheme.outlineVariant),
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding),
-                playInteractionSound = playPrimaryInteractionSound,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("inventory_preview_play_world"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Public,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(modifier = Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                Text(
-                    text = stringResource(R.string.inventory_preview_play_in_world),
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+            ),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing),
+            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        )
 
         // 5. Full-width 48dp Subtle Error-Tinted Tonal "Stop" Button
         ThemedButton(
@@ -772,7 +744,7 @@ internal fun InventoryMediaPreviewSheetContent(
             variant = ThemedButtonVariant.TONAL,
             enabled = canStop,
             colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.ERROR),
+                containerColor = MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.ERROR),
                 contentColor = MaterialTheme.colorScheme.error,
             ),
             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
@@ -785,7 +757,7 @@ internal fun InventoryMediaPreviewSheetContent(
                 .testTag("inventory_preview_stop"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Stop,
+                imageVector = LinkpointIcons.Media.Stop,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
             )
@@ -820,7 +792,7 @@ internal fun InventoryMediaPreviewSheetContent(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Icon(
-                    imageVector = Icons.Filled.Animation,
+                    imageVector = LinkpointIcons.Avatar.Animation,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

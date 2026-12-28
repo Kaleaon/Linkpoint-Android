@@ -3,12 +3,15 @@ package app.linkpoint.core
 import app.linkpoint.core.audio.BinauralHrtfMixer
 import app.linkpoint.core.audio.Listener
 import app.linkpoint.core.audio.SpatialAudio
-import app.linkpoint.core.audio.SpatialSourcePose
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -256,5 +259,148 @@ class BinauralHrtfMixerTest {
         val (halfL, halfR) = renderBlocks(mixer, blocks = 2)
         assertEquals(expectedRms * 0.5f, rms(halfL), 0.01f)
         assertEquals(rms(halfL), rms(halfR), 1e-6f)
+    }
+
+    @Test
+    fun setActiveSourceLimitRelocationPreservesRenderSlotPlaybackContinuity() {
+        val mixer = BinauralHrtfMixer(maxSources = 4)
+        mixer.setListenerPose(eastListener)
+
+        val silence = FloatArray(1024)
+        // Impulse at sample 300 lands at frame 44 of block 2 (frames 256..511).
+        val markerPcm = FloatArray(1024).apply { this[300] = 0.8f }
+
+        // Slot 0 = channel 1 (will be stopped), Slot 1 = channel 2 (will be relocated to slot 0).
+        assertTrue(mixer.startSource(1, silence, loop = true, fallbackLeft = 0.5f, fallbackRight = 0.5f, nonSpatial = true))
+        assertTrue(mixer.startSource(2, markerPcm, loop = false, fallbackLeft = 0.8f, fallbackRight = 0.8f, nonSpatial = true))
+
+        val block1 = ShortArray(BinauralHrtfMixer.BLOCK_FRAMES * 2)
+        assertEquals(2, mixer.renderBlock(block1))
+
+        // Free slot 0 and shrink activeSourceLimit to 1, relocating channel 2 from slot 1 -> slot 0.
+        mixer.stopSource(1)
+        mixer.setActiveSourceLimit(1)
+        assertEquals(1, mixer.activeSourceCount)
+
+        val block2 = ShortArray(BinauralHrtfMixer.BLOCK_FRAMES * 2)
+        assertEquals(1, mixer.renderBlock(block2))
+
+        // If RenderSlot was swapped by generation, playPos continued from 256 and gain stayed ramped at 0.8.
+        val expectedFrameInBlock2 = 300 - BinauralHrtfMixer.BLOCK_FRAMES
+        val sampleL = block2[expectedFrameInBlock2 * 2] / 32767f
+        val sampleR = block2[expectedFrameInBlock2 * 2 + 1] / 32767f
+        assertTrue(
+            "Expected relocated slot to preserve playPos and gain at frame $expectedFrameInBlock2 (L=$sampleL, R=$sampleR)",
+            sampleL > 0.55f && sampleR > 0.55f,
+        )
+    }
+
+    @Test
+    fun concurrentControlMutationsDuringRenderBlockRemainSafe() {
+        val finished = CopyOnWriteArrayList<Int>()
+        val mixer = BinauralHrtfMixer(
+            maxSources = BinauralHrtfMixer.MAX_SOURCES,
+            onChannelFinished = { ch -> finished += ch },
+        )
+        mixer.setListenerPose(eastListener)
+
+        val longTone = sineWave(freqHz = 880f, frames = 4096, amplitude = 0.5f)
+        val shortClip = sineWave(freqHz = 440f, frames = 180, amplitude = 0.5f)
+        for (ch in 1..BinauralHrtfMixer.MAX_SOURCES) {
+            val pose = SpatialAudio.computeSourcePose(eastListener, Vec3(2f + ch * 0.25f, (ch - 8).toFloat(), 0f), gain = 0.6f)!!
+            val _ = mixer.startSource(ch, longTone, loop = true, fallbackLeft = 0.6f, fallbackRight = 0.6f, pose = pose)
+        }
+
+        val startLatch = CountDownLatch(1)
+        val stopFlag = AtomicBoolean(false)
+        val failure = AtomicReference<Throwable?>(null)
+
+        val renderThread = Thread {
+            try {
+                startLatch.await(5, TimeUnit.SECONDS)
+                val out = ShortArray(BinauralHrtfMixer.BLOCK_FRAMES * 2)
+                var blocks = 0
+                while (blocks < 250) {
+                    val mixed = mixer.renderBlock(out)
+                    assertTrue("mixedSources out of bounds: $mixed", mixed in 0..BinauralHrtfMixer.MAX_SOURCES)
+                    blocks++
+                }
+            } catch (t: Throwable) {
+                failure.compareAndSet(null, t)
+            } finally {
+                stopFlag.set(true)
+            }
+        }
+
+        val headAndPoseThread = Thread {
+            try {
+                startLatch.await(5, TimeUnit.SECONDS)
+                var step = 0
+                while (!stopFlag.get()) {
+                    val angle = (step % 360) * (PI.toFloat() / 180f) * 0.5f
+                    mixer.setHeadTrackingRotation(0f, 0f, sin(angle), cos(angle))
+                    mixer.setListenerPose(Listener.atYaw(Vec3((step % 20).toFloat(), 0f, 0f), angle))
+                    step++
+                }
+            } catch (t: Throwable) {
+                failure.compareAndSet(null, t)
+            }
+        }
+
+        val sourceLifecycleThread = Thread {
+            try {
+                startLatch.await(5, TimeUnit.SECONDS)
+                var step = 0
+                while (!stopFlag.get()) {
+                    val ch = (step % BinauralHrtfMixer.MAX_SOURCES) + 1
+                    val pose = SpatialAudio.computeSourcePose(eastListener, Vec3(3f, (ch - 8).toFloat(), (step % 3).toFloat()), gain = 0.5f)!!
+                    when (step % 5) {
+                        0 -> {
+                            val _ = mixer.startSource(ch, shortClip, loop = false, fallbackLeft = 0.5f, fallbackRight = 0.5f, pose = pose)
+                        }
+
+                        1 -> {
+                            val _ = mixer.startSource(ch, longTone, loop = true, fallbackLeft = 0.5f, fallbackRight = 0.5f, pose = pose)
+                        }
+
+                        2 -> mixer.updateSourcePose(ch, pose)
+
+                        3 -> mixer.stopSource(ch)
+
+                        else -> mixer.setActiveSourceLimit(if ((step / 5) % 2 == 0) 8 else BinauralHrtfMixer.MAX_SOURCES)
+                    }
+                    step++
+                }
+            } catch (t: Throwable) {
+                failure.compareAndSet(null, t)
+            }
+        }
+
+        renderThread.start()
+        headAndPoseThread.start()
+        sourceLifecycleThread.start()
+        startLatch.countDown()
+
+        renderThread.join(10_000L)
+        headAndPoseThread.join(10_000L)
+        sourceLifecycleThread.join(10_000L)
+
+        failure.get()?.let { throw AssertionError("Concurrent mixer test failed", it) }
+        assertTrue("Render thread did not complete in time", !renderThread.isAlive)
+        assertTrue("Head/pose thread did not complete in time", !headAndPoseThread.isAlive)
+        assertTrue("Source lifecycle thread did not complete in time", !sourceLifecycleThread.isAlive)
+
+        // Restore full limit and verify restarted looping sources are not clobbered by any stale state.
+        mixer.setActiveSourceLimit(BinauralHrtfMixer.MAX_SOURCES)
+        mixer.stopAll()
+        finished.clear()
+        for (ch in 1..4) {
+            val pose = SpatialAudio.computeSourcePose(eastListener, Vec3(2f, ch.toFloat(), 0f), gain = 0.7f)!!
+            assertTrue(mixer.startSource(ch, longTone, loop = true, fallbackLeft = 0.7f, fallbackRight = 0.7f, pose = pose))
+        }
+        val verifyBuf = ShortArray(BinauralHrtfMixer.BLOCK_FRAMES * 2)
+        assertEquals(4, mixer.renderBlock(verifyBuf))
+        assertEquals(4, mixer.activeSourceCount)
+        assertTrue("Looping channels must not receive stale completion callbacks", finished.isEmpty())
     }
 }
