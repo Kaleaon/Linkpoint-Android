@@ -48,7 +48,7 @@ media-audio/src/main/kotlin/app/linkpoint/viewer/audio/AppAudioFocusCoordinator.
 media-audio/src/main/kotlin/app/linkpoint/viewer/audio/LocalUiSounds.kt 2760
 viewer-data/src/main/kotlin/app/linkpoint/viewer/data/OfflineOutboxStore.kt 2297
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt 7502
-world/src/main/kotlin/app/linkpoint/viewer/world/ArSpatialInspectorRenderer.kt 2370
+world/src/main/kotlin/app/linkpoint/viewer/world/ArSpatialInspectorRenderer.kt 2109
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderOptimization.kt 2494
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererFrameLoopDelegate.kt 2493
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesDrawList.kt 2733
