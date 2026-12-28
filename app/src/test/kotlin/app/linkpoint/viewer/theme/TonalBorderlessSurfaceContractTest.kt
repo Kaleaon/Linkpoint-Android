@@ -11,9 +11,12 @@ import app.linkpoint.viewer.ui.NotificationAlertSeverity
 import app.linkpoint.viewer.ui.components.ChromeElevation
 import app.linkpoint.viewer.ui.components.PanelDividerStyle
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.chromeElevationFor
 import app.linkpoint.viewer.ui.components.hudChipBorder
+import app.linkpoint.viewer.ui.components.hudChipColors
+import app.linkpoint.viewer.ui.components.hudChipSolidBackgroundColor
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveDesktopInlineChatInputBorder
@@ -34,6 +37,9 @@ import app.linkpoint.viewer.ui.components.resolveSliderNumericValueChipShape
 import app.linkpoint.viewer.ui.components.resolveSliderResetButtonBorder
 import app.linkpoint.viewer.ui.components.resolveTeleportHistoryPanelBorder
 import app.linkpoint.viewer.ui.components.resolveTeleportHistoryTriggerBorder
+import app.linkpoint.viewer.ui.components.resolveThemedAccordionBorder
+import app.linkpoint.viewer.ui.components.resolveThemedAccordionCountBadgeColors
+import app.linkpoint.viewer.ui.components.resolveThemedAccordionHeaderContainerColor
 import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
@@ -1766,5 +1772,233 @@ class TonalBorderlessSurfaceContractTest {
             "High-contrast selected nav label must meet >= 7.0:1",
             ColorContrast.contrastRatio(highContrastResolved, syntheticBg) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
         )
+    }
+
+    @Test
+    fun tonalChipInactiveContainerUsesSurfaceContainerHighestWithSeparationContrastAndDisabledDimming() {
+        for (highContrast in listOf(false, true)) {
+            val textFloor = if (highContrast) {
+                ColorContrast.WCAG_HIGH_CONTRAST_TEXT
+            } else {
+                ColorContrast.WCAG_AA_TEXT
+            }
+            val chromeFloor = if (highContrast) {
+                ColorContrast.WCAG_HIGH_CONTRAST_CHROME
+            } else {
+                ColorContrast.WCAG_AA_CHROME
+            }
+            for (palette in Palettes.ALL) {
+                for (pack in LayoutPacks.ALL) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack)
+                    val resolved = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    val tag = "${palette.key}/${pack.key}/hc=$highContrast"
+
+                    when (pack.look.card) {
+                        CardStyle.TONAL -> {
+                            assertEquals(
+                                "$tag tonal chipInactiveContainer must use surfaceContainerHighest",
+                                cs.surfaceContainerHighest,
+                                resolved.chipInactiveContainer,
+                            )
+                            val hasDistinctTonalStep = cs.surfaceContainerHighest != cs.surfaceContainerHigh
+                            if (palette == Palettes.ALL.first() || palette.key == "material_design" || palette.key == "material_design_dark") {
+                                assertTrue(
+                                    "$tag default/Material palette must have distinct surfaceContainerHighest vs surfaceContainerHigh",
+                                    hasDistinctTonalStep,
+                                )
+                            }
+                            if (hasDistinctTonalStep) {
+                                assertNotEquals(
+                                    "$tag tonal chipInactiveContainer must differ from cardSurface",
+                                    resolved.cardSurface,
+                                    resolved.chipInactiveContainer,
+                                )
+                                assertNotEquals(
+                                    "$tag tonal chipInactiveContainer must differ from opaque panelSurface",
+                                    resolved.panelSurface.copy(alpha = 1f),
+                                    resolved.chipInactiveContainer,
+                                )
+                            }
+                            assertTrue(
+                                "$tag tonal chipInactiveContent must meet text contrast >= $textFloor",
+                                ColorContrast.contrastRatio(resolved.chipInactiveContent, resolved.chipInactiveContainer) >= textFloor,
+                            )
+                            assertTrue(
+                                "$tag tonal chipBorderColor must meet chrome contrast >= $chromeFloor",
+                                ColorContrast.contrastRatio(resolved.chipBorderColor, resolved.chipInactiveContainer) >= chromeFloor,
+                            )
+
+                            val stateTokens = ThemedControlStateTokens.resolve(
+                                look = resolved,
+                                colorScheme = cs,
+                                highContrast = highContrast,
+                            )
+                            if (hasDistinctTonalStep) {
+                                assertNotEquals(
+                                    "$tag tonal chipDisabledContainerColor must dim away from chipInactiveContainer",
+                                    resolved.chipInactiveContainer,
+                                    stateTokens.chipDisabledContainerColor,
+                                )
+                            }
+
+                            val (hudFg, hudBaseBg) = hudChipColors(
+                                active = false,
+                                accent = cs.primary,
+                                navChrome = pack.navChrome,
+                                colorScheme = cs,
+                                extra = extra,
+                                highContrast = highContrast,
+                            )
+                            val hudBg = hudChipSolidBackgroundColor(
+                                isActive = false,
+                                activeBaseBg = hudBaseBg,
+                                resolvedLook = resolved,
+                                colorScheme = cs,
+                            )
+                            assertTrue(
+                                "$tag tonal HUD chip inactive fg must meet text contrast >= $textFloor against opaque chipInactiveContainer",
+                                ColorContrast.contrastRatio(hudFg, hudBg.copy(alpha = 1f)) >= textFloor,
+                            )
+                        }
+
+                        CardStyle.CAP -> {
+                            assertEquals(
+                                "$tag CAP chipInactiveContainer must remain surfaceContainerHigh",
+                                cs.surfaceContainerHigh,
+                                resolved.chipInactiveContainer,
+                            )
+                        }
+
+                        CardStyle.BOX -> {
+                            val expected = if (!pack.uppercaseHeaders) cs.surfaceContainerHigh else cs.background
+                            assertEquals("$tag BOX chipInactiveContainer", expected, resolved.chipInactiveContainer)
+                        }
+
+                        CardStyle.CRT -> {
+                            assertEquals(
+                                "$tag CRT chipInactiveContainer must remain background",
+                                cs.background,
+                                resolved.chipInactiveContainer,
+                            )
+                        }
+
+                        else -> {
+                            assertEquals(
+                                "$tag non-tonal chipInactiveContainer must remain surfaceContainerHigh",
+                                cs.surfaceContainerHigh,
+                                resolved.chipInactiveContainer,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun tonalAccordionHeaderStepsToSurfaceContainerHighestAndSeparatesCountBadgeAcrossPalettes() {
+        for (highContrast in listOf(false, true)) {
+            for (palette in Palettes.ALL) {
+                for (pack in LayoutPacks.ALL) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack)
+                    val resolved = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    val tag = "${palette.key}/${pack.key}/hc=$highContrast"
+
+                    val headerBg = resolveThemedAccordionHeaderContainerColor(
+                        look = resolved,
+                        colorScheme = cs,
+                        isDanger = false,
+                    )
+                    val countBadge = resolveThemedAccordionCountBadgeColors(
+                        look = resolved,
+                        colorScheme = cs,
+                        isDanger = false,
+                    )
+                    val headerBorder = resolveThemedAccordionBorder(
+                        look = resolved,
+                        borderColor = cs.outlineVariant,
+                    )
+
+                    if (pack.look.card == CardStyle.TONAL) {
+                        assertEquals(
+                            "$tag tonal non-danger accordion header must use surfaceContainerHighest",
+                            cs.surfaceContainerHighest,
+                            headerBg,
+                        )
+                        if (cs.surfaceContainerHighest != cs.surfaceContainerHigh) {
+                            assertNotEquals(
+                                "$tag tonal accordion header must differ from cardSurface",
+                                resolved.cardSurface,
+                                headerBg,
+                            )
+                            assertNotEquals(
+                                "$tag tonal accordion header must differ from opaque panelSurface",
+                                resolved.panelSurface.copy(alpha = 1f),
+                                headerBg,
+                            )
+                        }
+                        assertNotEquals(
+                            "$tag tonal accordion count badge container must differ from headerBg",
+                            headerBg,
+                            countBadge.containerColor,
+                        )
+                        assertEquals(
+                            "$tag tonal accordion count badge container must use secondaryContainer",
+                            cs.secondaryContainer,
+                            countBadge.containerColor,
+                        )
+                        assertEquals(
+                            "$tag tonal accordion count badge text must use onSecondaryContainer",
+                            cs.onSecondaryContainer,
+                            countBadge.contentColor,
+                        )
+                        if (resolved.cardBorder == null) {
+                            assertNull("$tag borderless tonal accordion header must omit border", headerBorder)
+                        } else {
+                            assertNotNull("$tag high-contrast tonal accordion header must keep border", headerBorder)
+                        }
+                    } else {
+                        assertEquals(
+                            "$tag non-tonal non-danger accordion header must remain surfaceContainerHigh",
+                            cs.surfaceContainerHigh,
+                            headerBg,
+                        )
+                        assertEquals(
+                            "$tag non-tonal non-danger accordion count badge must remain surfaceContainerHighest",
+                            cs.surfaceContainerHighest,
+                            countBadge.containerColor,
+                        )
+                    }
+
+                    val dangerHeaderBg = resolveThemedAccordionHeaderContainerColor(
+                        look = resolved,
+                        colorScheme = cs,
+                        isDanger = true,
+                    )
+                    val dangerCountBadge = resolveThemedAccordionCountBadgeColors(
+                        look = resolved,
+                        colorScheme = cs,
+                        isDanger = true,
+                    )
+                    assertEquals(
+                        "$tag danger accordion header must preserve subtle error tint",
+                        cs.subtleContainerTint(ContainerTone.ERROR, highContrast = highContrast),
+                        dangerHeaderBg,
+                    )
+                    assertEquals(
+                        "$tag danger accordion count badge must preserve errorContainer",
+                        cs.errorContainer,
+                        dangerCountBadge.containerColor,
+                    )
+                    assertEquals(
+                        "$tag danger accordion count badge text must preserve onErrorContainer",
+                        cs.onErrorContainer,
+                        dangerCountBadge.contentColor,
+                    )
+                }
+            }
+        }
     }
 }
