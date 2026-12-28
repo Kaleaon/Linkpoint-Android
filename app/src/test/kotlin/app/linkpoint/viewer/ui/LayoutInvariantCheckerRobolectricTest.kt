@@ -948,4 +948,228 @@ class LayoutInvariantCheckerRobolectricTest {
             },
         )
     }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun verifyNonSplitScreenChecksBookShellChromeAndCustomHingeBoundsWithoutSplitPanes() {
+        composeRule.setContent {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}non_split_book_test"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("non_split_book_primary_root"),
+                ) {
+                    Text("Primary")
+                }
+                Box(
+                    modifier = Modifier
+                        .offset(x = 160.dp, y = 0.dp)
+                        .width(80.dp)
+                        .height(32.dp)
+                        .testTag("shell_winamp_titlebar"),
+                ) {
+                    Text("Title")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val entry = CatalogScreenEntry(
+            id = "non_split_book_test",
+            displayName = "Non-Split BOOK Test",
+            tier = "android_only",
+            composableName = "NonSplitBookTest",
+            primaryRootTag = "non_split_book_primary_root",
+            splitDestination = null,
+            content = {},
+        )
+
+        val centeredViolations = LayoutInvariantChecker.collectViolations(
+            composeRule = composeRule,
+            entry = entry,
+            config = FormFactorMatrixConfig(
+                name = "foldable_book_600dp_non_split_centered",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                useSplitHost = true,
+                useShellChrome = true,
+                hingeBoundsPx = null,
+            ),
+        )
+        assertTrue(
+            "Expected no STRUCTURAL missing split/hinge violations for non-split BOOK screen, got: $centeredViolations",
+            centeredViolations.none { it.rule == LayoutInvariantRule.STRUCTURAL },
+        )
+        assertTrue(
+            "Expected titlebar at x=[160..240]dp to clear centered BOOK hinge [290..310]dp, got: $centeredViolations",
+            centeredViolations.none { it.detail.contains("intersects vertical hinge") },
+        )
+
+        val density = composeRule.density.density
+        val asymmetricHingePx = HingeBoundsPx(
+            left = (190f * density).toInt(),
+            top = 0,
+            right = (210f * density).toInt(),
+            bottom = (900f * density).toInt(),
+        )
+        val asymmetricViolations = LayoutInvariantChecker.collectViolations(
+            composeRule = composeRule,
+            entry = entry,
+            config = FormFactorMatrixConfig(
+                name = "foldable_book_600dp_non_split_asymmetric",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                useSplitHost = true,
+                useShellChrome = true,
+                hingeBoundsPx = asymmetricHingePx,
+            ),
+        )
+        assertTrue(
+            "Expected HORIZONTAL_OVERFLOW when non-split BOOK shell chrome crosses asymmetric hingeBoundsPx [190..210]dp, got: $asymmetricViolations",
+            asymmetricViolations.any {
+                it.rule == LayoutInvariantRule.HORIZONTAL_OVERFLOW &&
+                    it.nodeDescriptor == "tag='shell_winamp_titlebar'" &&
+                    it.detail.contains("BOOK shell chrome 'shell_winamp_titlebar' intersects vertical hinge")
+            },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun verifyNonSplitScreenChecksTabletopShellChromeAndCustomHingeBoundsWithoutSplitPanes() {
+        composeRule.setContent {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}non_split_tabletop_test"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("non_split_tabletop_primary_root"),
+                ) {
+                    Text("Primary")
+                }
+                Box(
+                    modifier = Modifier
+                        .offset(x = 0.dp, y = 200.dp)
+                        .width(200.dp)
+                        .height(48.dp)
+                        .testTag("shell_cyberpunk_topbar_telemetry"),
+                ) {
+                    Text("Telemetry")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val entry = CatalogScreenEntry(
+            id = "non_split_tabletop_test",
+            displayName = "Non-Split TABLETOP Test",
+            tier = "android_only",
+            composableName = "NonSplitTabletopTest",
+            primaryRootTag = "non_split_tabletop_primary_root",
+            splitDestination = null,
+            content = {},
+        )
+
+        val centeredViolations = LayoutInvariantChecker.collectViolations(
+            composeRule = composeRule,
+            entry = entry,
+            config = FormFactorMatrixConfig(
+                name = "foldable_tabletop_600dp_non_split_centered",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.TABLETOP,
+                useSplitHost = true,
+                useShellChrome = true,
+                hingeBoundsPx = null,
+            ),
+        )
+        assertTrue(
+            "Expected no STRUCTURAL missing split/hinge/toggle violations for non-split TABLETOP screen, got: $centeredViolations",
+            centeredViolations.none { it.rule == LayoutInvariantRule.STRUCTURAL },
+        )
+        assertTrue(
+            "Expected chrome at y=[200..248]dp to clear centered TABLETOP hinge [390..410]dp, got: $centeredViolations",
+            centeredViolations.none { it.detail.contains("intersects horizontal hinge") },
+        )
+
+        val density = composeRule.density.density
+        val asymmetricHingePx = HingeBoundsPx(
+            left = 0,
+            top = (210f * density).toInt(),
+            right = (600f * density).toInt(),
+            bottom = (230f * density).toInt(),
+        )
+        val asymmetricViolations = LayoutInvariantChecker.collectViolations(
+            composeRule = composeRule,
+            entry = entry,
+            config = FormFactorMatrixConfig(
+                name = "foldable_tabletop_600dp_non_split_asymmetric",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.TABLETOP,
+                useSplitHost = true,
+                useShellChrome = true,
+                hingeBoundsPx = asymmetricHingePx,
+            ),
+        )
+        assertTrue(
+            "Expected VERTICAL_CLIPPING when non-split TABLETOP shell chrome crosses asymmetric hingeBoundsPx [210..230]dp, got: $asymmetricViolations",
+            asymmetricViolations.any {
+                it.rule == LayoutInvariantRule.VERTICAL_CLIPPING &&
+                    it.nodeDescriptor == "tag='shell_cyberpunk_topbar_telemetry'" &&
+                    it.detail.contains("TABLETOP shell chrome 'shell_cyberpunk_topbar_telemetry' intersects horizontal hinge")
+            },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun verifyNonDialogOverlayMatrixHostChecksInlineOverlayAgainstHinge() {
+        composeRule.setContent {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("${OverlayRegistry.HOST_ROOT_TAG_PREFIX}inline_hinge_test"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .offset(x = 240.dp, y = 80.dp)
+                        .width(120.dp)
+                        .height(100.dp)
+                        .testTag("inline_overlay_crossing_hinge"),
+                ) {
+                    Text("Inline Overlay")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "inline_hinge_test",
+            surfaceDisplayName = "Inline Hinge Test",
+            configName = "overlay_matrix_foldable_book_600dp",
+            viewportWidthDp = 600f,
+            viewportHeightDp = 900f,
+            postureKind = DevicePostureKind.BOOK,
+            rootTag = "${OverlayRegistry.HOST_ROOT_TAG_PREFIX}inline_hinge_test",
+        )
+        assertTrue(
+            "Expected HORIZONTAL_OVERFLOW when non-dialog OverlayMatrixHost inline overlay crosses BOOK hinge, got: $violations",
+            violations.any {
+                it.rule == LayoutInvariantRule.HORIZONTAL_OVERFLOW &&
+                    it.nodeDescriptor == "tag='inline_overlay_crossing_hinge'" &&
+                    it.detail.contains("BOOK overlay surface intersects vertical hinge")
+            },
+        )
+    }
 }

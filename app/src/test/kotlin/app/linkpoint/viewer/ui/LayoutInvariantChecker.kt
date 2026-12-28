@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Interaction density mode for [LayoutInvariantChecker] minimum interactive target sizing.
@@ -483,13 +484,17 @@ object LayoutInvariantChecker {
         } else {
             SplitCockpitMode.NONE
         }
-        if (usesSplit && config.postureKind == DevicePostureKind.BOOK) {
+        val pxPerDp = composeRule.density.density.takeIf { it > 0f } ?: 1f
+        if (config.postureKind == DevicePostureKind.BOOK) {
             val isCollapsedWorldBook = isWorldSplitHost && !config.sidePaneVisible
-            val bookPrimaryPaneTag = if (isCollapsedWorldBook) entry.primaryRootTag else primaryPaneTag
+            val bookPrimaryPaneTag = if (!usesSplit || isCollapsedWorldBook) entry.primaryRootTag else primaryPaneTag
             verifyBookHingeInvariants(
                 composeRule = composeRule,
                 viewportWidthDp = config.viewportWidthDp,
                 viewportHeightDp = config.viewportHeightDp,
+                pxPerDp = pxPerDp,
+                hingeBoundsPx = config.hingeBoundsPx,
+                usesSplit = usesSplit,
                 imeBottomDp = config.imeBottomDp,
                 sidePaneVisible = if (isLoginSplitHost) true else config.sidePaneVisible,
                 useShellChrome = if (isLoginSplitHost) false else config.useShellChrome,
@@ -497,10 +502,11 @@ object LayoutInvariantChecker {
                 secondaryPaneTag = secondaryPaneTag,
                 addViolation = ::addViolation,
             )
-        } else if (usesSplit && config.postureKind == DevicePostureKind.TABLETOP) {
+        } else if (config.postureKind == DevicePostureKind.TABLETOP) {
             // LoginScreen swaps panes in tabletop posture (splash panel on top, login form on bottom).
             val isCollapsedWorldTabletop = isWorldSplitHost && !config.sidePaneVisible
             val tabletopTopPaneTag = when {
+                !usesSplit -> entry.primaryRootTag
                 isLoginSplitHost -> secondaryPaneTag
                 isCollapsedWorldTabletop -> entry.primaryRootTag
                 else -> primaryPaneTag
@@ -508,13 +514,17 @@ object LayoutInvariantChecker {
             val tabletopBottomPaneTag = if (isLoginSplitHost) primaryPaneTag else secondaryPaneTag
             verifyTabletopHingeInvariants(
                 composeRule = composeRule,
+                viewportWidthDp = config.viewportWidthDp,
                 viewportHeightDp = config.viewportHeightDp,
+                pxPerDp = pxPerDp,
+                hingeBoundsPx = config.hingeBoundsPx,
+                usesSplit = usesSplit,
                 imeBottomDp = config.imeBottomDp,
                 sidePaneVisible = if (isLoginSplitHost) true else config.sidePaneVisible,
                 useShellChrome = if (isLoginSplitHost) false else config.useShellChrome,
                 primaryPaneTag = tabletopTopPaneTag,
                 secondaryPaneTag = tabletopBottomPaneTag,
-                expectToggleBar = !isWorldSplitHost && !isLoginSplitHost,
+                expectToggleBar = usesSplit && !isWorldSplitHost && !isLoginSplitHost,
                 addViolation = ::addViolation,
             )
         } else if (flatSplitMode == SplitCockpitMode.WIDE_HORIZONTAL) {
@@ -1621,6 +1631,7 @@ object LayoutInvariantChecker {
         "shell_metro_appbar",
         // LEFT_RAIL (Rule Rail)
         "shell_rule_rail_rail",
+        "shell_rule_rail_header_row",
         "shell_rule_rail_bar",
         // BOTTOM_EDITORIAL (Press)
         "shell_press_rail",
@@ -1635,6 +1646,7 @@ object LayoutInvariantChecker {
         "shell_compact_bar",
         // PIP_BOY (Pip-Boy)
         "shell_pipboy_rail",
+        "shell_pipboy_rail_telemetry",
         "shell_pipboy_bottom_dock",
         "shell_pipboy_bottom_subview_bar",
         "shell_pipboy_telemetry_bar",
@@ -1653,6 +1665,8 @@ object LayoutInvariantChecker {
         // WINAMP_CLASSIC (Winamp)
         "shell_winamp_rail",
         "shell_winamp_top_bar",
+        "shell_winamp_titlebar",
+        "shell_winamp_desktop_menu_bar",
         "shell_winamp_dock",
         // WIN95_CLASSIC (Win95)
         "shell_win95_compact_rail",
@@ -1664,6 +1678,7 @@ object LayoutInvariantChecker {
         "shell_frutiger_aero_dock",
         // PSP_XMB (PSP XMB)
         "shell_psp_xmb_rail",
+        "shell_psp_xmb_pivot_strip",
         "shell_psp_xmb_crossbar",
         // MAC_AQUA (Mac Aqua)
         "shell_mac_aqua_rail",
@@ -1679,13 +1694,53 @@ object LayoutInvariantChecker {
         "shell_skeuomorph_dock",
         // CYBERPUNK (Cyberpunk)
         "shell_cyberpunk_rail",
+        "shell_cyberpunk_topbar_telemetry",
         "shell_cyberpunk_bar",
     )
+
+    private fun resolveFallbackHingeRangeDp(
+        postureKind: DevicePostureKind,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        pxPerDp: Float,
+        hingeBoundsPx: HingeBoundsPx?,
+    ): Pair<Float, Float> {
+        val resolvedPx = hingeBoundsPx ?: CatalogScreenRegistry.buildPostureState(
+            kind = postureKind,
+            viewportWidthPx = (viewportWidthDp * pxPerDp).roundToInt(),
+            viewportHeightPx = (viewportHeightDp * pxPerDp).roundToInt(),
+            hingeThicknessPx = (20f * pxPerDp).roundToInt(),
+        ).hingeBoundsPx
+        return when (postureKind) {
+            DevicePostureKind.BOOK -> {
+                if (resolvedPx != null) {
+                    resolvedPx.left / pxPerDp to resolvedPx.right / pxPerDp
+                } else {
+                    val mid = viewportWidthDp * 0.5f
+                    (mid - 10f) to (mid + 10f)
+                }
+            }
+
+            DevicePostureKind.TABLETOP -> {
+                if (resolvedPx != null) {
+                    resolvedPx.top / pxPerDp to resolvedPx.bottom / pxPerDp
+                } else {
+                    val mid = viewportHeightDp * 0.5f
+                    (mid - 10f) to (mid + 10f)
+                }
+            }
+
+            DevicePostureKind.FLAT -> 0f to 0f
+        }
+    }
 
     private fun verifyBookHingeInvariants(
         composeRule: ComposeContentTestRule,
         viewportWidthDp: Float,
         viewportHeightDp: Float,
+        pxPerDp: Float,
+        hingeBoundsPx: HingeBoundsPx? = null,
+        usesSplit: Boolean = true,
         imeBottomDp: Float = 0f,
         sidePaneVisible: Boolean = true,
         useShellChrome: Boolean,
@@ -1775,6 +1830,21 @@ object LayoutInvariantChecker {
             }
         }
 
+        if (!usesSplit) {
+            val (hingeLeftDp, hingeRightDp) = resolveFallbackHingeRangeDp(
+                postureKind = DevicePostureKind.BOOK,
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                pxPerDp = pxPerDp,
+                hingeBoundsPx = hingeBoundsPx,
+            )
+            verifyBookShellChrome(
+                hingeLeftDp = hingeLeftDp,
+                hingeRightDp = hingeRightDp,
+            )
+            return
+        }
+
         if (!sidePaneVisible) {
             if (secondaryNodes.isNotEmpty()) {
                 addViolation(
@@ -1808,10 +1878,16 @@ object LayoutInvariantChecker {
                     hingeRightDp = hingeBounds.right.value,
                 )
             } else {
-                val expectedHingeMidDp = viewportWidthDp * 0.5f
+                val (hingeLeftDp, hingeRightDp) = resolveFallbackHingeRangeDp(
+                    postureKind = DevicePostureKind.BOOK,
+                    viewportWidthDp = viewportWidthDp,
+                    viewportHeightDp = viewportHeightDp,
+                    pxPerDp = pxPerDp,
+                    hingeBoundsPx = hingeBoundsPx,
+                )
                 verifyBookShellChrome(
-                    hingeLeftDp = expectedHingeMidDp - 10f,
-                    hingeRightDp = expectedHingeMidDp + 10f,
+                    hingeLeftDp = hingeLeftDp,
+                    hingeRightDp = hingeRightDp,
                 )
             }
             return
@@ -2004,21 +2080,6 @@ object LayoutInvariantChecker {
             return hingeSafePanes
         }
 
-        // Bare inline sheet-body entries hosted directly inside OverlayMatrixHost (without a
-        // Dialog, Popup, or HingeSafeModalFrame/HingeSafeOverlayFrame) rely on their production
-        // coordinator host (e.g. WorldOverlaySheetHost's ThemedBottomSheet) for foldable pane
-        // framing, so do not flag the unwrapped test host root as a hinge violation.
-        val isDialogOrPopupRoot = rootNode.config.contains(SemanticsProperties.IsDialog) ||
-            rootNode.config.contains(SemanticsProperties.IsPopup)
-        fun containsOverlayMatrixHostRoot(node: SemanticsNode): Boolean {
-            val tag = node.config.getOrNull(SemanticsProperties.TestTag).orEmpty()
-            if (tag.startsWith(OverlayRegistry.HOST_ROOT_TAG_PREFIX)) return true
-            return node.children.any { containsOverlayMatrixHostRoot(it) }
-        }
-        if (!isDialogOrPopupRoot && containsOverlayMatrixHostRoot(rootNode)) {
-            return emptyList()
-        }
-
         fun isFullViewportNode(node: SemanticsNode): Boolean {
             val widthDp = node.size.width / pxPerDp
             val heightDp = node.size.height / pxPerDp
@@ -2061,7 +2122,11 @@ object LayoutInvariantChecker {
 
     private fun verifyTabletopHingeInvariants(
         composeRule: ComposeContentTestRule,
+        viewportWidthDp: Float,
         viewportHeightDp: Float,
+        pxPerDp: Float,
+        hingeBoundsPx: HingeBoundsPx? = null,
+        usesSplit: Boolean = true,
         imeBottomDp: Float = 0f,
         sidePaneVisible: Boolean,
         useShellChrome: Boolean,
@@ -2163,6 +2228,30 @@ object LayoutInvariantChecker {
             }
         }
 
+        if (!usesSplit) {
+            if (primaryBounds.top.value < -OVERFLOW_TOLERANCE_DP ||
+                primaryBounds.bottom.value > visibleHeightDp + OVERFLOW_TOLERANCE_DP
+            ) {
+                addViolation(
+                    LayoutInvariantRule.VERTICAL_CLIPPING,
+                    "tag='$primaryPaneTag'",
+                    "TABLETOP primary pane overflows visible height (primary=$primaryBounds, visibleHeightDp=$visibleHeightDp, viewportHeightDp=$viewportHeightDp, imeBottomDp=$imeBottomDp)",
+                )
+            }
+            val (hingeTopDp, hingeBottomDp) = resolveFallbackHingeRangeDp(
+                postureKind = DevicePostureKind.TABLETOP,
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                pxPerDp = pxPerDp,
+                hingeBoundsPx = hingeBoundsPx,
+            )
+            verifyTabletopShellChrome(
+                hingeTopDp = hingeTopDp,
+                hingeBottomDp = hingeBottomDp,
+            )
+            return
+        }
+
         if (!sidePaneVisible) {
             if (hingeNodes.isNotEmpty()) {
                 addViolation(
@@ -2185,10 +2274,16 @@ object LayoutInvariantChecker {
                     "collapsed TABLETOP primary pane overlaps toggle bar (primary=$primaryBounds, toggle=$toggleBounds)",
                 )
             }
-            val expectedHingeMidDp = viewportHeightDp * 0.5f
+            val (hingeTopDp, hingeBottomDp) = resolveFallbackHingeRangeDp(
+                postureKind = DevicePostureKind.TABLETOP,
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                pxPerDp = pxPerDp,
+                hingeBoundsPx = hingeBoundsPx,
+            )
             verifyTabletopShellChrome(
-                hingeTopDp = expectedHingeMidDp - 10f,
-                hingeBottomDp = expectedHingeMidDp + 10f,
+                hingeTopDp = hingeTopDp,
+                hingeBottomDp = hingeBottomDp,
             )
             return
         }
