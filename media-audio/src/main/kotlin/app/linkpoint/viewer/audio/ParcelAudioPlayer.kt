@@ -20,6 +20,10 @@ import app.linkpoint.viewer.data.StreamLibraryStore
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.TrackJournalEntry
 import app.linkpoint.viewer.data.TrackJournalStore
+import app.linkpoint.viewer.data.customMusicUrl
+import app.linkpoint.viewer.data.masterMuted
+import app.linkpoint.viewer.data.mediaFilterEnabled
+import app.linkpoint.viewer.data.vramBudgetMb
 import app.linkpoint.viewer.media.ActiveExoPlayerRegistry
 import app.linkpoint.viewer.media.CastMediaSource
 import app.linkpoint.viewer.media.CastRouteState
@@ -545,12 +549,30 @@ class ParcelAudioPlayer(
         if (!canStartFromCarOrMediaControls()) {
             return
         }
-        userPaused.value = false
-        if (castCoordinator?.routeState?.value?.isConnected == true) {
-            castCoordinator.playRemote()
-        } else {
-            val _ = audioFocusCoordinator?.requestMediaFocusRecovery()
+        val castRoute = castCoordinator?.routeState?.value
+        if (castRoute?.isConnected == true) {
+            // Stop clears the remote item and latches the selected source off. An explicit
+            // Play should re-enter the existing source policy, not invoke Play on an empty
+            // or stale CastPlayer item without the normal mute/domain/metered checks.
+            if (castRoute.activeSource == CastMediaSource.NONE) {
+                val stopped = stoppedMusicUrl.value
+                if (stopped != null) {
+                    if (lastUsingCustomUrl && stopped == customUrl.value.trim()) {
+                        val _ = playCustomStreamFromMediaControls()
+                    } else if (stopped == session.parcel.value?.musicUrl) {
+                        val _ = playParcelMusicFromMediaControls()
+                    }
+                } else if (mediaOverride.value == MediaUserOverride.FORCE_STOP) {
+                    val _ = playParcelMediaFromMediaControls()
+                }
+            }
+            // The normal collector resumes a still-selected paused stream or validates
+            // and dispatches a new item. It must own all Cast transport decisions.
+            userPaused.value = false
+            return
         }
+        userPaused.value = false
+        val _ = audioFocusCoordinator?.requestMediaFocusRecovery()
     }
 
     /** Start or resume the current parcel's music stream from Android Auto / Media3 browse selection. */
@@ -1085,6 +1107,7 @@ class ParcelAudioPlayer(
     fun reconnectMusic() {
         userPaused.value = false
         stoppedMusicUrl.value = null
+        if (castCoordinator?.routeState?.value?.isConnected == true) return
         val _ = audioFocusCoordinator?.requestMediaFocusRecovery()
         music.reconnect()
     }
@@ -1092,6 +1115,7 @@ class ParcelAudioPlayer(
     /** Force reload/reconnect the currently active parcel media stream. */
     fun reloadMedia() {
         userPaused.value = false
+        if (castCoordinator?.routeState?.value?.isConnected == true) return
         val _ = audioFocusCoordinator?.requestMediaFocusRecovery()
         media.reconnect()
     }
@@ -1114,6 +1138,7 @@ class ParcelAudioPlayer(
     fun reconnectActiveStreams() {
         suspendedForCacheReset = false
         onCacheResetReconnectForTesting?.invoke()
+        if (castCoordinator?.routeState?.value?.isConnected == true) return
         if (!music.canReconnect && !media.canReconnect) return
         val focusState = audioFocusCoordinator?.setMediaPlaybackWanted(true) ?: MediaFocusState.GAINED
         if (focusState == MediaFocusState.PAUSED) return

@@ -424,6 +424,150 @@ class GlesSsaoSsrBounceExposureTest {
     }
 
     @Test
+    fun dofFboFailureLatchesDedicatedFlagWithoutPoisoningSharedDepthPassesAndResetsOnTeardown() {
+        val pass = GlesPostBloomPass(isEs3 = true)
+
+        fun setField(name: String, value: Any) {
+            GlesPostBloomPass::class.java.getDeclaredField(name).apply {
+                isAccessible = true
+                set(pass, value)
+            }
+        }
+
+        fun getBooleanField(name: String): Boolean = GlesPostBloomPass::class.java.getDeclaredField(name).apply {
+            isAccessible = true
+        }.getBoolean(pass)
+
+        // Seed an active offscreen scene FBO with depth texture, SSAO, SSR, and water refraction ready,
+        // but DoF FBOs unallocated so beginScenePass attempts allocateDofFbos and fails under JVM GL stubs.
+        setField("quadVbo", 7)
+        setField("fboWidth", 1080)
+        setField("fboHeight", 1920)
+        setField("sceneFbo", 100)
+        setField("sceneColorTex", 101)
+        setField("sceneDepthTex", 102)
+        setField("sceneMaterialTex", 103)
+        setField("depthTexAllocated", true)
+        setField("materialMaskAllocated", true)
+        setField("allocatedHdrRequested", true)
+        setField("ssaoFboA", 201)
+        setField("ssaoTexA", 202)
+        setField("ssaoFboB", 203)
+        setField("ssaoTexB", 204)
+        setField("ssrFbo", 301)
+        setField("ssrTex", 302)
+        setField("refractFbo", 401)
+        setField("refractColorTex", 402)
+        setField("refractDepthTex", 403)
+        setField("refractFboAllocated", true)
+
+        val offscreenActive = pass.beginScenePass(
+            sceneWidth = 1080,
+            sceneHeight = 1920,
+            wantOffscreenScene = true,
+            wantBloom = false,
+            wantDofDepth = true,
+            wantHdrColorTarget = true,
+            wantWaterRefraction = true,
+            wantSsao = true,
+            wantSsr = true,
+            wantParticleDepthSnapshot = true,
+        )
+        assertTrue(offscreenActive)
+        assertTrue("Failed allocateDofFbos must latch dofFboUnsupported", getBooleanField("dofFboUnsupported"))
+        assertFalse("DoF failure must not poison shared depthTexUnsupported", pass.isDepthTexUnsupported)
+        assertTrue("DoF failure must preserve sceneDepthTex allocation state", pass.isSceneDepthTexAllocated)
+        assertFalse("isDepthTexReady must be false when DoF FBOs are unallocated", pass.isDepthTexReady)
+        assertTrue("SSAO must remain ready after DoF FBO failure", pass.isSsaoReady)
+        assertTrue("SSR must remain ready after DoF FBO failure", pass.isSsrReady)
+        assertTrue("Water refraction must remain ready after DoF FBO failure", pass.isWaterRefractionReady)
+
+        // With dofFboUnsupported latched, beginScenePass gates wantDofDepth = false while keeping
+        // depthTexUnsupported = false so SSAO, SSR, particle depth snapshot, and refraction keep depth.
+        val dofLatched = getBooleanField("dofFboUnsupported")
+        val sharedDepthPlan = GlesPostBloomPass.resolveAllocationPlan(
+            isEs3 = true,
+            fboBroken = false,
+            sceneWidth = 1080,
+            sceneHeight = 1920,
+            wantOffscreenScene = true,
+            wantBloom = false,
+            wantDofDepth = true && !dofLatched,
+            depthTexUnsupported = pass.isDepthTexUnsupported,
+            preferHdrColorTarget = true,
+            wantWaterRefraction = true,
+            wantSsao = true,
+            wantSsr = true,
+            wantParticleDepthSnapshot = true,
+        )
+        assertFalse(sharedDepthPlan.allocateDofFbos)
+        assertTrue(sharedDepthPlan.allocateDepthTexture)
+        assertTrue(sharedDepthPlan.allocateSsaoFbos)
+        assertTrue(sharedDepthPlan.allocateSsrFbo)
+        assertTrue(sharedDepthPlan.allocateMaterialMask)
+        assertTrue(sharedDepthPlan.allocateWaterRefractionFbo)
+
+        // When DoF was the sole depth consumer, gating wantDofDepth off drops allocateDepthTexture
+        // so needsSceneFboReallocation triggers once to release the orphaned sceneDepthTex.
+        val soleDofPlan = GlesPostBloomPass.resolveAllocationPlan(
+            isEs3 = true,
+            fboBroken = false,
+            sceneWidth = 1080,
+            sceneHeight = 1920,
+            wantOffscreenScene = true,
+            wantBloom = false,
+            wantDofDepth = true && !dofLatched,
+            depthTexUnsupported = pass.isDepthTexUnsupported,
+            preferHdrColorTarget = true,
+            wantWaterRefraction = false,
+            wantSsao = false,
+            wantSsr = false,
+            wantParticleDepthSnapshot = false,
+        )
+        assertFalse(soleDofPlan.allocateDofFbos)
+        assertFalse(soleDofPlan.allocateDepthTexture)
+        assertTrue(
+            "Sole-consumer DoF latch must trigger one-time sceneFbo reallocation to free sceneDepthTex",
+            GlesPostBloomPass.needsSceneFboReallocation(
+                hasSceneFbo = true,
+                allocatedWidth = 1080,
+                allocatedHeight = 1920,
+                allocatedHdrRequested = true,
+                depthTexAllocated = true,
+                plan = soleDofPlan,
+                materialMaskAllocated = false,
+            ),
+        )
+        assertFalse(
+            "After sceneDepthTex is released, steady-state frames must not reallocate sceneFbo",
+            GlesPostBloomPass.needsSceneFboReallocation(
+                hasSceneFbo = true,
+                allocatedWidth = 1080,
+                allocatedHeight = 1920,
+                allocatedHdrRequested = true,
+                depthTexAllocated = false,
+                plan = soleDofPlan,
+                materialMaskAllocated = false,
+            ),
+        )
+
+        // Resize teardown via destroyFbos must preserve dofFboUnsupported mid-session.
+        val destroyFbosMethod = GlesPostBloomPass::class.java.getDeclaredMethod("destroyFbos").apply {
+            isAccessible = true
+        }
+        check(destroyFbosMethod.invoke(pass) == null)
+        assertTrue("destroyFbos must not clear dofFboUnsupported on resize", getBooleanField("dofFboUnsupported"))
+
+        // Explicit releaseTargets and destroy must clear dofFboUnsupported for fresh context / reallocation.
+        pass.releaseTargets()
+        assertFalse("releaseTargets must reset dofFboUnsupported", getBooleanField("dofFboUnsupported"))
+
+        setField("dofFboUnsupported", true)
+        pass.destroy()
+        assertFalse("destroy must reset dofFboUnsupported", getBooleanField("dofFboUnsupported"))
+    }
+
+    @Test
     fun resolveUniformsScalesAcrossSsaoQualityTiersAndHandlesSsrAndAdaptiveExposure() {
         val frame = sampleAuroraFrame(bloomEnabled = false)
         val defaultGrade = CinematicLook.resolve(CinematicLookSettings.DEFAULT)

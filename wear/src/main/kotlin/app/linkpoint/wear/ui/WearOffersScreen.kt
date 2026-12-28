@@ -2,7 +2,6 @@ package app.linkpoint.wear.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,17 +15,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.lazy.AutoCenteringParams
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
-import androidx.wear.compose.foundation.lazy.ScalingLazyListState
-import androidx.wear.compose.foundation.lazy.items
-import androidx.wear.compose.material3.AlertDialog
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TitleCard
+import androidx.wear.compose.material3.lazy.rememberTransformationSpec
+import androidx.wear.compose.material3.lazy.transformedHeight
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearOfferKind
 import app.linkpoint.core.wear.WearOffersSnapshot
@@ -36,9 +34,9 @@ import app.linkpoint.wear.R
 internal fun WearOffersScreen(
     isConnected: Boolean,
     offersSnapshot: WearOffersSnapshot,
-    listState: ScalingLazyListState,
+    listState: TransformingLazyColumnState,
     isSending: Boolean,
-    feedbackBanner: @Composable () -> Unit,
+    feedbackBanner: (@Composable (Modifier, SurfaceTransformation?) -> Unit)?,
     onRespondToOffer: (WearCommand.RespondToOffer) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -50,34 +48,45 @@ internal fun WearOffersScreen(
     val confirmOffer = pendingConfirmOfferId?.let { id ->
         norm.offers.firstOrNull { it.id == id }
     }
+    val palette = LocalWearStatusColors.current
+    val transformationSpec = rememberTransformationSpec()
 
-    ScalingLazyColumn(
+    TransformingLazyColumn(
         modifier = modifier
             .fillMaxSize()
             .testTag(WearCompanionTestTags.OFFERS_LIST),
         state = listState,
-        autoCentering = AutoCenteringParams(itemIndex = 0),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
-            ListHeader {
+            ListHeader(
+                modifier = Modifier.transformedHeight(this, transformationSpec),
+                transformation = SurfaceTransformation(transformationSpec),
+            ) {
                 Text(
                     text = stringResource(R.string.wear_offers_title),
-                    color = WearStatusPalette.TextPrimary,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
 
-        item { feedbackBanner() }
+        if (feedbackBanner != null) {
+            item {
+                feedbackBanner(
+                    Modifier.transformedHeight(this, transformationSpec),
+                    SurfaceTransformation(transformationSpec),
+                )
+            }
+        }
 
         if (!effectiveConnected) {
             item {
                 Text(
                     text = stringResource(R.string.wear_status_disconnected_hint),
-                    color = WearStatusPalette.TextSecondary,
+                    color = palette.textSecondary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -91,7 +100,7 @@ internal fun WearOffersScreen(
                 item {
                     Text(
                         text = stringResource(R.string.wear_offers_empty),
-                        color = WearStatusPalette.TextSecondary,
+                        color = palette.textSecondary,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -100,131 +109,141 @@ internal fun WearOffersScreen(
                 }
             }
         } else {
-            items(norm.offers, key = { it.id }) { offer ->
-                val kindLabel = when (offer.kind) {
-                    WearOfferKind.LURE -> stringResource(R.string.wear_offer_kind_lure)
-                    WearOfferKind.FRIEND -> stringResource(R.string.wear_offer_kind_friend)
-                    WearOfferKind.INVENTORY -> stringResource(R.string.wear_offer_kind_inventory)
-                    WearOfferKind.GROUP_INVITE -> stringResource(R.string.wear_offer_kind_group)
-                    WearOfferKind.TELEPORT_REQUEST -> stringResource(R.string.wear_offer_kind_tp_request)
-                    WearOfferKind.CONFERENCE_INVITE -> stringResource(R.string.wear_offer_kind_conference)
-                }
-                val badgeColor = if (offer.requiresAcceptConfirmation) {
-                    WearStatusPalette.Away
-                } else {
-                    WearStatusPalette.Online
-                }
-                TitleCard(
-                    onClick = {},
-                    enabled = false,
-                    colors = CardDefaults.cardColors(
-                        containerColor = WearStatusPalette.CardSurface,
-                        contentColor = WearStatusPalette.TextSecondary,
-                        titleColor = WearStatusPalette.TextPrimary,
-                        timeColor = badgeColor,
-                    ),
-                    title = {
-                        Text(
-                            text = isolateWearDynamicName(offer.fromName),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    time = {
-                        Text(
-                            text = kindLabel,
-                            color = badgeColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("${WearCompanionTestTags.OFFER_ITEM_PREFIX}${offer.id}"),
-                ) {
-                    val detailLabel = offer.detailLabel
-                    if (offer.membershipFee > 0) {
-                        Text(
-                            text = stringResource(R.string.wear_offers_fee_linden, offer.membershipFee),
-                            color = WearStatusPalette.Away,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    } else if (detailLabel != null) {
-                        Text(
-                            text = isolateWearDynamicName(detailLabel),
-                            color = WearStatusPalette.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+            norm.offers.forEach { offer ->
+                item(key = "offer_card_${offer.id}") {
+                    val kindLabel = when (offer.kind) {
+                        WearOfferKind.LURE -> stringResource(R.string.wear_offer_kind_lure)
+                        WearOfferKind.FRIEND -> stringResource(R.string.wear_offer_kind_friend)
+                        WearOfferKind.INVENTORY -> stringResource(R.string.wear_offer_kind_inventory)
+                        WearOfferKind.GROUP_INVITE -> stringResource(R.string.wear_offer_kind_group)
+                        WearOfferKind.TELEPORT_REQUEST -> stringResource(R.string.wear_offer_kind_tp_request)
+                        WearOfferKind.CONFERENCE_INVITE -> stringResource(R.string.wear_offer_kind_conference)
                     }
-                    if (offer.messagePreview.isNotEmpty()) {
-                        Text(
-                            text = offer.messagePreview,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    val badgeColor = if (offer.requiresAcceptConfirmation) {
+                        palette.away
+                    } else {
+                        palette.online
+                    }
+                    TitleCard(
+                        onClick = {},
+                        enabled = false,
+                        colors = CardDefaults.cardColors(
+                            containerColor = palette.cardSurface,
+                            contentColor = palette.textSecondary,
+                            titleColor = palette.textPrimary,
+                            timeColor = badgeColor,
+                        ),
+                        transformation = SurfaceTransformation(transformationSpec),
+                        title = {
+                            Text(
+                                text = isolateWearDynamicName(offer.fromName),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        time = {
+                            Text(
+                                text = kindLabel,
+                                color = badgeColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                            .testTag("${WearCompanionTestTags.OFFER_ITEM_PREFIX}${offer.id}"),
+                    ) {
+                        val detailLabel = offer.detailLabel
+                        if (offer.membershipFee > 0) {
+                            Text(
+                                text = stringResource(R.string.wear_offers_fee_linden, offer.membershipFee),
+                                color = palette.away,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        } else if (detailLabel != null) {
+                            Text(
+                                text = isolateWearDynamicName(detailLabel),
+                                color = palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (offer.messagePreview.isNotEmpty()) {
+                            Text(
+                                text = offer.messagePreview,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    WearAudioCompactButton(
-                        onClick = {
-                            if (offer.requiresAcceptConfirmation) {
-                                pendingConfirmOfferId = offer.id
-                            } else {
+                item(key = "offer_actions_${offer.id}") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec),
+                        horizontalArrangement = Arrangement.spacedBy(WearSpacingTokens.ActionRowSpacing),
+                    ) {
+                        WearAudioCompactButton(
+                            onClick = {
+                                if (offer.requiresAcceptConfirmation) {
+                                    pendingConfirmOfferId = offer.id
+                                } else {
+                                    onRespondToOffer(
+                                        WearCommand.RespondToOffer(
+                                            offerId = offer.id,
+                                            accept = true,
+                                        ),
+                                    )
+                                }
+                            },
+                            enabled = canMutate,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.voiceLive,
+                                contentColor = palette.onVoiceLive,
+                            ),
+                            transformation = SurfaceTransformation(transformationSpec),
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.wear_action_accept),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}${offer.id}"),
+                        )
+                        WearAudioCompactButton(
+                            onClick = {
                                 onRespondToOffer(
                                     WearCommand.RespondToOffer(
                                         offerId = offer.id,
-                                        accept = true,
+                                        accept = false,
                                     ),
                                 )
-                            }
-                        },
-                        enabled = canMutate,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = WearStatusPalette.VoiceLive,
-                            contentColor = WearStatusPalette.TextPrimary,
-                        ),
-                        label = {
-                            Text(
-                                text = stringResource(R.string.wear_action_accept),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}${offer.id}"),
-                    )
-                    WearAudioCompactButton(
-                        onClick = {
-                            onRespondToOffer(
-                                WearCommand.RespondToOffer(
-                                    offerId = offer.id,
-                                    accept = false,
-                                ),
-                            )
-                        },
-                        enabled = canMutate,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = WearStatusPalette.Danger,
-                            contentColor = WearStatusPalette.TextPrimary,
-                        ),
-                        label = {
-                            Text(
-                                text = stringResource(R.string.wear_action_decline),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("${WearCompanionTestTags.OFFER_DECLINE_PREFIX}${offer.id}"),
-                    )
+                            },
+                            enabled = canMutate,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.danger,
+                                contentColor = palette.onDanger,
+                            ),
+                            transformation = SurfaceTransformation(transformationSpec),
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.wear_action_decline),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("${WearCompanionTestTags.OFFER_DECLINE_PREFIX}${offer.id}"),
+                        )
+                    }
                 }
             }
         }
@@ -233,6 +252,7 @@ internal fun WearOffersScreen(
             WearAudioCompactButton(
                 onClick = onBack,
                 colors = ButtonDefaults.filledTonalButtonColors(),
+                transformation = SurfaceTransformation(transformationSpec),
                 label = {
                     Text(
                         text = stringResource(R.string.wear_action_back),
@@ -242,16 +262,18 @@ internal fun WearOffersScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .transformedHeight(this, transformationSpec)
                     .testTag(WearCompanionTestTags.BACK_CHIP),
             )
         }
     }
 
     val offer = confirmOffer
+    // ui-audio-quiet: WearAudioAlertDialog emits MODAL_DISMISS when visible transitions to false
     BackHandler(enabled = offer != null) {
         pendingConfirmOfferId = null
     }
-    AlertDialog(
+    WearAudioAlertDialog(
         visible = offer != null,
         onDismissRequest = { pendingConfirmOfferId = null },
         modifier = Modifier.testTag(WearCompanionTestTags.OFFER_CONFIRM_DIALOG),
@@ -303,8 +325,8 @@ internal fun WearOffersScreen(
                     },
                     enabled = canMutate,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = WearStatusPalette.VoiceLive,
-                        contentColor = WearStatusPalette.TextPrimary,
+                        containerColor = palette.voiceLive,
+                        contentColor = palette.onVoiceLive,
                     ),
                     label = {
                         Text(

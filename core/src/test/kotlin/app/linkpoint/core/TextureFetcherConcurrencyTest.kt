@@ -10,7 +10,6 @@ import app.linkpoint.core.net.HttpStatusException
 import app.linkpoint.core.scene.AvatarTextureSlots
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
@@ -194,7 +193,7 @@ class TextureFetcherConcurrencyTest {
                 ): HttpResponse = HttpResponse(404, ByteArray(0))
             }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher =
                 TextureFetcher(
@@ -281,7 +280,7 @@ class TextureFetcherConcurrencyTest {
                 ): HttpResponse = HttpResponse(404, ByteArray(0))
             }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher =
                 TextureFetcher(
@@ -372,7 +371,7 @@ class TextureFetcherConcurrencyTest {
                 ): HttpResponse = HttpResponse(404, ByteArray(0))
             }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher =
                 TextureFetcher(
@@ -445,7 +444,7 @@ class TextureFetcherConcurrencyTest {
                 ): HttpResponse = HttpResponse(404, ByteArray(0))
             }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher =
                 TextureFetcher(
@@ -532,7 +531,7 @@ class TextureFetcherConcurrencyTest {
                 ): HttpResponse = HttpResponse(404, ByteArray(0))
             }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher =
                 TextureFetcher(
@@ -572,7 +571,7 @@ class TextureFetcherConcurrencyTest {
     @Test
     fun benchmarkSixtyNetworkFetchesAndFortyDiskHitsMeetLatencyTargets(): Unit = runBlocking {
         // Warm up J2K decoder, DiskByteCache, and coroutine dispatchers before measuring.
-        val warmupScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val warmupScope = liveIoTestScope()
         try {
             val warmupCache = DiskByteCache(File(tempRoot, "warmup_disk"), initialMaxBytes = 16L * 1024 * 1024)
             val warmupHttp =
@@ -619,7 +618,7 @@ class TextureFetcherConcurrencyTest {
 
         // 1. 60 world GetTexture fetches fan out concurrently across all HTTP slots without blocking.
         run {
-            val netScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val netScope = liveIoTestScope()
             try {
                 val inFlight = AtomicInteger(0)
                 val peakInFlight = AtomicInteger(0)
@@ -691,7 +690,7 @@ class TextureFetcherConcurrencyTest {
 
         // 2. All 40 DiskByteCache hits must finish while 3 slow network fetches remain suspended.
         run {
-            val diskScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val diskScope = liveIoTestScope()
             val releaseSlow = CompletableDeferred<Unit>()
             try {
                 val diskCache = DiskByteCache(File(tempRoot, "bench_disk"), initialMaxBytes = 16L * 1024 * 1024)
@@ -792,7 +791,7 @@ class TextureFetcherConcurrencyTest {
                 ): HttpResponse = HttpResponse(404, ByteArray(0))
             }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher =
                 TextureFetcher(
@@ -861,7 +860,7 @@ class TextureFetcherConcurrencyTest {
                 ): HttpResponse = HttpResponse(404, ByteArray(0))
             }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher =
                 TextureFetcher(
@@ -932,7 +931,7 @@ class TextureFetcherConcurrencyTest {
                 ): HttpResponse = HttpResponse(404, ByteArray(0))
             }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher =
                 TextureFetcher(
@@ -988,7 +987,7 @@ class TextureFetcherConcurrencyTest {
             }
 
         val diskCache = DiskByteCache(File(tempRoot, "no-cap-poison-test"), initialMaxBytes = 4L * 1024 * 1024)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher =
                 TextureFetcher(

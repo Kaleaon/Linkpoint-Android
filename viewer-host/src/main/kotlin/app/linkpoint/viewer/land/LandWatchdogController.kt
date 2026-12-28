@@ -125,6 +125,19 @@ class LandWatchdogController(
                     if (activeAccountKey != normalizedKey) return@launch
                     _leases.value = loaded
                 }
+                if (loaded.isNotEmpty()) {
+                    val nowMs = clock()
+                    for (lease in loaded) {
+                        val draft = EventCalendarIntents.fromRentLease(lease, context = context)
+                        val seriesId = EventCalendarIntents.rentLeaseSeriesId(lease.id, lease.gridScope)
+                        updateLeaseAlarmsLocale(
+                            context,
+                            seriesId,
+                            draft,
+                            nowMs,
+                        )
+                    }
+                }
             }
         }
     }
@@ -455,16 +468,29 @@ class LandWatchdogController(
     }
 
     /**
-     * Updates localized reminder text in place for all tracked leases when the in-app or system
-     * locale changes, preserving rolled-over schedules, snoozes, and canceled stages.
+     * Updates localized reminder text in place for all active and persisted leases when the
+     * in-app or system locale changes, preserving rolled-over schedules, snoozes, and canceled stages.
      */
     fun refreshLocale(refreshContext: Context = context) {
         val activeLeases = synchronized(lock) { _leases.value }
-        if (activeLeases.isEmpty()) return
-        val nowMs = clock()
+        val persistedLeases = store.loadAllPersisted()
+        if (activeLeases.isEmpty() && persistedLeases.isEmpty()) return
+        val leasesBySeries = LinkedHashMap<String, RentLeaseRecord>(activeLeases.size + persistedLeases.size)
         for (lease in activeLeases) {
-            val draft = EventCalendarIntents.fromRentLease(lease, context = refreshContext)
             val seriesId = EventCalendarIntents.rentLeaseSeriesId(lease.id, lease.gridScope)
+            if (seriesId !in leasesBySeries) {
+                leasesBySeries[seriesId] = lease
+            }
+        }
+        for (lease in persistedLeases) {
+            val seriesId = EventCalendarIntents.rentLeaseSeriesId(lease.id, lease.gridScope)
+            if (seriesId !in leasesBySeries) {
+                leasesBySeries[seriesId] = lease
+            }
+        }
+        val nowMs = clock()
+        for ((seriesId, lease) in leasesBySeries) {
+            val draft = EventCalendarIntents.fromRentLease(lease, context = refreshContext)
             updateLeaseAlarmsLocale(
                 refreshContext,
                 seriesId,

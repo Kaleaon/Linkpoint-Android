@@ -1211,6 +1211,9 @@ internal fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): St
     StudioPlanPreflightBlocker.RlvaRezRestricted ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_rlva)
 
+    StudioPlanPreflightBlocker.RlvaEditRestricted ->
+        stringResource(R.string.world_drop_err_rlva_edit)
+
     StudioPlanPreflightBlocker.AnchorUnavailable ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_no_anchor)
 
@@ -1242,6 +1245,13 @@ internal fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): St
             R.string.world_build_rez_studio_plan_blocker_linkset_distance,
             blocker.maxDistanceMeters,
             blocker.maxAllowedMeters,
+        )
+
+    is StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired ->
+        pluralStringResource(
+            R.plurals.world_build_rez_studio_plan_blocker_in_place_update_approval,
+            blocker.updateCount,
+            blocker.updateCount,
         )
 }
 

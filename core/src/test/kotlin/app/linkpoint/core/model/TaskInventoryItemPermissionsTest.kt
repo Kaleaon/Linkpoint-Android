@@ -236,4 +236,141 @@ class TaskInventoryItemPermissionsTest {
         )
         assertEquals(expectedCrc, r.u32())
     }
+
+    @Test
+    fun updateTaskInventoryWithCustomGroupAndEveryoneMasksSerializesAndComputesValidCrc32() {
+        val agentId = UUID.fromString("10000000-0000-4000-8000-000000000011")
+        val sessionId = UUID.fromString("10000000-0000-4000-8000-000000000012")
+        val itemId = UUID.fromString("20000000-0000-4000-8000-000000000011")
+        val parentId = UUID.fromString("20000000-0000-4000-8000-000000000012")
+        val creatorId = UUID.fromString("20000000-0000-4000-8000-000000000013")
+        val ownerId = UUID.fromString("20000000-0000-4000-8000-000000000014")
+        val lastOwnerId = UUID.fromString("20000000-0000-4000-8000-000000000015")
+        val groupId = UUID.fromString("20000000-0000-4000-8000-000000000016")
+        val assetId = UUID.fromString("20000000-0000-4000-8000-000000000017")
+
+        val item = TaskInventoryItem(
+            itemId = itemId,
+            parentId = parentId,
+            assetId = assetId,
+            name = "Instructions",
+            description = "Read me",
+            assetType = 7,
+            invType = 7,
+            flags = 0L,
+            baseMask = ObjectPermissionsLogic.PERM_ALL,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            groupMask = 0L,
+            everyoneMask = 0L,
+            nextOwnerMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+            ownerId = ownerId,
+            groupId = groupId,
+            creatorId = creatorId,
+            lastOwnerId = lastOwnerId,
+            saleType = 0,
+            salePrice = 0,
+            creationDate = 1712349999,
+            groupOwned = false,
+        )
+
+        val customGroupMask = ObjectPermissionsLogic.GROUP_SHARE_MASK
+        val customEveryoneMask = ObjectPermissionsLogic.PERM_COPY
+        val customNextOwnerMask = ObjectPermissionsLogic.PERM_MODIFY or ObjectPermissionsLogic.PERM_COPY
+        val packet = Messages.updateTaskInventory(
+            agentId = agentId,
+            sessionId = sessionId,
+            localId = 5150L,
+            item = item,
+            nextOwnerMask = customNextOwnerMask,
+            groupMask = customGroupMask,
+            everyoneMask = customEveryoneMask,
+        )
+
+        assertEquals(Msg.UpdateTaskInventory, packet.id)
+        assertTrue(packet.reliable)
+        val r = WireReader(packet.body)
+        assertEquals(agentId, r.uuid())
+        assertEquals(sessionId, r.uuid())
+        assertEquals(5150L, r.u32())
+        assertEquals(0, r.u8())
+        assertEquals(itemId, r.uuid())
+        assertEquals(parentId, r.uuid())
+        assertEquals(creatorId, r.uuid())
+        assertEquals(ownerId, r.uuid())
+        assertEquals(groupId, r.uuid())
+        assertEquals(ObjectPermissionsLogic.PERM_ALL, r.u32())
+        assertEquals(ObjectPermissionsLogic.PERM_ALL, r.u32())
+        assertEquals(customGroupMask, r.u32())
+        assertEquals(customEveryoneMask, r.u32())
+        assertEquals(customNextOwnerMask, r.u32())
+        assertFalse(r.bool())
+        assertEquals(Messages.NULL_UUID, r.uuid())
+        assertEquals(7, r.u8())
+        assertEquals(7, r.u8())
+        assertEquals(0L, r.u32())
+        assertEquals(0, r.u8())
+        assertEquals(0, r.s32())
+        assertEquals("Instructions", r.str1())
+        assertEquals("Read me", r.str1())
+        assertEquals(1712349999, r.s32())
+
+        val expectedCrc = InventoryItem.computeCrc32(
+            itemId = itemId,
+            parentId = parentId,
+            creatorId = creatorId,
+            ownerId = ownerId,
+            lastOwnerId = lastOwnerId,
+            groupId = groupId,
+            baseMask = ObjectPermissionsLogic.PERM_ALL,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            everyoneMask = customEveryoneMask,
+            groupMask = customGroupMask,
+            nextOwnerMask = customNextOwnerMask,
+            assetId = assetId,
+            assetType = 7,
+            invType = 7,
+            flags = 0,
+            salePrice = 0,
+            saleType = 0,
+            creationDate = 1712349999,
+        )
+        assertEquals(expectedCrc, r.u32())
+    }
+
+    @Test
+    fun sanitizeNextOwnerMaskEnforcesCopyOnSettingsAssetTypeWhenOwnerCanCopy() {
+        val ownerFull = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS
+        val sanitizedFull = ObjectPermissionsLogic.sanitizeNextOwnerMask(
+            ownerMask = ownerFull,
+            desiredNextOwnerMask = ObjectPermissionsLogic.PERM_TRANSFER,
+            assetType = ObjectPermissionsLogic.ASSET_TYPE_SETTINGS,
+        )
+        assertTrue((sanitizedFull and ObjectPermissionsLogic.PERM_COPY) != 0L)
+        assertTrue((sanitizedFull and ObjectPermissionsLogic.PERM_TRANSFER) != 0L)
+
+        // When owner does NOT hold PERM_COPY, never grant PERM_COPY even for AT_SETTINGS
+        val ownerNoCopy = ObjectPermissionsLogic.PERM_MODIFY or ObjectPermissionsLogic.PERM_TRANSFER
+        val sanitizedNoCopy = ObjectPermissionsLogic.sanitizeNextOwnerMask(
+            ownerMask = ownerNoCopy,
+            desiredNextOwnerMask = ObjectPermissionsLogic.PERM_TRANSFER,
+            assetType = ObjectPermissionsLogic.ASSET_TYPE_SETTINGS,
+        )
+        assertEquals(0L, sanitizedNoCopy and ObjectPermissionsLogic.PERM_COPY)
+        assertTrue((sanitizedNoCopy and ObjectPermissionsLogic.PERM_TRANSFER) != 0L)
+    }
+
+    @Test
+    fun sanitizeTaskItemGroupAndEveryoneMasksClampStrictlyToOwnerMask() {
+        val ownerModOnly = ObjectPermissionsLogic.PERM_MODIFY or ObjectPermissionsLogic.PERM_TRANSFER
+        val groupMask = ObjectPermissionsLogic.sanitizeTaskItemGroupMask(ownerModOnly, shareWithGroup = true)
+        assertEquals(ObjectPermissionsLogic.PERM_MODIFY, groupMask)
+        assertEquals(0L, groupMask and ownerModOnly.inv())
+
+        val everyoneMask = ObjectPermissionsLogic.sanitizeTaskItemEveryoneMask(ownerModOnly, allowCopy = true)
+        assertEquals(0L, everyoneMask)
+
+        val ownerCopy = ObjectPermissionsLogic.PERM_COPY or ObjectPermissionsLogic.PERM_MODIFY
+        val everyoneCopy = ObjectPermissionsLogic.sanitizeTaskItemEveryoneMask(ownerCopy, allowCopy = true)
+        assertEquals(ObjectPermissionsLogic.PERM_COPY, everyoneCopy)
+    }
 }

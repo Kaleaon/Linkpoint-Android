@@ -210,6 +210,10 @@ class AppearanceDraftController(
         layerOrder: List<UUID?>? = null,
     ): BodyShapeEditorState = updateAndReturnLocked { it.onActiveLayerSelected(slot, itemId, layerOrder) }
 
+    fun onWornLayerOrdersChanged(
+        updatedOrders: Map<WearableType, List<UUID?>>,
+    ): BodyShapeEditorState = updateAndReturnLocked { it.onWornLayerOrdersChanged(updatedOrders) }
+
     fun onWearableLoading(slot: WearableType, itemId: UUID? = null) {
         updateLocked { it.onWearableLoading(slot, itemId) }
     }
@@ -234,6 +238,23 @@ class AppearanceDraftController(
         itemId: UUID? = null,
     ) {
         updateLocked { it.onWearableEdited(slot, nextWearable, nextParams, itemId) }
+    }
+
+    fun onWearableTintChanged(
+        slot: WearableType,
+        red: Float,
+        green: Float,
+        blue: Float,
+        itemId: UUID? = null,
+    ): BodyShapeEditorState = updateAndReturnLocked {
+        it.onWearableTintChanged(slot, red, green, blue, itemId)
+    }
+
+    fun onResetWearableTint(
+        slot: WearableType,
+        itemId: UUID? = null,
+    ): BodyShapeEditorState = updateAndReturnLocked {
+        it.onResetWearableTint(slot, itemId)
     }
 
     fun onWearableSaved(

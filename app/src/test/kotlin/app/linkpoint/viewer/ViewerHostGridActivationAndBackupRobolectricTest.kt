@@ -4,6 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationTriggerType
@@ -17,10 +18,19 @@ import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.addCustomGrid
+import app.linkpoint.viewer.data.chatTranslationAutoThreadIds
+import app.linkpoint.viewer.data.importSettingsBackup
+import app.linkpoint.viewer.data.resetSettingsCategories
+import app.linkpoint.viewer.data.restoreSettingsRollback
+import app.linkpoint.viewer.data.saveAvatarOverrides
+import app.linkpoint.viewer.data.saveChatTranslationAutoThreadIds
+import app.linkpoint.viewer.data.saveContacts
+import app.linkpoint.viewer.data.saveGroupChatMuteRules
+import app.linkpoint.viewer.data.saveRlvaTrustedOwners
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -54,11 +64,16 @@ class ViewerHostGridActivationAndBackupRobolectricTest {
 
     private fun awaitGridCacheIdleBlocking(host: ViewerHost) {
         val done = CompletableDeferred<Unit>()
-        val _ = CoroutineScope(Dispatchers.IO).launch {
-            host.awaitGridCacheIdle()
-            done.complete(Unit)
+        val scope = liveIoTestScope()
+        try {
+            val _ = scope.launch {
+                host.awaitGridCacheIdle()
+                val _ = done.complete(Unit)
+            }
+            runBlocking { withTimeout(10_000L) { done.await() } }
+        } finally {
+            scope.cancel()
         }
-        runBlocking { withTimeout(10_000L) { done.await() } }
     }
 
     private fun awaitActiveGridCacheKey(host: ViewerHost, expectedScope: String) {

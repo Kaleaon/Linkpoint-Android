@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.model.BulkContentPermissionsProgress
+import app.linkpoint.core.model.BulkContentPermissionsResult
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.PathfindingLinkset
@@ -114,10 +116,35 @@ interface BuildMutationBackend {
         onError: (String) -> Unit = {},
     ): Boolean
 
+    fun rezFoliage(
+        pcode: Int,
+        speciesId: Int?,
+        onError: (String) -> Unit = {},
+    ): Boolean
+
     fun duplicateObject(
         localId: Long,
         onError: (String) -> Unit = {},
     ): Boolean
+
+    fun duplicateObjects(
+        localIds: List<Long>,
+        onError: (String) -> Unit = {},
+    ): Boolean = localIds.firstOrNull()?.let { duplicateObject(it, onError) } ?: false
+
+    fun duplicateObjectsOnRay(
+        localIds: List<Long>,
+        rayStart: Vec3,
+        rayEnd: Vec3,
+        rayTargetId: UUID? = null,
+        surfaceNormal: Vec3? = null,
+        bypassRaycast: Boolean = false,
+        rayEndIsIntersection: Boolean = false,
+        copyCenters: Boolean = false,
+        copyRotates: Boolean = false,
+        dupFlags: Long = 0L,
+        onError: (String) -> Unit = {},
+    ): Boolean = false
 
     fun deleteObject(
         localId: Long,
@@ -400,4 +427,15 @@ interface BuildMutationBackend {
         desiredNextOwnerMask: Long,
         onError: (String) -> Unit = {},
     ): Boolean
+
+    suspend fun bulkUpdateTaskInventoryPermissions(
+        selectedLocalId: Long,
+        includeLinkset: Boolean,
+        assetTypes: Set<Int>,
+        desiredNextOwnerMask: Long,
+        shareWithGroup: Boolean,
+        allowEveryoneCopy: Boolean,
+        onProgress: (BulkContentPermissionsProgress) -> Unit = {},
+        onError: (String) -> Unit = {},
+    ): BulkContentPermissionsResult?
 }

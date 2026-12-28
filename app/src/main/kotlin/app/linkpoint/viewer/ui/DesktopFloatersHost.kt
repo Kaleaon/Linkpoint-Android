@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,8 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -105,46 +104,6 @@ internal fun resolveDesktopScreenMode(screenId: String): DesktopScreenMode = whe
     "world_3d", "world" -> DesktopScreenMode.BASE_WORLD
     in DESKTOP_MODAL_OVERLAY_IDS -> DesktopScreenMode.MODAL_OVERLAY
     else -> DesktopScreenMode.FLOATER
-}
-
-/** Maps a shell [NavDestination] to its corresponding `LpLayoutModel` desktop floater panel ID. */
-internal fun NavDestination.toDesktopFloaterPanelId(): String? = when (this) {
-    NavDestination.CHAT -> "chat"
-    NavDestination.FRIENDS -> "friends"
-    NavDestination.RADAR -> "radar"
-    NavDestination.MAP -> "map"
-    NavDestination.INVENTORY -> "inventory"
-    NavDestination.OUTFITS -> "outfits"
-    NavDestination.OBJECTS -> "objects"
-    NavDestination.PARCEL -> "parcel"
-    NavDestination.TRANSACTIONS -> "transactions"
-    NavDestination.MUTE_LIST -> "mute_list"
-    NavDestination.WORLD, NavDestination.MORE -> null
-}
-
-/**
- * Maps a `More` subscreen route key (such as `"SETTINGS"`, `"AREA_SEARCH"`, or `"CACHE"`) to its
- * dedicated desktop floater panel ID, or returns `null` when it should open inside the desktop
- * `More` modal overlay.
- */
-internal fun resolveDesktopFloaterPanelIdForMoreScreen(moreScreen: String): String? = when (moreScreen.trim().uppercase()) {
-    "INVENTORY" -> "inventory"
-    "OUTFITS" -> "outfits"
-    "TELEPORT" -> "teleport"
-    "AREA_SEARCH", "OBJECTS" -> "objects"
-    "PARCEL" -> "parcel"
-    "GROUPS" -> "groups"
-    "NOTICES" -> "notices"
-    "PROFILE" -> "profile"
-    "GRID_SEARCH", "SEARCH" -> "search"
-    "TRANSACTIONS" -> "transactions"
-    "MUTE_LIST" -> "mute_list"
-    "SETTINGS" -> "settings"
-    "CACHE" -> "cache"
-    "DIAGNOSTICS" -> "diagnostics"
-    "LOCAL_GRID", "OFFLINE_GRID" -> "offline_grid"
-    "GRID_CONSOLE" -> "grid_console"
-    else -> null
 }
 
 /**
@@ -262,6 +221,7 @@ internal fun DesktopFloatersHost(
     activeModalTitle: String? = null,
     onDismissModal: (() -> Unit)? = null,
     modalContent: (@Composable () -> Unit)? = null,
+    desktopCameraHudOverlay: (@Composable BoxScope.() -> Unit)? = null,
     panelContentOverride: (@Composable (String) -> Unit)? = null,
     onDesktopFloaterFocusChanged: ((Boolean) -> Unit)? = null,
     onDesktopModalOverlayOpenChanged: ((Boolean) -> Unit)? = null,
@@ -595,7 +555,7 @@ internal fun DesktopFloatersHost(
                                 val panelTitle = desktopFloaterTitle(panelDef)
                                 ThemedHudChip(
                                     label = panelTitle,
-                                    icon = Icons.Filled.OpenInFull,
+                                    icon = LinkpointIcons.Action.OpenExternal,
                                     onClick = {
                                         performUiAudio(UiInteractionSound.DRAWER_OPEN)
                                         host.unminimiseLayoutPanel(panelDef.id)
@@ -655,6 +615,20 @@ internal fun DesktopFloatersHost(
             }
         }
 
+        if (!layoutState.zen && desktopCameraHudOverlay != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(remainingSafeAreaInsets)
+                    .padding(shellOverlayInsets)
+                    .consumeWindowInsets(shellOverlayWindowInsets)
+                    .consumeWindowInsets(safeAreaInsets)
+                    .testTag("desktop_camera_hud_overlay"),
+            ) {
+                desktopCameraHudOverlay()
+            }
+        }
+
         if (activeModalTitle != null && onDismissModal != null && modalContent != null) {
             DesktopModalOverlayDialog(
                 title = activeModalTitle,
@@ -681,6 +655,7 @@ internal fun DesktopModalOverlayDialog(
         closeContentDescription = stringResource(R.string.desktop_floater_modal_close_cd),
         scrollableBody = false,
         maxWidth = 720.dp,
+        applyReadingMeasure = false,
         modifier = modifier.testTag("desktop_modal_overlay_dialog"),
     ) {
         Box(
@@ -904,7 +879,13 @@ private fun DesktopFloaterWorldAndSocialContent(
 
         DesktopFloaterContentTarget.RADAR -> RadarScreen(host)
 
-        DesktopFloaterContentTarget.MAP -> MapScreen(host)
+        DesktopFloaterContentTarget.MAP -> MapScreen(
+            host = host,
+            onOpenMaturitySettings = {
+                host.openSettingsRequested.value = false
+                host.floatLayoutPanel("settings")
+            },
+        )
 
         DesktopFloaterContentTarget.TELEPORT -> TeleportScreen(
             host = host,
@@ -932,7 +913,14 @@ private fun DesktopFloaterAvatarAndEconomyContent(
 
         DesktopFloaterContentTarget.OUTFITS -> OutfitsAppearanceScreen(host)
 
-        DesktopFloaterContentTarget.PROFILE -> ProfileScreen(host)
+        DesktopFloaterContentTarget.PROFILE -> {
+            val activeProfileTarget by host.profileTarget.collectAsStateWithLifecycle()
+            ProfileScreen(
+                host = host,
+                targetId = activeProfileTarget?.first,
+                targetName = activeProfileTarget?.second,
+            )
+        }
 
         DesktopFloaterContentTarget.OBJECTS -> Box(Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing)) { AreaSearchPanel(host = host) }
 
@@ -952,10 +940,7 @@ private fun DesktopFloaterSystemAndToolsContent(
     target: DesktopFloaterContentTarget,
 ) {
     when (target) {
-        DesktopFloaterContentTarget.SETTINGS -> SettingsScreen(
-            host = host,
-            onOpenBugReports = { host.floatLayoutPanel("diagnostics") },
-        )
+        DesktopFloaterContentTarget.SETTINGS -> DesktopSettingsFloaterRouter(host = host)
 
         DesktopFloaterContentTarget.CACHE -> CacheScreen(host)
 
@@ -972,7 +957,26 @@ private fun DesktopFloaterSystemAndToolsContent(
                 .fillMaxSize()
                 .padding(PaddingValues(LocalLinkpointDensity.current.cardPadding)),
         ) {
-            MoreScreen(host = host, returnDestination = null, onReturnToDestination = {})
+            MoreScreen(
+                host = host,
+                returnDestination = null,
+                onReturnToDestination = {},
+                onSelectNavDestination = { destination ->
+                    openDesktopMoreFallbackDestination(destination = destination, host = host)
+                },
+            )
         }
     }
+}
+
+internal fun openDesktopMoreFallbackDestination(
+    destination: NavDestination,
+    host: ViewerHost,
+) {
+    val floaterId = destination.toDesktopFloaterPanelId() ?: return
+    openDesktopFloaterInWorkspace(
+        floaterId = floaterId,
+        host = host,
+        onPinWorldDestination = {},
+    )
 }

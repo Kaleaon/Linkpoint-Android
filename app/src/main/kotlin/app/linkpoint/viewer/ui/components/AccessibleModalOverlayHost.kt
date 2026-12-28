@@ -139,15 +139,23 @@ fun AccessibleModalOverlayHost(
                     focusKey = focusKey,
                 )
 
-                val showModalSoftKeyBar = LocalKeypadMode.current.isKeypadActive && !rememberImeVisible()
+                val imeVisible = rememberImeVisible()
+                val showModalSoftKeyBar = LocalKeypadMode.current.isKeypadActive && !imeVisible
                 val overlayView = LocalView.current
                 Box(
                     modifier = modifier
                         .fillMaxSize()
                         .then(if (overlayTestTag != null) Modifier.testTag(overlayTestTag) else Modifier)
                         .accessibleOverlayPane(paneTitle)
+                        // ui-audio-primitive: modal overlay host primitive dispatches transition close audio via handleDismiss
                         .onPreviewKeyEvent { keyEvent ->
-                            if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = overlayView) == true) {
+                            if (
+                                softKeyRegistry?.dispatchComposeKeyEvent(
+                                    keyEvent,
+                                    focusedView = overlayView,
+                                    isImeVisible = imeVisible,
+                                ) == true
+                            ) {
                                 true
                             } else if (isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
                                 dpadCaptureCoordinator.tryExitActiveCapture()

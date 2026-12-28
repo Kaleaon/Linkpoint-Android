@@ -1,7 +1,6 @@
 package app.linkpoint.wear.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -10,16 +9,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.lazy.AutoCenteringParams
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
-import androidx.wear.compose.foundation.lazy.ScalingLazyListState
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TitleCard
+import androidx.wear.compose.material3.lazy.rememberTransformationSpec
+import androidx.wear.compose.material3.lazy.transformedHeight
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearRoutineRunState
 import app.linkpoint.core.wear.WearRoutinesSnapshot
@@ -28,9 +28,9 @@ import app.linkpoint.wear.R
 @Composable
 internal fun WearRoutinesScreen(
     routinesSnapshot: WearRoutinesSnapshot,
-    listState: ScalingLazyListState,
+    listState: TransformingLazyColumnState,
     isSending: Boolean,
-    feedbackBanner: @Composable () -> Unit,
+    feedbackBanner: (@Composable (Modifier, SurfaceTransformation?) -> Unit)?,
     onRunRoutine: (WearCommand.RunQuickRoutine) -> Unit,
     onStopRoutine: () -> Unit,
     onBack: () -> Unit,
@@ -38,28 +38,39 @@ internal fun WearRoutinesScreen(
 ) {
     val norm = routinesSnapshot.normalized()
     val isRunning = norm.runState == WearRoutineRunState.RUNNING
+    val palette = LocalWearStatusColors.current
+    val transformationSpec = rememberTransformationSpec()
 
-    ScalingLazyColumn(
+    TransformingLazyColumn(
         modifier = modifier
             .fillMaxSize()
             .testTag(WearCompanionTestTags.ROUTINES_LIST),
         state = listState,
-        autoCentering = AutoCenteringParams(itemIndex = 0),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
-            ListHeader {
+            ListHeader(
+                modifier = Modifier.transformedHeight(this, transformationSpec),
+                transformation = SurfaceTransformation(transformationSpec),
+            ) {
                 Text(
                     text = stringResource(R.string.wear_routines_title),
-                    color = WearStatusPalette.TextPrimary,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
 
-        item { feedbackBanner() }
+        if (feedbackBanner != null) {
+            item {
+                feedbackBanner(
+                    Modifier.transformedHeight(this, transformationSpec),
+                    SurfaceTransformation(transformationSpec),
+                )
+            }
+        }
 
         if (norm.runState != WearRoutineRunState.IDLE) {
             item {
@@ -81,23 +92,24 @@ internal fun WearRoutinesScreen(
                 val statusColor = when (norm.runState) {
                     WearRoutineRunState.RUNNING,
                     WearRoutineRunState.COMPLETED,
-                    -> WearStatusPalette.Online
+                    -> palette.online
 
-                    WearRoutineRunState.CANCELLED -> WearStatusPalette.Away
+                    WearRoutineRunState.CANCELLED -> palette.away
 
-                    WearRoutineRunState.FAILED -> WearStatusPalette.Error
+                    WearRoutineRunState.FAILED -> palette.error
 
-                    WearRoutineRunState.IDLE -> WearStatusPalette.TextSecondary
+                    WearRoutineRunState.IDLE -> palette.textSecondary
                 }
                 TitleCard(
                     onClick = {},
                     enabled = false,
                     colors = CardDefaults.cardColors(
-                        containerColor = WearStatusPalette.CardSurface,
-                        contentColor = WearStatusPalette.TextSecondary,
-                        titleColor = WearStatusPalette.TextPrimary,
+                        containerColor = palette.cardSurface,
+                        contentColor = palette.textSecondary,
+                        titleColor = palette.textPrimary,
                         timeColor = statusColor,
                     ),
+                    transformation = SurfaceTransformation(transformationSpec),
                     title = {
                         Text(
                             text = norm.activeRoutineName ?: stringResource(R.string.wear_routines_title),
@@ -114,6 +126,7 @@ internal fun WearRoutinesScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
                         .testTag(WearCompanionTestTags.ROUTINES_STATUS_CARD),
                 ) {
                     norm.statusMessage?.let { msg ->
@@ -133,9 +146,10 @@ internal fun WearRoutinesScreen(
                     onClick = onStopRoutine,
                     enabled = !isSending,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = WearStatusPalette.Danger,
-                        contentColor = WearStatusPalette.TextPrimary,
+                        containerColor = palette.danger,
+                        contentColor = palette.onDanger,
                     ),
+                    transformation = SurfaceTransformation(transformationSpec),
                     label = {
                         Text(
                             text = stringResource(R.string.wear_action_stop_routine),
@@ -145,6 +159,7 @@ internal fun WearRoutinesScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
                         .testTag(WearCompanionTestTags.ROUTINES_STOP_CHIP),
                 )
             }
@@ -154,7 +169,7 @@ internal fun WearRoutinesScreen(
             item {
                 Text(
                     text = stringResource(R.string.wear_routines_empty),
-                    color = WearStatusPalette.TextSecondary,
+                    color = palette.textSecondary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -167,6 +182,7 @@ internal fun WearRoutinesScreen(
                     onClick = { onRunRoutine(WearCommand.RunQuickRoutine(routine.id)) },
                     enabled = !isSending && !isRunning,
                     colors = ButtonDefaults.filledTonalButtonColors(),
+                    transformation = SurfaceTransformation(transformationSpec),
                     label = {
                         Text(
                             text = routine.name,
@@ -185,6 +201,7 @@ internal fun WearRoutinesScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
                         .testTag("${WearCompanionTestTags.ROUTINE_ITEM_PREFIX}${routine.id}"),
                 )
             }
@@ -194,6 +211,7 @@ internal fun WearRoutinesScreen(
             WearAudioCompactButton(
                 onClick = onBack,
                 colors = ButtonDefaults.filledTonalButtonColors(),
+                transformation = SurfaceTransformation(transformationSpec),
                 label = {
                     Text(
                         text = stringResource(R.string.wear_action_back),
@@ -203,6 +221,7 @@ internal fun WearRoutinesScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .transformedHeight(this, transformationSpec)
                     .testTag(WearCompanionTestTags.BACK_CHIP),
             )
         }

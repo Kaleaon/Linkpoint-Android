@@ -3,17 +3,18 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,15 +25,11 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.Insets
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridLiveInfo
@@ -127,7 +124,7 @@ data class FormFactorMatrixConfig(
     val palette: PaletteDef = Palettes.ALL.first(),
     val layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     val imeBottomDp: Float = 0f,
-    val checkMidWordWrap: Boolean = viewportWidthDp < 360f,
+    val checkMidWordWrap: Boolean = viewportWidthDp < 360f || fontScale >= 1.5f,
 )
 
 /**
@@ -510,7 +507,7 @@ object CatalogScreenRegistry {
     val BY_ID: Map<String, CatalogScreenEntry> = ENTRIES.associateBy { it.id }
 
     /**
-     * All 21 Android-only screens (`androidUnmodeledScreens` in `canonical-screen-catalog.json`):
+     * All 23 Android-only screens (`androidUnmodeledScreens` in `screen-catalog.json`):
      * 14 [MoreScreen] routes outside the 23 canonical screens plus 7 standalone UI screens.
      */
     val EXTENDED_ENTRIES: List<CatalogScreenEntry> = listOf(
@@ -836,6 +833,17 @@ object CatalogScreenRegistry {
             },
             content = { host -> RecentPeopleScreen(host = host) },
         ),
+        CatalogScreenEntry(
+            id = "debug_settings",
+            displayName = "Debug Settings",
+            tier = "android_only",
+            composableName = "DebugSettingsScreen",
+            primaryRootTag = "debug_settings_screen",
+            primaryControlTags = listOf("debug_settings_search_input"),
+            splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = { host -> DebugSettingsScreen(host = host) },
+        ),
     )
 
     val EXTENDED_BY_ID: Map<String, CatalogScreenEntry> = EXTENDED_ENTRIES.associateBy { it.id }
@@ -901,13 +909,13 @@ object CatalogScreenRegistry {
     )
 
     /**
-     * The 45 catalog screens (23 canonical + 22 Android-only) backed by committed Roborazzi
+     * The 46 catalog screens (23 canonical + 23 Android-only) backed by committed Roborazzi
      * golden PNGs.
      */
     val CATALOG_ENTRIES: List<CatalogScreenEntry> = ENTRIES + EXTENDED_ENTRIES
 
     /**
-     * All 47 matrix entries (23 canonical + 22 extended + 2 supplemental route-state entries).
+     * All 48 matrix entries (23 canonical + 23 extended + 2 supplemental route-state entries).
      */
     val ALL_ENTRIES: List<CatalogScreenEntry> = CATALOG_ENTRIES + TABLET_ROUTE_ENTRIES
 
@@ -1614,24 +1622,9 @@ object CatalogScreenRegistry {
             }
         }
 
-        val hostView = LocalView.current
-        val imeBottomPx = with(baseDensity) { config.imeBottomDp.dp.roundToPx() }
-        DisposableEffect(hostView, imeBottomPx) {
-            if (imeBottomPx > 0) {
-                val insets = WindowInsetsCompat.Builder()
-                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
-                    .build()
-                val _ = ViewCompat.dispatchApplyWindowInsets(hostView, insets)
-            }
-            onDispose {
-                if (imeBottomPx > 0) {
-                    val cleared = WindowInsetsCompat.Builder()
-                        .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
-                        .build()
-                    val _ = ViewCompat.dispatchApplyWindowInsets(hostView, cleared)
-                }
-            }
-        }
+        // Observe WindowInsets.ime so Compose's WindowInsetsHolder attaches its
+        // OnApplyWindowInsetsListener to hostView before tests dispatch synthetic IME insets.
+        val _ = WindowInsets.ime
 
         CompositionLocalProvider(
             LocalDensity provides effectiveDensity,
