@@ -543,6 +543,22 @@ internal fun ViewerSession.requireRlvaCanShare(recipientId: UUID? = null) {
     }
 }
 
+internal fun ViewerSession.requireRlvaCanViewNote() {
+    if (!rlva.canViewNote()) {
+        val msg = "Viewing or editing notecards is blocked by RLVa restrictions."
+        _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaViewNoteRestricted))
+        throw IllegalStateException(msg)
+    }
+}
+
+internal fun ViewerSession.requireRlvaCanViewScript() {
+    if (!rlva.canViewScript()) {
+        val msg = "Viewing or editing scripts is blocked by RLVa restrictions."
+        _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaViewScriptRestricted))
+        throw IllegalStateException(msg)
+    }
+}
+
 /**
  * Send an outbound inventory offer (`ImDialog.INVENTORY_OFFERED`) for a single transferable item
  * to [recipientId], matching Official Viewer `llgiveinventory.cpp`.

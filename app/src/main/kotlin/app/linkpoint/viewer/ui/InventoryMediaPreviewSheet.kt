@@ -410,7 +410,7 @@ internal fun InventoryMediaPreviewSheet(
                         activeLocalAnimAvatarId = null
                     }
                     host.animations.request(validAssetId)
-                    host.session.sendAnimations(listOf(validAssetId to true))
+                    host.session.sendOneShotAnimation(validAssetId)
                     activeWorldAnimId = validAssetId
                     transientNotice = PreviewPlaybackNotice.WORLD_ANIMATION
                 }
