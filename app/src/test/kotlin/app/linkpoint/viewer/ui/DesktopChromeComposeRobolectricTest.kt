@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -6745,7 +6746,7 @@ class DesktopChromeComposeRobolectricTest {
             Triple(LayoutPacks.POLISHED, Palettes.byKey("material_design_dark"), 12.dp),
             Triple(LayoutPacks.PSP_XMB, Palettes.byKey("xmb_wave"), 8.dp),
         )
-        var caseIndex by mutableStateOf(0)
+        var caseIndex by mutableIntStateOf(0)
         var glassEnabled by mutableStateOf(true)
         var capturedOverlayInsetsTop = (-1).dp
         var capturedOverlayInsetsBottom = (-1).dp
@@ -7237,8 +7238,8 @@ class DesktopChromeComposeRobolectricTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun desktopMenuButtonsRow_activationNonceFocusesHeaderAndTogglesRelease_andEscapeReleasesClosedHeaderFocus() {
-        var activationNonce by mutableStateOf(0)
-        var releaseCount by mutableStateOf(0)
+        var activationNonce by mutableIntStateOf(0)
+        var releaseCount by mutableIntStateOf(0)
 
         composeRule.setContent {
             LinkpointTheme(

@@ -39,6 +39,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -66,10 +67,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -297,7 +298,11 @@ private fun radiansToDegrees(rad: Float): Float = (rad * 180.0 / PI).toFloat()
 
 private fun degreesToRadians(deg: Float): Float = (deg * PI / 180.0).toFloat()
 
-private fun formatUvNumber(value: Float, decimals: Int = 2): String = String.format(Locale.ROOT, "%.${decimals}f", value)
+private fun formatUvNumber(
+    value: Float,
+    locale: Locale,
+    decimals: Int = 2,
+): String = LocaleFormatters.formatTrimmedDecimal(value.toDouble(), maxDecimals = decimals, locale = locale)
 
 /**
  * Standalone Inventory PBR Material Editor (`AT_MATERIAL = 57`, `IT_MATERIAL = 26`).
@@ -609,6 +614,7 @@ internal fun MaterialEditorContent(
     }
 
     val paneTitle = stringResource(R.string.material_editor_title)
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     ThemedModalDialog(
         onDismissRequest = requestClose,
         paneTitle = paneTitle,
@@ -768,20 +774,14 @@ internal fun MaterialEditorContent(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .padding(density.sectionSpacing)
                             .testTag("material_editor_loading"),
-                        contentAlignment = Alignment.Center,
+                        contentAlignment = Alignment.TopStart,
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                        ) {
-                            ThemedCircularProgressIndicator()
-                            Text(
-                                text = stringResource(R.string.material_editor_loading),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
+                        SkeletonDetail(
+                            contentDescription = stringResource(R.string.material_editor_loading),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 } else if (loadError != null) {
                     Box(
@@ -897,6 +897,7 @@ internal fun MaterialEditorContent(
                             selectedSlot = selectedUvSlot,
                             onSelectSlot = { selectedUvSlot = it },
                             enabled = isEditable && !saving,
+                            activeLocale = activeLocale,
                             textInputModifier = textInputModifier,
                             onDraftChange = onDraftChange,
                         )
@@ -1556,22 +1557,23 @@ private fun MaterialUvTransformsCard(
     onDraftChange: (MaterialEditorDraft) -> Unit,
     modifier: Modifier = Modifier,
     textInputModifier: Modifier = Modifier,
+    activeLocale: Locale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale(),
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val currentTransform = draft.transformFor(selectedSlot.slot)
-    var repeatUText by remember(selectedSlot, currentTransform.scaleU) {
-        mutableStateOf(formatUvNumber(currentTransform.scaleU))
+    var repeatUText by remember(selectedSlot, currentTransform.scaleU, activeLocale) {
+        mutableStateOf(formatUvNumber(currentTransform.scaleU, locale = activeLocale))
     }
-    var repeatVText by remember(selectedSlot, currentTransform.scaleV) {
-        mutableStateOf(formatUvNumber(currentTransform.scaleV))
+    var repeatVText by remember(selectedSlot, currentTransform.scaleV, activeLocale) {
+        mutableStateOf(formatUvNumber(currentTransform.scaleV, locale = activeLocale))
     }
-    var offsetUText by remember(selectedSlot, currentTransform.offsetU) {
-        mutableStateOf(formatUvNumber(currentTransform.offsetU))
+    var offsetUText by remember(selectedSlot, currentTransform.offsetU, activeLocale) {
+        mutableStateOf(formatUvNumber(currentTransform.offsetU, locale = activeLocale))
     }
-    var offsetVText by remember(selectedSlot, currentTransform.offsetV) {
-        mutableStateOf(formatUvNumber(currentTransform.offsetV))
+    var offsetVText by remember(selectedSlot, currentTransform.offsetV, activeLocale) {
+        mutableStateOf(formatUvNumber(currentTransform.offsetV, locale = activeLocale))
     }
     var rotationText by remember(selectedSlot, currentTransform.rotation) {
         mutableStateOf(radiansToDegrees(currentTransform.rotation).roundToInt().toString())
@@ -1642,7 +1644,7 @@ private fun MaterialUvTransformsCard(
                             value = repeatUText,
                             onValueChange = { raw ->
                                 repeatUText = raw
-                                raw.toFloatOrNull()?.takeIf { it.isFinite() }?.let { v ->
+                                LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { v ->
                                     onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(scaleU = v)))
                                 }
                             },
@@ -1659,7 +1661,7 @@ private fun MaterialUvTransformsCard(
                             value = repeatVText,
                             onValueChange = { raw ->
                                 repeatVText = raw
-                                raw.toFloatOrNull()?.takeIf { it.isFinite() }?.let { v ->
+                                LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { v ->
                                     onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(scaleV = v)))
                                 }
                             },
@@ -1682,7 +1684,7 @@ private fun MaterialUvTransformsCard(
                             value = offsetUText,
                             onValueChange = { raw ->
                                 offsetUText = raw
-                                raw.toFloatOrNull()?.takeIf { it.isFinite() }?.let { v ->
+                                LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { v ->
                                     onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(offsetU = v)))
                                 }
                             },
@@ -1699,7 +1701,7 @@ private fun MaterialUvTransformsCard(
                             value = offsetVText,
                             onValueChange = { raw ->
                                 offsetVText = raw
-                                raw.toFloatOrNull()?.takeIf { it.isFinite() }?.let { v ->
+                                LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { v ->
                                     onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(offsetV = v)))
                                 }
                             },
@@ -1718,7 +1720,7 @@ private fun MaterialUvTransformsCard(
                         value = rotationText,
                         onValueChange = { raw ->
                             rotationText = raw
-                            raw.toFloatOrNull()?.takeIf { it.isFinite() }?.let { deg ->
+                            LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { deg ->
                                 onDraftChange(
                                     draft.withTransform(
                                         selectedSlot.slot,
