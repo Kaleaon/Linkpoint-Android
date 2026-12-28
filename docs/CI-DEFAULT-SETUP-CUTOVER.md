@@ -1,0 +1,181 @@
+# Cutover Runbook: Replacing GitHub Default Setup with Repository Workflows
+
+## Why administrator action is required
+
+Adding `.github/workflows/codeql.yml` and `.github/workflows/dependency-submission.yml` to `main` **does not** automatically disable GitHub's managed dynamic workflows:
+
+- `dynamic/github-code-scanning/codeql` (CodeQL Default Setup)
+- `dynamic/dependency-graph/auto-submission` (Automatic Dependency Submission)
+
+Without an explicit repository-settings cutover by a repository administrator, GitHub continues scheduling those unmanaged `dynamic/*` runs alongside the new repository workflows—recreating runner starvation (previously 914 queued runs and 6/6 runners occupied) and non-main `Linux-jdk21-temurin-gradle-*` cache bloat (previously 4,242 MiB across 9 non-main caches).
+
+## Prerequisites
+
+1. The pull request adding `.github/workflows/codeql.yml` and `.github/workflows/dependency-submission.yml` is merged into `main`.
+2. You have **Admin** access to `Kaleaon/Linkpoint-Android` (and an authenticated `gh` CLI session with `repo` / `security_events` / `workflow` scopes for CLI steps).
+
+---
+
+## Step 1: Switch Code Scanning from Default Setup to Advanced Setup
+
+Switching from Default Setup to Advanced Setup stops `dynamic/github-code-scanning/codeql` while preserving existing Code Scanning alerts and SARIF ingestion from `.github/workflows/codeql.yml`.
+
+### Option A — GitHub Web UI
+
+1. Open **Settings → Code security → Code scanning → CodeQL analysis** (on older GitHub navigation layouts: **Settings → Code security and analysis → Code scanning → CodeQL analysis**) in `Kaleaon/Linkpoint-Android`.
+2. Click the **`...`** menu next to **CodeQL analysis** and select **Switch to advanced** (or **Disable** Default Setup if already prompted).
+3. Confirm that Default Setup shows as **Not configured** / **Advanced** and that `.github/workflows/codeql.yml` is listed as the active CodeQL workflow.
+
+### Option B — GitHub REST API (`gh api`)
+
+```sh
+# Disable CodeQL Default Setup (switches repository to Advanced Setup):
+gh api \
+  --method PATCH \
+  -H "Accept: application/vnd.github+json" \
+  repos/Kaleaon/Linkpoint-Android/code-scanning/default-setup \
+  -f state=not-configured
+
+# Verify state is now "not-configured":
+gh api \
+  -H "Accept: application/vnd.github+json" \
+  repos/Kaleaon/Linkpoint-Android/code-scanning/default-setup \
+  --jq '{state, updated_at, languages}'
+```
+
+---
+
+## Step 2: Disable Automatic Dependency Submission
+
+Disabling Automatic Dependency Submission stops `dynamic/dependency-graph/auto-submission` while keeping the Dependency Graph and Dependabot alerts fed by `.github/workflows/dependency-submission.yml`.
+
+> **Note:** GitHub does not currently expose a separate public REST endpoint to toggle **Automatic dependency submission** independently of the web UI, so this toggle must be changed in GitHub Settings.
+
+1. Open **Settings → Code security → Dependency graph → Automatic dependency submission** (on older GitHub navigation layouts: **Settings → Code security and analysis → Dependency graph → Automatic dependency submission**) in `Kaleaon/Linkpoint-Android`.
+2. Click **Disable** next to **Automatic dependency submission**.
+3. Keep **Dependency graph** and **Dependabot alerts / security updates** **Enabled** so snapshots uploaded by `.github/workflows/dependency-submission.yml` continue powering vulnerability alerts.
+
+---
+
+## Step 3: Drain Stale Queued and In-Progress `dynamic/*` Runs
+
+After toggling both settings off, existing queued `dynamic/*` runs remain in the Actions queue until cancelled. Drain them immediately so `ci.yml`, `pr-audit.yml`, `prune-actions-caches.yml`, `publish.yml`, and `branch-hygiene.yml` recover right away.
+
+### Option A — Manual `workflow_dispatch` Queue-Drain Workflow (Recommended)
+
+Use `.github/workflows/drain-dynamic-runs.yml` (backed by `tools/ci/drain_dynamic_runs.py`). It triggers **only** on `workflow_dispatch`, defaults to `dry_run: true`, and cancels **only** queued runs whose path starts with `dynamic/` (never cancelling repository workflows under `.github/workflows/`):
+
+1. **Preview matching queued `dynamic/*` run IDs (`dry_run: true`):**
+   - **GitHub Web UI:** Open **Actions → Drain Dynamic Workflow Runs → Run workflow** on `main`, leave `dry_run` checked (`true`), set `min_queued_threshold` to `0` (to preview all queued `dynamic/*` runs) or keep `10`, and click **Run workflow**. Inspect `GITHUB_STEP_SUMMARY` for the run-ID preview.
+   - **GitHub CLI (`gh`):**
+     ```sh
+     gh workflow run drain-dynamic-runs.yml \
+       --repo Kaleaon/Linkpoint-Android \
+       --ref main \
+       -f dry_run=true \
+       -f min_queued_threshold=0
+     ```
+2. **Execute queue cancellation (`dry_run: false`):**
+   - **GitHub Web UI:** Re-run **Actions → Drain Dynamic Workflow Runs → Run workflow** on `main`, uncheck `dry_run` (`false`), set `min_queued_threshold` to `0` (or your desired minimum threshold), and click **Run workflow**.
+   - **GitHub CLI (`gh`):**
+     ```sh
+     gh workflow run drain-dynamic-runs.yml \
+       --repo Kaleaon/Linkpoint-Android \
+       --ref main \
+       -f dry_run=false \
+       -f min_queued_threshold=0
+     ```
+   - Optional: pass `-f workflow_path=dynamic/dependency-graph/auto-submission` or `-f workflow_path=dynamic/github-code-scanning/codeql` to target a single dynamic workflow.
+
+### Option B — Direct GitHub CLI (`gh api`) Fallback (Queued & In-Progress)
+
+```sh
+# 1. Inspect current queued and in-progress dynamic runs (read-only preview):
+for status in queued in_progress; do
+  echo "=== ${status} dynamic/* runs ==="
+  gh api --paginate \
+    "repos/Kaleaon/Linkpoint-Android/actions/runs?status=${status}&per_page=100" \
+    --jq '.workflow_runs[] | select(.path | startswith("dynamic/")) | [.id, .status, .path, .head_branch, .created_at] | @tsv'
+done
+
+# 2. Cancel all queued and in-progress dynamic/* runs:
+for status in queued in_progress; do
+  gh api --paginate \
+    "repos/Kaleaon/Linkpoint-Android/actions/runs?status=${status}&per_page=100" \
+    --jq '.workflow_runs[] | select(.path | startswith("dynamic/")) | .id' \
+  | while read -r run_id; do
+      [ -z "${run_id}" ] && continue
+      echo "Cancelling dynamic run ${run_id} (${status})..."
+      gh api --method POST "repos/Kaleaon/Linkpoint-Android/actions/runs/${run_id}/cancel" >/dev/null || true
+    done
+done
+```
+
+---
+
+## Step 4: Prune Stale Non-Main `*-temurin-gradle-*` Caches & Run the Drift Check
+
+`tools/ci/prune_actions_caches.py` enforces the 7,168 MiB cache budget, deletes non-main `*-temurin-gradle-*` caches created by `dynamic/dependency-graph/auto-submission`, and supports an automated drift check (`--check-legacy-auto-submission`, `--fail-on-legacy-auto-submission`, and `--non-main-temurin-drift-mib`, default `512` MiB). Cache pruning always executes first so active drift never blocks emergency cache cleanup. Trigger it once the queue drains (or run it locally):
+
+```sh
+# Option A: Dispatch the repository cache-pruning workflow on main:
+gh workflow run prune-actions-caches.yml --repo Kaleaon/Linkpoint-Android --ref main -f dry_run=false
+
+# Option B: Preview pruning and drift status locally (warn-only, no deletions):
+python3 tools/ci/prune_actions_caches.py --repo Kaleaon/Linkpoint-Android --dry-run --check-legacy-auto-submission
+
+# Option C: Prune locally and fail if dynamic/dependency-graph/auto-submission is still active
+# or pruned non-main-temurin-gradle caches exceed the MiB threshold:
+python3 tools/ci/prune_actions_caches.py --repo Kaleaon/Linkpoint-Android --check-legacy-auto-submission --fail-on-legacy-auto-submission
+```
+
+---
+
+## Step 5: Verify Both Replacement Workflows & Post-Cutover Telemetry
+
+1. **Smoke-test both new workflows on `main`:**
+
+   ```sh
+   gh workflow run codeql.yml --repo Kaleaon/Linkpoint-Android --ref main
+   gh workflow run dependency-submission.yml --repo Kaleaon/Linkpoint-Android --ref main
+   ```
+
+   Confirm:
+   - `CodeQL` completes across `java-kotlin`, `python`, and `actions` and uploads SARIF under **Security → Code scanning**.
+   - `Dependency Submission` completes and updates **Insights → Dependency graph**.
+
+2. **Confirm zero active or queued `dynamic/*` runs:**
+
+   ```sh
+   gh api --paginate "repos/Kaleaon/Linkpoint-Android/actions/runs?status=queued&per_page=100" \
+     --jq '[.workflow_runs[] | select(.path | startswith("dynamic/"))] | length'
+   gh api --paginate "repos/Kaleaon/Linkpoint-Android/actions/runs?status=in_progress&per_page=100" \
+     --jq '[.workflow_runs[] | select(.path | startswith("dynamic/"))] | length'
+   ```
+
+   Both commands should return `0`.
+
+3. **Confirm queue health and cache budget:**
+
+   ```sh
+   # Total queued workflow runs (target: < 20 during normal merge bursts):
+   gh api "repos/Kaleaon/Linkpoint-Android/actions/runs?status=queued&per_page=1" --jq '.total_count'
+
+   # Actions cache usage (target: < 7,168 MiB total, 0 MiB non-main *-temurin-gradle-*):
+   gh api "repos/Kaleaon/Linkpoint-Android/actions/cache/usage" --jq '{active_caches_count, active_caches_size_mib: ((.active_caches_size_in_bytes / 1048576) | floor)}'
+   ```
+
+4. **Confirm core & scheduled workflows are completing (including dual-workflow & queue-saturation telemetry):**
+   - `.github/workflows/ci.yml` completes on `main` pushes and ready pull requests instead of cancelling in a backlog.
+   - `.github/workflows/pr-audit.yml`, `.github/workflows/prune-actions-caches.yml`, `.github/workflows/publish.yml`, and `.github/workflows/branch-hygiene.yml` start within 15 minutes of schedule.
+   - `.github/workflows/prune-actions-caches.yml` passes its hourly `--check-legacy-auto-submission --fail-on-legacy-auto-submission` drift check and reports **both** `dynamic/dependency-graph/auto-submission` and `dynamic/github-code-scanning/codeql` as disabled/not found, `0` queued `dynamic/*` runs, and `0.0 MiB` of `non-main-temurin-gradle` caches in `GITHUB_STEP_SUMMARY`. If either Default Setup workflow is ever re-enabled, the hourly run still prunes stale caches first, prints these cutover steps in `GITHUB_STEP_SUMMARY`, and fails to alert maintainers.
+   - `.github/workflows/pr-audit.yml` reports `OK` in its **Actions Queue Health (`dynamic/*` Workflows)** `GITHUB_STEP_SUMMARY` section (and surfaces a non-blocking `WARNING` banner linking back to this runbook whenever queued `dynamic/*` runs exceed the warning threshold, default `10`).
+
+---
+
+## Rollback
+
+If an unexpected issue requires temporarily reverting to GitHub Default Setup:
+
+1. Disable `.github/workflows/codeql.yml` and/or `.github/workflows/dependency-submission.yml` in the **Actions** tab (or revert the PR on `main`).
+2. Re-enable **CodeQL Default Setup** and/or **Automatic dependency submission** under **Settings → Code security**.

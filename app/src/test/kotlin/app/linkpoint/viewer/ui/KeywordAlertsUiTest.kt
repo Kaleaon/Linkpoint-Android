@@ -44,6 +44,12 @@ import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.keywordAlertsEnabled
+import app.linkpoint.viewer.data.keywordAlertsHighlightStyle
+import app.linkpoint.viewer.data.keywordAlertsIncludeAvatarName
+import app.linkpoint.viewer.data.keywordAlertsList
+import app.linkpoint.viewer.data.keywordAlertsWatchLocal
+import app.linkpoint.viewer.data.keywordAlertsWholeWords
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily

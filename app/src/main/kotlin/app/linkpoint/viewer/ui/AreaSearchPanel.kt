@@ -2,13 +2,9 @@ package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -16,29 +12,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,7 +31,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,17 +41,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.BuyObjectResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventorySaleType
 import app.linkpoint.core.model.ObjectInspectInfo
-import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
@@ -80,7 +56,6 @@ import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.ClickAction
-import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
@@ -88,47 +63,33 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
-import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
-import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
-import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.StateBlockKind
-import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
-import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCheckbox
 import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
-import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
-import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
-import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
-import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -177,9 +138,15 @@ data class AreaSearchActionCallbacks(
     companion object {
         fun forHost(host: ViewerHost): AreaSearchActionCallbacks = AreaSearchActionCallbacks(
             isConnected = { host.session.state.value == ConnectionState.CONNECTED },
-            onReturnObject = { localId -> host.session.returnObject(localId) },
-            onDeleteObject = { localId -> host.session.deleteObject(localId) },
-            onTakeObject = { localId -> host.session.takeObject(localId) },
+            onReturnObject = { localId ->
+                val _ = host.session.returnObject(localId)
+            },
+            onDeleteObject = { localId ->
+                val _ = host.session.deleteObject(localId)
+            },
+            onTakeObject = { localId ->
+                val _ = host.session.takeObject(localId)
+            },
             onBuyObject = { item ->
                 host.session.buyObjectAsync(
                     localId = item.localId,
@@ -208,13 +175,13 @@ internal fun parseOptionalSalePrice(input: String): Int? = input.trim().toIntOrN
 /** Parses an optional non-negative finite distance in meters; blank, negative, or invalid text returns `null`. */
 internal fun parseOptionalDistanceMeters(input: String): Float? = input.trim().toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f }
 
-private data class AreaSearchClickActionOption(
+internal data class AreaSearchClickActionOption(
     val value: Int?,
     @StringRes val labelRes: Int,
     val testTag: String,
 )
 
-private val AREA_SEARCH_CLICK_ACTION_OPTIONS = listOf(
+internal val AREA_SEARCH_CLICK_ACTION_OPTIONS = listOf(
     AreaSearchClickActionOption(null, R.string.world_area_search_filter_click_action_any, "area_filter_click_action_any"),
     AreaSearchClickActionOption(ClickAction.TOUCH, R.string.world_build_studio_click_action_touch, "area_filter_click_action_touch"),
     AreaSearchClickActionOption(ClickAction.SIT, R.string.world_build_studio_click_action_sit, "area_filter_click_action_sit"),
@@ -232,7 +199,7 @@ private val AREA_SEARCH_CLICK_ACTION_OPTIONS = listOf(
     AreaSearchClickActionOption(ClickAction.IGNORE, R.string.world_build_studio_click_action_ignore, "area_filter_click_action_ignore"),
 )
 
-private fun sanitizeDistanceInput(input: String): String {
+internal fun sanitizeDistanceInput(input: String): String {
     var seenDot = false
     return buildString(input.length) {
         for (ch in input) {
@@ -416,6 +383,49 @@ internal fun rememberRlvaReachAgentPosition(
 }
 
 /**
+ * Coalesces upstream emissions so downstream receives the initial value immediately and at most
+ * one update per [windowMillis] window, always publishing the latest trailing value once the
+ * window closes so sustained bursts update progressively without starvation.
+ */
+internal fun <T> Flow<T>.coalesceWithinWindow(
+    windowMillis: Long = AREA_SEARCH_DEBOUNCE_MS,
+): Flow<T> = distinctUntilChanged()
+    .conflate()
+    .transform { value ->
+        emit(value)
+        if (windowMillis > 0L) {
+            delay(windowMillis)
+        }
+    }
+    .distinctUntilChanged()
+
+/**
+ * Collects [flow] into Compose state with upstream [windowMillis] coalescing so rapid bursts do
+ * not recompose the caller on every emission. Publishes [StateFlow.value] immediately on first
+ * composition.
+ */
+@Composable
+internal fun <T> rememberCoalescedState(
+    flow: StateFlow<T>,
+    windowMillis: Long = AREA_SEARCH_DEBOUNCE_MS,
+): State<T> {
+    val initial = remember(flow) { flow.value }
+    val coalescedFlow = remember(flow, windowMillis) {
+        flow.coalesceWithinWindow(windowMillis)
+    }
+    return coalescedFlow.collectAsStateWithLifecycle(initialValue = initial)
+}
+
+/** Collects distinct non-null group UUIDs referenced in [objectProperties] whose names are not yet cached. */
+internal fun collectMissingGroupNameIds(
+    objectProperties: Map<UUID, ObjectInspectInfo>,
+    knownGroupNameLookup: (UUID) -> String?,
+): List<UUID> = objectProperties.values
+    .mapNotNull { it.groupId }
+    .filter { it != Messages.NULL_UUID && knownGroupNameLookup(it) == null }
+    .distinct()
+
+/**
  * Debounces updates to [value] by [delayMillis] while publishing the initial value immediately
  * so first composition is not delayed.
  */
@@ -433,6 +443,9 @@ internal fun <T> rememberDebouncedValue(
     }
     return debounced
 }
+
+/** Fraction of the sheet width the embedded build studio uses. */
+internal fun areaSearchBuildStudioWidthFraction(twoColumn: Boolean): Float = if (twoColumn) 0.75f else 1.0f
 
 /**
  * Firestorm-style **Area Search** panel with live in-world 3D beacon toggling, focus camera,
@@ -462,11 +475,20 @@ fun AreaSearchPanel(
     } else {
         sessionState == ConnectionState.CONNECTED
     }
-    val knownNames by session.knownNames.collectAsStateWithLifecycle()
-    val knownGroupNames by session.knownGroupNames.collectAsStateWithLifecycle()
-    val objectPropertiesMap by session.objectProperties.collectAsStateWithLifecycle()
+    val debouncedKnownNames by rememberCoalescedState(session.knownNames, AREA_SEARCH_DEBOUNCE_MS)
+    val debouncedKnownGroupNames by rememberCoalescedState(session.knownGroupNames, AREA_SEARCH_DEBOUNCE_MS)
+    val debouncedObjectProperties by rememberCoalescedState(session.objectProperties, AREA_SEARCH_DEBOUNCE_MS)
     val groups by session.groups.collectAsStateWithLifecycle()
     val isSeated by session.isSeated.collectAsStateWithLifecycle()
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val canShowNames = remember(privacyShield.isActive, rlvaEnabled, rlvaRestrictions) {
+        !privacyShield.isActive && (!rlvaEnabled || session.rlva.canShowNames())
+    }
+    val canShowLocation = remember(privacyShield.isActive, rlvaEnabled, rlvaRestrictions) {
+        !privacyShield.effectiveHideLocation(rlvaEnabled && !session.rlva.canShowLocation())
+    }
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_OBJECTS] ?: "nearby"
     val showInlineInspect = onClose == null && activeSubView == "inspect"
@@ -539,7 +561,7 @@ fun AreaSearchPanel(
     var listHasFocus by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val refPos by rememberQuantizedAgentPosition(session.agentPosition)
-    val structuralRevision by session.scene.structuralRevision.collectAsStateWithLifecycle()
+    val structuralRevision by rememberCoalescedState(session.scene.structuralRevision, AREA_SEARCH_DEBOUNCE_MS)
     var observedSceneVersion by remember { mutableLongStateOf(session.scene.version) }
     var sceneVersionTick by remember { mutableIntStateOf(0) }
     val requestedCreatorLocalIds = remember { mutableSetOf<Long>() }
@@ -560,8 +582,8 @@ fun AreaSearchPanel(
     }
 
     // Hydrate full ObjectProperties (which includes creatorId) in bounded batches when creatorQuery is active.
-    LaunchedEffect(filterDraft.creatorQuery, filterDraft.onlyAttachments, structuralRevision, isConnected) {
-        if (filterDraft.creatorQuery.isBlank() || !isConnected) {
+    LaunchedEffect(filterDraft.creatorQuery, filterDraft.onlyAttachments, structuralRevision, isConnected, canShowNames) {
+        if (!canShowNames || filterDraft.creatorQuery.isBlank() || !isConnected) {
             hydratingCreatorCount = 0
             return@LaunchedEffect
         }
@@ -604,12 +626,12 @@ fun AreaSearchPanel(
     }
 
     // Request missing group names when filtering by group so group UUIDs resolve to names.
-    LaunchedEffect(filterDraft.groupQuery, objectPropertiesMap, isConnected) {
+    LaunchedEffect(filterDraft.groupQuery, debouncedObjectProperties, isConnected) {
         if (filterDraft.groupQuery.isNotBlank() && isConnected) {
-            val missingGroupIds = objectPropertiesMap.values
-                .mapNotNull { it.groupId }
-                .filter { it != Messages.NULL_UUID && session.knownGroupName(it) == null }
-                .distinct()
+            val missingGroupIds = collectMissingGroupNameIds(
+                objectProperties = debouncedObjectProperties,
+                knownGroupNameLookup = session::knownGroupName,
+            )
             if (missingGroupIds.isNotEmpty()) {
                 session.requestGroupNames(missingGroupIds)
             }
@@ -617,9 +639,6 @@ fun AreaSearchPanel(
     }
 
     val debouncedQueryText by rememberDebouncedValue(queryText, AREA_SEARCH_DEBOUNCE_MS)
-    val debouncedKnownNames by rememberDebouncedValue(knownNames, AREA_SEARCH_DEBOUNCE_MS)
-    val debouncedKnownGroupNames by rememberDebouncedValue(knownGroupNames, AREA_SEARCH_DEBOUNCE_MS)
-    val debouncedObjectProperties by rememberDebouncedValue(objectPropertiesMap, AREA_SEARCH_DEBOUNCE_MS)
 
     val customMinDistanceMeters = parseOptionalDistanceMeters(filterDraft.minDistanceText)
     val customMaxDistanceMeters = parseOptionalDistanceMeters(filterDraft.maxDistanceText)
@@ -635,6 +654,8 @@ fun AreaSearchPanel(
         filterDraft,
         customMinDistanceMeters,
         customMaxDistanceMeters,
+        canShowNames,
+        canShowLocation,
     ) {
         AreaSearchQuery(
             text = debouncedQueryText,
@@ -649,15 +670,15 @@ fun AreaSearchPanel(
             onlyPhantom = filterDraft.onlyPhantom,
             onlyLocked = filterDraft.onlyLocked,
             clickActionFilter = filterDraft.clickActionFilter,
-            minDistanceMeters = customMinDistanceMeters ?: 0f,
-            maxDistanceMeters = customMaxDistanceMeters ?: selectedRange.maxDistanceMeters,
+            minDistanceMeters = if (canShowLocation) customMinDistanceMeters ?: 0f else 0f,
+            maxDistanceMeters = if (canShowLocation) customMaxDistanceMeters ?: selectedRange.maxDistanceMeters else Float.POSITIVE_INFINITY,
             excludePhysical = filterDraft.excludePhysical,
             excludeTemporary = filterDraft.excludeTemporary,
             excludeAttachments = filterDraft.excludeAttachments,
-            sortByDistance = filterDraft.sortByDistance,
+            sortByDistance = canShowLocation && filterDraft.sortByDistance,
             descriptionQuery = filterDraft.descriptionQuery,
-            ownerQuery = filterDraft.ownerQuery,
-            creatorQuery = filterDraft.creatorQuery,
+            ownerQuery = if (canShowNames) filterDraft.ownerQuery else "",
+            creatorQuery = if (canShowNames) filterDraft.creatorQuery else "",
             groupQuery = filterDraft.groupQuery,
             onlyMine = filterDraft.onlyMine,
             requireCopy = filterDraft.requireCopy,
@@ -669,7 +690,7 @@ fun AreaSearchPanel(
         )
     }
     val activeFilterCount = activeQuery.activeStructuredFilterCount() -
-        if (customMaxDistanceMeters == null && selectedRange.maxDistanceMeters.isFinite()) 1 else 0
+        if (canShowLocation && customMaxDistanceMeters == null && selectedRange.maxDistanceMeters.isFinite()) 1 else 0
 
     val results by produceState<List<AreaSearchItem>>(
         initialValue = emptyList(),
@@ -682,6 +703,8 @@ fun AreaSearchPanel(
             debouncedKnownGroupNames,
             debouncedObjectProperties,
             groups,
+            canShowNames,
+            canShowLocation,
         ),
     ) {
         observedSceneVersion = session.scene.version
@@ -690,7 +713,13 @@ fun AreaSearchPanel(
                 scene = session.scene,
                 referencePos = refPos,
                 query = activeQuery,
-                nameLookup = { session.knownName(it) },
+                nameLookup = { id ->
+                    if (canShowNames || (session.selfId != null && id == session.selfId)) {
+                        session.knownName(id)
+                    } else {
+                        null
+                    }
+                },
                 inspectLookup = { localId, fullId ->
                     resolvedActions.inspectLookupOverride?.invoke(localId, fullId)
                         ?: (fullId?.let { debouncedObjectProperties[it] })
@@ -734,7 +763,11 @@ fun AreaSearchPanel(
         resolveSeatedObjectLocalId(session.scene, session.selfId, isSeated)
     }
 
-    val effectiveCapMeters = customMaxDistanceMeters?.roundToInt() ?: selectedRange.capMeters
+    val effectiveCapMeters = if (canShowLocation) {
+        customMaxDistanceMeters?.roundToInt() ?: selectedRange.capMeters
+    } else {
+        null
+    }
     val matchSummary = effectiveCapMeters?.let { cap ->
         pluralStringResource(R.plurals.world_area_search_matches_within, displayedResults.size, displayedResults.size, cap)
     } ?: pluralStringResource(R.plurals.world_area_search_matches_in_region, displayedResults.size, displayedResults.size)
@@ -748,7 +781,16 @@ fun AreaSearchPanel(
     )
     val panelSubtitle = if (showInlineInspect) {
         detailsHit?.let { hit ->
-            resolveObjectDisplayName(hit.obj, session.objectPropertiesFor(hit.obj.localId, hit.fullId ?: hit.obj.fullId), knownNames)
+            val targetId = hit.fullId ?: hit.obj.fullId
+            if (hit.isAvatar && !canShowNames && targetId != session.selfId) {
+                residentFallbackLabel
+            } else {
+                resolveObjectDisplayName(
+                    hit.obj,
+                    session.objectPropertiesFor(hit.obj.localId, targetId),
+                    debouncedKnownNames,
+                )
+            }
         } ?: stringResource(R.string.world_area_search_inspector_subtitle_empty)
     } else {
         listOfNotNull(
@@ -765,6 +807,7 @@ fun AreaSearchPanel(
         accentColor = cs.primary,
         onClose = onClose,
         fillHeight = true,
+        widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
         modifier = modifier.testTag("area_search_panel"),
     ) {
         if (showInlineInspect) {
@@ -821,12 +864,12 @@ fun AreaSearchPanel(
                 AreaSearchInlineInspectContent(
                     host = host,
                     inspectHit = inspectHit,
-                    knownNames = knownNames,
-                    knownGroupNames = knownGroupNames,
                     isConnected = isConnected,
                     disconnectedMsg = disconnectedMsg,
                     teleportStatus = teleportStatus,
                     sitStandStatus = sitStandStatus,
+                    canShowNames = canShowNames,
+                    residentFallback = residentFallbackLabel,
                     onUpdateStatus = { sitStandStatus = it },
                     onPerformLocalTeleport = performLocalTeleport,
                     onFocusTarget = onFocusTarget,
@@ -846,11 +889,18 @@ fun AreaSearchPanel(
                 !filterDraft.onlyPhantom &&
                 !filterDraft.onlyTemporary
             val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = onClose == null)
+                    .then(
+                        if (unifiedScroll) {
+                            Modifier.heightIn(max = 360.dp)
+                        } else {
+                            Modifier.weight(1f, fill = onClose == null)
+                        },
+                    )
                     .onFocusChanged { focusState -> listHasFocus = focusState.hasFocus }
                     .testTag("area_search_results_list"),
                 contentPadding = if (hasShellOverlayBottom && selectedItems.isEmpty()) {
@@ -1019,57 +1069,55 @@ fun AreaSearchPanel(
 
                 if (selectMode) {
                     item(key = "area_search_selection_controls") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("area_search_selection_controls"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            Text(
-                                text = pluralStringResource(
-                                    R.plurals.world_area_search_selected_count,
-                                    selectedItems.size,
-                                    selectedItems.size,
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = cs.primary,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("area_search_selected_count"),
-                            )
-                            ThemedButton(
-                                onClick = {
-                                    selectedLocalIds = selectableDisplayedItems.mapTo(LinkedHashSet()) { it.localId }
-                                },
-                                enabled = selectableDisplayedItems.isNotEmpty(),
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("area_search_select_all"),
-                            ) {
-                                Text(stringResource(R.string.inventory_multi_select_select_all))
-                            }
-                            ThemedButton(
-                                onClick = { selectedLocalIds = emptySet() },
-                                enabled = selectedLocalIds.isNotEmpty(),
-                                variant = ThemedButtonVariant.TEXT,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("area_search_clear_selection"),
-                            ) {
-                                Text(stringResource(R.string.world_build_studio_clear_selection))
-                            }
-                        }
+                        AdaptiveContentActionRow(
+                            modifier = Modifier.testTag("area_search_selection_controls"),
+                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                            content = {
+                                Text(
+                                    text = pluralStringResource(
+                                        R.plurals.world_area_search_selected_count,
+                                        selectedItems.size,
+                                        selectedItems.size,
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = cs.primary,
+                                    modifier = Modifier.testTag("area_search_selected_count"),
+                                )
+                            },
+                            actions = {
+                                ThemedButton(
+                                    onClick = {
+                                        selectedLocalIds = selectableDisplayedItems.mapTo(LinkedHashSet()) { it.localId }
+                                    },
+                                    enabled = selectableDisplayedItems.isNotEmpty(),
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("area_search_select_all"),
+                                ) {
+                                    Text(stringResource(R.string.inventory_multi_select_select_all))
+                                }
+                                ThemedButton(
+                                    onClick = { selectedLocalIds = emptySet() },
+                                    enabled = selectedLocalIds.isNotEmpty(),
+                                    variant = ThemedButtonVariant.TEXT,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("area_search_clear_selection"),
+                                ) {
+                                    Text(stringResource(R.string.world_build_studio_clear_selection))
+                                }
+                            },
+                        )
                     }
                 }
 
                 if (activeBeacon != null) {
                     item(key = "area_search_beacon_banner") {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.world_area_search_clear_active_beacon, activeBeacon!!.label),
-                            icon = Icons.Filled.Clear,
+                            icon = LinkpointIcons.Action.ClearInput,
                             active = true,
                             accent = cs.tertiary,
                             onClick = { host.setActiveBeacon(null) },
@@ -1177,19 +1225,34 @@ fun AreaSearchPanel(
                         val isSelected = isSelectableObject && item.localId in selectedLocalIds
                         val canPay = item.fullId != null && !isSelfAvatar
                         val sceneOwnerId = session.scene.get(item.localId)?.ownerId?.takeUnless { it == Messages.NULL_UUID }
+                        val isOwnerSelf = !item.isAvatar && session.selfId != null && (item.ownerId ?: sceneOwnerId) == session.selfId
+                        val displayName = if (item.isAvatar && !isSelfAvatar && !canShowNames) {
+                            residentFallbackLabel
+                        } else {
+                            item.name
+                        }
                         val profileTarget = when {
                             item.isAvatar && item.fullId != null && item.fullId != Messages.NULL_UUID ->
-                                item.fullId!! to item.name
+                                item.fullId!! to displayName
 
-                            !item.isAvatar && sceneOwnerId != null ->
-                                sceneOwnerId to (item.ownerName ?: session.knownName(sceneOwnerId) ?: residentFallbackLabel)
+                            !item.isAvatar && sceneOwnerId != null -> {
+                                val resolvedOwnerLabel = if (canShowNames || isOwnerSelf) {
+                                    item.ownerName ?: session.knownName(sceneOwnerId) ?: residentFallbackLabel
+                                } else {
+                                    residentFallbackLabel
+                                }
+                                sceneOwnerId to resolvedOwnerLabel
+                            }
 
                             else -> null
                         }
-                        val isOwnerSelf = !item.isAvatar && session.selfId != null && (item.ownerId ?: sceneOwnerId) == session.selfId
                         AreaSearchResultRow(
                             item = item,
                             isBeaconActive = activeBeacon?.localId == item.localId,
+                            canShowNames = canShowNames,
+                            canShowLocation = canShowLocation,
+                            selfId = session.selfId,
+                            residentFallback = residentFallbackLabel,
                             selectMode = selectMode,
                             isSelectable = isSelectableObject,
                             isSelected = isSelected,
@@ -1208,7 +1271,7 @@ fun AreaSearchPanel(
                                 if (activeBeacon?.localId == item.localId) {
                                     host.setActiveBeacon(null)
                                 } else {
-                                    host.setActiveBeacon(WorldBeacon(item.name, item.worldPos, item.localId))
+                                    host.setActiveBeacon(WorldBeacon(displayName, item.worldPos, item.localId))
                                 }
                             },
                             onFocus = {
@@ -1217,7 +1280,7 @@ fun AreaSearchPanel(
                                         fallbackPosition = item.worldPos,
                                         localId = item.localId,
                                         fullId = item.fullId,
-                                        displayName = item.name,
+                                        displayName = displayName,
                                     ),
                                 )
                             },
@@ -1309,11 +1372,11 @@ fun AreaSearchPanel(
                                 {
                                     val fid = item.fullId ?: return@AreaSearchResultRow
                                     val target = if (item.isAvatar) {
-                                        PaymentTarget.Resident(fid, item.name)
+                                        PaymentTarget.Resident(fid, displayName)
                                     } else {
                                         PaymentTarget.InWorldObject(
                                             id = fid,
-                                            name = item.name,
+                                            name = displayName,
                                             localId = item.localId,
                                             ownerId = sceneOwnerId,
                                         )
@@ -1562,9 +1625,11 @@ fun AreaSearchPanel(
             onDismissRequest = { editStudioLocalIds = null },
             paneTitleText = stringResource(R.string.world_area_search_build_studio_title),
             delegateHeaderFocus = true,
+            compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("area_search_build_studio_sheet"),
             archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         ) {
+            val adaptiveSpec = LocalAdaptiveSheetSpec.current
             BuildStudioSheet(
                 host = host,
                 selectedObject = primaryObj,
@@ -1580,7 +1645,9 @@ fun AreaSearchPanel(
                 onClearMultiSelect = { editStudioLocalIds = ids.take(1) },
                 onClose = { editStudioLocalIds = null },
                 embeddedInSheet = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .fillMaxWidth(areaSearchBuildStudioWidthFraction(adaptiveSpec.twoColumn)),
             )
         }
     }
@@ -1590,1702 +1657,4 @@ fun AreaSearchPanel(
             ObjectDetailsDialog(host = host, hit = hit, onDismiss = { detailsHit = null })
         }
     }
-}
-
-private data class AreaSearchFilterDraft(
-    val onlyMine: Boolean = false,
-    val onlyAttachments: Boolean = false,
-    val onlyPhysical: Boolean = false,
-    val onlyTemporary: Boolean = false,
-    val onlyPhantom: Boolean = false,
-    val onlyLocked: Boolean = false,
-    val clickActionFilter: Int? = null,
-    val minDistanceText: String = "",
-    val maxDistanceText: String = "",
-    val excludePhysical: Boolean = false,
-    val excludeTemporary: Boolean = false,
-    val excludeAttachments: Boolean = false,
-    val sortByDistance: Boolean = true,
-    val descriptionQuery: String = "",
-    val ownerQuery: String = "",
-    val creatorQuery: String = "",
-    val groupQuery: String = "",
-    val requireCopy: Boolean = false,
-    val requireModify: Boolean = false,
-    val requireTransfer: Boolean = false,
-    val onlyForSale: Boolean = false,
-    val minSalePriceText: String = "",
-    val maxSalePriceText: String = "",
-) {
-    companion object {
-        val Saver = listSaver<AreaSearchFilterDraft, Any?>(
-            save = { d ->
-                listOf(
-                    d.onlyMine,
-                    d.onlyAttachments,
-                    d.onlyPhysical,
-                    d.onlyTemporary,
-                    d.onlyPhantom,
-                    d.onlyLocked,
-                    d.clickActionFilter,
-                    d.minDistanceText,
-                    d.maxDistanceText,
-                    d.excludePhysical,
-                    d.excludeTemporary,
-                    d.excludeAttachments,
-                    d.sortByDistance,
-                    d.descriptionQuery,
-                    d.ownerQuery,
-                    d.creatorQuery,
-                    d.groupQuery,
-                    d.requireCopy,
-                    d.requireModify,
-                    d.requireTransfer,
-                    d.onlyForSale,
-                    d.minSalePriceText,
-                    d.maxSalePriceText,
-                )
-            },
-            restore = { list ->
-                AreaSearchFilterDraft(
-                    onlyMine = list[0] as Boolean,
-                    onlyAttachments = list[1] as Boolean,
-                    onlyPhysical = list[2] as Boolean,
-                    onlyTemporary = list[3] as Boolean,
-                    onlyPhantom = list[4] as Boolean,
-                    onlyLocked = list[5] as Boolean,
-                    clickActionFilter = list[6] as Int?,
-                    minDistanceText = list[7] as String,
-                    maxDistanceText = list[8] as String,
-                    excludePhysical = list[9] as Boolean,
-                    excludeTemporary = list[10] as Boolean,
-                    excludeAttachments = list[11] as Boolean,
-                    sortByDistance = list[12] as Boolean,
-                    descriptionQuery = list[13] as String,
-                    ownerQuery = list[14] as String,
-                    creatorQuery = list[15] as String,
-                    groupQuery = list[16] as String,
-                    requireCopy = list[17] as Boolean,
-                    requireModify = list[18] as Boolean,
-                    requireTransfer = list[19] as Boolean,
-                    onlyForSale = list[20] as Boolean,
-                    minSalePriceText = list[21] as String,
-                    maxSalePriceText = list[22] as String,
-                )
-            },
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AreaSearchClickActionSelector(
-    selectedClickAction: Int?,
-    onSelect: (Int?) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val selectedOption = AREA_SEARCH_CLICK_ACTION_OPTIONS.firstOrNull { it.value == selectedClickAction }
-        ?: AREA_SEARCH_CLICK_ACTION_OPTIONS.first()
-    ThemedExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { expanded = it },
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        ThemedTextField(
-            value = stringResource(selectedOption.labelRes),
-            onValueChange = {},
-            readOnly = true,
-            singleLine = true,
-            accessibilityLabel = stringResource(R.string.world_build_studio_click_action_section),
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("area_filter_click_action"),
-        )
-        ThemedExposedDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            for (option in AREA_SEARCH_CLICK_ACTION_OPTIONS) {
-                ThemedDropdownMenuItem(
-                    text = { Text(stringResource(option.labelRes)) },
-                    onClick = {
-                        onSelect(option.value)
-                        expanded = false
-                    },
-                    modifier = Modifier.testTag(option.testTag),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AreaSearchQueryField(
-    queryText: String,
-    onQueryChange: (String) -> Unit,
-    host: ViewerHost,
-) {
-    ThemedTextField(
-        value = queryText,
-        onValueChange = onQueryChange,
-        label = { Text(stringResource(R.string.world_area_search_search_nearby_objects_avatars)) },
-        placeholder = { Text(stringResource(R.string.world_area_search_search_name_hover_text_owner)) },
-        leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
-        trailingIcon = {
-            if (queryText.isNotEmpty()) {
-                ThemedIconButton(
-                    onClick = { onQueryChange("") },
-                    modifier = Modifier
-                        .defaultMinSize(
-                            minWidth = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
-                            minHeight = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
-                        )
-                        .testTag("area_search_input_clear"),
-                ) {
-                    Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.radar_search_clear_cd))
-                }
-            }
-        },
-        singleLine = true,
-        modifier = Modifier
-            .fillMaxWidth()
-            .worldTextInputFocus(host.worldInput)
-            .testTag("area_search_input"),
-    )
-}
-
-@Composable
-private fun AreaSearchEmptyState(
-    isConnected: Boolean,
-    hasActiveSearchOrFilters: Boolean,
-    onResetFilters: () -> Unit,
-    onRefresh: () -> Unit,
-) {
-    when {
-        !isConnected -> {
-            LinkpointStateBlock(
-                kind = StateBlockKind.OFFLINE,
-                message = stringResource(R.string.world_area_search_empty_offline),
-                actionLabel = if (hasActiveSearchOrFilters) {
-                    stringResource(R.string.world_area_search_filter_reset)
-                } else {
-                    null
-                },
-                onAction = if (hasActiveSearchOrFilters) onResetFilters else null,
-                scrollable = false,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("area_search_empty_state"),
-            )
-        }
-
-        hasActiveSearchOrFilters -> {
-            LinkpointStateBlock(
-                kind = StateBlockKind.EMPTY,
-                message = stringResource(R.string.world_area_search_no_matching_objects_or_residents),
-                actionLabel = stringResource(R.string.world_area_search_filter_reset),
-                onAction = onResetFilters,
-                scrollable = false,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("area_search_empty_state"),
-            )
-        }
-
-        else -> {
-            LinkpointStateBlock(
-                kind = StateBlockKind.EMPTY,
-                message = stringResource(R.string.world_area_search_empty_region),
-                actionLabel = stringResource(R.string.world_area_search_refresh),
-                onAction = onRefresh,
-                scrollable = false,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("area_search_empty_state"),
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AreaSearchFilterSheet(
-    host: ViewerHost,
-    initialDraft: AreaSearchFilterDraft,
-    includeObjects: Boolean,
-    includeAvatars: Boolean,
-    onlyHoverText: Boolean,
-    onlyLights: Boolean,
-    freezeOrder: Boolean,
-    selectedRange: AreaSearchRange,
-    onToggleIncludeObjects: () -> Unit,
-    onToggleIncludeAvatars: () -> Unit,
-    onToggleOnlyHoverText: () -> Unit,
-    onToggleOnlyLights: () -> Unit,
-    onToggleFreezeOrder: () -> Unit,
-    onSelectRange: (AreaSearchRange) -> Unit,
-    onApply: (AreaSearchFilterDraft) -> Unit,
-    onReset: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var draft by remember(initialDraft) { mutableStateOf(initialDraft) }
-
-    ThemedBottomSheet(
-        onDismissRequest = onDismiss,
-        title = stringResource(R.string.world_area_search_filters_title),
-        subtitle = stringResource(R.string.world_area_search_filters_subtitle),
-        scrollableBody = false,
-        modifier = Modifier.testTag("area_search_filter_sheet"),
-        archetype = AdaptiveSheetArchetype.CONTENT_READER,
-    ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-        ) {
-            val fieldsMaxHeight = if (maxHeight.value.isFinite() && maxHeight < 1200.dp) {
-                (maxHeight - 84.dp).coerceIn(140.dp, 480.dp)
-            } else {
-                320.dp
-            }
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = fieldsMaxHeight)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-                ) {
-                    Text(
-                        text = stringResource(R.string.world_area_search_filter_display_header),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ThemedChip(
-                            selected = includeObjects,
-                            onClick = onToggleIncludeObjects,
-                            label = { Text(stringResource(R.string.world_area_search_objects)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_objects"),
-                        )
-                        ThemedChip(
-                            selected = includeAvatars,
-                            onClick = onToggleIncludeAvatars,
-                            label = { Text(stringResource(R.string.world_area_search_avatars)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_avatars"),
-                        )
-                        ThemedChip(
-                            selected = onlyHoverText,
-                            onClick = onToggleOnlyHoverText,
-                            label = { Text(stringResource(R.string.world_area_search_hover_text)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_hover"),
-                        )
-                        ThemedChip(
-                            selected = onlyLights,
-                            onClick = onToggleOnlyLights,
-                            label = { Text(stringResource(R.string.world_area_search_lights)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_lights"),
-                        )
-                        ThemedChip(
-                            selected = freezeOrder,
-                            onClick = onToggleFreezeOrder,
-                            label = { Text(stringResource(R.string.world_area_search_freeze_order)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_freeze_order"),
-                        )
-                        ThemedChip(
-                            selected = selectedRange == AreaSearchRange.REGION,
-                            onClick = { onSelectRange(AreaSearchRange.REGION) },
-                            label = { Text(stringResource(R.string.world_area_search_range_region)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag(AreaSearchRange.REGION.testTag),
-                        )
-                        ThemedChip(
-                            selected = selectedRange == AreaSearchRange.RANGE_256M,
-                            onClick = { onSelectRange(AreaSearchRange.RANGE_256M) },
-                            label = { Text(stringResource(R.string.world_area_search_range_256m)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag(AreaSearchRange.RANGE_256M.testTag),
-                        )
-                        ThemedChip(
-                            selected = selectedRange == AreaSearchRange.RANGE_512M,
-                            onClick = { onSelectRange(AreaSearchRange.RANGE_512M) },
-                            label = { Text(stringResource(R.string.world_area_search_range_512m)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag(AreaSearchRange.RANGE_512M.testTag),
-                        )
-                    }
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ThemedChip(
-                            selected = draft.onlyMine,
-                            onClick = { draft = draft.copy(onlyMine = !draft.onlyMine) },
-                            label = { Text(stringResource(R.string.world_area_search_filter_my_objects)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_only_mine"),
-                        )
-                        ThemedChip(
-                            selected = draft.onlyAttachments,
-                            onClick = {
-                                val next = !draft.onlyAttachments
-                                draft = draft.copy(
-                                    onlyAttachments = next,
-                                    excludeAttachments = if (next) false else draft.excludeAttachments,
-                                )
-                            },
-                            label = { Text(stringResource(R.string.radar_filter_attachments)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_attachments"),
-                        )
-                        ThemedChip(
-                            selected = draft.sortByDistance,
-                            onClick = { draft = draft.copy(sortByDistance = true) },
-                            label = { Text(stringResource(R.string.world_area_search_sort_distance)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_sort_distance"),
-                        )
-                        ThemedChip(
-                            selected = !draft.sortByDistance,
-                            onClick = { draft = draft.copy(sortByDistance = false) },
-                            label = { Text(stringResource(R.string.world_area_search_sort_name)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_sort_name"),
-                        )
-                    }
-
-                    Text(
-                        text = stringResource(R.string.world_area_search_filter_object_flags_header),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ThemedChip(
-                            selected = draft.onlyPhysical,
-                            onClick = {
-                                val next = !draft.onlyPhysical
-                                draft = draft.copy(
-                                    onlyPhysical = next,
-                                    excludePhysical = if (next) false else draft.excludePhysical,
-                                )
-                            },
-                            label = { Text(stringResource(R.string.world_build_studio_flag_physical)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_flag_physical"),
-                        )
-                        ThemedChip(
-                            selected = draft.onlyTemporary,
-                            onClick = {
-                                val next = !draft.onlyTemporary
-                                draft = draft.copy(
-                                    onlyTemporary = next,
-                                    excludeTemporary = if (next) false else draft.excludeTemporary,
-                                )
-                            },
-                            label = { Text(stringResource(R.string.world_build_studio_flag_temporary)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_flag_temporary"),
-                        )
-                        ThemedChip(
-                            selected = draft.onlyPhantom,
-                            onClick = { draft = draft.copy(onlyPhantom = !draft.onlyPhantom) },
-                            label = { Text(stringResource(R.string.world_build_studio_flag_phantom)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_flag_phantom"),
-                        )
-                        ThemedChip(
-                            selected = draft.onlyLocked,
-                            onClick = { draft = draft.copy(onlyLocked = !draft.onlyLocked) },
-                            label = { Text(stringResource(R.string.world_build_studio_flag_locked)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_flag_locked"),
-                        )
-                    }
-
-                    Text(
-                        text = stringResource(R.string.world_build_studio_click_action_section),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    AreaSearchClickActionSelector(
-                        selectedClickAction = draft.clickActionFilter,
-                        onSelect = { draft = draft.copy(clickActionFilter = it) },
-                    )
-
-                    Text(
-                        text = stringResource(R.string.world_area_search_filter_distance_header),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ThemedTextField(
-                            value = draft.minDistanceText,
-                            onValueChange = { draft = draft.copy(minDistanceText = sanitizeDistanceInput(it)) },
-                            label = { Text(stringResource(R.string.world_area_search_filter_min_distance)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier
-                                .weight(1f)
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("area_filter_min_distance"),
-                        )
-                        ThemedTextField(
-                            value = draft.maxDistanceText,
-                            onValueChange = { draft = draft.copy(maxDistanceText = sanitizeDistanceInput(it)) },
-                            label = { Text(stringResource(R.string.world_area_search_filter_max_distance)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier
-                                .weight(1f)
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("area_filter_max_distance"),
-                        )
-                    }
-
-                    Text(
-                        text = stringResource(R.string.world_area_search_filter_exclude_header),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ThemedChip(
-                            selected = draft.excludePhysical,
-                            onClick = {
-                                val next = !draft.excludePhysical
-                                draft = draft.copy(
-                                    excludePhysical = next,
-                                    onlyPhysical = if (next) false else draft.onlyPhysical,
-                                )
-                            },
-                            label = { Text(stringResource(R.string.world_build_studio_flag_physical)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_exclude_physical"),
-                        )
-                        ThemedChip(
-                            selected = draft.excludeTemporary,
-                            onClick = {
-                                val next = !draft.excludeTemporary
-                                draft = draft.copy(
-                                    excludeTemporary = next,
-                                    onlyTemporary = if (next) false else draft.onlyTemporary,
-                                )
-                            },
-                            label = { Text(stringResource(R.string.world_build_studio_flag_temporary)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_exclude_temporary"),
-                        )
-                        ThemedChip(
-                            selected = draft.excludeAttachments,
-                            onClick = {
-                                val next = !draft.excludeAttachments
-                                draft = draft.copy(
-                                    excludeAttachments = next,
-                                    onlyAttachments = if (next) false else draft.onlyAttachments,
-                                )
-                            },
-                            label = { Text(stringResource(R.string.radar_filter_attachments)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_exclude_attachments"),
-                        )
-                    }
-
-                    Text(
-                        text = stringResource(R.string.world_area_search_filter_permissions_header),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ThemedChip(
-                            selected = draft.requireCopy,
-                            onClick = { draft = draft.copy(requireCopy = !draft.requireCopy) },
-                            label = { Text(stringResource(R.string.world_build_studio_perm_copy)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_perm_copy"),
-                        )
-                        ThemedChip(
-                            selected = draft.requireModify,
-                            onClick = { draft = draft.copy(requireModify = !draft.requireModify) },
-                            label = { Text(stringResource(R.string.world_build_studio_perm_modify)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_perm_modify"),
-                        )
-                        ThemedChip(
-                            selected = draft.requireTransfer,
-                            onClick = { draft = draft.copy(requireTransfer = !draft.requireTransfer) },
-                            label = { Text(stringResource(R.string.world_build_studio_perm_transfer)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_perm_transfer"),
-                        )
-                    }
-
-                    ThemedTextField(
-                        value = draft.descriptionQuery,
-                        onValueChange = { draft = draft.copy(descriptionQuery = it) },
-                        label = { Text(stringResource(R.string.world_build_studio_description)) },
-                        placeholder = { Text(stringResource(R.string.world_area_search_filter_description_placeholder)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("area_filter_description"),
-                    )
-                    ThemedTextField(
-                        value = draft.ownerQuery,
-                        onValueChange = { draft = draft.copy(ownerQuery = it) },
-                        label = { Text(stringResource(R.string.inventory_properties_owner)) },
-                        placeholder = { Text(stringResource(R.string.world_area_search_filter_owner_placeholder)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("area_filter_owner"),
-                    )
-                    ThemedTextField(
-                        value = draft.creatorQuery,
-                        onValueChange = { draft = draft.copy(creatorQuery = it) },
-                        label = { Text(stringResource(R.string.inventory_properties_creator)) },
-                        placeholder = { Text(stringResource(R.string.world_area_search_filter_creator_placeholder)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("area_filter_creator"),
-                    )
-                    ThemedTextField(
-                        value = draft.groupQuery,
-                        onValueChange = { draft = draft.copy(groupQuery = it) },
-                        label = { Text(stringResource(R.string.world_build_studio_perms_group)) },
-                        placeholder = { Text(stringResource(R.string.world_area_search_filter_group_placeholder)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("area_filter_group"),
-                    )
-
-                    Text(
-                        text = stringResource(R.string.commerce_area_search_filter_sale_header),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    ThemedChip(
-                        selected = draft.onlyForSale,
-                        onClick = { draft = draft.copy(onlyForSale = !draft.onlyForSale) },
-                        label = { Text(stringResource(R.string.inventory_properties_for_sale)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("area_filter_for_sale"),
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ThemedTextField(
-                            value = draft.minSalePriceText,
-                            onValueChange = { draft = draft.copy(minSalePriceText = it.filter(Char::isDigit)) },
-                            label = { Text(stringResource(R.string.commerce_area_search_filter_min_price)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier
-                                .weight(1f)
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("area_filter_min_price"),
-                        )
-                        ThemedTextField(
-                            value = draft.maxSalePriceText,
-                            onValueChange = { draft = draft.copy(maxSalePriceText = it.filter(Char::isDigit)) },
-                            label = { Text(stringResource(R.string.commerce_area_search_filter_max_price)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier
-                                .weight(1f)
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("area_filter_max_price"),
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    ThemedButton(
-                        onClick = {
-                            draft = AreaSearchFilterDraft()
-                            onReset()
-                        },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("area_filter_reset"),
-                    ) {
-                        Text(stringResource(R.string.world_area_search_filter_reset))
-                    }
-                    ThemedButton(
-                        onClick = { onApply(draft) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("area_filter_apply"),
-                    ) {
-                        Text(stringResource(R.string.settings_cache_settings_apply))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AreaSearchBulkActionBar(
-    selectedItems: List<AreaSearchItem>,
-    isConnected: Boolean,
-    onReturn: () -> Unit,
-    onDelete: () -> Unit,
-    onTake: () -> Unit,
-    onBuy: () -> Unit,
-    onEdit: () -> Unit,
-    onBlacklist: () -> Unit,
-    onMute: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val singleForSale = selectedItems.singleOrNull()?.takeIf { it.isForSale }
-    ThemedSurface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .shellOverlayBottomPadding()
-            .testTag("area_search_bulk_action_bar"),
-        shape = MaterialTheme.shapes.small,
-        containerColor = cs.surfaceContainerHigh,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
-    ) {
-        LazyRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp)
-                .testTag("area_search_bulk_actions_row"),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            item(key = "return") {
-                ThemedButton(
-                    onClick = onReturn,
-                    enabled = isConnected,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("area_search_bulk_return"),
-                ) {
-                    Icon(LinkpointIcons.Action.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.world_confirm_return_action))
-                }
-            }
-            item(key = "delete") {
-                ThemedButton(
-                    onClick = onDelete,
-                    enabled = isConnected,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("area_search_bulk_delete"),
-                ) {
-                    Icon(LinkpointIcons.Action.Trash, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.world_confirm_delete_action))
-                }
-            }
-            item(key = "take") {
-                ThemedButton(
-                    onClick = onTake,
-                    enabled = isConnected,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("area_search_bulk_take"),
-                ) {
-                    Icon(LinkpointIcons.Inventory.Object, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.world_action_take_chip))
-                }
-            }
-            if (singleForSale != null) {
-                item(key = "buy") {
-                    ThemedButton(
-                        onClick = onBuy,
-                        enabled = isConnected,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("area_search_bulk_buy"),
-                    ) {
-                        Icon(Icons.Filled.ShoppingCart, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            stringResource(
-                                R.string.commerce_area_search_buy_price,
-                                LocaleFormatters.formatLinden(singleForSale.salePrice),
-                            ),
-                        )
-                    }
-                }
-            }
-            item(key = "edit") {
-                ThemedButton(
-                    onClick = onEdit,
-                    enabled = isConnected,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("area_search_bulk_edit"),
-                ) {
-                    Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.world_build_studio_edit))
-                }
-            }
-            item(key = "blacklist") {
-                ThemedButton(
-                    onClick = onBlacklist,
-                    enabled = isConnected,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("area_search_bulk_blacklist"),
-                ) {
-                    Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.world_area_search_bulk_action_blacklist))
-                }
-            }
-            item(key = "mute") {
-                ThemedButton(
-                    onClick = onMute,
-                    enabled = isConnected,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("area_search_bulk_mute"),
-                ) {
-                    Icon(LinkpointIcons.Media.VolumeMuted, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.group_mute_chip_label))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AreaSearchBulkConfirmDialog(
-    pending: PendingAreaSearchBulkAction,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val count = pending.targets.size
-    val title = when (pending.action) {
-        AreaSearchBulkAction.BUY -> stringResource(
-            R.string.commerce_area_search_confirm_buy_title,
-            pending.targets.first().name,
-        )
-
-        AreaSearchBulkAction.RETURN -> pluralStringResource(R.plurals.world_area_search_confirm_return_title, count, count)
-
-        AreaSearchBulkAction.DELETE -> pluralStringResource(R.plurals.world_area_search_confirm_delete_title, count, count)
-
-        AreaSearchBulkAction.TAKE -> pluralStringResource(R.plurals.world_area_search_confirm_take_title, count, count)
-
-        AreaSearchBulkAction.BLACKLIST -> pluralStringResource(R.plurals.world_area_search_confirm_blacklist_title, count, count)
-
-        AreaSearchBulkAction.MUTE -> pluralStringResource(R.plurals.world_area_search_confirm_mute_title, count, count)
-    }
-    val message = when (pending.action) {
-        AreaSearchBulkAction.RETURN -> pluralStringResource(R.plurals.world_area_search_confirm_return_message, count, count)
-
-        AreaSearchBulkAction.DELETE -> pluralStringResource(R.plurals.world_area_search_confirm_delete_message, count, count)
-
-        AreaSearchBulkAction.TAKE -> pluralStringResource(R.plurals.world_area_search_confirm_take_message, count, count)
-
-        AreaSearchBulkAction.BUY -> {
-            val item = pending.targets.first()
-            stringResource(
-                R.string.commerce_area_search_confirm_buy_message,
-                item.name,
-                stringResource(formatSaleTypeLabel(item.saleType)),
-                LocaleFormatters.formatLinden(item.salePrice),
-            )
-        }
-
-        AreaSearchBulkAction.BLACKLIST -> pluralStringResource(R.plurals.world_area_search_confirm_blacklist_message, count, count)
-
-        AreaSearchBulkAction.MUTE -> pluralStringResource(R.plurals.world_area_search_confirm_mute_message, count, count)
-    }
-    val confirmLabel = when (pending.action) {
-        AreaSearchBulkAction.BUY -> stringResource(
-            R.string.commerce_area_search_buy_price,
-            LocaleFormatters.formatLinden(pending.targets.first().salePrice),
-        )
-
-        else -> stringResource(pending.action.labelRes)
-    }
-
-    if (pending.action.isDestructive) {
-        ConfirmDestructiveDialog(
-            title = title,
-            message = message,
-            confirmLabel = confirmLabel,
-            onConfirm = onConfirm,
-            onDismiss = onDismiss,
-            confirmTestTag = "area_search_confirm_action",
-            dismissTestTag = "area_search_cancel_action",
-        )
-    } else {
-        ThemedDialog(
-            title = title,
-            onDismissRequest = onDismiss,
-            equalWidthButtons = true,
-            dismissButton = {
-                ThemedButton(
-                    onClick = onDismiss,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("area_search_cancel_action"),
-                ) {
-                    Text(stringResource(R.string.settings_cache_settings_cancel))
-                }
-            },
-            confirmButton = {
-                ThemedButton(
-                    onClick = onConfirm,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("area_search_confirm_action"),
-                ) {
-                    Text(confirmLabel)
-                }
-            },
-        ) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-    }
-}
-
-@Composable
-private fun AreaSearchInlineInspectContent(
-    host: ViewerHost,
-    inspectHit: PickHit,
-    knownNames: Map<UUID, String>,
-    knownGroupNames: Map<UUID, String>,
-    isConnected: Boolean,
-    disconnectedMsg: String,
-    teleportStatus: String?,
-    sitStandStatus: String?,
-    onUpdateStatus: (String?) -> Unit,
-    onPerformLocalTeleport: (Vec3) -> Unit,
-    onFocusTarget: (CameraFocusTarget) -> Unit,
-    onBackToNearby: () -> Unit,
-    onRequestBuy: (AreaSearchItem) -> Unit,
-) {
-    val session = host.session
-    val cs = MaterialTheme.colorScheme
-    val context = LocalContext.current
-    val resources = context.resources
-    val scope = rememberCoroutineScope()
-    val propsMap by session.objectProperties.collectAsStateWithLifecycle()
-    val taskInventoryStates by session.taskInventoryStates.collectAsStateWithLifecycle()
-    val obj = inspectHit.obj
-    val targetId = inspectHit.fullId ?: obj.fullId
-    val liveObj = targetId?.let { session.scene.findByFullId(it) } ?: obj
-    val mediaFace = SharedMediaLogic.resolveMediaFace(liveObj, inspectHit.faceIndex)
-    val mediaImpl = if (targetId != null && mediaFace != null) {
-        session.mediaImplFor(targetId, mediaFace.faceIndex)
-    } else {
-        null
-    }
-    val props = (targetId?.let { propsMap[it] }) ?: session.objectPropertiesFor(obj.localId, targetId)
-    val ownerId = (props?.ownerId ?: obj.ownerId)?.takeUnless { it == Messages.NULL_UUID }
-    val creatorId = props?.creatorId?.takeUnless { it == Messages.NULL_UUID }
-    val groupId = props?.groupId?.takeUnless { it == Messages.NULL_UUID }
-    var inspectCostState by remember(obj.localId, targetId) {
-        mutableStateOf<ResourceLoadState<ObjectCostData>?>(
-            liveObj.costData?.let { ResourceLoadState.Loaded(it) },
-        )
-    }
-    var showDerenderPermConfirm by remember(obj.localId, targetId) { mutableStateOf(false) }
-
-    fun refreshInspectCost() {
-        val id = targetId ?: return
-        val _ = scope.launch {
-            inspectCostState = ResourceLoadState.Loading
-            inspectCostState = try {
-                session.requestObjectCostResult(id).toResourceLoadState(context)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                ResourceLoadState.Error(e.toUserFacingError(context))
-            }
-        }
-    }
-
-    LaunchedEffect(obj.localId, targetId, isConnected) {
-        session.requestObjectProperties(obj.localId, targetId)
-        if (targetId != null && isConnected) {
-            inspectCostState = ResourceLoadState.Loading
-            inspectCostState = try {
-                session.requestObjectCostResult(targetId).toResourceLoadState(context)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                ResourceLoadState.Error(e.toUserFacingError(context))
-            }
-            try {
-                session.requestTaskInventory(obj.localId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Task inventory may be unavailable for non-modifiable objects.
-            }
-        }
-    }
-    LaunchedEffect(ownerId, creatorId, groupId) {
-        if (ownerId != null) session.requestAgentName(ownerId)
-        if (creatorId != null) session.requestAgentName(creatorId)
-        if (groupId != null) session.requestGroupNames(listOf(groupId))
-    }
-
-    val ownerName = resolveObjectOwnerName(obj, props, knownNames)
-    val creatorName = creatorId?.let { id -> knownNames[id]?.takeIf { it.isNotBlank() } } ?: "—"
-    val groupName = groupId?.let { id -> knownGroupNames[id]?.takeIf { it.isNotBlank() } }
-    val inspectDisplayName = resolveObjectDisplayName(obj, props, knownNames)
-    val isInspectSelfAvatar = inspectHit.isAvatar && targetId == session.selfId
-    val primCount = remember(obj.localId, liveObj) {
-        if (liveObj.isAvatar) 0 else session.scene.linksetMembers(liveObj).size.coerceAtLeast(1)
-    }
-    val loadedTaskItems = (targetId?.let { taskInventoryStates[it] } as? TaskInventoryLoadState.Loaded)?.items
-    val scripts = remember(loadedTaskItems) { loadedTaskItems?.filter { it.isScript } }
-    val touchLabel = props?.touchName?.takeIf { it.isNotBlank() }
-        ?: stringResource(R.string.world_area_search_action_touch)
-    val noScriptsMsg = stringResource(R.string.world_inspector_status_no_scripts)
-    val derenderedMsg = stringResource(R.string.world_inspector_status_derendered, inspectDisplayName)
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .testTag("area_search_inspect_panel"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedButton(
-                onClick = onBackToNearby,
-                variant = ThemedButtonVariant.TEXT,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("area_search_inspect_back"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Nav.Back,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.world_area_search_back_to_nearby))
-            }
-        }
-
-        ObjectInspectorHeroCard(
-            displayName = inspectDisplayName,
-            objectId = targetId,
-            touchLabel = touchLabel,
-            payEnabled = targetId != null && !isInspectSelfAvatar,
-            resetScriptsEnabled = targetId != null && !inspectHit.isAvatar,
-            derenderEnabled = targetId != null && !isInspectSelfAvatar,
-            canTeleport = !isInspectSelfAvatar,
-            canOpenOwnerProfile = ownerId != null,
-            salePrice = if (props?.isForSale == true && !inspectHit.isAvatar) props.salePrice else null,
-            buyEnabled = isConnected,
-            onTouch = {
-                if (runConnectedSessionAction(session, disconnectedMsg, onUpdateStatus) {
-                        val _ = session.touchObject(
-                            obj.localId,
-                            inspectHit.faceIndex,
-                            inspectHit.worldPoint,
-                            inspectHit.uv,
-                            inspectHit.st,
-                            inspectHit.normal,
-                            inspectHit.binormal,
-                        )
-                    }
-                ) {
-                    onUpdateStatus(null)
-                }
-            },
-            onPay = {
-                val fid = targetId ?: return@ObjectInspectorHeroCard
-                val paymentTarget = if (inspectHit.isAvatar) {
-                    PaymentTarget.Resident(fid, inspectDisplayName)
-                } else {
-                    PaymentTarget.InWorldObject(
-                        id = fid,
-                        name = inspectDisplayName,
-                        localId = obj.localId,
-                        ownerId = ownerId,
-                    )
-                }
-                host.openPaymentModal(paymentTarget)
-            },
-            onResetScripts = {
-                val fid = targetId ?: return@ObjectInspectorHeroCard
-                val _ = runConnectedSessionAction(session, disconnectedMsg, onUpdateStatus) {
-                    val scriptList = scripts.orEmpty()
-                    if (scriptList.isEmpty()) {
-                        onUpdateStatus(noScriptsMsg)
-                    } else {
-                        var resetCount = 0
-                        for (script in scriptList) {
-                            session.resetScript(fid, script.itemId)
-                            resetCount++
-                        }
-                        onUpdateStatus(
-                            resources.getQuantityString(
-                                R.plurals.world_inspector_status_scripts_reset,
-                                resetCount,
-                                resetCount,
-                            ),
-                        )
-                    }
-                }
-            },
-            onDerenderTemporary = {
-                val fid = targetId ?: return@ObjectInspectorHeroCard
-                val type = if (inspectHit.isAvatar) AssetBlacklistType.AVATAR else AssetBlacklistType.OBJECT
-                if (host.derenderTemporary(fid, inspectDisplayName, type)) {
-                    onUpdateStatus(derenderedMsg)
-                }
-            },
-            onDerenderPermanent = { showDerenderPermConfirm = true },
-            onTeleport = { onPerformLocalTeleport(inspectHit.worldPoint) },
-            onFocus = {
-                onFocusTarget(
-                    CameraFocusTarget(
-                        fallbackPosition = inspectHit.worldPoint,
-                        localId = obj.localId,
-                        fullId = targetId,
-                        displayName = inspectDisplayName,
-                    ),
-                )
-            },
-            onOwnerProfile = {
-                ownerId?.let { id -> host.openProfile(id, ownerName) }
-            },
-            onBuy = {
-                if (props?.isForSale == true && !inspectHit.isAvatar) {
-                    onRequestBuy(
-                        AreaSearchItem(
-                            localId = obj.localId,
-                            fullId = targetId,
-                            name = inspectDisplayName,
-                            hoverText = obj.text,
-                            ownerName = ownerName,
-                            isAvatar = false,
-                            isAttachment = false,
-                            isScripted = (obj.updateFlags and 0x00000004L) != 0L,
-                            isLight = obj.isLight,
-                            worldPos = inspectHit.worldPoint,
-                            distanceMeters = inspectHit.distance,
-                            saleType = props.saleType,
-                            salePrice = props.salePrice,
-                            isForSale = true,
-                            primCount = primCount,
-                            ownerId = ownerId,
-                        ),
-                    )
-                }
-            },
-        )
-
-        teleportStatus?.let { status ->
-            Text(
-                text = status,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.error,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("area_search_teleport_status"),
-            )
-        }
-        sitStandStatus?.let { status ->
-            Text(
-                text = status,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.primary,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("area_search_inspect_status"),
-            )
-        }
-
-        ObjectDetailsSummary(
-            hit = inspectHit,
-            props = props,
-            ownerName = ownerName,
-            creatorName = creatorName,
-            mediaFace = mediaFace,
-            mediaImpl = mediaImpl,
-            costState = inspectCostState,
-            onRefreshCost = ::refreshInspectCost,
-            compactSingleColumn = false,
-            primCount = primCount,
-            scriptCount = scripts?.size,
-            groupName = groupName,
-        )
-    }
-
-    if (showDerenderPermConfirm && targetId != null) {
-        ConfirmDestructiveDialog(
-            title = stringResource(R.string.world_confirm_derender_perm_title),
-            message = stringResource(R.string.world_confirm_derender_perm_message, inspectDisplayName),
-            confirmLabel = stringResource(R.string.world_confirm_derender_perm_action),
-            onConfirm = {
-                showDerenderPermConfirm = false
-                val type = if (inspectHit.isAvatar) AssetBlacklistType.AVATAR else AssetBlacklistType.OBJECT
-                if (host.derenderPermanent(targetId, inspectDisplayName, type)) {
-                    onUpdateStatus(derenderedMsg)
-                }
-            },
-            onDismiss = { showDerenderPermConfirm = false },
-            confirmTestTag = "area_search_inspect_derender_perm_confirm",
-        )
-    }
-}
-
-@Composable
-private fun AreaSearchResultRow(
-    item: AreaSearchItem,
-    isBeaconActive: Boolean,
-    selectMode: Boolean = false,
-    isSelectable: Boolean = false,
-    isSelected: Boolean = false,
-    onToggleSelect: (() -> Unit)? = null,
-    onToggleBeacon: () -> Unit,
-    onFocus: () -> Unit,
-    onTouch: () -> Unit,
-    onTeleport: (() -> Unit)? = null,
-    onBuy: (() -> Unit)? = null,
-    buyEnabled: Boolean = true,
-    onOpenProfile: (() -> Unit)? = null,
-    onPay: (() -> Unit)? = null,
-    isSeatedOnItem: Boolean = false,
-    onSit: (() -> Unit)? = null,
-    onStand: (() -> Unit)? = null,
-    onInspect: (() -> Unit)? = null,
-    onTake: (() -> Unit)? = null,
-    onDerez: (() -> Unit)? = null,
-) {
-    val cs = MaterialTheme.colorScheme
-    var menuExpanded by remember { mutableStateOf(false) }
-    val inspectAction = if (!item.isAvatar) onInspect else null
-    val hasOverflowActions = onOpenProfile != null || onPay != null
-    val focusLabel = stringResource(R.string.world_area_search_action_focus)
-    val trackLabel = stringResource(
-        if (isBeaconActive) R.string.world_area_search_action_clear_beacon else R.string.world_area_search_action_track,
-    )
-    val teleportLabel = stringResource(R.string.world_area_search_action_teleport)
-    val touchLabel = stringResource(R.string.world_area_search_action_touch)
-    val sitLabel = stringResource(R.string.world_area_search_action_sit)
-    val standLabel = stringResource(R.string.world_area_search_action_stand)
-    val moreLabel = stringResource(R.string.world_area_search_action_more)
-    val inspectLabel = stringResource(R.string.world_area_search_action_inspect_short)
-    val takeLabel = stringResource(R.string.world_action_take_chip)
-    val derezLabel = stringResource(R.string.world_area_search_action_derez)
-    val profileLabel = stringResource(
-        if (item.isAvatar) R.string.world_area_search_action_resident_profile else R.string.world_area_search_action_owner_profile,
-    )
-    val payLabel = stringResource(R.string.world_area_search_action_pay)
-    val buyUnavailableLabel = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val selectActionLabel = stringResource(
-        if (isSelected) R.string.world_area_search_action_deselect else R.string.settings_parcel_bounds_select_mode,
-    )
-    val avatarTagLabel = stringResource(R.string.world_sound_explorer_category_avatar)
-    val attachmentTagLabel = stringResource(R.string.radar_object_attachment)
-    val scriptedTagLabel = stringResource(R.string.world_area_search_scripted)
-    val lightTagLabel = stringResource(R.string.radar_object_light)
-    val tempBadgeLabel = stringResource(R.string.world_area_search_badge_temp)
-    val phantomBadgeLabel = stringResource(R.string.world_area_search_badge_phantom)
-    val physicalBadgeLabel = stringResource(R.string.world_area_search_badge_physical)
-    val primLabel = if (!item.isAvatar) {
-        pluralStringResource(R.plurals.world_area_search_prim_count, item.primCount, item.primCount)
-    } else {
-        null
-    }
-    val landImpactLabel = item.landImpact?.let { li ->
-        stringResource(R.string.world_area_search_land_impact_short, li)
-    }
-    val groupTagLabel = item.groupName?.let { stringResource(R.string.world_area_search_tag_group, it) }
-    val creatorTagLabel = item.creatorName?.let { stringResource(R.string.social_info_by_sender, it) }
-    val leadingIcon = when {
-        item.isAvatar -> LinkpointIcons.Avatar.ResidentRound
-        item.isLight -> Icons.Filled.Lightbulb
-        item.isScripted -> LinkpointIcons.Inventory.LslScript
-        item.isAttachment -> LinkpointIcons.Inventory.Object
-        else -> Icons.Filled.ViewInAr
-    }
-    val leadingIconTint = when {
-        item.isAvatar -> cs.secondary
-        item.isScripted -> cs.primary
-        item.isLight -> cs.tertiary
-        else -> cs.onSurfaceVariant
-    }
-
-    ThemedSurface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("area_search_row_${item.localId}"),
-        shape = MaterialTheme.shapes.small,
-        containerColor = when {
-            isSelected -> cs.subtleContainerTint(ContainerTone.SECONDARY)
-            isBeaconActive -> cs.subtleContainerTint(ContainerTone.PRIMARY)
-            else -> cs.surfaceContainerLow
-        },
-        border = LocalLinkpointLook.current.borderStroke(
-            color = when {
-                isSelected -> cs.secondary
-                isBeaconActive -> cs.primary
-                else -> cs.outlineVariant
-            },
-        ),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                if (selectMode && isSelectable && onToggleSelect != null) {
-                    Box(
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        ThemedCheckbox(
-                            checked = isSelected,
-                            onCheckedChange = { onToggleSelect() },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .semantics {
-                                    contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
-                                        selectActionLabel,
-                                        item.name,
-                                    )
-                                }
-                                .testTag("area_search_select_checkbox_${item.localId}"),
-                        )
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .padding(top = 2.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = leadingIcon,
-                        contentDescription = null,
-                        tint = leadingIconTint,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Text(
-                            text = item.name,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        ThemedStatusBadge(
-                            label = LocaleFormatters.formatMeters(item.distanceMeters),
-                            tone = if (isBeaconActive) StatusBadgeTone.PRIMARY else StatusBadgeTone.NEUTRAL,
-                            modifier = Modifier.testTag("area_search_distance_${item.localId}"),
-                        )
-                    }
-
-                    val subtitleParts = buildList {
-                        if (item.isAvatar) {
-                            add(avatarTagLabel)
-                        } else {
-                            item.ownerName?.let { add(it) }
-                            primLabel?.let { add(it) }
-                            landImpactLabel?.let { add(it) }
-                            if (item.isAttachment) add(attachmentTagLabel)
-                            if (item.isLight) add(lightTagLabel)
-                            groupTagLabel?.let { add(it) }
-                            creatorTagLabel?.let { add(it) }
-                        }
-                    }.joinToString(" · ")
-                    if (subtitleParts.isNotEmpty()) {
-                        Text(
-                            text = subtitleParts,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ThemedStatusBadge(
-                            label = formatAreaSearchSpatialSummary(
-                                bearingDegrees = item.bearingDegrees,
-                                altitudeDeltaMeters = item.altitudeDeltaMeters,
-                                worldPos = item.worldPos,
-                            ),
-                            tone = StatusBadgeTone.NEUTRAL,
-                            modifier = Modifier.testTag("area_search_spatial_${item.localId}"),
-                        )
-                        if (item.isScripted) {
-                            ThemedStatusBadge(
-                                label = scriptedTagLabel,
-                                icon = LinkpointIcons.Inventory.LslScript,
-                                tone = StatusBadgeTone.PRIMARY,
-                                modifier = Modifier.testTag("area_search_scripted_badge_${item.localId}"),
-                            )
-                        }
-                        if (item.isTemporary) {
-                            ThemedStatusBadge(
-                                label = tempBadgeLabel,
-                                tone = StatusBadgeTone.WARNING,
-                                modifier = Modifier.testTag("area_search_temp_badge_${item.localId}"),
-                            )
-                        }
-                        if (item.isPhantom) {
-                            ThemedStatusBadge(
-                                label = phantomBadgeLabel,
-                                tone = StatusBadgeTone.NEUTRAL,
-                                modifier = Modifier.testTag("area_search_phantom_badge_${item.localId}"),
-                            )
-                        }
-                        if (item.isPhysical) {
-                            ThemedStatusBadge(
-                                label = physicalBadgeLabel,
-                                tone = StatusBadgeTone.PRIMARY,
-                                modifier = Modifier.testTag("area_search_physical_badge_${item.localId}"),
-                            )
-                        }
-                    }
-
-                    if (item.isForSale && !item.isAvatar) {
-                        Text(
-                            text = stringResource(
-                                R.string.commerce_area_search_sale_badge,
-                                LocaleFormatters.formatLinden(item.salePrice),
-                                stringResource(formatSaleTypeLabel(item.saleType)),
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.tertiary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("area_search_sale_badge_${item.localId}"),
-                        )
-                    }
-                    if (!item.description.isNullOrBlank()) {
-                        Text(
-                            text = item.description.orEmpty(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (!item.hoverText.isNullOrBlank()) {
-                        Text(
-                            text = item.hoverText.orEmpty().replace('\n', ' '),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                if (hasOverflowActions) {
-                    Box {
-                        ThemedEntityIconButton(
-                            icon = LinkpointIcons.Action.MoreVertical,
-                            actionLabel = moreLabel,
-                            entityName = item.name,
-                            tint = cs.onSurfaceVariant,
-                            onClick = { menuExpanded = true },
-                            modifier = Modifier.testTag("area_search_more_${item.localId}"),
-                        )
-                        ThemedDropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                        ) {
-                            if (onOpenProfile != null) {
-                                ThemedDropdownMenuItem(
-                                    text = { Text(profileLabel) },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Avatar.Profile,
-                                            contentDescription = null,
-                                        )
-                                    },
-                                    onClick = {
-                                        menuExpanded = false
-                                        onOpenProfile()
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("area_search_profile_btn"),
-                                )
-                            }
-                            if (onPay != null) {
-                                ThemedDropdownMenuItem(
-                                    text = { Text(payLabel, color = cs.primary) },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Filled.AttachMoney,
-                                            contentDescription = null,
-                                            tint = cs.primary,
-                                        )
-                                    },
-                                    onClick = {
-                                        menuExpanded = false
-                                        onPay()
-                                    },
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                if (!item.isAvatar) {
-                    ThemedHudChip(
-                        label = touchLabel,
-                        icon = Icons.Filled.TouchApp,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(touchLabel, item.name),
-                        onClick = onTouch,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("area_search_touch_${item.localId}"),
-                    )
-                }
-                if (!item.isAvatar && isSeatedOnItem && onStand != null) {
-                    ThemedHudChip(
-                        label = standLabel,
-                        icon = Icons.Filled.EventSeat,
-                        active = true,
-                        accent = cs.tertiary,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(standLabel, item.name),
-                        onClick = onStand,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("area_search_stand_${item.localId}"),
-                    )
-                } else if (!item.isAvatar && !item.isAttachment && onSit != null) {
-                    ThemedHudChip(
-                        label = sitLabel,
-                        icon = Icons.Filled.EventSeat,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(sitLabel, item.name),
-                        onClick = onSit,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("area_search_sit_${item.localId}"),
-                    )
-                }
-                if (inspectAction != null) {
-                    ThemedHudChip(
-                        label = inspectLabel,
-                        icon = LinkpointIcons.Action.Search,
-                        accent = cs.primary,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(inspectLabel, item.name),
-                        onClick = inspectAction,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("area_search_inspect_${item.localId}"),
-                    )
-                }
-                ThemedHudChip(
-                    label = trackLabel,
-                    icon = LinkpointIcons.World.Compass,
-                    active = isBeaconActive,
-                    checked = isBeaconActive,
-                    accent = cs.primary,
-                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(trackLabel, item.name),
-                    onClick = onToggleBeacon,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("area_search_beacon_${item.localId}"),
-                )
-                ThemedHudChip(
-                    label = focusLabel,
-                    icon = Icons.Filled.CenterFocusStrong,
-                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(focusLabel, item.name),
-                    onClick = onFocus,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                )
-                if (onTeleport != null) {
-                    ThemedHudChip(
-                        label = teleportLabel,
-                        icon = Icons.Filled.Place,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(teleportLabel, item.name),
-                        onClick = onTeleport,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("area_search_teleport_${item.localId}"),
-                    )
-                }
-                if (onBuy != null && !item.isAvatar && item.isForSale) {
-                    val buyLabel = stringResource(
-                        R.string.commerce_area_search_buy_price,
-                        LocaleFormatters.formatLinden(item.salePrice),
-                    )
-                    ThemedHudChip(
-                        label = buyLabel,
-                        icon = Icons.Filled.ShoppingCart,
-                        active = buyEnabled,
-                        enabled = buyEnabled,
-                        stateDescription = if (buyEnabled) null else buyUnavailableLabel,
-                        accent = cs.tertiary,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(buyLabel, item.name),
-                        onClick = { if (buyEnabled) onBuy() },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("area_search_buy_${item.localId}"),
-                    )
-                }
-                if (onTake != null && !item.isAvatar) {
-                    ThemedHudChip(
-                        label = takeLabel,
-                        icon = LinkpointIcons.Inventory.Object,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(takeLabel, item.name),
-                        onClick = onTake,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("area_search_take_${item.localId}"),
-                    )
-                }
-                if (onDerez != null && !item.isAvatar) {
-                    ThemedHudChip(
-                        label = derezLabel,
-                        icon = LinkpointIcons.Action.Trash,
-                        accent = cs.error,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(derezLabel, item.name),
-                        onClick = onDerez,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("area_search_derez_${item.localId}"),
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * Resolves the root object `localId` that the local avatar is currently seated on, or `null` when
- * standing, ground-sitting (`parentId == 0`), or not present in [scene].
- */
-internal fun resolveSeatedObjectLocalId(
-    scene: SceneStore,
-    selfId: UUID?,
-    isSeated: Boolean,
-): Long? {
-    if (!isSeated || selfId == null) return null
-    val selfObj = scene.findByFullId(selfId) ?: return null
-    val seatParentId = selfObj.parentId
-    if (seatParentId == 0L) return null
-    var currentId = seatParentId
-    var hops = 0
-    while (hops < 32) {
-        val parent = scene.get(currentId)?.parentId ?: 0L
-        if (parent == 0L || parent == currentId) break
-        currentId = parent
-        hops++
-    }
-    return currentId
 }

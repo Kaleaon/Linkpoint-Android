@@ -217,7 +217,7 @@ class SharedFilamentMorphTargetBufferTest {
 
     @Test
     fun `Drawn exposes morphTargetBuffer field and AvatarRenderer has no dedicated morphable face builder`() {
-        val field = WorldRenderer.Drawn::class.java.getDeclaredField("morphTargetBuffer")
+        val field = Drawn::class.java.getDeclaredField("morphTargetBuffer")
         assertNotNull(field)
         val dedicatedBuilder = AvatarRenderer::class.java.declaredMethods.firstOrNull {
             it.name == "buildDedicatedMorphableAvatarBodyFaces"

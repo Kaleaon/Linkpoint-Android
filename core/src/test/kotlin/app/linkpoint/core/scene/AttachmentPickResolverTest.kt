@@ -133,6 +133,29 @@ class AttachmentPickResolverTest {
     }
 
     @Test
+    fun recycledLocalIdCannotPromoteStaleAttachmentToResident() {
+        val scene = buildScene()
+        val old = scene.get(ATTACH_ROOT_LOCAL_ID)!!
+        val stale = rawHit(old)
+        scene.putForTest(old.copy(fullId = UUID(0x9999L, ATTACH_ROOT_LOCAL_ID)))
+
+        assertNull(AttachmentPickResolver.liveObjectForHit(stale, scene))
+        assertEquals(stale, AttachmentPickResolver.resolvePickHit(stale, scene))
+    }
+
+    @Test
+    fun liveDetachedObjectDoesNotUseStaleAttachmentParent() {
+        val scene = buildScene()
+        val old = scene.get(ATTACH_ROOT_LOCAL_ID)!!
+        val stale = rawHit(old)
+        val detached = old.copy(parentId = 0L, attachmentPoint = 0)
+        scene.putForTest(detached)
+
+        assertEquals(detached, AttachmentPickResolver.liveObjectForHit(stale, scene))
+        assertEquals(stale, AttachmentPickResolver.resolvePickHit(stale, scene))
+    }
+
+    @Test
     fun unscriptedNonSelfAttachmentRootPromotesToWearingAvatarAndRetainsSourceHit() {
         val scene = buildScene()
         val attachRoot = scene.get(ATTACH_ROOT_LOCAL_ID)!!
