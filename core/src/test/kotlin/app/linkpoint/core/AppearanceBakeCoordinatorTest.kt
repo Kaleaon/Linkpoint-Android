@@ -921,6 +921,14 @@ class AppearanceBakeCoordinatorTest {
                 assertFalse(session.appearanceBakeCoordinator.isSsaEnabled)
 
                 sim.received.clear()
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = app.linkpoint.core.scene.VisualParams.defaultParams(),
+                    appearanceVersion = 1,
+                    cofVersion = 0,
+                    hoverHeight = app.linkpoint.core.scene.Vec3.ZERO,
+                )
                 session.rebakeAvatarTextures()
                 val _ = sim.awaitState(timeoutMs = 4_000) { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
                 assertTrue(sim.received.contains(Msg.AgentWearablesRequest))
@@ -971,6 +979,14 @@ class AppearanceBakeCoordinatorTest {
                 assertFalse(session.appearanceBakeCoordinator.isSsaEnabled)
 
                 sim.received.clear()
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = app.linkpoint.core.scene.VisualParams.defaultParams(),
+                    appearanceVersion = 1,
+                    cofVersion = 0,
+                    hoverHeight = app.linkpoint.core.scene.Vec3.ZERO,
+                )
                 session.syncAppearanceToGrid()
                 val _ = sim.awaitState(timeoutMs = 4_000) { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
                 assertEquals(0, ssaPosts.get())
@@ -2612,6 +2628,14 @@ class AppearanceBakeCoordinatorTest {
                 )
 
                 earlyUpdateSent.await()
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = app.linkpoint.core.scene.VisualParams.defaultParams(),
+                    appearanceVersion = 1,
+                    cofVersion = 1,
+                    hoverHeight = app.linkpoint.core.scene.Vec3.ZERO,
+                )
                 val _ = sim.awaitPacket(Msg.AgentSetAppearance, timeoutMs = 4_000)
             } finally {
                 watcher.cancel()

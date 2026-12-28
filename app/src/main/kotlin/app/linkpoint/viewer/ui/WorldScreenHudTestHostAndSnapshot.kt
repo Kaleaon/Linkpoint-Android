@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.world.PixelCopyCapturePolicy
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.WorldRenderEngine
@@ -124,9 +125,9 @@ internal suspend fun captureViewportSnapshotBitmap(
     renderer: WorldRenderEngine,
     requestHdr: Boolean,
     batterySaver: Boolean,
+    capturePolicy: PixelCopyCapturePolicy,
     passthroughCameraBackgroundProvider: (suspend () -> Bitmap?)? = null,
     thermalProtectionActive: Boolean = false,
-    maxLongEdgePx: Int = 0,
     showUiInSnapshot: Boolean = false,
     hostWindowView: View? = null,
 ): Bitmap? {
@@ -140,8 +141,8 @@ internal suspend fun captureViewportSnapshotBitmap(
             SnapshotCapture.capturePassthroughCompositeBitmap(
                 surfaceView = sv,
                 cameraBackgroundProvider = passthroughCameraBackgroundProvider,
+                capturePolicy = capturePolicy,
                 preferredColorSpace = preferredColorSpace,
-                maxLongEdgePx = maxLongEdgePx,
             )
         }
 
@@ -149,16 +150,16 @@ internal suspend fun captureViewportSnapshotBitmap(
             SnapshotCapture.captureWindowBitmap(
                 surfaceView = sv,
                 hostWindowView = hostWindowView,
+                capturePolicy = capturePolicy,
                 preferredColorSpace = preferredColorSpace,
-                maxLongEdgePx = maxLongEdgePx,
             )
         }
 
         else -> {
             SnapshotCapture.captureSurfaceBitmap(
                 surfaceView = sv,
+                capturePolicy = capturePolicy,
                 preferredColorSpace = preferredColorSpace,
-                maxLongEdgePx = maxLongEdgePx,
             )
         }
     } ?: return null
