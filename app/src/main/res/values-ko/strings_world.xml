@@ -1009,9 +1009,6 @@
         <item quantity="other">%2$d개 텍스처 중 상위 %1$d개 표시 중</item>
     </plurals>
     <string name="texture_console_vram_summary">비디오 메모리 %1$s / %2$s MB (%3$s)</string>
-    <plurals name="unpack_accepted_unconfirmed_from">
-        <item quantity="other">%1$s에서 수락함(항목 %2$d개); 전달이 아직 확인되지 않았으니 인벤토리를 확인하세요.</item>
-    </plurals>
     <string name="unpack_banner_done_title">%1$s 언팩 완료</string>
     <string name="unpack_banner_error_title">%1$s 언팩 실패</string>
     <string name="unpack_banner_unconfirmed_title">복사 미확인 — 상자가 월드에 유지됨</string>
@@ -1037,9 +1034,6 @@
     </plurals>
     <plurals name="unpack_creating_folder_and_copying">
         <item quantity="other">폴더를 만들고 항목 %1$d개를 복사하는 중…</item>
-    </plurals>
-    <plurals name="unpack_delivered_from">
-        <item quantity="other">%1$s에서 전달됨(항목 %2$d개).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s 상자를 인벤토리로 반환했습니다.</string>
     <string name="unpack_fallback_item">포장 해제된 항목</string>

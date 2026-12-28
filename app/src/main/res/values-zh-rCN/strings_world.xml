@@ -1009,9 +1009,6 @@
         <item quantity="other">显示前 %1$d 项纹理（共 %2$d 项）</item>
     </plurals>
     <string name="texture_console_vram_summary">显存 %1$s / %2$s MB (%3$s)</string>
-    <plurals name="unpack_accepted_unconfirmed_from">
-        <item quantity="other">已接受来自 %1$s 的 %2$d 个项目；送达尚未确认，请检查库存。</item>
-    </plurals>
     <string name="unpack_banner_done_title">已解包 %1$s</string>
     <string name="unpack_banner_error_title">无法解包 %1$s</string>
     <string name="unpack_banner_unconfirmed_title">复制未确认 — 盒子保留在世界中</string>
@@ -1037,9 +1034,6 @@
     </plurals>
     <plurals name="unpack_creating_folder_and_copying">
         <item quantity="other">正在创建文件夹并复制 %1$d 个项目…</item>
-    </plurals>
-    <plurals name="unpack_delivered_from">
-        <item quantity="other">已从 %1$s 送达（%2$d 个项目）。</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s 盒子已退回库存。</string>
     <string name="unpack_fallback_item">已解包物品</string>

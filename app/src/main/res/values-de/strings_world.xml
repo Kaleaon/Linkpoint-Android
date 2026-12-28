@@ -1023,10 +1023,6 @@
         <item quantity="other">Zeige die obersten %1$d von %2$d Texturen</item>
     </plurals>
     <string name="texture_console_vram_summary">Grafikspeicher %1$s / %2$s MB (%3$s)</string>
-    <plurals name="unpack_accepted_unconfirmed_from">
-        <item quantity="one">Angenommen von %1$s (%2$d Objekt); Lieferung noch nicht bestätigt — prüfe dein Inventar.</item>
-        <item quantity="other">Angenommen von %1$s (%2$d Objekte); Lieferung noch nicht bestätigt — prüfe dein Inventar.</item>
-    </plurals>
     <string name="unpack_banner_done_title">%1$s entpackt</string>
     <string name="unpack_banner_error_title">%1$s konnte nicht entpackt werden</string>
     <string name="unpack_banner_unconfirmed_title">Kopie unbestätigt — Box blieb in der Welt</string>
@@ -1056,10 +1052,6 @@
     <plurals name="unpack_creating_folder_and_copying">
         <item quantity="one">Ordner wird erstellt &amp; %1$d Objekt wird kopiert…</item>
         <item quantity="other">Ordner wird erstellt &amp; %1$d Objekte werden kopiert…</item>
-    </plurals>
-    <plurals name="unpack_delivered_from">
-        <item quantity="one">Geliefert von %1$s (%2$d Objekt).</item>
-        <item quantity="other">Geliefert von %1$s (%2$d Objekte).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Box wurde ins Inventar zurückgegeben.</string>
     <string name="unpack_fallback_item">Entpacktes Objekt</string>

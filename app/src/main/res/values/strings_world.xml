@@ -1030,10 +1030,6 @@
         <item quantity="other">Showing top %1$d of %2$d textures</item>
     </plurals>
     <string name="texture_console_vram_summary">VRAM %1$s / %2$s MB (%3$s)</string>
-    <plurals name="unpack_accepted_unconfirmed_from">
-        <item quantity="one">Accepted from %1$s (%2$d item); delivery not yet confirmed — check your inventory.</item>
-        <item quantity="other">Accepted from %1$s (%2$d items); delivery not yet confirmed — check your inventory.</item>
-    </plurals>
     <string name="unpack_banner_done_title">Unpacked %1$s</string>
     <string name="unpack_banner_error_title">Could not unpack %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Copy unconfirmed — box kept in-world</string>
@@ -1063,10 +1059,6 @@
     <plurals name="unpack_creating_folder_and_copying">
         <item quantity="one">Creating folder &amp; copying %1$d item…</item>
         <item quantity="other">Creating folder &amp; copying %1$d items…</item>
-    </plurals>
-    <plurals name="unpack_delivered_from">
-        <item quantity="one">Delivered from %1$s (%2$d item).</item>
-        <item quantity="other">Delivered from %1$s (%2$d items).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Box returned to Inventory.</string>
     <string name="unpack_fallback_item">Unpacked Item</string>

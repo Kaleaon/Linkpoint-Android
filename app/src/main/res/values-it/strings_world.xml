@@ -1037,11 +1037,6 @@
         <item quantity="other">Visualizzazione delle prime %1$d di %2$d texture</item>
     </plurals>
     <string name="texture_console_vram_summary">Memoria video %1$s / %2$s MB (%3$s)</string>
-    <plurals name="unpack_accepted_unconfirmed_from">
-        <item quantity="one">Accettato da %1$s (%2$d elemento); consegna non ancora confermata — controlla l\'inventario.</item>
-        <item quantity="many">Accettato da %1$s (%2$d elementi); consegna non ancora confermata — controlla l\'inventario.</item>
-        <item quantity="other">Accettato da %1$s (%2$d elementi); consegna non ancora confermata — controlla l\'inventario.</item>
-    </plurals>
     <string name="unpack_banner_done_title">%1$s scompattato</string>
     <string name="unpack_banner_error_title">Impossibile scompattare %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Copia non confermata — scatola lasciata nel mondo</string>
@@ -1075,11 +1070,6 @@
         <item quantity="one">Creazione cartella e copia di %1$d elemento…</item>
         <item quantity="many">Creazione cartella e copia di %1$d elementi…</item>
         <item quantity="other">Creazione cartella e copia di %1$d elementi…</item>
-    </plurals>
-    <plurals name="unpack_delivered_from">
-        <item quantity="one">Consegnato da %1$s (%2$d elemento).</item>
-        <item quantity="many">Consegnato da %1$s (%2$d elementi).</item>
-        <item quantity="other">Consegnato da %1$s (%2$d elementi).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Scatola restituita all\'inventario.</string>
     <string name="unpack_fallback_item">Elemento estratto</string>

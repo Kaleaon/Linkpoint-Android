@@ -1478,8 +1478,6 @@ class ViewerHost(
     val cacheTopologyEpoch = java.util.concurrent.atomic.AtomicLong(0L)
     val cacheOverviewLock = Any()
 
-    fun currentCacheTopologyEpoch(): Long = cacheTopologyEpoch.get()
-
     internal fun advanceCacheTopologyEpoch(): Long = synchronized(cacheOverviewLock) {
         cacheTopologyEpoch.incrementAndGet()
     }
@@ -4323,14 +4321,6 @@ class ViewerHost(
                 current.copy(showWornHudsOnExternalDisplay = show)
             }
         }
-    }
-
-    fun toggleExternalDisplayShowWornHuds() {
-        setExternalDisplayShowWornHuds(!_externalPresentationState.value.showWornHudsOnExternalDisplay)
-    }
-
-    fun selectExternalPresentationDisplay(displayId: Int) {
-        setTheaterModeEnabled(enabled = true, displayId = displayId)
     }
 
     fun updateExternalPresentationSurfaceReady(
@@ -10407,10 +10397,6 @@ class ViewerHost(
 
     suspend fun restoreCrowdDietOutfit(): app.linkpoint.core.TryOnRevertResult = crowdDietController.restoreOutfit()
 
-    fun clearCrowdDietNotice() {
-        crowdDietController.clearNotice()
-    }
-
     fun confirmPreTeleportNormal() {
         preTeleportReadinessCoordinator.confirmNormalTeleport()
     }
@@ -14765,13 +14751,9 @@ class ViewerHost(
 
     fun startPerformanceSet() = performanceDeckController.startSet()
 
-    fun endPerformanceSet() = performanceDeckController.endSet()
-
     fun togglePerformanceSetActive() = performanceDeckController.toggleSetActive()
 
     fun resetPerformanceTipJar() = performanceDeckController.resetTipJar()
-
-    fun clearPerformanceDeckFeedback() = performanceDeckController.clearFeedback()
 
     fun setPerformanceAutoAnnounce(enabled: Boolean) = performanceDeckController.setAutoAnnounceEnabled(enabled)
 
@@ -15078,18 +15060,6 @@ class ViewerHost(
         obj: SimObject,
         item: TaskInventoryItem,
     ): TaskItemCopyResult = copyTaskItemToInventoryImpl(obj, item)
-
-    /**
-     * Record an accepted inventory offer in the shopping-tools banner.
-     * Delivery into inventory is not confirmed by the accept itself, so the
-     * summary says exactly that instead of claiming the item arrived.
-     */
-    fun recordInventoryDelivery(
-        itemName: String,
-        source: String,
-        itemCount: Int = 1,
-        confirmed: Boolean = true,
-    ) = recordInventoryDeliveryImpl(itemName, source, itemCount, confirmed)
 }
 
 /**
