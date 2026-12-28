@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -43,9 +44,14 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ScriptControlState
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VideoRecordingPolicy
+import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -70,6 +76,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -78,6 +85,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.abs
 
@@ -759,6 +767,8 @@ class WorldHudTopEssentialsComposeRobolectricTest {
         heightDp: Dp,
         isTablet: Boolean,
         topStartAvailableWidth: Dp,
+        topEssentialsChipMinHeight: Dp = HUD_MIN_TOUCH_TARGET,
+        topEssentialsSpacing: Dp = 6.dp,
     ): WorldHudLayoutMetrics = WorldHudLayoutMetrics(
         maxWidth = widthDp,
         maxHeight = heightDp,
@@ -773,8 +783,8 @@ class WorldHudTopEssentialsComposeRobolectricTest {
         dpadButtonSize = 48.dp,
         movementButtonSize = 48.dp,
         movementSpacing = 6.dp,
-        topEssentialsChipMinHeight = HUD_MIN_TOUCH_TARGET,
-        topEssentialsSpacing = 6.dp,
+        topEssentialsChipMinHeight = topEssentialsChipMinHeight,
+        topEssentialsSpacing = topEssentialsSpacing,
         actionChipMinHeight = HUD_MIN_TOUCH_TARGET,
         actionSpacing = 6.dp,
         chatBarMaxWidth = 360.dp,
@@ -895,6 +905,549 @@ class WorldHudTopEssentialsComposeRobolectricTest {
         assertTrue(
             "Expected focused trailing chip left edge to remain on-screen (left=${boundsAfterFocus.left})",
             boundsAfterFocus.left >= (-1).dp,
+        )
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun standardPhonesStaySingleRowAcrossScalesWithConditionalChipsAndMcpKillSwitch() {
+        val phoneViewports = listOf(
+            ViewportSpec(390f, 844f, isTablet = false),
+            ViewportSpec(430f, 932f, isTablet = false),
+        )
+        val scales = listOf(1.0f, 1.25f, 1.40f)
+        var currentViewport by mutableStateOf(phoneViewports.first())
+        var currentScale by mutableStateOf(scales.first())
+        lateinit var worldState: WorldScreenState
+        val keyboardInputModeManager = object : InputModeManager {
+            override var inputMode: InputMode = InputMode.Keyboard
+                private set
+
+            override fun requestInputMode(inputMode: InputMode): Boolean {
+                this.inputMode = inputMode
+                return true
+            }
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalInputModeManager provides keyboardInputModeManager) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.DEFAULT.copy(
+                        key = "hud_phone_scale_standard",
+                        densityProfile = DensityProfile.STANDARD,
+                    ),
+                ) {
+                    worldState = rememberTestWorldScreenState(
+                        app = app,
+                        host = host,
+                        renderer = renderer,
+                    )
+                    val vp = currentViewport
+                    val scale = currentScale
+                    val layoutSettings = HudOverlayLayoutSettings.DEFAULT.copy(topEssentialsScale = scale)
+                    val topSlots = WorldHudSlotLayout.solveTopSlots(
+                        viewportWidthDp = vp.widthDp,
+                        viewportHeightDp = vp.heightDp,
+                        mcpKillSwitchVisible = true,
+                        layoutSettings = layoutSettings,
+                        densityProfile = DensityProfile.STANDARD,
+                    )
+                    val availableWidth = requireNotNull(topSlots.topStartBounds).width.dp
+                    val metrics = remember(vp, scale, availableWidth) {
+                        createTestMetrics(
+                            widthDp = vp.widthDp.dp,
+                            heightDp = vp.heightDp.dp,
+                            isTablet = false,
+                            topStartAvailableWidth = availableWidth,
+                            topEssentialsChipMinHeight = computeScaledTouchTargetDp(scale = scale),
+                            topEssentialsSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = scale),
+                        )
+                    }
+                    Box(modifier = Modifier.size(vp.widthDp.dp, vp.heightDp.dp)) {
+                        with(worldState) {
+                            WorldHudTopOverlay(
+                                boxScope = this@Box,
+                                metrics = metrics,
+                                effectiveCanShowHuds = false,
+                                activeTopBanner = null,
+                                activeQuotaAlert = null,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            worldState.audioSettings = worldState.audioSettings.copy(masterMuted = true)
+            worldState.liveFaceState = LiveFacePuppeteerState(
+                userRequested = true,
+                cameraActive = true,
+            )
+            worldState.scriptControls = ScriptControlState(
+                capturedMask = ScriptControlState.BUTTON_CAPTURE_MASK,
+            )
+            worldState.renderDebugFilter = worldState.renderDebugFilter.copy(highlightTransparent = true)
+            worldState.mcpKillSwitchEngaged = true
+        }
+        composeRule.waitForIdle()
+
+        val activeTags = listOf(
+            "world_audio_mute_chip",
+            "voice_cockpit_pill",
+            "world_quick_prefs_chip",
+            "world_tools_menu_chip",
+            "world_live_face_chip",
+            "world_release_keys_chip",
+            "world_clear_overlays_chip",
+        )
+
+        for (vp in phoneViewports) {
+            for (scale in scales) {
+                composeRule.runOnIdle {
+                    currentViewport = vp
+                    currentScale = scale
+                    worldState.hudOverlayLayout = worldState.hudOverlayLayout.copy(topEssentialsScale = scale)
+                }
+                composeRule.waitForIdle()
+                val label = "${vp.widthDp.toInt()}x${vp.heightDp.toInt()}dp @ ${scale}x (4 conditional chips + MCP)"
+                val expectedChipHeight = computeScaledTouchTargetDp(scale = scale).value
+
+                val barBounds = composeRule.onNodeWithTag("world_top_essentials_bar")
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertEquals(
+                    "Top essentials bar must stay single-row at ${expectedChipHeight}dp on $label (measured=${barBounds.height})",
+                    expectedChipHeight,
+                    barBounds.height.value,
+                    1.5f,
+                )
+
+                val rowTops = activeTags.map { tag ->
+                    composeRule.onNodeWithTag(tag)
+                        .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                        .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                        .getUnclippedBoundsInRoot()
+                        .top
+                        .value
+                }
+                val distinctRows = rowTops.fold(mutableListOf<Float>()) { acc, y ->
+                    if (acc.none { existing -> abs(existing - y) < 2f }) {
+                        acc.add(y)
+                    }
+                    acc
+                }
+                assertEquals(
+                    "All active chips must stay on a single horizontal row on $label (tops=$rowTops)",
+                    1,
+                    distinctRows.size,
+                )
+
+                val _ = composeRule.onNodeWithTag("world_top_essentials_overflow_hint")
+                    .assertIsDisplayed()
+
+                val killSwitchBounds = composeRule.onNodeWithTag("world_mcp_kill_switch_chip")
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Top essentials bar (${barBounds.right}) must not overlap MCP Kill Switch (${killSwitchBounds.left}) on $label",
+                    barBounds.right <= killSwitchBounds.left + 1.dp,
+                )
+
+                val reportedTopEssentialsHeightDp = with(worldState.density) {
+                    worldState.topEssentialsHeightPx.toDp()
+                }
+                val topEssentialsClearanceDp = computeHudTopClearance(
+                    measuredTopHudHeight = reportedTopEssentialsHeightDp,
+                ).value
+                val reportedTopHudHeightDp = with(worldState.density) {
+                    worldState.topHudHeightPx.toDp()
+                }
+                val runtimeClearanceDp = computeHudTopClearance(
+                    measuredTopHudHeight = reportedTopHudHeightDp,
+                ).value
+                val solvedTopSlots = WorldHudSlotLayout.solveTopSlots(
+                    viewportWidthDp = vp.widthDp,
+                    viewportHeightDp = vp.heightDp,
+                    mcpKillSwitchVisible = true,
+                    bannerActive = true,
+                    layoutSettings = HudOverlayLayoutSettings.DEFAULT.copy(topEssentialsScale = scale),
+                    densityProfile = DensityProfile.STANDARD,
+                )
+                val solvedHudTopClearanceDp = requireNotNull(solvedTopSlots.bannerBounds).top
+                assertTrue(
+                    "Runtime hudTopClearance (${runtimeClearanceDp}dp) must stay <= 83.2dp on $label",
+                    runtimeClearanceDp <= 83.2f + 1.5f,
+                )
+                assertEquals(
+                    "Solved hudTopClearance (${solvedHudTopClearanceDp}dp) must match top-essentials clearance (${topEssentialsClearanceDp}dp) on $label",
+                    solvedHudTopClearanceDp,
+                    topEssentialsClearanceDp,
+                    1.5f,
+                )
+            }
+        }
+
+        // Verify trailing chip remains reachable via keyboard/D-pad focus navigation on 390x844dp @ 1.40x.
+        composeRule.runOnIdle {
+            currentViewport = phoneViewports.first()
+            currentScale = 1.40f
+            worldState.hudOverlayLayout = worldState.hudOverlayLayout.copy(topEssentialsScale = 1.40f)
+        }
+        composeRule.waitForIdle()
+        val trailingChip = composeRule.onNodeWithTag("world_clear_overlays_chip")
+        val _ = trailingChip.requestFocus()
+        composeRule.waitForIdle()
+        val _ = trailingChip.assertIsFocused()
+        val barBoundsAfterFocus = composeRule.onNodeWithTag("world_top_essentials_bar").getUnclippedBoundsInRoot()
+        val trailingBoundsAfterFocus = trailingChip.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Focused trailing chip (${trailingBoundsAfterFocus.right}) must scroll into bar bounds (${barBoundsAfterFocus.right})",
+            trailingBoundsAfterFocus.right <= barBoundsAfterFocus.right + 2.dp,
+        )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(session: ViewerSession, fieldName: String, value: T) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<T>).value = value
+    }
+
+    @Test
+    fun activeBeaconChipFormattingHelperHandlesDistanceBlankLabelsNonFiniteAndRedaction() {
+        assertEquals(
+            13,
+            computeActiveBeaconDistanceMeters(
+                agentPosition = Vec3(100f, 100f, 20f),
+                beaconPosition = Vec3(103f, 104f, 32f),
+            ),
+        )
+        assertEquals(
+            12,
+            computeActiveBeaconDistanceMeters(
+                agentPosition = Vec3(128.0f, 128.0f, 25.0f),
+                beaconPosition = Vec3(140.4f, 128.0f, 25.0f),
+            ),
+        )
+        assertEquals(
+            13,
+            computeActiveBeaconDistanceMeters(
+                agentPosition = Vec3(128.0f, 128.0f, 25.0f),
+                beaconPosition = Vec3(140.6f, 128.0f, 25.0f),
+            ),
+        )
+        assertNull(
+            computeActiveBeaconDistanceMeters(
+                agentPosition = null,
+                beaconPosition = Vec3(140f, 128f, 25f),
+            ),
+        )
+        assertNull(
+            computeActiveBeaconDistanceMeters(
+                agentPosition = Vec3(Float.NaN, 128f, 25f),
+                beaconPosition = Vec3(140f, 128f, 25f),
+            ),
+        )
+        assertNull(
+            computeActiveBeaconDistanceMeters(
+                agentPosition = Vec3(128f, 128f, 25f),
+                beaconPosition = Vec3(Float.POSITIVE_INFINITY, 128f, 25f),
+            ),
+        )
+
+        val normal = formatActiveBeaconChipDisplay(
+            beacon = WorldBeacon(label = "  Sunset Lamp v3  ", position = Vec3(140f, 128f, 25f)),
+            distanceMeters = 12,
+            fallbackLabel = "Beacon",
+            redactName = false,
+            hideLocation = false,
+        )
+        assertEquals(ActiveBeaconChipDisplay(label = "Sunset Lamp v3", distanceMeters = 12, isFallbackLabel = false), normal)
+
+        val blankLabel = formatActiveBeaconChipDisplay(
+            beacon = WorldBeacon(label = "   ", position = Vec3(140f, 128f, 25f)),
+            distanceMeters = 12,
+            fallbackLabel = "Beacon",
+            redactName = false,
+            hideLocation = false,
+        )
+        assertEquals(ActiveBeaconChipDisplay(label = "Beacon", distanceMeters = 12, isFallbackLabel = true), blankLabel)
+
+        val redactedNameOnly = formatActiveBeaconChipDisplay(
+            beacon = WorldBeacon(label = "Maya Linden", position = Vec3(140f, 128f, 25f)),
+            distanceMeters = 12,
+            fallbackLabel = "Beacon",
+            redactName = true,
+            hideLocation = false,
+        )
+        assertEquals(ActiveBeaconChipDisplay(label = "Beacon", distanceMeters = 12, isFallbackLabel = true), redactedNameOnly)
+
+        val hiddenLocationOnly = formatActiveBeaconChipDisplay(
+            beacon = WorldBeacon(label = "Sunset Lamp v3", position = Vec3(140f, 128f, 25f)),
+            distanceMeters = 12,
+            fallbackLabel = "Beacon",
+            redactName = false,
+            hideLocation = true,
+        )
+        assertEquals(ActiveBeaconChipDisplay(label = "Sunset Lamp v3", distanceMeters = null, isFallbackLabel = false), hiddenLocationOnly)
+
+        val fullyRedacted = formatActiveBeaconChipDisplay(
+            beacon = WorldBeacon(label = "Maya Linden", position = Vec3(140f, 128f, 25f)),
+            distanceMeters = 12,
+            fallbackLabel = "Beacon",
+            redactName = true,
+            hideLocation = true,
+        )
+        assertEquals(ActiveBeaconChipDisplay(label = "Beacon", distanceMeters = null, isFallbackLabel = true), fullyRedacted)
+    }
+
+    @Test
+    fun activeBeaconChipShowsTargetNameLiveDistanceTalkBackAndClearsOnTap() {
+        lateinit var worldState: WorldScreenState
+        setSessionFlow<Vec3?>(host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+        val lampBeacon = WorldBeacon(label = "Sunset Lamp v3", position = Vec3(140f, 128f, 25f))
+        host.setActiveBeacon(lampBeacon)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                worldState = rememberTestWorldScreenState(
+                    app = app,
+                    host = host,
+                    renderer = renderer,
+                )
+                val metrics = remember {
+                    createTestMetrics(
+                        widthDp = 390.dp,
+                        heightDp = 844.dp,
+                        isTablet = false,
+                        topStartAvailableWidth = 366.dp,
+                    )
+                }
+                Box(modifier = Modifier.width(366.dp)) {
+                    with(worldState) {
+                        WorldHudTopEssentialsChips(metrics = metrics)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val chip = composeRule.onNodeWithTag("world_clear_beacon_chip")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+            .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+            .assertContentDescriptionEquals("Clear beacon: Sunset Lamp v3, 12 meters")
+        val distanceBounds = composeRule.onNodeWithTag("world_clear_beacon_distance", useUnmergedTree = true)
+            .assertExists()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected distance suffix to render with positive width (width=${distanceBounds.width})",
+            distanceBounds.width > 0.dp,
+        )
+
+        // Moving closer updates live distance and singular TalkBack pluralization.
+        composeRule.runOnIdle {
+            setSessionFlow<Vec3?>(host.session, "_agentPosition", Vec3(139f, 128f, 25f))
+        }
+        composeRule.waitForIdle()
+        val _ = chip.assertContentDescriptionEquals("Clear beacon: Sunset Lamp v3, 1 meter")
+
+        // Blank label falls back to "Beacon" while preserving distance.
+        composeRule.runOnIdle {
+            val blankBeacon = WorldBeacon(label = "   ", position = Vec3(140f, 128f, 25f))
+            host.setActiveBeacon(blankBeacon)
+            worldState.activeBeacon = blankBeacon
+        }
+        composeRule.waitForIdle()
+        val _ = chip.assertContentDescriptionEquals("Clear active beacon, 1 meter")
+
+        // Null agentPosition omits distance suffix and uses fallback TalkBack description.
+        composeRule.runOnIdle {
+            setSessionFlow<Vec3?>(host.session, "_agentPosition", null)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_clear_beacon_distance", useUnmergedTree = true).assertDoesNotExist()
+        val _ = chip.assertContentDescriptionEquals("Clear active beacon")
+
+        // Named beacon with null agentPosition announces name without distance.
+        composeRule.runOnIdle {
+            host.setActiveBeacon(lampBeacon)
+            worldState.activeBeacon = lampBeacon
+        }
+        composeRule.waitForIdle()
+        val _ = chip.assertContentDescriptionEquals("Clear beacon: Sunset Lamp v3")
+
+        // Tapping the chip clears host.activeBeacon.
+        val _ = chip.performClick()
+        composeRule.waitForIdle()
+        assertNull("Tapping world_clear_beacon_chip must clear host.activeBeacon", host.activeBeacon.value)
+        composeRule.runOnIdle { worldState.activeBeacon = host.activeBeacon.value }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_clear_beacon_chip").assertDoesNotExist()
+    }
+
+    @Test
+    fun activeBeaconChipRespectsPrivacyShieldAndRlvaNameAndLocationRedaction() {
+        lateinit var worldState: WorldScreenState
+        setSessionFlow<Vec3?>(host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+        val residentBeacon = WorldBeacon(label = "Maya Linden", position = Vec3(140f, 128f, 25f))
+        host.setActiveBeacon(residentBeacon)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                worldState = rememberTestWorldScreenState(
+                    app = app,
+                    host = host,
+                    renderer = renderer,
+                )
+                val metrics = remember {
+                    createTestMetrics(
+                        widthDp = 390.dp,
+                        heightDp = 844.dp,
+                        isTablet = false,
+                        topStartAvailableWidth = 366.dp,
+                    )
+                }
+                Box(modifier = Modifier.width(366.dp)) {
+                    with(worldState) {
+                        WorldHudTopEssentialsChips(metrics = metrics)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val chip = composeRule.onNodeWithTag("world_clear_beacon_chip")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("Clear beacon: Maya Linden, 12 meters")
+        composeRule.onNodeWithTag("world_clear_beacon_distance", useUnmergedTree = true).assertExists()
+
+        // Privacy Shield redacts both name and distance live.
+        composeRule.runOnIdle {
+            host.setPrivacyShieldManualEnabled(true)
+            worldState.privacyShield = host.privacyShieldState.value
+        }
+        composeRule.waitForIdle()
+        val _ = chip.assertContentDescriptionEquals("Clear active beacon")
+        composeRule.onNodeWithTag("world_clear_beacon_distance", useUnmergedTree = true).assertDoesNotExist()
+
+        // Disabling Privacy Shield restores name and distance.
+        composeRule.runOnIdle {
+            host.setPrivacyShieldManualEnabled(false)
+            worldState.privacyShield = host.privacyShieldState.value
+        }
+        composeRule.waitForIdle()
+        val _ = chip.assertContentDescriptionEquals("Clear beacon: Maya Linden, 12 meters")
+        composeRule.onNodeWithTag("world_clear_beacon_distance", useUnmergedTree = true).assertExists()
+
+        // RLVa @shownames=n redacts target name while keeping distance.
+        composeRule.runOnIdle {
+            host.setRlvaEnabled(true)
+            worldState.rlvaEnabled = true
+            worldState.allowAvatarNames = false
+        }
+        composeRule.waitForIdle()
+        val _ = chip.assertContentDescriptionEquals("Clear active beacon, 12 meters")
+        composeRule.onNodeWithTag("world_clear_beacon_distance", useUnmergedTree = true).assertExists()
+
+        // RLVa @showloc=n omits distance while keeping target name when names are allowed.
+        val controllerId = UUID.randomUUID()
+        composeRule.runOnIdle {
+            worldState.allowAvatarNames = true
+            val _ = host.session.rlva.processCommand(controllerId, "Collar", "@showloc=n")
+            worldState.rlvaRestrictions = host.session.rlva.activeRestrictions()
+        }
+        composeRule.waitForIdle()
+        val _ = chip.assertContentDescriptionEquals("Clear beacon: Maya Linden")
+        composeRule.onNodeWithTag("world_clear_beacon_distance", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun activeBeaconChipTruncatesLongNameWithinCompactPhoneBoundsWhileKeepingDistanceVisible() {
+        setSessionFlow<Vec3?>(host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+        host.setActiveBeacon(
+            WorldBeacon(
+                label = "Extraordinarily Long Architectural Landmark Name In Distant Plaza",
+                position = Vec3(140f, 128f, 25f),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                val worldState = rememberTestWorldScreenState(
+                    app = app,
+                    host = host,
+                    renderer = renderer,
+                )
+                val topSlots = WorldHudSlotLayout.solveTopSlots(
+                    viewportWidthDp = 360f,
+                    viewportHeightDp = 800f,
+                    densityProfile = DensityProfile.STANDARD,
+                )
+                val availableWidth = requireNotNull(topSlots.topStartBounds).width.dp
+                val metrics = remember {
+                    createTestMetrics(
+                        widthDp = 360.dp,
+                        heightDp = 800.dp,
+                        isTablet = false,
+                        topStartAvailableWidth = availableWidth,
+                    )
+                }
+                Box(modifier = Modifier.width(availableWidth)) {
+                    with(worldState) {
+                        WorldHudTopEssentialsChips(metrics = metrics)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val barBounds = composeRule.onNodeWithTag("world_top_essentials_bar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "Top essentials bar must stay a single 48dp row with a long active beacon name (measured=${barBounds.height})",
+            48f,
+            barBounds.height.value,
+            1.0f,
+        )
+
+        val chipBounds = composeRule.onNodeWithTag("world_clear_beacon_chip")
+            .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+            .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Active beacon chip width (${chipBounds.width}) must be bounded to compact max (${ACTIVE_BEACON_CHIP_MAX_WIDTH_COMPACT})",
+            chipBounds.width <= ACTIVE_BEACON_CHIP_MAX_WIDTH_COMPACT + 1.dp,
+        )
+        assertEquals(
+            "Active beacon chip must stay single-line 48dp tall (measured=${chipBounds.height})",
+            48f,
+            chipBounds.height.value,
+            1.0f,
+        )
+
+        val distanceBounds = composeRule.onNodeWithTag("world_clear_beacon_distance", useUnmergedTree = true)
+            .assertExists()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Distance suffix must remain visible with non-zero width when target name truncates (width=${distanceBounds.width})",
+            distanceBounds.width >= 16.dp,
+        )
+        assertTrue(
+            "Distance suffix (${distanceBounds.right}) must fit inside bounded beacon chip (${chipBounds.right})",
+            distanceBounds.right <= chipBounds.right + 1.dp,
         )
     }
 }

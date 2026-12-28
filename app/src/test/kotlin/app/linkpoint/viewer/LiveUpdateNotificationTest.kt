@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
@@ -723,11 +724,7 @@ class LiveUpdateNotificationTest {
         assertEquals("1/2", mapped.formatShortChip())
     }
 
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -1270,6 +1267,158 @@ class LiveUpdateNotificationRobolectricTest {
         assertEquals(NotificationCompat.CATEGORY_PROGRESS, promoted.category)
         val contentText = promoted.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
         assertTrue("Expected rally content text to include Ahern and 2/5, got: $contentText", contentText.contains("Ahern") && contentText.contains("2/5"))
+    }
+
+    @Test
+    fun `sync methods update state and schedule expiry without posting while incomingCallRinging is true`() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nowMs = 1_700_000_000_000L
+        val service = CapturingViewerService(
+            fakeSdkInt = Build.VERSION_CODES.BAKLAVA,
+            fakeCanPostPromoted = true,
+            fakeNowMs = nowMs,
+        )
+        attachBase(service, app)
+        service.incomingCallRinging = true
+        ViewerService.isRunning = true
+        ViewerService.activeInstance = service
+
+        val teleportSession = TeleportSessionState(
+            destination = "Ahern",
+            phase = TeleportPhase.INITIATING,
+            stepPercent = 25,
+        )
+        val restartState = RegionRestartState(
+            regionName = "Ahern",
+            restartAtMs = nowMs + 180_000L,
+            rawMessage = "Region Ahern will restart in 3 minutes",
+            notificationId = "restart_ringing",
+            updatedAtMs = nowMs,
+        )
+        val rallyState = TeleportRallyLiveUpdateState(
+            rallyLabel = "Club Staff",
+            regionName = "Ahern",
+            arrivedCount = 1,
+            totalOnlineCount = 4,
+        )
+        val taskState = BackgroundTaskLiveUpdateState.BoxUnpack(
+            itemName = "Starter Box",
+            stage = UnpackLiveUpdateStage.COPY,
+            progressPercent = 50,
+        )
+        val reminder = ScheduledEventReminder(
+            id = "evt_ringing_1",
+            title = "Live Jazz Set",
+            regionName = "Jazz Club",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Jazz%20Club/128/128/25",
+            startTimeUtcMs = nowMs + 300_000L,
+            endTimeUtcMs = nowMs + 3_900_000L,
+            leadTimeMinutes = ReminderLeadTime.MINUTES_15.minutes,
+            triggerAtUtcMs = nowMs,
+        )
+
+        assertTrue(ViewerService.syncSpokenReadout(app, active = true, muted = true))
+        assertTrue(ViewerService.syncTeleportState(app, teleportSession))
+        assertTrue(ViewerService.syncRegionRestartState(app, restartState))
+        assertTrue(ViewerService.syncTeleportRallyState(app, rallyState))
+        assertTrue(ViewerService.syncBackgroundTaskProgress(app, taskState))
+        assertTrue(ViewerService.syncEventReminderCountdown(app, reminder))
+
+        assertTrue(service.lastSpokenReadoutActive)
+        assertTrue(service.lastSpokenReadoutMuted)
+        assertEquals(TeleportLiveUpdateState.fromSessionState(teleportSession), service.lastTeleportState)
+        assertEquals(RegionRestartLiveUpdateState.fromSessionState(restartState, nowMs), service.lastRegionRestartState)
+        assertEquals(rallyState, service.lastTeleportRallyState)
+        assertEquals(taskState, service.lastBackgroundTaskState)
+        assertEquals(EventCountdownLiveUpdateState.fromReminder(reminder, nowMs), service.lastEventCountdownState)
+        assertEquals(listOf(180_000L, 300_000L), service.scheduledCleanups.map { it.first })
+        assertTrue("No notification should be posted while incomingCallRinging is true", service.postedNotifications.isEmpty())
+    }
+
+    @Test
+    fun `sync methods return false when not running and fall back to NotificationManager when activeInstance is null`() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val shadowNm = Shadows.shadowOf(nm)
+        val nowMs = System.currentTimeMillis()
+
+        val teleportSession = TeleportSessionState(
+            destination = "Ahern",
+            phase = TeleportPhase.CONTACTING,
+            stepPercent = 40,
+        )
+        val restartState = RegionRestartState(
+            regionName = "Ahern",
+            restartAtMs = nowMs + 180_000L,
+            rawMessage = "Region Ahern will restart in 3 minutes",
+            notificationId = "restart_fallback",
+            updatedAtMs = nowMs,
+        )
+        val rallyState = TeleportRallyLiveUpdateState(
+            rallyLabel = "Club Staff",
+            regionName = "Ahern",
+            arrivedCount = 2,
+            totalOnlineCount = 5,
+        )
+        val taskState = BackgroundTaskLiveUpdateState.BoxUnpack(
+            itemName = "Starter Box",
+            stage = UnpackLiveUpdateStage.VERIFY,
+            progressPercent = 80,
+        )
+        val reminder = ScheduledEventReminder(
+            id = "evt_fallback_1",
+            title = "Live Jazz Set",
+            regionName = "Jazz Club",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Jazz%20Club/128/128/25",
+            startTimeUtcMs = nowMs + 300_000L,
+            endTimeUtcMs = nowMs + 3_900_000L,
+            leadTimeMinutes = ReminderLeadTime.MINUTES_15.minutes,
+            triggerAtUtcMs = nowMs,
+        )
+
+        // When service is not running, all six sync methods short-circuit and post nothing.
+        ViewerService.isRunning = false
+        ViewerService.activeInstance = null
+        assertFalse(ViewerService.syncSpokenReadout(app, active = true, muted = false))
+        assertFalse(ViewerService.syncTeleportState(app, teleportSession))
+        assertFalse(ViewerService.syncRegionRestartState(app, restartState))
+        assertFalse(ViewerService.syncTeleportRallyState(app, rallyState))
+        assertFalse(ViewerService.syncBackgroundTaskProgress(app, taskState))
+        assertFalse(ViewerService.syncEventReminderCountdown(app, reminder))
+        assertNull(shadowNm.getNotification(ViewerService.NOTIFICATION_ID))
+
+        // When running with a null activeInstance, each method falls back to NotificationManager.notify.
+        ViewerService.isRunning = true
+        ViewerService.activeInstance = null
+
+        assertTrue(ViewerService.syncSpokenReadout(app, active = true, muted = false))
+        assertNotNull(shadowNm.getNotification(ViewerService.NOTIFICATION_ID))
+        nm.cancel(ViewerService.NOTIFICATION_ID)
+
+        assertTrue(ViewerService.syncTeleportState(app, teleportSession))
+        assertNotNull(shadowNm.getNotification(ViewerService.NOTIFICATION_ID))
+        nm.cancel(ViewerService.NOTIFICATION_ID)
+
+        assertTrue(ViewerService.syncRegionRestartState(app, restartState))
+        assertNotNull(shadowNm.getNotification(ViewerService.NOTIFICATION_ID))
+        nm.cancel(ViewerService.NOTIFICATION_ID)
+
+        assertTrue(ViewerService.syncTeleportRallyState(app, rallyState))
+        assertNotNull(shadowNm.getNotification(ViewerService.NOTIFICATION_ID))
+        nm.cancel(ViewerService.NOTIFICATION_ID)
+
+        assertTrue(ViewerService.syncBackgroundTaskProgress(app, taskState))
+        assertNotNull(shadowNm.getNotification(ViewerService.NOTIFICATION_ID))
+        nm.cancel(ViewerService.NOTIFICATION_ID)
+
+        assertTrue(ViewerService.syncEventReminderCountdown(app, reminder))
+        assertNotNull(shadowNm.getNotification(ViewerService.NOTIFICATION_ID))
     }
 
     private fun attachBase(service: ViewerService, app: Context) {

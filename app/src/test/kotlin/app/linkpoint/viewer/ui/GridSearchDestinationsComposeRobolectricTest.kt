@@ -23,10 +23,11 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -42,16 +43,28 @@ class GridSearchDestinationsComposeRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private fun selectGridAndAwaitCacheIdle(host: ViewerHost, gridKey: String) {
         host.selectActiveGrid(gridKey)
-        val idle = CompletableDeferred<Unit>()
-        val _ = CoroutineScope(Dispatchers.IO).launch {
-            host.awaitGridCacheIdle()
-            idle.complete(Unit)
-        }
-        composeRule.waitUntil(timeoutMillis = 10_000L) {
-            shadowOf(Looper.getMainLooper()).idle()
-            idle.isCompleted
+        // Cache reset posts to the paused Android main looper. Drive only this
+        // bounded waiter on a test scheduler, while pumping the real main looper.
+        runBlocking {
+            val scheduler = TestCoroutineScheduler()
+            val idle = async(StandardTestDispatcher(scheduler)) {
+                host.awaitGridCacheIdle()
+            }
+            try {
+                composeRule.waitUntil(timeoutMillis = 10_000L) {
+                    scheduler.runCurrent()
+                    shadowOf(Looper.getMainLooper()).idle()
+                    scheduler.runCurrent()
+                    idle.isCompleted
+                }
+                idle.await()
+            } finally {
+                idle.cancel()
+                scheduler.runCurrent()
+            }
         }
     }
 

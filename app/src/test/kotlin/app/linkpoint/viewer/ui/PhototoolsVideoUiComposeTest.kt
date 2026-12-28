@@ -95,8 +95,8 @@ class PhototoolsVideoUiComposeTest {
         composeRule.onNodeWithTag("phototools_mode_video").performClick()
         composeRule.waitForIdle()
         assertEquals(PhototoolsCaptureMode.VIDEO, captureMode)
-        composeRule.onNodeWithTag("phototools_video_res_720p").assertIsDisplayed()
-        composeRule.onNodeWithTag("phototools_video_res_1080p").assertIsDisplayed()
+        composeRule.onNodeWithTag("phototools_video_res_720p").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("phototools_video_res_1080p").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("phototools_video_timer", useUnmergedTree = true).assertIsDisplayed()
 
         // Select 1080p resolution
@@ -115,7 +115,7 @@ class PhototoolsVideoUiComposeTest {
         composeRule.onNodeWithTag("phototools_video_record_toggle").performClick()
         composeRule.waitForIdle()
         assertEquals(1, stopClicks)
-        composeRule.onNodeWithTag("phototools_video_share").assertIsDisplayed()
+        composeRule.onNodeWithTag("phototools_video_share").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("phototools_video_share").performClick()
         composeRule.waitForIdle()
         assertEquals("Linkpoint_Ahern_20261215.mp4", sharedClip?.displayName)
