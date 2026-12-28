@@ -3,6 +3,8 @@ package app.linkpoint.core.sim
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.BuildCoordinateFrame
+import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
@@ -104,6 +106,26 @@ data class PfsManifest(
     val assetIndex: Map<String, PfsAssetIndexEntry> = emptyMap(),
 )
 
+/**
+ * Persisted Build Studio workspace preferences stored in `.pfs` schema v4 `scene.json`.
+ *
+ * Excludes transient viewport tool modes such as Edit Linked, Multi-Select, Box Select,
+ * or Copy Selection active toggles.
+ */
+data class PfsWorkspaceSettings(
+    val gridSettings: BuildGridSettings = BuildGridSettings(),
+    val targetParcelBudget: Int? = null,
+    val copySelectionKeepTool: Boolean = false,
+    val copySelectionCenterCopy: Boolean = true,
+    val copySelectionRotateCopy: Boolean = true,
+) {
+    /** Returns a sanitized copy with clamped [gridSettings] and non-positive budgets cleared. */
+    fun sanitized(): PfsWorkspaceSettings = copy(
+        gridSettings = gridSettings.sanitized(),
+        targetParcelBudget = targetParcelBudget?.takeIf { it > 0 },
+    )
+}
+
 /** In-memory representation of a complete PrimForge Studio `.pfs` project package. */
 data class PrimforgeProject(
     val manifest: PfsManifest,
@@ -111,6 +133,7 @@ data class PrimforgeProject(
     val prims: List<LocalScenePrim> = emptyList(),
     val pbrMaterials: Map<UUID, GltfMaterial> = emptyMap(),
     val assets: Map<UUID, PfsBundledAsset> = emptyMap(),
+    val workspaceSettings: PfsWorkspaceSettings? = null,
 )
 
 /** Summary returned by [PrimforgeProjectCodec.write]. */
@@ -149,7 +172,7 @@ interface PfsSchemaMigration {
  * - `assets/<uuid>.<ext>`: embedded textures, sculpts, meshes, and glTF 2.0 PBR materials.
  */
 object PrimforgeProjectCodec {
-    const val CURRENT_SCHEMA_VERSION = 3
+    const val CURRENT_SCHEMA_VERSION = 4
     const val DEFAULT_GENERATOR_VERSION = "Linkpoint-Android/1.0"
     const val MANIFEST_ENTRY = "manifest.json"
     const val SCENE_ENTRY = "scene.json"
@@ -184,9 +207,22 @@ object PrimforgeProjectCodec {
         override fun migrate(manifest: JsonObject, scene: JsonObject): Pair<JsonObject, JsonObject> = manifest to scene
     }
 
+    /**
+     * Built-in forward migration from schema v3 to v4.
+     *
+     * Schema v4 adds optional `workspaceSettings` to `scene.json` that defaults to `null`
+     * (studio defaults) on v3 and earlier scene documents.
+     */
+    private object V3ToV4SchemaMigration : PfsSchemaMigration {
+        override val fromVersion: Int = 3
+        override val toVersion: Int = 4
+        override fun migrate(manifest: JsonObject, scene: JsonObject): Pair<JsonObject, JsonObject> = manifest to scene
+    }
+
     val DEFAULT_MIGRATIONS: List<PfsSchemaMigration> = listOf(
         V1ToV2SchemaMigration,
         V2ToV3SchemaMigration,
+        V3ToV4SchemaMigration,
     )
 
     internal val json: Json = Json {
@@ -245,6 +281,7 @@ object PrimforgeProjectCodec {
         val sceneDoc = PfsSceneDocument(
             regionName = project.regionName,
             prims = project.prims.map(::primToDto),
+            workspaceSettings = project.workspaceSettings?.let(::workspaceSettingsToDto),
         )
 
         val manifestBytes = json.encodeToString(finalManifest).toByteArray(Charsets.UTF_8)
@@ -408,6 +445,7 @@ object PrimforgeProjectCodec {
         }
 
         val prims = sceneDoc.prims.map(::dtoToPrim)
+        val workspaceSettings = sceneDoc.workspaceSettings?.let(::dtoToWorkspaceSettings)
         val missingAssetIds = collectMissingAssetIds(prims, pbrMaterials, bundledAssets.keys)
 
         return PfsImportResult(
@@ -417,6 +455,7 @@ object PrimforgeProjectCodec {
                 prims = prims,
                 pbrMaterials = pbrMaterials,
                 assets = bundledAssets,
+                workspaceSettings = workspaceSettings,
             ),
             missingAssetIds = missingAssetIds,
             appliedMigrations = appliedMigrations,
@@ -1172,6 +1211,56 @@ object PrimforgeProjectCodec {
         values.getOrNull(i) ?: fill
     }
 
+    private fun workspaceSettingsToDto(settings: PfsWorkspaceSettings): PfsWorkspaceSettingsDto {
+        val clean = settings.sanitized()
+        val grid = clean.gridSettings
+        return PfsWorkspaceSettingsDto(
+            gridSettings = PfsBuildGridSettingsDto(
+                frame = grid.frame.name,
+                snapEnabled = grid.snapEnabled,
+                gridUnitMeters = grid.gridUnitMeters,
+                snapToSubUnits = grid.snapToSubUnits,
+                rotationStepDegrees = grid.rotationStepDegrees,
+                decimalPrecision = grid.decimalPrecision,
+                stretchBothSides = grid.stretchBothSides,
+                stretchTextures = grid.stretchTextures,
+                selectOwnedOnly = grid.selectOwnedOnly,
+                selectMovableOnly = grid.selectMovableOnly,
+                limitSelectDistance = grid.limitSelectDistance,
+                maxSelectDistanceMeters = grid.maxSelectDistanceMeters,
+            ),
+            targetParcelBudget = clean.targetParcelBudget,
+            copySelectionKeepTool = clean.copySelectionKeepTool,
+            copySelectionCenterCopy = clean.copySelectionCenterCopy,
+            copySelectionRotateCopy = clean.copySelectionRotateCopy,
+        )
+    }
+
+    private fun dtoToWorkspaceSettings(dto: PfsWorkspaceSettingsDto): PfsWorkspaceSettings {
+        val gridDto = dto.gridSettings
+        val sanitizedGrid = BuildGridSettings(
+            frame = BuildCoordinateFrame.fromKey(gridDto.frame),
+            snapEnabled = gridDto.snapEnabled,
+            gridUnitMeters = gridDto.gridUnitMeters,
+            snapToSubUnits = gridDto.snapToSubUnits,
+            rotationStepDegrees = gridDto.rotationStepDegrees,
+            decimalPrecision = gridDto.decimalPrecision,
+            stretchBothSides = gridDto.stretchBothSides,
+            stretchTextures = gridDto.stretchTextures,
+            selectOwnedOnly = gridDto.selectOwnedOnly,
+            selectMovableOnly = gridDto.selectMovableOnly,
+            limitSelectDistance = gridDto.limitSelectDistance,
+            maxSelectDistanceMeters = gridDto.maxSelectDistanceMeters,
+        ).sanitized()
+        return PfsWorkspaceSettings(
+            gridSettings = sanitizedGrid,
+            targetParcelBudget = dto.targetParcelBudget?.takeIf { it > 0 },
+            copySelectionKeepTool = dto.copySelectionKeepTool,
+            copySelectionCenterCopy = dto.copySelectionCenterCopy,
+            copySelectionRotateCopy = dto.copySelectionRotateCopy,
+        )
+    }
+
     /** Utility for comparing two [GltfMaterial] instances by value (including array channels). */
     fun materialsEqual(a: GltfMaterial, b: GltfMaterial): Boolean = a.baseColor.contentEquals(b.baseColor) &&
         a.metallicFactor == b.metallicFactor &&
@@ -1191,6 +1280,32 @@ object PrimforgeProjectCodec {
 internal data class PfsSceneDocument(
     val regionName: String = LocalGridServer.REGION_NAME,
     val prims: List<PfsPrimDto> = emptyList(),
+    val workspaceSettings: PfsWorkspaceSettingsDto? = null,
+)
+
+@Serializable
+internal data class PfsWorkspaceSettingsDto(
+    val gridSettings: PfsBuildGridSettingsDto = PfsBuildGridSettingsDto(),
+    val targetParcelBudget: Int? = null,
+    val copySelectionKeepTool: Boolean = false,
+    val copySelectionCenterCopy: Boolean = true,
+    val copySelectionRotateCopy: Boolean = true,
+)
+
+@Serializable
+internal data class PfsBuildGridSettingsDto(
+    val frame: String = BuildCoordinateFrame.WORLD.name,
+    val snapEnabled: Boolean = false,
+    val gridUnitMeters: Float = BuildGridSettings.DEFAULT_GRID_UNIT_METERS,
+    val snapToSubUnits: Boolean = false,
+    val rotationStepDegrees: Float = BuildGridSettings.DEFAULT_ROTATION_STEP_DEGREES,
+    val decimalPrecision: Int = BuildGridSettings.DEFAULT_DECIMAL_PRECISION,
+    val stretchBothSides: Boolean = true,
+    val stretchTextures: Boolean = false,
+    val selectOwnedOnly: Boolean = false,
+    val selectMovableOnly: Boolean = false,
+    val limitSelectDistance: Boolean = true,
+    val maxSelectDistanceMeters: Float = BuildGridSettings.DEFAULT_MAX_SELECT_DISTANCE_METERS,
 )
 
 @Serializable

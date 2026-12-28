@@ -462,4 +462,37 @@ class LocalScenePrimMapperTest {
         val unmaskedPrim = mapped.copy(physicalMaterial = 0xA0 or PhysicalMaterial.GLASS)
         assertEquals(PhysicalMaterial.GLASS, unmaskedPrim.toSimObject().physicalMaterial)
     }
+
+    @Test
+    fun restoreSceneSnapshotPreservesLinkOrderAndBarePrimNamesWithoutInspectInfo() {
+        val root = SimObject(
+            localId = 4001L,
+            fullId = UUID(0L, 4001L),
+            position = Vec3(128f, 128f, 25f),
+            scale = Vec3(2f, 2f, 2f),
+        ).toLocalScenePrim(name = "Tower Base", linkOrder = 0, inspectInfo = null)
+        val childA = SimObject(
+            localId = 4002L,
+            fullId = UUID(0L, 4002L),
+            parentId = 4001L,
+            position = Vec3(0f, 0f, 2f),
+            scale = Vec3(1f, 1f, 1f),
+        ).toLocalScenePrim(name = "Upper Spire", linkOrder = 3, inspectInfo = null)
+        val childB = SimObject(
+            localId = 4003L,
+            fullId = UUID(0L, 4003L),
+            parentId = 4001L,
+            position = Vec3(0f, 0f, 1f),
+            scale = Vec3(1.5f, 1.5f, 1f),
+        ).toLocalScenePrim(name = "Middle Ring", linkOrder = 1, inspectInfo = null)
+
+        val restored = LocalScenePrimMapper.restoreSceneSnapshot(listOf(root, childA, childB))
+
+        assertEquals(mapOf(4002L to 3, 4003L to 1), restored.linkOrderByLocalId)
+        assertEquals(
+            mapOf(4001L to "Tower Base", 4002L to "Upper Spire", 4003L to "Middle Ring"),
+            restored.primNameByLocalId,
+        )
+        assertTrue(restored.inspectInfoByLocalId.isEmpty())
+    }
 }

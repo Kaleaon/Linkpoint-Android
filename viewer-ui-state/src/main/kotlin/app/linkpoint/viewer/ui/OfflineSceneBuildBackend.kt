@@ -457,6 +457,8 @@ class OfflineSceneBuildBackend(
                     rotation = rootWorld.second,
                 )
             }
+            state.setLinkOrderInternal(rootId, 0)
+            var nextChildOrder = 1
             for (childId in memberIds) {
                 if (childId == rootId) continue
                 val childWorld = worldById[childId] ?: continue
@@ -469,6 +471,7 @@ class OfflineSceneBuildBackend(
                         rotation = localRot,
                     )
                 }
+                state.setLinkOrderInternal(childId, nextChildOrder++)
             }
         }
     }
@@ -508,6 +511,7 @@ class OfflineSceneBuildBackend(
                         rotation = world.second,
                     )
                 }
+                state.setLinkOrderInternal(obj.localId, 0)
             }
         }
     }

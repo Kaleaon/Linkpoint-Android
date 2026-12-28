@@ -9,6 +9,8 @@ import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.BuildCoordinateFrame
+import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
@@ -16,6 +18,9 @@ import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PfsWorkspaceSettings
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.ui.OfflinePrimShapePreset
@@ -715,7 +720,7 @@ class OfflineBuildStudioControllerTest {
             app.linkpoint.core.sim.PrimforgeProjectCodec.write(projectB, it)
         }.toByteArray()
         val _ = recoveredController.importPfs(ByteArrayInputStream(projectBBytes))
-        assertEquals("Object #${prim.localId}", recoveredController.state.inspectInfoFor(prim.localId)?.name)
+        assertEquals("Prim #${prim.localId}", recoveredController.state.inspectInfoFor(prim.localId)?.name)
         assertTrue(recoveredController.state.taskInventoryFor(prim.localId).isEmpty())
         assertEquals(null, recoveredController.state.scene.overridesFor(prim.localId))
     }
@@ -1796,5 +1801,117 @@ class OfflineBuildStudioControllerTest {
         assertArrayEquals(deletedMeshBytes, restoredAutosave.assets[deletedMeshId]?.bytes)
         assertArrayEquals(deletedPbrTexBytes, restoredAutosave.assets[deletedPbrTexId]?.bytes)
         assertEquals(0.6f, restoredAutosave.pbrMaterials[deletedMatId]?.metallicFactor ?: -1f, 1e-4f)
+    }
+
+    @Test
+    fun pfsRoundTripPreservesLinkOrderBarePrimNamesAndWorkspaceSettings() = runTest {
+        val rootId = 5001L
+        val childFirstId = 5002L
+        val childSecondId = 5003L
+        val customWorkspace = PfsWorkspaceSettings(
+            gridSettings = BuildGridSettings(
+                frame = BuildCoordinateFrame.REFERENCE,
+                snapEnabled = true,
+                gridUnitMeters = 0.25f,
+                snapToSubUnits = true,
+                rotationStepDegrees = 30f,
+                decimalPrecision = 4,
+                stretchBothSides = false,
+                stretchTextures = true,
+                selectOwnedOnly = true,
+                selectMovableOnly = false,
+                limitSelectDistance = false,
+                maxSelectDistanceMeters = 96f,
+            ),
+            targetParcelBudget = 1200,
+            copySelectionKeepTool = true,
+            copySelectionCenterCopy = false,
+            copySelectionRotateCopy = false,
+        )
+        val sourceProject = PrimforgeProject(
+            manifest = PfsManifest(projectName = "Linkset Roundtrip"),
+            regionName = "Linkset Roundtrip",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = rootId,
+                    name = "Archway Root",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 2f,
+                    sy = 2f,
+                    sz = 1f,
+                    fullId = UUID(0L, rootId),
+                    parentId = 0L,
+                    linkOrder = 0,
+                    inspectInfo = null,
+                ),
+                LocalScenePrim(
+                    localId = childFirstId,
+                    name = "Left Pillar",
+                    x = -1f,
+                    y = 0f,
+                    z = 1.5f,
+                    sx = 0.5f,
+                    sy = 0.5f,
+                    sz = 3f,
+                    fullId = UUID(0L, childFirstId),
+                    parentId = rootId,
+                    linkOrder = 4,
+                    inspectInfo = null,
+                ),
+                LocalScenePrim(
+                    localId = childSecondId,
+                    name = "Keystone",
+                    x = 0f,
+                    y = 0f,
+                    z = 3f,
+                    sx = 1f,
+                    sy = 0.6f,
+                    sz = 0.6f,
+                    fullId = UUID(0L, childSecondId),
+                    parentId = rootId,
+                    linkOrder = 2,
+                    inspectInfo = null,
+                ),
+            ),
+            workspaceSettings = customWorkspace,
+        )
+        val inputBytes = ByteArrayOutputStream().also {
+            val _ = PrimforgeProjectCodec.write(sourceProject, it)
+        }.toByteArray()
+
+        val controller = newController(debounceMs = 60_000L)
+        val _ = controller.importPfs(ByteArrayInputStream(inputBytes))
+
+        // Verify restored state has bare prim names and workspace settings.
+        assertEquals("Archway Root", controller.state.inspectInfoFor(rootId)?.name)
+        assertEquals("Left Pillar", controller.state.inspectInfoFor(childFirstId)?.name)
+        assertEquals("Keystone", controller.state.inspectInfoFor(childSecondId)?.name)
+        assertEquals(customWorkspace, controller.state.buildWorkspaceSettings())
+
+        // Export and verify linkOrder, bare prim names (null inspectInfo), and workspaceSettings survive verbatim.
+        val exportedBytes = ByteArrayOutputStream().also {
+            val _ = controller.exportPfs(it)
+        }.toByteArray()
+        val reimported = PrimforgeProjectCodec.read(ByteArrayInputStream(exportedBytes)).project
+        val primsById = reimported.prims.associateBy { it.localId }
+        assertEquals("Archway Root", primsById.getValue(rootId).name)
+        assertEquals(0, primsById.getValue(rootId).linkOrder)
+        assertEquals(null, primsById.getValue(rootId).inspectInfo)
+        assertEquals("Left Pillar", primsById.getValue(childFirstId).name)
+        assertEquals(4, primsById.getValue(childFirstId).linkOrder)
+        assertEquals(null, primsById.getValue(childFirstId).inspectInfo)
+        assertEquals("Keystone", primsById.getValue(childSecondId).name)
+        assertEquals(2, primsById.getValue(childSecondId).linkOrder)
+        assertEquals(null, primsById.getValue(childSecondId).inspectInfo)
+        assertEquals(customWorkspace, reimported.workspaceSettings)
+
+        // Mutating a workspace setting marks controller dirty and flushes updated settings to disk.
+        controller.state.updateTargetParcelBudget(1850)
+        assertTrue(controller.persistenceState.value.hasUnsavedChanges)
+        assertNotNull(controller.flushPendingAutosaveNow())
+        val persisted = controller.projectStore().openWithRecovery().project!!
+        assertEquals(1850, persisted.workspaceSettings?.targetParcelBudget)
     }
 }

@@ -476,6 +476,12 @@ internal fun OfflineBuildStudioScreen(
                                         taskInventoryByLocalId = restored.taskInventoryByLocalId,
                                         faceMaterialOverridesByLocalId = restored.faceMaterialOverridesByLocalId,
                                         faceLegacyMaterialsByLocalId = restored.faceLegacyMaterialsByLocalId,
+                                        linkOrderByLocalId = restored.linkOrderByLocalId,
+                                        primNameByLocalId = restored.primNameByLocalId,
+                                    )
+                                    state.applyWorkspaceSettings(
+                                        settings = parsed.project.workspaceSettings,
+                                        notifyMutation = false,
                                     )
                                 }
                                 parsed

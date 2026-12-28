@@ -16,7 +16,7 @@ import java.util.UUID
 /**
  * Restored offline scene state extracted from persisted [LocalScenePrim] records, separating
  * [SimObject] geometry/appearance from per-prim metadata, staged contents, PBR overrides,
- * and legacy Blinn-Phong face materials.
+ * legacy Blinn-Phong face materials, linkset order, and standalone prim names.
  */
 data class RestoredSceneSnapshot(
     val objects: List<SimObject>,
@@ -24,6 +24,8 @@ data class RestoredSceneSnapshot(
     val taskInventoryByLocalId: Map<Long, List<TaskInventoryItem>>,
     val faceMaterialOverridesByLocalId: Map<Long, Map<Int, MaterialOverride>>,
     val faceLegacyMaterialsByLocalId: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
+    val linkOrderByLocalId: Map<Long, Int> = emptyMap(),
+    val primNameByLocalId: Map<Long, String> = emptyMap(),
 )
 
 /**
@@ -116,8 +118,8 @@ object LocalScenePrimMapper {
 
     /**
      * Extract offline [SimObject]s along with per-prim [ObjectInspectInfo], [TaskInventoryItem]
-     * lists, per-face PBR [MaterialOverride] maps, and per-face [LegacyMaterial] maps for
-     * restoration into Build Studio state.
+     * lists, per-face PBR [MaterialOverride] maps, per-face [LegacyMaterial] maps, child
+     * `linkOrder` values, and standalone prim names for restoration into Build Studio state.
      */
     fun restoreSceneSnapshot(prims: List<LocalScenePrim>): RestoredSceneSnapshot {
         val objects = ArrayList<SimObject>(prims.size)
@@ -125,6 +127,8 @@ object LocalScenePrimMapper {
         val taskInventoryByLocalId = LinkedHashMap<Long, List<TaskInventoryItem>>()
         val faceMaterialOverridesByLocalId = LinkedHashMap<Long, Map<Int, MaterialOverride>>()
         val faceLegacyMaterialsByLocalId = LinkedHashMap<Long, Map<Int, LegacyMaterial>>()
+        val linkOrderByLocalId = LinkedHashMap<Long, Int>()
+        val primNameByLocalId = LinkedHashMap<Long, String>()
         for (prim in prims) {
             objects += toSimObject(prim)
             prim.inspectInfo?.let { inspectInfoByLocalId[prim.localId] = it }
@@ -137,6 +141,10 @@ object LocalScenePrimMapper {
             if (prim.faceLegacyMaterials.isNotEmpty()) {
                 faceLegacyMaterialsByLocalId[prim.localId] = prim.faceLegacyMaterials
             }
+            if (prim.linkOrder != 0) {
+                linkOrderByLocalId[prim.localId] = prim.linkOrder
+            }
+            prim.name.takeIf { it.isNotBlank() }?.let { primNameByLocalId[prim.localId] = it }
         }
         return RestoredSceneSnapshot(
             objects = objects,
@@ -144,6 +152,8 @@ object LocalScenePrimMapper {
             taskInventoryByLocalId = taskInventoryByLocalId,
             faceMaterialOverridesByLocalId = faceMaterialOverridesByLocalId,
             faceLegacyMaterialsByLocalId = faceLegacyMaterialsByLocalId,
+            linkOrderByLocalId = linkOrderByLocalId,
+            primNameByLocalId = primNameByLocalId,
         )
     }
 
