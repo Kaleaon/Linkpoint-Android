@@ -9271,43 +9271,10 @@ class ViewerHost(
     fun setAudio(change: (AudioSettings) -> AudioSettings) {
         val prev = audioSettings.value
         val n = change(prev)
-        prefs.masterMuted = n.masterMuted
-        prefs.masterVolume = n.masterVolume
-        prefs.soundOn = n.soundOn
-        prefs.soundVolume = n.soundVolume
-        prefs.musicOn = n.musicOn
-        prefs.musicVolume = n.musicVolume
-        prefs.mediaOn = n.mediaOn
-        prefs.mediaVolume = n.mediaVolume
-        prefs.mediaFilterEnabled = n.mediaFilterEnabled
-        prefs.uiSoundsOn = n.uiSoundsOn
-        prefs.uiSoundsVolume = n.uiSoundsVolume
-        prefs.uiSoundsChatOn = n.chatSoundsOn
-        prefs.uiSoundsImAndGroupsOn = n.imAndGroupSoundsOn
-        prefs.uiSoundsInventoryAndCommerceOn = n.inventoryAndCommerceSoundsOn
-        prefs.uiSoundsWorldEventsOn = n.worldEventSoundsOn
-        prefs.uiSoundsCameraAndUiOn = n.cameraAndUiSoundsOn
-        prefs.uiSoundMutedEventNames = n.mutedUiSoundEffects.mapTo(LinkedHashSet()) { it.name }
-        prefs.uiSoundCustomUuids = n.customUiSoundUuids.entries.associate { (effect, id) -> effect.name to id.toString() }
-        prefs.uiSoundMoneyThreshold = n.moneyChangeSoundThreshold
-        prefs.uiInteractionSoundsOn = n.uiInteractionSoundsOn
-        prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
-        prefs.earsAtCamera = n.earsAtCamera
-        prefs.headTrackedSpatialAudio = n.headTrackedSpatialAudio
-        prefs.environmentAcousticsEnabled = n.environmentAcousticsEnabled
-        prefs.soundRadarMode = n.soundRadarMode
+        persistAudioSettingsToPrefs(prefs, n)
         if (_hudClusterVisibility.value.soundRadarMode != n.soundRadarMode) {
             _hudClusterVisibility.update { it.copy(soundRadarMode = n.soundRadarMode) }
         }
-        prefs.spokenReadoutEnabled = n.spokenReadoutEnabled
-        prefs.spokenReadoutVolume = n.spokenReadoutVolume
-        prefs.spokenReadoutRate = n.spokenReadoutRate
-        prefs.spokenReadoutHeadsetOnly = n.spokenReadoutHeadsetOnly
-        prefs.spokenReadoutLocalChat = n.spokenReadoutLocalChat
-        prefs.spokenReadoutPrivateIm = n.spokenReadoutPrivateIm
-        prefs.spokenReadoutGroupChat = n.spokenReadoutGroupChat
-        prefs.spokenReadoutRadarAlerts = n.spokenReadoutRadarAlerts
-        prefs.spokenReadoutScriptDialogs = n.spokenReadoutScriptDialogs
         audioSettings.value = n
         uiSounds.onSettingsChanged(n)
         if (prev.customUiSoundUuids != n.customUiSoundUuids) {

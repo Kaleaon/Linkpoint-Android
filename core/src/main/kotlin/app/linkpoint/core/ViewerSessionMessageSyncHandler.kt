@@ -368,6 +368,8 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
 
         is Incoming.MeanCollisionAlert -> onMeanCollisionAlert(m.collisions)
 
+        is Incoming.HealthMessage -> onHealthMessageInternal(m.health)
+
         is Incoming.LoadURL -> {
             onLoadUrl(m.objectName, m.objectId, m.ownerId, m.ownerIsGroup, m.message, m.url)
         }
@@ -446,6 +448,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 newRegionId = m.regionId,
             )
             onRegionDebugConsoleRegionChangedInternal(m.regionName)
+            recomputeParcelAllowsDamageInternal()
             refreshSwimmingState()
             if (activeCircuit != null && selfId != null && sid != null) {
                 activeCircuit.send(Messages.requestRegionInfo(selfId, sid))
@@ -1195,6 +1198,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                     regionSizeY = existing?.regionSizeY ?: activeRegionSizeY,
                 )
             }
+            recomputeParcelAllowsDamageInternal()
         }
 
         is Incoming.EstateOwnerMessage -> handleEstateOwnerReply(m.reply)
