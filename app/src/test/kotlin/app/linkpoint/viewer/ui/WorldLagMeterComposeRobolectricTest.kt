@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -688,7 +689,7 @@ class WorldLagMeterComposeRobolectricTest {
         val preloadTelemetryFlow = MutableStateFlow(PredictivePreloadTelemetry())
         val simTelemetryFlow = MutableStateFlow(sampleServerLagTelemetry(nowMs))
         val tightMaxHeight = 102.dp
-        var scale by mutableStateOf(1.00f)
+        var scale by mutableFloatStateOf(1.00f)
 
         composeRule.setContent {
             val availableWidth = computeTopStartAvailableWidth(

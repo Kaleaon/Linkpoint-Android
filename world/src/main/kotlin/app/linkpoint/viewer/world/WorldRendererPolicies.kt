@@ -5,6 +5,7 @@ import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
+import app.linkpoint.viewer.world.shared.GpuTimingMode
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedSecondaryMaterialMapPolicy
@@ -190,6 +191,11 @@ internal object CameraInsideAlphaPolicy {
         WorldRenderOptimization.SHADER_PATH_PRIM_BLEND_2PASS,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND_2PASS,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
     )
 
     fun shouldHide(
@@ -1307,6 +1313,21 @@ internal data class ResolvedExtendedPbrTextures(
             clearcoatNormalTex?.isPreviewMip == true ||
             sheenTex?.isPreviewMip == true ||
             anisotropyTex?.isPreviewMip == true
+}
+
+/**
+ * Resolves the [GpuTimingMode] for Filament render loops: hardware GPUs with native completion
+ * callbacks enabled use [GpuTimingMode.COMPENSATED_SWAP_COMPLETION] so V-Sync-compensated GPU
+ * completion durations feed ADPF and [AdaptiveFrameGovernor], while software OpenGL ES renderers
+ * or disabled native callbacks keep [GpuTimingMode.SWAP_COMPLETION_WALL_TIME].
+ */
+internal fun resolveFilamentGpuTimingMode(
+    useNativeCompletionCallback: Boolean,
+    isSoftwareGlRenderer: Boolean,
+): GpuTimingMode = if (useNativeCompletionCallback && !isSoftwareGlRenderer) {
+    GpuTimingMode.COMPENSATED_SWAP_COMPLETION
+} else {
+    GpuTimingMode.SWAP_COMPLETION_WALL_TIME
 }
 
 /**

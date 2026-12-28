@@ -55,6 +55,7 @@ import app.linkpoint.core.cache.BucketStats
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.CacheOverview
 import app.linkpoint.core.cache.GridCacheSummary
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -376,6 +377,8 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
     val showCache = mode != CacheSectionMode.PREFS
     item(key = "setting_storage_cache_panel") {
         val overview by host.cacheOverview.collectAsStateWithLifecycle()
+        val sessionState by host.session.state.collectAsStateWithLifecycle()
+        val isSessionConnected = sessionState != ConnectionState.DISCONNECTED
         val cacheOperationState by host.cacheOperationState.collectAsStateWithLifecycle()
         val isCacheBusy = cacheOperationState is CacheOperationState.Running
         val activeGridLabel by host.activeGridDisplayLabel.collectAsStateWithLifecycle()
@@ -523,6 +526,11 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
                     host.clearAllCaches()
                 },
                 onDismiss = { confirmClearCurrentGrid = false },
+                isSessionConnected = isSessionConnected,
+                onConfirmAndRelog = {
+                    confirmClearCurrentGrid = false
+                    host.clearCachesAndRelog(clearAllGrids = false)
+                },
                 confirmTestTag = "settings_cache_clear_current_grid_confirm",
             )
         }
@@ -535,6 +543,11 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
                     host.clearAllGridCaches()
                 },
                 onDismiss = { confirmClearAllGrids = false },
+                isSessionConnected = isSessionConnected,
+                onConfirmAndRelog = {
+                    confirmClearAllGrids = false
+                    host.clearCachesAndRelog(clearAllGrids = true)
+                },
                 confirmTestTag = "settings_cache_clear_all_grids_confirm",
             )
         }
@@ -587,6 +600,11 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
                     host.clearGridCache(target.gridKey)
                 },
                 onDismiss = { pendingClearGrid = null },
+                isSessionConnected = isSessionConnected,
+                onConfirmAndRelog = {
+                    pendingClearGrid = null
+                    host.clearCachesAndRelog(clearAllGrids = false, targetGridKey = target.gridKey)
+                },
                 confirmTestTag = "settings_cache_clear_grid_confirm",
                 dismissTestTag = "settings_cache_clear_grid_dismiss",
             )

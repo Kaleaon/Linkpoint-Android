@@ -178,7 +178,7 @@ class SystemHighContrastPropagationTest {
                 )
 
                 val expectedTreatment = when (defaultLook.surfaceTreatment) {
-                    SurfaceTreatment.FROSTED, SurfaceTreatment.GLOSS -> SurfaceTreatment.STANDARD
+                    SurfaceTreatment.FROSTED, SurfaceTreatment.GLOSS, SurfaceTreatment.AQUA_PORCELAIN -> SurfaceTreatment.STANDARD
                     else -> defaultLook.surfaceTreatment
                 }
                 assertEquals("$id rendered treatment must match high-contrast tokens", expectedTreatment, hcLook.surfaceTreatment)

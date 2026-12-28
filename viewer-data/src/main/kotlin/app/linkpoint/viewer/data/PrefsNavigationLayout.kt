@@ -22,6 +22,19 @@ var Prefs.navigationLayoutSettings: NavigationLayoutSettings
             KEY_NAV_LAYOUT_COMPACT_SLOTS,
             NavigationLayoutSettings.DEFAULT_COMPACT_PRIMARY_SLOTS,
         )
+        if (rawOrder.isEmpty()) {
+            val legacySlot = NavigationLayoutSettings.normalizeKey(sp.getString(KEY_COMPACT_GROUPS_SLOT, null))
+                ?.takeIf { it in NavigationLayoutSettings.COMPACT_SWAPPABLE_SLOT_KEYS }
+            if (legacySlot != null) {
+                val migrated = NavigationLayoutSettings(
+                    destinationOrder = NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER,
+                    hiddenDestinationKeys = rawHidden,
+                    compactPrimarySlots = compactSlots,
+                ).swap(legacySlot, NavigationLayoutSettings.KEY_GROUPS)
+                navigationLayoutSettings = migrated
+                return migrated
+            }
+        }
         return NavigationLayoutSettings(
             destinationOrder = rawOrder,
             hiddenDestinationKeys = rawHidden,
@@ -40,5 +53,6 @@ var Prefs.navigationLayoutSettings: NavigationLayoutSettings
                 putString(KEY_NAV_LAYOUT_HIDDEN, encodedHidden)
             }
             putInt(KEY_NAV_LAYOUT_COMPACT_SLOTS, normalized.compactPrimarySlots)
+            remove(KEY_COMPACT_GROUPS_SLOT)
         }
     }

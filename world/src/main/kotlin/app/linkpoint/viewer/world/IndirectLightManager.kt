@@ -108,6 +108,20 @@ internal class IndirectLightState<T : Any> {
     }
 
     /**
+     * Resolves the effective Filament IBL intensity for an arbitrary local reflection probe using
+     * the latest raw sky ambient (or [fallbackAmbient] before the first environment sync) and sky
+     * probe scale, multiplied by the probe's own clamped [probeAmbiance].
+     */
+    fun resolveEffectiveIblIntensityForProbe(
+        probeAmbiance: Float,
+        fallbackAmbient: FloatArray,
+    ): Float = IndirectLightManager.resolveEffectiveIblIntensity(
+        ambient = if (hasAmbient) lastAmbient else fallbackAmbient,
+        probeScale = lastSkyProbeScale,
+        localProbeAmbiance = probeAmbiance,
+    )
+
+    /**
      * Plan an environment-sync update from outdoor sky [sh], [ambient], [reflections],
      * [probeScale], and [localProbeAmbiance]. Updates stored outdoor SH without clobbering an
      * active local probe SH override.
@@ -564,6 +578,15 @@ class IndirectLightManager(
     fun copyActiveDiffuseShIrradiance(out12: FloatArray) {
         state.copyActiveDiffuseShIrradiance(out12)
     }
+
+    /**
+     * Resolves the effective IBL intensity for a local reflection probe using the latest raw sky
+     * ambient and sky probe scale, scaled by the probe's own clamped [probeAmbiance].
+     */
+    fun resolveEffectiveIblIntensityForProbe(
+        probeAmbiance: Float,
+        fallbackAmbient: FloatArray,
+    ): Float = state.resolveEffectiveIblIntensityForProbe(probeAmbiance, fallbackAmbient)
 
     /** Rebuilds since creation (surfaced as WorldStats.iblRebuilds). */
     var rebuilds: Int = 0

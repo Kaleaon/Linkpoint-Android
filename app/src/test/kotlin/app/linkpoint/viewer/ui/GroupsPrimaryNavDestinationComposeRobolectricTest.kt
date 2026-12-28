@@ -1,6 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -17,10 +18,14 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ChatUnreadState
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.NavigationLayoutSettings
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -40,8 +45,9 @@ import java.util.UUID
 /**
  * Behavioral Robolectric Compose tests verifying `NavDestination.GROUPS` as a first-class
  * primary destination: unread group notice badges, Stargate chevron sector mapping, LCARS
- * destination-keyed codes, `ScreenSubViewRegistry.SCREEN_GROUPS` resolution, Settings opt-in
- * compact bottom-bar slot swapping, and wide-rail rendering across Stargate and LCARS shells.
+ * destination-keyed codes, `ScreenSubViewRegistry.SCREEN_GROUPS` resolution, end-to-end
+ * compact Root swapping with `MoreScreen` recovery of displaced tabs, and wide-rail rendering
+ * across Stargate and LCARS shells.
  */
 @RunWith(RobolectricTestRunner::class)
 class GroupsPrimaryNavDestinationComposeRobolectricTest {
@@ -53,7 +59,9 @@ class GroupsPrimaryNavDestinationComposeRobolectricTest {
 
     @After
     fun tearDown() {
-        testHost().setCompactGroupsSlot("")
+        val host = testHost()
+        host.setCompactGroupsSlot("")
+        host.resetNavigationLayoutSettings()
     }
 
     @Composable
@@ -117,38 +125,67 @@ class GroupsPrimaryNavDestinationComposeRobolectricTest {
     }
 
     @Test
-    fun settingsCompactGroupsPinSectionTogglesAndSwapsCompactSlot() {
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactRootGroupsSwapSurfacesDisplacedMapAndInventoryInMoreHubAndNavigatesBack() {
         val host = testHost()
         host.setCompactGroupsSlot("")
+        host.resetNavigationLayoutSettings()
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    SettingsCompactGroupsPinSection(host = host)
-                }
+                Main(
+                    host = host,
+                    state = ConnectionState.CONNECTED,
+                    worldViewportOverride = { _, _, _, _ ->
+                        Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                    },
+                )
             }
         }
-
-        // Default is off; slot chips are hidden.
-        assertEquals("", host.compactGroupsSlot.value)
-        composeRule.onAllNodesWithTag("settings_compact_groups_slot_map").assertCountEquals(0)
-
-        // Turning on pins Groups in the default swappable slot (MAP).
-        val _ = composeRule.onNodeWithTag("settings_compact_groups_pin_toggle").performClick()
         composeRule.waitForIdle()
-        assertEquals(NavDestination.DEFAULT_GROUPS_SWAP_SLOT.name, host.compactGroupsSlot.value)
-        val _ = composeRule.onNodeWithTag("settings_compact_groups_slot_people").assertIsDisplayed()
 
-        // Selecting Friends swaps Groups into the Friends slot.
-        val _ = composeRule.onNodeWithTag("settings_compact_groups_slot_people").performClick()
+        // Swap Groups into MAP slot -> MAP disappears from bottom bar, GROUPS appears.
+        composeRule.runOnUiThread {
+            host.updateNavigationLayoutSettings {
+                it.swap(NavigationLayoutSettings.KEY_MAP, NavigationLayoutSettings.KEY_GROUPS)
+            }
+        }
         composeRule.waitForIdle()
-        assertEquals(NavDestination.FRIENDS.name, host.compactGroupsSlot.value)
+        composeRule.onAllNodesWithTag("nav_tab_map").assertCountEquals(0)
+        val _ = composeRule.onNodeWithTag("nav_tab_groups").assertIsDisplayed()
 
-        // Turning off restores the default 6-item compact bottom bar.
-        val _ = composeRule.onNodeWithTag("settings_compact_groups_pin_toggle").performClick()
+        // Open More hub -> displaced MAP surfaces as more_item_nav_map and navigates back to MAP.
+        val _ = composeRule.onNodeWithTag("nav_tab_more").performClick()
         composeRule.waitForIdle()
-        assertEquals("", host.compactGroupsSlot.value)
-        composeRule.onAllNodesWithTag("settings_compact_groups_slot_map").assertCountEquals(0)
+        val _ = composeRule.onNodeWithTag("more_item_nav_map").performScrollTo().assertIsDisplayed()
+        composeRule.mainClock.autoAdvance = false
+        val _ = composeRule.onNodeWithTag("more_item_nav_map").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.mainClock.advanceTimeBy(500L)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals("MAP", host.activeAppTab.value)
+
+        // Swap Groups into INVENTORY slot -> INVENTORY disappears from bottom bar and surfaces in More.
+        composeRule.runOnUiThread {
+            host.updateNavigationLayoutSettings {
+                NavigationLayoutSettings.DEFAULT.swap(
+                    NavigationLayoutSettings.KEY_INVENTORY,
+                    NavigationLayoutSettings.KEY_GROUPS,
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(500L)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        composeRule.onAllNodesWithTag("nav_tab_inventory").assertCountEquals(0)
+        val _ = composeRule.onNodeWithTag("nav_tab_groups").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("nav_tab_more").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.mainClock.advanceTimeBy(500L)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("more_item_inventory").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
     }
 
     @Test

@@ -372,9 +372,17 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
         lastDispatchedAvatarYaw = host.session.bodyYawRadians
         cameraTurnPulseActive = false
         decoupledYawState.reset(lastDispatchedAvatarYaw)
+        var lastTickNs: Long? = null
         while (true) {
             val stepMs = if (host.batterySaverEnabled.value || renderer.stats.targetFps <= 35) 33L else 16L
-            val dt = stepMs / 1000f
+            val tickStartNs = System.nanoTime()
+            val tickStep = measureWorldInputLoopStep(
+                previousTickNs = lastTickNs,
+                currentTickNs = tickStartNs,
+                nominalStepMs = stepMs,
+            )
+            lastTickNs = tickStartNs
+            val dt = tickStep.dtSeconds
             val curAxes = host.worldInput.axes.value
             val cfg = host.worldInput.config.value
 
@@ -520,7 +528,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 isMouselook != lastMouselook ||
                 primaryFireActive != lastPrimaryFire
 
-            moveRefreshAccumMs += stepMs
+            moveRefreshAccumMs += tickStep.elapsedMs
             val autoPilotIdle = host.session.autoPilot.value is AutoPilotState.Idle
             val step = CameraRig.resolveMovementStep(
                 mode = currentMode,
@@ -570,9 +578,63 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 cameraTurnPulseActive = false
                 host.setMouselookActive(isMouselook)
             }
-            delay(stepMs)
+            delay(
+                computeWorldInputLoopDelayMs(
+                    targetStepMs = stepMs,
+                    tickStartNs = tickStartNs,
+                    tickEndNs = System.nanoTime(),
+                ),
+            )
         }
     }
+}
+
+internal const val MAX_WORLD_INPUT_STEP_MS: Long = 100L
+private const val WORLD_INPUT_NANOS_PER_MS: Long = 1_000_000L
+private const val WORLD_INPUT_NANOS_PER_SEC: Float = 1_000_000_000f
+
+internal data class WorldInputLoopStep(
+    val elapsedMs: Long,
+    val dtSeconds: Float,
+)
+
+/**
+ * Converts two monotonic nanosecond timestamps into clamped millisecond and second step deltas
+ * for the continuous world input loop. Seeds the initial tick (`previousTickNs == null`) with
+ * [nominalStepMs] so frame 1 neither integrates zero nor stale resume time, clamps negative
+ * deltas to 0, and caps long stalls at [MAX_WORLD_INPUT_STEP_MS] (0.1 s).
+ */
+internal fun measureWorldInputLoopStep(
+    previousTickNs: Long?,
+    currentTickNs: Long,
+    nominalStepMs: Long,
+): WorldInputLoopStep {
+    if (previousTickNs == null) {
+        val seededMs = nominalStepMs.coerceIn(0L, MAX_WORLD_INPUT_STEP_MS)
+        return WorldInputLoopStep(
+            elapsedMs = seededMs,
+            dtSeconds = seededMs / 1000f,
+        )
+    }
+    val rawElapsedNs = (currentTickNs - previousTickNs).coerceAtLeast(0L)
+    val clampedElapsedNs = rawElapsedNs.coerceAtMost(MAX_WORLD_INPUT_STEP_MS * WORLD_INPUT_NANOS_PER_MS)
+    return WorldInputLoopStep(
+        elapsedMs = clampedElapsedNs / WORLD_INPUT_NANOS_PER_MS,
+        dtSeconds = clampedElapsedNs / WORLD_INPUT_NANOS_PER_SEC,
+    )
+}
+
+/**
+ * Computes the work-compensated coroutine suspension delay for a world input loop iteration,
+ * preserving at least a 1 ms yield even when iteration work meets or exceeds [targetStepMs].
+ */
+internal fun computeWorldInputLoopDelayMs(
+    targetStepMs: Long,
+    tickStartNs: Long,
+    tickEndNs: Long,
+): Long {
+    val workMs = (tickEndNs - tickStartNs).coerceAtLeast(0L) / WORLD_INPUT_NANOS_PER_MS
+    return (targetStepMs - workMs).coerceAtLeast(1L)
 }
 
 /**

@@ -563,6 +563,7 @@
     <string name="land_watchdog_dismiss_cd">Ignorer l\'avertissement de quota de terrain</string>
     <string name="land_watchdog_edit_lease_title">Modifier le contrat de location</string>
     <string name="land_watchdog_empty_state">Aucune location suivie pour le moment. Payez une boîte de location, recevez un MI d\'expiration ou appuyez sur Ajouter un bail.</string>
+    <string name="land_watchdog_empty_title">Aucun bail suivi</string>
     <string name="land_watchdog_error_expiry_format">Utilisez YYYY-MM-DD HH:MM pour la date d\'expiration.</string>
     <string name="land_watchdog_error_name_required">Saisissez le nom d\'une boîte de location ou d\'une parcelle.</string>
     <string name="land_watchdog_field_box_name">Nom de la boîte de location</string>
@@ -990,6 +991,7 @@
     <string name="teleport_transfer_failed">Impossible de terminer le transfert</string>
     <string name="teleport_within_region">Téléportation dans %1$s</string>
     <string name="texture_console_action_copied">Copié</string>
+    <string name="texture_console_action_copied_cd">UUID de texture %1$s copié</string>
     <string name="texture_console_action_copy">Copier</string>
     <string name="texture_console_action_copy_cd">Copier l\'UUID de texture %1$s</string>
     <string name="texture_console_action_evict">Évincer</string>
@@ -1031,13 +1033,12 @@
     <string name="texture_console_state_stream">FLUX</string>
     <string name="texture_console_subtitle_format">%1$s résidentes · %2$s en file</string>
     <string name="texture_console_title">Console de textures</string>
-    <string name="texture_console_truncated_notice">Affichage des %1$d premières textures sur %2$d</string>
-    <string name="texture_console_vram_summary">Mémoire vidéo %1$s / %2$s Mo (%3$s)</string>
-    <plurals name="unpack_accepted_unconfirmed_from">
-        <item quantity="one">Accepté de %1$s (%2$d élément) ; livraison non confirmée — vérifiez votre inventaire.</item>
-        <item quantity="many">Accepté de %1$s (%2$d éléments) ; livraison non confirmée — vérifiez votre inventaire.</item>
-        <item quantity="other">Accepté de %1$s (%2$d éléments) ; livraison non confirmée — vérifiez votre inventaire.</item>
+    <plurals name="texture_console_truncated_notice">
+        <item quantity="one">Affichage de la première texture sur %2$d (%1$d)</item>
+        <item quantity="many">Affichage des %1$d premières textures sur %2$d</item>
+        <item quantity="other">Affichage des %1$d premières textures sur %2$d</item>
     </plurals>
+    <string name="texture_console_vram_summary">Mémoire vidéo %1$s / %2$s Mo (%3$s)</string>
     <string name="unpack_banner_done_title">%1$s déballé</string>
     <string name="unpack_banner_error_title">Impossible de déballer %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Copie non confirmée — boîte laissée dans le monde</string>
@@ -1071,11 +1072,6 @@
         <item quantity="one">Création du dossier et copie de %1$d élément…</item>
         <item quantity="many">Création du dossier et copie de %1$d éléments…</item>
         <item quantity="other">Création du dossier et copie de %1$d éléments…</item>
-    </plurals>
-    <plurals name="unpack_delivered_from">
-        <item quantity="one">Livré par %1$s (%2$d élément).</item>
-        <item quantity="many">Livré par %1$s (%2$d éléments).</item>
-        <item quantity="other">Livré par %1$s (%2$d éléments).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Boîte renvoyée dans l\'inventaire.</string>
     <string name="unpack_fallback_item">Élément déballé</string>
@@ -1324,6 +1320,7 @@
     <string name="world_animation_explorer_title">Explorateur d\'animations</string>
     <string name="world_animation_explorer_unknown_source">Source inconnue</string>
     <string name="world_ao_add_animation_chip">Ajouter une animation</string>
+    <string name="world_ao_body_attachment_fallback">AO d\'accessoire corporel</string>
     <string name="world_ao_client_enabled_summary">Remplace debout, marche, course, vol, stationnaire et assis sans HUD scripté</string>
     <string name="world_ao_client_enabled_title">AO côté client activé</string>
     <string name="world_ao_confirm_delete_set_message">Supprime définitivement le jeu \"%1$s\" Animation Overrider et ses tâches de fente.</string>
@@ -1392,6 +1389,7 @@
     <string name="world_ao_rename_set_title">Renommer l\'ensemble AO</string>
     <string name="world_ao_section_animation_slots">Emplacements d\'animation</string>
     <string name="world_ao_section_sets">Ensembles AO</string>
+    <string name="world_ao_server_override_fallback">AO côté serveur</string>
     <string name="world_ao_shuffle_chip">Aléatoire</string>
     <string name="world_ao_sit_mode_always">Toujours</string>
     <string name="world_ao_sit_mode_always_summary">Joue toujours la pose assise de l\'AO, même sur les meubles scriptés et poseballs</string>
@@ -1400,6 +1398,7 @@
     <string name="world_ao_sit_mode_smart">Intelligent</string>
     <string name="world_ao_sit_mode_smart_summary">Utilise l\'AO sur les sièges non scriptés ; cède aux meubles scriptés</string>
     <string name="world_ao_stop_preview_anim_cd">Arrêter l\'aperçu local de %1$s</string>
+    <string name="world_ao_subtitle_body_ao_conflict">%1$s · %2$s · conflit d\'AO corporel (%3$s)</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · conflit HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">En pause en vue subjective</string>
     <string name="world_ao_subtitle_no_override">Actif · %1$s (aucun remplacement assigné)</string>
@@ -1409,6 +1408,7 @@
         <item quantity="other">Arrêt · %1$s (%2$d anim.)</item>
     </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">En pause sur un meuble</string>
+    <string name="world_ao_subtitle_server_ao_conflict">%1$s · %2$s · conflit d\'AO serveur (%3$s)</string>
     <string name="world_ao_subtitle_yielded">Cédé à %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Cédé au meuble scripté</string>
     <string name="world_ao_subtitle_yielded_furniture_named">Cédé à %1$s</string>
@@ -1416,8 +1416,8 @@
     <string name="world_ao_tab_slots">Emplacements AO</string>
     <string name="world_ao_transport_idle_format">Actif : %1$s</string>
     <string name="world_ao_transport_off">AO client désactivé</string>
-    <string name="world_ao_yield_hud_summary">Met en pause l\'AO client lorsqu\'un HUD scripté porté anime votre avatar</string>
-    <string name="world_ao_yield_hud_title">Céder à l\'AO du HUD porté</string>
+    <string name="world_ao_yield_hud_summary">Met en pause l\'AO client lorsqu\'un HUD porté, un AO corporel ou un remplacement serveur anime votre avatar</string>
+    <string name="world_ao_yield_hud_title">Céder à l\'AO externe</string>
     <string name="world_area_search_action_clear_beacon">Effacer la balise</string>
     <string name="world_area_search_action_derez">Supprimer</string>
     <string name="world_area_search_action_deselect">Désélectionner</string>
@@ -1926,7 +1926,11 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Archive de projet studio .pfs invalide ou illisible.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">JSON invalide dans le plan de studio .pfs.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">Une entrée de texture locale ne possède pas d\'UUID localTextureId valide.</string>
-    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">Le plan studio contient %1$d prims, ce qui dépasse la limite maximale autorisée de %2$d prims.</string>
+    <plurals name="world_build_rez_studio_plan_parse_prim_limit_exceeded">
+        <item quantity="one">Le plan studio contient %1$d prim, ce qui dépasse la limite maximale autorisée de %2$d prims.</item>
+        <item quantity="many">Le plan studio contient %1$d prims, ce qui dépasse la limite maximale autorisée de %2$d prims.</item>
+        <item quantity="other">Le plan studio contient %1$d prims, ce qui dépasse la limite maximale autorisée de %2$d prims.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="one">L\'index du prim racine %1$d est hors plage pour %2$d prim.</item>
         <item quantity="many">L\'index du prim racine %1$d est hors plage pour %2$d prims.</item>
@@ -2043,6 +2047,7 @@
     <string name="world_build_studio_base_material_load_failed">Échec du chargement de la ressource de matériau de base.</string>
     <string name="world_build_studio_blank">En blanc</string>
     <string name="world_build_studio_blank_texture_name">Texture vierge</string>
+    <string name="world_build_studio_box_select">Sélection par cadre</string>
     <string name="world_build_studio_browse">Parcourir</string>
     <string name="world_build_studio_bulk_content_perms_all">Tout</string>
     <string name="world_build_studio_bulk_content_perms_apply">Appliquer aux éléments correspondants</string>
@@ -2067,7 +2072,11 @@
         <item quantity="other">%1$d prims modifiables</item>
     </plurals>
     <string name="world_build_studio_bulk_content_perms_permissions">Autorisations</string>
-    <string name="world_build_studio_bulk_content_perms_progress">Mise à jour de %1$d sur %2$d éléments correspondants · %3$d ignorés</string>
+    <plurals name="world_build_studio_bulk_content_perms_progress">
+        <item quantity="one">Mise à jour de %1$d sur %2$d élément correspondant · %3$d ignorés</item>
+        <item quantity="many">Mise à jour de %1$d sur %2$d éléments correspondants · %3$d ignorés</item>
+        <item quantity="other">Mise à jour de %1$d sur %2$d éléments correspondants · %3$d ignorés</item>
+    </plurals>
     <string name="world_build_studio_bulk_content_perms_scope_label">Portée</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">Tout l\'ensemble lié</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">Prim sélectionné</string>
@@ -2123,9 +2132,14 @@
     <string name="world_build_studio_close">Fermer</string>
     <string name="world_build_studio_copy_all_to_inventory">Copier tout dans l\'inventaire</string>
     <string name="world_build_studio_copy_and_wear">Copier et porter</string>
+    <string name="world_build_studio_copy_center">Centrer la copie</string>
     <string name="world_build_studio_copy_face">Copier la face</string>
+    <string name="world_build_studio_copy_keep_tool">Garder l’outil actif</string>
+    <string name="world_build_studio_copy_pill_hint">Touchez une surface pour copier la sélection</string>
     <string name="world_build_studio_copy_position_cd">Copier la position</string>
+    <string name="world_build_studio_copy_rotate">Pivoter la copie</string>
     <string name="world_build_studio_copy_rotation_cd">Copier la rotation</string>
+    <string name="world_build_studio_copy_selection">Copier la sélection</string>
     <string name="world_build_studio_copy_shape">Copier la forme</string>
     <string name="world_build_studio_copy_size_cd">Copier la taille</string>
     <string name="world_build_studio_copy_to_inventory_failed">Impossible de copier %1$s dans l\'inventaire.</string>
@@ -2340,6 +2354,9 @@
     <string name="world_build_studio_mapping">Mappage</string>
     <string name="world_build_studio_mapping_default">Par défaut</string>
     <string name="world_build_studio_mapping_planar">Planaire</string>
+    <string name="world_build_studio_marquee_none_found">Aucun objet éligible dans le cadre</string>
+    <string name="world_build_studio_marquee_pill_drag">Glisser pour encadrer</string>
+    <string name="world_build_studio_marquee_pill_drag_count">Glisser pour encadrer · %1$d sélectionnés</string>
     <string name="world_build_studio_max_select_distance_label">Distance max. de sélection (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">Saisissez une valeur entre 1 et 256</string>
     <string name="world_build_studio_max_select_distance_range_hint">Plage : 1 à 256 m depuis l\'avatar</string>
@@ -2733,12 +2750,17 @@
     <string name="world_build_studio_status_added_item">%1$s ajouté</string>
     <string name="world_build_studio_status_applied_base_material">Matériau de base appliqué à %1$s</string>
     <string name="world_build_studio_status_applied_transform">Transformation et rotation appliquées</string>
+    <string name="world_build_studio_status_box_select_off">Sélection par cadre désactivée</string>
+    <string name="world_build_studio_status_box_select_on">Sélection par cadre active — glissez sur la vue pour sélectionner</string>
     <string name="world_build_studio_status_changed_shape">Forme changée en %1$s</string>
     <string name="world_build_studio_status_cleared_multi_select">Sélection multiple effacée</string>
     <string name="world_build_studio_status_cleared_pbr_override">Remplacement PBR effacé sur %1$s</string>
     <string name="world_build_studio_status_commit_pbr_failed">Échec de l\'enregistrement pour %1$s. Valeurs précédentes restaurées.</string>
     <string name="world_build_studio_status_committed_pbr_override">Remplacement PBR appliqué à %1$s</string>
+    <string name="world_build_studio_status_copied_selection">Sélection copiée sur la surface</string>
     <string name="world_build_studio_status_copied_to_inventory">%1$s copié dans l\'inventaire</string>
+    <string name="world_build_studio_status_copy_selection_off">Copie de sélection désactivée</string>
+    <string name="world_build_studio_status_copy_selection_on">Copie de sélection active — touchez une surface pour placer</string>
     <string name="world_build_studio_status_created_new_script">Nouveau script créé dans le prim</string>
     <string name="world_build_studio_status_delink_requested">Dissociation demandée</string>
     <string name="world_build_studio_status_duplicated_object">Objet dupliqué</string>
@@ -2996,7 +3018,7 @@
     <string name="world_eep_editor_apply_to_region">S\'adresser à la Région</string>
     <string name="world_eep_editor_confirm_apply">Appliquer</string>
     <string name="world_eep_editor_confirm_cancel">Annuler</string>
-    <string name="world_eep_editor_confirm_parcel_body">Remplacer l\'environnement EEP pour le colis \"%1$s\"? D\'autres résidents de ce colis verront immédiatement ce changement.</string>
+    <string name="world_eep_editor_confirm_parcel_body">Remplacer l\'environnement EEP pour la parcelle \"%1$s\" ? Les autres résidents de cette parcelle verront immédiatement ce changement.</string>
     <string name="world_eep_editor_confirm_parcel_title">Faire une demande pour Parcelle?</string>
     <string name="world_eep_editor_confirm_region_body">Remplacer l\'environnement EEP de la région «%1$s»? Tous les résidents de cette région verront immédiatement ce changement.</string>
     <string name="world_eep_editor_confirm_region_title">Faire une demande pour la Région?</string>
@@ -3199,6 +3221,10 @@
     <string name="world_gestures_deactivate_cd">Désactiver %1$s</string>
     <string name="world_gestures_disabled_banner">Les gestes sont en sourdine. Les déclencheurs de chat et la lecture sont en pause tandis que vos gestes actifs restent enregistrés.</string>
     <string name="world_gestures_done_selecting">Terminer</string>
+    <string name="world_gestures_empty_active_title">Aucun geste actif</string>
+    <string name="world_gestures_empty_inventory_search_title">Aucun résultat dans l\'inventaire</string>
+    <string name="world_gestures_empty_inventory_title">Aucun geste dans l\'inventaire</string>
+    <string name="world_gestures_empty_search_title">Aucun geste correspondant</string>
     <string name="world_gestures_enable_action">Activer les gestes</string>
     <string name="world_gestures_enabled_label">Gestes activés</string>
     <string name="world_gestures_fallback_name">Geste %1$s</string>
@@ -3471,6 +3497,7 @@
     <string name="world_inspect_attachments_creator_profile">Profil du créateur</string>
     <string name="world_inspect_attachments_derender_cd">Masquer %1$s</string>
     <string name="world_inspect_attachments_derender_temp">Masquer temporairement</string>
+    <string name="world_inspect_attachments_empty_title">Aucun accessoire porté</string>
     <plurals name="world_inspect_attachments_header_summary">
         <item quantity="one">%1$s · %2$s ARC · %3$d objet attaché</item>
         <item quantity="many">%1$s · %2$s ARC · %3$d objets attachés</item>
@@ -3481,6 +3508,7 @@
     <string name="world_inspect_attachments_mesh_badge">Maillage</string>
     <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s triangles</string>
     <string name="world_inspect_attachments_no_matches">Aucun objet attaché correspondant.</string>
+    <string name="world_inspect_attachments_no_matches_title">Aucun accessoire correspondant</string>
     <string name="world_inspect_attachments_owner_profile">Profil du propriétaire</string>
     <string name="world_inspect_attachments_search_placeholder">Rechercher des objets ou créateurs</string>
     <string name="world_inspect_attachments_sort_attach_point">Point d\'attache</string>
@@ -3943,7 +3971,10 @@
     <string name="world_map_landmark_saved_pinned">Repère enregistré et épinglé aux Favoris</string>
     <string name="world_map_landmarks_all">Tous</string>
     <string name="world_map_landmarks_empty">Aucun repère chargé pour l\'instant. Ajoutez votre position actuelle aux favoris ou ouvrez Repères dans l\'inventaire.</string>
+    <string name="world_map_landmarks_empty_favorites">Aucun repère favori pour l\'instant.</string>
     <string name="world_map_landmarks_empty_filtered">Aucun repère ne correspond à \"%1$s\".</string>
+    <string name="world_map_landmarks_empty_filtered_title">Aucun repère correspondant</string>
+    <string name="world_map_landmarks_empty_title">Aucun repère pour l\'instant</string>
     <string name="world_map_landmarks_favorites">Favoris</string>
     <string name="world_map_landmarks_filter">Filtrer les repères…</string>
     <string name="world_map_landmarks_locate">Localiser</string>
@@ -5246,7 +5277,7 @@
     <string name="world_sound_stream_unsupported_url">URL de flux non prise en charge (doit être http:// ou https://)</string>
     <string name="world_sound_streaming_media">Médias de streaming: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(texture uniquement, sans URL)</string>
-    <string name="world_sound_this_parcel_has_no_media">Ce colis n\'a pas de flux médiatique.</string>
+    <string name="world_sound_this_parcel_has_no_media">Cette parcelle n\'a aucun flux multimédia.</string>
     <string name="world_sound_track_copy">Copier le titre</string>
     <string name="world_sound_track_copy_cd">Copier %1$s</string>
     <string name="world_sound_track_search">Rechercher le titre</string>

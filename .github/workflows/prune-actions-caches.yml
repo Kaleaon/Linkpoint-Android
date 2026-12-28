@@ -43,7 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${DRY_RUN}" = "true" ]; then
-            python3 tools/ci/prune_actions_caches.py --repo "${GITHUB_REPOSITORY}" --dry-run
+            python3 tools/ci/prune_actions_caches.py --repo "${GITHUB_REPOSITORY}" --dry-run --check-legacy-auto-submission
           else
-            python3 tools/ci/prune_actions_caches.py --repo "${GITHUB_REPOSITORY}"
+            python3 tools/ci/prune_actions_caches.py --repo "${GITHUB_REPOSITORY}" --check-legacy-auto-submission --fail-on-legacy-auto-submission
           fi

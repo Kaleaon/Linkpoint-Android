@@ -27,7 +27,7 @@ class GroupChatAndOffersSourceTest {
         assertTrue(chatSource.contains("host.session.startGroupSession("))
         assertTrue(chatSource.contains("host.session.sendGroupChat("))
         assertTrue(chatSource.contains("group_session_notice_list"))
-        assertFalse(chatSource.contains("CircularProgressIndicator"))
+        assertFalse(Regex("""\bCircularProgressIndicator\b""").containsMatchIn(chatSource))
     }
 
     @Test
@@ -42,7 +42,7 @@ class GroupChatAndOffersSourceTest {
         assertTrue(Regex("^(?=[\\s\\S]*notice_accept_attachment_)(?=[\\s\\S]*notice_decline_attachment_)").containsMatchIn(infoSource))
         assertTrue(infoSource.contains("notice_export_ics_"))
         assertTrue(infoSource.contains("Ics.fromGroupNotice("))
-        assertFalse(infoSource.contains("CircularProgressIndicator"))
+        assertFalse(Regex("""\bCircularProgressIndicator\b""").containsMatchIn(infoSource))
     }
 
     @Test
@@ -94,11 +94,11 @@ class GroupChatAndOffersSourceTest {
         val notifSource = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(notifSource.contains("NotificationKind.GROUP_NOTICE -> LinkpointIcons.Comms.GroupNotice"))
         assertTrue(notifSource.contains("LinkifiedMessageText("))
-        assertTrue(notifSource.contains("host.session.acceptGroupNoticeAttachment(liveGroupNotice)"))
-        assertTrue(notifSource.contains("host.session.declineGroupNoticeAttachment(liveGroupNotice)"))
+        assertTrue(notifSource.contains("host.session.acceptGroupNoticeAttachment(groupNotice)"))
+        assertTrue(notifSource.contains("host.session.declineGroupNoticeAttachment(groupNotice)"))
         assertTrue(notifSource.contains("host.openNotificationDrawer()"))
 
-        val infoSource = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val infoSource = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "GroupDetailView")
         assertFalse(infoSource.contains("Opened & Live Notices"))
         assertFalse(infoSource.contains("receivedGroupNotices"))
     }

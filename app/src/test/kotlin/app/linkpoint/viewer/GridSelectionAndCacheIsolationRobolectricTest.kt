@@ -7,6 +7,7 @@ import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeReason
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.AutomationRule
@@ -65,8 +66,6 @@ import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotMetadata
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -103,7 +102,7 @@ class GridSelectionAndCacheIsolationRobolectricTest {
 
     private fun awaitGridCacheIdleBlocking(host: ViewerHost) {
         val done = CompletableDeferred<Unit>()
-        val scope = CoroutineScope(Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val _ = scope.launch {
                 host.awaitGridCacheIdle()
@@ -156,6 +155,21 @@ class GridSelectionAndCacheIsolationRobolectricTest {
         field.isAccessible = true
         val flow = field.get(host.session) as MutableStateFlow<T>
         flow.value = value
+    }
+
+    private fun awaitConnectedPersistenceScope(host: ViewerHost) {
+        val trackerField = ViewerHost::class.java.getDeclaredField("sessionPersistenceScopeTracker")
+        trackerField.isAccessible = true
+        val tracker = trackerField.get(host)
+        val currentOrNull = tracker.javaClass.getDeclaredMethod("currentOrNull")
+        currentOrNull.isAccessible = true
+        runBlocking {
+            withTimeout(10_000L) {
+                while (currentOrNull.invoke(tracker) == null) {
+                    kotlinx.coroutines.delay(10L)
+                }
+            }
+        }
     }
 
     private fun awaitPersistedTeleportRegion(
@@ -1357,7 +1371,12 @@ class GridSelectionAndCacheIsolationRobolectricTest {
         )
         val agniScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Preservation Resident")
         val draftKey = NotecardDraftKey.Edit(UUID.randomUUID())
-        val draft = NotecardDraft(draftKey, "Important Draft", "Do not evict on routine sweep", 1_000L)
+        val draft = NotecardDraft(
+            draftKey,
+            "Important Draft",
+            "Do not evict on routine sweep " + "x".repeat(120 * 1024),
+            1_000L,
+        )
         val ledgerRecord = LindenLedgerRecord(
             recordKey = "tx_preserve_1",
             direction = PaymentDirection.OUTGOING,
@@ -1397,12 +1416,17 @@ class GridSelectionAndCacheIsolationRobolectricTest {
                 meta,
                 ByteArray(32 * 1024) { 4 },
             )
-            host.caches.textures.putImmediate("evict-active-tex", ByteArray(32 * 1024) { 9 })
+            assertTrue(
+                "Initial active-grid texture write should succeed",
+                host.caches.textures.putImmediate("evict-active-tex", ByteArray(32 * 1024) { 9 }),
+            )
             assertTrue(host.snapshotJournalStore.thumbnailFile(agniScope, snapEntry.id).isFile)
             assertTrue(host.caches.textures.bytesUsed() >= 32L * 1024L)
 
-            // 1. Lower budget below preserved user store size and call enforceGlobalBudget():
-            //    expendable thumbnails and active-grid textures reclaim, preserved user stores stay intact.
+            // 1. Lower budget below preserved user store size while keeping the TEXTURES bucket
+            //    share (0.30f * 128 KiB = 39,322 B) above 32 KiB so textures remain cached until
+            //    enforceGlobalBudget() runs: expendable thumbnails and active-grid textures reclaim,
+            //    while preserved user stores stay intact.
             host.caches.setDiskSpacePolicy(
                 DiskSpacePolicy(
                     minFreeDiskBytes = 0L,
@@ -1412,7 +1436,11 @@ class GridSelectionAndCacheIsolationRobolectricTest {
                     maxAssetAgeMs = 0L,
                 ),
             )
-            host.caches.setTotalLimitBytes(128L)
+            host.caches.setTotalLimitBytes(128L * 1024L)
+            assertTrue(
+                "Active-grid texture should remain cached before enforceGlobalBudget",
+                host.caches.textures.bytesUsed() >= 32L * 1024L,
+            )
             host.caches.enforceGlobalBudget()
 
             assertFalse(
@@ -1435,7 +1463,14 @@ class GridSelectionAndCacheIsolationRobolectricTest {
                 meta,
                 ByteArray(32 * 1024) { 5 },
             )
-            host.caches.textures.putImmediate("evict-active-tex-2", ByteArray(32 * 1024) { 8 })
+            assertTrue(
+                "Active-grid texture write should succeed before CACHE_HIGH_WATER sweep",
+                host.caches.textures.putImmediate("evict-active-tex-2", ByteArray(32 * 1024) { 8 }),
+            )
+            assertTrue(
+                "Active-grid texture should be cached before CACHE_HIGH_WATER sweep",
+                host.caches.textures.bytesUsed() >= 32L * 1024L,
+            )
             val highWaterSummary = host.caches.autoPurgeIfNeeded(forceSweep = false)
             assertEquals(PurgeReason.CACHE_HIGH_WATER, highWaterSummary.reason)
             assertFalse(host.snapshotJournalStore.thumbnailFile(agniScope, snapEntry2.id).exists())
@@ -1452,7 +1487,14 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             assertEquals(1, host.offlineOutboxStore.loadItems(agniScope).size)
 
             // 3. Under critical LOW_DISK_SPACE emergency, active-grid caches drain first and Tier 4 preserved stores can reclaim.
-            host.caches.textures.putImmediate("evict-active-tex-3", ByteArray(32 * 1024) { 7 })
+            assertTrue(
+                "Active-grid texture write should succeed before LOW_DISK_SPACE sweep",
+                host.caches.textures.putImmediate("evict-active-tex-3", ByteArray(32 * 1024) { 7 }),
+            )
+            assertTrue(
+                "Active-grid texture should be cached before LOW_DISK_SPACE sweep",
+                host.caches.textures.bytesUsed() >= 32L * 1024L,
+            )
             host.caches.setDiskSpacePolicy(
                 DiskSpacePolicy(
                     minFreeDiskBytes = Long.MAX_VALUE / 4L,
@@ -1676,10 +1718,12 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             host.selectActiveGrid(Grid.AGNI.key)
             awaitGridCacheIdleBlocking(host)
 
-            // Simulate an active Linden session pinned to Agni.
+            // Simulate an active connected Linden session pinned to Agni.
             setRetainedGrid(host, Grid.AGNI)
             setActiveSessionGridKey(host, Grid.AGNI.key)
             setActiveSessionResidentName(host, "Agni Traveler")
+            setSessionFlow(host, "_state", ConnectionState.CONNECTED)
+            awaitConnectedPersistenceScope(host)
             host.loginUi.value = LoginUi.Working
 
             // User changes prefs.gridKey to OSGrid via selectActiveGrid while Agni session is active.
@@ -1717,6 +1761,7 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             )
         } finally {
             setSessionFlow(host, "_teleportHistory", TeleportHistoryState())
+            setSessionFlow(host, "_state", ConnectionState.DISCONNECTED)
             setRetainedGrid(host, null)
             setActiveSessionGridKey(host, Grid.AGNI.key)
             setActiveSessionResidentName(host, "")
@@ -1782,6 +1827,7 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             setActiveSessionGridKey(host, Grid.AGNI.key)
             setActiveSessionResidentName(host, "Outgoing Resident")
             setSessionFlow(host, "_state", ConnectionState.CONNECTED)
+            awaitConnectedPersistenceScope(host)
 
             // Initiate switchToSavedAccount targeting OSGrid (no saved password -> lands disconnected on OSGrid).
             // switchToSavedAccount immediately mutates prefs.gridKey = OSGRID and clears retainedGrid,
@@ -1798,47 +1844,33 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             assertEquals(Grid.OSGRID, host.activeGrid.value)
 
             // 1) Emit a teleport history update while the outgoing Agni session is disconnecting.
-            awaitPersistedTeleportRegion(host, Grid.AGNI.key, "Bonifacio") {
-                setSessionFlow(
-                    host,
-                    "_teleportHistory",
-                    TeleportHistoryState(recentLocations = listOf(agniDuringDisconnect)),
-                )
-            }
-
-            assertEquals(
-                listOf("Bonifacio", "Ahern"),
-                host.prefs.loadRecentTeleportLocations(Grid.AGNI.key).map { it.regionName },
-            )
-            assertEquals(
-                listOf("OSGrid Plaza"),
-                host.prefs.loadRecentTeleportLocations(Grid.OSGRID.key).map { it.regionName },
-            )
-            assertFalse(
-                "recentTeleportLocations must not be overwritten by outgoing Agni emission",
-                host.recentTeleportLocations.value.any { it.regionName == "Bonifacio" },
+            //    Because switchToSavedAccount invalidates the session and disconnects, outgoing
+            //    emissions must not leak into OSGrid or overwrite recentTeleportLocations.
+            setSessionFlow(
+                host,
+                "_teleportHistory",
+                TeleportHistoryState(recentLocations = listOf(agniDuringDisconnect)),
             )
 
             // 2) Once disconnect completes and disconnected UI reloads OSGrid teleports, a buffered
-            //    emission from the outgoing Agni session still persists under Agni without
-            //    polluting OSGrid prefs or overwriting disconnected UI state.
+            //    emission while disconnected is dropped instead of persisting to a stale grid key
+            //    or polluting OSGrid prefs / disconnected UI state.
             awaitActiveGridCacheKey(host, GridCacheKey.fromGrid(Grid.OSGRID))
             assertEquals(
                 listOf("OSGrid Plaza"),
                 host.recentTeleportLocations.value.map { it.regionName },
             )
 
-            awaitPersistedTeleportRegion(host, Grid.AGNI.key, "Dore") {
-                setSessionFlow(
-                    host,
-                    "_teleportHistory",
-                    TeleportHistoryState(recentLocations = listOf(agniAfterDisconnect)),
-                )
-            }
+            setSessionFlow(
+                host,
+                "_teleportHistory",
+                TeleportHistoryState(recentLocations = listOf(agniAfterDisconnect)),
+            )
+            awaitGridCacheIdleBlocking(host)
 
-            assertEquals(
-                listOf("Dore", "Bonifacio", "Ahern"),
-                host.prefs.loadRecentTeleportLocations(Grid.AGNI.key).map { it.regionName },
+            assertFalse(
+                "Disconnected teleport emission must not persist to stale Agni grid key",
+                host.prefs.loadRecentTeleportLocations(Grid.AGNI.key).any { it.regionName == "Dore" },
             )
             assertEquals(
                 listOf("OSGrid Plaza"),

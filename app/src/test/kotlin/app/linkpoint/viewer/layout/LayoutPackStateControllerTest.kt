@@ -1029,12 +1029,27 @@ class LayoutPackStateControllerTest {
         assertEquals("90", stored["layout.pack.polished.panel.map.floatYdp"])
         assertEquals("RIGHT", stored["layout.pack.polished.panel.radar.slot"])
         assertEquals(savedRadarWidth.toString(), stored["layout.pack.polished.panel.radar.widthDp"])
+        assertEquals("true", stored["layout.pack.polished.panel.blacklist.open"])
+        assertEquals("FLOATING", stored["layout.pack.polished.panel.blacklist.slot"])
+        assertEquals("480", stored["layout.pack.polished.panel.blacklist.widthDp"])
+        assertEquals("360", stored["layout.pack.polished.panel.blacklist.heightDp"])
+        assertEquals(null, stored["layout.pack.polished.panel.blacklist.floatXdp"])
+        assertEquals(null, stored["layout.pack.polished.panel.blacklist.floatYdp"])
+        assertEquals(null, stored["layout.pack.polished.panel.blacklist.floatWidthDp"])
+        assertEquals(null, stored["layout.pack.polished.panel.blacklist.floatHeightDp"])
 
         // When the desktop viewport later arrives, exact desktop geometry and settings appear.
         val restored = coldStarted.updateViewport(desktop)
         assertEquals("amber", restored.paletteKey)
         assertTrue(restored.zen)
         assertTrue(restored.panels["blacklist"]?.open == true)
+        assertEquals(null, restored.panels["blacklist"]?.floatRectDp)
+        assertEquals(480, restored.panels["blacklist"]?.widthDp)
+        assertEquals(360, restored.panels["blacklist"]?.heightDp)
+        assertEquals(
+            LpRect(xDp = 480, yDp = 270, widthDp = 480, heightDp = 360),
+            LpLayoutModel.panelRect(restored.copy(zen = false), LpLayoutModel.def("blacklist")!!),
+        )
         assertEquals(LpDockSlot.FLOATING, restored.panels["inventory"]?.slot)
         assertEquals(savedInventoryRect, restored.panels["inventory"]?.floatRectDp)
         assertEquals(LpDockSlot.FLOATING, restored.panels["map"]?.slot)
@@ -1157,9 +1172,17 @@ class LayoutPackStateControllerTest {
         val storedAfterNarrowSave = Prefs(sp).layoutPackOverrides
         assertEquals("920", storedAfterNarrowSave["layout.pack.polished.panel.inventory.floatXdp"])
         assertEquals("RIGHT", storedAfterNarrowSave["layout.pack.polished.panel.radar.slot"])
+        assertEquals("60", storedAfterNarrowSave["layout.pack.polished.panel.blacklist.floatXdp"])
+        assertEquals("220", storedAfterNarrowSave["layout.pack.polished.panel.blacklist.floatYdp"])
+        assertEquals("480", storedAfterNarrowSave["layout.pack.polished.panel.blacklist.floatWidthDp"])
+        assertEquals("360", storedAfterNarrowSave["layout.pack.polished.panel.blacklist.floatHeightDp"])
 
         val expanded2 = controller.updateViewport(desktop)
         assertTrue(expanded2.panels["blacklist"]?.open == true)
+        assertEquals(
+            LpRect(xDp = 60, yDp = 220, widthDp = 480, heightDp = 360),
+            expanded2.panels["blacklist"]?.floatRectDp,
+        )
         assertEquals(savedInventoryRect, expanded2.panels["inventory"]?.floatRectDp)
         assertEquals(LpDockSlot.RIGHT, expanded2.panels["radar"]?.slot)
         assertEquals(savedRadarWidth, expanded2.panels["radar"]?.widthDp)
@@ -1207,5 +1230,140 @@ class LayoutPackStateControllerTest {
         assertEquals(canonicalInventoryRect, expanded.panels["inventory"]?.floatRectDp)
         assertEquals(LpDockSlot.RIGHT, expanded.panels["radar"]?.slot)
         assertEquals(savedRadarWidth, expanded.panels["radar"]?.widthDp)
+    }
+
+    @Test
+    fun coldStartDesktopMeasurementCentersAllFloatingDefaultPanelsAndPersistsDesktopRect() {
+        val sp = LayoutTestSharedPreferences()
+        val desktop = LpViewport(1440, 900)
+        val expectedCentered = LpRect(xDp = 480, yDp = 270, widthDp = 480, heightDp = 360)
+
+        var saveCount = 0
+        val controller = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { Prefs(sp).layoutPackOverrides },
+            saveOverrides = {
+                saveCount += 1
+                Prefs(sp).layoutPackOverrides = it
+            },
+        )
+
+        // Authoritative desktop measurement is transient and does not write to storage.
+        controller.updateViewport(desktop)
+        assertEquals(0, saveCount)
+
+        // Opening blacklist via setPanelVisible centers at 480x360 inside 1440x900 and persists it.
+        val afterBlacklist = controller.setPanelVisible("blacklist", true)
+        assertEquals(expectedCentered, afterBlacklist.panels["blacklist"]?.floatRectDp)
+        val stored = Prefs(sp).layoutPackOverrides
+        assertEquals("480", stored["layout.pack.polished.panel.blacklist.floatXdp"])
+        assertEquals("270", stored["layout.pack.polished.panel.blacklist.floatYdp"])
+        assertEquals("480", stored["layout.pack.polished.panel.blacklist.floatWidthDp"])
+        assertEquals("360", stored["layout.pack.polished.panel.blacklist.floatHeightDp"])
+
+        // Every floating-default panel in REGISTRY opened via updateState { openPanel } centers in 1440x900.
+        val floatingDefaultIds = LpLayoutModel.REGISTRY
+            .filter { it.defaultSlot == LpDockSlot.FLOATING }
+            .map { it.id }
+        assertTrue(floatingDefaultIds.size >= 17)
+        for (panelId in floatingDefaultIds) {
+            if (panelId == "blacklist") continue
+            val opened = controller.updateState { LpLayoutModel.openPanel(it, panelId) }
+            assertEquals(
+                "Expected $panelId to center inside 1440x900 desktop viewport",
+                expectedCentered,
+                opened.panels[panelId]?.floatRectDp,
+            )
+        }
+    }
+
+    @Test
+    fun preMeasurementOpenFloatingDefaultPanelDefersFloatRectUntilDesktopMeasured() {
+        val sp = LayoutTestSharedPreferences()
+        val desktop = LpViewport(1440, 900)
+        var saveCount = 0
+        val controller = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { Prefs(sp).layoutPackOverrides },
+            saveOverrides = {
+                saveCount += 1
+                Prefs(sp).layoutPackOverrides = it
+            },
+        )
+
+        // Open floating-default panels before initial viewport measurement.
+        controller.setPanelVisible("blacklist", true)
+        controller.updateState { LpLayoutModel.openPanel(it, "search") }
+
+        val storedBeforeMeasure = Prefs(sp).layoutPackOverrides
+        for (panelId in listOf("blacklist", "search")) {
+            assertEquals("true", storedBeforeMeasure["layout.pack.polished.panel.$panelId.open"])
+            assertEquals("FLOATING", storedBeforeMeasure["layout.pack.polished.panel.$panelId.slot"])
+            assertEquals("480", storedBeforeMeasure["layout.pack.polished.panel.$panelId.widthDp"])
+            assertEquals("360", storedBeforeMeasure["layout.pack.polished.panel.$panelId.heightDp"])
+            assertEquals(null, storedBeforeMeasure["layout.pack.polished.panel.$panelId.floatXdp"])
+            assertEquals(null, storedBeforeMeasure["layout.pack.polished.panel.$panelId.floatYdp"])
+            assertEquals(null, storedBeforeMeasure["layout.pack.polished.panel.$panelId.floatWidthDp"])
+            assertEquals(null, storedBeforeMeasure["layout.pack.polished.panel.$panelId.floatHeightDp"])
+        }
+
+        // Measuring desktop viewport performs zero saves and allows desktop default placement.
+        val savesBeforeViewport = saveCount
+        val measured = controller.updateViewport(desktop)
+        assertEquals(savesBeforeViewport, saveCount)
+        for (panelId in listOf("blacklist", "search")) {
+            assertTrue(measured.panels[panelId]?.open == true)
+            assertEquals(null, measured.panels[panelId]?.floatRectDp)
+            assertEquals(480, measured.panels[panelId]?.widthDp)
+            assertEquals(360, measured.panels[panelId]?.heightDp)
+            assertEquals(
+                LpRect(xDp = 480, yDp = 270, widthDp = 480, heightDp = 360),
+                LpLayoutModel.panelRect(measured, LpLayoutModel.def(panelId)!!),
+            )
+        }
+    }
+
+    @Test
+    fun shrinkToNarrowAndExpandBackPreservesCanonicalDesktopFloatersAndRightDock() {
+        val sp = LayoutTestSharedPreferences()
+        val desktop = LpViewport(1440, 900)
+        val narrow = LpViewport(600, 800)
+
+        val controller = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { Prefs(sp).layoutPackOverrides },
+            saveOverrides = { Prefs(sp).layoutPackOverrides = it },
+        )
+        controller.updateViewport(desktop)
+
+        val savedInventoryRect = LpRect(xDp = 920, yDp = 340, widthDp = 440, heightDp = 380)
+        controller.floatPanel("inventory", savedInventoryRect)
+        controller.dockPanel("radar", LpDockSlot.RIGHT)
+        val savedRadarWidth = controller.layoutState.value.panels["radar"]!!.widthDp
+
+        // Shrink to 600x800: radar demotes to FLOATING in projection and inventory clamps transiently.
+        val shrunk = controller.updateViewport(narrow)
+        assertEquals(LpDockSlot.FLOATING, shrunk.panels["radar"]?.slot)
+        assertTrue(shrunk.panels["inventory"]!!.floatRectDp!!.xDp + shrunk.panels["inventory"]!!.floatRectDp!!.widthDp <= narrow.width)
+
+        // Open a floating-default panel while narrow: computes against 600x800 (not 412x915).
+        val afterOpenNarrow = controller.setPanelVisible("blacklist", true)
+        assertEquals(
+            LpRect(xDp = 60, yDp = 220, widthDp = 480, heightDp = 360),
+            afterOpenNarrow.panels["blacklist"]?.floatRectDp,
+        )
+
+        // Expand back to 1440x900: untouched desktop floater and right-docked panel restore exactly.
+        val expanded = controller.updateViewport(desktop)
+        assertEquals(savedInventoryRect, expanded.panels["inventory"]?.floatRectDp)
+        assertEquals(LpDockSlot.RIGHT, expanded.panels["radar"]?.slot)
+        assertEquals(savedRadarWidth, expanded.panels["radar"]?.widthDp)
+        assertEquals(
+            LpRect(xDp = 60, yDp = 220, widthDp = 480, heightDp = 360),
+            expanded.panels["blacklist"]?.floatRectDp,
+        )
     }
 }

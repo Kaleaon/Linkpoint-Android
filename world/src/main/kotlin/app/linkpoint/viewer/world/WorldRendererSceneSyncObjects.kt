@@ -95,6 +95,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
         val crowdBudget = SharedCrowdBudgetPolicy.resolve(
             tierPolicy = tierPolicyForSync,
             budget = budget,
+            userMaxNonImpostorAvatars = maxNonImpostorAvatars,
         )
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.
         if (!freezeFrameEnabled) {

@@ -137,56 +137,235 @@ class OfflineSceneBuildBackend(
     override fun duplicateObject(
         localId: Long,
         onError: (String) -> Unit,
+    ): Boolean = duplicateObjects(listOf(localId), onError)
+
+    override fun duplicateObjects(
+        localIds: List<Long>,
+        onError: (String) -> Unit,
+    ): Boolean = cloneSelectionInternal(
+        localIds = localIds,
+        targetPoint = null,
+        surfaceNormal = null,
+        copyCenters = false,
+        copyRotates = false,
+        label = if (localIds.size <= 1) "Duplicate #${localIds.firstOrNull() ?: 0L}" else "Duplicate ${localIds.distinct().size} objects",
+    )
+
+    override fun duplicateObjectsOnRay(
+        localIds: List<Long>,
+        rayStart: Vec3,
+        rayEnd: Vec3,
+        rayTargetId: UUID?,
+        surfaceNormal: Vec3?,
+        bypassRaycast: Boolean,
+        rayEndIsIntersection: Boolean,
+        copyCenters: Boolean,
+        copyRotates: Boolean,
+        dupFlags: Long,
+        onError: (String) -> Unit,
+    ): Boolean = cloneSelectionInternal(
+        localIds = localIds,
+        targetPoint = rayEnd,
+        surfaceNormal = surfaceNormal,
+        copyCenters = copyCenters,
+        copyRotates = copyRotates,
+        label = if (localIds.size <= 1) "Copy #${localIds.firstOrNull() ?: 0L}" else "Copy ${localIds.distinct().size} objects",
+    )
+
+    private fun cloneSelectionInternal(
+        localIds: List<Long>,
+        targetPoint: Vec3?,
+        surfaceNormal: Vec3?,
+        copyCenters: Boolean,
+        copyRotates: Boolean,
+        label: String,
     ): Boolean {
-        val source = scene.get(localId) ?: return false
-        val newLocalId = state.allocateLocalId()
-        val (worldPos, worldRot) = scene.worldTransform(source) ?: (source.position to source.rotation)
-        val copyPos = Vec3(
-            x = (worldPos.x + 0.5f).coerceIn(0f, PrimAlignSolver.DEFAULT_REGION_SIZE_X),
-            y = worldPos.y,
-            z = worldPos.z,
+        val snapshot = scene.snapshot()
+        val resolvedRoots = LinkedHashSet<Long>()
+        for (rawId in localIds) {
+            val obj = scene.get(rawId) ?: continue
+            if (obj.isAvatar) continue
+            val root = scene.linksetRoot(obj) ?: obj
+            val _ = resolvedRoots.add(root.localId)
+            if (resolvedRoots.size >= 255) break
+        }
+        if (resolvedRoots.isEmpty()) return false
+
+        // Collect each root and its transitive linkset descendants in topological order (parents before children).
+        val orderedSources = ArrayList<SimObject>()
+        val seenSources = HashSet<Long>()
+        val rootSet = HashSet<Long>(resolvedRoots)
+        for (rootId in resolvedRoots) {
+            val rootObj = scene.get(rootId) ?: continue
+            val descendants = LinksetRules.collectTransitiveDescendants(
+                seedIds = listOf(rootId),
+                objects = snapshot,
+                includeSeeds = true,
+            )
+            // Add root first, then children sorted by localId so parents are always mapped before children.
+            if (seenSources.add(rootObj.localId)) {
+                val _ = orderedSources.add(rootObj)
+            }
+            val queue = ArrayDeque<Long>()
+            queue.addLast(rootId)
+            while (queue.isNotEmpty()) {
+                val parentId = queue.removeFirst()
+                val children = snapshot
+                    .filter { it.parentId == parentId && it.localId in descendants && it.localId != rootId }
+                    .sortedBy { it.localId }
+                for (child in children) {
+                    if (seenSources.add(child.localId)) {
+                        val _ = orderedSources.add(child)
+                        queue.addLast(child.localId)
+                    }
+                }
+            }
+        }
+        if (orderedSources.isEmpty()) return false
+
+        // Compute world-space bounding box of the entire selection for centering / grounding.
+        var minX = Float.POSITIVE_INFINITY
+        var minY = Float.POSITIVE_INFINITY
+        var minZ = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var maxY = Float.NEGATIVE_INFINITY
+        var maxZ = Float.NEGATIVE_INFINITY
+        for (src in orderedSources) {
+            val (wPos, wRot) = scene.worldTransform(src) ?: (src.position to src.rotation)
+            val hx = kotlin.math.abs(src.scale.x) * 0.5f
+            val hy = kotlin.math.abs(src.scale.y) * 0.5f
+            val hz = kotlin.math.abs(src.scale.z) * 0.5f
+            val rx = wRot.rotate(Vec3(hx, 0f, 0f))
+            val ry = wRot.rotate(Vec3(0f, hy, 0f))
+            val rz = wRot.rotate(Vec3(0f, 0f, hz))
+            val extX = kotlin.math.abs(rx.x) + kotlin.math.abs(ry.x) + kotlin.math.abs(rz.x)
+            val extY = kotlin.math.abs(rx.y) + kotlin.math.abs(ry.y) + kotlin.math.abs(rz.y)
+            val extZ = kotlin.math.abs(rx.z) + kotlin.math.abs(ry.z) + kotlin.math.abs(rz.z)
+            minX = minOf(minX, wPos.x - extX)
+            minY = minOf(minY, wPos.y - extY)
+            minZ = minOf(minZ, wPos.z - extZ)
+            maxX = maxOf(maxX, wPos.x + extX)
+            maxY = maxOf(maxY, wPos.y + extY)
+            maxZ = maxOf(maxZ, wPos.z + extZ)
+        }
+        val anchor = Vec3(
+            x = (minX + maxX) * 0.5f,
+            y = (minY + maxY) * 0.5f,
+            z = if (copyCenters) (minZ + maxZ) * 0.5f else minZ,
         )
-        val duplicate = source.copy(
-            localId = newLocalId,
-            fullId = UUID(0L, newLocalId),
-            parentId = 0L,
-            position = copyPos,
-            rotation = worldRot,
-        )
-        val sourceOverrides = scene.overridesFor(localId)?.toMap().orEmpty()
-        val sourceLegacyMaterials = scene.localLegacyMaterialsFor(localId)?.toMap().orEmpty()
-        val sourceInspect = state.inspectInfoFor(localId)
-        val sourceInventory = state.taskInventoryFor(localId)
+        val alignRotation = if (targetPoint != null && copyRotates && surfaceNormal != null && surfaceNormal.length() > 1e-4f) {
+            shortestArcUpToNormal(surfaceNormal.normalized())
+        } else {
+            Quat.IDENTITY
+        }
+
+        val idMap = LinkedHashMap<Long, Long>(orderedSources.size)
+        for (src in orderedSources) {
+            idMap[src.localId] = state.allocateLocalId()
+        }
+        val newRootIds = resolvedRoots.mapNotNull { idMap[it] }
+        val clonedObjects = ArrayList<SimObject>(orderedSources.size)
+        val clonedOverrides = HashMap<Long, Map<Int, app.linkpoint.core.scene.MaterialOverride>>()
+        val clonedLegacy = HashMap<Long, Map<Int, LegacyMaterial>>()
+        val clonedInspect = HashMap<Long, ObjectInspectInfo>()
+        val clonedInventory = HashMap<Long, List<TaskInventoryItem>>()
+
+        for (src in orderedSources) {
+            val newId = idMap.getValue(src.localId)
+            val isRoot = src.localId in rootSet || src.parentId == 0L || src.parentId !in idMap
+            val cloned = if (isRoot) {
+                val (worldPos, worldRot) = scene.worldTransform(src) ?: (src.position to src.rotation)
+                val nextPos = if (targetPoint != null) {
+                    val rel = worldPos - anchor
+                    val rotatedRel = alignRotation.rotate(rel)
+                    Vec3(
+                        x = (targetPoint.x + rotatedRel.x).coerceIn(0f, PrimAlignSolver.DEFAULT_REGION_SIZE_X),
+                        y = (targetPoint.y + rotatedRel.y).coerceIn(0f, PrimAlignSolver.DEFAULT_REGION_SIZE_Y),
+                        z = (targetPoint.z + rotatedRel.z).coerceAtLeast(0f),
+                    )
+                } else {
+                    Vec3(
+                        x = (worldPos.x + 0.5f).coerceIn(0f, PrimAlignSolver.DEFAULT_REGION_SIZE_X),
+                        y = worldPos.y,
+                        z = worldPos.z,
+                    )
+                }
+                val nextRot = if (alignRotation != Quat.IDENTITY) {
+                    (alignRotation * worldRot).normalized()
+                } else {
+                    worldRot
+                }
+                src.copy(
+                    localId = newId,
+                    fullId = UUID(0L, newId),
+                    parentId = 0L,
+                    position = nextPos,
+                    rotation = nextRot,
+                )
+            } else {
+                src.copy(
+                    localId = newId,
+                    fullId = UUID(0L, newId),
+                    parentId = idMap.getValue(src.parentId),
+                )
+            }
+            val _ = clonedObjects.add(cloned)
+            scene.overridesFor(src.localId)?.toMap()?.takeIf { it.isNotEmpty() }?.let {
+                clonedOverrides[newId] = it
+            }
+            scene.localLegacyMaterialsFor(src.localId)?.toMap()?.takeIf { it.isNotEmpty() }?.let {
+                clonedLegacy[newId] = it
+            }
+            state.inspectInfoFor(src.localId)?.let { info ->
+                clonedInspect[newId] = info.copy(objectId = cloned.fullId ?: UUID(0L, newId))
+            }
+            val inv = state.taskInventoryFor(src.localId)
+            if (inv.isNotEmpty()) {
+                val parentUuid = cloned.fullId ?: UUID(0L, newId)
+                clonedInventory[newId] = inv.map { it.copy(itemId = UUID.randomUUID(), parentId = parentUuid) }
+            }
+        }
+
+        val allNewIds = clonedObjects.map { it.localId }
         return state.commitMutation(
             kind = OfflineSceneEditKind.CREATE,
-            affectedLocalIds = listOf(newLocalId),
-            label = "Duplicate #$localId",
+            affectedLocalIds = allNewIds,
+            label = label,
             beforeObjectsOverride = emptyMap(),
             beforeOverridesOverride = emptyMap(),
             beforeLegacyMaterialsOverride = emptyMap(),
         ) {
-            scene.putObject(duplicate)
-            for ((face, ov) in sourceOverrides) {
-                scene.setLocalFaceOverride(newLocalId, face, ov)
+            for (obj in clonedObjects) {
+                scene.putObject(obj)
             }
-            for ((face, mat) in sourceLegacyMaterials) {
-                scene.setLocalLegacyMaterial(newLocalId, face, mat)
+            for ((newId, overrides) in clonedOverrides) {
+                for ((face, ov) in overrides) {
+                    scene.setLocalFaceOverride(newId, face, ov)
+                }
             }
-            if (sourceInspect != null) {
-                state.setInspectInfoInternal(
-                    newLocalId,
-                    sourceInspect.copy(objectId = duplicate.fullId ?: UUID(0L, newLocalId)),
-                )
+            for ((newId, legacy) in clonedLegacy) {
+                for ((face, mat) in legacy) {
+                    scene.setLocalLegacyMaterial(newId, face, mat)
+                }
             }
-            if (sourceInventory.isNotEmpty()) {
-                val parentUuid = duplicate.fullId ?: UUID(0L, newLocalId)
-                state.setTaskInventoryInternal(
-                    newLocalId,
-                    sourceInventory.map { it.copy(itemId = UUID.randomUUID(), parentId = parentUuid) },
-                )
+            for ((newId, info) in clonedInspect) {
+                state.setInspectInfoInternal(newId, info)
             }
-            state.updateSelectionInternal(nextSelectedLocalIds = listOf(newLocalId))
+            for ((newId, inv) in clonedInventory) {
+                state.setTaskInventoryInternal(newId, inv)
+            }
+            state.updateSelectionInternal(nextSelectedLocalIds = newRootIds)
         }
+    }
+
+    private fun shortestArcUpToNormal(normal: Vec3): Quat {
+        val up = Vec3(0f, 0f, 1f)
+        val dot = up.dot(normal).coerceIn(-1f, 1f)
+        if (dot > 0.9999f) return Quat.IDENTITY
+        if (dot < -0.9999f) return Quat.fromAxisAngle(Vec3(1f, 0f, 0f), Math.PI.toFloat())
+        val axis = up.cross(normal).normalized()
+        val angle = kotlin.math.acos(dot.toDouble()).toFloat()
+        return Quat.fromAxisAngle(axis, angle).normalized()
     }
 
     override fun deleteObject(

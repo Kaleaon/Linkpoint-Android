@@ -1196,20 +1196,6 @@ internal fun ViewerSession.takeOffOrDetachItemResultInternal(item: InventoryItem
     return detachInventoryItemInternal(targetId, pointName, syncCof = true)
 }
 
-/** Suspend variant of [takeOffWearableItemResult] that fetches an unloaded COF before lookup. */
-internal suspend fun ViewerSession.takeOffWearableItemAsyncImpl(itemId: UUID): Boolean {
-    requireConnected()
-    return withOutfitMutationLock {
-        requireConnected()
-        currentOutfitFolderId()?.let { cofId ->
-            appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
-                val _ = cofCoordinator.ensureCofLoaded(cofId)
-            }
-        }
-        takeOffWearableItemResultInternal(itemId).isSuccess
-    }
-}
-
 /**
  * Remove all currently worn non-mandatory clothing wearables in a single
  * [WornWearablesStore] commit/transmit and a single [CofSyncCoordinator] sync.
