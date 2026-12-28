@@ -621,7 +621,9 @@ internal fun ArSpatialInspectorContent(
         // Height-aware overlay chrome layered over the full-bleed viewport
         val density = LocalLinkpointDensity.current
         BoxWithConstraints(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding(),
         ) {
             val isCompactHeight = LocalWindowLayoutClass.current.isCompactHeight
             val horizontalChromePadding = if (isCompactHeight) density.cardPadding else density.sectionSpacing

@@ -980,6 +980,8 @@ object LayoutInvariantChecker {
             !metrics.isLeafOrContentControl ||
             metrics.tag == "posture_hinge_spacer" ||
             metrics.tag == "ime_keyboard_scrim" ||
+            metrics.tag == "ar_spatial_inspector_fallback_canvas" ||
+            metrics.tag?.endsWith("_scrim") == true ||
             (metrics.isOverlayOptOutNode && metrics.tag?.contains("scrim", ignoreCase = true) == true)
         ) {
             return

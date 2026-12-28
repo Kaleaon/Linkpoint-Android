@@ -2503,4 +2503,3 @@ private fun ProfileAboutHeader(
         }
     }
 }
-

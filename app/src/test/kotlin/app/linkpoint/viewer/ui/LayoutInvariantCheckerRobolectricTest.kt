@@ -477,51 +477,64 @@ class LayoutInvariantCheckerRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    fun collectSurfaceViolationsEnforcesImeBottomVerticalBounds() {
+    fun collectSurfaceViolationsFlagsOverlayControlOccludedByImeBottomDp() {
         composeRule.setContent {
             Box(modifier = Modifier.fillMaxSize()) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .size(width = 160.dp, height = 56.dp)
+                        .align(Alignment.TopStart)
+                        .offset(x = 16.dp, y = 24.dp)
+                        .size(width = 160.dp, height = 48.dp)
                         .clickable(role = Role.Button, onClick = {})
-                        .testTag("ime_covered_action_button"),
+                        .testTag("ime_visible_button"),
                 ) {
-                    Text("Covered Action")
+                    Text("Visible")
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = 16.dp, y = 600.dp)
+                        .size(width = 160.dp, height = 48.dp)
+                        .clickable(role = Role.Button, onClick = {})
+                        .testTag("ime_occluded_button"),
+                ) {
+                    Text("Occluded")
                 }
             }
         }
         composeRule.waitForIdle()
 
-        val flatViolations = LayoutInvariantChecker.collectSurfaceViolations(
+        val violationsWithoutIme = LayoutInvariantChecker.collectSurfaceViolations(
             composeRule = composeRule,
             surfaceId = "ime_bounds_test",
             surfaceDisplayName = "IME Bounds Test",
-            configName = "phone_360dp",
+            configName = "ime_bounds_test",
             viewportWidthDp = 360f,
             viewportHeightDp = 800f,
             imeBottomDp = 0f,
         )
         assertTrue(
-            "Expected no vertical clipping when imeBottomDp == 0, got: $flatViolations",
-            flatViolations.none { it.rule == LayoutInvariantRule.VERTICAL_CLIPPING },
+            "Expected no VERTICAL_CLIPPING when imeBottomDp=0, got: $violationsWithoutIme",
+            violationsWithoutIme.none { it.rule == LayoutInvariantRule.VERTICAL_CLIPPING },
         )
 
-        val imeViolations = LayoutInvariantChecker.collectSurfaceViolations(
+        val violationsWithIme = LayoutInvariantChecker.collectSurfaceViolations(
             composeRule = composeRule,
             surfaceId = "ime_bounds_test",
             surfaceDisplayName = "IME Bounds Test",
-            configName = "phone_360dp_ime_open",
+            configName = "ime_bounds_test_ime_open",
             viewportWidthDp = 360f,
             viewportHeightDp = 800f,
             imeBottomDp = 280f,
         )
+        val verticalClippings = violationsWithIme.filter { it.rule == LayoutInvariantRule.VERTICAL_CLIPPING }
         assertTrue(
-            "Expected VERTICAL_CLIPPING for control occluded by 280dp IME, got: $imeViolations",
-            imeViolations.any {
-                it.rule == LayoutInvariantRule.VERTICAL_CLIPPING &&
-                    it.nodeDescriptor == "tag='ime_covered_action_button'"
-            },
+            "Expected VERTICAL_CLIPPING for control at y=600dp inside 280dp IME zone (visible height 520dp), got: $violationsWithIme",
+            verticalClippings.any { it.nodeDescriptor == "tag='ime_occluded_button'" },
+        )
+        assertTrue(
+            "Expected control above 520dp visible height not to be flagged, got: $verticalClippings",
+            verticalClippings.none { it.nodeDescriptor == "tag='ime_visible_button'" },
         )
     }
 

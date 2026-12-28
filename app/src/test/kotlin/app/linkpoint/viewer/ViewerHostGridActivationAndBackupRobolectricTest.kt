@@ -4,8 +4,8 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
-import app.linkpoint.core.login.Grid
 import app.linkpoint.core.liveIoTestScope
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationTriggerType
 import app.linkpoint.core.mcp.BuiltInRoutines

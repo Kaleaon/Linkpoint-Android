@@ -17,8 +17,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
-import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.liveIoTestDispatcher
+import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.TaskInventoryItem

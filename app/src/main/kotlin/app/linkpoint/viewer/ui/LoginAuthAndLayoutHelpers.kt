@@ -546,6 +546,7 @@ internal fun LoginResponsiveLayout(
                                     )
                                     ThemedChip(
                                         label = stringResource(R.string.shell_login_tab_splash_destinations),
+                                        labelMaxLines = 2,
                                         icon = splashIcon,
                                         selected = compactPane == CompactLoginPane.SPLASH,
                                         role = Role.Tab,
@@ -569,6 +570,7 @@ internal fun LoginResponsiveLayout(
                                     )
                                     ThemedChip(
                                         label = stringResource(R.string.shell_login_tab_splash_destinations),
+                                        labelMaxLines = 2,
                                         icon = splashIcon,
                                         selected = compactPane == CompactLoginPane.SPLASH,
                                         role = Role.Tab,

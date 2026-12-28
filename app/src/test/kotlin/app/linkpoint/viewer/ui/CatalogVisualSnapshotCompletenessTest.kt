@@ -369,9 +369,15 @@ class CatalogVisualSnapshotCompletenessTest {
                 "$missingConcreteOverlays",
             missingConcreteOverlays.isEmpty(),
         )
+        val expectedCount = CatalogOverlayVisualSnapshotSpec.PRIMARY_SNAPSHOT_SURFACE_IDS.size *
+            (CatalogOverlayVisualSnapshotSpec.REQUIRED_FORM_FACTOR_BUCKETS.size + CatalogOverlayVisualSnapshotSpec.STRESS_BUCKETS.size) +
+            CatalogOverlayVisualSnapshotSpec.CORE_CONCRETE_OVERLAY_SURFACE_IDS.size *
+            CatalogOverlayVisualSnapshotSpec.CORE_CONCRETE_OVERLAY_BUCKETS.size
         assertEquals(
-            "Expected 738 overlay golden PNGs (44 primary x 12 buckets + 105 core concrete x 2 buckets)",
-            738,
+            "Expected $expectedCount overlay golden PNGs " +
+                "(${CatalogOverlayVisualSnapshotSpec.PRIMARY_SNAPSHOT_SURFACE_IDS.size} primary x 12 buckets + " +
+                "${CatalogOverlayVisualSnapshotSpec.CORE_CONCRETE_OVERLAY_SURFACE_IDS.size} core concrete x 2 buckets)",
+            expectedCount,
             CatalogOverlayVisualSnapshotSpec.ALL_EXPECTED_SNAPSHOTS.size,
         )
 
