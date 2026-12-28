@@ -138,6 +138,7 @@ internal fun MapInspectorSheet(
             defaultSelectedZ
         }
         val headerTitle = sel?.regionName ?: (r.name ?: "—")
+        val inspectorScrollState = rememberScrollState()
 
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
@@ -184,13 +185,13 @@ internal fun MapInspectorSheet(
                         Modifier
                             .fillMaxWidth()
                             .heightIn(max = expandedMaxHeight)
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(inspectorScrollState)
                             .testTag("map_inspector_scroll")
                     } else {
                         Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(inspectorScrollState)
                             .testTag("map_inspector_scroll")
                     }
                     Column(

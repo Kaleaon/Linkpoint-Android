@@ -14,6 +14,8 @@ internal data class FrutigerAeroShellContrastColors(
     val activeTabForeground: Color,
     val inactiveTabForeground: Color,
     val headerTitleColor: Color,
+    val headerSubtitleColor: Color,
+    val railDividerColor: Color,
     val activeDockUnderlineColor: Color,
     val headerIconTint: Color,
     val activeTabGlossSurface: Color,
@@ -60,6 +62,20 @@ internal fun resolveFrutigerAeroShellContrastColors(
         alternate = colorScheme.onBackground,
         minRatio = minTextContrast,
     )
+    val headerSubtitleColor = ColorContrast.bestOnGlossedColor(
+        base = colorScheme.surfaceContainerHigh,
+        highlight = specularHighlight,
+        preferred = colorScheme.onSurfaceVariant,
+        alternate = colorScheme.onSurface,
+        minRatio = minTextContrast,
+    )
+    val railDividerColor = ColorContrast.bestOnGlossedColor(
+        base = colorScheme.surfaceContainerHigh,
+        highlight = specularHighlight,
+        preferred = colorScheme.outlineVariant,
+        alternate = colorScheme.outline,
+        minRatio = minChromeContrast,
+    )
     val activeDockUnderlineColor = ColorContrast.bestOnGlossedColor(
         base = colorScheme.primaryContainer,
         highlight = specularHighlight,
@@ -76,6 +92,8 @@ internal fun resolveFrutigerAeroShellContrastColors(
         activeTabForeground = activeTabForeground,
         inactiveTabForeground = inactiveTabForeground,
         headerTitleColor = headerTitleColor,
+        headerSubtitleColor = headerSubtitleColor,
+        railDividerColor = railDividerColor,
         activeDockUnderlineColor = activeDockUnderlineColor,
         headerIconTint = headerIconTint,
         activeTabGlossSurface = activeTabGlossSurface,

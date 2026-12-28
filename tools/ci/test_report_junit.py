@@ -1529,7 +1529,8 @@ class SharedReportJunitTest(unittest.TestCase):
             if test_name == "streamsAndDecodesRegionContent":
                 ops.append({"name": "get_texture", "elapsedMs": 115.0, "p50Ms": 80.0, "p95Ms": 112.0})
             if test_name == "logsInAndStreamsTheRegion":
-                ops.append({"name": "region_handshake", "elapsedMs": 0.42})
+                ops.append({"name": "region_handshake", "elapsedMs": 12.5})
+                ops.append({"name": "capabilities", "elapsedMs": 0.42})
             reports.append({
                 "suite": suite,
                 "testName": test_name,
@@ -1579,7 +1580,14 @@ class SharedReportJunitTest(unittest.TestCase):
         self.assertEqual(tex_entry["p95Ms"], 112.0)
         self.assertEqual(
             doc["metrics"]["OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake"]["elapsedMs"],
+            12.5,
+        )
+        self.assertEqual(
+            doc["metrics"]["OpenSimLiveTest.logsInAndStreamsTheRegion::capabilities"]["elapsedMs"],
             0.42,
+        )
+        self.assertTrue(
+            report_junit.is_valid_sha256_hex(doc["commit"]["instrumentationSha256"])
         )
 
         # All 12 telemetry suites preserved; requested == 0 omits assetCompletionRatio
@@ -1689,13 +1697,16 @@ class SharedReportJunitTest(unittest.TestCase):
             "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 250.0, "minDeltaRelCap": 0.15},
             "metrics": {"Suite.test::op": {"elapsedMs": 100.0}},
         }
+        valid_digest = "a" * 64
         invalid_commits = [
             ("missing_commit", {}),
-            ("missing_workflow", {"commit": {"sha": "a" * 40, "runId": "12345"}}),
-            ("missing_run_id", {"commit": {"sha": "a" * 40, "workflow": "Refresh"}}),
-            ("invalid_run_id", {"commit": {"sha": "a" * 40, "workflow": "Refresh", "runId": "abc"}}),
-            ("zero_run_id", {"commit": {"sha": "a" * 40, "workflow": "Refresh", "runId": "0"}}),
-            ("short_sha", {"commit": {"sha": "abc123", "workflow": "Refresh", "runId": "12345"}}),
+            ("missing_workflow", {"commit": {"sha": "a" * 40, "runId": "12345", "instrumentationSha256": valid_digest}}),
+            ("missing_run_id", {"commit": {"sha": "a" * 40, "workflow": "Refresh", "instrumentationSha256": valid_digest}}),
+            ("invalid_run_id", {"commit": {"sha": "a" * 40, "workflow": "Refresh", "runId": "abc", "instrumentationSha256": valid_digest}}),
+            ("zero_run_id", {"commit": {"sha": "a" * 40, "workflow": "Refresh", "runId": "0", "instrumentationSha256": valid_digest}}),
+            ("short_sha", {"commit": {"sha": "abc123", "workflow": "Refresh", "runId": "12345", "instrumentationSha256": valid_digest}}),
+            ("missing_instrumentation_sha256", {"commit": {"sha": "a" * 40, "workflow": "Refresh", "runId": "12345"}}),
+            ("invalid_instrumentation_sha256", {"commit": {"sha": "a" * 40, "workflow": "Refresh", "runId": "12345", "instrumentationSha256": "not-a-sha256"}}),
         ]
         with tempfile.TemporaryDirectory() as tmp:
             for label, extra in invalid_commits:
@@ -1719,6 +1730,7 @@ class SharedReportJunitTest(unittest.TestCase):
                             "branch": "main",
                             "workflow": "OpenSim Live Latency Baseline Refresh",
                             "runId": "123456789",
+                            "instrumentationSha256": valid_digest,
                         },
                     },
                     f,
@@ -1738,6 +1750,7 @@ class SharedReportJunitTest(unittest.TestCase):
                 "branch": "main",
                 "workflow": "OpenSim Live Latency Baseline Refresh",
                 "runId": "51525520576",
+                "instrumentationSha256": "b" * 64,
             },
             "defaults": {
                 "softThresholdPct": 50.0,
@@ -1806,8 +1819,11 @@ class SharedReportJunitTest(unittest.TestCase):
             positive_doc = {
                 **base_doc,
                 "metrics": {
-                    "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
+                    "OpenSimLiveTest.logsInAndStreamsTheRegion::capabilities": {
                         "elapsedMs": 0.05,
+                    },
+                    "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
+                        "elapsedMs": 1.0,
                     },
                 },
             }
@@ -2205,6 +2221,7 @@ class SharedReportJunitTest(unittest.TestCase):
                 "branch": "main",
                 "workflow": "OpenSim Live Latency Baseline Refresh",
                 "runId": "51908173722",
+                "instrumentationSha256": "a" * 64,
             },
             "defaults": {
                 "softThresholdPct": 50.0,
@@ -2275,6 +2292,147 @@ class SharedReportJunitTest(unittest.TestCase):
                     {**base_doc, "metrics": metrics},
                     require_run_provenance=True,
                 )
+
+    def test_compute_live_instrumentation_digest_is_deterministic_and_tracks_live_test_and_metrics_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            live_dir = os.path.join(tmp, "core", "src", "liveTest", "kotlin", "app", "linkpoint", "core")
+            fixtures_dir = os.path.join(tmp, "core", "src", "testFixtures", "kotlin", "app", "linkpoint", "core")
+            os.makedirs(live_dir)
+            os.makedirs(fixtures_dir)
+            session_test = os.path.join(live_dir, "OpenSimLiveSessionTest.kt")
+            metrics_kt = os.path.join(fixtures_dir, "LiveLatencyMetrics.kt")
+            with open(session_test, "w", encoding="utf-8") as f:
+                f.write("class OpenSimLiveSessionTest\n")
+            with open(metrics_kt, "w", encoding="utf-8") as f:
+                f.write("class LiveLatencyRecorder\n")
+
+            digest_1 = report_junit.compute_live_instrumentation_digest(tmp)
+            digest_2 = report_junit.compute_live_instrumentation_digest(tmp)
+            self.assertTrue(report_junit.is_valid_sha256_hex(digest_1))
+            self.assertEqual(digest_1, digest_2)
+
+            # Modifying a file under core/src/liveTest/** changes the digest.
+            with open(session_test, "a", encoding="utf-8") as f:
+                f.write("// pre-connect handshake timer\n")
+            digest_after_live_edit = report_junit.compute_live_instrumentation_digest(tmp)
+            self.assertNotEqual(digest_1, digest_after_live_edit)
+
+            # Modifying LiveLatencyMetrics.kt changes the digest.
+            with open(metrics_kt, "a", encoding="utf-8") as f:
+                f.write("// measureConnectionArrivalNanos\n")
+            digest_after_metrics_edit = report_junit.compute_live_instrumentation_digest(tmp)
+            self.assertNotEqual(digest_after_live_edit, digest_after_metrics_edit)
+
+    def test_validate_latency_baseline_rejects_sub_ms_handshakes_and_instrumentation_digest_mismatch(self):
+        expected_digest = "e" * 64
+        stale_digest = "f" * 64
+        base_doc = {
+            "schemaVersion": 1,
+            "commit": {
+                "sha": "c" * 40,
+                "branch": "main",
+                "workflow": "OpenSim Live Latency Baseline Refresh",
+                "runId": "51908173722",
+                "instrumentationSha256": expected_digest,
+            },
+            "defaults": {
+                "softThresholdPct": 50.0,
+                "hardThresholdPct": 150.0,
+                "minDeltaMs": 250.0,
+                "minDeltaRelCap": 0.15,
+            },
+            "metrics": {
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::region_handshake": {"elapsedMs": 28.4},
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::relogin_region_handshake": {"elapsedMs": 19.2},
+                "OpenSimLiveSessionTest.ownChatIsEchoedAndInventoryLoads::capabilities": {"elapsedMs": 0.311},
+            },
+        }
+
+        # Matching digest and >= 1.0ms handshake metrics pass strict provenance.
+        report_junit.validate_latency_baseline_document(
+            base_doc,
+            require_run_provenance=True,
+            expected_instrumentation_sha256=expected_digest,
+        )
+
+        # Mismatched instrumentationSha256 fails closed.
+        stale_doc = {
+            **base_doc,
+            "commit": {**base_doc["commit"], "instrumentationSha256": stale_digest},
+        }
+        with self.assertRaisesRegex(ValueError, "instrumentationSha256"):
+            report_junit.validate_latency_baseline_document(
+                stale_doc,
+                require_run_provenance=True,
+                expected_instrumentation_sha256=expected_digest,
+            )
+
+        # Sub-millisecond region_handshake and relogin_region_handshake fail under strict provenance.
+        for op_name, elapsed_val in (
+            ("region_handshake", 0.46),
+            ("region_handshake", 0.999),
+            ("relogin_region_handshake", 0.007),
+        ):
+            with self.subTest(operation=op_name, elapsed_ms=elapsed_val):
+                bad_doc = {
+                    **base_doc,
+                    "metrics": {
+                        **base_doc["metrics"],
+                        f"OpenSimLiveSessionTest.canLogOutAndInAgain::{op_name}": {"elapsedMs": elapsed_val},
+                    },
+                }
+                with self.assertRaisesRegex(ValueError, "sub-millisecond"):
+                    report_junit.validate_latency_baseline_document(
+                        bad_doc,
+                        require_run_provenance=True,
+                        expected_instrumentation_sha256=expected_digest,
+                    )
+
+        # pendingCalibration is rejected when allow_pending_calibration=False, accepted when allowed
+        # and targeting expected_digest, and rejected when targeting a stale digest.
+        pending_doc = {
+            **base_doc,
+            "commit": {
+                "sha": "c" * 40,
+                "branch": "main",
+                "workflow": "OpenSim Live Latency Baseline Refresh",
+                "runId": "51908173722",
+            },
+            "pendingCalibration": {
+                "targetInstrumentationSha256": expected_digest,
+                "reason": "Pending refresh on main.",
+            },
+            "metrics": {
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::region_handshake": {"elapsedMs": 0.025},
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "pendingCalibration"):
+            report_junit.validate_latency_baseline_document(
+                pending_doc,
+                require_run_provenance=True,
+                expected_instrumentation_sha256=expected_digest,
+                allow_pending_calibration=False,
+            )
+        report_junit.validate_latency_baseline_document(
+            pending_doc,
+            require_run_provenance=True,
+            expected_instrumentation_sha256=expected_digest,
+            allow_pending_calibration=True,
+        )
+        stale_pending_doc = {
+            **pending_doc,
+            "pendingCalibration": {
+                "targetInstrumentationSha256": stale_digest,
+                "reason": "Outdated target.",
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "targetInstrumentationSha256"):
+            report_junit.validate_latency_baseline_document(
+                stale_pending_doc,
+                require_run_provenance=True,
+                expected_instrumentation_sha256=expected_digest,
+                allow_pending_calibration=True,
+            )
 
 
 if __name__ == "__main__":

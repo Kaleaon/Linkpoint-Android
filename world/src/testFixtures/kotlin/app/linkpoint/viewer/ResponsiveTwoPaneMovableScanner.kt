@@ -31,7 +31,28 @@ object ResponsiveTwoPaneMovableScanner {
     private val LINE_COMMENT_RE = Regex("""//[^\n]*""")
 
     private const val SPLIT_CONDITION_EXPR =
-        """(?:canUseInternalTwoPaneSplit(?:InPane)?|adaptiveSpec\.twoColumn|shouldStackPersistentBothHorizontally|isCompactHeight|DevicePostureKind\.(?:BOOK|TABLETOP)|postureKind\s*==\s*DevicePostureKind\.(?:BOOK|TABLETOP))"""
+        """(?:canUseInternalTwoPaneSplit(?:InPane)?|[A-Za-z_]\w*\.twoColumn\b|shouldStackPersistentBothHorizontally|isCompactHeight|DevicePostureKind\.(?:BOOK|TABLETOP)|postureKind\s*==\s*DevicePostureKind\.(?:BOOK|TABLETOP))"""
+
+    private const val WIDTH_BRANCH_CONDITION_EXPR =
+        """(?:isCompactActionBarSpace|rememberShouldUseExpandedInlineRow|maxWidth\s*[<>]=?|isCompact\w*|[A-Za-z_]\w*\.twoColumn\b)"""
+
+    private val TWO_COLUMN_PROP_RE = Regex("""\b[A-Za-z_]\w*\.twoColumn\b""")
+
+    private val WIDTH_BRANCH_CONDITION_RE = Regex(WIDTH_BRANCH_CONDITION_EXPR)
+
+    private val WIDTH_FLAG_DECL_RE = Regex(
+        """\bval\s+([A-Za-z_]\w*)\s*=\s*[^\n;]*$WIDTH_BRANCH_CONDITION_EXPR""",
+    )
+
+    private val IF_OPEN_PAREN_RE = Regex("""\bif\s*\(""")
+
+    private val THEMED_TEXT_FIELD_CALL_RE = Regex("""\bThemedTextField\s*\(""")
+
+    private val REMEMBER_SCROLL_STATE_CALL_RE = Regex("""\brememberScrollState\s*\(""")
+
+    private val LOCAL_COMPOSABLE_LAMBDA_DECL_RE = Regex(
+        """\bval\s+([A-Za-z_]\w*)\s*:\s*@Composable\b[^=]*=\s*\{""",
+    )
 
     /**
      * Responsive split flag assignment or direct condition using `canUseInternalTwoPaneSplit*`,
@@ -47,7 +68,7 @@ object ResponsiveTwoPaneMovableScanner {
     )
 
     private val MOVABLE_PRIMITIVE_RE = Regex(
-        """\b(?:MovableTwoPaneContainer|MovableListDetailContainer|MovableTwoPaneLayout|MovableFoldableHeaderList|rememberMovableHeaderSlot|rememberMovableSlot|movableContentOf)\b""",
+        """\b(?:MovableTwoPaneContainer|MovableListDetailContainer|MovableTwoPaneLayout|MovableFoldableHeaderList|MovableReflowRowOrColumn|rememberMovableHeaderSlot|rememberMovableSlot|movableContentOf)\b""",
     )
 
     private val MOVABLE_SLOT_DECL_RE = Regex(
@@ -293,8 +314,15 @@ object ResponsiveTwoPaneMovableScanner {
             if (block.elseRange == null) continue
             val thenSlice = code.substring(block.thenRange)
             val elseSlice = code.substring(block.elseRange)
-            if (BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(thenSlice) &&
-                BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(elseSlice) &&
+            val isTwoColumnSplit = TWO_COLUMN_PROP_RE.containsMatchIn(match.value)
+            val hasLayoutSplit = if (isTwoColumnSplit) {
+                BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(thenSlice) ||
+                    BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(elseSlice)
+            } else {
+                BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(thenSlice) &&
+                    BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(elseSlice)
+            }
+            if (hasLayoutSplit &&
                 !isIfElseGuardedByMovable(code, match.range.first, block, layoutTrailingRanges)
             ) {
                 violations += "$fileName splits responsive two-pane layout in a direct conditional " +
@@ -321,8 +349,15 @@ object ResponsiveTwoPaneMovableScanner {
                 if (block.elseRange == null) continue
                 val thenSlice = code.substring(block.thenRange)
                 val elseSlice = code.substring(block.elseRange)
-                if (BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(thenSlice) &&
-                    BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(elseSlice) &&
+                val isTwoColumnSplit = TWO_COLUMN_PROP_RE.containsMatchIn(decl.value)
+                val hasLayoutSplit = if (isTwoColumnSplit) {
+                    BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(thenSlice) ||
+                        BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(elseSlice)
+                } else {
+                    BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(thenSlice) &&
+                        BRANCH_LAYOUT_CONTAINER_RE.containsMatchIn(elseSlice)
+                }
+                if (hasLayoutSplit &&
                     !isIfElseGuardedByMovable(code, absoluteIfStart, block, layoutTrailingRanges)
                 ) {
                     violations += "$fileName branches on responsive split flag '$flagName' across " +
@@ -345,7 +380,106 @@ object ResponsiveTwoPaneMovableScanner {
             }
         }
 
+        // 4. Detect width-branched ThemedTextField instantiations without movable reflow slots.
+        violations += scanWidthBranchedTextFields(fileName, code, layoutTrailingRanges)
+
+        // 5. Detect duplicated rememberScrollState() calls across conditional if/else branches.
+        violations += scanDuplicatedScrollStates(fileName, code)
+
         return violations.distinct()
+    }
+
+    private fun scanWidthBranchedTextFields(
+        fileName: String,
+        code: String,
+        layoutTrailingRanges: List<IntRange>,
+    ): List<String> {
+        if (!THEMED_TEXT_FIELD_CALL_RE.containsMatchIn(code)) return emptyList()
+        val violations = mutableListOf<String>()
+        val widthFlagsByScope = mutableListOf<Pair<String, IntRange>>()
+        for (decl in WIDTH_FLAG_DECL_RE.findAll(code)) {
+            val flagName = decl.groupValues[1]
+            val scope = findEnclosingBraceRange(code, decl.range.first)
+            widthFlagsByScope += flagName to scope
+        }
+
+        val nonMovableTextFieldLambdas = mutableListOf<Pair<String, IntRange>>()
+        for (lambdaDecl in LOCAL_COMPOSABLE_LAMBDA_DECL_RE.findAll(code)) {
+            val lambdaName = lambdaDecl.groupValues[1]
+            val openBrace = lambdaDecl.range.last
+            val closeBrace = findMatchingDelimiter(code, openBrace, '{', '}')
+            if (closeBrace < 0) continue
+            val body = code.substring(openBrace..closeBrace)
+            if (THEMED_TEXT_FIELD_CALL_RE.containsMatchIn(body) &&
+                !MOVABLE_PRIMITIVE_RE.containsMatchIn(body)
+            ) {
+                val scope = findEnclosingBraceRange(code, lambdaDecl.range.first)
+                nonMovableTextFieldLambdas += lambdaName to scope
+            }
+        }
+
+        for (ifMatch in IF_OPEN_PAREN_RE.findAll(code)) {
+            val ifStart = ifMatch.range.first
+            val prefix = code.substring((ifStart - 6).coerceAtLeast(0), ifStart)
+            if (prefix.trimEnd().endsWith("=")) continue
+            val openParen = ifMatch.range.last
+            val closeParen = findMatchingDelimiter(code, openParen, '(', ')')
+            if (closeParen < 0) continue
+            val condition = code.substring(openParen + 1, closeParen)
+            val isWidthCondition = WIDTH_BRANCH_CONDITION_RE.containsMatchIn(condition) ||
+                widthFlagsByScope.any { (flagName, scope) ->
+                    ifStart in scope && Regex("""\b${Regex.escape(flagName)}\b""").containsMatchIn(condition)
+                }
+            if (!isWidthCondition) continue
+            var braceIdx = closeParen + 1
+            while (braceIdx < code.length && code[braceIdx].isWhitespace()) braceIdx++
+            if (braceIdx >= code.length || code[braceIdx] != '{') continue
+            val block = extractIfElseBlock(code, braceIdx) ?: continue
+            if (block.elseRange == null) continue
+            val thenSlice = code.substring(block.thenRange)
+            val elseSlice = code.substring(block.elseRange)
+            val directSplit = THEMED_TEXT_FIELD_CALL_RE.containsMatchIn(thenSlice) &&
+                THEMED_TEXT_FIELD_CALL_RE.containsMatchIn(elseSlice)
+            val lambdaSplit = nonMovableTextFieldLambdas.any { (lambdaName, scope) ->
+                ifStart in scope &&
+                    Regex("""\b${Regex.escape(lambdaName)}\s*\(""").containsMatchIn(thenSlice) &&
+                    Regex("""\b${Regex.escape(lambdaName)}\s*\(""").containsMatchIn(elseSlice)
+            }
+            if ((directSplit || lambdaSplit) &&
+                !isIfElseGuardedByMovable(code, ifStart, block, layoutTrailingRanges)
+            ) {
+                violations += "$fileName branches ThemedTextField across a responsive width condition " +
+                    "without MovableReflowRowOrColumn, MovableTwoPaneLayout, or movableContentOf."
+            }
+        }
+        return violations
+    }
+
+    private fun scanDuplicatedScrollStates(
+        fileName: String,
+        code: String,
+    ): List<String> {
+        if (REMEMBER_SCROLL_STATE_CALL_RE.findAll(code).take(2).count() < 2) return emptyList()
+        val violations = mutableListOf<String>()
+        for (ifMatch in IF_OPEN_PAREN_RE.findAll(code)) {
+            val openParen = ifMatch.range.last
+            val closeParen = findMatchingDelimiter(code, openParen, '(', ')')
+            if (closeParen < 0) continue
+            var braceIdx = closeParen + 1
+            while (braceIdx < code.length && code[braceIdx].isWhitespace()) braceIdx++
+            if (braceIdx >= code.length || code[braceIdx] != '{') continue
+            val block = extractIfElseBlock(code, braceIdx) ?: continue
+            if (block.elseRange == null) continue
+            val thenSlice = code.substring(block.thenRange)
+            val elseSlice = code.substring(block.elseRange)
+            if (REMEMBER_SCROLL_STATE_CALL_RE.containsMatchIn(thenSlice) &&
+                REMEMBER_SCROLL_STATE_CALL_RE.containsMatchIn(elseSlice)
+            ) {
+                violations += "$fileName duplicates rememberScrollState() across conditional if/else " +
+                    "branches instead of hoisting scroll state above the branch."
+            }
+        }
+        return violations
     }
 
     /**

@@ -1065,7 +1065,7 @@ class CatalogVisualSnapshotCompletenessTest {
                 digest.update(buffer, 0, read)
             }
         }
-        return digest.digest().joinToString("") { "%02x".format(it) }
+        return digest.digest().toHexString()
     }
 
     private fun hasPngSignature(file: File): Boolean {

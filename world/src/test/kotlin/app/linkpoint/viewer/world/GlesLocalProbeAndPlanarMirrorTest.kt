@@ -36,6 +36,8 @@ import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesSkyIblManager
 import app.linkpoint.viewer.world.gles.GlesSkyIblShaderSnippets
+import app.linkpoint.viewer.world.gles.GlesUniformBuffers
+import app.linkpoint.viewer.world.gles.GlesWaterUniformPolicy
 import app.linkpoint.viewer.world.gles.buildGlesLocalProbeUniforms
 import app.linkpoint.viewer.world.gles.filterDrawItemsForMainPass
 import app.linkpoint.viewer.world.gles.handleGlesPlanarMirrorDisabled
@@ -3694,5 +3696,58 @@ class GlesLocalProbeAndPlanarMirrorTest {
             listOf("frontFace:CW", "draw:beforeThrow", "offscreen:false", "frontFace:CCW", "aborted", "restoreClearColor"),
             events,
         )
+    }
+
+    @Test
+    fun downwardPlanarMirrorDecouplesUnderwaterFogAndWaterOpticsFromMirroredEye() {
+        val waterHeight = 20f
+        val viewerCameraZ = 24f
+        val downwardMirrorCamZ = 16f
+        val verticalMirrorCamZ = 24f
+
+        // Downward mirror from an above-water viewer puts mirrorCamPos below waterHeight:
+        // suppress false underwater camera fog in world shaders.
+        assertTrue(
+            GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(
+                viewerCameraZ = viewerCameraZ,
+                passCameraZ = downwardMirrorCamZ,
+                waterHeight = waterHeight,
+            ),
+        )
+        // Vertical mirror keeps mirrorCamPos above waterHeight: no suppression needed.
+        assertFalse(
+            GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(
+                viewerCameraZ = viewerCameraZ,
+                passCameraZ = verticalMirrorCamZ,
+                waterHeight = waterHeight,
+            ),
+        )
+        // Truly submerged viewer keeps underwater fog enabled even when mirrorCamPos is below waterHeight.
+        assertFalse(
+            GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(
+                viewerCameraZ = 18f,
+                passCameraZ = downwardMirrorCamZ,
+                waterHeight = waterHeight,
+            ),
+        )
+
+        // Passing the mirrored camera Z to resolveRegionUnderwater falsely triggers underwater optics,
+        // whereas passing the real viewer camera Z keeps above-water optics.
+        val mirroredState = GlesWaterUniformPolicy.resolveRegionUnderwater(
+            cameraZ = downwardMirrorCamZ,
+            waterHeight = waterHeight,
+            rawFogDensity = 4f,
+            fogModifier = 0.0,
+            fogKS = 0.5f,
+        )
+        val viewerState = GlesWaterUniformPolicy.resolveRegionUnderwater(
+            cameraZ = viewerCameraZ,
+            waterHeight = waterHeight,
+            rawFogDensity = 4f,
+            fogModifier = 0.0,
+            fogKS = 0.5f,
+        )
+        assertTrue("Mirrored below-water eye alone would enter underwater optics", mirroredState.isUnderwater)
+        assertFalse("Above-water viewer camera Z must keep region water optics above water", viewerState.isUnderwater)
     }
 }

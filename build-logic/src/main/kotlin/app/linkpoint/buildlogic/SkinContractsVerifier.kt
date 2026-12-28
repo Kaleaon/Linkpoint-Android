@@ -201,7 +201,7 @@ object SkinContractsVerifier {
             MessageDigest
                 .getInstance("SHA-256")
                 .digest(canonical.toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it) }
+                .toHexString()
         return "sha256:$digest"
     }
 

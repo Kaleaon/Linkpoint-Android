@@ -97,10 +97,17 @@ internal object ColladaDomParser {
         val skin: ColladaSkinData? = null,
     )
 
+    internal data class ColladaImageInfo(
+        val id: String,
+        val name: String,
+        val initFrom: String,
+    )
+
     internal data class ParsedMaterialTable(
         val materials: List<ColladaMaterialInfo>,
         val materialIndexById: Map<String, Int>,
         val symbolToMaterialIndex: Map<String, Int>,
+        val images: List<ColladaImageInfo> = emptyList(),
     ) {
         fun resolveMaterialIndex(symbol: String): Int? = materialIndexById[symbol] ?: symbolToMaterialIndex[symbol]
 
@@ -114,12 +121,22 @@ internal object ColladaDomParser {
      */
     internal fun parseMaterials(doc: Document): ParsedMaterialTable {
         val imageIndexById = LinkedHashMap<String, Int>()
+        val images = ArrayList<ColladaImageInfo>()
         val imageNodes = doc.getElementsByTagName("image")
         for (i in 0 until imageNodes.length) {
             val imgEl = imageNodes.item(i) as? Element ?: continue
             val imgId = imgEl.getAttribute("id").ifBlank { continue }
             if (imgId !in imageIndexById) {
-                imageIndexById[imgId] = imageIndexById.size
+                val imgName = imgEl.getAttribute("name").ifBlank { imgId }
+                val initFromEl = XmlSupport.firstChildByTag(imgEl, "init_from")
+                val refEl = XmlSupport.firstChildByTag(initFromEl, "ref")
+                val initFrom = (refEl?.textContent ?: initFromEl?.textContent)?.trim().orEmpty()
+                imageIndexById[imgId] = images.size
+                images += ColladaImageInfo(
+                    id = imgId,
+                    name = imgName,
+                    initFrom = initFrom,
+                )
             }
         }
 
@@ -166,6 +183,7 @@ internal object ColladaDomParser {
             materials = materials,
             materialIndexById = materialIndexById,
             symbolToMaterialIndex = symbolToMaterialIdx,
+            images = images,
         )
     }
 
@@ -205,6 +223,19 @@ internal object ColladaDomParser {
             val diffuseEl = XmlSupport.firstChildByTag(shader, "diffuse")
             val diffuseColor = XmlSupport.firstChildByTag(diffuseEl, "color")
                 ?.textContent?.let(::parseFloatList)
+            val extraDiffuseTint = if (diffuseColor == null) {
+                XmlSupport.childElementsByTag(profile, "extra").firstNotNullOfOrNull { extraEl ->
+                    XmlSupport.childElementsByTag(extraEl, "technique")
+                        .firstOrNull { it.getAttribute("profile").equals("LINKPOINT", ignoreCase = true) }
+                        ?.let { techEl ->
+                            XmlSupport.firstChildByTag(XmlSupport.firstChildByTag(techEl, "diffuse_tint"), "color")
+                                ?.textContent?.let(::parseFloatList)
+                        }
+                }
+            } else {
+                null
+            }
+            val resolvedDiffuse = diffuseColor ?: extraDiffuseTint
             val texRef = XmlSupport.firstChildByTag(diffuseEl, "texture")
                 ?.getAttribute("texture")?.trim().orEmpty()
             val textureIndex = if (texRef.isNotBlank()) {
@@ -218,15 +249,29 @@ internal object ColladaDomParser {
                 ?.textContent?.let(::parseFloatList)
             val shininess = XmlSupport.firstChildByTag(XmlSupport.firstChildByTag(shader, "shininess"), "float")
                 ?.textContent?.trim()?.toFloatOrNull()
-            val baseColor = if (diffuseColor != null && diffuseColor.size >= 3) {
+            val transparentEl = XmlSupport.firstChildByTag(shader, "transparent")
+            val transparencyFloat = XmlSupport.firstChildByTag(XmlSupport.firstChildByTag(shader, "transparency"), "float")
+                ?.textContent?.trim()?.toFloatOrNull()?.takeIf { it.isFinite() }
+            val transparentOpacity = computeColladaOpacity(transparentEl, transparencyFloat)
+            val diffuseAlpha = if (resolvedDiffuse != null && resolvedDiffuse.size >= 4) {
+                resolvedDiffuse[3].coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+            val effectiveAlpha = if (transparentOpacity != null) {
+                if (transparentOpacity < 1f) transparentOpacity else minOf(diffuseAlpha, transparentOpacity)
+            } else {
+                diffuseAlpha
+            }
+            val baseColor = if (resolvedDiffuse != null && resolvedDiffuse.size >= 3) {
                 floatArrayOf(
-                    diffuseColor[0].coerceIn(0f, 1f),
-                    diffuseColor[1].coerceIn(0f, 1f),
-                    diffuseColor[2].coerceIn(0f, 1f),
-                    diffuseColor.getOrElse(3) { 1f }.coerceIn(0f, 1f),
+                    resolvedDiffuse[0].coerceIn(0f, 1f),
+                    resolvedDiffuse[1].coerceIn(0f, 1f),
+                    resolvedDiffuse[2].coerceIn(0f, 1f),
+                    effectiveAlpha,
                 )
             } else {
-                floatArrayOf(1f, 1f, 1f, 1f)
+                floatArrayOf(1f, 1f, 1f, effectiveAlpha)
             }
             val emissive = if (emissionColor != null && emissionColor.size >= 3) {
                 floatArrayOf(
@@ -254,6 +299,41 @@ internal object ColladaDomParser {
             )
         }
         return out
+    }
+
+    private fun computeColladaOpacity(transparentEl: Element?, transparencyFloat: Float?): Float? {
+        if (transparentEl == null && transparencyFloat == null) return null
+        val transparency = transparencyFloat?.coerceIn(0f, 1f) ?: 1f
+        val opaqueMode = transparentEl?.getAttribute("opaque")?.trim()?.uppercase()?.ifBlank { "A_ONE" } ?: "A_ONE"
+        val tColor = XmlSupport.firstChildByTag(transparentEl, "color")?.textContent?.let(::parseFloatList)
+        return when (opaqueMode) {
+            "RGB_ZERO" -> {
+                val r = tColor?.getOrElse(0) { 0f }?.coerceIn(0f, 1f) ?: 0f
+                val g = tColor?.getOrElse(1) { 0f }?.coerceIn(0f, 1f) ?: 0f
+                val b = tColor?.getOrElse(2) { 0f }?.coerceIn(0f, 1f) ?: 0f
+                val luminance = (0.212671f * r + 0.715160f * g + 0.072169f * b).coerceIn(0f, 1f)
+                (1f - luminance * transparency).coerceIn(0f, 1f)
+            }
+
+            "RGB_ONE" -> {
+                val r = tColor?.getOrElse(0) { 1f }?.coerceIn(0f, 1f) ?: 1f
+                val g = tColor?.getOrElse(1) { 1f }?.coerceIn(0f, 1f) ?: 1f
+                val b = tColor?.getOrElse(2) { 1f }?.coerceIn(0f, 1f) ?: 1f
+                val luminance = (0.212671f * r + 0.715160f * g + 0.072169f * b).coerceIn(0f, 1f)
+                (luminance * transparency).coerceIn(0f, 1f)
+            }
+
+            "A_ZERO" -> {
+                val alpha = if (tColor != null && tColor.size >= 4) tColor[3].coerceIn(0f, 1f) else 0f
+                (1f - alpha * transparency).coerceIn(0f, 1f)
+            }
+
+            else -> {
+                // Default COLLADA A_ONE mode: effective opacity = transparent.a * transparency
+                val alpha = if (tColor != null && tColor.size >= 4) tColor[3].coerceIn(0f, 1f) else 1f
+                (alpha * transparency).coerceIn(0f, 1f)
+            }
+        }
     }
 
     internal fun parseDocument(xmlBytes: ByteArray, wrapErrors: Boolean = true): Document {

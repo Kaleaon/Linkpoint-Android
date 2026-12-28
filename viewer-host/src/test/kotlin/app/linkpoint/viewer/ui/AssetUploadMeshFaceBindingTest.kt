@@ -28,8 +28,10 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.file.Files
 import java.util.UUID
 import kotlin.io.encoding.Base64
 
@@ -263,6 +265,82 @@ class AssetUploadMeshFaceBindingTest {
             }
             scope.cancel()
             grid.close()
+        }
+    }
+
+    @Test
+    fun convertColladaToGltfAndPrepareMeshEmbedsSafeCompanionTexturesAndPreservesBottomLeftUvs() {
+        val pngBytes = byteArrayOf(
+            0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+        )
+        val rootDir = Files.createTempDirectory("collada_companion_test").toFile()
+        try {
+            val modelDir = File(rootDir, "model").apply { mkdirs() }
+            val texDir = File(modelDir, "textures").apply { mkdirs() }
+            File(texDir, "albedo.png").writeBytes(pngBytes)
+            File(rootDir, "outside.png").writeBytes(pngBytes)
+
+            val dae = """
+                <?xml version="1.0" encoding="utf-8"?>
+                <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+                  <asset><up_axis>Z_UP</up_axis></asset>
+                  <library_images>
+                    <image id="img_albedo" name="albedo"><init_from>textures/albedo.png</init_from></image>
+                    <image id="img_escape" name="escape"><init_from>../outside.png</init_from></image>
+                  </library_images>
+                  <library_effects>
+                    <effect id="eff_0">
+                      <profile_COMMON>
+                        <newparam sid="s0"><surface type="2D"><init_from>img_albedo</init_from></surface></newparam>
+                        <newparam sid="t0"><sampler2D><source>s0</source></sampler2D></newparam>
+                        <technique sid="common">
+                          <phong>
+                            <diffuse><texture texture="t0" texcoord="UVMap"/></diffuse>
+                            <transparent opaque="A_ONE"><color>0 0 0 1</color></transparent>
+                            <transparency><float>0.6</float></transparency>
+                          </phong>
+                        </technique>
+                      </profile_COMMON>
+                    </effect>
+                  </library_effects>
+                  <library_materials>
+                    <material id="mat_0" name="TranslucentWood"><instance_effect url="#eff_0"/></material>
+                  </library_materials>
+                  <library_geometries>
+                    <geometry id="Tri"><mesh>
+                      <source id="p"><float_array id="pa" count="9">0 0 0 1 0 0 0 1 0</float_array>
+                        <technique_common><accessor source="#pa" count="3" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common></source>
+                      <source id="uv"><float_array id="uva" count="6">0.1 0.25 0.9 0.25 0.5 0.85</float_array>
+                        <technique_common><accessor source="#uva" count="3" stride="2"><param name="S" type="float"/><param name="T" type="float"/></accessor></technique_common></source>
+                      <vertices id="v"><input semantic="POSITION" source="#p"/></vertices>
+                      <triangles material="mat_0" count="1">
+                        <input semantic="VERTEX" source="#v" offset="0"/>
+                        <input semantic="TEXCOORD" source="#uv" offset="1"/>
+                        <p>0 0 1 1 2 2</p>
+                      </triangles>
+                    </mesh></geometry>
+                  </library_geometries>
+                </COLLADA>
+            """.trimIndent().toByteArray(Charsets.UTF_8)
+
+            val prepared = AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
+                daeBytes = dae,
+                fileName = "translucent_panel.dae",
+                companionDirectory = modelDir,
+            )
+            assertEquals(1, prepared.embeddedTextures.size)
+            assertArrayEquals(pngBytes, prepared.embeddedTextures[0])
+            val uvs = prepared.parsedModel.submeshes[0].uvs
+            assertEquals(0.1f, uvs[0], 1e-5f)
+            assertEquals(0.25f, uvs[1], 1e-5f)
+            assertEquals(0.9f, uvs[2], 1e-5f)
+            assertEquals(0.25f, uvs[3], 1e-5f)
+            assertEquals(0.5f, uvs[4], 1e-5f)
+            assertEquals(0.85f, uvs[5], 1e-5f)
+            assertEquals(0.6f, prepared.parsedModel.submeshes[0].diffuseColor[3], 1e-4f)
+        } finally {
+            rootDir.deleteRecursively()
         }
     }
 }

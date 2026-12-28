@@ -264,20 +264,67 @@ fun Prefs.loadAssetBlacklist(
     accountKey: String,
     legacyAccountKey: String? = null,
 ): List<app.linkpoint.core.scene.AssetBlacklistEntry> {
-    val canonicalKey = "asset_blacklist_v1_${ChatLogStore.sanitizeKey(accountKey)}"
-    if (sp.contains(canonicalKey)) {
-        return app.linkpoint.core.scene.AssetBlacklistCodec.decode(sp.getString(canonicalKey, null))
-    }
-    if (!legacyAccountKey.isNullOrBlank()) {
-        val legacyKey = "asset_blacklist_v1_${ChatLogStore.sanitizeKey(legacyAccountKey)}"
-        if (legacyKey != canonicalKey && sp.contains(legacyKey)) {
-            val raw = sp.getString(legacyKey, null)
-            editPrefs {
-                if (raw != null) putString(canonicalKey, raw)
-                remove(legacyKey)
+    val canonicalScope = ChatLogStore.sanitizeKey(accountKey)
+    val canonicalKey = "asset_blacklist_v1_$canonicalScope"
+    val legacyScope = legacyAccountKey?.takeIf { it.isNotBlank() }?.let { ChatLogStore.sanitizeKey(it) }
+    val legacyKey = legacyScope?.takeIf { it != canonicalScope }?.let { "asset_blacklist_v1_$it" }
+    if (blobStore.isFileBacked) {
+        val stored = blobStore.read(PrefsBlobNamespace.ASSET_BLACKLIST, canonicalScope)
+        if (stored != null) {
+            if (sp.contains(canonicalKey) || (legacyKey != null && sp.contains(legacyKey))) {
+                editPrefs {
+                    remove(canonicalKey)
+                    if (legacyKey != null) remove(legacyKey)
+                }
+            }
+            return app.linkpoint.core.scene.AssetBlacklistCodec.decode(stored)
+        }
+        if (legacyScope != null && legacyScope != canonicalScope) {
+            val legacyBlob = blobStore.read(PrefsBlobNamespace.ASSET_BLACKLIST, legacyScope)
+            if (legacyBlob != null) {
+                if (blobStore.write(PrefsBlobNamespace.ASSET_BLACKLIST, canonicalScope, legacyBlob)) {
+                    val _ = blobStore.delete(PrefsBlobNamespace.ASSET_BLACKLIST, legacyScope)
+                }
+                if (sp.contains(canonicalKey) || (legacyKey != null && sp.contains(legacyKey))) {
+                    editPrefs {
+                        remove(canonicalKey)
+                        if (legacyKey != null) remove(legacyKey)
+                    }
+                }
+                return app.linkpoint.core.scene.AssetBlacklistCodec.decode(legacyBlob)
+            }
+        }
+        if (sp.contains(canonicalKey)) {
+            val raw = sp.getString(canonicalKey, null)
+            if (raw != null && blobStore.write(PrefsBlobNamespace.ASSET_BLACKLIST, canonicalScope, raw)) {
+                editPrefs {
+                    remove(canonicalKey)
+                    if (legacyKey != null && sp.contains(legacyKey)) remove(legacyKey)
+                }
             }
             return app.linkpoint.core.scene.AssetBlacklistCodec.decode(raw)
         }
+        if (legacyKey != null && sp.contains(legacyKey)) {
+            val raw = sp.getString(legacyKey, null)
+            if (raw != null && blobStore.write(PrefsBlobNamespace.ASSET_BLACKLIST, canonicalScope, raw)) {
+                editPrefs {
+                    remove(legacyKey)
+                }
+            }
+            return app.linkpoint.core.scene.AssetBlacklistCodec.decode(raw)
+        }
+        return emptyList()
+    }
+    if (sp.contains(canonicalKey)) {
+        return app.linkpoint.core.scene.AssetBlacklistCodec.decode(sp.getString(canonicalKey, null))
+    }
+    if (legacyKey != null && sp.contains(legacyKey)) {
+        val raw = sp.getString(legacyKey, null)
+        editPrefs {
+            if (raw != null) putString(canonicalKey, raw)
+            remove(legacyKey)
+        }
+        return app.linkpoint.core.scene.AssetBlacklistCodec.decode(raw)
     }
     return emptyList()
 }
@@ -287,11 +334,28 @@ fun Prefs.saveAssetBlacklist(
     entries: List<app.linkpoint.core.scene.AssetBlacklistEntry>,
     legacyAccountKey: String? = null,
 ) {
-    val canonicalKey = "asset_blacklist_v1_${ChatLogStore.sanitizeKey(accountKey)}"
-    val legacyKey = legacyAccountKey?.takeIf { it.isNotBlank() }?.let { "asset_blacklist_v1_${ChatLogStore.sanitizeKey(it)}" }
+    val canonicalScope = ChatLogStore.sanitizeKey(accountKey)
+    val canonicalKey = "asset_blacklist_v1_$canonicalScope"
+    val legacyScope = legacyAccountKey?.takeIf { it.isNotBlank() }?.let { ChatLogStore.sanitizeKey(it) }
+    val legacyKey = legacyScope?.takeIf { it != canonicalScope }?.let { "asset_blacklist_v1_$it" }
+    val encoded = app.linkpoint.core.scene.AssetBlacklistCodec.encode(entries)
+    if (blobStore.isFileBacked) {
+        if (blobStore.write(PrefsBlobNamespace.ASSET_BLACKLIST, canonicalScope, encoded)) {
+            if (legacyScope != null && legacyScope != canonicalScope) {
+                val _ = blobStore.delete(PrefsBlobNamespace.ASSET_BLACKLIST, legacyScope)
+            }
+            if (sp.contains(canonicalKey) || (legacyKey != null && sp.contains(legacyKey))) {
+                editPrefs {
+                    remove(canonicalKey)
+                    if (legacyKey != null) remove(legacyKey)
+                }
+            }
+        }
+        return
+    }
     editPrefs {
-        putString(canonicalKey, app.linkpoint.core.scene.AssetBlacklistCodec.encode(entries))
-        if (legacyKey != null && legacyKey != canonicalKey && sp.contains(legacyKey)) {
+        putString(canonicalKey, encoded)
+        if (legacyKey != null && sp.contains(legacyKey)) {
             remove(legacyKey)
         }
     }
@@ -367,6 +431,20 @@ fun Prefs.removeSavedAccount(gridKey: String, residentName: String): List<SavedA
     val legacyAssetBlacklistKey = legacyAssetBlacklistStorageKey(gridKey, residentName)
     val mediaFilterKey = mediaFilterStorageKey(gridKey, residentName)
     val legacyMediaFilterKey = legacyMediaFilterStorageKey(gridKey, residentName)
+    if (blobStore.isFileBacked) {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isNotEmpty() && cleanName.isNotEmpty()) {
+            val canonicalScope = ChatLogStore.sanitizeKey(canonicalAccountScope(cleanGrid, cleanName))
+            val legacyScope = ChatLogStore.sanitizeKey("${cleanGrid}_$cleanName")
+            val _ = blobStore.delete(PrefsBlobNamespace.ASSET_BLACKLIST, canonicalScope)
+            val _ = blobStore.delete(PrefsBlobNamespace.CONTACT_SETS, canonicalScope)
+            if (legacyScope != canonicalScope) {
+                val _ = blobStore.delete(PrefsBlobNamespace.ASSET_BLACKLIST, legacyScope)
+                val _ = blobStore.delete(PrefsBlobNamespace.CONTACT_SETS, legacyScope)
+            }
+        }
+    }
     editPrefs {
         putString("saved_account_profiles", SavedAccountCodec.encode(updated))
         if (favKey != null) {
@@ -605,7 +683,25 @@ private fun Prefs.contactSetsStorageKey(gridKey: String, residentName: String): 
 fun Prefs.loadContactSets(accountScope: String): ContactSetState {
     val safeScope = ChatLogStore.sanitizeKey(accountScope)
     if (safeScope.isEmpty()) return ContactSetState.EMPTY
-    return ContactSets.decode(sp.getString("${Prefs.KEY_CONTACT_SETS_V1_PREFIX}$safeScope", null))
+    val key = "${Prefs.KEY_CONTACT_SETS_V1_PREFIX}$safeScope"
+    if (blobStore.isFileBacked) {
+        val stored = blobStore.read(PrefsBlobNamespace.CONTACT_SETS, safeScope)
+        if (stored != null) {
+            if (sp.contains(key)) {
+                editPrefs { remove(key) }
+            }
+            return ContactSets.decode(stored)
+        }
+        if (sp.contains(key)) {
+            val raw = sp.getString(key, null)
+            if (raw != null && blobStore.write(PrefsBlobNamespace.CONTACT_SETS, safeScope, raw)) {
+                editPrefs { remove(key) }
+            }
+            return ContactSets.decode(raw)
+        }
+        return ContactSetState.EMPTY
+    }
+    return ContactSets.decode(sp.getString(key, null))
 }
 
 fun Prefs.saveContactSets(
@@ -615,6 +711,20 @@ fun Prefs.saveContactSets(
     val safeScope = ChatLogStore.sanitizeKey(accountScope)
     if (safeScope.isEmpty()) return
     val key = "${Prefs.KEY_CONTACT_SETS_V1_PREFIX}$safeScope"
+    if (blobStore.isFileBacked) {
+        if (state.isEmpty) {
+            val _ = blobStore.delete(PrefsBlobNamespace.CONTACT_SETS, safeScope)
+            if (sp.contains(key)) {
+                editPrefs { remove(key) }
+            }
+        } else {
+            val encoded = ContactSets.encode(state)
+            if (blobStore.write(PrefsBlobNamespace.CONTACT_SETS, safeScope, encoded) && sp.contains(key)) {
+                editPrefs { remove(key) }
+            }
+        }
+        return
+    }
     editPrefs {
         if (state.isEmpty) {
             remove(key)

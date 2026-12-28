@@ -84,6 +84,7 @@ data class LpPanelState(
     val minimised: Boolean = false,
     val prevSlot: LpDockSlot? = null,
     val prevFloatRectDp: LpRect? = null,
+    val shaded: Boolean = false,
 )
 
 /** Whole-layout state. Zen never mutates panels: when zen is true the
@@ -535,7 +536,7 @@ object LpLayoutModel {
                 val clamped = enforceFloaterRect(
                     rect = rect,
                     viewport = normalized,
-                    shaded = panelId in shadedPanels,
+                    shaded = panelState.shaded || panelId in shadedPanels,
                     headerHeightDp = headerHeightDp,
                 )
                 if (
@@ -615,6 +616,7 @@ object LpLayoutModel {
                     open = false,
                     slot = LpDockSlot.HIDDEN,
                     floatRectDp = null,
+                    shaded = false,
                     prevSlot = current.slot,
                     prevFloatRectDp = current.floatRectDp,
                 )
@@ -673,6 +675,7 @@ object LpLayoutModel {
                     heightDp = size.second,
                     floatRectDp = rect,
                     stackIndex = stackIndex.coerceAtLeast(0),
+                    shaded = if (target == LpDockSlot.FLOATING) current.shaded else false,
                     prevSlot = null,
                     prevFloatRectDp = null,
                 )
@@ -737,6 +740,7 @@ object LpLayoutModel {
                     widthDp = size.first,
                     heightDp = size.second,
                     floatRectDp = null,
+                    shaded = false,
                     prevSlot = null,
                     prevFloatRectDp = null,
                 )
@@ -1108,6 +1112,7 @@ object LpLayoutModel {
             out["$prefix.heightDp"] = panelState.heightDp.toString()
             out["$prefix.stackIndex"] = panelState.stackIndex.toString()
             out["$prefix.minimised"] = panelState.minimised.toString()
+            out["$prefix.shaded"] = panelState.shaded.toString()
             panelState.floatRectDp?.let { rect ->
                 out["$prefix.floatXdp"] = rect.xDp.toString()
                 out["$prefix.floatYdp"] = rect.yDp.toString()
@@ -1231,6 +1236,9 @@ object LpLayoutModel {
             val stackIndex = (map["$prefix.stackIndex"]?.toIntOrNull() ?: 0)
                 .coerceAtLeast(0)
             val minimised = map["$prefix.minimised"]?.toBooleanStrictOrNull() ?: false
+            val shaded = open &&
+                slotOk == LpDockSlot.FLOATING &&
+                (map["$prefix.shaded"]?.toBooleanStrictOrNull() ?: false)
             // A closed panel carries no float rect (O1 A-O1-6 canonical
             // closed representation): without the open gate, a closed
             // panel whose def floats would load a centred rect the
@@ -1279,6 +1287,7 @@ object LpLayoutModel {
                 stackIndex = stackIndex, minimised = minimised,
                 prevSlot = if (open) null else prevSlot,
                 prevFloatRectDp = if (open) null else prevFloat,
+                shaded = shaded,
             )
         }
         val state = LpLayoutState(
