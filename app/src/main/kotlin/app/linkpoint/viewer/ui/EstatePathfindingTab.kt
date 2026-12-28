@@ -662,24 +662,29 @@ internal fun EstatePathfindingTabContent(
                 val localId = currentCharacter?.localId
                     ?: host.session.scene.findByFullId(targetCharacter.objectId)?.localId
                     ?: return@ConfirmDestructiveDialog
+                var dispatched = false
                 if (runConnectedSessionAction(host.session, disconnectedMsg, { report(it, isError = true) }) {
-                        if (isTake) {
+                        dispatched = if (isTake) {
                             host.session.takeObject(localId)
                         } else {
                             host.session.returnObject(localId)
                         }
                     }
                 ) {
-                    report(
-                        context.getString(
-                            if (isTake) {
-                                R.string.settings_estate_pathfinding_character_taken
-                            } else {
-                                R.string.settings_estate_pathfinding_character_returned
-                            },
-                            characterName,
-                        ),
-                    )
+                    if (dispatched) {
+                        report(
+                            context.getString(
+                                if (isTake) {
+                                    R.string.settings_estate_pathfinding_character_taken
+                                } else {
+                                    R.string.settings_estate_pathfinding_character_returned
+                                },
+                                characterName,
+                            ),
+                        )
+                    } else {
+                        report(context.getString(R.string.core_notice_rlva_edit_restricted), isError = true)
+                    }
                 }
             },
             onDismiss = { pendingCharacterAction = null },

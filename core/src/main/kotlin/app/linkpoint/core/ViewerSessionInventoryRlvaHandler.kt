@@ -2591,10 +2591,13 @@ internal fun ViewerSession.resolveWorldObjectTarget(localId: Long, actionLabel: 
 }
 
 /** Delete an in-world object (ObjectDelete Low 89). */
-internal fun ViewerSession.deleteObjectImpl(localId: Long) {
+internal fun ViewerSession.deleteObjectImpl(localId: Long): Boolean {
     requireConnected()
-    val target = resolveWorldObjectTarget(localId, "delete") ?: return
-    circuit!!.send(Messages.objectDelete(agentId, sessionId, listOf(target.localId)))
+    val target = resolveWorldObjectTarget(localId, "delete") ?: return false
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId, objectId = target.obj?.fullId)) return false
+    val activeCircuit = circuit ?: return false
+    activeCircuit.send(Messages.objectDelete(agentId, sessionId, listOf(target.localId)))
+    return true
 }
 
 private fun ViewerSession.deRezObjectToFolder(
@@ -2602,10 +2605,11 @@ private fun ViewerSession.deRezObjectToFolder(
     action: String,
     folderType: Int,
     destination: Int,
-) {
+): Boolean {
     requireConnected()
-    val target = resolveWorldObjectTarget(localId, action) ?: return
-    val activeCircuit = circuit ?: return
+    val target = resolveWorldObjectTarget(localId, action) ?: return false
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId, objectId = target.obj?.fullId)) return false
+    val activeCircuit = circuit ?: return false
     val destFolder = _inventory.value.personalSystemFolderId(folderType) ?: UUID(0, 0)
     val activeGroup = _activeGroupId.value ?: UUID(0, 0)
     val txId = UUID.randomUUID()
@@ -2627,12 +2631,11 @@ private fun ViewerSession.deRezObjectToFolder(
             transactionId = txId,
         ),
     )
+    return true
 }
 
 /** Take an in-world object into inventory (DeRezObject Low 291, destination 4). */
-internal fun ViewerSession.takeObjectImpl(localId: Long) {
-    deRezObjectToFolder(localId, "take", 6, Messages.DEST_TAKE_TO_INVENTORY)
-}
+internal fun ViewerSession.takeObjectImpl(localId: Long): Boolean = deRezObjectToFolder(localId, "take", 6, Messages.DEST_TAKE_TO_INVENTORY)
 
 /** Client-side identity fence for automated unpack cleanup; never sends a delete. */
 internal fun ViewerSession.takeObjectIfCurrentImpl(
@@ -2684,15 +2687,14 @@ internal fun ViewerSession.takeObjectIfCurrentImpl(
 }
 
 /** Take a copy of an in-world object into inventory (DeRezObject Low 291, destination 1). */
-internal fun ViewerSession.takeCopyObjectImpl(localId: Long) {
-    deRezObjectToFolder(localId, "take a copy of", 6, Messages.DEST_TAKE_COPY)
-}
+internal fun ViewerSession.takeCopyObjectImpl(localId: Long): Boolean = deRezObjectToFolder(localId, "take a copy of", 6, Messages.DEST_TAKE_COPY)
 
 /** Return an in-world object to its owner (DeRezObject Low 291, destination 9). */
-internal fun ViewerSession.returnObjectImpl(localId: Long) {
+internal fun ViewerSession.returnObjectImpl(localId: Long): Boolean {
     requireConnected()
-    val target = resolveWorldObjectTarget(localId, "return") ?: return
-    val activeCircuit = circuit ?: return
+    val target = resolveWorldObjectTarget(localId, "return") ?: return false
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId, objectId = target.obj?.fullId)) return false
+    val activeCircuit = circuit ?: return false
     val lostAndFoundFolder = _inventory.value.personalSystemFolderId(16)?.takeIf { it != Messages.NULL_UUID }
     val ownerId = target.obj?.ownerId?.takeIf { it != Messages.NULL_UUID }
         ?: target.obj?.fullId?.let { _objectOwners.value[it] }?.takeIf { it != Messages.NULL_UUID }
@@ -2718,12 +2720,11 @@ internal fun ViewerSession.returnObjectImpl(localId: Long) {
             transactionId = txId,
         ),
     )
+    return true
 }
 
 /** Move an in-world object to Trash (DeRezObject Low 291, destination 6). */
-internal fun ViewerSession.trashObjectImpl(localId: Long) {
-    deRezObjectToFolder(localId, "trash", 14, Messages.DEST_TRASH)
-}
+internal fun ViewerSession.trashObjectImpl(localId: Long): Boolean = deRezObjectToFolder(localId, "trash", 14, Messages.DEST_TRASH)
 
 /** Edit an object's world position, rotation, and/or scale (MultipleObjectUpdate Medium 2). */
 internal fun ViewerSession.editObjectTransformImpl(localId: Long, position: Vec3? = null, rotationXyz: Vec3? = null, scale: Vec3? = null) {
