@@ -685,6 +685,51 @@ class SettingsGradleInclusionTest {
                 content.contains("hasLocalTestSuites"),
             )
         }
+        val buildLogicScriptFile = repoRoot.resolve("build-logic/build.gradle.kts")
+        assertTrue("Expected Gradle script at build-logic/build.gradle.kts", buildLogicScriptFile.isFile)
+        val buildLogicMarkers = extractBuildLogicGradleMarkers(repoRoot)
+        assertEquals(
+            "Expected build-logic/build.gradle.kts hasLocalTestSuites to check all eleven canonical markers",
+            expectedMarkers,
+            buildLogicMarkers,
+        )
+        val buildLogicContent = buildLogicScriptFile.readText(Charsets.UTF_8)
+        assertTrue(
+            "Expected build-logic/build.gradle.kts to define hasUnitTestSources guarded by !isImportBuild and src/test",
+            Regex(
+                """val\s+hasUnitTestSources\s*=\s*!isImportBuild\s*&&\s*layout\.projectDirectory\.dir\("src/test"\)\.asFile\.isDirectory""",
+            ).containsMatchIn(buildLogicContent),
+        )
+        val guardedDepsMatch =
+            requireNotNull(
+                Regex("""if\s*\(\s*hasUnitTestSources\s*\)\s*\{([^}]*)\}""")
+                    .find(buildLogicContent),
+            ) {
+                "Expected build-logic/build.gradle.kts to guard testImplementation dependencies behind if (hasUnitTestSources)"
+            }
+        val guardedDepsBody = guardedDepsMatch.groupValues[1]
+        assertTrue(
+            "Expected testImplementation(libs.junit) inside if (hasUnitTestSources) in build-logic/build.gradle.kts",
+            guardedDepsBody.contains("testImplementation(libs.junit)"),
+        )
+        assertTrue(
+            "Expected testImplementation(gradleTestKit()) inside if (hasUnitTestSources) in build-logic/build.gradle.kts",
+            guardedDepsBody.contains("testImplementation(gradleTestKit())"),
+        )
+        val unguardedContent = buildLogicContent.replaceRange(guardedDepsMatch.range, "")
+        assertFalse(
+            "Expected build-logic/build.gradle.kts not to declare unguarded testImplementation(libs.junit)",
+            unguardedContent.contains("testImplementation(libs.junit)"),
+        )
+        assertFalse(
+            "Expected build-logic/build.gradle.kts not to declare unguarded testImplementation(gradleTestKit())",
+            unguardedContent.contains("testImplementation(gradleTestKit())"),
+        )
+        assertTrue(
+            "Expected build-logic/build.gradle.kts to gate tasks.test on hasUnitTestSources",
+            Regex("""tasks\.test\s*\{\s*enabled\s*=\s*hasUnitTestSources\s*\}""")
+                .containsMatchIn(buildLogicContent),
+        )
     }
 
     @Test
@@ -1032,6 +1077,21 @@ class SettingsGradleInclusionTest {
         assertTrue("Expected isImportBuild definition after hasLocalTestSuites in settings.gradle.kts", endIndex > startIndex)
         val guardBlock = content.substring(startIndex, endIndex)
         return Regex("""file\("([^"]+)"\)\.isDirectory""")
+            .findAll(guardBlock)
+            .map { it.groupValues[1] }
+            .toList()
+    }
+
+    private fun extractBuildLogicGradleMarkers(repoRoot: File): List<String> {
+        val buildLogicFile = repoRoot.resolve("build-logic/build.gradle.kts")
+        assertTrue("Expected build-logic/build.gradle.kts at ${buildLogicFile.absolutePath}", buildLogicFile.isFile)
+        val content = buildLogicFile.readText(Charsets.UTF_8)
+        val startIndex = content.indexOf("val hasLocalTestSuites =")
+        assertTrue("Expected hasLocalTestSuites definition in build-logic/build.gradle.kts", startIndex >= 0)
+        val endIndex = content.indexOf("val isImportBuild =", startIndex)
+        assertTrue("Expected isImportBuild definition after hasLocalTestSuites in build-logic/build.gradle.kts", endIndex > startIndex)
+        val guardBlock = content.substring(startIndex, endIndex)
+        return Regex(""""([^"]+)"""")
             .findAll(guardBlock)
             .map { it.groupValues[1] }
             .toList()

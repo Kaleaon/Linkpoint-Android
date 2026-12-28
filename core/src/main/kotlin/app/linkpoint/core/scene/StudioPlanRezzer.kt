@@ -708,9 +708,7 @@ class StudioPlanRezCoordinator(
                             updatedAtUtc = Instant.now().toString(),
                         )
                         manifestDirty = true
-                        if (!applyResult.hasDeferredMaterials) {
-                            persistManifestSnapshot()
-                        }
+                        persistManifestSnapshot()
                     }
                 } else {
                     onProgress(
@@ -795,6 +793,21 @@ class StudioPlanRezCoordinator(
                     }
 
                     val liveBeforeApply = session.scene.get(assignedLocalId)
+                    if (session.hasObjectMediaCapability && prim.mediaEntries.isNotEmpty()) {
+                        liveBeforeApply?.fullId?.let { provisionalFullId ->
+                            manifestPrims[prim.localId] = StudioBuildSyncPrimRecord(
+                                localPrimId = prim.localId,
+                                gridFullId = provisionalFullId.toString(),
+                                lastGridLocalId = assignedLocalId,
+                                lastSyncedPropertyHash = "",
+                                lastLivePropertyHash = null,
+                                isLinksetRoot = isRoot,
+                                updatedAtUtc = Instant.now().toString(),
+                            )
+                            manifestDirty = true
+                            persistManifestSnapshot()
+                        }
+                    }
                     val applyResult = propertyApplier.applyPrimProperties(
                         localId = assignedLocalId,
                         fullId = liveBeforeApply?.fullId,
@@ -846,9 +859,7 @@ class StudioPlanRezCoordinator(
                             updatedAtUtc = Instant.now().toString(),
                         )
                         manifestDirty = true
-                        if (!applyResult.hasDeferredMaterials) {
-                            persistManifestSnapshot()
-                        }
+                        persistManifestSnapshot()
                     }
                     completedSteps += 1
                 }
@@ -857,30 +868,40 @@ class StudioPlanRezCoordinator(
             // Phase 3.25: Flush cross-prim material batches before Phase 4 delinking, linking, and
             // deferred physics/temporary flag finalization.
             if (pendingMaterials.isNotEmpty()) {
+                fun refreshLiveHashesForPrims(projectPrimIds: Iterable<Long>) {
+                    for (projectPrimId in projectPrimIds) {
+                        val existingRecord = manifestPrims[projectPrimId] ?: continue
+                        val liveObj = liveLocalIdsByProjectPrim[projectPrimId]?.let { session.scene.get(it) } ?: continue
+                        val cachedProps = liveObj.fullId?.let { session.objectProperties.value[it] }
+                        val refreshedProps = resolveAppliedObjectPropertiesOrCached(
+                            fullId = liveObj.fullId,
+                            prim = projectPrimsById[projectPrimId],
+                            cachedProps = cachedProps,
+                        )
+                        val refreshedLiveHash = computeLiveObjectHash(liveObj, session.scene, refreshedProps)
+                        if (existingRecord.lastLivePropertyHash != refreshedLiveHash) {
+                            manifestPrims[projectPrimId] = existingRecord.copy(
+                                lastLivePropertyHash = refreshedLiveHash,
+                                updatedAtUtc = Instant.now().toString(),
+                            )
+                            manifestDirty = true
+                        }
+                    }
+                }
+
                 val flushResult = propertyApplier.flushPendingMaterials(
                     pendingMaterials = pendingMaterials,
                     expectedRegionId = regionId,
+                    onChunkFlushed = { touchedPrimIds ->
+                        refreshLiveHashesForPrims(touchedPrimIds)
+                        if (manifestDirty) {
+                            persistManifestSnapshot()
+                        }
+                    },
                 )
                 when (flushResult) {
                     MaterialBatchFlushResult.Disconnected -> {
-                        for (projectPrimId in deferredSyncHashTargets.keys) {
-                            val existingRecord = manifestPrims[projectPrimId] ?: continue
-                            val liveObj = liveLocalIdsByProjectPrim[projectPrimId]?.let { session.scene.get(it) } ?: continue
-                            val cachedProps = liveObj.fullId?.let { session.objectProperties.value[it] }
-                            val refreshedProps = resolveAppliedObjectPropertiesOrCached(
-                                fullId = liveObj.fullId,
-                                prim = projectPrimsById[projectPrimId],
-                                cachedProps = cachedProps,
-                            )
-                            val refreshedLiveHash = computeLiveObjectHash(liveObj, session.scene, refreshedProps)
-                            if (existingRecord.lastLivePropertyHash != refreshedLiveHash) {
-                                manifestPrims[projectPrimId] = existingRecord.copy(
-                                    lastLivePropertyHash = refreshedLiveHash,
-                                    updatedAtUtc = Instant.now().toString(),
-                                )
-                                manifestDirty = true
-                            }
-                        }
+                        refreshLiveHashesForPrims(deferredSyncHashTargets.keys)
                         return StudioPlanRezOutcome.Interrupted(
                             rezzedCount = rezzedCount,
                             localIds = trackedLocalIds.toList(),
