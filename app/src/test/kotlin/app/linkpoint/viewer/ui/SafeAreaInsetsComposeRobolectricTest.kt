@@ -50,9 +50,11 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.audio.SoundSourceOverrides
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.ScriptDebugState
 import app.linkpoint.viewer.QuickReplySendResult
 import app.linkpoint.viewer.QuickReplyToastCandidate
 import app.linkpoint.viewer.QuickReplyToastContext
@@ -61,6 +63,8 @@ import app.linkpoint.viewer.QuickReplyToastItem
 import app.linkpoint.viewer.QuickReplyToastKind
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.audio.SoundRadarBlip
+import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -68,6 +72,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.QuickReplyToastHost
@@ -76,8 +81,10 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
+import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -2477,5 +2484,411 @@ class SafeAreaInsetsComposeRobolectricTest {
                 chatImeBounds.bottom >= 355.dp,
             )
         }
+    }
+
+    @Test
+    fun soundRadarQuickMutePopoverClearsSafeAreaInsetsAndScrollsInCompactLandscape() {
+        val boomboxId = UUID.randomUUID()
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = boomboxId.toString(),
+                    kind = SoundRadarBlipKind.OBJECT_SOUND,
+                    azimuthRad = 0f,
+                    elevationRad = 0f,
+                    distanceMeters = 5f,
+                    intensity = 0.8f,
+                    label = "Gesture Boombox",
+                    sourceId = boomboxId,
+                    mixerSourceKey = boomboxId,
+                    looping = true,
+                ),
+            ),
+        )
+        val overridesFlow = MutableStateFlow(SoundSourceOverrides())
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.size(width = 400.dp, height = 600.dp)) {
+                    SoundRadarOverlay(
+                        blipsFlow = blipsFlow,
+                        visible = true,
+                        hudTopClearance = 40.dp,
+                        hudBottomClearance = 40.dp,
+                        sourceOverridesFlow = overridesFlow,
+                        onSetSourceGain = { _, _ -> },
+                        onToggleSessionMute = {},
+                        onOpenMixer = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("sound_radar_blip_hit_$boomboxId").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertIsDisplayed()
+
+        val dialogDecorView = ShadowDialog.getLatestDialog()?.window?.decorView ?: hostView
+        val density = dialogDecorView.resources.displayMetrics.density
+        val dialogWidthDp = dialogDecorView.width / density
+        val dialogHeightDp = dialogDecorView.height / density
+
+        // 1. Safe-area bars & side cutouts
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = dialogDecorView,
+                statusTop = (24f * density).toInt(),
+                captionTop = (44f * density).toInt(),
+                navBottom = (48f * density).toInt(),
+                cutoutLeft = (36f * density).toInt(),
+                cutoutRight = (28f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val popoverBounds = composeRule
+            .onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "SoundRadarQuickMutePopover top (${popoverBounds.top}) must clear captionBar (44.dp)",
+            popoverBounds.top >= 43.dp,
+        )
+        assertTrue(
+            "SoundRadarQuickMutePopover left (${popoverBounds.left}) must clear start cutout (36.dp)",
+            popoverBounds.left >= 35.dp,
+        )
+        assertTrue(
+            "SoundRadarQuickMutePopover right (${popoverBounds.right}) must clear end cutout (28.dp from ${dialogWidthDp}dp)",
+            popoverBounds.right <= (dialogWidthDp - 27f).dp,
+        )
+        assertTrue(
+            "SoundRadarQuickMutePopover bottom (${popoverBounds.bottom}) must clear navBar (48.dp from ${dialogHeightDp}dp)",
+            popoverBounds.bottom <= (dialogHeightDp - 47f).dp,
+        )
+
+        // 2. Short vertical budget (simulating compact landscape / open IME): Mute and Open Mixer scroll into view
+        val tightImeDp = (dialogHeightDp - 220f).coerceAtLeast(180f)
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = dialogDecorView,
+                statusTop = (24f * density).toInt(),
+                captionTop = (44f * density).toInt(),
+                navBottom = (48f * density).toInt(),
+                cutoutLeft = (36f * density).toInt(),
+                cutoutRight = (28f * density).toInt(),
+                imeBottom = (tightImeDp * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule
+            .onNodeWithTag(SOUND_RADAR_QUICK_MUTE_BUTTON_TEST_TAG)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule
+            .onNodeWithTag(SOUND_RADAR_QUICK_MUTE_OPEN_MIXER_TEST_TAG)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val openMixerBounds = composeRule
+            .onNodeWithTag(SOUND_RADAR_QUICK_MUTE_OPEN_MIXER_TEST_TAG)
+            .getBoundsInRoot()
+        assertTrue(
+            "Open Mixer button bottom (${openMixerBounds.bottom}) must clear IME (${tightImeDp}dp from ${dialogHeightDp}dp)",
+            openMixerBounds.bottom <= (dialogHeightDp - tightImeDp + 2f).dp,
+        )
+    }
+
+    @Test
+    fun scriptDebugChannelAndMacroDialogsClearSafeAreaAndImeInsetsAndScroll() {
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.size(width = 400.dp, height = 600.dp)) {
+                    ScriptDebugConsoleSheet(
+                        state = ScriptDebugState(),
+                        selectedObjectId = null,
+                        onSelectObjectTab = {},
+                        canInspectObject = { false },
+                        onInspectObject = {},
+                        onMuteObject = { _, _ -> },
+                        onClearObject = {},
+                        onClearAll = {},
+                        mirrorToLocalChat = false,
+                        onToggleMirrorToLocalChat = {},
+                        clearOnClose = false,
+                        onToggleClearOnClose = {},
+                        onClose = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Channel dialog
+        val _ = composeRule.onNodeWithTag("script_debug_channel_pill").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("script_debug_channel_dialog").assertIsDisplayed()
+
+        val channelDecorView = ShadowDialog.getLatestDialog()?.window?.decorView ?: hostView
+        val density = channelDecorView.resources.displayMetrics.density
+        val dialogWidthDp = channelDecorView.width / density
+        val dialogHeightDp = channelDecorView.height / density
+
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = channelDecorView,
+                statusTop = (24f * density).toInt(),
+                captionTop = (44f * density).toInt(),
+                navBottom = (48f * density).toInt(),
+                cutoutLeft = (36f * density).toInt(),
+                cutoutRight = (28f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val channelInputNavBounds = composeRule
+            .onNodeWithTag("script_debug_channel_input")
+            .getUnclippedBoundsInRoot()
+        val channelApplyNavBounds = composeRule
+            .onNodeWithTag("script_debug_channel_apply")
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Channel input left (${channelInputNavBounds.left}) must clear start cutout (36.dp)",
+            channelInputNavBounds.left >= 35.dp,
+        )
+        assertTrue(
+            "Channel input right (${channelInputNavBounds.right}) must clear end cutout (28.dp from ${dialogWidthDp}dp)",
+            channelInputNavBounds.right <= (dialogWidthDp - 27f).dp,
+        )
+        assertTrue(
+            "Channel apply bottom (${channelApplyNavBounds.bottom}) must clear navBar (48.dp from ${dialogHeightDp}dp)",
+            channelApplyNavBounds.bottom <= (dialogHeightDp - 47f).dp,
+        )
+
+        val channelImeDp = (dialogHeightDp - 220f).coerceAtLeast(200f)
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = channelDecorView,
+                statusTop = (24f * density).toInt(),
+                captionTop = (44f * density).toInt(),
+                navBottom = (48f * density).toInt(),
+                cutoutLeft = (36f * density).toInt(),
+                cutoutRight = (28f * density).toInt(),
+                imeBottom = (channelImeDp * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule
+            .onNodeWithTag("script_debug_channel_apply")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val channelApplyImeBounds = composeRule
+            .onNodeWithTag("script_debug_channel_apply")
+            .getBoundsInRoot()
+        assertTrue(
+            "Channel apply bottom (${channelApplyImeBounds.bottom}) must clear IME (${channelImeDp}dp from ${dialogHeightDp}dp)",
+            channelApplyImeBounds.bottom <= (dialogHeightDp - channelImeDp + 2f).dp,
+        )
+
+        val _ = composeRule.onNodeWithTag("script_debug_channel_cancel").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // 2. Save Macro dialog
+        val _ = composeRule.onNodeWithTag("script_debug_macro_save_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("script_debug_macro_dialog").assertIsDisplayed()
+
+        val macroDecorView = ShadowDialog.getLatestDialog()?.window?.decorView ?: hostView
+        val macroDensity = macroDecorView.resources.displayMetrics.density
+        val macroWidthDp = macroDecorView.width / macroDensity
+        val macroHeightDp = macroDecorView.height / macroDensity
+        val macroImeDp = (macroHeightDp - 220f).coerceAtLeast(200f)
+
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = macroDecorView,
+                statusTop = (24f * macroDensity).toInt(),
+                captionTop = (44f * macroDensity).toInt(),
+                navBottom = (48f * macroDensity).toInt(),
+                cutoutLeft = (36f * macroDensity).toInt(),
+                cutoutRight = (28f * macroDensity).toInt(),
+                imeBottom = (macroImeDp * macroDensity).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val macroLabelBounds = composeRule
+            .onNodeWithTag("script_debug_macro_label_input")
+            .getBoundsInRoot()
+        assertTrue(
+            "Macro label input top (${macroLabelBounds.top}) must clear captionBar (44.dp)",
+            macroLabelBounds.top >= 43.dp,
+        )
+        assertTrue(
+            "Macro label input left (${macroLabelBounds.left}) must clear start cutout (36.dp)",
+            macroLabelBounds.left >= 35.dp,
+        )
+        assertTrue(
+            "Macro label input right (${macroLabelBounds.right}) must clear end cutout (28.dp from ${macroWidthDp}dp)",
+            macroLabelBounds.right <= (macroWidthDp - 27f).dp,
+        )
+
+        val _ = composeRule
+            .onNodeWithTag("script_debug_macro_confirm_save")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val macroConfirmBounds = composeRule
+            .onNodeWithTag("script_debug_macro_confirm_save")
+            .getBoundsInRoot()
+        assertTrue(
+            "Macro confirm button bottom (${macroConfirmBounds.bottom}) must clear IME (${macroImeDp}dp from ${macroHeightDp}dp)",
+            macroConfirmBounds.bottom <= (macroHeightDp - macroImeDp + 2f).dp,
+        )
+    }
+
+    @Test
+    fun modalHostsPreserveDefaultCleanCallerBehaviorAndAvoidSoftKeyDoublePadding() {
+        lateinit var hostView: View
+        var mode by mutableStateOf("accessible_default")
+        val keypadSoftKeyHost = SoftKeyHost()
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                when (mode) {
+                    "accessible_default" -> AccessibleModalOverlayHost(
+                        paneTitle = "Clean Caller Overlay",
+                        onDismiss = {},
+                    ) { _, _ ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("clean_accessible_content"),
+                        )
+                    }
+
+                    "themed_modal_default" -> ThemedModalDialog(
+                        onDismissRequest = {},
+                        paneTitle = "Clean Caller Modal",
+                    ) { _ ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("clean_themed_modal_content"),
+                        )
+                    }
+
+                    "accessible_keypad_safe_area" -> {
+                        CompositionLocalProvider(
+                            LocalKeypadMode provides KeypadModeState(developerOverrideEnabled = true),
+                            LocalSoftKeyRegistry provides keypadSoftKeyHost,
+                        ) {
+                            AccessibleModalOverlayHost(
+                                paneTitle = "Keypad Safe Area Overlay",
+                                onDismiss = {},
+                                applySafeAreaPadding = true,
+                            ) { _, _ ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .testTag("keypad_safe_area_content"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Default AccessibleModalOverlayHost (applySafeAreaPadding = false) does not pad clean sibling callers.
+        val accessibleDecor = ShadowDialog.getLatestDialog()?.window?.decorView ?: hostView
+        val density1 = accessibleDecor.resources.displayMetrics.density
+        val width1 = accessibleDecor.width / density1
+        val height1 = accessibleDecor.height / density1
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = accessibleDecor,
+                captionTop = (44f * density1).toInt(),
+                navBottom = (48f * density1).toInt(),
+                cutoutLeft = (36f * density1).toInt(),
+                cutoutRight = (28f * density1).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val cleanAccessibleBounds = composeRule
+            .onNodeWithTag("clean_accessible_content")
+            .getUnclippedBoundsInRoot()
+        assertEquals(0f, cleanAccessibleBounds.top.value, 1f)
+        assertEquals(0f, cleanAccessibleBounds.left.value, 1f)
+        assertEquals(width1, cleanAccessibleBounds.right.value, 1f)
+        assertEquals(height1, cleanAccessibleBounds.bottom.value, 1f)
+
+        // 2. Default ThemedModalDialog (applySafeAreaInsets = false, applyImePadding = false) stays full-bleed.
+        composeRule.runOnUiThread { mode = "themed_modal_default" }
+        composeRule.waitForIdle()
+        val themedDecor = ShadowDialog.getLatestDialog()?.window?.decorView ?: hostView
+        val density2 = themedDecor.resources.displayMetrics.density
+        val width2 = themedDecor.width / density2
+        val height2 = themedDecor.height / density2
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = themedDecor,
+                captionTop = (44f * density2).toInt(),
+                navBottom = (48f * density2).toInt(),
+                cutoutLeft = (36f * density2).toInt(),
+                cutoutRight = (28f * density2).toInt(),
+                imeBottom = (180f * density2).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val cleanThemedBounds = composeRule
+            .onNodeWithTag("clean_themed_modal_content")
+            .getUnclippedBoundsInRoot()
+        assertEquals(0f, cleanThemedBounds.top.value, 1f)
+        assertEquals(0f, cleanThemedBounds.left.value, 1f)
+        assertEquals(width2, cleanThemedBounds.right.value, 1f)
+        assertEquals(height2, cleanThemedBounds.bottom.value, 1f)
+
+        // 3. Keypad mode with ModalSoftKeyBar does not double-stack bottom navBar inset.
+        composeRule.runOnUiThread { mode = "accessible_keypad_safe_area" }
+        composeRule.waitForIdle()
+        val keypadDecor = ShadowDialog.getLatestDialog()?.window?.decorView ?: hostView
+        val density3 = keypadDecor.resources.displayMetrics.density
+        val width3 = keypadDecor.width / density3
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = keypadDecor,
+                captionTop = (44f * density3).toInt(),
+                navBottom = (48f * density3).toInt(),
+                cutoutLeft = (36f * density3).toInt(),
+                cutoutRight = (28f * density3).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val keypadContentBounds = composeRule
+            .onNodeWithTag("keypad_safe_area_content")
+            .getUnclippedBoundsInRoot()
+        val softKeyBarBounds = composeRule
+            .onNodeWithTag("modal_soft_key_bar")
+            .getUnclippedBoundsInRoot()
+        assertEquals(44f, keypadContentBounds.top.value, 2f)
+        assertEquals(36f, keypadContentBounds.left.value, 2f)
+        assertEquals(width3 - 28f, keypadContentBounds.right.value, 2f)
+        assertEquals(
+            "Content bottom (${keypadContentBounds.bottom}) must meet ModalSoftKeyBar top (${softKeyBarBounds.top}) without double-stacking navBar",
+            softKeyBarBounds.top.value,
+            keypadContentBounds.bottom.value,
+            2f,
+        )
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -653,6 +654,8 @@ fun ThemedModalDialog(
     softKeyRight: SoftKeyAction? = null,
     registerSoftKeys: Boolean = true,
     showSoftKeyBar: Boolean = true,
+    applySafeAreaInsets: Boolean = false,
+    applyImePadding: Boolean = false,
     content: @Composable (dismiss: () -> Unit) -> Unit,
 ) {
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
@@ -756,6 +759,18 @@ fun ThemedModalDialog(
                     keyDispatchModifier
                 }
                 val dialogBody: @Composable () -> Unit = {
+                    val safeAreaModifier = when {
+                        !applySafeAreaInsets -> Modifier
+
+                        renderSoftKeyBar -> Modifier.safeAreaChromePadding(
+                            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                        )
+
+                        else -> Modifier.safeAreaChromePadding()
+                    }
+                    val insetModifier = safeAreaModifier.then(
+                        if (applyImePadding) Modifier.imePadding() else Modifier,
+                    )
                     if (hingeSafe) {
                         HingeSafeModalFrame(
                             paneContentAlignment = paneContentAlignment,
@@ -772,17 +787,23 @@ fun ThemedModalDialog(
                             paneTestTag = paneTestTag,
                         ) { safePane ->
                             Box(
-                                modifier = if (safePane.isConstrained && properties.dismissOnClickOutside) {
-                                    Modifier.pointerInput(Unit) {
-                                        // ui-audio-quiet: consumes interior dialog taps so backdrop scrim does not dismiss
-                                        detectTapGestures {}
-                                    }
-                                } else {
-                                    Modifier
-                                },
+                                modifier = insetModifier.then(
+                                    if (safePane.isConstrained && properties.dismissOnClickOutside) {
+                                        Modifier.pointerInput(Unit) {
+                                            // ui-audio-quiet: consumes interior dialog taps so backdrop scrim does not dismiss
+                                            detectTapGestures {}
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                             ) {
                                 content(handleDismiss)
                             }
+                        }
+                    } else if (applySafeAreaInsets || applyImePadding) {
+                        Box(modifier = insetModifier) {
+                            content(handleDismiss)
                         }
                     } else {
                         content(handleDismiss)
