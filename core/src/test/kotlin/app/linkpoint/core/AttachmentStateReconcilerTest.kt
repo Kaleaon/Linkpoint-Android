@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -25,13 +26,11 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -274,7 +273,7 @@ class AttachmentStateReconcilerTest {
         val agentId = UUID.randomUUID()
         TestSim(agentId).use { sim1 ->
             TestSim(agentId).use { sim2 ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val session = createTestViewerSession(noopHttp(), scope)
                 try {
                     session.connect(buildLogin(sim1, rootId, cofId))
@@ -400,7 +399,7 @@ class AttachmentStateReconcilerTest {
         val agentId = UUID.randomUUID()
         TestSim(agentId).use { sim1 ->
             TestSim(agentId).use { sim2 ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val session = createTestViewerSession(noopHttp(), scope)
                 session.regionTransitionAttachmentGraceMs = 150L
                 try {
@@ -460,7 +459,7 @@ class AttachmentStateReconcilerTest {
         val agentId = UUID.randomUUID()
         TestSim(agentId).use { sim1 ->
             TestSim(agentId).use { sim2 ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val session = createTestViewerSession(noopHttp(), scope)
                 session.regionTransitionAttachmentGraceMs = 30_000L
                 try {
@@ -610,7 +609,7 @@ class AttachmentStateReconcilerTest {
         val agentId = UUID.randomUUID()
         TestSim(agentId).use { sim1 ->
             TestSim(agentId).use { sim2 ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val session = createTestViewerSession(noopHttp(), scope)
                 session.regionTransitionAttachmentGraceMs = 200L
                 try {
@@ -799,7 +798,7 @@ class AttachmentStateReconcilerTest {
 
         val agentId = UUID.randomUUID()
         TestSim(agentId).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
@@ -885,7 +884,7 @@ class AttachmentStateReconcilerTest {
 
         val agentId = UUID.randomUUID()
         TestSim(agentId).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(
@@ -958,7 +957,7 @@ class AttachmentStateReconcilerTest {
 
         val agentId = UUID.randomUUID()
         TestSim(agentId).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(
@@ -1136,7 +1135,7 @@ class AttachmentStateReconcilerTest {
         }
 
         TestSim(agentId).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(
@@ -1288,7 +1287,7 @@ class AttachmentStateReconcilerTest {
         }
 
         TestSim(agentId).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
@@ -1400,7 +1399,7 @@ class AttachmentStateReconcilerTest {
 
         TestSim(agentId).use { sim1 ->
             TestSim(agentId).use { sim2 ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.regionTransitionAttachmentGraceMs = 30_000L
                 try {
@@ -1657,7 +1656,7 @@ class AttachmentStateReconcilerTest {
         }
 
         TestSim(agentId).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             val handoffGate = kotlinx.coroutines.CompletableDeferred<Unit>()
             try {
@@ -1815,7 +1814,7 @@ class AttachmentStateReconcilerTest {
 
         TestSim(agentId).use { sim1 ->
             TestSim(agentId).use { sim2 ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.regionTransitionAttachmentGraceMs = 30_000L
                 try {
@@ -2055,7 +2054,7 @@ class AttachmentStateReconcilerTest {
         }
 
         TestSim(agentId).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
@@ -2636,7 +2635,7 @@ class AttachmentStateReconcilerTest {
     }
 
     @Test
-    fun `scripted detach after confirmation during active region transition prunes worn state releases RLVa locks and deletes COF link at finalization`() = runBlocking {
+    fun `scripted detach after confirmation during active region transition prunes worn state and releases locks but preserves COF links`() = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val detachedItemId = UUID.randomUUID()
@@ -2653,7 +2652,6 @@ class AttachmentStateReconcilerTest {
         val detachedChildLocalId = 202L
         val keptRootLocalId = 203L
         val deletedCofItemIds = CopyOnWriteArrayList<UUID>()
-        val deletedDetachedLink = CompletableDeferred<UUID>()
 
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
@@ -2684,9 +2682,6 @@ class AttachmentStateReconcilerTest {
                 method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
                     val itemId = UUID.fromString(url.substringAfter("/ais/item/").substringBefore('?'))
                     deletedCofItemIds += itemId
-                    if (itemId == detachedCofLinkId) {
-                        val _ = deletedDetachedLink.complete(itemId)
-                    }
                     HttpResponse(200, ByteArray(0))
                 }
 
@@ -2847,11 +2842,52 @@ class AttachmentStateReconcilerTest {
                     val _ = session.rlvaRestrictions.awaitState(what = "detached item root and child RLVa locks released at finalization") {
                         session.rlva.canFly() && session.rlva.canTeleportLandmark()
                     }
-                    val deletedId = withTimeout(5_000L) { deletedDetachedLink.await() }
-                    assertEquals(detachedCofLinkId, deletedId)
-                    assertFalse("Kept item COF link must not be deleted", keptCofLinkId in deletedCofItemIds)
+                    // Wait for a later simulator event, then cross the COF mutation lock
+                    // so any earlier queued cleanup would have completed before assertions.
+                    sim2.inject(
+                        Outgoing(
+                            Msg.ObjectUpdate,
+                            encodeFullObjectUpdate(
+                                localId = sentinelLocalId + 1,
+                                fullId = UUID.randomUUID(),
+                                parentId = 0L,
+                                stateByte = 0,
+                                nameValue = "",
+                                pcode = PCode.PRIM,
+                            ),
+                            true,
+                        ),
+                    )
+                    session.scene.awaitSceneValue(what = "packet after transition finalization") {
+                        if (it.get(sentinelLocalId + 1) != null) Unit else null
+                    }
+                    session.appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {}
+                    assertTrue("Transition must not delete either COF link: $deletedCofItemIds", deletedCofItemIds.isEmpty())
+                    assertTrue(session.inventory.value.items[cofId].orEmpty().any { it.id == detachedCofLinkId })
+                    assertTrue(session.inventory.value.items[cofId].orEmpty().any { it.id == keptCofLinkId })
                     assertFalse("Detached item must not remain worn", detachedItemId in session.wornAttachmentIds.value)
                     assertTrue("Kept item must remain worn", keptItemId in session.wornAttachmentIds.value)
+
+                    // A legitimate reattach after finalization must keep its original COF link.
+                    sim2.inject(
+                        Outgoing(
+                            Msg.ObjectUpdate,
+                            encodeFullAttachmentUpdate(
+                                localId = detachedRootLocalId,
+                                fullId = UUID.randomUUID(),
+                                parentId = selfLocalId,
+                                stateByte = encodeAttachmentState(5),
+                                nameValue = "AttachItemID STRING RW SV $detachedItemId",
+                            ),
+                            true,
+                        ),
+                    )
+                    val _ = session.wornAttachmentIds.awaitState(what = "detached item genuinely reattached") {
+                        detachedItemId in it && keptItemId in it
+                    }
+                    session.appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {}
+                    assertTrue(deletedCofItemIds.isEmpty())
+                    assertTrue(session.inventory.value.items[cofId].orEmpty().any { it.id == detachedCofLinkId })
                 } finally {
                     session.logout()
                     scope.cancel()
@@ -2861,7 +2897,7 @@ class AttachmentStateReconcilerTest {
     }
 
     @Test
-    fun `reconciler deferred transition detach clears on AvatarAppearance re-confirmation and only deletes COF for explicit detaches on timeout`() {
+    fun `reconciler deferred transition detach clears on AvatarAppearance re-confirmation and records only explicit detach candidates`() {
         val reconciler = AttachmentStateReconciler()
         val scene = SceneStore()
         val selfId = UUID.randomUUID()
@@ -2940,21 +2976,436 @@ class AttachmentStateReconcilerTest {
         assertFalse(reconfirmedItemId in result.prunedItemIds)
         assertFalse(reconfirmedRootFullId in result.rlvaReleaseIds)
         assertFalse(reconfirmedChildFullId in result.rlvaReleaseIds)
-        assertFalse(reconfirmedItemId in result.cofRemovalItemIds)
+        assertFalse(reconfirmedItemId in result.deferredCofRemovalCandidates)
 
-        // Explicitly detached item is pruned, releases root + child RLVa locks, and requests COF link removal.
+        // Explicitly detached item is pruned, releases root + child RLVa locks, and records a deferred candidate (not permission to mutate COF).
         assertFalse(detachedItemId in reconciler.wornAttachmentIds.value)
         assertTrue(detachedItemId in result.prunedItemIds)
         assertTrue(detachedItemId in result.rlvaReleaseIds)
         assertTrue(detachedRootFullId in result.rlvaReleaseIds)
         assertTrue(detachedChildFullId in result.rlvaReleaseIds)
-        assertTrue(detachedItemId in result.cofRemovalItemIds)
+        assertTrue(detachedItemId in result.deferredCofRemovalCandidates)
 
-        // Unconfirmed timeout item without explicit Detached event is pruned and releases RLVa locks, but does NOT delete COF link.
+        // Unconfirmed timeout item without explicit Detached event is pruned and releases RLVa locks, but is NOT a deferred COF removal candidate.
         assertFalse(unconfirmedTimeoutItemId in reconciler.wornAttachmentIds.value)
         assertTrue(unconfirmedTimeoutItemId in result.prunedItemIds)
         assertTrue(unconfirmedRootFullId in result.rlvaReleaseIds)
-        assertFalse(unconfirmedTimeoutItemId in result.cofRemovalItemIds)
+        assertFalse(unconfirmedTimeoutItemId in result.deferredCofRemovalCandidates)
+        assertEquals(epoch, result.completedEpoch)
+        assertTrue(reconciler.isCurrentCompletedTransition(epoch))
+
+        val newerEpoch = reconciler.beginRegionTransition(scene, selfId) { it }
+        assertFalse(reconciler.isCurrentCompletedTransition(epoch))
+        val newerResult = reconciler.onTransitionGraceTimeout(newerEpoch, scene, selfId) { it }
+        assertEquals(newerEpoch, newerResult.completedEpoch)
+        assertTrue(reconciler.isCurrentCompletedTransition(newerEpoch))
+        reconciler.clearAll()
+        assertFalse(reconciler.isCurrentCompletedTransition(newerEpoch))
+    }
+
+    @Test
+    fun `abortRegionTransition clears matching active transition without pruning prior worn items and ignores mismatched epochs`() {
+        val reconciler = AttachmentStateReconciler()
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val selfLocalId = 10L
+        val itemA = UUID.randomUUID()
+        val itemB = UUID.randomUUID()
+
+        scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+        reconciler.onSimulatorAttached(itemA, UUID.randomUUID(), 5) { it }
+        reconciler.onSimulatorAttached(itemB, UUID.randomUUID(), 6) { it }
+
+        val epoch = reconciler.beginRegionTransition(scene, selfId) { it }
+        assertTrue(reconciler.hasActiveRegionTransition())
+        assertTrue(reconciler.regionTransitionActive.value)
+
+        // Mismatched epoch must not clear the active transition.
+        assertFalse(reconciler.abortRegionTransition(epoch + 99L))
+        assertTrue(reconciler.hasActiveRegionTransition())
+        assertTrue(reconciler.regionTransitionActive.value)
+
+        // Matching epoch clears transition state without pruning worn items or fallback points.
+        assertTrue(reconciler.abortRegionTransition(epoch))
+        assertFalse(reconciler.hasActiveRegionTransition())
+        assertFalse(reconciler.regionTransitionActive.value)
+        assertTrue(itemA in reconciler.wornAttachmentIds.value)
+        assertTrue(itemB in reconciler.wornAttachmentIds.value)
+        assertEquals(5, reconciler.resolvePointId(itemA, scene, selfId))
+        assertEquals(6, reconciler.resolvePointId(itemB, scene, selfId))
+
+        // Second abort on an already-cleared transition is a safe no-op.
+        assertFalse(reconciler.abortRegionTransition(epoch))
+    }
+
+    @Test
+    fun `deferred COF removal queue survives beginRegionTransition, cancels on re-attach or appearance confirmation, and clears on clearAll`() {
+        val reconciler = AttachmentStateReconciler()
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val selfLocalId = 10L
+        val reattachedLocalId = UUID.randomUUID()
+        val reattachedBatchId = UUID.randomUUID()
+        val reattachedSimId = UUID.randomUUID()
+        val reconfirmedAppearanceId = UUID.randomUUID()
+        val survivingRemovalId = UUID.randomUUID()
+
+        scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+        reconciler.enqueueDeferredCofRemovals(
+            listOf(
+                reattachedLocalId,
+                reattachedBatchId,
+                reattachedSimId,
+                reconfirmedAppearanceId,
+                survivingRemovalId,
+                Messages.NULL_UUID,
+            ),
+        )
+        assertTrue(reconciler.hasPendingDeferredCofRemovals())
+
+        // A back-to-back region transition must preserve queued deferred COF removals.
+        val _ = reconciler.beginRegionTransition(scene, selfId) { it }
+        assertTrue(reconciler.hasPendingDeferredCofRemovals())
+
+        reconciler.recordAttach(listOf(reattachedLocalId), attachmentPt = 5)
+        reconciler.recordBatchPendingAttach(listOf(reattachedBatchId), scene = scene, selfId = selfId)
+        reconciler.onSimulatorAttached(reattachedSimId, UUID.randomUUID(), 6) { it }
+        val _ = reconciler.onAvatarAppearanceAttachments(
+            attachments = listOf(reconfirmedAppearanceId to 7),
+            scene = scene,
+            selfId = selfId,
+            expandIds = { it },
+        )
+
+        // Only the item that was never re-attached or re-confirmed remains queued.
+        assertEquals(setOf(survivingRemovalId), reconciler.drainDeferredCofRemovals())
+        assertFalse(reconciler.hasPendingDeferredCofRemovals())
+        assertTrue(reconciler.drainDeferredCofRemovals().isEmpty())
+
+        // clearAll drops any queued deferred COF removals on disconnect/teardown.
+        reconciler.enqueueDeferredCofRemovals(listOf(survivingRemovalId))
+        assertTrue(reconciler.hasPendingDeferredCofRemovals())
+        reconciler.clearAll()
+        assertFalse(reconciler.hasPendingDeferredCofRemovals())
+        assertTrue(reconciler.drainDeferredCofRemovals().isEmpty())
+    }
+
+    @Test
+    fun `deferred COF removal queued while blocked survives a second region transition and flushes once settled`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val detachedItemId = UUID.randomUUID()
+        val detachedCofLinkId = UUID.randomUUID()
+        val keptItemId = UUID.randomUUID()
+        val keptCofLinkId = UUID.randomUUID()
+        val agentId = UUID.randomUUID()
+        val selfLocalId = 100L
+        val detachedRootLocalId = 201L
+        val keptRootLocalId = 202L
+        val deletedCofItemIds = CopyOnWriteArrayList<UUID>()
+        val deletedDetachedLink = CompletableDeferred<UUID>()
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                url == "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                )
+
+                method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
+                    val itemId = UUID.fromString(url.substringAfter("/ais/item/").substringBefore('?'))
+                    deletedCofItemIds += itemId
+                    if (itemId == detachedCofLinkId) {
+                        val _ = deletedDetachedLink.complete(itemId)
+                    }
+                    HttpResponse(200, ByteArray(0))
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        TestSim(agentId).use { sim1 ->
+            TestSim(agentId).use { sim2 ->
+                TestSim(agentId).use { sim3 ->
+                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+                    val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                    session.regionTransitionAttachmentGraceMs = 30_000L
+                    try {
+                        session.connect(buildLogin(sim1, rootId, cofId))
+                        val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                        val detachedItem = InventoryItem(detachedItemId, rootId, "Detached Attachment", 6, 6, "", UUID.randomUUID())
+                        val detachedCofLink = InventoryItem(detachedCofLinkId, cofId, "Detached Attachment", ViewerSession.AT_LINK, 6, "", detachedItemId)
+                        val keptItem = InventoryItem(keptItemId, rootId, "Kept Attachment", 6, 6, "", UUID.randomUUID())
+                        val keptCofLink = InventoryItem(keptCofLinkId, cofId, "Kept Attachment", ViewerSession.AT_LINK, 6, "", keptItemId)
+                        setInventory(
+                            session,
+                            items = mapOf(
+                                rootId to listOf(detachedItem, keptItem),
+                                cofId to listOf(detachedCofLink, keptCofLink),
+                            ),
+                            loaded = setOf(rootId, cofId),
+                        )
+
+                        // Wear both items on sim1.
+                        sim1.inject(Outgoing(Msg.ObjectUpdate, encodeFullAvatarUpdate(localId = selfLocalId, fullId = agentId), true))
+                        sim1.inject(
+                            Outgoing(
+                                Msg.ObjectUpdate,
+                                encodeFullAttachmentUpdate(
+                                    localId = detachedRootLocalId,
+                                    fullId = UUID.randomUUID(),
+                                    parentId = selfLocalId,
+                                    stateByte = encodeAttachmentState(5),
+                                    nameValue = "AttachItemID STRING RW SV $detachedItemId",
+                                ),
+                                true,
+                            ),
+                        )
+                        sim1.inject(
+                            Outgoing(
+                                Msg.ObjectUpdate,
+                                encodeFullAttachmentUpdate(
+                                    localId = keptRootLocalId,
+                                    fullId = UUID.randomUUID(),
+                                    parentId = selfLocalId,
+                                    stateByte = encodeAttachmentState(6),
+                                    nameValue = "AttachItemID STRING RW SV $keptItemId",
+                                ),
+                                true,
+                            ),
+                        )
+                        val _ = session.wornAttachmentIds.awaitState(what = "both items worn on sim1") {
+                            detachedItemId in it && keptItemId in it
+                        }
+
+                        // Enter sim2, confirm both attachments, and detach detachedItemId during grace window.
+                        session.enterSimulator(
+                            ip = "127.0.0.1",
+                            port = sim2.socket.localPort,
+                            seedCapability = "https://sim.test/seed",
+                            startCapabilities = true,
+                        )
+                        val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap on sim2") { it["InventoryAPIv3"] != null }
+                        sim2.inject(Outgoing(Msg.ObjectUpdate, encodeFullAvatarUpdate(localId = selfLocalId, fullId = agentId), true))
+                        sim2.inject(
+                            Outgoing(
+                                Msg.ObjectUpdate,
+                                encodeFullAttachmentUpdate(
+                                    localId = detachedRootLocalId,
+                                    fullId = UUID.randomUUID(),
+                                    parentId = selfLocalId,
+                                    stateByte = encodeAttachmentState(5),
+                                    nameValue = "AttachItemID STRING RW SV $detachedItemId",
+                                ),
+                                true,
+                            ),
+                        )
+                        sim2.inject(
+                            Outgoing(
+                                Msg.ObjectUpdate,
+                                encodeFullAttachmentUpdate(
+                                    localId = keptRootLocalId,
+                                    fullId = UUID.randomUUID(),
+                                    parentId = selfLocalId,
+                                    stateByte = encodeAttachmentState(6),
+                                    nameValue = "AttachItemID STRING RW SV $keptItemId",
+                                ),
+                                true,
+                            ),
+                        )
+                        session.scene.awaitSceneValue(what = "sim2 attachments present") { scene ->
+                            if (scene.get(detachedRootLocalId) != null && scene.get(keptRootLocalId) != null) Unit else null
+                        }
+
+                        val sentinelLocalId = 909L
+                        sim2.inject(Outgoing(Msg.KillObject, WireWriter().u8(1).u32(detachedRootLocalId).toByteArray(), true))
+                        sim2.inject(
+                            Outgoing(
+                                Msg.ObjectUpdate,
+                                encodeFullObjectUpdate(
+                                    localId = sentinelLocalId,
+                                    fullId = UUID.randomUUID(),
+                                    parentId = 0L,
+                                    stateByte = 0,
+                                    nameValue = "",
+                                    pcode = PCode.PRIM,
+                                ),
+                                true,
+                            ),
+                        )
+                        session.scene.awaitSceneValue(what = "detached root removed on sim2") {
+                            if (it.get(detachedRootLocalId) == null && it.get(sentinelLocalId) != null) Unit else null
+                        }
+
+                        // Simulate a second teleport starting just as sim2's transition finalizes, blocking COF mutation.
+                        session.teleportProtocolStage = TeleportProtocolStage.AWAITING_TELEPORT_START
+                        sim2.inject(encodeAvatarAppearance(avatarId = agentId, cofVersion = 2, attachments = listOf(keptItemId to 6)))
+                        val _ = session.attachmentStateReconciler.regionTransitionActive.awaitState(what = "sim2 transition finalized") { !it }
+                        val _ = session.wornAttachmentIds.awaitState(what = "detached item pruned on sim2") {
+                            detachedItemId !in it && keptItemId in it
+                        }
+
+                        // COF deletion must be queued rather than discarded while blocked.
+                        assertTrue("COF deletion must stay blocked during teleport stage", deletedCofItemIds.isEmpty())
+                        assertTrue("Deferred COF removal must be queued", session.attachmentStateReconciler.hasPendingDeferredCofRemovals())
+
+                        // Back-to-back teleport to sim3 preserves queued deferred COF removal and flushes once sim3 settles.
+                        session.enterSimulator(
+                            ip = "127.0.0.1",
+                            port = sim3.socket.localPort,
+                            seedCapability = "https://sim.test/seed",
+                            startCapabilities = true,
+                        )
+                        session.teleportProtocolStage = TeleportProtocolStage.IDLE
+                        val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap on sim3") { it["InventoryAPIv3"] != null }
+                        assertTrue("Deferred COF removal must survive second beginRegionTransition", session.attachmentStateReconciler.hasPendingDeferredCofRemovals())
+
+                        sim3.inject(Outgoing(Msg.ObjectUpdate, encodeFullAvatarUpdate(localId = selfLocalId, fullId = agentId), true))
+                        sim3.inject(
+                            Outgoing(
+                                Msg.ObjectUpdate,
+                                encodeFullAttachmentUpdate(
+                                    localId = keptRootLocalId,
+                                    fullId = UUID.randomUUID(),
+                                    parentId = selfLocalId,
+                                    stateByte = encodeAttachmentState(6),
+                                    nameValue = "AttachItemID STRING RW SV $keptItemId",
+                                ),
+                                true,
+                            ),
+                        )
+                        session.scene.awaitSceneValue(what = "sim3 kept attachment present") { scene ->
+                            if (scene.get(keptRootLocalId) != null) Unit else null
+                        }
+                        sim3.inject(encodeAvatarAppearance(avatarId = agentId, cofVersion = 3, attachments = listOf(keptItemId to 6)))
+                        val _ = session.attachmentStateReconciler.regionTransitionActive.awaitState(what = "sim3 transition finalized") { !it }
+
+                        val deletedId = withTimeout(5_000L) { deletedDetachedLink.await() }
+                        assertEquals(detachedCofLinkId, deletedId)
+                        assertFalse("Kept item COF link must not be deleted", keptCofLinkId in deletedCofItemIds)
+                        assertFalse(session.attachmentStateReconciler.hasPendingDeferredCofRemovals())
+                    } finally {
+                        session.logout()
+                        scope.cancel()
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `re-attaching a queued deferred COF removal item before flush cancels its COF link deletion`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val reattachedItemId = UUID.randomUUID()
+        val reattachedCofLinkId = UUID.randomUUID()
+        val agentId = UUID.randomUUID()
+        val selfLocalId = 100L
+        val deletedCofItemIds = CopyOnWriteArrayList<UUID>()
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                url == "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                )
+
+                method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
+                    deletedCofItemIds += UUID.fromString(url.substringAfter("/ais/item/").substringBefore('?'))
+                    HttpResponse(200, ByteArray(0))
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        TestSim(agentId).use { sim1 ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(buildLogin(sim1, rootId, cofId))
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                val item = InventoryItem(reattachedItemId, rootId, "Reattached Item", 6, 6, "", UUID.randomUUID())
+                val cofLink = InventoryItem(reattachedCofLinkId, cofId, "Reattached Item", ViewerSession.AT_LINK, 6, "", reattachedItemId)
+                setInventory(
+                    session,
+                    items = mapOf(
+                        rootId to listOf(item),
+                        cofId to listOf(cofLink),
+                    ),
+                    loaded = setOf(rootId, cofId),
+                )
+                sim1.inject(Outgoing(Msg.ObjectUpdate, encodeFullAvatarUpdate(localId = selfLocalId, fullId = agentId), true))
+                session.scene.awaitSceneValue(what = "self avatar present") { it.get(selfLocalId) }
+                sim1.inject(encodeAvatarAppearance(avatarId = agentId, cofVersion = 1, attachments = emptyList()))
+                val _ = session.attachmentStateReconciler.regionTransitionActive.awaitState(what = "initial transition finalized") { !it }
+
+                // Block COF mutation via RECONNECTING state and apply a finalized transition outcome with a COF removal.
+                session._state.value = ConnectionState.RECONNECTING
+                session.applyTransitionReconcileOutcome(
+                    AttachmentStateReconciler.TransitionReconcileResult(
+                        completed = true,
+                        prunedItemIds = setOf(reattachedItemId),
+                        cofRemovalItemIds = setOf(reattachedItemId),
+                    ),
+                )
+                assertTrue(session.attachmentStateReconciler.hasPendingDeferredCofRemovals())
+                assertTrue(deletedCofItemIds.isEmpty())
+
+                // Re-attach the item before the session returns to CONNECTED and flushes.
+                session.attachmentStateReconciler.recordAttach(listOf(reattachedItemId), attachmentPt = 5)
+                assertFalse(session.attachmentStateReconciler.hasPendingDeferredCofRemovals())
+
+                // Even if an alias were still queued, flushDeferredCofRemovals skips currently worn items.
+                session.attachmentStateReconciler.enqueueDeferredCofRemovals(listOf(reattachedItemId))
+                session._state.value = ConnectionState.CONNECTED
+                session.flushDeferredCofRemovals()
+                assertFalse(session.attachmentStateReconciler.hasPendingDeferredCofRemovals())
+                assertTrue("Re-attached item COF link must not be deleted", deletedCofItemIds.isEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
     }
 
     // ---- Test helpers ------------------------------------------------------------------------------

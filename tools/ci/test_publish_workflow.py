@@ -1138,9 +1138,9 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertEqual(out["ci_run_id"], "")
         self.assertIn("Proceeding (scheduled verify fallback)", summary)
 
-    def test_check_changes_candidate_revalidation_query_failure_falls_back_to_verify(self) -> None:
+    def test_check_changes_fails_closed_when_head_ci_query_fails(self) -> None:
         head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-        proc, out, summary = self._run_check_changes_with_workflow_runs(
+        proc, out, _summary = self._run_check_changes_with_workflow_runs(
             workflow_runs={
                 "ci.yml": [
                     {"id": 1001, "head_sha": head_sha, "head_branch": "main", "event": "push",
@@ -1149,11 +1149,8 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             },
             extra_state={"fail_next_ci_head_sha_queries": 1},
         )
-        self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
-        self.assertEqual(out["verification_mode"], "reusable-verify")
-        self.assertEqual(out["ci_run_id"], "")
-        self.assertIn("Could not revalidate candidate green commit", proc.stdout)
-        self.assertIn("Proceeding (scheduled verify fallback)", summary)
+        self.assertNotEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
+        self.assertEqual(out, {})
 
     def test_check_changes_falls_back_to_reusable_verify_when_ci_is_active_cancelled_or_missing(self) -> None:
         head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -1233,10 +1230,8 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
                 self.assertIn("Blocked (failed)", summary)
                 self.assertIn(str(prior_run["id"]), summary)
 
-    def test_check_changes_status_success_finds_green_run_past_100_cancelled_runs(self) -> None:
+    def test_check_changes_head_sha_query_ignores_cancelled_runs_on_other_commits(self) -> None:
         head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-        verified_sha = "1111111111111111111111111111111111111111"
-        prev_sha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
         cancelled_runs = [
             {
                 "id": 5000 + idx,
@@ -1249,9 +1244,9 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             }
             for idx in range(1, 121)
         ]
-        older_green_run = {
+        head_green_run = {
             "id": 4999,
-            "head_sha": verified_sha,
+            "head_sha": head_sha,
             "head_branch": "main",
             "event": "push",
             "status": "completed",
@@ -1259,22 +1254,15 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             "created_at": "2026-12-23T01:00:00Z",
         }
         proc, out, summary = self._run_check_changes_with_workflow_runs(
-            extra_compare={
-                f"{verified_sha}...{head_sha}": {"status": "ahead", "files": []},
-                f"{prev_sha}...{verified_sha}": {
-                    "status": "ahead",
-                    "files": [{"filename": "app/src/main/kotlin/MainActivity.kt"}],
-                },
-            },
-            workflow_runs={"ci.yml": cancelled_runs + [older_green_run]},
+            workflow_runs={"ci.yml": cancelled_runs + [head_green_run]},
         )
         self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
         self.assertEqual(out["should_publish"], "true")
-        self.assertEqual(out["target_sha"], verified_sha)
+        self.assertEqual(out["target_sha"], head_sha)
         self.assertEqual(out["verification_mode"], "ci-run")
         self.assertEqual(out["ci_run_id"], "4999")
-        self.assertIn("Proceeding (promoting verified commit)", summary)
-        self.assertIn(verified_sha, summary)
+        self.assertIn("Proceeding (promoting main HEAD)", summary)
+        self.assertIn(head_sha, summary)
         self.assertIn("4999", summary)
 
     def test_check_changes_ignores_non_ancestor_green_commit_and_falls_back_to_reusable_verify(self) -> None:
@@ -1353,10 +1341,11 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
                 self.assertIn(str(prior_run["id"]), summary)
                 self.assertIn("1003", summary)
 
-    def test_check_changes_promotes_older_verified_commit_when_head_unverified(self) -> None:
+    def test_check_changes_never_promotes_older_verified_commit_when_head_unverified_or_failed(self) -> None:
         head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         verified_sha = "1111111111111111111111111111111111111111"
         prev_sha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        # When HEAD is in_progress (no failed CI), ignore older green ancestor and fall back to reusable-verify on HEAD.
         proc, out, summary = self._run_check_changes_with_workflow_runs(
             commit_history=[head_sha, verified_sha, prev_sha],
             extra_compare={
@@ -1391,12 +1380,49 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
         self.assertEqual(out["should_publish"], "true")
-        self.assertEqual(out["target_sha"], verified_sha)
-        self.assertEqual(out["verification_mode"], "ci-run")
-        self.assertEqual(out["ci_run_id"], "1050")
-        self.assertIn("Proceeding (promoting verified commit)", summary)
-        self.assertIn(verified_sha, summary)
-        self.assertIn("1050", summary)
+        self.assertEqual(out["target_sha"], head_sha)
+        self.assertEqual(out["verification_mode"], "reusable-verify")
+        self.assertEqual(out["ci_run_id"], "")
+        self.assertIn("Proceeding (scheduled verify fallback)", summary)
+        self.assertIn(head_sha, summary)
+
+        # When HEAD has a completed failed ci.yml run, fail loud even if an older ancestor was green.
+        proc_fail, out_fail, summary_fail = self._run_check_changes_with_workflow_runs(
+            commit_history=[head_sha, verified_sha, prev_sha],
+            extra_compare={
+                f"{verified_sha}...{head_sha}": {"status": "ahead", "files": []},
+                f"{prev_sha}...{verified_sha}": {
+                    "status": "ahead",
+                    "files": [{"filename": "core/src/main/kotlin/World.kt"}],
+                },
+            },
+            workflow_runs={
+                "ci.yml": [
+                    {
+                        "id": 1050,
+                        "head_sha": verified_sha,
+                        "head_branch": "main",
+                        "event": "push",
+                        "status": "completed",
+                        "conclusion": "success",
+                        "created_at": "2026-12-23T01:00:00Z",
+                    },
+                    {
+                        "id": 1052,
+                        "head_sha": head_sha,
+                        "head_branch": "main",
+                        "event": "push",
+                        "status": "completed",
+                        "conclusion": "failure",
+                        "created_at": "2026-12-23T02:00:00Z",
+                    },
+                ],
+            },
+        )
+        self.assertNotEqual(proc_fail.returncode, 0, msg=f"{proc_fail.stdout}\n{proc_fail.stderr}")
+        self.assertEqual(out_fail, {})
+        self.assertIn("Blocked (failed)", summary_fail)
+        self.assertIn("1052", summary_fail)
 
     def test_check_changes_fails_loud_when_older_green_commit_is_docs_only(self) -> None:
         head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -1665,7 +1691,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         env = base_env.copy()
         env.update({
             "EVENT_NAME": "schedule",
-            "HEAD_SHA": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "HEAD_SHA": target_sha,
             "TARGET_SHA": target_sha,
             "VERIFICATION_MODE": "ci-run",
             "CI_RUN_ID": "5555",
@@ -1677,17 +1703,18 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertEqual(out["verification_mode"], "ci-run")
         self.assertEqual(out["ci_run_id"], "5555")
 
-        # Negative cases: wrong path, wrong branch, PR event, wrong SHA, failed conclusion, missing/failed Verify Gate job.
+        # Negative cases: HEAD_SHA != TARGET_SHA, wrong path, wrong branch, PR event, wrong SHA, failed conclusion, missing/failed Verify Gate job.
         bad_cases = (
-            ("wrong_path", dict(valid_run, path=".github/workflows/other.yml"), valid_jobs),
-            ("wrong_branch", dict(valid_run, head_branch="feature"), valid_jobs),
-            ("pr_event", dict(valid_run, event="pull_request"), valid_jobs),
-            ("sha_mismatch", dict(valid_run, head_sha="2" * 40), valid_jobs),
-            ("failed_run", dict(valid_run, conclusion="failure"), valid_jobs),
-            ("missing_gate_job", valid_run, [{"name": "verify / Preflight & Repo Guardrails", "status": "completed", "conclusion": "success"}]),
-            ("failed_gate_job", valid_run, [{"name": "verify / Verify Gate", "status": "completed", "conclusion": "failure"}]),
+            ("head_sha_mismatch", valid_run, valid_jobs, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+            ("wrong_path", dict(valid_run, path=".github/workflows/other.yml"), valid_jobs, target_sha),
+            ("wrong_branch", dict(valid_run, head_branch="feature"), valid_jobs, target_sha),
+            ("pr_event", dict(valid_run, event="pull_request"), valid_jobs, target_sha),
+            ("sha_mismatch", dict(valid_run, head_sha="2" * 40), valid_jobs, target_sha),
+            ("failed_run", dict(valid_run, conclusion="failure"), valid_jobs, target_sha),
+            ("missing_gate_job", valid_run, [{"name": "verify / Preflight & Repo Guardrails", "status": "completed", "conclusion": "success"}], target_sha),
+            ("failed_gate_job", valid_run, [{"name": "verify / Verify Gate", "status": "completed", "conclusion": "failure"}], target_sha),
         )
-        for label, bad_run, bad_jobs in bad_cases:
+        for label, bad_run, bad_jobs, case_head_sha in bad_cases:
             with self.subTest(case=label):
                 wdir, _, benv = self._setup_workspace(
                     run_number=720,
@@ -1696,7 +1723,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
                 cenv = benv.copy()
                 cenv.update({
                     "EVENT_NAME": "schedule",
-                    "HEAD_SHA": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "HEAD_SHA": case_head_sha,
                     "TARGET_SHA": target_sha,
                     "VERIFICATION_MODE": "ci-run",
                     "CI_RUN_ID": "5555",
@@ -1784,9 +1811,51 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             ]
             self.assertEqual(len(checkout_steps), 1)
             self.assertEqual((checkout_steps[0].get("with") or {}).get("ref"), expected_ref)
-        release_steps = {s.get("name"): s for s in jobs["release"]["steps"] if isinstance(s, dict)}
+        release_steps_list = jobs["release"]["steps"]
+        release_steps = {s.get("name"): s for s in release_steps_list if isinstance(s, dict)}
         self.assertEqual(release_steps["Prepare GitHub Release notes"]["env"]["COMMIT_SHA"], expected_ref)
         self.assertEqual(release_steps["Publish GitHub Release"]["env"]["COMMIT_SHA"], expected_ref)
+
+        parity_idx = next(
+            (i for i, s in enumerate(release_steps_list) if isinstance(s, dict) and s.get("id") == "verify-slsa-parity"),
+            None,
+        )
+        attest_idx = next(
+            (
+                i
+                for i, s in enumerate(release_steps_list)
+                if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/attest-build-provenance@")
+            ),
+            None,
+        )
+        self.assertIsNotNone(parity_idx, "release job must define verify-slsa-parity step")
+        self.assertIsNotNone(attest_idx, "release job must define actions/attest-build-provenance step")
+        self.assertLess(parity_idx, attest_idx, "verify-slsa-parity must run before actions/attest-build-provenance")
+        parity_env = release_steps_list[parity_idx].get("env") or {}
+        self.assertEqual(parity_env.get("TARGET_SHA"), expected_ref)
+        self.assertEqual(parity_env.get("HEAD_SHA"), "${{ github.sha }}")
+
+    def test_release_verify_slsa_parity_step_fails_closed_on_mismatch(self) -> None:
+        head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        other_sha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        workdir, _, base_env = self._setup_workspace(run_number=722, initial_state={})
+
+        ok_env = base_env.copy()
+        ok_env.update({"TARGET_SHA": head_sha, "HEAD_SHA": head_sha})
+        ok_proc, _ = self._run_step("verify-slsa-parity", workdir, ok_env, job="release")
+        self.assertEqual(ok_proc.returncode, 0, msg=f"{ok_proc.stdout}\n{ok_proc.stderr}")
+
+        for label, target_val, head_val in (
+            ("sha_mismatch", other_sha, head_sha),
+            ("missing_target_sha", "", head_sha),
+            ("missing_head_sha", head_sha, ""),
+            ("non_hex_target_sha", "not-a-sha", head_sha),
+        ):
+            with self.subTest(case=label):
+                bad_env = base_env.copy()
+                bad_env.update({"TARGET_SHA": target_val, "HEAD_SHA": head_val})
+                bad_proc, _ = self._run_step("verify-slsa-parity", workdir, bad_env, job="release")
+                self.assertNotEqual(bad_proc.returncode, 0, msg=f"Expected failure for {label}")
 
     def test_check_changes_job_permissions_and_current_run_id_env(self) -> None:
         ruby_script = (
@@ -1906,7 +1975,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         steps = json.loads(proc.stdout)
 
         expected_sha = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
-        expected_key = "gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}"
+        expected_key = "gradle-build-cache-v2-${{ runner.os }}-app-build-${{ needs.verify.outputs.target_sha }}-${{ github.run_attempt }}"
 
         setup_gradle_steps = [
             s for s in steps
@@ -2023,7 +2092,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertEqual(gradle_step.get("id"), "build-release-apk")
         self.assertLess(gradle_idx, check_ccache_idx)
         gradle_run = str(gradle_step.get("run") or "")
-        self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", gradle_run)
+        self.assertNotIn("-Plinkpoint.ccachePath=", gradle_run)
         self.assertIn("--dependency-verification=strict", gradle_run)
 
         stats_steps = [s for s in steps if isinstance(s, dict) and "ccache -s" in str(s.get("run") or "")]
@@ -2212,6 +2281,18 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             setup_gradle_steps[0].get("with", {}).get("cache-read-only"),
             True,
             "publish.yml build-wear job must set setup-gradle cache-read-only: true",
+        )
+        wear_build_cache_restores = [
+            s for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("actions/cache/restore@")
+            and (s.get("with") or {}).get("path") == "~/.gradle/caches/build-cache-1"
+        ]
+        self.assertEqual(len(wear_build_cache_restores), 1, "Expected exactly one build-cache-1 restore step in build-wear")
+        self.assertEqual(
+            (wear_build_cache_restores[0].get("with") or {}).get("key"),
+            "gradle-build-cache-v2-${{ runner.os }}-wear-test-${{ needs.verify.outputs.target_sha }}-${{ github.run_attempt }}",
+            "publish.yml build-wear job must key build-cache-1 restore on needs.verify.outputs.target_sha",
         )
         wear_build_cache_saves = [
             s for s in steps

@@ -140,6 +140,7 @@ sealed class VisualLensActionItem {
 /** Identifies an on-device Visual Lens recognition engine that failed during a scan pass. */
 enum class VisualLensEngineFailure {
     OCR,
+    OCR_UNAVAILABLE,
     QR,
 }
 
@@ -252,6 +253,7 @@ data class VisualLensStatusNotice(
 /** Categorizes on-device translation failures for localized UI feedback without raw exception text. */
 enum class VisualLensTranslationErrorReason {
     MODEL_UNAVAILABLE,
+    LANGUAGE_DETECTION_UNAVAILABLE,
     TRANSLATION_FAILED,
 }
 

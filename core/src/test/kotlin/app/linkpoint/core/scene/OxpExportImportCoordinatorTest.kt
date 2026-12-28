@@ -84,6 +84,45 @@ class OxpExportImportCoordinatorTest {
     }
 
     @Test
+    fun `import and preflight block with RlvaEditRestricted when edit is locked despite rez allowed`() = runTest {
+        val archive = OxpArchive(
+            name = "EditLockedBuild",
+            linkset = listOf(
+                OxpPrim(linkNumber = 1, isRoot = true, name = "Root", position = Vec3(10f, 20f, 30f)),
+            ),
+            assets = emptyMap(),
+        )
+        val session = FakeOxpImportSession(selfId = creatorId)
+        session.rlvaAllowsEdit = false
+        val coordinator = OxpImportCoordinator(session, rezObjectTimeoutMs = 500L)
+
+        val directPreflight = evaluateOxpImportPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = session.parcel.value,
+            selfId = creatorId,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            rlvaAllowsEdit = false,
+            archive = archive,
+        )
+        assertFalse(directPreflight.canRez)
+        assertTrue(StudioPlanPreflightBlocker.RlvaEditRestricted in directPreflight.blockers)
+        assertFalse(StudioPlanPreflightBlocker.RlvaRezRestricted in directPreflight.blockers)
+
+        val preflight = coordinator.evaluatePreflight(archive)
+        assertFalse(preflight.canRez)
+        assertTrue(StudioPlanPreflightBlocker.RlvaEditRestricted in preflight.blockers)
+
+        val outcome = coordinator.importArchive(archive, uploadBundledAssets = true)
+        assertTrue("Expected Blocked, got $outcome", outcome is OxpImportOutcome.Blocked)
+        val blocked = outcome as OxpImportOutcome.Blocked
+        assertTrue(StudioPlanPreflightBlocker.RlvaEditRestricted in blocked.preflight.blockers)
+        assertTrue(session.uploadOrder.isEmpty())
+        assertTrue(session.rezFlags.isEmpty())
+    }
+
+    @Test
     fun `export excludes restricted textures and third-party scripts while archiving permitted linkset`() = runTest {
         val scene = SceneStore()
         val rootFullId = UUID.randomUUID()
@@ -591,7 +630,7 @@ class OxpExportImportCoordinatorTest {
         val fetchedRaw = ArrayList<UUID>()
         val fakeSession = FakeOxpExportSession(
             selfId = creatorId,
-            gridPlatform = GridPlatform.OPENSIM,
+            gridPlatform = GridPlatform.SECOND_LIFE,
             scene = scene,
             objectProperties = MutableStateFlow(
                 mapOf(
@@ -616,6 +655,17 @@ class OxpExportImportCoordinatorTest {
         )
         fakeSession.onFetchRawAsset = { id, _ -> fetchedRaw += id }
         val coordinator = OxpExportCoordinator(fakeSession, metadataTimeoutMs = 200L)
+        val poisonedAudit = coordinator.auditLinkset(510L, includeContents = false)
+        assertEquals(
+            setOf(FaceAppearance.BLANK_ID, AvatarTextureSlots.IMG_INVISIBLE),
+            poisonedAudit.assetEntries.map { it.assetId }.toSet(),
+        )
+        assertTrue("Wrong-type ownership records cannot authorize textures", poisonedAudit.permittedAssets.isEmpty())
+        assertTrue(poisonedAudit.legacyMaterials.isEmpty())
+        assertTrue(fetchedRaw.isEmpty())
+        val textureItems = invItems.filter { it.assetId == FaceAppearance.BLANK_ID || it.assetId == AvatarTextureSlots.IMG_INVISIBLE }
+            .map { it.copy(id = UUID.randomUUID(), assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE) }
+        fakeSession.inventory.value = InventoryState(items = mapOf(folderId to (invItems + textureItems)))
         val audit = coordinator.auditLinkset(510L, includeContents = false)
 
         // Only the real blank/invisible textures are audited; no sentinel
@@ -625,6 +675,10 @@ class OxpExportImportCoordinatorTest {
             audit.assetEntries.map { it.assetId }.toSet(),
         )
         assertTrue(audit.assetEntries.all { it.assetType == OxpArchiveCodec.ASSET_TYPE_TEXTURE })
+        assertEquals(
+            setOf(FaceAppearance.BLANK_ID, AvatarTextureSlots.IMG_INVISIBLE),
+            audit.permittedAssets.map { it.assetId }.toSet(),
+        )
         assertTrue(audit.legacyMaterials.isEmpty())
         assertTrue("sentinel materials must not be fetched: $fetchedRaw", fetchedRaw.isEmpty())
 
@@ -637,7 +691,7 @@ class OxpExportImportCoordinatorTest {
             decoded.assets.keys,
         )
         assertTrue(decoded.legacyMaterials.isEmpty())
-        assertTrue(decoded.linkset[0].pbrMaterialIds.all { it == Llsd.NIL_UUID })
+        assertEquals(List(sentinelMaterialIds.size) { Llsd.NIL_UUID }, decoded.linkset[0].pbrMaterialIds)
         assertEquals(FaceAppearance.NULL_ID, decoded.linkset[0].textures?.default?.materialId)
         assertEquals(FaceAppearance.BLANK_ID, decoded.linkset[0].textures?.face(1)?.textureId)
     }
@@ -3131,6 +3185,7 @@ class OxpExportImportCoordinatorTest {
         assertTrue(matId in decoded.assets)
         assertTrue(baseTexId in decoded.assets)
         assertTrue(normalTexId in decoded.assets)
+        assertEquals(listOf(matId), decoded.linkset.single().pbrMaterialIds)
 
         val importSession = FakeOxpImportSession(selfId = creatorId)
         val importCoordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
@@ -3914,6 +3969,211 @@ class OxpExportImportCoordinatorTest {
         assertFalse(
             "Deferred physics/temporary flags must not run after disconnect",
             fakeImportSession.eventLog.any { it.contains("phys=true") || it.contains("temp=true") },
+        )
+    }
+
+    @Test
+    fun `multi-prim import waits for async parentId confirmation before enabling deferred flags`() = runTest {
+        val archive = OxpArchive(
+            name = "Async Confirmed Vehicle",
+            linkset = listOf(
+                OxpPrim(linkNumber = 1, isRoot = true, name = "Hull", flags = StudioPlanFlags(usePhysics = true)),
+                OxpPrim(linkNumber = 2, isRoot = false, name = "Seat", flags = StudioPlanFlags(isTemporary = true)),
+            ),
+        )
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId).apply {
+            autoApplyLinkToScene = false
+        }
+        val linkSent = CompletableDeferred<List<Long>>()
+        fakeImportSession.onLinkObjects = { ids ->
+            val _ = linkSent.complete(ids)
+        }
+
+        val coordinator = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 500L)
+        val importResult = CompletableDeferred<OxpImportOutcome>()
+        val importJob = launch {
+            val _ = importResult.complete(
+                coordinator.importArchive(
+                    archive = archive,
+                    uploadBundledAssets = false,
+                ),
+            )
+        }
+
+        val linkedIds = linkSent.await()
+        assertEquals(listOf(500L, 501L), linkedIds)
+        delay(50L)
+        assertFalse(
+            "Deferred flags must not be applied before simulator parentId confirmation",
+            fakeImportSession.eventLog.any { it.contains("phys=true") || it.contains("temp=true") },
+        )
+        assertFalse("Import must still be waiting for link confirmation", importResult.isCompleted)
+
+        fakeImportSession.eventLog += "confirmLink:501->500"
+        fakeImportSession.scene.updateObjectLocal(501L) { it.copy(parentId = 500L) }
+
+        val outcome = importResult.await()
+        importJob.join()
+
+        assertTrue(outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertTrue("Expected linked=true after simulator confirmation", completed.linked)
+        assertTrue("Expected no warnings after confirmed link: ${completed.warnings}", completed.warnings.isEmpty())
+
+        val confirmIdx = fakeImportSession.eventLog.indexOf("confirmLink:501->500")
+        assertTrue("Expected confirmation marker in ${fakeImportSession.eventLog}", confirmIdx >= 0)
+        val postConfirmEvents = fakeImportSession.eventLog.subList(confirmIdx + 1, fakeImportSession.eventLog.size)
+        assertEquals(
+            listOf(
+                "flags:500:phys=true:temp=false:phantom=false:shadows=false",
+                "flags:501:phys=false:temp=true:phantom=false:shadows=false",
+            ),
+            postConfirmEvents,
+        )
+    }
+
+    @Test
+    fun `unconfirmed link timeout marks unlinked, skips deferred flags, and emits warning`() = runTest {
+        val archive = OxpArchive(
+            name = "Dropped Link Build",
+            linkset = listOf(
+                OxpPrim(linkNumber = 1, isRoot = true, name = "Root", flags = StudioPlanFlags(usePhysics = true)),
+                OxpPrim(linkNumber = 2, isRoot = false, name = "Child", flags = StudioPlanFlags(isTemporary = true)),
+            ),
+        )
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId).apply {
+            autoApplyLinkToScene = false
+        }
+        val outcome = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 200L).importArchive(
+            archive = archive,
+            uploadBundledAssets = false,
+        )
+
+        assertTrue(outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertEquals(listOf(500L, 501L), fakeImportSession.linkedLocalIds)
+        assertFalse("Expected linked=false when link confirmation times out", completed.linked)
+        assertTrue(
+            "Expected link confirmation timeout warning, got ${completed.warnings}",
+            completed.warnings.any { it.contains("Linkset confirmation timed out") },
+        )
+        assertFalse(
+            "Deferred physics/temporary flags must be skipped when link does not confirm: ${fakeImportSession.eventLog}",
+            fakeImportSession.eventLog.any { it.contains("phys=true") || it.contains("temp=true") },
+        )
+    }
+
+    @Test
+    fun `partial linkset confirmation marks unlinked, skips deferred flags, and emits warning`() = runTest {
+        val archive = OxpArchive(
+            name = "Partially Linked Build",
+            linkset = listOf(
+                OxpPrim(linkNumber = 1, isRoot = true, name = "Root", flags = StudioPlanFlags(usePhysics = true)),
+                OxpPrim(linkNumber = 2, isRoot = false, name = "Child A", flags = StudioPlanFlags(isTemporary = true)),
+                OxpPrim(linkNumber = 3, isRoot = false, name = "Child B"),
+            ),
+        )
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId).apply {
+            autoApplyLinkToScene = false
+            onLinkObjects = { ids ->
+                // Only confirm the first child; leave the second child unlinked.
+                scene.updateObjectLocal(ids[1]) { it.copy(parentId = ids.first()) }
+            }
+        }
+        val outcome = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 200L).importArchive(
+            archive = archive,
+            uploadBundledAssets = false,
+        )
+
+        assertTrue(outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertEquals(listOf(500L, 501L, 502L), fakeImportSession.linkedLocalIds)
+        assertFalse("Expected linked=false when only part of the linkset confirms", completed.linked)
+        assertTrue(
+            "Expected warning for partial linkset confirmation, got ${completed.warnings}",
+            completed.warnings.any { it.contains("Linkset confirmation timed out") },
+        )
+        assertFalse(
+            "Deferred physics/temporary flags must be skipped on partial link: ${fakeImportSession.eventLog}",
+            fakeImportSession.eventLog.any { it.contains("phys=true") || it.contains("temp=true") },
+        )
+    }
+
+    @Test
+    fun `disconnect during link confirmation returns Interrupted and skips deferred flags`() = runTest {
+        val archive = OxpArchive(
+            name = "Disconnect During Link Wait",
+            linkset = listOf(
+                OxpPrim(linkNumber = 1, isRoot = true, name = "Root", flags = StudioPlanFlags(usePhysics = true)),
+                OxpPrim(linkNumber = 2, isRoot = false, name = "Child", flags = StudioPlanFlags(isTemporary = true)),
+            ),
+        )
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId).apply {
+            autoApplyLinkToScene = false
+        }
+        val linkSent = CompletableDeferred<Unit>()
+        fakeImportSession.onLinkObjects = { _ ->
+            val _ = linkSent.complete(Unit)
+        }
+
+        val coordinator = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 5_000L)
+        val importResult = CompletableDeferred<OxpImportOutcome>()
+        val importJob = launch {
+            val _ = importResult.complete(
+                coordinator.importArchive(
+                    archive = archive,
+                    uploadBundledAssets = false,
+                ),
+            )
+        }
+
+        linkSent.await()
+        delay(25L)
+        fakeImportSession.state.value = ConnectionState.DISCONNECTED
+
+        val outcome = importResult.await()
+        importJob.join()
+
+        assertTrue("Expected Interrupted on disconnect during link confirmation, got $outcome", outcome is OxpImportOutcome.Interrupted)
+        assertEquals(listOf(500L, 501L), fakeImportSession.linkedLocalIds)
+        assertFalse(
+            "Deferred physics/temporary flags must not run after disconnect during link wait",
+            fakeImportSession.eventLog.any { it.contains("phys=true") || it.contains("temp=true") },
+        )
+    }
+
+    @Test
+    fun `single-prim import applies deferred flags without link confirmation`() = runTest {
+        val archive = OxpArchive(
+            name = "Single Physical Prim",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Crate",
+                    flags = StudioPlanFlags(usePhysics = true, isTemporary = true),
+                ),
+            ),
+        )
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId).apply {
+            autoApplyLinkToScene = false
+        }
+        val outcome = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 200L).importArchive(
+            archive = archive,
+            uploadBundledAssets = false,
+        )
+
+        assertTrue(outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertFalse(completed.linked)
+        assertTrue("Expected no warnings for single-prim import, got ${completed.warnings}", completed.warnings.isEmpty())
+        assertTrue(fakeImportSession.linkedLocalIds.isEmpty())
+        assertEquals(
+            listOf(
+                "flags:500:phys=false:temp=false:phantom=false:shadows=false",
+                "flags:500:phys=true:temp=true:phantom=false:shadows=false",
+            ),
+            fakeImportSession.eventLog,
         )
     }
 
@@ -5060,6 +5320,578 @@ class OxpExportImportCoordinatorTest {
         assertMonotonicExportProgress(totalProgress)
     }
 
+    @Test
+    fun `import with uploadBundledAssets false preserves exact-type priority, first-match fallback, and exclusion filters`() = runTest {
+        val rootFolderId = UUID.randomUUID()
+        val personalFolderA = UUID.randomUUID()
+        val personalFolderB = UUID.randomUUID()
+        val trashFolderId = UUID.randomUUID()
+        val trashSubfolderId = UUID.randomUUID()
+        val libraryRootId = UUID.randomUUID()
+        val librarySubfolderId = UUID.randomUUID()
+        val unlistedLibraryFolderId = UUID.randomUUID()
+
+        val exactPriorityAssetId = UUID.randomUUID()
+        val fallbackOnlyAssetId = UUID.randomUUID()
+        val duplicateExactAssetId = UUID.randomUUID()
+        val excludedNilFolderAssetId = UUID.randomUUID()
+        val excludedLibraryFolderAssetId = UUID.randomUUID()
+        val excludedTrashAssetId = UUID.randomUUID()
+        val excludedNilItemIdAssetId = UUID.randomUUID()
+        val excludedNilParentAssetId = UUID.randomUUID()
+        val excludedLibraryOwnerAssetId = UUID.randomUUID()
+
+        val exactPriorityFallbackItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = personalFolderA,
+            name = "Earlier Wrong Type",
+            assetType = OxpArchiveCodec.ASSET_TYPE_NOTECARD,
+            invType = 7,
+            description = "",
+            assetId = exactPriorityAssetId,
+            ownerId = creatorId,
+        )
+        val exactPriorityItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = personalFolderB,
+            name = "Later Exact Type",
+            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+            invType = 10,
+            description = "",
+            assetId = exactPriorityAssetId,
+            ownerId = creatorId,
+        )
+        val fallbackOnlyFirst = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = personalFolderA,
+            name = "First Fallback",
+            assetType = OxpArchiveCodec.ASSET_TYPE_NOTECARD,
+            invType = 7,
+            description = "",
+            assetId = fallbackOnlyAssetId,
+            ownerId = creatorId,
+        )
+        val fallbackOnlySecond = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = personalFolderB,
+            name = "Second Fallback",
+            assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+            invType = 0,
+            description = "",
+            assetId = fallbackOnlyAssetId,
+            ownerId = creatorId,
+        )
+        val exactFirst = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = personalFolderA,
+            name = "First Exact",
+            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+            invType = 10,
+            description = "",
+            assetId = duplicateExactAssetId,
+            ownerId = creatorId,
+        )
+        val exactSecond = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = personalFolderB,
+            name = "Second Exact",
+            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+            invType = 10,
+            description = "",
+            assetId = duplicateExactAssetId,
+            ownerId = creatorId,
+        )
+
+        val folders = linkedMapOf(
+            rootFolderId to InventoryFolder(rootFolderId, null, "My Inventory", typeDefault = 8, version = 1),
+            personalFolderA to InventoryFolder(personalFolderA, rootFolderId, "Folder A", typeDefault = -1, version = 1),
+            personalFolderB to InventoryFolder(personalFolderB, rootFolderId, "Folder B", typeDefault = -1, version = 1),
+            trashFolderId to InventoryFolder(trashFolderId, rootFolderId, "Trash", typeDefault = 14, version = 1),
+            trashSubfolderId to InventoryFolder(trashSubfolderId, trashFolderId, "Old Scripts", typeDefault = -1, version = 1),
+            libraryRootId to InventoryFolder(libraryRootId, null, "Library", typeDefault = -1, version = 1),
+            librarySubfolderId to InventoryFolder(librarySubfolderId, libraryRootId, "Lib Scripts", typeDefault = -1, version = 1),
+        )
+        val items = linkedMapOf(
+            Llsd.NIL_UUID to listOf(
+                InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = personalFolderA,
+                    name = "Nil Folder Item",
+                    assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                    invType = 10,
+                    description = "",
+                    assetId = excludedNilFolderAssetId,
+                    ownerId = creatorId,
+                ),
+            ),
+            librarySubfolderId to listOf(
+                InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = librarySubfolderId,
+                    name = "Library Subfolder Item",
+                    assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                    invType = 10,
+                    description = "",
+                    assetId = excludedLibraryFolderAssetId,
+                    ownerId = thirdPartyId,
+                ),
+            ),
+            trashSubfolderId to listOf(
+                InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = trashSubfolderId,
+                    name = "Trash Subfolder Item",
+                    assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                    invType = 10,
+                    description = "",
+                    assetId = excludedTrashAssetId,
+                    ownerId = creatorId,
+                ),
+            ),
+            personalFolderA to listOf(
+                InventoryItem(
+                    id = Llsd.NIL_UUID,
+                    parentId = personalFolderA,
+                    name = "Nil Item Id",
+                    assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                    invType = 10,
+                    description = "",
+                    assetId = excludedNilItemIdAssetId,
+                    ownerId = creatorId,
+                ),
+                InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = Llsd.NIL_UUID,
+                    name = "Nil Parent Id",
+                    assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                    invType = 10,
+                    description = "",
+                    assetId = excludedNilParentAssetId,
+                    ownerId = creatorId,
+                ),
+                InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = personalFolderA,
+                    name = "Inventory Link",
+                    assetType = 24,
+                    invType = 24,
+                    description = "",
+                    assetId = exactPriorityAssetId,
+                    ownerId = creatorId,
+                ),
+                InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = unlistedLibraryFolderId,
+                    name = "Unlisted Library Owner Item",
+                    assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                    invType = 10,
+                    description = "",
+                    assetId = excludedLibraryOwnerAssetId,
+                    ownerId = thirdPartyId,
+                ),
+                exactPriorityFallbackItem,
+                fallbackOnlyFirst,
+                exactFirst,
+            ),
+            personalFolderB to listOf(
+                exactPriorityItem,
+                fallbackOnlySecond,
+                exactSecond,
+            ),
+        )
+        val inventoryState = InventoryState(
+            rootId = rootFolderId,
+            folders = folders,
+            items = items,
+            libraryRootId = libraryRootId,
+            libraryOwnerId = thirdPartyId,
+        )
+
+        val archive = OxpArchive(
+            name = "Equivalence Restore",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root",
+                    contents = listOf(
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = exactPriorityAssetId, name = "ExactPriority", assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, invType = 10),
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = fallbackOnlyAssetId, name = "FallbackOnly", assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, invType = 10),
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = duplicateExactAssetId, name = "DuplicateExact", assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, invType = 10),
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = excludedNilFolderAssetId, name = "NilFolder", assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, invType = 10),
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = excludedLibraryFolderAssetId, name = "LibFolder", assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, invType = 10),
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = excludedTrashAssetId, name = "TrashSubfolder", assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, invType = 10),
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = excludedNilItemIdAssetId, name = "NilItemId", assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, invType = 10),
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = excludedNilParentAssetId, name = "NilParentId", assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, invType = 10),
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = excludedLibraryOwnerAssetId, name = "LibOwner", assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, invType = 10),
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = null, name = "NullAssetId", assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, invType = 10),
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = Llsd.NIL_UUID, name = "NilAssetId", assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, invType = 10),
+                    ),
+                ),
+            ),
+        )
+
+        val importSession = FakeOxpImportSession(selfId = creatorId, initialInventory = inventoryState)
+        val coordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
+        val outcome = coordinator.importArchive(archive, uploadBundledAssets = false)
+
+        assertTrue("Expected Completed outcome, got $outcome", outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertEquals(3, completed.restoredItemsCount)
+        assertEquals(8, completed.skippedItemsCount)
+        assertEquals(
+            listOf(exactPriorityItem.id, fallbackOnlyFirst.id, exactFirst.id),
+            importSession.copiedTaskItems.map { it.second.id },
+        )
+    }
+
+    @Test
+    fun `import with uploadBundledAssets false rebuilds inventory index when snapshot updates mid-import`() = runTest {
+        val rootFolderId = UUID.randomUUID()
+        val folderId = UUID.randomUUID()
+        val assetA = UUID.randomUUID()
+        val assetB = UUID.randomUUID()
+
+        val itemA1 = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderId,
+            name = "Script A v1",
+            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+            invType = 10,
+            description = "",
+            assetId = assetA,
+            ownerId = creatorId,
+        )
+        val itemA2 = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderId,
+            name = "Script A v2",
+            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+            invType = 10,
+            description = "",
+            assetId = assetA,
+            ownerId = creatorId,
+        )
+        val itemB2 = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderId,
+            name = "Script B v2",
+            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+            invType = 10,
+            description = "",
+            assetId = assetB,
+            ownerId = creatorId,
+        )
+
+        val folders = mapOf(
+            rootFolderId to InventoryFolder(rootFolderId, null, "My Inventory", typeDefault = 8, version = 1),
+            folderId to InventoryFolder(folderId, rootFolderId, "Scripts", typeDefault = -1, version = 1),
+        )
+        val initialItems = CountingInventoryMap(mapOf(folderId to listOf(itemA1)))
+        val updatedItems = CountingInventoryMap(mapOf(folderId to listOf(itemA2, itemB2)))
+
+        val initialSnapshot = InventoryState(rootId = rootFolderId, folders = folders, items = initialItems)
+        val updatedSnapshot = InventoryState(rootId = rootFolderId, folders = folders, items = updatedItems)
+
+        val archive = OxpArchive(
+            name = "Mid-Import Snapshot Update",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Prim 1",
+                    contents = listOf(
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = assetA, name = "Script A", assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, invType = 10),
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = assetB, name = "Script B", assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, invType = 10),
+                    ),
+                ),
+                OxpPrim(
+                    linkNumber = 2,
+                    isRoot = false,
+                    name = "Prim 2",
+                    contents = listOf(
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = assetA, name = "Script A", assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, invType = 10),
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = assetB, name = "Script B", assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, invType = 10),
+                    ),
+                ),
+            ),
+        )
+
+        val importSession = FakeOxpImportSession(selfId = creatorId, initialInventory = initialSnapshot)
+        importSession.onBeforeRez = { rezIndex ->
+            if (rezIndex == 1) {
+                importSession.inventory.value = updatedSnapshot
+            }
+        }
+
+        val coordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
+        val outcome = coordinator.importArchive(archive, uploadBundledAssets = false)
+
+        assertTrue("Expected Completed outcome, got $outcome", outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertEquals(3, completed.restoredItemsCount)
+        assertEquals(1, completed.skippedItemsCount)
+        assertEquals(
+            listOf(
+                500L to itemA1.id,
+                501L to itemA2.id,
+                501L to itemB2.id,
+            ),
+            importSession.copiedTaskItems.map { it.first to it.second.id },
+        )
+        assertEquals("Initial snapshot should be indexed once", 1, initialItems.entryIterationCount)
+        assertEquals("Updated snapshot should be indexed once", 1, updatedItems.entryIterationCount)
+    }
+
+    @Test
+    fun `import skips inventory indexing when uploadBundledAssets is true or no restorable contents exist`() = runTest {
+        val rootFolderId = UUID.randomUUID()
+        val folderId = UUID.randomUUID()
+        val countingItems = CountingInventoryMap(
+            mapOf(
+                folderId to listOf(
+                    InventoryItem(
+                        id = UUID.randomUUID(),
+                        parentId = folderId,
+                        name = "Unused Script",
+                        assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                        invType = 10,
+                        description = "",
+                        assetId = scriptAssetId,
+                        ownerId = creatorId,
+                    ),
+                ),
+            ),
+        )
+        val inventoryState = InventoryState(
+            rootId = rootFolderId,
+            folders = mapOf(
+                rootFolderId to InventoryFolder(rootFolderId, null, "My Inventory", typeDefault = 8, version = 1),
+                folderId to InventoryFolder(folderId, rootFolderId, "Scripts", typeDefault = -1, version = 1),
+            ),
+            items = countingItems,
+        )
+
+        val bundledArchive = OxpArchive(
+            name = "Bundled Upload",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root",
+                    contents = listOf(
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = scriptAssetId, name = "Init.lsl", assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, invType = 10),
+                    ),
+                ),
+            ),
+            assets = mapOf(
+                scriptAssetId to OxpBundledAsset(
+                    assetId = scriptAssetId,
+                    assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                    name = "Init.lsl",
+                    extension = "lsl",
+                    bytes = "default{}".toByteArray(),
+                ),
+            ),
+        )
+        val uploadSession = FakeOxpImportSession(selfId = creatorId, initialInventory = inventoryState)
+        val uploadCoordinator = OxpImportCoordinator(uploadSession, rezObjectTimeoutMs = 500L)
+        val quote = uploadCoordinator.quoteAssetUploads(bundledArchive, uploadBundledAssets = true)
+        val uploadOutcome = uploadCoordinator.importArchive(
+            archive = bundledArchive,
+            uploadBundledAssets = true,
+            prequotedUploads = quote.quotesByAssetId,
+        )
+        assertTrue("Expected Completed, got $uploadOutcome", uploadOutcome is OxpImportOutcome.Completed)
+        assertEquals("uploadBundledAssets=true must not scan agent inventory", 0, countingItems.entryIterationCount)
+
+        val noValidAssetArchive = OxpArchive(
+            name = "No Valid Content Assets",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Empty Prim",
+                    contents = listOf(
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = null, name = "NullAsset", assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, invType = 10),
+                        OxpInventoryItem(itemId = UUID.randomUUID(), assetId = Llsd.NIL_UUID, name = "NilAsset", assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT, invType = 10),
+                    ),
+                ),
+            ),
+        )
+        val noAssetSession = FakeOxpImportSession(selfId = creatorId, initialInventory = inventoryState)
+        val noAssetOutcome = OxpImportCoordinator(noAssetSession, rezObjectTimeoutMs = 500L)
+            .importArchive(noValidAssetArchive, uploadBundledAssets = false)
+        assertTrue(noAssetOutcome is OxpImportOutcome.Completed)
+        assertEquals("Null/nil asset content items must not build inventory index", 0, countingItems.entryIterationCount)
+    }
+
+    @Test
+    fun `import with uploadBundledAssets false indexes large inventory once across many content items`() = runTest {
+        val rootFolderId = UUID.randomUUID()
+        val folderCount = 50
+        val itemsPerFolder = 500
+        val folders = LinkedHashMap<UUID, InventoryFolder>(folderCount + 1)
+        folders[rootFolderId] = InventoryFolder(rootFolderId, null, "My Inventory", typeDefault = 8, version = 1)
+
+        val exactTargetAssets = ArrayList<UUID>(80)
+        val fallbackTargetAssets = ArrayList<UUID>(80)
+        val rawItems = LinkedHashMap<UUID, List<InventoryItem>>(folderCount)
+
+        var globalIndex = 0
+        for (folderIdx in 0 until folderCount) {
+            val folderId = UUID(0x1000L, folderIdx.toLong() + 1L)
+            folders[folderId] = InventoryFolder(folderId, rootFolderId, "Folder $folderIdx", typeDefault = -1, version = 1)
+            val folderItems = ArrayList<InventoryItem>(itemsPerFolder)
+            for (itemIdx in 0 until itemsPerFolder) {
+                val itemId = UUID(0x2000L, globalIndex.toLong() + 1L)
+                val assetId = UUID(0x3000L, globalIndex.toLong() + 1L)
+                val assetType = when {
+                    exactTargetAssets.size < 80 && itemIdx == itemsPerFolder - 2 && folderIdx >= 10 -> {
+                        exactTargetAssets += assetId
+                        OxpArchiveCodec.ASSET_TYPE_LSL_TEXT
+                    }
+
+                    fallbackTargetAssets.size < 80 && itemIdx == itemsPerFolder - 1 && folderIdx >= 10 -> {
+                        fallbackTargetAssets += assetId
+                        OxpArchiveCodec.ASSET_TYPE_NOTECARD
+                    }
+
+                    else -> OxpArchiveCodec.ASSET_TYPE_TEXTURE
+                }
+                folderItems += InventoryItem(
+                    id = itemId,
+                    parentId = folderId,
+                    name = "Item $globalIndex",
+                    assetType = assetType,
+                    invType = assetType,
+                    description = "",
+                    assetId = assetId,
+                    ownerId = creatorId,
+                )
+                globalIndex++
+            }
+            rawItems[folderId] = folderItems
+        }
+
+        // Fill remaining target lists up to 80 each from the final folders.
+        val lastFolderId = UUID(0x1000L, folderCount.toLong())
+        val lastFolderItems = rawItems.getValue(lastFolderId).toMutableList()
+        while (exactTargetAssets.size < 80) {
+            val assetId = UUID(0x4000L, exactTargetAssets.size.toLong() + 1L)
+            exactTargetAssets += assetId
+            lastFolderItems += InventoryItem(
+                id = UUID(0x4100L, exactTargetAssets.size.toLong() + 1L),
+                parentId = lastFolderId,
+                name = "Exact Tail ${exactTargetAssets.size}",
+                assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                invType = 10,
+                description = "",
+                assetId = assetId,
+                ownerId = creatorId,
+            )
+        }
+        while (fallbackTargetAssets.size < 80) {
+            val assetId = UUID(0x5000L, fallbackTargetAssets.size.toLong() + 1L)
+            fallbackTargetAssets += assetId
+            lastFolderItems += InventoryItem(
+                id = UUID(0x5100L, fallbackTargetAssets.size.toLong() + 1L),
+                parentId = lastFolderId,
+                name = "Fallback Tail ${fallbackTargetAssets.size}",
+                assetType = OxpArchiveCodec.ASSET_TYPE_NOTECARD,
+                invType = 7,
+                description = "",
+                assetId = assetId,
+                ownerId = creatorId,
+            )
+        }
+        rawItems[lastFolderId] = lastFolderItems
+
+        val countingItems = CountingInventoryMap(rawItems)
+        val inventoryState = InventoryState(
+            rootId = rootFolderId,
+            folders = folders,
+            items = countingItems,
+        )
+
+        val allContentItems = ArrayList<OxpInventoryItem>(250)
+        for ((idx, assetId) in exactTargetAssets.withIndex()) {
+            allContentItems += OxpInventoryItem(
+                itemId = UUID(0x6000L, idx.toLong() + 1L),
+                assetId = assetId,
+                name = "Exact $idx",
+                assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                invType = 10,
+            )
+        }
+        for ((idx, assetId) in fallbackTargetAssets.withIndex()) {
+            allContentItems += OxpInventoryItem(
+                itemId = UUID(0x7000L, idx.toLong() + 1L),
+                assetId = assetId,
+                name = "Fallback $idx",
+                assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                invType = 10,
+            )
+        }
+        for (idx in 0 until 90) {
+            allContentItems += OxpInventoryItem(
+                itemId = UUID(0x8000L, idx.toLong() + 1L),
+                assetId = UUID(0x9000L, idx.toLong() + 1L),
+                name = "Missing $idx",
+                assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                invType = 10,
+            )
+        }
+
+        val prims = allContentItems.chunked(50).mapIndexed { primIdx, chunk ->
+            OxpPrim(
+                linkNumber = primIdx + 1,
+                isRoot = primIdx == 0,
+                name = "Prim ${primIdx + 1}",
+                contents = chunk,
+            )
+        }
+        val archive = OxpArchive(name = "Large Inventory Scaling Import", linkset = prims)
+        val importSession = FakeOxpImportSession(selfId = creatorId, initialInventory = inventoryState)
+        val coordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
+
+        val startNanos = System.nanoTime()
+        val outcome = coordinator.importArchive(archive, uploadBundledAssets = false)
+        val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L
+
+        assertTrue("Expected Completed outcome, got $outcome", outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertEquals(160, completed.restoredItemsCount)
+        assertEquals(90, completed.skippedItemsCount)
+        assertEquals(
+            "Expected single-pass inventory indexing across 250 content items (elapsed=${elapsedMs}ms)",
+            1,
+            countingItems.entryIterationCount,
+        )
+        assertTrue(
+            "Expected large-inventory import to finish within 2000ms, took ${elapsedMs}ms",
+            elapsedMs < 2_000L,
+        )
+    }
+
+    private class CountingInventoryMap(
+        private val delegate: Map<UUID, List<InventoryItem>>,
+    ) : Map<UUID, List<InventoryItem>> by delegate {
+        var entryIterationCount: Int = 0
+            private set
+
+        override val entries: Set<Map.Entry<UUID, List<InventoryItem>>> =
+            object : AbstractSet<Map.Entry<UUID, List<InventoryItem>>>() {
+                override val size: Int
+                    get() = delegate.size
+
+                override fun iterator(): Iterator<Map.Entry<UUID, List<InventoryItem>>> {
+                    entryIterationCount++
+                    return delegate.entries.iterator()
+                }
+            }
+    }
+
     private class FakeOxpExportSession(
         override val selfId: UUID?,
         override val gridPlatform: GridPlatform,
@@ -5166,6 +5998,7 @@ class OxpExportImportCoordinatorTest {
         override val activeGroupId = MutableStateFlow<UUID?>(null)
         override val groups = MutableStateFlow<List<GroupInfo>>(emptyList())
         override val rlvaAllowsRez: Boolean = true
+        override var rlvaAllowsEdit: Boolean = true
         override val scene = SceneStore()
         override val inventory = MutableStateFlow(initialInventory)
         override val objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
@@ -5202,9 +6035,11 @@ class OxpExportImportCoordinatorTest {
         private var pendingQueuedPbrCount = 0
         val uploadCount: Int get() = uploadCounter.get()
         var autoEmitObjectUpdate: Boolean = true
+        var autoApplyLinkToScene: Boolean = true
         var rezTargetOverride: Vec3? = null
         var onRezPrim: (() -> Unit)? = null
         var onInspectObject: ((Long) -> Unit)? = null
+        var onLinkObjects: ((List<Long>) -> Unit)? = null
         var flushCount = 0
         var flushResult = true
         private val soundQuoteCounter = AtomicInteger(0)
@@ -5450,6 +6285,13 @@ class OxpExportImportCoordinatorTest {
             val entry = "link:${localIds.joinToString(",")}"
             eventLog += entry
             materialOrderingLog += entry
+            if (autoApplyLinkToScene && localIds.size >= 2) {
+                val rootId = localIds.first()
+                for (childId in localIds.drop(1)) {
+                    scene.updateObjectLocal(childId) { it.copy(parentId = rootId) }
+                }
+            }
+            onLinkObjects?.invoke(localIds)
         }
     }
 }

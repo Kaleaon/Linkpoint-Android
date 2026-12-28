@@ -45,7 +45,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -290,7 +290,7 @@ private fun MeshLodTierRow(
         verticalArrangement = Arrangement.spacedBy(density.microSpacing),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val useCompactStack = maxWidth < 360.dp || fontScale >= 1.5f
+            val useCompactStack = !shouldUseExpandedInlineRow(maxWidth, fontScale)
             if (useCompactStack) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -518,7 +518,7 @@ private fun MeshLodTrailingControl(
                 onClick = onPickFile,
                 role = ThemedSurfaceRole.TILE,
                 shape = MaterialTheme.shapes.small,
-                color = cs.subtleContainerTint(ContainerTone.PRIMARY),
+                color = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
                 borderColor = cs.primary,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -649,7 +649,7 @@ private fun MeshPhysicsTabContent(
     ) {
         // Physics Source row
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val useCompactStack = maxWidth < 360.dp || fontScale >= 1.5f
+            val useCompactStack = !shouldUseExpandedInlineRow(maxWidth, fontScale)
             if (useCompactStack) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -965,7 +965,7 @@ private fun MeshOptionsTabContent(
     ) {
         // Scale multiplier stepper
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val useCompactStack = maxWidth < 360.dp || fontScale >= 1.5f
+            val useCompactStack = !shouldUseExpandedInlineRow(maxWidth, fontScale)
             if (useCompactStack) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),

@@ -77,11 +77,11 @@ internal fun stepDesktopFloaterRect(
         widthDp = rect.widthDp + deltaWidthDp,
         heightDp = rect.heightDp + deltaHeightDp,
     )
-    val isResize = deltaWidthDp != 0 || deltaHeightDp != 0
+    val isHeightResize = deltaHeightDp != 0
     return LayoutPackStateController.enforceFloaterRect(
         rect = next,
         viewport = viewport,
-        shaded = shaded && !isResize,
+        shaded = shaded && !isHeightResize,
         headerHeightDp = headerHeightDp,
     )
 }
@@ -103,8 +103,9 @@ internal fun buildFloaterMoveCustomActions(
     currentHeaderHeightDp: () -> Int = { LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP },
     onFocus: () -> Unit,
     onRectChange: (LpRect) -> Unit,
+    performUiAudio: (UiInteractionSound) -> Unit = {},
 ): List<CustomAccessibilityAction> = listOf(
-    CustomAccessibilityAction(moveLeftLabel) {
+    audioCustomAccessibilityAction(moveLeftLabel, performUiAudio) {
         onFocus()
         val updated = stepDesktopFloaterRect(
             rect = currentRect(),
@@ -116,7 +117,7 @@ internal fun buildFloaterMoveCustomActions(
         onRectChange(updated)
         true
     },
-    CustomAccessibilityAction(moveRightLabel) {
+    audioCustomAccessibilityAction(moveRightLabel, performUiAudio) {
         onFocus()
         val updated = stepDesktopFloaterRect(
             rect = currentRect(),
@@ -128,7 +129,7 @@ internal fun buildFloaterMoveCustomActions(
         onRectChange(updated)
         true
     },
-    CustomAccessibilityAction(moveUpLabel) {
+    audioCustomAccessibilityAction(moveUpLabel, performUiAudio) {
         onFocus()
         val updated = stepDesktopFloaterRect(
             rect = currentRect(),
@@ -140,7 +141,7 @@ internal fun buildFloaterMoveCustomActions(
         onRectChange(updated)
         true
     },
-    CustomAccessibilityAction(moveDownLabel) {
+    audioCustomAccessibilityAction(moveDownLabel, performUiAudio) {
         onFocus()
         val updated = stepDesktopFloaterRect(
             rect = currentRect(),
@@ -167,30 +168,57 @@ internal fun buildFloaterResizeCustomActions(
     stepDp: Int = DESKTOP_FLOATER_ACCESSIBLE_STEP_DP,
     currentRect: () -> LpRect,
     currentViewport: () -> LpViewport,
+    currentShaded: () -> Boolean = { false },
+    currentHeaderHeightDp: () -> Int = { LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP },
     onFocus: () -> Unit,
     onRectChange: (LpRect) -> Unit,
+    performUiAudio: (UiInteractionSound) -> Unit = {},
 ): List<CustomAccessibilityAction> = listOf(
-    CustomAccessibilityAction(widerLabel) {
+    audioCustomAccessibilityAction(widerLabel, performUiAudio) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaWidthDp = stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaWidthDp = stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
-    CustomAccessibilityAction(narrowerLabel) {
+    audioCustomAccessibilityAction(narrowerLabel, performUiAudio) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaWidthDp = -stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaWidthDp = -stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
-    CustomAccessibilityAction(tallerLabel) {
+    audioCustomAccessibilityAction(tallerLabel, performUiAudio) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaHeightDp = stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaHeightDp = stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
-    CustomAccessibilityAction(shorterLabel) {
+    audioCustomAccessibilityAction(shorterLabel, performUiAudio) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaHeightDp = -stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaHeightDp = -stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },

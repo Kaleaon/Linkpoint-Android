@@ -6,6 +6,7 @@ import app.linkpoint.viewer.theme.CanonicalPalettes
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -188,6 +189,70 @@ class FrostedNavOverflowAndLiquidGlassRailBudgetTest {
                 "[${palette.key}] Glass-disabled rail divider contrast ${"%.2f".format(opaqueContrast)}:1 must be >= 3.0:1",
                 opaqueContrast >= ColorContrast.WCAG_AA_CHROME - 0.01,
             )
+        }
+    }
+
+    @Test
+    fun polishedAndLiquidGlassRailDividerMeetsHighContrastAndSurfaceContainerFloorsAcrossAll64Palettes() {
+        val polishedPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_DOCK }
+        val layouts = listOf(polishedPack, LayoutPacks.LIQUID_GLASS)
+        assertEquals(64, CanonicalPalettes.ALL.size)
+
+        for (layout in layouts) {
+            for (palette in CanonicalPalettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, layout, highContrast = false)
+                val extra = buildLinkpointExtraColors(palette, layout, highContrast = false)
+                val hcCs = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, highContrast = true)
+                val standardLook = LookResolver.resolve(
+                    layout = layout,
+                    colorScheme = cs,
+                    extra = extra,
+                    paletteEffects = palette.effects,
+                    highContrast = false,
+                )
+                val highContrastLook = LookResolver.resolve(
+                    layout = layout,
+                    colorScheme = hcCs,
+                    extra = hcExtra,
+                    paletteEffects = palette.effects,
+                    highContrast = true,
+                )
+
+                val opaqueStandardDivider = resolveLiquidGlassRailDividerColor(
+                    colorScheme = cs,
+                    look = standardLook,
+                    glassEnabled = false,
+                    surfaceColor = cs.surfaceContainer,
+                )
+                val standardContrast = ColorContrast.contrastRatio(
+                    opaqueStandardDivider,
+                    cs.surfaceContainer.copy(alpha = 1f),
+                )
+                assertTrue(
+                    "[${layout.key}/${palette.key}] Glass-disabled rail divider contrast over surfaceContainer " +
+                        "${"%.2f".format(standardContrast)}:1 must be >= 3.0:1",
+                    standardContrast >= ColorContrast.WCAG_AA_CHROME - 0.01,
+                )
+
+                for (glassFlag in listOf(true, false)) {
+                    val highContrastDivider = resolveLiquidGlassRailDividerColor(
+                        colorScheme = hcCs,
+                        look = highContrastLook,
+                        glassEnabled = glassFlag,
+                        surfaceColor = hcCs.surfaceContainer,
+                    )
+                    val highContrastRatio = ColorContrast.contrastRatio(
+                        highContrastDivider,
+                        hcCs.surfaceContainer.copy(alpha = 1f),
+                    )
+                    assertTrue(
+                        "[${layout.key}/${palette.key}] High Contrast rail divider (glass=$glassFlag) contrast over " +
+                            "surfaceContainer ${"%.2f".format(highContrastRatio)}:1 must be >= 4.5:1",
+                        highContrastRatio >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME - 0.01,
+                    )
+                }
+            }
         }
     }
 

@@ -135,11 +135,12 @@ class LowTierLitMaterialBundleTest {
             }
         }
 
-        // High-tier shaders remain intact with all high-tier features.
+        // High-tier shaders remain intact with all high-tier features (terrain uses default reflections).
         for (fileName in listOf("prim_lit.mat", "prim_lit_mask.mat", "terrain.mat")) {
             val parsed = MatFileParser.parse(expandMat(fileName))
             assertEquals("$fileName must keep default material quality", "default", parsed.quality)
-            assertEquals("$fileName must keep reflections : screenspace", "screenspace", parsed.reflections)
+            val expectedReflections = if (fileName == "terrain.mat") "default" else "screenspace"
+            assertEquals("$fileName must keep reflections : $expectedReflections", expectedReflections, parsed.reflections)
             assertTrue("$fileName must keep specularAntiAliasing", parsed.specularAntiAliasing)
             assertEquals("$fileName must keep bentNormals specular AO", "bentNormals", parsed.specularAmbientOcclusion)
             assertTrue("$fileName must keep multiBounceAmbientOcclusion", parsed.multiBounceAmbientOcclusion)

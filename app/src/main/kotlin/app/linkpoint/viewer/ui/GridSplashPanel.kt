@@ -14,14 +14,10 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -69,7 +65,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -98,11 +94,6 @@ enum class GridSplashTab(val label: String, @param:StringRes val labelRes: Int) 
     DESTINATIONS("Destinations", labelRes = R.string.enum_grid_splash_tab_destinations),
     INFO("Grid Info", labelRes = R.string.enum_grid_splash_tab_info),
 }
-
-/** Returns the first candidate URL that is a valid public `https://` URL without userinfo, or empty string. */
-internal fun selectHttpsSplashUrl(vararg candidates: String?): String = candidates.firstNotNullOfOrNull { raw ->
-    raw?.let { LoginClient.sanitizeOptionalHttpsUrl(it) }?.takeIf { it.isNotEmpty() }
-}.orEmpty()
 
 /** Returns true when a WebView navigation target must be blocked (anything other than a valid public `https://` URL). */
 internal fun shouldBlockSplashNavigation(target: String): Boolean = LoginClient.sanitizeOptionalHttpsUrl(target).isEmpty()
@@ -270,7 +261,7 @@ fun GridSplashPanel(
                 ThemedSegmentedOption(
                     value = GridSplashTab.SPLASH,
                     label = stringResource(GridSplashTab.SPLASH.labelRes),
-                    icon = Icons.Filled.Public,
+                    icon = LinkpointIcons.World.PublicGlobe,
                     testTag = "grid_splash_tab_splash",
                 ),
                 ThemedSegmentedOption(
@@ -360,7 +351,7 @@ fun GridSplashPanel(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("grid_splash_open_button"),
                             ) {
-                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(LinkpointIcons.Action.OpenExternal, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                                 Text(stringResource(R.string.shell_grid_splash_open_splash_page))
                             }
@@ -406,7 +397,7 @@ fun GridSplashPanel(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("grid_destinations_open_button"),
                             ) {
-                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(LinkpointIcons.Action.OpenExternal, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                                 Text(stringResource(R.string.shell_grid_splash_open_destinations_guide))
                             }
@@ -594,7 +585,7 @@ internal fun GridInfoDetails(
         if (error != null && !loading) {
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                 borderColor = cs.error,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -642,7 +633,7 @@ internal fun GridInfoDetails(
             for (incident in info.activeIncidents) {
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                    containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                     useDefaultBorder = false,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -783,7 +774,7 @@ internal fun InfoLinkRow(
         }
         if (showExternalIcon) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                imageVector = LinkpointIcons.Action.OpenExternal,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
@@ -1013,7 +1004,7 @@ internal fun SlurlWebView(
         }
     }
 
-    BackHandler(enabled = controller.canGoBack) {
+    BackHandlerWithSoftKey(enabled = controller.canGoBack) {
         controller.goBack()
     }
 
@@ -1137,10 +1128,15 @@ internal fun SlurlWebView(
                             }
 
                             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                                val target = request?.url?.toString() ?: return false
+                                val navigation = request ?: return false
+                                val target = navigation.url.toString()
                                 val parsed = SlurlParser.parseUrl(target)
                                 if (parsed != null) {
-                                    latestCallback(parsed)
+                                    // Consume every SLURL, but never let an iframe, scripted
+                                    // redirect, or background navigation launch native prompts.
+                                    if (navigation.isForMainFrame && navigation.hasGesture()) {
+                                        latestCallback(parsed)
+                                    }
                                     return true
                                 }
                                 if (shouldBlockSplashNavigation(target)) {
