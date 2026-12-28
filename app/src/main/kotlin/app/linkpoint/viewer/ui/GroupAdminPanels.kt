@@ -89,7 +89,6 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -2458,23 +2457,4 @@ private fun GroupInsigniaEditCard(
             )
         }
     }
-}
-
-@Composable
-private fun GroupAdminSwitchRow(
-    label: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    description: String? = null,
-    enabled: Boolean = true,
-) {
-    ThemedSwitchRow(
-        title = label,
-        summary = description,
-        checked = checked,
-        enabled = enabled,
-        onCheckedChange = onCheckedChange,
-        modifier = modifier,
-    )
 }
