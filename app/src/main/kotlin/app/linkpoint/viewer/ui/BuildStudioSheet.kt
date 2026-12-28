@@ -85,55 +85,6 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.abs
 
-internal val BuildStudioPasteIcon
-    get() = Icons.Filled.ContentPaste
-
-@Composable
-internal fun TransformSectionHeader(
-    title: String,
-    copyContentDescription: String,
-    pasteContentDescription: String,
-    pasteEnabled: Boolean,
-    copyTag: String,
-    pasteTag: String,
-    onCopy: () -> Unit,
-    onPaste: () -> Unit,
-    leadingActions: (@Composable RowScope.() -> Unit)? = null,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-    ) {
-        ThemedSectionTitle(
-            title = title,
-            modifier = Modifier.weight(1f),
-        )
-        leadingActions?.invoke(this)
-        ThemedIconButton(
-            onClick = onCopy,
-            modifier = Modifier.testTag(copyTag),
-        ) {
-            Icon(
-                imageVector = LinkpointIcons.Action.Copy,
-                contentDescription = copyContentDescription,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        ThemedIconButton(
-            onClick = onPaste,
-            enabled = pasteEnabled,
-            modifier = Modifier.testTag(pasteTag),
-        ) {
-            Icon(
-                imageVector = BuildStudioPasteIcon,
-                contentDescription = pasteContentDescription,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-    }
-}
-
 @Composable
 internal fun BuildStudioSizeSection(
     host: ViewerHost? = null,
@@ -533,6 +484,7 @@ fun BuildStudioSheet(
     onCaptureViewportBitmap: (suspend () -> Bitmap?)? = null,
     onStartFaceDropper: (() -> Unit)? = null,
     externalStatusBanner: Pair<Int, BuildStudioStatus>? = null,
+    selectionModes: BuildStudioSelectionModes = BuildStudioSelectionModes(),
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -1485,6 +1437,7 @@ fun BuildStudioSheet(
                         defaultCreationPermissions = defaultCreationPermissions,
                         onUpdateDefaultCreationPermissions = host::updateDefaultCreationPermissions,
                         foliageSelection = foliageSelection,
+                        selectionModes = selectionModes,
                         onStatus = ::setStatus,
                     )
                 }
@@ -1997,3 +1950,6 @@ fun BuildStudioSheet(
         BuildStudioBulkContentPermissionsHost(backend, selectedObject, linksetMembers, inspectInfo, propsMap, canMutateContents && backend.isLiveSession, if (!isConnected) stringResource(R.string.shell_reconnecting_action_unavailable) else readOnlyObjectMsg, onDismiss = { showBulkContentPermissions = false }, onStatus = ::setStatus)
     }
 }
+
+internal val BuildStudioPasteIcon
+    get() = Icons.Filled.ContentPaste

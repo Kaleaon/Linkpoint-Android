@@ -303,6 +303,72 @@ class SharedViewportPickCoordinator(
     }
 
     /**
+     * Project candidate objects in [SceneStore] against the 2D marquee rectangle
+     * ([startX], [startY])..([endX], [endY]) on the background pick executor and deliver
+     * filtered, root-promoted local IDs (capped at 255) to [onResult] on the main thread.
+     */
+    fun dispatchMarqueeSelect(
+        hostView: View,
+        startX: Float,
+        startY: Float,
+        endX: Float,
+        endY: Float,
+        onResult: (List<Long>) -> Unit,
+    ): Boolean = dispatchMarqueeSelect(
+        startX = startX,
+        startY = startY,
+        endX = endX,
+        endY = endY,
+        viewWidth = hostView.width,
+        viewHeight = hostView.height,
+        postToMainThread = { action -> hostView.post(action) },
+        onResult = onResult,
+    )
+
+    fun dispatchMarqueeSelect(
+        startX: Float,
+        startY: Float,
+        endX: Float,
+        endY: Float,
+        viewWidth: Int,
+        viewHeight: Int,
+        postToMainThread: (() -> Unit) -> Unit,
+        onResult: (List<Long>) -> Unit,
+    ): Boolean {
+        if (viewWidth <= 0 || viewHeight <= 0) return false
+        val pose = lastCameraPoseProvider()
+        val fov = fovDegreesProvider()
+        val rect = MarqueeSelectionRect(startX = startX, startY = startY, endX = endX, endY = endY)
+        val ignoreId = effectiveIgnoreLocalId()
+        val gen = pickGeneration.incrementAndGet()
+        pickExecutor.execute {
+            if (isDestroyed() || pickGeneration.get() != gen) return@execute
+            val blacklist = assetBlacklistProvider()
+            val activeBuildFilter = buildPickCandidateFilterProvider()
+            val selectedIds = MarqueeSelectionProjector.selectRootsInMarquee(
+                rect = rect,
+                viewWidth = viewWidth,
+                viewHeight = viewHeight,
+                pose = pose,
+                fovDegrees = fov,
+                scene = scene,
+                ignoreLocalId = ignoreId,
+                derenderedIds = blacklist.objectAndAvatarIds,
+                transformProvider = pickingSupport::pickTransformForObject,
+                candidateFilter = activeBuildFilter,
+            )
+            if (!isDestroyed() && pickGeneration.get() == gen) {
+                postToMainThread {
+                    if (!isDestroyed() && pickGeneration.get() == gen) {
+                        onResult(selectedIds)
+                    }
+                }
+            }
+        }
+        return true
+    }
+
+    /**
      * Cast a picking ray at ([xPx], [yPx]) on the background pick executor and deliver the hit to
      * [onHit] on the main thread without triggering HUD touches or quick-touch actions.
      */

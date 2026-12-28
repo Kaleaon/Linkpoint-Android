@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.net.toUri
+import app.linkpoint.core.duplicateObjectsOnRay
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.BuildSelectionEvaluation
@@ -85,6 +86,36 @@ internal fun WorldScreenState.WorldRendererPickEffects() {
             if (activeTool == ActiveWorldTool.BUILD_STUDIO && !hit.isAvatar) {
                 val (_, evaluation) = evaluateBuildPick(hit)
                 rejectFilteredBuildPick(hit, evaluation)
+            }
+        }
+        renderer.onMarqueeRectChanged = { rect ->
+            buildMarqueeRect = rect
+        }
+        renderer.onMarqueeSelectionResult = { ids ->
+            if (activeTool == ActiveWorldTool.BUILD_STUDIO) {
+                val merged = if (buildMultiSelectMode) {
+                    (buildMultiSelectedIds + ids).distinct().take(255)
+                } else {
+                    ids.distinct().take(255)
+                }
+                if (merged.isNotEmpty()) {
+                    LinkpointHaptics.perform(
+                        view = surfaceViewRef ?: hostWindowView,
+                        effect = HapticEffect.VIEWPORT_PICK,
+                        enabled = host.hapticFeedbackEnabled.value,
+                    )
+                    buildMultiSelectedIds = merged
+                    val primaryObj = host.session.scene.get(merged.first())
+                    if (primaryObj != null) {
+                        selectBuildStudioObject(
+                            nextObj = primaryObj,
+                            faceIndex = -1,
+                            tab = buildStudioTarget?.second ?: BuildStudioTab.CREATE,
+                        )
+                        buildMultiSelectedIds = merged
+                    }
+                    quickTouchBanner = null
+                }
             }
         }
         renderer.onWorldSecondaryPick = { hit ->
@@ -614,34 +645,61 @@ internal fun WorldScreenState.WorldRendererPickEffects() {
                     }
                 } else if (activeTool == ActiveWorldTool.BUILD_STUDIO && !hit.isAvatar) {
                     host.session.clearObjectMediaFocus()
-                    val (resolvedObj, filterEval) = evaluateBuildPick(hit)
-                    if (!filterEval.allowed) {
-                        rejectFilteredBuildPick(hit, filterEval)
-                    } else {
-                        LinkpointHaptics.perform(
-                            view = surfaceViewRef ?: hostWindowView,
-                            effect = HapticEffect.VIEWPORT_PICK,
-                            enabled = host.hapticFeedbackEnabled.value,
-                        )
-                        if (buildMultiSelectMode) {
-                            val tappedId = resolvedObj.localId
-                            buildMultiSelectedIds = if (tappedId in buildMultiSelectedIds) {
-                                val remaining = buildMultiSelectedIds.filterNot { it == tappedId }
-                                if (remaining.isEmpty()) listOf(tappedId) else remaining
-                            } else {
-                                buildMultiSelectedIds + tappedId
-                            }
-                            buildStudioTarget = hit to (buildStudioTarget?.second ?: BuildStudioTab.CREATE)
-                        } else {
-                            val liveObj = host.session.scene.get(hit.obj.localId) ?: hit.obj
-                            val resolvedFace = if (resolvedObj.localId == liveObj.localId) hit.faceIndex else -1
-                            selectBuildStudioObject(
-                                nextObj = resolvedObj,
-                                faceIndex = resolvedFace,
-                                tab = buildStudioTarget?.second ?: BuildStudioTab.OBJECT,
-                            )
+                    if (buildCopySelectionMode) {
+                        val copyIds = buildMultiSelectedIds.ifEmpty {
+                            buildStudioTarget?.first?.obj?.localId?.let(::listOf).orEmpty()
                         }
-                        quickTouchBanner = null
+                        if (copyIds.isNotEmpty() && host.session.state.value == ConnectionState.CONNECTED) {
+                            val copied = host.session.duplicateObjectsOnRay(
+                                localIds = copyIds,
+                                rayStart = renderer.currentEyePosition(),
+                                rayEnd = hit.worldPoint,
+                                rayTargetId = hit.fullId ?: hit.obj.fullId ?: UUID(0, 0),
+                                bypassRaycast = false,
+                                rayEndIsIntersection = true,
+                                copyCenters = buildCopySelectionCenterCopy,
+                                copyRotates = buildCopySelectionRotateCopy,
+                            )
+                            LinkpointHaptics.perform(
+                                view = surfaceViewRef ?: hostWindowView,
+                                effect = if (copied) HapticEffect.VIEWPORT_PICK else HapticEffect.REJECT,
+                                enabled = host.hapticFeedbackEnabled.value,
+                            )
+                            if (copied && !buildCopySelectionKeepTool) {
+                                buildCopySelectionMode = false
+                            }
+                            quickTouchBanner = null
+                        }
+                    } else {
+                        val (resolvedObj, filterEval) = evaluateBuildPick(hit)
+                        if (!filterEval.allowed) {
+                            rejectFilteredBuildPick(hit, filterEval)
+                        } else {
+                            LinkpointHaptics.perform(
+                                view = surfaceViewRef ?: hostWindowView,
+                                effect = HapticEffect.VIEWPORT_PICK,
+                                enabled = host.hapticFeedbackEnabled.value,
+                            )
+                            if (buildMultiSelectMode) {
+                                val tappedId = resolvedObj.localId
+                                buildMultiSelectedIds = if (tappedId in buildMultiSelectedIds) {
+                                    val remaining = buildMultiSelectedIds.filterNot { it == tappedId }
+                                    if (remaining.isEmpty()) listOf(tappedId) else remaining
+                                } else {
+                                    buildMultiSelectedIds + tappedId
+                                }
+                                buildStudioTarget = hit to (buildStudioTarget?.second ?: BuildStudioTab.CREATE)
+                            } else {
+                                val liveObj = host.session.scene.get(hit.obj.localId) ?: hit.obj
+                                val resolvedFace = if (resolvedObj.localId == liveObj.localId) hit.faceIndex else -1
+                                selectBuildStudioObject(
+                                    nextObj = resolvedObj,
+                                    faceIndex = resolvedFace,
+                                    tab = buildStudioTarget?.second ?: BuildStudioTab.OBJECT,
+                                )
+                            }
+                            quickTouchBanner = null
+                        }
                     }
                 } else {
                     host.session.clearObjectMediaFocus()
@@ -656,7 +714,32 @@ internal fun WorldScreenState.WorldRendererPickEffects() {
             }
         }
         renderer.onWorldTerrainTap = { terrainPoint ->
-            if (activeTool == ActiveWorldTool.BUILD_STUDIO && gizmoMode == GizmoMode.MEASURE) {
+            if (activeTool == ActiveWorldTool.BUILD_STUDIO && buildCopySelectionMode) {
+                val copyIds = buildMultiSelectedIds.ifEmpty {
+                    buildStudioTarget?.first?.obj?.localId?.let(::listOf).orEmpty()
+                }
+                if (copyIds.isNotEmpty() && host.session.state.value == ConnectionState.CONNECTED) {
+                    val copied = host.session.duplicateObjectsOnRay(
+                        localIds = copyIds,
+                        rayStart = renderer.currentEyePosition(),
+                        rayEnd = terrainPoint,
+                        rayTargetId = UUID(0, 0),
+                        bypassRaycast = true,
+                        rayEndIsIntersection = true,
+                        copyCenters = buildCopySelectionCenterCopy,
+                        copyRotates = buildCopySelectionRotateCopy,
+                    )
+                    LinkpointHaptics.perform(
+                        view = surfaceViewRef ?: hostWindowView,
+                        effect = if (copied) HapticEffect.VIEWPORT_PICK else HapticEffect.REJECT,
+                        enabled = host.hapticFeedbackEnabled.value,
+                    )
+                    if (copied && !buildCopySelectionKeepTool) {
+                        buildCopySelectionMode = false
+                    }
+                    quickTouchBanner = null
+                }
+            } else if (activeTool == ActiveWorldTool.BUILD_STUDIO && gizmoMode == GizmoMode.MEASURE) {
                 pinMeasurePoint(terrainPoint)
                 LinkpointHaptics.perform(
                     view = surfaceViewRef ?: hostWindowView,
