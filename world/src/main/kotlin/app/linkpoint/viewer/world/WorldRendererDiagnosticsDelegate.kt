@@ -65,7 +65,7 @@ internal class WorldRendererDiagnosticsDelegate(
         with(host) {
             detachLocalProbeBeforeRelease(
                 hasActiveLocalProbe = activeLocalProbeTexture != null || activeLocalProbeSh != null,
-                dynamicSkyIbl = dynamicSkyIbl,
+                dynamicSkyIbl = effectiveDynamicSkyIbl,
                 iblInstalled = ibl.installed,
                 clearActiveLocalProbe = {
                     activeLocalProbeTexture = null
@@ -192,7 +192,7 @@ internal class WorldRendererDiagnosticsDelegate(
                         waterPlanarReflectionFramesSinceRedraw = 0
                     },
                     releaseWaterPlanarReflectionTarget = { waterPlanarReflectionPass.releaseTarget() },
-                    hasActiveLocalProbe = activeLocalProbeTexture != null || activeLocalProbeSh != null || (!dynamicSkyIbl && ibl.installed),
+                    hasActiveLocalProbe = activeLocalProbeTexture != null || activeLocalProbeSh != null || (!effectiveDynamicSkyIbl && ibl.installed),
                     restoreOutdoorReflections = { detachLocalProbeFromIbl() },
                     hasAllocatedLocalProbeTargets = localProbeCapturePass.hasAllocatedTargets,
                     releaseLocalProbeTargets = {
