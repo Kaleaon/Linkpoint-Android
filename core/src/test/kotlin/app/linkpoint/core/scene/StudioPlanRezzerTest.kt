@@ -60,6 +60,7 @@ class StudioPlanRezzerTest {
         initialActiveGroupId: UUID? = null,
         initialGroups: List<GroupInfo> = emptyList(),
         override var rlvaAllowsRez: Boolean = true,
+        override var rlvaAllowsEdit: Boolean = true,
     ) : StudioPlanRezSession {
         override val state = MutableStateFlow(initialState)
         override val parcel = MutableStateFlow(initialParcel)
@@ -1144,6 +1145,42 @@ class StudioPlanRezzerTest {
         val blocked = outcome as StudioPlanRezOutcome.Blocked
         assertTrue(blocked.preflight.blockers.contains(StudioPlanPreflightBlocker.ParcelCreateDenied))
         assertTrue("Expected no texture uploads or rez calls, got ${session.callLog}", session.callLog.isEmpty())
+    }
+
+    @Test
+    fun preflightAndRezPlanBlockWithRlvaEditRestrictedWhenEditLockedUnderAllowedRez() = runTest {
+        val plan = StudioPlan(
+            name = "LockedEditBuild",
+            prims = listOf(StudioPlanPrim(name = "Wall")),
+        )
+        val directPreflight = evaluateStudioPlanPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = defaultParcel(ownerId = SELF_ID, parcelFlags = ParcelFlags.CREATE_OBJECTS, maxPrims = 100, totalPrims = 10),
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            rlvaAllowsEdit = false,
+            plan = plan,
+        )
+        assertFalse(directPreflight.canRez)
+        assertTrue(StudioPlanPreflightBlocker.RlvaEditRestricted in directPreflight.blockers)
+        assertFalse(StudioPlanPreflightBlocker.RlvaRezRestricted in directPreflight.blockers)
+
+        val session = FakeStudioPlanRezSession(
+            rlvaAllowsRez = true,
+            rlvaAllowsEdit = false,
+        )
+        val coordinator = StudioPlanRezCoordinator(session)
+        val coordinatorPreflight = coordinator.evaluatePreflight(plan)
+        assertFalse(coordinatorPreflight.canRez)
+        assertTrue(StudioPlanPreflightBlocker.RlvaEditRestricted in coordinatorPreflight.blockers)
+
+        val outcome = coordinator.rezPlan(plan = plan, uploadLocalTextures = true)
+        assertTrue("Expected Blocked, got $outcome", outcome is StudioPlanRezOutcome.Blocked)
+        val blocked = outcome as StudioPlanRezOutcome.Blocked
+        assertTrue(StudioPlanPreflightBlocker.RlvaEditRestricted in blocked.preflight.blockers)
+        assertTrue("Expected no uploads or rez calls when @edit=n blocks preflight, got ${session.callLog}", session.callLog.isEmpty())
     }
 
     @Test

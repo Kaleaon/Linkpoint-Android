@@ -5,6 +5,8 @@ import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.mock.ObjectPackets
 import app.linkpoint.core.mock.ObjectSpec
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
@@ -438,6 +440,97 @@ class ObjectMediaTest {
                     MediaEntry(homeUrl = "https://example.org", widthPx = 1024, heightPx = 512),
                 )
                 assertTrue(missingCapResult.isFailure)
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test fun viewerSessionUpdateObjectMediaBlockedByRlvaEditAndEditObj() = runBlocking {
+        val seedCapUrl = "https://sim.example.invalid/cap/seed"
+        val objectMediaUrl = "https://sim.example.invalid/cap/ObjectMedia"
+        val objId = UUID.randomUUID()
+        val controllerId = UUID.randomUUID()
+        val localId = 5L
+        val postedPayloads = CopyOnWriteArrayList<Map<String, Any?>>()
+
+        val fakeHttp = FakeHttp { url, body ->
+            when (url) {
+                seedCapUrl -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("ObjectMedia" to objectMediaUrl)).toByteArray(),
+                )
+
+                objectMediaUrl -> {
+                    val payload = Llsd.parseXml(body).asLlsdMap()!!
+                    postedPayloads += payload
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "object_media_data" to (payload["object_media_data"] ?: emptyList<Any?>()),
+                                "media_version" to version2,
+                            ),
+                        ).toByteArray(),
+                    )
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val sc = liveIoTestScope()
+            val session = createTestViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val notices = session.notices.recordIn(sc)
+            try {
+                session.connect(loginResult(sim, seedCap = seedCapUrl))
+                val _ = session.scene.awaitObject(localId)
+                session.scene.updateObjectLocal(localId) { it.copy(fullId = objId) }
+                val _ = session.capabilities.awaitStateValue(what = "ObjectMedia capability") { caps ->
+                    caps["ObjectMedia"]
+                }
+
+                val entry = MediaEntry(
+                    homeUrl = "https://shop.example.org/catalog",
+                    currentUrl = "https://shop.example.org/catalog",
+                    widthPx = 1024,
+                    heightPx = 512,
+                )
+
+                session.setRlvaEnabled(true)
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@edit=n")
+
+                val editBlocked = session.updateObjectMedia(localId, listOf(0), entry)
+                assertTrue("updateObjectMedia must fail under @edit=n", editBlocked.isFailure)
+                assertEquals("No ObjectMedia HTTP POST should be sent under @edit=n", 0, postedPayloads.size)
+                assertFalse(
+                    "Scene texture hasMedia must remain untouched under @edit=n",
+                    session.scene.get(localId)?.textures?.face(0)?.hasMedia == true,
+                )
+                val errorsAfterEdit = notices.awaitState(what = "RlvaEditRestricted notice for @edit=n") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().any { it.typedReason == SessionNoticeReason.RlvaEditRestricted }
+                }.filterIsInstance<ViewerNotice.Error>()
+                assertEquals(SessionNoticeReason.RlvaEditRestricted, errorsAfterEdit.last().typedReason)
+
+                // Per-object @edit:<uuid>=add exception allows updating that object's media.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@edit:$objId=add")
+                val allowedResult = session.updateObjectMedia(localId, listOf(0), entry)
+                assertTrue("updateObjectMedia must succeed with @edit:<uuid>=add", allowedResult.isSuccess)
+                assertEquals(1, postedPayloads.size)
+
+                // Per-object @editobj:<uuid>=n blocks updating media even when global @edit=n is lifted.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@edit=y,editobj:$objId=n")
+                val noticesBeforeEditObj = errorsAfterEdit.size
+                val editObjBlocked = session.updateObjectMedia(localId, listOf(0), null)
+                assertTrue("updateObjectMedia must fail under @editobj:<uuid>=n", editObjBlocked.isFailure)
+                assertEquals("No ObjectMedia HTTP POST should be sent under @editobj:<uuid>=n", 1, postedPayloads.size)
+                val errorsAfterEditObj = notices.awaitState(what = "RlvaEditRestricted notice for @editobj=n") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().size > noticesBeforeEditObj
+                }.filterIsInstance<ViewerNotice.Error>()
+                assertEquals(noticesBeforeEditObj + 1, errorsAfterEditObj.size)
+                assertEquals(SessionNoticeReason.RlvaEditRestricted, errorsAfterEditObj.last().typedReason)
             } finally {
                 session.logout()
                 sc.cancel()
