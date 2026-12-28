@@ -25,6 +25,9 @@ import app.linkpoint.viewer.data.spokenReadoutScriptDialogs
 import app.linkpoint.viewer.data.spokenReadoutVolume
 import app.linkpoint.viewer.data.uiInteractionSoundsOn
 import app.linkpoint.viewer.data.uiPackAudioThemeEnabled
+import app.linkpoint.viewer.data.uiSoundCustomUuids
+import app.linkpoint.viewer.data.uiSoundMoneyThreshold
+import app.linkpoint.viewer.data.uiSoundMutedEventNames
 import app.linkpoint.viewer.data.uiSoundsCameraAndUiOn
 import app.linkpoint.viewer.data.uiSoundsChatOn
 import app.linkpoint.viewer.data.uiSoundsImAndGroupsOn
@@ -32,6 +35,7 @@ import app.linkpoint.viewer.data.uiSoundsInventoryAndCommerceOn
 import app.linkpoint.viewer.data.uiSoundsOn
 import app.linkpoint.viewer.data.uiSoundsVolume
 import app.linkpoint.viewer.data.uiSoundsWorldEventsOn
+import java.util.UUID
 
 /** Logical channels that can be individually enabled or muted for commute spoken readout. */
 enum class SpokenReadoutChannel {
@@ -64,6 +68,9 @@ data class AudioSettings(
     val inventoryAndCommerceSoundsOn: Boolean = true,
     val worldEventSoundsOn: Boolean = true,
     val cameraAndUiSoundsOn: Boolean = true,
+    val mutedUiSoundEffects: Set<UiSoundEffect> = emptySet(),
+    val customUiSoundUuids: Map<UiSoundEffect, UUID> = emptyMap(),
+    val moneyChangeSoundThreshold: Int = DEFAULT_MONEY_CHANGE_SOUND_THRESHOLD,
     val uiInteractionSoundsOn: Boolean = true,
     val uiPackAudioThemeEnabled: Boolean = true,
     val earsAtCamera: Boolean = true,
@@ -135,6 +142,32 @@ data class AudioSettings(
 
     fun effectiveCategoryVolume(category: UiSoundCategory): Float = if (effectiveUiOn && isCategoryEnabled(category)) effectiveUiVolume else 0f
 
+    fun isEffectEnabled(effect: UiSoundEffect): Boolean = effectiveUiOn &&
+        (effect == UiSoundEffect.KEYWORD_ALERT || isCategoryEnabled(effect.category)) &&
+        effect !in mutedUiSoundEffects
+
+    fun effectiveEffectVolume(effect: UiSoundEffect): Float = if (isEffectEnabled(effect)) effectiveUiVolume else 0f
+
+    fun withEffectMuted(effect: UiSoundEffect, muted: Boolean): AudioSettings {
+        val next = if (muted) mutedUiSoundEffects + effect else mutedUiSoundEffects - effect
+        return copy(mutedUiSoundEffects = next)
+    }
+
+    fun customSoundUuidFor(effect: UiSoundEffect): UUID? = customUiSoundUuids[effect]?.takeIf(UiSoundUuidValidator::isValidSoundUuid)
+
+    fun withCustomSoundUuid(effect: UiSoundEffect, uuid: UUID?): AudioSettings {
+        val next = if (uuid != null && UiSoundUuidValidator.isValidSoundUuid(uuid)) {
+            customUiSoundUuids + (effect to uuid)
+        } else {
+            customUiSoundUuids - effect
+        }
+        return copy(customUiSoundUuids = next)
+    }
+
+    fun withMoneyChangeSoundThreshold(threshold: Int): AudioSettings = copy(
+        moneyChangeSoundThreshold = threshold.coerceAtLeast(0),
+    )
+
     fun withCategoryEnabled(category: UiSoundCategory, enabled: Boolean): AudioSettings = when (category) {
         UiSoundCategory.CHAT -> copy(chatSoundsOn = enabled)
         UiSoundCategory.IM_AND_GROUPS -> copy(imAndGroupSoundsOn = enabled)
@@ -150,6 +183,7 @@ data class AudioSettings(
     companion object {
         const val MIN_SPOKEN_READOUT_RATE: Float = 0.5f
         const val MAX_SPOKEN_READOUT_RATE: Float = 2.0f
+        const val DEFAULT_MONEY_CHANGE_SOUND_THRESHOLD: Int = 10
 
         fun load(p: Prefs) = AudioSettings(
             masterMuted = p.masterMuted,
@@ -168,6 +202,17 @@ data class AudioSettings(
             inventoryAndCommerceSoundsOn = p.uiSoundsInventoryAndCommerceOn,
             worldEventSoundsOn = p.uiSoundsWorldEventsOn,
             cameraAndUiSoundsOn = p.uiSoundsCameraAndUiOn,
+            mutedUiSoundEffects = p.uiSoundMutedEventNames.mapNotNullTo(LinkedHashSet()) { name ->
+                UiSoundEffect.entries.firstOrNull { it.name == name }
+            },
+            customUiSoundUuids = buildMap {
+                for ((name, rawUuid) in p.uiSoundCustomUuids) {
+                    val effect = UiSoundEffect.entries.firstOrNull { it.name == name } ?: continue
+                    val uuid = UiSoundUuidValidator.parseValidUuidOrNull(rawUuid) ?: continue
+                    put(effect, uuid)
+                }
+            },
+            moneyChangeSoundThreshold = p.uiSoundMoneyThreshold,
             uiInteractionSoundsOn = p.uiInteractionSoundsOn,
             uiPackAudioThemeEnabled = p.uiPackAudioThemeEnabled,
             earsAtCamera = p.earsAtCamera,

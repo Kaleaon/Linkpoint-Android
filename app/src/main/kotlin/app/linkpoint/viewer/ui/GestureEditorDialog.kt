@@ -751,7 +751,7 @@ internal fun GestureEditorLoaderDialogContent(
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .semantics { liveRegion = LiveRegionMode.Polite }
+                                .semantics { liveRegion = LiveRegionMode.Assertive }
                                 .testTag("gesture_editor_load_error"),
                         )
                     }

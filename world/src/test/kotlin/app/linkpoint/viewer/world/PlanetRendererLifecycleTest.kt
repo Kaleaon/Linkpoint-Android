@@ -103,6 +103,41 @@ class PlanetRendererLifecycleTest {
     }
 
     @Test
+    fun `planetRenderer surfaceCreated guards createSwapChain and checks destroyed, holder identity, and surface validity inside deferred lambda`() {
+        val src = readAppKotlinFile("world/PlanetRenderer.kt")
+        val surfaceCreatedBlock = Regex(
+            """override\s+fun\s+surfaceCreated\b[\s\S]*?(?=\n\s*override\s+fun\s+surfaceChanged\b)""",
+        ).find(src)?.value
+            ?: throw AssertionError("surfaceCreated block not found in PlanetRenderer.kt")
+
+        val onSurfaceCreatedLambda = Regex(
+            """swapChainCoordinator\.onSurfaceCreated\s*\{[\s\S]*?\n\s*\}""",
+        ).find(surfaceCreatedBlock)?.value
+            ?: throw AssertionError("swapChainCoordinator.onSurfaceCreated lambda not found in PlanetRenderer.surfaceCreated")
+
+        assertTrue(
+            "PlanetRenderer.surfaceCreated must wrap engine.createSwapChain in createSwapChainGuarded inside onSurfaceCreated lambda",
+            Regex("""createSwapChainGuarded\s*\(""").find(onSurfaceCreatedLambda) != null,
+        )
+        assertTrue(
+            "PlanetRenderer.surfaceCreated must validate destroyed inside onSurfaceCreated lambda",
+            Regex("""\bdestroyed\b""").find(onSurfaceCreatedLambda) != null,
+        )
+        assertTrue(
+            "PlanetRenderer.surfaceCreated must validate attachedSurface?.holder !== holder inside onSurfaceCreated lambda",
+            Regex("""attachedSurface\?\.holder\s*!==\s*holder""").find(onSurfaceCreatedLambda) != null,
+        )
+        assertTrue(
+            "PlanetRenderer.surfaceCreated must validate holder.surface.isValid inside onSurfaceCreated lambda",
+            Regex("""holder\.surface\??\.isValid""").find(onSurfaceCreatedLambda) != null,
+        )
+        assertTrue(
+            "PlanetRenderer.surfaceCreated must invoke engine.createSwapChain(holder.surface) inside createSwapChainGuarded",
+            Regex("""engine\.createSwapChain\s*\(\s*holder\.surface\s*\)""").find(onSurfaceCreatedLambda) != null,
+        )
+    }
+
+    @Test
     fun `planetRenderer flushes GPU work before destroying swapChain and Filament resources`() {
         val src = readAppKotlinFile("world/PlanetRenderer.kt")
 

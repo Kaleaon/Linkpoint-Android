@@ -164,6 +164,42 @@ class LslScriptEditorLogicTest {
     }
 
     @Test
+    fun scriptEditorDraftStoreBindAccountPreservesSameAccountAndClearsDifferentAccount() {
+        val store = ScriptEditorDraftStore(maxEntries = 4, maxTotalBytes = 1024)
+        val itemA = UUID.randomUUID()
+        val itemB = UUID.randomUUID()
+
+        store.bindAccount("agni:alice.resident")
+        store.put(itemA, "default { state_entry() {} }")
+        val initialBytes = store.retainedBytes
+        assertTrue(initialBytes > 0)
+
+        // Blank account keys are ignored without clearing existing drafts
+        store.bindAccount("   ")
+        assertEquals("default { state_entry() {} }", store.get(itemA))
+        assertEquals(initialBytes, store.retainedBytes)
+
+        // Re-binding the same normalized account key preserves drafts and retainedBytes
+        store.bindAccount("  agni:alice.resident  ")
+        assertEquals("default { state_entry() {} }", store.get(itemA))
+        assertEquals(1, store.entryCount)
+        assertEquals(initialBytes, store.retainedBytes)
+
+        // Binding a different account clears all drafts and resets retainedBytes to zero
+        store.bindAccount("osgrid:bob.resident")
+        assertNull(store.get(itemA))
+        assertEquals(0, store.entryCount)
+        assertEquals(0, store.retainedBytes)
+
+        // Subsequent clear() resets bound account so a future bind does not spuriously wipe new drafts
+        store.clear()
+        store.put(itemB, "integer x = 1;")
+        store.bindAccount("agni:alice.resident")
+        assertEquals("integer x = 1;", store.get(itemB))
+        assertEquals(1, store.entryCount)
+    }
+
+    @Test
     fun dismissActionBlocksWhileSavingAndConfirmsWhenDirty() {
         assertEquals(
             LslEditorDismissAction.BLOCK,

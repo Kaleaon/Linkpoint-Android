@@ -1459,11 +1459,11 @@ class OfflineBuildStudioComposeRobolectricTest {
         ): Int = 0
 
         override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-            val file = requireNotNull(filesByPath[uri.path]) { "No test file registered for $uri" }
+            val file = filesByPath[uri.path] ?: throw FileNotFoundException("Missing test file for ${uri.path}")
             val pfdMode = if (mode.contains('w')) {
-                ParcelFileDescriptor.MODE_CREATE or
-                    ParcelFileDescriptor.MODE_TRUNCATE or
-                    ParcelFileDescriptor.MODE_WRITE_ONLY
+                ParcelFileDescriptor.MODE_WRITE_ONLY or
+                    ParcelFileDescriptor.MODE_CREATE or
+                    ParcelFileDescriptor.MODE_TRUNCATE
             } else {
                 ParcelFileDescriptor.MODE_READ_ONLY
             }
@@ -1471,7 +1471,7 @@ class OfflineBuildStudioComposeRobolectricTest {
         }
 
         companion object {
-            val filesByPath = HashMap<String, File>()
+            val filesByPath = java.util.concurrent.ConcurrentHashMap<String, File>()
         }
     }
 
