@@ -140,16 +140,24 @@ internal fun toggleMoreSectionCollapsed(
 
 /**
  * Computes the adaptive Metro (`NavChrome.TOP_PIVOT`) live tile column count from the available
- * container width and active [fontScale]:
+ * container width, active [fontScale], and optional [densityTokens]:
  * - `< SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT` (`360.dp`) or `fontScale >= 1.5f` -> 1 column
  * - `360.dp..599.dp` -> 2 columns (phone)
  * - `600.dp..839.dp` -> 3 columns (medium / foldable)
  * - `>= 840.dp` -> 4 columns (expanded tablet / desktop)
+ *
+ * Delegates to [moreHubTileColumnsForWidth] so looser [densityTokens] padding steps down columns
+ * whenever remaining per-tile text width falls below [MORE_HUB_TILE_MIN_TEXT_WIDTH].
  */
 internal fun metroMoreTileColumnsForWidth(
     availableWidth: Dp,
     fontScale: Float = 1f,
-): Int = moreHubTileColumnsForWidth(availableWidth = availableWidth, fontScale = fontScale)
+    densityTokens: ResolvedDensityTokens? = null,
+): Int = moreHubTileColumnsForWidth(
+    availableWidth = availableWidth,
+    fontScale = fontScale,
+    densityTokens = densityTokens,
+)
 
 internal fun metroMoreTileColorPairs(cs: ColorScheme): List<Pair<Color, Color>> = listOf(
     cs.primary to cs.onPrimary,
@@ -649,7 +657,11 @@ fun MoreScreen(
                 } else {
                     maxWidth
                 }
-            val metroColumns = metroMoreTileColumnsForWidth(availableWidth, fontScale = fontScale)
+            val metroColumns = metroMoreTileColumnsForWidth(
+                availableWidth = availableWidth,
+                fontScale = fontScale,
+                densityTokens = densityTokens,
+            )
             val tileColumns = moreHubTileColumnsForWidth(
                 availableWidth = availableWidth,
                 fontScale = fontScale,
@@ -1402,31 +1414,36 @@ private fun MetroMoreTileGrid(
     colorOffset: Int,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        tiles.chunked(columns).forEachIndexed { rowIdx, rowItems ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Max),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                rowItems.forEachIndexed { colIdx, tile ->
-                    val tileIndex = colorOffset + rowIdx * columns + colIdx
-                    val (liveBg, liveFg) = metroTileColors[tileIndex % metroTileColors.size]
-                    MetroMoreLiveTile(
-                        tile = tile,
-                        backgroundColor = liveBg,
-                        contentColor = liveFg,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    )
-                }
-                repeat(columns - rowItems.size) {
-                    Spacer(modifier = Modifier.weight(1f))
+    val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val safeColumns = columns.coerceAtLeast(1)
+        val tileWidth = ((maxWidth - spacing * (safeColumns - 1)) / safeColumns).coerceAtLeast(48.dp)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+        ) {
+            tiles.chunked(safeColumns).forEachIndexed { rowIdx, rowItems ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                ) {
+                    rowItems.forEachIndexed { colIdx, tile ->
+                        val tileIndex = colorOffset + rowIdx * safeColumns + colIdx
+                        val (liveBg, liveFg) = metroTileColors[tileIndex % metroTileColors.size]
+                        MetroMoreLiveTile(
+                            tile = tile,
+                            backgroundColor = liveBg,
+                            contentColor = liveFg,
+                            modifier = Modifier
+                                .width(tileWidth)
+                                .fillMaxHeight(),
+                        )
+                    }
+                    repeat(safeColumns - rowItems.size) {
+                        Spacer(modifier = Modifier.width(tileWidth))
+                    }
                 }
             }
         }
@@ -1492,7 +1509,7 @@ private fun MetroMoreLiveTile(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = contentColor,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (tile.subtitle.isNotBlank()) {
@@ -1503,7 +1520,7 @@ private fun MetroMoreLiveTile(
                         contentColor = contentColor,
                         backgroundColor = backgroundColor,
                     ),
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
