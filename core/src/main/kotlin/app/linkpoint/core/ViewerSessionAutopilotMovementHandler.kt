@@ -136,7 +136,7 @@ internal fun ViewerSession.stopAutoPilotImpl(reason: String? = null) {
             if (_state.value == ConnectionState.CONNECTED) {
                 setMovement(0, 0, 0, fly = _isFlying.value, fromAutoPilot = true)
             } else {
-                controlFlags = if (_isFlying.value) AgentControl.FLY else 0L
+                controlFlags = preservedFlightAndMouselookFlags(preserveFlight = _isFlying.value)
                 transientRunActive = false
             }
             true
@@ -1172,11 +1172,8 @@ internal fun ViewerSession.setFlyingImpl(enabled: Boolean) {
 }
 
 /**
- * Zeroes all directional and turning movement inputs, clears transient sprint and held primary
- * fire state, and emits any pending button-up / `SetAlwaysRun` transitions while preserving
- * active flight (`AgentControl.FLY` and [isFlying]), persistent [alwaysRun], and
- * simulator-reconciled airborne/crouch posture so tab switches, app pauses, and view disposal
- * do not drop a flying or falling avatar or leave scripted controls stuck.
+ * Zeroes directional/turning inputs, clears transient sprint and primary fire, and preserves
+ * flight (`AgentControl.FLY`), mouselook (`AgentControl.MOUSELOOK`), [alwaysRun], and posture.
  */
 internal fun ViewerSession.haltMovementImpl() {
     val connected = _state.value == ConnectionState.CONNECTED
@@ -1185,7 +1182,7 @@ internal fun ViewerSession.haltMovementImpl() {
         val seated = _isSeated.value
         val groundSitting = _isGroundSitting.value
         val clearPosture = flying || seated || groundSitting
-        val f = if (flying) AgentControl.FLY else 0L
+        val f = preservedFlightAndMouselookFlags(preserveFlight = flying)
         transientRunActive = false
         primaryFireState.release(emitUpPulse = connected)
         controlFlags = f
@@ -1282,7 +1279,7 @@ internal fun ViewerSession.resetNavigationAndSitState(
         if (_autoPilot.value !is AutoPilotState.Idle) {
             _autoPilot.value = AutoPilotState.Idle
         }
-        controlFlags = if (!clearFlight && _isFlying.value) AgentControl.FLY else 0L
+        controlFlags = preservedFlightAndMouselookFlags(preserveFlight = !clearFlight && _isFlying.value, preserveMouselook = !clearFlight)
         transientRunActive = false
         if (clearFlight) {
             primaryFireState.clear()
@@ -1915,7 +1912,7 @@ internal fun ViewerSession.setMovementImpl(
             if (!scriptCtrl.isBlocked(AgentControl.YAW_NEG)) flags = flags or AgentControl.TURN_RIGHT
         }
         if (effectiveFly) flags = flags or AgentControl.FLY
-        if (mouselook) flags = flags or AgentControl.MOUSELOOK
+        if (mouselook || (fromAutoPilot && (controlFlags and AgentControl.MOUSELOOK) != 0L)) flags = flags or AgentControl.MOUSELOOK
         val forwardBlocked = (forward > 0 && scriptCtrl.isBlocked(AgentControl.AT_POS)) ||
             (forward < 0 && scriptCtrl.isBlocked(AgentControl.AT_NEG))
         val strafeBlocked = (strafe > 0 && scriptCtrl.isBlocked(AgentControl.LEFT_POS)) ||

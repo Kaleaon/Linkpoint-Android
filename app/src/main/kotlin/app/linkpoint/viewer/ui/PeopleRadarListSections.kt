@@ -527,7 +527,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                                 ),
                                                 onClick = {
                                                     val _ = runConnectedSessionAction(host.session) {
-                                                        host.session.returnObject(obj.localId)
+                                                        val _ = host.session.returnObject(obj.localId)
                                                     }
                                                 },
                                                 modifier = Modifier.testTag("radar_object_return_${obj.localId}"),
