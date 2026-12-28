@@ -6,356 +6,6 @@ import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.Sky
-import kotlin.math.abs
-import kotlin.math.pow
-import kotlin.math.sqrt
-
-/**
- * Unified Filament runtime power-and-load guard state combining Battery Saver, GPU load step-down,
- * non-normal thermal headroom / throttling, and adaptive frame-governor `CONSERVE` mode.
- *
- * Pure Kotlin model in `:core` so post-processing (Bloom, Depth of Field, view quality), offscreen
- * water refraction, and dynamic sky IBL rebuilds share one source of truth independently of
- * Android JNI bindings.
- */
-data class FilamentPowerLoadPolicy(
-    val batterySaverEnabled: Boolean = false,
-    val gpuOverloaded: Boolean = false,
-    val thermalThrottling: Boolean = false,
-    val conserveMode: Boolean = false,
-) {
-    /** True whenever any power, thermal, GPU overload, or budget conservation guard is active. */
-    val isConstrained: Boolean
-        get() = batterySaverEnabled || gpuOverloaded || thermalThrottling || conserveMode
-
-    /** Optional post-processing passes (Bloom, Depth of Field) run only under normal headroom. */
-    val allowOptionalPostFx: Boolean
-        get() = !isConstrained
-
-    /** Offscreen water refraction requires normal power, thermal, GPU, and budget headroom. */
-    val allowWaterRefraction: Boolean
-        get() = !isConstrained
-
-    /** Background `DynamicCubemap` rebuilds and 7-mip uploads pause under any constraint. */
-    val allowDynamicIblRebuilds: Boolean
-        get() = !isConstrained
-
-    /** Amortized local reflection probe cubemap captures pause under any power/thermal constraint. */
-    val allowLocalProbeCapture: Boolean
-        get() = !isConstrained
-
-    /** Ongoing dynamic reflection probe recaptures pause under any power/thermal constraint. */
-    val allowDynamicProbeRecapture: Boolean
-        get() = !isConstrained
-
-    /** Dedicated offscreen planar mirror passes pause under any power/thermal constraint. */
-    val allowPlanarMirrors: Boolean
-        get() = !isConstrained
-
-    /** Dedicated offscreen planar water reflection passes pause under any power/thermal constraint. */
-    val allowWaterPlanarReflection: Boolean
-        get() = !isConstrained
-
-    /** View-level quality upgrades (MSAA, SSAO, SSR, PCSS shadows) step down when constrained. */
-    val allowHighViewQuality: Boolean
-        get() = !isConstrained
-
-    /** Directional shadow reception on water (`water_lit.mat`) requires normal power, thermal, GPU, and budget headroom. */
-    val allowLitWaterShadows: Boolean
-        get() = !isConstrained
-
-    /** Directional PCF shadow reception inside local reflection probe captures requires normal power, thermal, GPU, and budget headroom. */
-    val allowLocalProbeShadows: Boolean
-        get() = !isConstrained
-
-    /** Directional PCF shadow reception inside planar mirror passes requires normal power, thermal, GPU, and budget headroom. */
-    val allowPlanarMirrorShadows: Boolean
-        get() = !isConstrained
-
-    /** Local point-light 6-face shadow maps require normal power, thermal, GPU, and budget headroom. */
-    val allowPointLightShadows: Boolean
-        get() = !isConstrained
-}
-
-/**
- * Resolved Filament 1.81 post-processing & bloom configuration.
- *
- * Pure Kotlin model in `:core` so unit tests can pin Filament's bloom/highlight/post-process
- * guards independently of Android JNI bindings.
- */
-data class FilamentPostProcessPlan(
-    val postProcessingEnabled: Boolean,
-    val bloomEnabled: Boolean,
-    val bloomStrength: Float,
-    val bloomResolution: Int,
-    val bloomLevels: Int,
-    val bloomThreshold: Boolean,
-    val bloomHighlightClamp: Float,
-    val bloomAnamorphism: Float,
-    val bloomLensFlare: Boolean,
-    val bloomAdditive: Boolean,
-    val toneMappingLabel: String,
-)
-
-/** Filament `View.AntiAliasing` policy mirror in pure Kotlin. */
-enum class FilamentAntiAliasing {
-    NONE,
-    FXAA,
-}
-
-/** Filament `View.Dithering` policy mirror in pure Kotlin. */
-enum class FilamentDithering {
-    NONE,
-    TEMPORAL,
-}
-
-/** Filament `View.QualityLevel` policy mirror in pure Kotlin. */
-enum class FilamentQualityLevel {
-    LOW,
-    MEDIUM,
-    HIGH,
-    ULTRA,
-}
-
-/**
- * Shared pure-Kotlin policy for Filament `View.RenderQuality.hdrColorBuffer` precision and
- * `View.Dithering` across the main world renderer and all secondary 3D views.
- *
- * Keeps HDR framebuffer precision and temporal dithering consistent across device tiers,
- * power/thermal throttling states, and software OpenGL ES renderers without Android or
- * Filament JNI dependencies.
- */
-data class FilamentViewBufferDitheringPlan(
-    val hdrColorBufferQuality: FilamentQualityLevel,
-    val dithering: FilamentDithering,
-)
-
-/** Filament `View.ShadowType` policy mirror in pure Kotlin. */
-enum class FilamentShadowType {
-    PCF,
-    PCSS,
-}
-
-/**
- * Resolved Filament 1.81 `View.SoftShadowOptions` tuning applied whenever `View.ShadowType.PCSS`
- * is active.
- *
- * Caps [maxPenumbraRatio] and [maxSearchRadius] to prevent wide-penumbra ghosting artifacts on
- * alpha-masked foliage and thin prim edges while preserving physically plausible contact hardening.
- */
-data class FilamentSoftShadowPlan(
-    val penumbraScale: Float,
-    val penumbraRatioScale: Float,
-    val maxPenumbraRatio: Float,
-    val maxSearchRadius: Float,
-)
-
-/** Filament `View.TemporalAntiAliasingOptions.BoxType` policy mirror in pure Kotlin. */
-enum class FilamentTaaBoxType {
-    AABB,
-    AABB_VARIANCE,
-}
-
-/**
- * Resolved Filament 1.81.1 `View.TemporalAntiAliasingOptions` quality configuration.
- *
- * Pure Kotlin model in `:core` so unit tests can pin TAA flicker suppression, variance clipping,
- * depth disocclusion, and FSR-coordinated sharpening independently of Android JNI bindings.
- */
-data class FilamentTaaQualityPlan(
-    val enabled: Boolean = false,
-    val feedback: Float = FilamentRenderPolicy.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
-    val upscaling: Float = FilamentRenderPolicy.DISABLED_TAA_UPSCALING_FACTOR,
-    val preventFlickering: Boolean = false,
-    val boxType: FilamentTaaBoxType = FilamentTaaBoxType.AABB,
-    val varianceGamma: Float = FilamentRenderPolicy.DEFAULT_TAA_VARIANCE_GAMMA,
-    val depthDisocclusion: Boolean = false,
-    val sharpness: Float = 0.0f,
-) {
-    companion object {
-        /** Disabled Filament TAA defaults (no flicker/variance/disocclusion/sharpening overhead). */
-        val DISABLED: FilamentTaaQualityPlan = FilamentTaaQualityPlan()
-    }
-}
-
-/**
- * Resolved Filament `View.ScreenSpaceReflectionsOptions` ray-march quality configuration.
- *
- * Pure Kotlin model in `:core` so unit tests can pin preset- and device-tier-scaled SSR ray
- * parameters (`thickness`, `bias`, `maxDistance`, `stride`) independently of Android JNI bindings.
- */
-data class FilamentSsrQualityPlan(
-    val enabled: Boolean = false,
-    val thickness: Float = FilamentRenderPolicy.DEFAULT_SSR_THICKNESS,
-    val bias: Float = FilamentRenderPolicy.DEFAULT_SSR_BIAS,
-    val maxDistance: Float = FilamentRenderPolicy.DEFAULT_SSR_MAX_DISTANCE,
-    val stride: Float = FilamentRenderPolicy.DEFAULT_SSR_STRIDE,
-) {
-    companion object {
-        /** Disabled Filament SSR defaults (safe fallback constants when SSR is off or throttled). */
-        val DISABLED: FilamentSsrQualityPlan = FilamentSsrQualityPlan()
-    }
-}
-
-/**
- * Resolved Filament 1.81 view-level quality configuration (AA, dithering, MSAA, SSAO, SSR,
- * shadow filtering, and TAA quality) mapped from the active graphics preset tier and runtime
- * throttle state.
- */
-data class FilamentViewQualityPlan(
-    val antiAliasing: FilamentAntiAliasing,
-    val dithering: FilamentDithering,
-    val hdrColorBufferQuality: FilamentQualityLevel = FilamentQualityLevel.MEDIUM,
-    val msaaEnabled: Boolean,
-    val msaaSampleCount: Int,
-    val ssaoEnabled: Boolean,
-    val ssaoQuality: FilamentQualityLevel,
-    val ssaoResolution: Float,
-    val ssaoRadius: Float,
-    val ssaoIntensity: Float,
-    val ssaoBilateralThreshold: Float,
-    val ssaoUpsampling: FilamentQualityLevel = FilamentQualityLevel.LOW,
-    val ssaoBentNormals: Boolean = false,
-    val ssaoSsctEnabled: Boolean = false,
-    val ssrEnabled: Boolean,
-    val ssrThickness: Float,
-    val ssrBias: Float,
-    val ssrMaxDistance: Float,
-    val ssrStride: Float,
-    val shadowType: FilamentShadowType,
-    val softShadowOptions: FilamentSoftShadowPlan? = null,
-    val taaOptions: FilamentTaaQualityPlan = FilamentTaaQualityPlan.DISABLED,
-)
-
-/**
- * Resolved Filament `View.FogOptions` configuration.
- *
- * Linkpoint world space is Z-up, whereas Filament's built-in `View.FogOptions` assumes Y-up
- * (`worldPosition.y - fog.height`) and applies across unlit/device-domain layers. Built-in
- * `View.FogOptions` is therefore permanently disabled in favor of Z-up shader aerial perspective
- * ([FilamentAerialFogPlan]) above water and `pbr_water_fog.glsl` below water.
- */
-data class FilamentViewFogPlan(
-    val enabled: Boolean,
-    val distance: Float,
-    val cutOffDistance: Float,
-    val maximumOpacity: Float,
-    val density: Float,
-    val height: Float,
-    val heightFalloff: Float,
-    val inScatteringStart: Float,
-    val inScatteringSize: Float,
-    val fogColorFromIbl: Boolean,
-    val colorR: Float,
-    val colorG: Float,
-    val colorB: Float,
-)
-
-/**
- * Resolved Z-up above-water aerial perspective parameters forwarded into Filament lit world
- * shaders (`pbr_aerial_fog.glsl`). Replaces Filament's Y-up `View.FogOptions` above water so
- * high-altitude skyboxes attenuate ground haze via Z-up exponential height falloff and distant
- * geometry blends smoothly into the EEP horizon with directional sun/moon in-scattering.
- */
-data class FilamentAerialFogPlan(
-    val enabled: Boolean,
-    val density: Float,
-    val heightFalloff: Float,
-    val startDistance: Float,
-    val maxOpacity: Float,
-    val colorR: Float,
-    val colorG: Float,
-    val colorB: Float,
-    val inscatterR: Float,
-    val inscatterG: Float,
-    val inscatterB: Float,
-    val inscatterPower: Float,
-)
-
-/**
- * Lightweight world-space axis-aligned bounding box (Z-up meters) used for water visibility
- * frustum culling without allocating Filament Box instances or JNI state.
- */
-data class WaterAabb(
-    val minX: Float,
-    val minY: Float,
-    val minZ: Float,
-    val maxX: Float,
-    val maxY: Float,
-    val maxZ: Float,
-)
-
-/**
- * Resolved Filament `Camera.setExposure(aperture, shutterSpeed, sensitivity)` parameters for
- * dynamic adaptive exposure.
- *
- * Calibrated around Filament's normalized `exposure = 1.0f` baseline (`f/1.0`, `1.2s`, `100 ISO`)
- * so Linkpoint's non-physical light intensities (`SUN_INTENSITY = 3.0f`, noon IBL `~1.5`) preserve
- * their baseline brightness when `adaptiveExposureEv = 0f`.
- *
- * Keeps [aperture] decoupled from [adaptiveExposureEv] (fixed to the active DoF f-stop or default
- * `1.0f`) and varies only [sensitivity] so Depth of Field Circle of Confusion stays invariant while
- * adaptive exposure ramps.
- */
-data class FilamentCameraExposurePlan(
-    val aperture: Float,
-    val shutterSpeed: Float,
-    val sensitivity: Float,
-    val exposureMultiplier: Float,
-    val adaptiveExposureEv: Float,
-)
-
-/**
- * Resolved Filament `Camera.setExposure(aperture, shutterSpeed, sensitivity)` parameters.
- *
- * Pure Kotlin model in `:core` so unit tests can verify EV100-preserving aperture/shutter pairings
- * independently of Android JNI bindings.
- */
-data class FilamentCameraExposure(
-    val aperture: Float,
-    val shutterSpeed: Float,
-    val sensitivity: Float,
-)
-
-/** Filament `View.DepthOfFieldOptions.Filter` policy mirror in pure Kotlin. */
-enum class FilamentDofFilter {
-    NONE,
-    MEDIAN,
-}
-
-/**
- * Resolved Filament 1.81 `View.DepthOfFieldOptions` plan adapted to [DeviceTier], thermal
- * headroom, and optional post-FX capping.
- *
- * Pure Kotlin model in `:core` so unit tests can verify tier-aware bokeh ring counts, CoC caps,
- * and median-filter pass elimination independently of Android JNI bindings.
- */
-data class FilamentDepthOfFieldPlan(
-    val enabled: Boolean,
-    val cocScale: Float,
-    val filter: FilamentDofFilter,
-    val nativeResolution: Boolean,
-    val foregroundRingCount: Int,
-    val backgroundRingCount: Int,
-    val fastGatherRingCount: Int,
-    val maxForegroundCoc: Int,
-    val maxBackgroundCoc: Int,
-)
-
-/**
- * Resolved Filament 1.81 `View.VignetteOptions` plan applied inside the existing color grading
- * pass with zero extra render passes.
- */
-data class FilamentVignettePlan(
-    val enabled: Boolean,
-    val midPoint: Float,
-    val roundness: Float,
-    val feather: Float,
-    val colorR: Float = 0f,
-    val colorG: Float = 0f,
-    val colorB: Float = 0f,
-    val colorA: Float = 1f,
-)
 
 /**
  * Pure policy resolvers for Filament-specific post-processing, atmospheric view fog,
@@ -456,20 +106,7 @@ object FilamentRenderPolicy {
      * clamped to `1.4f..16f` so the compensating shutter speed stays finite and safely inside
      * Filament's supported range.
      */
-    fun resolveDofCameraExposure(apertureFStop: Float): FilamentCameraExposure {
-        val safeFStop = if (apertureFStop.isFinite()) {
-            apertureFStop.coerceIn(1.4f, DEFAULT_CAMERA_APERTURE)
-        } else {
-            DEFAULT_CAMERA_APERTURE
-        }
-        val ratio = safeFStop / DEFAULT_CAMERA_APERTURE
-        val shutterSpeed = ratio * ratio / 125f
-        return FilamentCameraExposure(
-            aperture = safeFStop,
-            shutterSpeed = shutterSpeed,
-            sensitivity = DEFAULT_CAMERA_SENSITIVITY,
-        )
-    }
+    fun resolveDofCameraExposure(apertureFStop: Float): FilamentCameraExposure = resolveDofCameraExposureImpl(apertureFStop)
 
     /**
      * Resolve the unified Filament runtime power-and-load guard policy from Battery Saver,
@@ -481,7 +118,7 @@ object FilamentRenderPolicy {
         gpuOverloaded: Boolean = false,
         thermalThrottling: Boolean = false,
         conserveMode: Boolean = false,
-    ): FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(
+    ): FilamentPowerLoadPolicy = resolvePowerLoadPolicyImpl(
         batterySaverEnabled = batterySaverEnabled,
         gpuOverloaded = gpuOverloaded,
         thermalThrottling = thermalThrottling,
@@ -506,28 +143,11 @@ object FilamentRenderPolicy {
         deviceTier: DeviceTier,
         postProcessingSupported: Boolean = true,
         reducedQuality: Boolean = false,
-    ): FilamentViewBufferDitheringPlan {
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        val hdrColorBufferQuality = when {
-            !postProcessingSupported -> FilamentQualityLevel.LOW
-
-            reducedQuality ||
-                deviceTier == DeviceTier.CONSTRAINED ||
-                !tierPolicy.allowHeavyPostAndAa ||
-                tierPolicy.hdrColorBufferQuality < FilamentQualityLevel.HIGH -> FilamentQualityLevel.MEDIUM
-
-            else -> FilamentQualityLevel.HIGH
-        }
-        val dithering = if (!postProcessingSupported || reducedQuality) {
-            FilamentDithering.NONE
-        } else {
-            tierPolicy.dithering
-        }
-        return FilamentViewBufferDitheringPlan(
-            hdrColorBufferQuality = hdrColorBufferQuality,
-            dithering = dithering,
-        )
-    }
+    ): FilamentViewBufferDitheringPlan = resolveViewBufferAndDitheringImpl(
+        deviceTier = deviceTier,
+        postProcessingSupported = postProcessingSupported,
+        reducedQuality = reducedQuality,
+    )
 
     /**
      * Map a [ToneMapperCurve] to its canonical telemetry label for [RenderPipelineTelemetry].
@@ -536,16 +156,7 @@ object FilamentRenderPolicy {
      * while explicit Phototools selections report `"ACES"`, `"FILMIC"`, `"AGX"`, `"AGX_PUNCHY"`,
      * `"AGX_GOLDEN"`, `"PBR_NEUTRAL"`, or `"LINEAR"`.
      */
-    fun toneMappingLabel(toneMapper: ToneMapperCurve): String = when (toneMapper) {
-        ToneMapperCurve.NEUTRAL -> "GENERIC"
-        ToneMapperCurve.ACES -> "ACES"
-        ToneMapperCurve.FILMIC -> "FILMIC"
-        ToneMapperCurve.AGX -> "AGX"
-        ToneMapperCurve.AGX_PUNCHY -> "AGX_PUNCHY"
-        ToneMapperCurve.AGX_GOLDEN -> "AGX_GOLDEN"
-        ToneMapperCurve.PBR_NEUTRAL -> "PBR_NEUTRAL"
-        ToneMapperCurve.LINEAR -> "LINEAR"
-    }
+    fun toneMappingLabel(toneMapper: ToneMapperCurve): String = toneMappingLabelImpl(toneMapper)
 
     /** Default SLVP v2 sun illuminance reference in lux (`LLSettingsSky::DEFAULT_SUN_BRIGHTNESS`). */
     const val DEFAULT_SUN_BRIGHTNESS_LUX = Env.DEFAULT_SUN_BRIGHTNESS
@@ -575,19 +186,12 @@ object FilamentRenderPolicy {
         baseSunIntensity: Float,
         lightningBoost: Float = 0f,
         maxIntensity: Float = 240_000f,
-    ): Float {
-        val safeBase = if (baseSunIntensity.isFinite() && baseSunIntensity > 0f) baseSunIntensity else 0f
-        val scale = if (sky.skyVersion >= 2 && sky.sunBrightness.isFinite()) {
-            (sky.sunBrightness / DEFAULT_SUN_BRIGHTNESS_LUX)
-                .toFloat()
-                .coerceIn(MIN_SUN_BRIGHTNESS_SCALE, MAX_SUN_BRIGHTNESS_SCALE)
-        } else {
-            1.0f
-        }
-        val safeBoost = if (lightningBoost.isFinite() && lightningBoost > 0f) lightningBoost else 0f
-        val safeMax = if (maxIntensity.isFinite() && maxIntensity > 0f) maxIntensity else 240_000f
-        return (safeBase * scale * (1f + safeBoost)).coerceIn(0f, safeMax)
-    }
+    ): Float = resolveSunLightIntensityImpl(
+        sky = sky,
+        baseSunIntensity = baseSunIntensity,
+        lightningBoost = lightningBoost,
+        maxIntensity = maxIntensity,
+    )
 
     /**
      * Resolve sanitized EEP v2 camera exposure bounds (`hdr_min`, `hdr_max`, `hdr_offset`).
@@ -597,33 +201,10 @@ object FilamentRenderPolicy {
     fun resolveEepCameraExposureBounds(
         sky: Sky?,
         phototoolsExposureOverrideActive: Boolean = false,
-    ): EepCameraExposureBounds {
-        if (sky == null || sky.skyVersion < 2 || phototoolsExposureOverrideActive) {
-            return EepCameraExposureBounds(active = false)
-        }
-        val minEv = if (sky.hdrMin.isFinite()) {
-            sky.hdrMin.toFloat().coerceIn(AdaptiveExposure.ABSOLUTE_MIN_EV, AdaptiveExposure.ABSOLUTE_MAX_EV)
-        } else {
-            AdaptiveExposure.MIN_EV
-        }
-        val rawMaxEv = if (sky.hdrMax.isFinite()) {
-            sky.hdrMax.toFloat().coerceIn(AdaptiveExposure.ABSOLUTE_MIN_EV, AdaptiveExposure.ABSOLUTE_MAX_EV)
-        } else {
-            AdaptiveExposure.MAX_EV
-        }
-        val maxEv = maxOf(minEv, rawMaxEv)
-        val offsetEv = if (sky.hdrOffset.isFinite()) {
-            sky.hdrOffset.toFloat().coerceIn(AdaptiveExposure.ABSOLUTE_MIN_EV, AdaptiveExposure.ABSOLUTE_MAX_EV)
-        } else {
-            0f
-        }
-        return EepCameraExposureBounds(
-            active = true,
-            minEv = minEv,
-            maxEv = maxEv,
-            offsetEv = offsetEv,
-        )
-    }
+    ): EepCameraExposureBounds = resolveEepCameraExposureBoundsImpl(
+        sky = sky,
+        phototoolsExposureOverrideActive = phototoolsExposureOverrideActive,
+    )
 
     /** Convenience overload deriving Phototools exposure override state from [look]. */
     fun resolveEepCameraExposureBounds(
@@ -635,21 +216,6 @@ object FilamentRenderPolicy {
      * Resolve Filament `Camera.setExposure(aperture, shutterSpeed, sensitivity)` parameters for
      * dynamic adaptive exposure and optional EEP v2 exposure bounds without mutating
      * [ResolvedCinematicGrade].
-     *
-     * - When [adaptiveExposureEnabled] is `false` and [eepExposureBounds] is inactive,
-     *   [adaptiveExposureEv] is ignored (`0f`) and [FilamentCameraExposurePlan.exposureMultiplier]
-     *   is `1.0f`.
-     * - When [adaptiveExposureEnabled] is `true`, [adaptiveExposureEv] is sanitized and clamped to
-     *   the active EV bounds (`[AdaptiveExposure.MIN_EV, AdaptiveExposure.MAX_EV]` by default or
-     *   `[eepExposureBounds.minEv, eepExposureBounds.maxEv]` for EEP v2 skies), producing
-     *   `exposureMultiplier = 2^ev`.
-     * - `aperture` stays fixed to [dofApertureFStop] when [dofEnabled] is `true`, or
-     *   [DEFAULT_CAMERA_APERTURE_FSTOP] (`1.0f`) otherwise, so Depth of Field Circle of Confusion
-     *   is never altered by adaptive exposure changes.
-     * - `sensitivity` scales by `aperture^2 * exposureMultiplier` around
-     *   [BASELINE_CAMERA_SENSITIVITY_ISO] (`100 ISO`) at [BASELINE_CAMERA_SHUTTER_SPEED_SECONDS]
-     *   (`1.2s`), so Filament's photometric exposure `(shutterSpeed * sensitivity) / (120 * aperture^2)`
-     *   equals `exposureMultiplier` (`1.0f` at `EV = 0f`).
      */
     fun resolveCameraExposure(
         adaptiveExposureEnabled: Boolean,
@@ -657,34 +223,13 @@ object FilamentRenderPolicy {
         dofEnabled: Boolean = false,
         dofApertureFStop: Float = DEFAULT_CAMERA_APERTURE_FSTOP,
         eepExposureBounds: EepCameraExposureBounds? = null,
-    ): FilamentCameraExposurePlan {
-        val aperture = if (dofEnabled && dofApertureFStop.isFinite()) {
-            dofApertureFStop.coerceIn(1.4f, 16.0f)
-        } else {
-            DEFAULT_CAMERA_APERTURE_FSTOP
-        }.coerceIn(MIN_CAMERA_APERTURE_FSTOP, MAX_CAMERA_APERTURE_FSTOP)
-        val eepActive = eepExposureBounds?.active == true
-        val minEv = if (eepActive) eepExposureBounds.minEv else AdaptiveExposure.MIN_EV
-        val maxEv = if (eepActive) maxOf(minEv, eepExposureBounds.maxEv) else AdaptiveExposure.MAX_EV
-        val clampedEv = when {
-            adaptiveExposureEnabled && adaptiveExposureEv.isFinite() -> adaptiveExposureEv.coerceIn(minEv, maxEv)
-            eepActive && eepExposureBounds.offsetEv.isFinite() -> eepExposureBounds.offsetEv.coerceIn(minEv, maxEv)
-            else -> 0f
-        }
-        val exposureMultiplier = 2.0.pow(clampedEv.toDouble()).toFloat()
-        val baselineSensitivity = BASELINE_CAMERA_SENSITIVITY_ISO * aperture * aperture
-        val sensitivity = (baselineSensitivity * exposureMultiplier).coerceIn(
-            MIN_CAMERA_SENSITIVITY_ISO,
-            MAX_CAMERA_SENSITIVITY_ISO,
-        )
-        return FilamentCameraExposurePlan(
-            aperture = aperture,
-            shutterSpeed = BASELINE_CAMERA_SHUTTER_SPEED_SECONDS,
-            sensitivity = sensitivity,
-            exposureMultiplier = exposureMultiplier,
-            adaptiveExposureEv = clampedEv,
-        )
-    }
+    ): FilamentCameraExposurePlan = resolveCameraExposureImpl(
+        adaptiveExposureEnabled = adaptiveExposureEnabled,
+        adaptiveExposureEv = adaptiveExposureEv,
+        dofEnabled = dofEnabled,
+        dofApertureFStop = dofApertureFStop,
+        eepExposureBounds = eepExposureBounds,
+    )
 
     /**
      * Return `true` when [next] differs from [previous] beyond the camera exposure update epsilon,
@@ -693,30 +238,20 @@ object FilamentRenderPolicy {
     fun shouldUpdateCameraExposure(
         previous: FilamentCameraExposurePlan?,
         next: FilamentCameraExposurePlan,
-    ): Boolean {
-        if (previous == null) return true
-        return abs(previous.aperture - next.aperture) >= CAMERA_EXPOSURE_APERTURE_EPSILON ||
-            abs(previous.shutterSpeed - next.shutterSpeed) >= CAMERA_EXPOSURE_APERTURE_EPSILON ||
-            abs(previous.sensitivity - next.sensitivity) >= CAMERA_EXPOSURE_SENSITIVITY_EPSILON
-    }
+    ): Boolean = shouldUpdateCameraExposureImpl(previous, next)
 
     /**
      * Preserve [baseGrade] unchanged for static `ColorGrading` LUT construction.
-     *
-     * Dynamic adaptive exposure is now driven through [resolveCameraExposure] and Filament's
-     * `Camera.setExposure(aperture, shutterSpeed, sensitivity)` rather than mutating
-     * [ResolvedCinematicGrade.exposureEv], avoiding synchronous 3D LUT rebuilds during lighting
-     * transitions.
      */
     fun applyAdaptiveExposure(
         baseGrade: ResolvedCinematicGrade,
         adaptiveExposureEnabled: Boolean,
         adaptiveExposureEv: Float,
-    ): ResolvedCinematicGrade {
-        val _ = adaptiveExposureEnabled
-        val _ = adaptiveExposureEv
-        return baseGrade
-    }
+    ): ResolvedCinematicGrade = applyAdaptiveExposureImpl(
+        baseGrade = baseGrade,
+        adaptiveExposureEnabled = adaptiveExposureEnabled,
+        adaptiveExposureEv = adaptiveExposureEv,
+    )
 
     /**
      * Resolve safe Filament post-processing and bloom options from viewer glow settings,
@@ -732,61 +267,20 @@ object FilamentRenderPolicy {
         toneMapper: ToneMapperCurve = ToneMapperCurve.NEUTRAL,
         bloomAnamorphism: Float = DEFAULT_BLOOM_ANAMORPHISM,
         bloomLensFlare: Boolean = false,
-    ): FilamentPostProcessPlan {
-        val toneMappingLabel = toneMappingLabel(toneMapper)
-        val requestedStrength = auroraFrame?.bloomStrength ?: auroraSettings.bloomStrength
-        val bloomActive = glowOn &&
-            powerPolicy.allowOptionalPostFx &&
-            filter.showFilamentBloom &&
-            auroraSettings.bloomStrength > 0.01f &&
-            requestedStrength > 0.01f
-        if (!bloomActive) {
-            return FilamentPostProcessPlan(
-                postProcessingEnabled = true,
-                bloomEnabled = false,
-                bloomStrength = 0f,
-                bloomResolution = glowBufferResolution(GLOW_RESOLUTION_POW_DEFAULT),
-                bloomLevels = SAFE_FILAMENT_BLOOM_LEVELS,
-                bloomThreshold = true,
-                bloomHighlightClamp = MAX_BLOOM_HIGHLIGHT_CLAMP,
-                bloomAnamorphism = DEFAULT_BLOOM_ANAMORPHISM,
-                bloomLensFlare = false,
-                bloomAdditive = true,
-                toneMappingLabel = toneMappingLabel,
-            )
-        }
-        val safeStrength = (requestedStrength * 0.35f).coerceIn(0.02f, MAX_FILAMENT_BLOOM_STRENGTH)
-        val safeAnamorphism = if (bloomAnamorphism.isFinite()) {
-            bloomAnamorphism.coerceIn(MIN_BLOOM_ANAMORPHISM, MAX_BLOOM_ANAMORPHISM)
-        } else {
-            DEFAULT_BLOOM_ANAMORPHISM
-        }
-        val base = resolveGlowBloom(enabled = true, settings = GlowSettings(strength = safeStrength))
-        return FilamentPostProcessPlan(
-            postProcessingEnabled = true,
-            bloomEnabled = true,
-            bloomStrength = base.strength.coerceAtMost(MAX_FILAMENT_BLOOM_STRENGTH),
-            bloomResolution = base.resolution.coerceAtMost(384),
-            bloomLevels = SAFE_FILAMENT_BLOOM_LEVELS,
-            bloomThreshold = true,
-            bloomHighlightClamp = MAX_BLOOM_HIGHLIGHT_CLAMP,
-            bloomAnamorphism = safeAnamorphism,
-            bloomLensFlare = bloomLensFlare,
-            bloomAdditive = base.blendAdditive,
-            toneMappingLabel = toneMappingLabel,
-        )
-    }
+    ): FilamentPostProcessPlan = resolvePostProcessImpl(
+        glowOn = glowOn,
+        auroraSettings = auroraSettings,
+        auroraFrame = auroraFrame,
+        filter = filter,
+        powerPolicy = powerPolicy,
+        toneMapper = toneMapper,
+        bloomAnamorphism = bloomAnamorphism,
+        bloomLensFlare = bloomLensFlare,
+    )
 
     /**
      * Resolve Filament 1.81 `View.DepthOfFieldOptions` adapted to [deviceTier], [thermalThrottling],
      * [capOptionalPostFx], and [powerPolicy].
-     *
-     * - Disables DoF on [DeviceTier.CONSTRAINED], when [capOptionalPostFx] is `true`, or when
-     *   [powerPolicy] disallows optional post-FX.
-     * - Uses [FilamentDofFilter.NONE], 3 gather rings, and 24-pixel CoC caps on
-     *   [DeviceTier.STANDARD] or under [thermalThrottling] to avoid Filament's extra median MRT pass.
-     * - Uses [FilamentDofFilter.MEDIAN], 4 gather rings, and 32-pixel CoC caps on
-     *   [DeviceTier.HIGH_END] under normal headroom, always keeping `nativeResolution = false`.
      */
     fun resolveDepthOfField(
         requestedEnabled: Boolean,
@@ -795,60 +289,14 @@ object FilamentRenderPolicy {
         capOptionalPostFx: Boolean = false,
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
         cocScale: Float = 1.0f,
-    ): FilamentDepthOfFieldPlan {
-        val safeCocScale = if (cocScale.isFinite() && cocScale > 0f) {
-            cocScale.coerceIn(0.1f, 4.0f)
-        } else {
-            1.0f
-        }
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        val disabled = !requestedEnabled ||
-            deviceTier == DeviceTier.CONSTRAINED ||
-            capOptionalPostFx ||
-            tierPolicy.capOptionalPostFx ||
-            !powerPolicy.allowOptionalPostFx
-        if (disabled) {
-            return FilamentDepthOfFieldPlan(
-                enabled = false,
-                cocScale = safeCocScale,
-                filter = FilamentDofFilter.NONE,
-                nativeResolution = false,
-                foregroundRingCount = DOF_STANDARD_RING_COUNT,
-                backgroundRingCount = DOF_STANDARD_RING_COUNT,
-                fastGatherRingCount = DOF_STANDARD_RING_COUNT,
-                maxForegroundCoc = DOF_STANDARD_MAX_COC_PIXELS,
-                maxBackgroundCoc = DOF_STANDARD_MAX_COC_PIXELS,
-            )
-        }
-        val useHighQuality = deviceTier == DeviceTier.HIGH_END &&
-            !thermalThrottling &&
-            !powerPolicy.thermalThrottling
-        return if (useHighQuality) {
-            FilamentDepthOfFieldPlan(
-                enabled = true,
-                cocScale = safeCocScale,
-                filter = FilamentDofFilter.MEDIAN,
-                nativeResolution = false,
-                foregroundRingCount = DOF_HIGH_END_RING_COUNT,
-                backgroundRingCount = DOF_HIGH_END_RING_COUNT,
-                fastGatherRingCount = DOF_HIGH_END_RING_COUNT,
-                maxForegroundCoc = DOF_HIGH_END_MAX_COC_PIXELS,
-                maxBackgroundCoc = DOF_HIGH_END_MAX_COC_PIXELS,
-            )
-        } else {
-            FilamentDepthOfFieldPlan(
-                enabled = true,
-                cocScale = safeCocScale,
-                filter = FilamentDofFilter.NONE,
-                nativeResolution = false,
-                foregroundRingCount = DOF_STANDARD_RING_COUNT,
-                backgroundRingCount = DOF_STANDARD_RING_COUNT,
-                fastGatherRingCount = DOF_STANDARD_RING_COUNT,
-                maxForegroundCoc = DOF_STANDARD_MAX_COC_PIXELS,
-                maxBackgroundCoc = DOF_STANDARD_MAX_COC_PIXELS,
-            )
-        }
-    }
+    ): FilamentDepthOfFieldPlan = resolveDepthOfFieldImpl(
+        requestedEnabled = requestedEnabled,
+        deviceTier = deviceTier,
+        thermalThrottling = thermalThrottling,
+        capOptionalPostFx = capOptionalPostFx,
+        powerPolicy = powerPolicy,
+        cocScale = cocScale,
+    )
 
     /**
      * Resolve Filament 1.81 `View.VignetteOptions` with finite clamped [midPoint], [roundness],
@@ -859,40 +307,15 @@ object FilamentRenderPolicy {
         midPoint: Float = DEFAULT_VIGNETTE_MID_POINT,
         roundness: Float = DEFAULT_VIGNETTE_ROUNDNESS,
         feather: Float = DEFAULT_VIGNETTE_FEATHER,
-    ): FilamentVignettePlan {
-        val safeMidPoint = if (midPoint.isFinite()) {
-            midPoint.coerceIn(MIN_VIGNETTE_MID_POINT, MAX_VIGNETTE_MID_POINT)
-        } else {
-            DEFAULT_VIGNETTE_MID_POINT
-        }
-        val safeRoundness = if (roundness.isFinite()) {
-            roundness.coerceIn(MIN_VIGNETTE_ROUNDNESS, MAX_VIGNETTE_ROUNDNESS)
-        } else {
-            DEFAULT_VIGNETTE_ROUNDNESS
-        }
-        val safeFeather = if (feather.isFinite()) {
-            feather.coerceIn(MIN_VIGNETTE_FEATHER, MAX_VIGNETTE_FEATHER)
-        } else {
-            DEFAULT_VIGNETTE_FEATHER
-        }
-        return FilamentVignettePlan(
-            enabled = enabled,
-            midPoint = safeMidPoint,
-            roundness = safeRoundness,
-            feather = safeFeather,
-            colorR = 0f,
-            colorG = 0f,
-            colorB = 0f,
-            colorA = 1f,
-        )
-    }
+    ): FilamentVignettePlan = resolveVignetteImpl(
+        enabled = enabled,
+        midPoint = midPoint,
+        roundness = roundness,
+        feather = feather,
+    )
 
     /**
      * Explicit directional sun angular bulb radius (radians) for Filament PCSS soft shadows.
-     *
-     * Filament 1.81.1 defaults `DIRECTIONAL` `shadowBulbRadius` to `1.0f` radian (~57 deg), which
-     * over-blurs outdoor shadows. `0.02f` radians (~1.15 deg) yields physically plausible
-     * contact-hardening penumbras across terrain, prims, foliage, and avatars.
      */
     const val SUN_SHADOW_BULB_RADIUS_RADIANS: Float = 0.02f
     const val MIN_SAFE_SUN_SHADOW_BULB_RADIUS_RADIANS: Float = 0.004f
@@ -973,16 +396,6 @@ object FilamentRenderPolicy {
      * Resolve Filament `View.ScreenSpaceReflectionsOptions` ray parameters from the 7-step
      * graphics tier (`0` = Low through `6` = Ultra), [DeviceTier], dynamic sky IBL availability,
      * and active battery/thermal/GPU load throttles.
-     *
-     * - Returns [FilamentSsrQualityPlan.DISABLED] whenever [ssrRequested] is `false`,
-     *   [dynamicSkyIbl] is `false`, [deviceTier] is [DeviceTier.CONSTRAINED], or any power,
-     *   thermal, GPU-overload, or `CONSERVE` throttle guard is active.
-     * - Scales `maxDistance`, `thickness`, `bias`, and `stride` progressively from `HIGH` (tier 4)
-     *   through `HIGH_ULTRA` (tier 5) to `ULTRA` (tier 6), capping ray-march distance and stride
-     *   cost on [DeviceTier.STANDARD] versus [DeviceTier.HIGH_END].
-     * - Maps custom presets below tier `4` with [ssrRequested] = `true` to the `HIGH` baseline so
-     *   manual SSR toggles keep valid ray-march parameters (`stride >= 1.0f`,
-     *   `thickness > bias > 0f`).
      */
     fun resolveSsrQuality(
         presetLevel: Int,
@@ -997,59 +410,21 @@ object FilamentRenderPolicy {
             gpuOverloaded = gpuOverloaded,
             thermalThrottling = thermalThrottling,
         ),
-    ): FilamentSsrQualityPlan {
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        val throttled = !powerPolicy.allowHighViewQuality ||
-            batterySaver ||
-            gpuOverloaded ||
-            thermalThrottling ||
-            !tierPolicy.allowHeavyPostAndAa
-        if (throttled || !ssrRequested || !dynamicSkyIbl) {
-            return FilamentSsrQualityPlan.DISABLED
-        }
-        val tier = presetLevel.coerceIn(0, 6)
-        val highEnd = deviceTier == DeviceTier.HIGH_END
-        return when {
-            tier >= 6 -> FilamentSsrQualityPlan(
-                enabled = true,
-                thickness = ULTRA_SSR_THICKNESS,
-                bias = ULTRA_SSR_BIAS,
-                maxDistance = if (highEnd) ULTRA_HIGH_END_SSR_MAX_DISTANCE else ULTRA_STANDARD_SSR_MAX_DISTANCE,
-                stride = if (highEnd) ULTRA_HIGH_END_SSR_STRIDE else ULTRA_STANDARD_SSR_STRIDE,
-            )
-
-            tier == 5 -> FilamentSsrQualityPlan(
-                enabled = true,
-                thickness = HIGH_ULTRA_SSR_THICKNESS,
-                bias = HIGH_ULTRA_SSR_BIAS,
-                maxDistance = if (highEnd) HIGH_ULTRA_HIGH_END_SSR_MAX_DISTANCE else HIGH_ULTRA_STANDARD_SSR_MAX_DISTANCE,
-                stride = if (highEnd) HIGH_ULTRA_HIGH_END_SSR_STRIDE else HIGH_ULTRA_STANDARD_SSR_STRIDE,
-            )
-
-            else -> FilamentSsrQualityPlan(
-                enabled = true,
-                thickness = HIGH_SSR_THICKNESS,
-                bias = HIGH_SSR_BIAS,
-                maxDistance = HIGH_SSR_MAX_DISTANCE,
-                stride = HIGH_SSR_STRIDE,
-            )
-        }
-    }
+    ): FilamentSsrQualityPlan = resolveSsrQualityImpl(
+        presetLevel = presetLevel,
+        ssrRequested = ssrRequested,
+        dynamicSkyIbl = dynamicSkyIbl,
+        batterySaver = batterySaver,
+        gpuOverloaded = gpuOverloaded,
+        thermalThrottling = thermalThrottling,
+        deviceTier = deviceTier,
+        powerPolicy = powerPolicy,
+    )
 
     /**
      * Resolve Filament 1.81.1 `View.TemporalAntiAliasingOptions` quality parameters from the
      * 7-step graphics tier (`0` = Low through `6` = Ultra), dynamic-resolution / FSR state,
      * motion-vector availability, device tier, and power/thermal throttling guards.
-     *
-     * - Disables TAA cleanly whenever [taaRequested] is false, [postProcessingActive] is false,
-     *   [deviceTier] is [DeviceTier.CONSTRAINED], or any power/thermal/GPU/conserve guard is active.
-     * - Enables `preventFlickering` and `AABB_VARIANCE` with calibrated `varianceGamma` inside
-     *   Filament's `[0.6, 1.25]` range on all unthrottled TAA presets (`HIGH`, `HIGH_ULTRA`, `ULTRA`).
-     * - Enables `depthDisocclusion` on unthrottled `HIGH_ULTRA` (5) and `ULTRA` (6) presets on
-     *   non-constrained device tiers.
-     * - Coordinates `sharpness` with FSR 1.0 RCAS so `sharpness` stays `0.0f` whenever
-     *   [fsrUpscalingActive] is true, and applies crispness recovery when TAA runs without FSR 1.0
-     *   (stronger during `1.25f` TAA upscaling).
      */
     fun resolveTaaQuality(
         presetLevel: Int,
@@ -1067,51 +442,19 @@ object FilamentRenderPolicy {
             gpuOverloaded = gpuOverloaded,
             thermalThrottling = thermalThrottling,
         ),
-    ): FilamentTaaQualityPlan {
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        val throttled = !powerPolicy.allowHighViewQuality ||
-            batterySaver ||
-            gpuOverloaded ||
-            thermalThrottling ||
-            !tierPolicy.allowHeavyPostAndAa
-        val tier = presetLevel.coerceIn(0, 6)
-        if (throttled || !taaRequested || !postProcessingActive) {
-            return FilamentTaaQualityPlan.DISABLED
-        }
-        val taaUpscalingEnabled = dynamicResolutionActive && !fsrUpscalingActive
-        val upscaling = if (taaUpscalingEnabled) {
-            DEFAULT_TAA_UPSCALING_FACTOR
-        } else {
-            DISABLED_TAA_UPSCALING_FACTOR
-        }
-        val feedback = if (motionVectorsEnabled) {
-            DEFAULT_TAA_FEEDBACK_WITH_MOTION_VECTORS
-        } else {
-            DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS
-        }
-        val depthDisocclusion = tier >= 5 && deviceTier != DeviceTier.CONSTRAINED
-        val varianceGamma = when {
-            !motionVectorsEnabled -> NO_MOTION_VECTORS_TAA_VARIANCE_GAMMA
-            tier >= 6 -> ULTRA_TAA_VARIANCE_GAMMA
-            tier == 5 -> HIGH_ULTRA_TAA_VARIANCE_GAMMA
-            else -> HIGH_TAA_VARIANCE_GAMMA
-        }.coerceIn(MIN_TAA_VARIANCE_GAMMA, MAX_TAA_VARIANCE_GAMMA)
-        val sharpness = when {
-            fsrUpscalingActive -> 0.0f
-            taaUpscalingEnabled -> TAA_UPSCALING_SHARPNESS
-            else -> TAA_NATIVE_SHARPNESS
-        }
-        return FilamentTaaQualityPlan(
-            enabled = true,
-            feedback = feedback,
-            upscaling = upscaling,
-            preventFlickering = true,
-            boxType = FilamentTaaBoxType.AABB_VARIANCE,
-            varianceGamma = varianceGamma,
-            depthDisocclusion = depthDisocclusion,
-            sharpness = sharpness,
-        )
-    }
+    ): FilamentTaaQualityPlan = resolveTaaQualityImpl(
+        presetLevel = presetLevel,
+        taaRequested = taaRequested,
+        postProcessingActive = postProcessingActive,
+        dynamicResolutionActive = dynamicResolutionActive,
+        fsrUpscalingActive = fsrUpscalingActive,
+        motionVectorsEnabled = motionVectorsEnabled,
+        batterySaver = batterySaver,
+        gpuOverloaded = gpuOverloaded,
+        thermalThrottling = thermalThrottling,
+        deviceTier = deviceTier,
+        powerPolicy = powerPolicy,
+    )
 
     /**
      * Return `true` only when [next] differs from [previous], preventing redundant
@@ -1128,10 +471,6 @@ object FilamentRenderPolicy {
 
     /**
      * Whether Filament's directional sun light should enable `LightManager.ShadowOptions.screenSpaceContactShadows`.
-     *
-     * When directional shadows are active at `shadowDetail >= 2` on unthrottled non-constrained
-     * devices, directional light contact shadows own the single sun screen-space contact shadow
-     * pass so the redundant full-resolution SSAO SSCT cone-trace stays disabled.
      */
     fun resolveSunContactShadowsEnabled(
         shadowDetail: Int,
@@ -1139,51 +478,26 @@ object FilamentRenderPolicy {
         gpuOverloaded: Boolean = false,
         batterySaver: Boolean = false,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
-    ): Boolean = sunShadowsActive &&
-        shadowDetail >= 2 &&
-        !gpuOverloaded &&
-        !batterySaver &&
-        deviceTier != DeviceTier.CONSTRAINED
+    ): Boolean = resolveSunContactShadowsEnabledImpl(
+        shadowDetail = shadowDetail,
+        sunShadowsActive = sunShadowsActive,
+        gpuOverloaded = gpuOverloaded,
+        batterySaver = batterySaver,
+        deviceTier = deviceTier,
+    )
 
     /**
      * Resolve Filament `View.SoftShadowOptions` when `PCSS` is active, or `null` when `PCF` is
-     * selected. Values stay within non-default mobile-safe bounds and cap `maxPenumbraRatio` to
-     * avoid alpha-masked foliage ghosting.
+     * selected.
      */
     fun resolveSoftShadowOptions(
         presetLevel: Int,
         shadowType: FilamentShadowType,
-    ): FilamentSoftShadowPlan? {
-        if (shadowType != FilamentShadowType.PCSS) return null
-        val tier = presetLevel.coerceIn(0, 6)
-        return if (tier >= 6) {
-            FilamentSoftShadowPlan(
-                penumbraScale = 0.85f,
-                penumbraRatioScale = 0.85f,
-                maxPenumbraRatio = 0.45f,
-                maxSearchRadius = 0.035f,
-            )
-        } else {
-            FilamentSoftShadowPlan(
-                penumbraScale = 0.70f,
-                penumbraRatioScale = 0.75f,
-                maxPenumbraRatio = 0.35f,
-                maxSearchRadius = 0.025f,
-            )
-        }
-    }
+    ): FilamentSoftShadowPlan? = resolveSoftShadowOptionsImpl(presetLevel, shadowType)
 
     /**
      * Resolve Filament 1.81 view-level quality options from the 7-step graphics tier (`0` = Low
      * through `6` = Ultra) and active battery/thermal/GPU load throttles.
-     *
-     * - Always keeps FXAA anti-aliasing and temporal dithering active so lower tiers and throttled
-     *   frames stay smooth without color banding.
-     * - Progressively enables MSAA, SSAO, SSR (when [dynamicSkyIbl] is active), and upgrades
-     *   shadow filtering from `PCF` to `PCSS` only on unthrottled [DeviceTier.HIGH_END] high tiers
-     *   that can absorb ELVSM shadow-map memory overhead.
-     * - Automatically steps down MSAA, SSAO, SSR, and `PCSS` shadows to lightweight `PCF`
-     *   whenever [batterySaver], [gpuOverloaded], [thermalThrottling], or `CONSERVE` is active.
      */
     fun resolveViewQuality(
         presetLevel: Int,
@@ -1201,152 +515,24 @@ object FilamentRenderPolicy {
         fsrUpscalingActive: Boolean = false,
         motionVectorsSupported: Boolean = true,
         directionalContactShadowsActive: Boolean = presetLevel.coerceIn(0, 6) >= 4,
-    ): FilamentViewQualityPlan {
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        val throttled = !powerPolicy.allowHighViewQuality ||
-            batterySaver ||
-            gpuOverloaded ||
-            thermalThrottling ||
-            !tierPolicy.allowHeavyPostAndAa
-        val tier = presetLevel.coerceIn(0, 6)
-        if (throttled) {
-            return FilamentViewQualityPlan(
-                antiAliasing = FilamentAntiAliasing.FXAA,
-                dithering = tierPolicy.dithering,
-                hdrColorBufferQuality = FilamentQualityLevel.MEDIUM,
-                msaaEnabled = false,
-                msaaSampleCount = 1,
-                ssaoEnabled = false,
-                ssaoQuality = FilamentQualityLevel.LOW,
-                ssaoResolution = 0.5f,
-                ssaoRadius = 0.30f,
-                ssaoIntensity = 0f,
-                ssaoBilateralThreshold = 0.08f,
-                ssaoUpsampling = FilamentQualityLevel.LOW,
-                ssaoBentNormals = false,
-                ssaoSsctEnabled = false,
-                ssrEnabled = FilamentSsrQualityPlan.DISABLED.enabled,
-                ssrThickness = FilamentSsrQualityPlan.DISABLED.thickness,
-                ssrBias = FilamentSsrQualityPlan.DISABLED.bias,
-                ssrMaxDistance = FilamentSsrQualityPlan.DISABLED.maxDistance,
-                ssrStride = FilamentSsrQualityPlan.DISABLED.stride,
-                shadowType = FilamentShadowType.PCF,
-                softShadowOptions = null,
-                taaOptions = FilamentTaaQualityPlan.DISABLED,
-            )
-        }
-        val hdrColorBufferQuality = if (
-            tier >= 4 &&
-            tierPolicy.hdrColorBufferQuality >= FilamentQualityLevel.HIGH
-        ) {
-            FilamentQualityLevel.HIGH
-        } else {
-            FilamentQualityLevel.MEDIUM
-        }
-        val msaaSamples = when (tier) {
-            0, 1, 2 -> 1
-            3, 4 -> 2
-            else -> 4
-        }
-        val ssaoEnabled = tier >= 1
-        val ssaoQuality = when (tier) {
-            0, 1 -> FilamentQualityLevel.LOW
-            2, 3 -> FilamentQualityLevel.MEDIUM
-            4, 5 -> FilamentQualityLevel.HIGH
-            else -> FilamentQualityLevel.ULTRA
-        }
-        val ssaoResolution = if (tier >= 4) 1.0f else 0.5f
-        val ssaoUpsampling = if (ssaoEnabled && ssaoResolution < 1.0f) {
-            FilamentQualityLevel.HIGH
-        } else {
-            FilamentQualityLevel.LOW
-        }
-        val ssaoBentNormals = ssaoEnabled && tier >= 4
-        val ssaoSsctEnabled = ssaoEnabled &&
-            tier >= 5 &&
-            deviceTier != DeviceTier.CONSTRAINED &&
-            !directionalContactShadowsActive
-        val ssaoRadius = when (tier) {
-            0, 1 -> 0.30f
-            2, 3 -> 0.35f
-            4, 5 -> 0.40f
-            else -> 0.45f
-        }
-        val ssaoIntensity = when (tier) {
-            0 -> 0f
-            1 -> 0.85f
-            2, 3 -> 1.0f
-            4, 5 -> 1.15f
-            else -> 1.20f
-        }
-        val ssaoBilateralThreshold = when (tier) {
-            0, 1 -> 0.08f
-            2, 3 -> 0.05f
-            else -> 0.04f
-        }
-        val ssrOptions = resolveSsrQuality(
-            presetLevel = tier,
-            ssrRequested = tier >= 4,
-            dynamicSkyIbl = dynamicSkyIbl,
-            batterySaver = batterySaver,
-            gpuOverloaded = gpuOverloaded,
-            thermalThrottling = thermalThrottling,
-            deviceTier = deviceTier,
-            powerPolicy = powerPolicy,
-        )
-        val shadowType = if (tier >= 5 && tierPolicy.maxShadowType == FilamentShadowType.PCSS) {
-            FilamentShadowType.PCSS
-        } else {
-            FilamentShadowType.PCF
-        }
-        val softShadowOptions = resolveSoftShadowOptions(tier, shadowType)
-        val taaOptions = resolveTaaQuality(
-            presetLevel = tier,
-            taaRequested = tier >= 4,
-            postProcessingActive = true,
-            dynamicResolutionActive = dynamicResolutionActive,
-            fsrUpscalingActive = fsrUpscalingActive,
-            motionVectorsEnabled = motionVectorsSupported,
-            batterySaver = batterySaver,
-            gpuOverloaded = gpuOverloaded,
-            thermalThrottling = thermalThrottling,
-            deviceTier = deviceTier,
-            powerPolicy = powerPolicy,
-        )
-        return FilamentViewQualityPlan(
-            antiAliasing = FilamentAntiAliasing.FXAA,
-            dithering = FilamentDithering.TEMPORAL,
-            hdrColorBufferQuality = hdrColorBufferQuality,
-            msaaEnabled = msaaSamples > 1,
-            msaaSampleCount = msaaSamples,
-            ssaoEnabled = ssaoEnabled,
-            ssaoQuality = ssaoQuality,
-            ssaoResolution = ssaoResolution,
-            ssaoRadius = ssaoRadius,
-            ssaoIntensity = ssaoIntensity,
-            ssaoBilateralThreshold = ssaoBilateralThreshold,
-            ssaoUpsampling = ssaoUpsampling,
-            ssaoBentNormals = ssaoBentNormals,
-            ssaoSsctEnabled = ssaoSsctEnabled,
-            ssrEnabled = ssrOptions.enabled,
-            ssrThickness = ssrOptions.thickness,
-            ssrBias = ssrOptions.bias,
-            ssrMaxDistance = ssrOptions.maxDistance,
-            ssrStride = ssrOptions.stride,
-            shadowType = shadowType,
-            softShadowOptions = softShadowOptions,
-            taaOptions = taaOptions,
-        )
-    }
+    ): FilamentViewQualityPlan = resolveViewQualityImpl(
+        presetLevel = presetLevel,
+        dynamicSkyIbl = dynamicSkyIbl,
+        batterySaver = batterySaver,
+        gpuOverloaded = gpuOverloaded,
+        thermalThrottling = thermalThrottling,
+        deviceTier = deviceTier,
+        powerPolicy = powerPolicy,
+        dynamicResolutionActive = dynamicResolutionActive,
+        fsrUpscalingActive = fsrUpscalingActive,
+        motionVectorsSupported = motionVectorsSupported,
+        directionalContactShadowsActive = directionalContactShadowsActive,
+    )
 
     /**
      * Resolve whether Filament `View.isScreenSpaceRefractionEnabled` should be enabled for an
      * interactive view under the active post-processing, device-tier, power, thermal, frame-budget,
      * and material-capability envelope.
-     *
-     * Returns `true` only when post-processing is supported, the view's scene can bind refractive
-     * materials, [RenderTierPolicy.allowScreenSpaceRefraction] is enabled for [deviceTier], and
-     * neither Battery Saver, thermal throttling, nor `BudgetTier.CONSERVE` is active.
      */
     fun resolveScreenSpaceRefractionEnabled(
         postProcessingSupported: Boolean,
@@ -1355,12 +541,14 @@ object FilamentRenderPolicy {
         thermalThrottling: Boolean = false,
         conserveMode: Boolean = false,
         hasRefractiveMaterials: Boolean = true,
-    ): Boolean = postProcessingSupported &&
-        hasRefractiveMaterials &&
-        RenderTierPolicy.forTier(deviceTier).allowScreenSpaceRefraction &&
-        !batterySaverEnabled &&
-        !thermalThrottling &&
-        !conserveMode
+    ): Boolean = resolveScreenSpaceRefractionEnabledImpl(
+        postProcessingSupported = postProcessingSupported,
+        deviceTier = deviceTier,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalThrottling = thermalThrottling,
+        conserveMode = conserveMode,
+        hasRefractiveMaterials = hasRefractiveMaterials,
+    )
 
     /**
      * Resolve Filament `View.FogOptions`.
@@ -1374,73 +562,31 @@ object FilamentRenderPolicy {
         drawDistanceMeters: Float,
         cameraFar: Float,
         filter: RenderDebugFilter = RenderDebugFilter(),
-    ): FilamentViewFogPlan = FilamentViewFogPlan(
-        enabled = false,
-        distance = 0f,
-        cutOffDistance = Float.POSITIVE_INFINITY,
-        maximumOpacity = 0f,
-        density = 0f,
-        height = 0f,
-        heightFalloff = 0f,
-        inScatteringStart = 0f,
-        inScatteringSize = -1f,
-        fogColorFromIbl = false,
-        colorR = 0f,
-        colorG = 0f,
-        colorB = 0f,
+    ): FilamentViewFogPlan = resolveViewFogImpl(
+        auroraFrame = auroraFrame,
+        drawDistanceMeters = drawDistanceMeters,
+        cameraFar = cameraFar,
+        filter = filter,
     )
 
     /**
      * Resolve Z-up above-water aerial perspective parameters for Filament lit world materials.
-     *
-     * Enabled above water when `filter.showFilamentViewFog` is true and
-     * `auroraFrame.fogDensity > 0.0005f`. Disabled underwater (where dedicated Z-up water-fog
-     * shaders handle attenuation), when `fogDensity <= 0.0005f`, or when explicitly disabled
-     * via Diagnostics (`filter.showFilamentViewFog == false`).
      */
     fun resolveAerialFog(
         auroraFrame: AuroraAtmosphereFrame,
         drawDistanceMeters: Float,
         filter: RenderDebugFilter = RenderDebugFilter(),
-    ): FilamentAerialFogPlan {
-        val enabled = filter.showFilamentViewFog && !auroraFrame.underwater && auroraFrame.fogDensity > 0.0005f
-        if (!enabled) {
-            return FilamentAerialFogPlan(
-                enabled = false,
-                density = 0f,
-                heightFalloff = 0f,
-                startDistance = 36f,
-                maxOpacity = 0f,
-                colorR = 0f,
-                colorG = 0f,
-                colorB = 0f,
-                inscatterR = 0f,
-                inscatterG = 0f,
-                inscatterB = 0f,
-                inscatterPower = 6.5f,
-            )
-        }
-        return FilamentAerialFogPlan(
-            enabled = true,
-            density = auroraFrame.fogDensity.coerceIn(0.0005f, 0.035f),
-            heightFalloff = auroraFrame.fogHeightFalloff.coerceIn(0f, 0.05f),
-            startDistance = (drawDistanceMeters * 0.25f).coerceIn(16f, 36f),
-            maxOpacity = 0.88f,
-            colorR = auroraFrame.fogHorizonColor.getOrElse(0) { 0.6f }.coerceIn(0f, 1f),
-            colorG = auroraFrame.fogHorizonColor.getOrElse(1) { 0.7f }.coerceIn(0f, 1f),
-            colorB = auroraFrame.fogHorizonColor.getOrElse(2) { 0.85f }.coerceIn(0f, 1f),
-            inscatterR = auroraFrame.fogInscatterColor.getOrElse(0) { 1.0f }.coerceIn(0f, 1.15f),
-            inscatterG = auroraFrame.fogInscatterColor.getOrElse(1) { 0.92f }.coerceIn(0f, 1.15f),
-            inscatterB = auroraFrame.fogInscatterColor.getOrElse(2) { 0.78f }.coerceIn(0f, 1.15f),
-            inscatterPower = auroraFrame.fogInscatterPower.coerceIn(1f, 16f),
-        )
-    }
+    ): FilamentAerialFogPlan = resolveAerialFogImpl(
+        auroraFrame = auroraFrame,
+        drawDistanceMeters = drawDistanceMeters,
+        filter = filter,
+    )
 
     /** Effective dynamic resolution enablement combining user graphics setting and diagnostic filter. */
     fun resolveDynamicResolutionEnabled(
         userEnabled: Boolean,
         filter: RenderDebugFilter = RenderDebugFilter(),
-    ): Boolean = userEnabled && filter.enableDynamicResolution
+    ): Boolean = resolveDynamicResolutionEnabledImpl(userEnabled, filter)
 
     /** Bounded Filament god-ray strength that respects diagnostic isolation and avoids white-oval washout. */
     fun resolveGodRaysStrength(
@@ -1448,11 +594,12 @@ object FilamentRenderPolicy {
         showSky: Boolean,
         filter: RenderDebugFilter = RenderDebugFilter(),
         capOptionalPostFx: Boolean = false,
-    ): Float {
-        if (capOptionalPostFx || !showSky || !filter.showSky || !filter.showGodRays || filter.isolatedLocalId != null) return 0f
-        if (!rawStrength.isFinite() || rawStrength <= 0.005f) return 0f
-        return (rawStrength * 0.65f).coerceIn(0f, MAX_FILAMENT_GOD_RAYS_STRENGTH)
-    }
+    ): Float = resolveGodRaysStrengthImpl(
+        rawStrength = rawStrength,
+        showSky = showSky,
+        filter = filter,
+        capOptionalPostFx = capOptionalPostFx,
+    )
 
     /** Bounded Filament sky-aurora strength respecting live diagnostic toggles. */
     fun resolveSkyAuroraStrength(
@@ -1460,11 +607,12 @@ object FilamentRenderPolicy {
         showSky: Boolean,
         filter: RenderDebugFilter = RenderDebugFilter(),
         capOptionalPostFx: Boolean = false,
-    ): Float {
-        if (capOptionalPostFx || !showSky || !filter.showSky || !filter.showSkyAurora || filter.isolatedLocalId != null) return 0f
-        if (!rawStrength.isFinite() || rawStrength <= 0.005f) return 0f
-        return rawStrength.coerceIn(0f, 1f)
-    }
+    ): Float = resolveSkyAuroraStrengthImpl(
+        rawStrength = rawStrength,
+        showSky = showSky,
+        filter = filter,
+        capOptionalPostFx = capOptionalPostFx,
+    )
 
     // --- Render Priority & Dome Depth Shell Hierarchy (Filament priority 0..7) ---
 
@@ -1505,8 +653,7 @@ object FilamentRenderPolicy {
 
     /**
      * Decide whether Filament should execute the expensive offscreen behind-water [RefractionPass]
-     * on the current frame. Skipping this pass saves nearly 50% of scene draw cost while water
-     * seamlessly falls back to analytic refraction/fog tinting.
+     * on the current frame.
      */
     fun shouldRunRefractionPass(
         showWater: Boolean,
@@ -1524,44 +671,38 @@ object FilamentRenderPolicy {
             batterySaverEnabled = batterySaver,
             gpuOverloaded = gpuOverloaded,
         ),
-    ): Boolean {
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        if (!tierPolicy.allowWaterRefraction) return false
-        if (!showWater || isolatedObject) return false
-        if (batterySaver || gpuOverloaded || !powerPolicy.allowWaterRefraction || shadowDetail <= 0) return false
-        if (!hasWaterPrims) {
-            val deltaZ = if (isUnderwater) regionWaterHeight - cameraZ else cameraZ - regionWaterHeight
-            if (deltaZ > REFRACTION_MAX_ALTITUDE_METERS) return false
-            if (isUnderwater && cameraForwardZ < -0.55f) return false
-            if (!isUnderwater && deltaZ > REFRACTION_LOOK_UP_ALTITUDE_METERS && cameraForwardZ > 0.15f) return false
-        }
-        return true
-    }
+    ): Boolean = shouldRunRefractionPassImpl(
+        showWater = showWater,
+        isolatedObject = isolatedObject,
+        isUnderwater = isUnderwater,
+        hasWaterPrims = hasWaterPrims,
+        cameraZ = cameraZ,
+        regionWaterHeight = regionWaterHeight,
+        cameraForwardZ = cameraForwardZ,
+        shadowDetail = shadowDetail,
+        batterySaver = batterySaver,
+        gpuOverloaded = gpuOverloaded,
+        deviceTier = deviceTier,
+        powerPolicy = powerPolicy,
+    )
 
     /**
      * Decide whether inactive offscreen [RefractionPass] targets should be released to reclaim VRAM.
-     * Releases when `LOW` preset (`shadowDetail <= 0`), the active [deviceTier] policy disallows
-     * water refraction (such as [DeviceTier.CONSTRAINED]), or the shared power/load policy disables
-     * offscreen refraction (Battery Saver, GPU overload, thermal throttling, or `CONSERVE` mode),
-     * while keeping targets allocated across transient frustum culls or brief camera tilts.
      */
     fun shouldReleaseRefractionTarget(
         shadowDetail: Int,
         powerPolicy: FilamentPowerLoadPolicy,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
-    ): Boolean = shadowDetail <= 0 ||
-        !RenderTierPolicy.forTier(deviceTier).allowWaterRefraction ||
-        !powerPolicy.allowWaterRefraction
+    ): Boolean = shouldReleaseRefractionTargetImpl(
+        shadowDetail = shadowDetail,
+        powerPolicy = powerPolicy,
+        deviceTier = deviceTier,
+    )
 
     // --- Stereoscopic Preview Gating ---
 
     /**
      * Decide whether dual-eye stereoscopic preview is permitted on the current frame.
-     *
-     * Returns `false` when the user preference is off, the viewport is narrower than 2 pixels,
-     * the active [deviceTier] policy disallows stereo preview (such as [DeviceTier.CONSTRAINED]),
-     * or any power/thermal/budget conservation guard ([batterySaver], [thermalThrottling],
-     * or `CONSERVE` budget [conserveMode]) is active.
      */
     fun shouldAllowStereoPreview(
         stereoPreviewEnabled: Boolean,
@@ -1570,12 +711,14 @@ object FilamentRenderPolicy {
         batterySaver: Boolean = false,
         thermalThrottling: Boolean = false,
         conserveMode: Boolean = false,
-    ): Boolean {
-        if (!stereoPreviewEnabled || viewportWidth < 2) return false
-        if (!RenderTierPolicy.forTier(deviceTier).allowStereoPreview) return false
-        if (batterySaver || thermalThrottling || conserveMode) return false
-        return true
-    }
+    ): Boolean = shouldAllowStereoPreviewImpl(
+        stereoPreviewEnabled = stereoPreviewEnabled,
+        viewportWidth = viewportWidth,
+        deviceTier = deviceTier,
+        batterySaver = batterySaver,
+        thermalThrottling = thermalThrottling,
+        conserveMode = conserveMode,
+    )
 
     // --- Offscreen Refraction Pass Adaptive Cadence & Camera-Delta Throttling ---
 
@@ -1602,8 +745,7 @@ object FilamentRenderPolicy {
 
     /**
      * Decide whether to re-render the offscreen [RefractionPass] on the current frame when
-     * refraction is enabled and water is visible, or reuse the previously rendered offscreen
-     * texture to avoid redundant full-scene draws.
+     * refraction is enabled and water is visible.
      */
     fun shouldRedrawRefractionPass(
         hasValidTarget: Boolean,
@@ -1613,38 +755,15 @@ object FilamentRenderPolicy {
         currentPose: CameraPose,
         moderateLoad: Boolean,
         waterVisibilityChanged: Boolean = false,
-    ): Boolean {
-        if (!hasValidTarget || !wasActivePreviousFrame || previousPose == null || waterVisibilityChanged) {
-            return true
-        }
-        val dx = currentPose.eye.x - previousPose.eye.x
-        val dy = currentPose.eye.y - previousPose.eye.y
-        val dz = currentPose.eye.z - previousPose.eye.z
-        val posDeltaSq = dx * dx + dy * dy + dz * dz
-        val prevFwd = (previousPose.center - previousPose.eye).normalized()
-        val currFwd = (currentPose.center - currentPose.eye).normalized()
-        val dirDelta = 1f - prevFwd.dot(currFwd).coerceIn(-1f, 1f)
-
-        if (posDeltaSq >= REFRACTION_CAMERA_SNAP_METERS * REFRACTION_CAMERA_SNAP_METERS ||
-            dirDelta >= REFRACTION_CAMERA_SNAP_DIR_DELTA
-        ) {
-            return true
-        }
-
-        val cameraMoved = posDeltaSq >= REFRACTION_CAMERA_POS_EPSILON_METERS * REFRACTION_CAMERA_POS_EPSILON_METERS ||
-            dirDelta >= REFRACTION_CAMERA_DIR_EPSILON
-
-        if (!cameraMoved) {
-            return framesSinceLastRedraw >= REFRACTION_MAX_STALE_FRAMES
-        }
-
-        val cadence = if (moderateLoad) {
-            REFRACTION_MODERATE_LOAD_CADENCE_FRAMES
-        } else {
-            REFRACTION_STEADY_CADENCE_FRAMES
-        }
-        return framesSinceLastRedraw >= cadence
-    }
+    ): Boolean = shouldRedrawRefractionPassImpl(
+        hasValidTarget = hasValidTarget,
+        wasActivePreviousFrame = wasActivePreviousFrame,
+        framesSinceLastRedraw = framesSinceLastRedraw,
+        previousPose = previousPose,
+        currentPose = currentPose,
+        moderateLoad = moderateLoad,
+        waterVisibilityChanged = waterVisibilityChanged,
+    )
 
     // --- Offscreen Scene Depth Pass Adaptive Cadence & Camera-Delta Throttling ---
 
@@ -1670,9 +789,7 @@ object FilamentRenderPolicy {
     const val SCENE_DEPTH_MAX_STALE_FRAMES: Int = 12
 
     /**
-     * Decide whether to re-render the offscreen `SceneDepthPass` on the current frame when
-     * soft-particle scene depth is active without a reusable water refraction depth target,
-     * or reuse the previously rendered depth texture to avoid redundant opaque scene draws.
+     * Decide whether to re-render the offscreen `SceneDepthPass` on the current frame.
      */
     fun shouldRedrawSceneDepthPass(
         hasValidTarget: Boolean,
@@ -1681,83 +798,20 @@ object FilamentRenderPolicy {
         previousPose: CameraPose?,
         currentPose: CameraPose,
         moderateLoad: Boolean,
-    ): Boolean {
-        if (!hasValidTarget || !wasActivePreviousFrame || previousPose == null) {
-            return true
-        }
-        // A projection or roll change changes screen-space depth even when eye/forward are stationary.
-        if (previousPose.fovYDegrees != currentPose.fovYDegrees ||
-            sceneDepthUpDirectionDelta(previousPose, currentPose) >= SCENE_DEPTH_CAMERA_DIR_EPSILON
-        ) {
-            return true
-        }
-        val dx = currentPose.eye.x - previousPose.eye.x
-        val dy = currentPose.eye.y - previousPose.eye.y
-        val dz = currentPose.eye.z - previousPose.eye.z
-        val posDeltaSq = dx * dx + dy * dy + dz * dz
-
-        val prevFx = previousPose.center.x - previousPose.eye.x
-        val prevFy = previousPose.center.y - previousPose.eye.y
-        val prevFz = previousPose.center.z - previousPose.eye.z
-        val prevLenSq = prevFx * prevFx + prevFy * prevFy + prevFz * prevFz
-        val currFx = currentPose.center.x - currentPose.eye.x
-        val currFy = currentPose.center.y - currentPose.eye.y
-        val currFz = currentPose.center.z - currentPose.eye.z
-        val currLenSq = currFx * currFx + currFy * currFy + currFz * currFz
-        val dirDot = if (prevLenSq > 0f && currLenSq > 0f) {
-            val invPrevLen = 1f / sqrt(prevLenSq)
-            val invCurrLen = 1f / sqrt(currLenSq)
-            ((prevFx * currFx + prevFy * currFy + prevFz * currFz) * invPrevLen * invCurrLen)
-                .coerceIn(-1f, 1f)
-        } else {
-            0f
-        }
-        val dirDelta = 1f - dirDot
-
-        if (posDeltaSq >= SCENE_DEPTH_CAMERA_SNAP_METERS * SCENE_DEPTH_CAMERA_SNAP_METERS ||
-            dirDelta >= SCENE_DEPTH_CAMERA_SNAP_DIR_DELTA
-        ) {
-            return true
-        }
-
-        val cameraMoved = posDeltaSq >= SCENE_DEPTH_CAMERA_POS_EPSILON_METERS * SCENE_DEPTH_CAMERA_POS_EPSILON_METERS ||
-            dirDelta >= SCENE_DEPTH_CAMERA_DIR_EPSILON
-
-        if (!cameraMoved) {
-            return framesSinceLastRedraw >= SCENE_DEPTH_MAX_STALE_FRAMES
-        }
-
-        val cadence = if (moderateLoad) {
-            SCENE_DEPTH_MODERATE_LOAD_CADENCE_FRAMES
-        } else {
-            SCENE_DEPTH_STEADY_CADENCE_FRAMES
-        }
-        return framesSinceLastRedraw >= cadence
-    }
+    ): Boolean = shouldRedrawSceneDepthPassImpl(
+        hasValidTarget = hasValidTarget,
+        wasActivePreviousFrame = wasActivePreviousFrame,
+        framesSinceLastRedraw = framesSinceLastRedraw,
+        previousPose = previousPose,
+        currentPose = currentPose,
+        moderateLoad = moderateLoad,
+    )
 
     /**
      * A cached depth sample cannot be used after a camera snap, changed FOV, or meaningful
-     * roll even if the optional pass is deferred by the offscreen budget. Ordinary small
-     * camera motion still uses the existing cadence rather than requiring every-frame redraw.
+     * roll even if the optional pass is deferred by the offscreen budget.
      */
-    fun isParticleDepthPoseCompatible(previousPose: CameraPose?, currentPose: CameraPose): Boolean = !shouldRedrawSceneDepthPass(
-        hasValidTarget = true,
-        wasActivePreviousFrame = true,
-        framesSinceLastRedraw = 0,
-        previousPose = previousPose,
-        currentPose = currentPose,
-        moderateLoad = false,
-    )
-
-    private fun sceneDepthUpDirectionDelta(previousPose: CameraPose, currentPose: CameraPose): Float {
-        val a = previousPose.up
-        val b = currentPose.up
-        val aLenSq = a.x * a.x + a.y * a.y + a.z * a.z
-        val bLenSq = b.x * b.x + b.y * b.y + b.z * b.z
-        if (aLenSq <= 0f || bLenSq <= 0f) return 1f
-        val dot = (a.x * b.x + a.y * b.y + a.z * b.z) / sqrt(aLenSq * bLenSq)
-        return 1f - dot.coerceIn(-1f, 1f)
-    }
+    fun isParticleDepthPoseCompatible(previousPose: CameraPose?, currentPose: CameraPose): Boolean = isParticleDepthPoseCompatibleImpl(previousPose, currentPose)
 
     /** Minimum projector origin translation (meters) before triggering a projector shadow redraw. */
     const val PROJECTOR_SHADOW_POS_EPSILON_METERS: Float = 0.01f
@@ -1779,38 +833,12 @@ object FilamentRenderPolicy {
 
     /**
      * Test whether [current] differs from [previous] in any field that alters the projector's
-     * light-space depth frustum (`localId`, `origin`, `axis`, `up`, `tanHalfFov`, `aspect`, `near`,
-     * or `far`). Pure photometric changes (color, focus, ambiance, falloff) do not alter depth.
+     * light-space depth frustum.
      */
-    fun hasProjectorShadowPoseChanged(previous: SpotProjector, current: SpotProjector): Boolean {
-        if (previous.localId != current.localId) return true
-        val dx = current.origin.x - previous.origin.x
-        val dy = current.origin.y - previous.origin.y
-        val dz = current.origin.z - previous.origin.z
-        val posDeltaSq = dx * dx + dy * dy + dz * dz
-        if (posDeltaSq >= PROJECTOR_SHADOW_POS_EPSILON_METERS * PROJECTOR_SHADOW_POS_EPSILON_METERS) {
-            return true
-        }
-        val axisDelta = 1f - previous.axis.normalized().dot(current.axis.normalized()).coerceIn(-1f, 1f)
-        if (axisDelta >= PROJECTOR_SHADOW_DIR_EPSILON) return true
-        val upDelta = 1f - previous.up.normalized().dot(current.up.normalized()).coerceIn(-1f, 1f)
-        if (upDelta >= PROJECTOR_SHADOW_DIR_EPSILON) return true
-        return kotlin.math.abs(previous.tanHalfFov - current.tanHalfFov) >= PROJECTOR_SHADOW_FRUSTUM_EPSILON ||
-            kotlin.math.abs(previous.aspect - current.aspect) >= PROJECTOR_SHADOW_FRUSTUM_EPSILON ||
-            kotlin.math.abs(previous.near - current.near) >= PROJECTOR_SHADOW_FRUSTUM_EPSILON ||
-            kotlin.math.abs(previous.far - current.far) >= PROJECTOR_SHADOW_FRUSTUM_EPSILON
-    }
+    fun hasProjectorShadowPoseChanged(previous: SpotProjector, current: SpotProjector): Boolean = hasProjectorShadowPoseChangedImpl(previous, current)
 
     /**
-     * Decide whether to re-render the offscreen `ProjectorShadowPass` on the current frame when
-     * projector shadows are active, or reuse the previously rendered 512x512 depth map.
-     *
-     * Camera motion alone does not alter light-space occlusion, so stationary scenes skip
-     * offscreen shadow renders until [framesSinceLastRedraw] reaches [maxStaleFrames]. Projector
-     * pose/frustum changes, structural scene changes, invalid targets, and first-active frames
-     * redraw immediately; in-cone scene or avatar motion is throttled to
-     * [PROJECTOR_SHADOW_MOTION_CADENCE_FRAMES] (or [PROJECTOR_SHADOW_MODERATE_LOAD_CADENCE_FRAMES]
-     * when [moderateLoad] is true).
+     * Decide whether to re-render the offscreen `ProjectorShadowPass` on the current frame.
      */
     fun shouldRedrawProjectorShadowPass(
         hasValidTarget: Boolean,
@@ -1823,28 +851,22 @@ object FilamentRenderPolicy {
         avatarMoved: Boolean,
         moderateLoad: Boolean = false,
         maxStaleFrames: Int = PROJECTOR_SHADOW_MAX_STALE_FRAMES,
-    ): Boolean {
-        if (!hasValidTarget || !wasActivePreviousFrame || previousProjector == null) {
-            return true
-        }
-        if (structuralVersionChanged || hasProjectorShadowPoseChanged(previousProjector, currentProjector)) {
-            return true
-        }
-        if (hasSceneMotion || avatarMoved) {
-            val cadence = if (moderateLoad) {
-                PROJECTOR_SHADOW_MODERATE_LOAD_CADENCE_FRAMES
-            } else {
-                PROJECTOR_SHADOW_MOTION_CADENCE_FRAMES
-            }
-            return framesSinceLastRedraw >= minOf(cadence, maxStaleFrames)
-        }
-        return framesSinceLastRedraw >= maxStaleFrames
-    }
+    ): Boolean = shouldRedrawProjectorShadowPassSingleImpl(
+        hasValidTarget = hasValidTarget,
+        wasActivePreviousFrame = wasActivePreviousFrame,
+        framesSinceLastRedraw = framesSinceLastRedraw,
+        previousProjector = previousProjector,
+        currentProjector = currentProjector,
+        structuralVersionChanged = structuralVersionChanged,
+        hasSceneMotion = hasSceneMotion,
+        avatarMoved = avatarMoved,
+        moderateLoad = moderateLoad,
+        maxStaleFrames = maxStaleFrames,
+    )
 
     /**
      * Multi-projector variant of [shouldRedrawProjectorShadowPass] supporting up to
      * [MAX_SPOT_SHADOWS] simultaneous bound projectors in a shared shadow atlas.
-     * Redraws immediately if the active projector count changes or any slot's pose/frustum changed.
      */
     fun shouldRedrawProjectorShadowPass(
         hasValidTarget: Boolean,
@@ -1857,27 +879,18 @@ object FilamentRenderPolicy {
         avatarMoved: Boolean,
         moderateLoad: Boolean = false,
         maxStaleFrames: Int = PROJECTOR_SHADOW_MAX_STALE_FRAMES,
-    ): Boolean {
-        if (currentProjectors.isEmpty()) return false
-        if (!hasValidTarget || !wasActivePreviousFrame || previousProjectors.size != currentProjectors.size) {
-            return true
-        }
-        if (structuralVersionChanged) return true
-        for (i in currentProjectors.indices) {
-            if (hasProjectorShadowPoseChanged(previousProjectors[i], currentProjectors[i])) {
-                return true
-            }
-        }
-        if (hasSceneMotion || avatarMoved) {
-            val cadence = if (moderateLoad) {
-                PROJECTOR_SHADOW_MODERATE_LOAD_CADENCE_FRAMES
-            } else {
-                PROJECTOR_SHADOW_MOTION_CADENCE_FRAMES
-            }
-            return framesSinceLastRedraw >= minOf(cadence, maxStaleFrames)
-        }
-        return framesSinceLastRedraw >= maxStaleFrames
-    }
+    ): Boolean = shouldRedrawProjectorShadowPassMultiImpl(
+        hasValidTarget = hasValidTarget,
+        wasActivePreviousFrame = wasActivePreviousFrame,
+        framesSinceLastRedraw = framesSinceLastRedraw,
+        previousProjectors = previousProjectors,
+        currentProjectors = currentProjectors,
+        structuralVersionChanged = structuralVersionChanged,
+        hasSceneMotion = hasSceneMotion,
+        avatarMoved = avatarMoved,
+        moderateLoad = moderateLoad,
+        maxStaleFrames = maxStaleFrames,
+    )
 
     // --- Amortized Local Reflection Probe Cubemap Capture & Planar Mirror Pass Gating ---
 
@@ -1939,11 +952,7 @@ object FilamentRenderPolicy {
      * Face-capture cadence (frames between consecutive faces) for ongoing refreshes of a
      * dynamic (`probe.isDynamic == true`) local reflection probe.
      */
-    fun localProbeDynamicFaceCadenceFrames(moderateLoad: Boolean): Int = if (moderateLoad) {
-        LOCAL_PROBE_DYNAMIC_FACE_CADENCE_MODERATE_FRAMES
-    } else {
-        LOCAL_PROBE_DYNAMIC_FACE_CADENCE_NORMAL_FRAMES
-    }
+    fun localProbeDynamicFaceCadenceFrames(moderateLoad: Boolean): Int = localProbeDynamicFaceCadenceFramesImpl(moderateLoad)
 
     /** Resolved local reflection probe cubemap resolution, mip count, and 2x2 SH readback mip level. */
     data class LocalProbeResolutionSpec(
@@ -1965,38 +974,21 @@ object FilamentRenderPolicy {
     /**
      * Resolve the target local reflection probe cubemap resolution and mip count from [deviceTier],
      * graphics [presetLevel] (`0` = Low .. `6` = Ultra), [powerPolicy], and [moderateLoad].
-     *
-     * - `HIGH_END` with High or Ultra presets (`presetLevel >= 4`) under normal load -> 256x256 (9 mips).
-     * - `STANDARD` (or `HIGH_END` below High) with Medium or higher presets (`presetLevel >= 2`)
-     *   under normal load -> 128x128 (8 mips).
-     * - Low presets (`presetLevel <= 1`), [moderateLoad], `CONSTRAINED` tier, or constrained
-     *   [powerPolicy] -> 64x64 (7 mips).
      */
     fun resolveLocalProbeResolution(
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         presetLevel: Int = 2,
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
         moderateLoad: Boolean = false,
-    ): LocalProbeResolutionSpec {
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        if (!tierPolicy.allowLocalProbeCapture || powerPolicy.isConstrained || moderateLoad || presetLevel <= 1) {
-            return LocalProbeResolutionSpec(LOCAL_PROBE_SIZE_LOW, LOCAL_PROBE_LEVELS_LOW)
-        }
-        val maxSize = tierPolicy.maxLocalProbeCubemapSize
-        if (deviceTier == DeviceTier.HIGH_END && presetLevel >= 4 && maxSize >= LOCAL_PROBE_SIZE_HIGH) {
-            return LocalProbeResolutionSpec(LOCAL_PROBE_SIZE_HIGH, LOCAL_PROBE_LEVELS_HIGH)
-        }
-        if (presetLevel >= 2 && maxSize >= LOCAL_PROBE_SIZE_STANDARD) {
-            return LocalProbeResolutionSpec(LOCAL_PROBE_SIZE_STANDARD, LOCAL_PROBE_LEVELS_STANDARD)
-        }
-        return LocalProbeResolutionSpec(LOCAL_PROBE_SIZE_LOW, LOCAL_PROBE_LEVELS_LOW)
-    }
+    ): LocalProbeResolutionSpec = resolveLocalProbeResolutionImpl(
+        deviceTier = deviceTier,
+        presetLevel = presetLevel,
+        powerPolicy = powerPolicy,
+        moderateLoad = moderateLoad,
+    )
 
     /**
-     * Decide whether amortized local reflection probe cubemap capture should run on the current
-     * frame. Disabled when dynamic sky IBL is off, an object is isolated in diagnostics, on
-     * [DeviceTier.CONSTRAINED], when [powerPolicy] is constrained, or when the active frame
-     * governor budget sets [allowLocalProbeCapture] to `false`.
+     * Decide whether amortized local reflection probe cubemap capture should run on the current frame.
      */
     fun shouldRunLocalProbeCapture(
         dynamicSkyIbl: Boolean,
@@ -2004,12 +996,13 @@ object FilamentRenderPolicy {
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
         allowLocalProbeCapture: Boolean = true,
-    ): Boolean {
-        if (!dynamicSkyIbl || isolatedObject || !allowLocalProbeCapture) return false
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        if (!tierPolicy.allowLocalProbeCapture) return false
-        return powerPolicy.allowLocalProbeCapture
-    }
+    ): Boolean = shouldRunLocalProbeCaptureImpl(
+        dynamicSkyIbl = dynamicSkyIbl,
+        isolatedObject = isolatedObject,
+        deviceTier = deviceTier,
+        powerPolicy = powerPolicy,
+        allowLocalProbeCapture = allowLocalProbeCapture,
+    )
 
     /**
      * Decide whether inactive local reflection probe offscreen cubemap targets should be released
@@ -2020,17 +1013,15 @@ object FilamentRenderPolicy {
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
         allowLocalProbeCapture: Boolean = true,
-    ): Boolean {
-        if (!dynamicSkyIbl || !allowLocalProbeCapture) return true
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        return !tierPolicy.allowLocalProbeCapture || !powerPolicy.allowLocalProbeCapture
-    }
+    ): Boolean = shouldReleaseLocalProbeTargetsImpl(
+        dynamicSkyIbl = dynamicSkyIbl,
+        deviceTier = deviceTier,
+        powerPolicy = powerPolicy,
+        allowLocalProbeCapture = allowLocalProbeCapture,
+    )
 
     /**
      * Decide whether the dedicated offscreen `PlanarMirrorPass` should run on the current frame.
-     * Disabled on [DeviceTier.CONSTRAINED], low preset (`shadowDetail <= 0`), object isolation,
-     * whenever [powerPolicy] is constrained, or when the active frame governor budget sets
-     * [allowPlanarMirrors] to `false`.
      */
     fun shouldRunPlanarMirrorPass(
         isolatedObject: Boolean = false,
@@ -2038,12 +1029,13 @@ object FilamentRenderPolicy {
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
         allowPlanarMirrors: Boolean = true,
-    ): Boolean {
-        if (isolatedObject || shadowDetail <= 0 || !allowPlanarMirrors) return false
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        if (!tierPolicy.allowPlanarMirrors) return false
-        return powerPolicy.allowPlanarMirrors
-    }
+    ): Boolean = shouldRunPlanarMirrorPassImpl(
+        isolatedObject = isolatedObject,
+        shadowDetail = shadowDetail,
+        deviceTier = deviceTier,
+        powerPolicy = powerPolicy,
+        allowPlanarMirrors = allowPlanarMirrors,
+    )
 
     /**
      * Decide whether inactive offscreen `PlanarMirrorPass` targets should be released to reclaim VRAM.
@@ -2053,17 +1045,16 @@ object FilamentRenderPolicy {
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
         allowPlanarMirrors: Boolean = true,
-    ): Boolean {
-        if (shadowDetail <= 0 || !allowPlanarMirrors) return true
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        return !tierPolicy.allowPlanarMirrors || !powerPolicy.allowPlanarMirrors
-    }
+    ): Boolean = shouldReleasePlanarMirrorTargetImpl(
+        shadowDetail = shadowDetail,
+        deviceTier = deviceTier,
+        powerPolicy = powerPolicy,
+        allowPlanarMirrors = allowPlanarMirrors,
+    )
 
     /**
      * Decide whether to re-render the offscreen `PlanarMirrorPass` on the current frame or reuse
-     * the previously rendered reflection texture. Stationary cameras reuse the cached mirror target
-     * until [PLANAR_MIRROR_MAX_STALE_FRAMES] or a structural scene change occurs; mirror switches,
-     * invalid targets, and large camera snaps redraw immediately.
+     * the previously rendered reflection texture.
      */
     fun shouldRedrawPlanarMirrorPass(
         hasValidTarget: Boolean,
@@ -2075,52 +1066,21 @@ object FilamentRenderPolicy {
         currentPose: CameraPose,
         structuralVersionChanged: Boolean = false,
         moderateLoad: Boolean = false,
-    ): Boolean {
-        if (!hasValidTarget ||
-            !wasActivePreviousFrame ||
-            previousPose == null ||
-            previousMirrorLocalId != currentMirrorLocalId ||
-            structuralVersionChanged
-        ) {
-            return true
-        }
-        val dx = currentPose.eye.x - previousPose.eye.x
-        val dy = currentPose.eye.y - previousPose.eye.y
-        val dz = currentPose.eye.z - previousPose.eye.z
-        val posDeltaSq = dx * dx + dy * dy + dz * dz
-        val prevFwd = (previousPose.center - previousPose.eye).normalized()
-        val currFwd = (currentPose.center - currentPose.eye).normalized()
-        val dirDelta = 1f - prevFwd.dot(currFwd).coerceIn(-1f, 1f)
-
-        if (posDeltaSq >= PLANAR_MIRROR_CAMERA_SNAP_METERS * PLANAR_MIRROR_CAMERA_SNAP_METERS ||
-            dirDelta >= PLANAR_MIRROR_CAMERA_SNAP_DIR_DELTA
-        ) {
-            return true
-        }
-
-        val cameraMoved = posDeltaSq >= PLANAR_MIRROR_CAMERA_POS_EPSILON_METERS * PLANAR_MIRROR_CAMERA_POS_EPSILON_METERS ||
-            dirDelta >= PLANAR_MIRROR_CAMERA_DIR_EPSILON
-
-        if (!cameraMoved) {
-            return framesSinceLastRedraw >= PLANAR_MIRROR_MAX_STALE_FRAMES
-        }
-
-        val cadence = if (moderateLoad) {
-            PLANAR_MIRROR_MODERATE_LOAD_CADENCE_FRAMES
-        } else {
-            PLANAR_MIRROR_STEADY_CADENCE_FRAMES
-        }
-        return framesSinceLastRedraw >= cadence
-    }
+    ): Boolean = shouldRedrawPlanarMirrorPassImpl(
+        hasValidTarget = hasValidTarget,
+        wasActivePreviousFrame = wasActivePreviousFrame,
+        framesSinceLastRedraw = framesSinceLastRedraw,
+        previousMirrorLocalId = previousMirrorLocalId,
+        currentMirrorLocalId = currentMirrorLocalId,
+        previousPose = previousPose,
+        currentPose = currentPose,
+        structuralVersionChanged = structuralVersionChanged,
+        moderateLoad = moderateLoad,
+    )
 
     /**
      * Decide whether the dedicated offscreen `WaterPlanarReflectionPass` should run on the current
      * frame for region water (`z = waterHeight`).
-     *
-     * Disabled on [DeviceTier.CONSTRAINED], low shadow preset (`shadowDetail <= 0`), hidden water,
-     * isolated object diagnostics, Picture-in-Picture mode, Battery Saver, GPU/thermal overload via
-     * [powerPolicy], when the active frame governor budget sets [allowWaterPlanarReflection] to
-     * `false`, or when [cameraZ] is at or below `waterHeight + minClearanceMeters`.
      */
     fun shouldRunWaterPlanarReflectionPass(
         showWater: Boolean = true,
@@ -2135,24 +1095,20 @@ object FilamentRenderPolicy {
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
         allowWaterPlanarReflection: Boolean = true,
         minClearanceMeters: Float = WATER_PLANAR_REFLECTION_MIN_CAMERA_CLEARANCE_METERS,
-    ): Boolean {
-        if (!showWater ||
-            isolatedObject ||
-            pictureInPictureMode ||
-            shadowDetail <= 0 ||
-            batterySaver ||
-            gpuOverloaded ||
-            !allowWaterPlanarReflection
-        ) {
-            return false
-        }
-        if (!cameraZ.isFinite() || !waterHeight.isFinite() || cameraZ <= waterHeight + minClearanceMeters) {
-            return false
-        }
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        if (!tierPolicy.allowWaterPlanarReflection) return false
-        return powerPolicy.allowWaterPlanarReflection
-    }
+    ): Boolean = shouldRunWaterPlanarReflectionPassImpl(
+        showWater = showWater,
+        isolatedObject = isolatedObject,
+        pictureInPictureMode = pictureInPictureMode,
+        cameraZ = cameraZ,
+        waterHeight = waterHeight,
+        shadowDetail = shadowDetail,
+        batterySaver = batterySaver,
+        gpuOverloaded = gpuOverloaded,
+        deviceTier = deviceTier,
+        powerPolicy = powerPolicy,
+        allowWaterPlanarReflection = allowWaterPlanarReflection,
+        minClearanceMeters = minClearanceMeters,
+    )
 
     /**
      * Decide whether inactive offscreen `WaterPlanarReflectionPass` targets should be released to
@@ -2164,17 +1120,17 @@ object FilamentRenderPolicy {
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
         allowWaterPlanarReflection: Boolean = true,
         pictureInPictureMode: Boolean = false,
-    ): Boolean {
-        if (shadowDetail <= 0 || !allowWaterPlanarReflection || pictureInPictureMode) return true
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        return !tierPolicy.allowWaterPlanarReflection || !powerPolicy.allowWaterPlanarReflection
-    }
+    ): Boolean = shouldReleaseWaterPlanarReflectionTargetImpl(
+        shadowDetail = shadowDetail,
+        deviceTier = deviceTier,
+        powerPolicy = powerPolicy,
+        allowWaterPlanarReflection = allowWaterPlanarReflection,
+        pictureInPictureMode = pictureInPictureMode,
+    )
 
     /**
      * Decide whether to re-render the offscreen `WaterPlanarReflectionPass` on the current frame or
-     * reuse the previously rendered reflection texture. Stationary cameras reuse the cached target
-     * until [WATER_PLANAR_REFLECTION_MAX_STALE_FRAMES], a water-height change, or a structural scene
-     * change occurs; invalid targets and large camera snaps redraw immediately.
+     * reuse the previously rendered reflection texture.
      */
     fun shouldRedrawWaterPlanarReflectionPass(
         hasValidTarget: Boolean,
@@ -2186,46 +1142,17 @@ object FilamentRenderPolicy {
         currentPose: CameraPose,
         structuralVersionChanged: Boolean = false,
         moderateLoad: Boolean = false,
-    ): Boolean {
-        if (!hasValidTarget ||
-            !wasActivePreviousFrame ||
-            previousPose == null ||
-            structuralVersionChanged ||
-            !previousWaterHeight.isFinite() ||
-            !currentWaterHeight.isFinite() ||
-            abs(currentWaterHeight - previousWaterHeight) > WATER_PLANAR_REFLECTION_WATER_HEIGHT_EPSILON_METERS
-        ) {
-            return true
-        }
-        val dx = currentPose.eye.x - previousPose.eye.x
-        val dy = currentPose.eye.y - previousPose.eye.y
-        val dz = currentPose.eye.z - previousPose.eye.z
-        val posDeltaSq = dx * dx + dy * dy + dz * dz
-        val prevFwd = (previousPose.center - previousPose.eye).normalized()
-        val currFwd = (currentPose.center - currentPose.eye).normalized()
-        val dirDelta = 1f - prevFwd.dot(currFwd).coerceIn(-1f, 1f)
-
-        if (posDeltaSq >= WATER_PLANAR_REFLECTION_CAMERA_SNAP_METERS * WATER_PLANAR_REFLECTION_CAMERA_SNAP_METERS ||
-            dirDelta >= WATER_PLANAR_REFLECTION_CAMERA_SNAP_DIR_DELTA
-        ) {
-            return true
-        }
-
-        val cameraMoved =
-            posDeltaSq >= WATER_PLANAR_REFLECTION_CAMERA_POS_EPSILON_METERS * WATER_PLANAR_REFLECTION_CAMERA_POS_EPSILON_METERS ||
-                dirDelta >= WATER_PLANAR_REFLECTION_CAMERA_DIR_EPSILON
-
-        if (!cameraMoved) {
-            return framesSinceLastRedraw >= WATER_PLANAR_REFLECTION_MAX_STALE_FRAMES
-        }
-
-        val cadence = if (moderateLoad) {
-            WATER_PLANAR_REFLECTION_MODERATE_LOAD_CADENCE_FRAMES
-        } else {
-            WATER_PLANAR_REFLECTION_STEADY_CADENCE_FRAMES
-        }
-        return framesSinceLastRedraw >= cadence
-    }
+    ): Boolean = shouldRedrawWaterPlanarReflectionPassImpl(
+        hasValidTarget = hasValidTarget,
+        wasActivePreviousFrame = wasActivePreviousFrame,
+        framesSinceLastRedraw = framesSinceLastRedraw,
+        previousWaterHeight = previousWaterHeight,
+        currentWaterHeight = currentWaterHeight,
+        previousPose = previousPose,
+        currentPose = currentPose,
+        structuralVersionChanged = structuralVersionChanged,
+        moderateLoad = moderateLoad,
+    )
 
     /** Half-thickness (meters) of the region-water slab tested against the camera frustum. */
     const val REGION_WATER_SLAB_HALF_Z_METERS: Float = 0.5f
@@ -2237,9 +1164,6 @@ object FilamentRenderPolicy {
      * Test whether the camera-centered region-water slab at [waterHeight] or any active custom
      * water prim AABB in [waterPrimBounds] intersects the perspective view frustum clamped to
      * [drawDistanceMeters].
-     *
-     * Always returns `true` when `pose.eye.z <= waterHeight + 1.0f` or [eyeInsideWaterPrim] is
-     * `true` so underwater upward refraction never flickers off.
      */
     fun isWaterVisibleInFrustum(
         pose: CameraPose,
@@ -2250,44 +1174,21 @@ object FilamentRenderPolicy {
         waterPrimBounds: List<WaterAabb> = emptyList(),
         eyeInsideWaterPrim: Boolean = false,
         near: Float = 0.1f,
-    ): Boolean {
-        if (eyeInsideWaterPrim) return true
-        if (pose.eye.z <= waterHeight + WATER_SURFACE_GUARD_METERS) return true
-        val safeNear = near.coerceAtLeast(0.05f)
-        val far = drawDistanceMeters.coerceAtLeast(safeNear + 1f)
-        val culler = FrustumCuller.fromCamera(
-            pose = pose.copy(fovYDegrees = fovDegrees),
-            aspect = aspect.coerceAtLeast(0.2f),
-            near = safeNear,
-            far = far,
-        )
-        // Bound the region-water AABB horizontally to drawDistanceMeters around pose.eye rather
-        // than the raw [-1408, 1664] quad extents so elevated skyboxes accurately cull water.
-        if (culler.intersectsAabb(
-                minX = pose.eye.x - far,
-                minY = pose.eye.y - far,
-                minZ = waterHeight - REGION_WATER_SLAB_HALF_Z_METERS,
-                maxX = pose.eye.x + far,
-                maxY = pose.eye.y + far,
-                maxZ = waterHeight + REGION_WATER_SLAB_HALF_Z_METERS,
-            )
-        ) {
-            return true
-        }
-        for (i in waterPrimBounds.indices) {
-            val b = waterPrimBounds[i]
-            if (culler.intersectsAabb(b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ)) {
-                return true
-            }
-        }
-        return false
-    }
+    ): Boolean = isWaterVisibleInFrustumImpl(
+        pose = pose,
+        aspect = aspect,
+        fovDegrees = fovDegrees,
+        drawDistanceMeters = drawDistanceMeters,
+        waterHeight = waterHeight,
+        waterPrimBounds = waterPrimBounds,
+        eyeInsideWaterPrim = eyeInsideWaterPrim,
+        near = near,
+    )
 
     // --- Tiered CSM Shadow Cascades & Adaptive Load Shedding ---
 
     /**
      * Resolve Filament directional sun shadow cascade count from graphics preset detail and live load.
-     * Fewer cascades directly reduce per-frame shadow depth passes in dense Second Life regions.
      */
     fun resolveSunCascadeCount(
         shadowDetail: Int,
@@ -2295,25 +1196,13 @@ object FilamentRenderPolicy {
         batterySaver: Boolean = false,
         cascadeReduction: Int = 0,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
-    ): Int {
-        if (shadowDetail <= 0 || batterySaver || gpuOverloaded) return 0
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        if (tierPolicy.maxSunShadowCascades <= 0) return 0
-        val safeReduction = cascadeReduction.coerceAtLeast(0)
-        if (safeReduction >= 2) return 0
-        if (deviceTier == DeviceTier.CONSTRAINED && safeReduction >= 1 && shadowDetail <= 1) return 0
-        val baseCascades = when (shadowDetail) {
-            1 -> 2
-            2 -> 3
-            else -> 4
-        }
-        val resolved = if (safeReduction > 0) {
-            (baseCascades - safeReduction).coerceAtLeast(1)
-        } else {
-            baseCascades
-        }
-        return resolved.coerceAtMost(tierPolicy.maxSunShadowCascades)
-    }
+    ): Int = resolveSunCascadeCountImpl(
+        shadowDetail = shadowDetail,
+        gpuOverloaded = gpuOverloaded,
+        batterySaver = batterySaver,
+        cascadeReduction = cascadeReduction,
+        deviceTier = deviceTier,
+    )
 
     /**
      * Maximum square shadow-map resolution under current quality and load conditions.
@@ -2323,24 +1212,16 @@ object FilamentRenderPolicy {
         gpuOverloaded: Boolean = false,
         batterySaver: Boolean = false,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
-    ): Int {
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        val base = when {
-            gpuOverloaded || batterySaver -> 1024
-            shadowDetail <= 1 -> 1024
-            shadowDetail == 2 -> 1536
-            else -> 2048
-        }
-        return base.coerceAtMost(tierPolicy.maxShadowMapSize)
-    }
+    ): Int = resolveShadowMapMaxSizeImpl(
+        shadowDetail = shadowDetail,
+        gpuOverloaded = gpuOverloaded,
+        batterySaver = batterySaver,
+        deviceTier = deviceTier,
+    )
 
     /**
      * Returns whether water surfaces (region water and Killer Frost water prims) should switch to
      * the directional shadow-receiving `water_lit.mat` material and enable `receiveShadows(true)`.
-     *
-     * Constrained devices, shadow-disabled configurations, Battery Saver frames, GPU overload /
-     * cascade reduction, thermal throttling, and `CONSERVE` budget mode always keep the fast unlit
-     * `water.mat` path.
      */
     fun shouldUseLitWaterShadows(
         sunShadowsActive: Boolean,
@@ -2349,10 +1230,12 @@ object FilamentRenderPolicy {
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(
             batterySaverEnabled = batterySaver,
         ),
-    ): Boolean = sunShadowsActive &&
-        !batterySaver &&
-        powerPolicy.allowLitWaterShadows &&
-        deviceTier != DeviceTier.CONSTRAINED
+    ): Boolean = shouldUseLitWaterShadowsImpl(
+        sunShadowsActive = sunShadowsActive,
+        deviceTier = deviceTier,
+        batterySaver = batterySaver,
+        powerPolicy = powerPolicy,
+    )
 
     /**
      * Convenience overload resolving directional sun shadow activity from [shadowDetail] and live
@@ -2368,34 +1251,18 @@ object FilamentRenderPolicy {
             batterySaverEnabled = batterySaver,
             gpuOverloaded = gpuOverloaded || cascadeReduction > 0,
         ),
-    ): Boolean {
-        val cascades = resolveSunCascadeCount(
-            shadowDetail = shadowDetail,
-            gpuOverloaded = gpuOverloaded,
-            batterySaver = batterySaver,
-            cascadeReduction = cascadeReduction,
-            deviceTier = deviceTier,
-        )
-        val sunShadowsActive = sunShadowsEnabled(shadowDetail) && cascades > 0
-        val effectivePowerPolicy = powerPolicy.copy(
-            batterySaverEnabled = powerPolicy.batterySaverEnabled || batterySaver,
-            gpuOverloaded = powerPolicy.gpuOverloaded || gpuOverloaded || cascadeReduction > 0,
-        )
-        return shouldUseLitWaterShadows(
-            sunShadowsActive = sunShadowsActive,
-            deviceTier = deviceTier,
-            batterySaver = batterySaver,
-            powerPolicy = effectivePowerPolicy,
-        )
-    }
+    ): Boolean = shouldUseLitWaterShadowsFromDetailImpl(
+        shadowDetail = shadowDetail,
+        deviceTier = deviceTier,
+        batterySaver = batterySaver,
+        gpuOverloaded = gpuOverloaded,
+        cascadeReduction = cascadeReduction,
+        powerPolicy = powerPolicy,
+    )
 
     /**
      * Returns whether offscreen `LocalProbeCapturePass` cubemap captures should enable PCF
-     * directional sun shadows so indoor probe reflections and derived 3-band SH diffuse irradiance
-     * match the shadowed main view without sunlight leaks through walls and roofs.
-     *
-     * Constrained devices, shadow-disabled configurations, Battery Saver frames, GPU overload /
-     * cascade reduction, thermal throttling, and `CONSERVE` budget mode always disable probe shadows.
+     * directional sun shadows.
      */
     fun shouldUseLocalProbeShadows(
         sunShadowsActive: Boolean,
@@ -2404,11 +1271,12 @@ object FilamentRenderPolicy {
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(
             batterySaverEnabled = batterySaver,
         ),
-    ): Boolean = sunShadowsActive &&
-        !batterySaver &&
-        powerPolicy.allowLocalProbeShadows &&
-        RenderTierPolicy.forTier(deviceTier).allowLocalProbeCapture &&
-        deviceTier != DeviceTier.CONSTRAINED
+    ): Boolean = shouldUseLocalProbeShadowsImpl(
+        sunShadowsActive = sunShadowsActive,
+        deviceTier = deviceTier,
+        batterySaver = batterySaver,
+        powerPolicy = powerPolicy,
+    )
 
     /**
      * Convenience overload resolving directional sun shadow activity from [shadowDetail] and live
@@ -2424,33 +1292,18 @@ object FilamentRenderPolicy {
             batterySaverEnabled = batterySaver,
             gpuOverloaded = gpuOverloaded || cascadeReduction > 0,
         ),
-    ): Boolean {
-        val cascades = resolveSunCascadeCount(
-            shadowDetail = shadowDetail,
-            gpuOverloaded = gpuOverloaded,
-            batterySaver = batterySaver,
-            cascadeReduction = cascadeReduction,
-            deviceTier = deviceTier,
-        )
-        val sunShadowsActive = sunShadowsEnabled(shadowDetail) && cascades > 0
-        val effectivePowerPolicy = powerPolicy.copy(
-            batterySaverEnabled = powerPolicy.batterySaverEnabled || batterySaver,
-            gpuOverloaded = powerPolicy.gpuOverloaded || gpuOverloaded || cascadeReduction > 0,
-        )
-        return shouldUseLocalProbeShadows(
-            sunShadowsActive = sunShadowsActive,
-            deviceTier = deviceTier,
-            batterySaver = batterySaver,
-            powerPolicy = effectivePowerPolicy,
-        )
-    }
+    ): Boolean = shouldUseLocalProbeShadowsFromDetailImpl(
+        shadowDetail = shadowDetail,
+        deviceTier = deviceTier,
+        batterySaver = batterySaver,
+        gpuOverloaded = gpuOverloaded,
+        cascadeReduction = cascadeReduction,
+        powerPolicy = powerPolicy,
+    )
 
     /**
      * Returns whether offscreen `PlanarMirrorPass` reflections should enable PCF directional sun
      * shadows so indoor mirrors (`materials/prim_mirror.mat`) match the shadowed main view.
-     *
-     * Constrained devices, shadow-disabled configurations, Battery Saver frames, GPU overload /
-     * cascade reduction, thermal throttling, and `CONSERVE` budget mode always disable mirror shadows.
      */
     fun shouldUsePlanarMirrorShadows(
         sunShadowsActive: Boolean,
@@ -2459,11 +1312,12 @@ object FilamentRenderPolicy {
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(
             batterySaverEnabled = batterySaver,
         ),
-    ): Boolean = sunShadowsActive &&
-        !batterySaver &&
-        powerPolicy.allowPlanarMirrorShadows &&
-        RenderTierPolicy.forTier(deviceTier).allowPlanarMirrors &&
-        deviceTier != DeviceTier.CONSTRAINED
+    ): Boolean = shouldUsePlanarMirrorShadowsImpl(
+        sunShadowsActive = sunShadowsActive,
+        deviceTier = deviceTier,
+        batterySaver = batterySaver,
+        powerPolicy = powerPolicy,
+    )
 
     /**
      * Convenience overload resolving directional sun shadow activity from [shadowDetail] and live
@@ -2479,26 +1333,14 @@ object FilamentRenderPolicy {
             batterySaverEnabled = batterySaver,
             gpuOverloaded = gpuOverloaded || cascadeReduction > 0,
         ),
-    ): Boolean {
-        val cascades = resolveSunCascadeCount(
-            shadowDetail = shadowDetail,
-            gpuOverloaded = gpuOverloaded,
-            batterySaver = batterySaver,
-            cascadeReduction = cascadeReduction,
-            deviceTier = deviceTier,
-        )
-        val sunShadowsActive = sunShadowsEnabled(shadowDetail) && cascades > 0
-        val effectivePowerPolicy = powerPolicy.copy(
-            batterySaverEnabled = powerPolicy.batterySaverEnabled || batterySaver,
-            gpuOverloaded = powerPolicy.gpuOverloaded || gpuOverloaded || cascadeReduction > 0,
-        )
-        return shouldUsePlanarMirrorShadows(
-            sunShadowsActive = sunShadowsActive,
-            deviceTier = deviceTier,
-            batterySaver = batterySaver,
-            powerPolicy = effectivePowerPolicy,
-        )
-    }
+    ): Boolean = shouldUsePlanarMirrorShadowsFromDetailImpl(
+        shadowDetail = shadowDetail,
+        deviceTier = deviceTier,
+        batterySaver = batterySaver,
+        gpuOverloaded = gpuOverloaded,
+        cascadeReduction = cascadeReduction,
+        powerPolicy = powerPolicy,
+    )
 
     /** Filament's `LightManager.ShadowOptions.setCascadeSplitPositions` always reads 3 floats (`float[3]`). */
     const val FILAMENT_CASCADE_SPLIT_ARRAY_LENGTH: Int = 3
@@ -2506,34 +1348,8 @@ object FilamentRenderPolicy {
     /**
      * Build the fixed 3-element `cascadeSplitPositions` array required by Filament 1.81's
      * `LightManager.ShadowOptions.setCascadeSplitPositions(float[3])`.
-     *
-     * Filament only consumes the first `cascades - 1` entries during rendering, while its Java
-     * setter unconditionally indexes slots `0..2`. Unused trailing slots are filled with strictly
-     * increasing valid fractions in `(0, 1)`.
      */
-    fun selectCascadeSplitPositions(fullFourCascadeSplits: FloatArray, cascades: Int): FloatArray {
-        val c = cascades.coerceIn(1, 4)
-        val raw0 = fullFourCascadeSplits.getOrNull(0)?.takeIf { it.isFinite() } ?: 0.08f
-        val raw1 = fullFourCascadeSplits.getOrNull(1)?.takeIf { it.isFinite() } ?: 0.25f
-        val raw2 = fullFourCascadeSplits.getOrNull(2)?.takeIf { it.isFinite() } ?: 0.55f
-        val s0 = raw0.coerceIn(0.01f, 0.90f)
-        val s1 = raw1.coerceIn(s0 + 0.01f, 0.94f)
-        val s2 = raw2.coerceIn(s1 + 0.01f, 0.97f)
-        return when (c) {
-            2 -> {
-                val pad1 = s2.coerceIn(s1 + 0.01f, 0.98f)
-                val pad2 = ((pad1 + 1f) * 0.5f).coerceIn(pad1 + 0.005f, 0.995f)
-                floatArrayOf(s1, pad1, pad2)
-            }
-
-            3 -> {
-                val pad2 = ((s2 + 1f) * 0.5f).coerceIn(s2 + 0.005f, 0.995f)
-                floatArrayOf(s0, s2, pad2)
-            }
-
-            else -> floatArrayOf(s0, s1, s2)
-        }
-    }
+    fun selectCascadeSplitPositions(fullFourCascadeSplits: FloatArray, cascades: Int): FloatArray = selectCascadeSplitPositionsImpl(fullFourCascadeSplits, cascades)
 
     // --- Scene Sync Burst Throttling ---
 
@@ -2542,8 +1358,7 @@ object FilamentRenderPolicy {
     const val PERIODIC_SCENE_SYNC_INTERVAL_MS: Long = 250L
 
     /**
-     * Gate heavy full-scene synchronization (`syncObjects`) during continuous server object bursts
-     * so camera orbit, avatar movement, and animations stay responsive instead of stalling every frame.
+     * Gate heavy full-scene synchronization (`syncObjects`) during continuous server object bursts.
      */
     fun shouldRunSceneSync(
         nowMs: Long,
@@ -2552,24 +1367,14 @@ object FilamentRenderPolicy {
         forceSync: Boolean,
         gpuOverloaded: Boolean,
         batterySaver: Boolean,
-    ): Boolean {
-        if (forceSync || lastSyncMs <= 0L) return true
-        val elapsedMs = (nowMs - lastSyncMs).coerceAtLeast(0L)
-        if (sceneVersionChanged) {
-            val minInterval = if (gpuOverloaded || batterySaver) {
-                OVERLOADED_SCENE_SYNC_INTERVAL_MS
-            } else {
-                MIN_SCENE_SYNC_INTERVAL_MS
-            }
-            return elapsedMs >= minInterval
-        }
-        val periodicInterval = if (gpuOverloaded || batterySaver) {
-            PERIODIC_SCENE_SYNC_INTERVAL_MS * 2L
-        } else {
-            PERIODIC_SCENE_SYNC_INTERVAL_MS
-        }
-        return elapsedMs >= periodicInterval
-    }
+    ): Boolean = shouldRunSceneSyncImpl(
+        nowMs = nowMs,
+        lastSyncMs = lastSyncMs,
+        sceneVersionChanged = sceneVersionChanged,
+        forceSync = forceSync,
+        gpuOverloaded = gpuOverloaded,
+        batterySaver = batterySaver,
+    )
 
     // --- Particle Texture Readiness, Scale Clamping & Near-Camera Soft Fade ---
 
@@ -2579,28 +1384,17 @@ object FilamentRenderPolicy {
     const val PARTICLE_NEAR_FADE_END_METERS: Float = 1.15f
 
     /**
-     * Suppress rendering of textured particle batches while their texture is still downloading so
-     * pending particle systems never show up as solid opaque white squares.
+     * Suppress rendering of textured particle batches while their texture is still downloading.
      */
-    fun shouldRenderParticleBatch(hasRequestedTexture: Boolean, textureResident: Boolean): Boolean = !hasRequestedTexture || textureResident
+    fun shouldRenderParticleBatch(hasRequestedTexture: Boolean, textureResident: Boolean): Boolean = shouldRenderParticleBatchImpl(hasRequestedTexture, textureResident)
 
     /** Clamp particle sprite dimensions to Second Life's valid `[0.01m, 4.0m]` range. */
-    fun sanitizeParticleScale(rawSize: Float): Float {
-        if (!rawSize.isFinite() || rawSize <= 0f) return MIN_PARTICLE_SIZE_METERS
-        return rawSize.coerceIn(MIN_PARTICLE_SIZE_METERS, MAX_PARTICLE_SIZE_METERS)
-    }
+    fun sanitizeParticleScale(rawSize: Float): Float = sanitizeParticleScaleImpl(rawSize)
 
     /**
-     * Smoothly attenuate particles that clip right into the camera lens (`0.35m`..`1.15m`) so
-     * avatar attachment emitters cannot blind or white-out the viewport.
+     * Smoothly attenuate particles that clip right into the camera lens (`0.35m`..`1.15m`).
      */
-    fun particleNearCameraAlphaFactor(distanceMeters: Float): Float {
-        if (!distanceMeters.isFinite() || distanceMeters <= PARTICLE_NEAR_FADE_START_METERS) return 0f
-        if (distanceMeters >= PARTICLE_NEAR_FADE_END_METERS) return 1f
-        val t = (distanceMeters - PARTICLE_NEAR_FADE_START_METERS) /
-            (PARTICLE_NEAR_FADE_END_METERS - PARTICLE_NEAR_FADE_START_METERS)
-        return t * t * (3f - 2f * t)
-    }
+    fun particleNearCameraAlphaFactor(distanceMeters: Float): Float = particleNearCameraAlphaFactorImpl(distanceMeters)
 
     // --- Centralized Per-Frame Offscreen Pass Budget Arbiter ---
 
@@ -2629,15 +1423,7 @@ object FilamentRenderPolicy {
     const val OFFSCREEN_BACKGROUND_PASS_STARVATION_CEILING_FRAMES: Int = 6
 
     /**
-     * Resolve the per-frame offscreen pass cost cap (in cost units) from [deviceTier],
-     * [budgetTier], [powerPolicy], [moderateLoad], and active [gpuBackpressure].
-     *
-     * - `0` optional units under [OffscreenPassBudgetTier.CONSERVE], constrained [powerPolicy],
-     *   or active [gpuBackpressure].
-     * - `1` cost unit under [OffscreenPassBudgetTier.BALANCED], [moderateLoad], or
-     *   [DeviceTier.CONSTRAINED].
-     * - `2` cost units under [OffscreenPassBudgetTier.FULL] on [DeviceTier.STANDARD] or
-     *   [DeviceTier.HIGH_END] under normal load.
+     * Resolve the per-frame offscreen pass cost cap (in cost units).
      */
     fun resolveOffscreenPassBudgetCap(
         deviceTier: DeviceTier = DeviceTier.STANDARD,
@@ -2645,50 +1431,24 @@ object FilamentRenderPolicy {
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
         moderateLoad: Boolean = false,
         gpuBackpressure: Boolean = false,
-    ): Int {
-        if (budgetTier == OffscreenPassBudgetTier.CONSERVE || powerPolicy.isConstrained || gpuBackpressure) {
-            return OFFSCREEN_PASS_BUDGET_CONSERVE_UNITS
-        }
-        if (budgetTier == OffscreenPassBudgetTier.BALANCED || moderateLoad || deviceTier == DeviceTier.CONSTRAINED) {
-            return OFFSCREEN_PASS_BUDGET_BALANCED_UNITS
-        }
-        return OFFSCREEN_PASS_BUDGET_FULL_UNITS
-    }
+    ): Int = resolveOffscreenPassBudgetCapImpl(
+        deviceTier = deviceTier,
+        budgetTier = budgetTier,
+        powerPolicy = powerPolicy,
+        moderateLoad = moderateLoad,
+        gpuBackpressure = gpuBackpressure,
+    )
 
     /**
-     * Resolve the offscreen cost weight for `ProjectorShadowPass`: 2 units when rendering 2 or more
-     * shadow atlas slots, 1 unit for a single slot.
+     * Resolve the offscreen cost weight for `ProjectorShadowPass`.
      */
-    fun resolveProjectorShadowPassCost(activeSlotCount: Int): Int = if (activeSlotCount >= 2) {
-        OFFSCREEN_PASS_MULTI_VIEW_COST
-    } else {
-        OFFSCREEN_PASS_SINGLE_VIEW_COST
-    }
+    fun resolveProjectorShadowPassCost(activeSlotCount: Int): Int = resolveProjectorShadowPassCostImpl(activeSlotCount)
 
     /**
-     * Resolve the offscreen cost weight for `LocalProbeCapturePass`: 2 units for 6-face GGX
-     * prefilter mip passes, 1 unit for single-face cubemap scene capture.
+     * Resolve the offscreen cost weight for `LocalProbeCapturePass`.
      */
-    fun resolveLocalProbePassCost(isPrefiltering: Boolean): Int = if (isPrefiltering) {
-        OFFSCREEN_PASS_MULTI_VIEW_COST
-    } else {
-        OFFSCREEN_PASS_SINGLE_VIEW_COST
-    }
+    fun resolveLocalProbePassCost(isPrefiltering: Boolean): Int = resolveLocalProbePassCostImpl(isPrefiltering)
 
     /** Default starvation ceiling (consecutive deferred frames) for [pass]. */
-    fun defaultOffscreenPassStarvationCeiling(pass: OffscreenPassKind): Int = when (pass) {
-        OffscreenPassKind.WATER_REFRACTION,
-        OffscreenPassKind.PLANAR_MIRROR,
-        OffscreenPassKind.WATER_PLANAR_REFLECTION,
-        OffscreenPassKind.SCENE_DEPTH,
-        -> OFFSCREEN_CAMERA_PASS_STARVATION_CEILING_FRAMES
-
-        OffscreenPassKind.PROJECTOR_SHADOW,
-        OffscreenPassKind.PROJECTOR_GOBO_ATLAS,
-        -> OFFSCREEN_PROJECTOR_SHADOW_STARVATION_CEILING_FRAMES
-
-        OffscreenPassKind.LOCAL_PROBE,
-        OffscreenPassKind.SKY_GGX_PREFILTER,
-        -> OFFSCREEN_BACKGROUND_PASS_STARVATION_CEILING_FRAMES
-    }
+    fun defaultOffscreenPassStarvationCeiling(pass: OffscreenPassKind): Int = defaultOffscreenPassStarvationCeilingImpl(pass)
 }
