@@ -2469,6 +2469,7 @@
     <string name="phototools_show_ui_summary">Incluir sobreposições do visualizador e saldo em L$ nas capturas 2D</string>
     <string name="phototools_status_capturing_2d">Capturando uma foto 2D…</string>
     <string name="phototools_status_saved_2d">Salvado %1$s para imagens / Linkpoint</string>
+    <string name="phototools_status_saved_2d_clamped">Salvo %1$s (%2$d×%3$d, limitado pelo dispositivo)</string>
     <string name="phototools_status_snapshot_failed">O snapshot falhou</string>
     <string name="phototools_status_upload_failed">O carregamento falhou: %1$s</string>
     <string name="phototools_turnaround_action_cancel">Cancelar folha</string>

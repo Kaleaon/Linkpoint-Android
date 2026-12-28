@@ -432,6 +432,10 @@ internal class WorldRendererFrameLoopDelegate(
                         if (hdrRequest != null) {
                             executeOffscreenHdrCapturePass(hdrRequest, extW, extH)
                         }
+                        val hiResSnapshotRequest = pendingHiResSnapshotCapture.getAndSet(null)
+                        if (hiResSnapshotRequest != null) {
+                            executeOffscreenHiResSnapshotPass(hiResSnapshotRequest)
+                        }
                     } finally {
                         val swapStartNs = System.nanoTime()
                         val externalSubmissionToken = if (useNativeCompletionCallback) {
@@ -2210,6 +2214,10 @@ internal class WorldRendererFrameLoopDelegate(
                             val hdrRequest = pendingHdrCapture.getAndSet(null)
                             if (hdrRequest != null) {
                                 executeOffscreenHdrCapturePass(hdrRequest, viewportWidth, viewportHeight)
+                            }
+                            val hiResSnapshotRequest = pendingHiResSnapshotCapture.getAndSet(null)
+                            if (hiResSnapshotRequest != null) {
+                                executeOffscreenHiResSnapshotPass(hiResSnapshotRequest)
                             }
                         }
                     } finally {

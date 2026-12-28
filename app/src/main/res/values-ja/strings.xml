@@ -2257,6 +2257,7 @@
     <string name="phototools_show_ui_summary">2DスナップショットにビューアーのオーバーレイとL$残高を含める</string>
     <string name="phototools_status_capturing_2d">2Dスナップショットをキャプチャ…</string>
     <string name="phototools_status_saved_2d">保存%1$s に 映像/Linkpoint</string>
+    <string name="phototools_status_saved_2d_clamped">%1$s を保存しました（%2$d×%3$d、端末上限に調整）</string>
     <string name="phototools_status_snapshot_failed">スナップショットが失敗しました</string>
     <string name="phototools_status_upload_failed">アップロード失敗: %1$s</string>
     <string name="phototools_turnaround_action_cancel">シート撮影を中止</string>
