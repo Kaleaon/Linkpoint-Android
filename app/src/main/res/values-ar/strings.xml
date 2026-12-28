@@ -469,6 +469,8 @@
     <string name="core_notice_rlva_teleport_seated_restricted">قيود RLVa نشطة: لا يمكن الانتقال الفوري أثناء الجلوس</string>
     <string name="core_notice_rlva_touch_distance_exceeded">قيود RLVa نشطة: الكائن أبعد من مسافة اللمس المسموحة (%1$s)</string>
     <string name="core_notice_rlva_touch_restricted">لمس هذا الكائن محظور بقيود RLVa.</string>
+    <string name="core_notice_rlva_viewnote_restricted">عرض الملاحظات أو تعديلها محظور بقيود RLVa.</string>
+    <string name="core_notice_rlva_viewscript_restricted">عرض النصوص البرمجية أو تعديلها محظور بقيود RLVa.</string>
     <string name="core_notice_save_new_shape_failed">تعذر حفظ الشكل الجديد.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="zero">تعذر حفظ الزي %1$s: فشلت جميع الروابط (%2$d).</item>

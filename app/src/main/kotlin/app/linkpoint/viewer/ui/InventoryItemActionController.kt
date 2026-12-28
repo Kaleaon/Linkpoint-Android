@@ -34,6 +34,8 @@ internal data class InventoryItemActionEligibility(
     val canRez: Boolean,
     val canRename: Boolean,
     val canTrash: Boolean,
+    val rlvaAllowsViewNote: Boolean = true,
+    val rlvaAllowsViewScript: Boolean = true,
 )
 
 internal sealed class InventoryItemRenameResult {
@@ -82,6 +84,10 @@ internal interface InventoryItemActionGateway {
 
     fun rlvaAllowsShare(): Boolean
 
+    fun rlvaAllowsViewNote(): Boolean = true
+
+    fun rlvaAllowsViewScript(): Boolean = true
+
     fun isSecondLifeGrid(): Boolean
 
     fun allowNoCopyRestoreToWorld(): Boolean
@@ -126,6 +132,10 @@ internal class ViewerHostInventoryItemActionGateway(
     override fun rlvaAllowsRez(): Boolean = !host.rlvaEnabled.value || host.session.rlva.canRez()
 
     override fun rlvaAllowsShare(): Boolean = !host.rlvaEnabled.value || host.session.rlva.canShareWithAnyResident()
+
+    override fun rlvaAllowsViewNote(): Boolean = !host.rlvaEnabled.value || host.session.rlva.canViewNote()
+
+    override fun rlvaAllowsViewScript(): Boolean = !host.rlvaEnabled.value || host.session.rlva.canViewScript()
 
     override fun isSecondLifeGrid(): Boolean {
         val platform = host.session.gridCapabilityProfile.value.platform
@@ -185,6 +195,8 @@ internal class InventoryItemActionController(
         isInventoryLockedByRlva: Boolean = gateway.isInventoryLockedByRlva(),
         rlvaAllowsRez: Boolean = gateway.rlvaAllowsRez(),
         rlvaAllowsShare: Boolean = gateway.rlvaAllowsShare(),
+        rlvaAllowsViewNote: Boolean = gateway.rlvaAllowsViewNote(),
+        rlvaAllowsViewScript: Boolean = gateway.rlvaAllowsViewScript(),
         isSecondLifeGrid: Boolean = gateway.isSecondLifeGrid(),
         allowNoCopyRestoreToWorld: Boolean = gateway.allowNoCopyRestoreToWorld(),
     ): InventoryItemActionEligibility {
@@ -201,6 +213,8 @@ internal class InventoryItemActionController(
             isInventoryLockedByRlva = isInventoryLockedByRlva,
             rlvaAllowsRez = rlvaAllowsRez,
             rlvaAllowsShare = rlvaAllowsShare,
+            rlvaAllowsViewNote = rlvaAllowsViewNote,
+            rlvaAllowsViewScript = rlvaAllowsViewScript,
             activeWornItemIds = activeWornItemIds,
             isSecondLifeGrid = isSecondLifeGrid,
             allowNoCopyRestoreToWorld = allowNoCopyRestoreToWorld,
@@ -374,6 +388,8 @@ internal class InventoryItemActionController(
             isInventoryLockedByRlva: Boolean = false,
             rlvaAllowsRez: Boolean = true,
             rlvaAllowsShare: Boolean = true,
+            rlvaAllowsViewNote: Boolean = true,
+            rlvaAllowsViewScript: Boolean = true,
             activeWornItemIds: Set<UUID> = state.activeWornItemIds(),
             isSecondLifeGrid: Boolean = true,
             allowNoCopyRestoreToWorld: Boolean = false,
@@ -416,6 +432,8 @@ internal class InventoryItemActionController(
                 canRez = canInteract && isRezEligible,
                 canRename = canInteract && isRenameEligible,
                 canTrash = canInteract && isTrashEligible,
+                rlvaAllowsViewNote = rlvaAllowsViewNote,
+                rlvaAllowsViewScript = rlvaAllowsViewScript,
             )
         }
     }

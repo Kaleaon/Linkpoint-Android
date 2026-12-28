@@ -446,6 +446,8 @@
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa restriction active: cannot teleport while seated</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa restriction active: object is beyond the %1$s touch range</string>
     <string name="core_notice_rlva_touch_restricted">Touching this object is blocked by RLVa restrictions.</string>
+    <string name="core_notice_rlva_viewnote_restricted">Viewing or editing notecards is blocked by RLVa restrictions.</string>
+    <string name="core_notice_rlva_viewscript_restricted">Viewing or editing scripts is blocked by RLVa restrictions.</string>
     <string name="core_notice_save_new_shape_failed">Could not save new shape.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="one">Could not save outfit %1$s: all %2$d link failed.</item>
