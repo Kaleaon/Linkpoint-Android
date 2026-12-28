@@ -541,15 +541,6 @@ object MeshUploadEncoder {
                     }
                 }
             }
-            val srcJoints = sm.skinJoints
-            val srcWeights = sm.skinWeights
-            if (outSkinJoints != null && outSkinWeights != null &&
-                srcJoints != null && srcWeights != null &&
-                srcJoints.size >= vCount * 4 && srcWeights.size >= vCount * 4
-            ) {
-                srcJoints.copyInto(outSkinJoints, destinationOffset = vertCursor * 4, endIndex = vCount * 4)
-                srcWeights.copyInto(outSkinWeights, destinationOffset = vertCursor * 4, endIndex = vCount * 4)
-            }
             val alignedIdxCount = sm.indices.size - (sm.indices.size % 3)
             for (i in 0 until alignedIdxCount) {
                 outIndices[idxCursor++] = vertCursor + sm.indices[i].coerceIn(0, vCount - 1)
