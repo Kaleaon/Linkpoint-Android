@@ -44,6 +44,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
@@ -85,6 +86,7 @@ import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.ThemedTelemetryCard
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.chromeSurfaceFrame
 import app.linkpoint.viewer.ui.components.modalChromeTokens
@@ -97,6 +99,7 @@ import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
 import app.linkpoint.viewer.ui.components.resolveStargateChevronSegments
 import app.linkpoint.viewer.ui.components.resolveStargateCornerChamfers
 import app.linkpoint.viewer.ui.components.resolveStargateTacticalFrameColors
+import app.linkpoint.viewer.ui.components.resolveStargateTelemetryCardColors
 import app.linkpoint.viewer.ui.components.sheetLeadingEdgeShapeFor
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
@@ -2415,5 +2418,184 @@ class StargateTacticalFramingComposeRobolectricTest {
             "ThemedDialog chevron must meet WCAG AA (>= 3.0:1) against composited header",
             ColorContrast.contrastRatio(sampledChevron, headerBg) >= ColorContrast.WCAG_AA_CHROME,
         )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun themedTelemetryCardRendersStargateBracketsAndPreservesBoundsUnderStandardAndHighContrast() {
+        var rootView: View? = null
+        var density: Density? = null
+        var expectedColors: app.linkpoint.viewer.ui.components.StargateTelemetryCardColors? = null
+        var layoutPack by mutableStateOf(LayoutPacks.STARGATE)
+        var highContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("stargate_atlantis"),
+                layout = layoutPack,
+                highContrastOverride = highContrast,
+            ) {
+                rootView = LocalView.current
+                density = LocalDensity.current
+                val cs = MaterialTheme.colorScheme
+                val look = LocalLinkpointLook.current
+                if (layoutPack == LayoutPacks.STARGATE) {
+                    expectedColors = resolveStargateTelemetryCardColors(
+                        colorScheme = cs,
+                        containerColor = cs.surfaceContainerLow,
+                        backdropColor = look.cardContrastSurface,
+                        accentColor = cs.primary,
+                        highContrast = highContrast || look.highContrast,
+                    )
+                }
+                Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                    ThemedTelemetryCard(
+                        modifier = Modifier
+                            .size(width = 180.dp, height = 64.dp)
+                            .testTag("stargate_telemetry_card_probe"),
+                        showBorder = false,
+                    ) {
+                        Text("Stargate Telemetry Probe")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val stargateBounds = composeRule.onNodeWithTag("stargate_telemetry_card_probe")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(180f, stargateBounds.width.value, 1f)
+        assertEquals(64f, stargateBounds.height.value, 1f)
+        val _ = composeRule.onNodeWithText("Stargate Telemetry Probe").assertIsDisplayed()
+
+        // Verify corner bracket pixel matches contrast-verified bracket color
+        val view = requireNotNull(rootView)
+        val currentDensity = requireNotNull(density)
+        val expected = requireNotNull(expectedColors)
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        val bounds = composeRule.onNodeWithTag("stargate_telemetry_card_probe").fetchSemanticsNode().boundsInRoot
+        val swPx = with(currentDensity) { LayoutPacks.STARGATE.borderWidth.coerceAtLeast(1.dp).toPx() }.coerceAtLeast(1f)
+        val halfPx = swPx / 2f
+        val chamferPx = with(currentDensity) { LayoutPacks.STARGATE.cornerSmall.coerceAtLeast(4.dp).toPx() }
+        val armPx = (chamferPx * 1.4f).coerceAtMost(minOf(bounds.width, bounds.height) * 0.35f)
+        val bracketX = (bounds.left + halfPx + chamferPx + armPx * 0.5f).roundToInt()
+        val topBracketY = (bounds.top + halfPx).toInt()
+        val sampledBracket = Color(bitmap.getPixel(bracketX, topBracketY))
+        assertEquals(
+            "ThemedTelemetryCard Stargate top bracket must match resolved bracket color",
+            expected.bracket.toArgb(),
+            sampledBracket.toArgb(),
+        )
+
+        // High Contrast preserves exact bounds
+        composeRule.runOnIdle { highContrast = true }
+        composeRule.waitForIdle()
+        val hcBounds = composeRule.onNodeWithTag("stargate_telemetry_card_probe")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(stargateBounds.width, hcBounds.width)
+        assertEquals(stargateBounds.height, hcBounds.height)
+
+        // Switching to Default preserves exact bounds
+        composeRule.runOnIdle {
+            highContrast = false
+            layoutPack = LayoutPacks.DEFAULT
+        }
+        composeRule.waitForIdle()
+        val defaultBounds = composeRule.onNodeWithTag("stargate_telemetry_card_probe")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(stargateBounds.width, defaultBounds.width)
+        assertEquals(stargateBounds.height, defaultBounds.height)
+    }
+
+    @Test
+    fun stargateWorldLagMeterCardsRenderCleanlyAndPreserveTouchTargets() {
+        val nowMs = 50_000L
+        val simTelemetry = SimTelemetry(
+            simFps = 22f,
+            timeDilation = 0.72f,
+            pingRttMs = 195L,
+            packetLossRatio = 0.03f,
+            activeAgents = 18,
+            activeScripts = 850,
+            updatedAtMs = nowMs - 1_000L,
+            frameTimeMs = 42.5f,
+            scriptsTimeMs = 26.8f,
+        )
+        var highContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("stargate_sg1"),
+                layout = LayoutPacks.STARGATE,
+                highContrastOverride = highContrast,
+            ) {
+                Box(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+                    WorldLagMeterOverlay(
+                        worldStats = WorldStats(fps = 48, targetFps = 60, frameTimeMs = 20.8f),
+                        simTelemetry = simTelemetry,
+                        regionName = "Cheyenne Mountain",
+                        vramBudgetMb = 512,
+                        onDisableOverlay = {},
+                        initialExpanded = false,
+                        nowMsOverride = nowMs,
+                        telemetryVerbosity = TelemetryVerbosity.ADVANCED,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_lag_meter_stargate_chevron_accent").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_pill").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_lag_meter_expand_button")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_lag_meter_causes_section").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_client_section").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_network_section").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_simulator_section").assertIsDisplayed()
+
+        composeRule.runOnIdle { highContrast = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_causes_section").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_client_section").assertIsDisplayed()
+    }
+
+    @Test
+    fun stargateAvatarHealthSheetCardsRenderCleanlyAndPreserveTouchTargets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var highContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("stargate_destiny"),
+                layout = LayoutPacks.STARGATE,
+                highContrastOverride = highContrast,
+            ) {
+                Box(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+                    AvatarHealthSheet(
+                        host = app.host,
+                        onResetSkeleton = {},
+                        onClose = {},
+                        embeddedInSheet = true,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("avatar_health_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("avatar_health_diagnostic_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("avatar_health_crowd_diet_card").assertIsDisplayed()
+
+        composeRule.runOnIdle { highContrast = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("avatar_health_diagnostic_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("avatar_health_crowd_diet_card").assertIsDisplayed()
     }
 }
