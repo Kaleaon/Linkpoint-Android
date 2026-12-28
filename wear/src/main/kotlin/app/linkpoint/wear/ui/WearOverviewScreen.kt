@@ -1,7 +1,6 @@
 package app.linkpoint.wear.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -10,7 +9,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.material3.ButtonDefaults
@@ -54,6 +52,7 @@ internal fun WearOverviewScreen(
     val normRoutines = routines.normalized()
     val normOffers = pendingOffers.normalized()
     val normOutfits = savedOutfits.normalized()
+    val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
 
     TransformingLazyColumn(
@@ -61,8 +60,8 @@ internal fun WearOverviewScreen(
             .fillMaxSize()
             .testTag(WearCompanionTestTags.CONTROLS_LIST),
         state = listState,
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
             val statusLabel = when {
@@ -71,7 +70,7 @@ internal fun WearOverviewScreen(
                 norm.presenceStatus == PresenceStatus.BUSY -> stringResource(R.string.wear_presence_busy)
                 else -> stringResource(R.string.wear_presence_online)
             }
-            val statusColor = WearStatusPalette.statusColor(norm.connected, norm.presenceStatus)
+            val statusColor = palette.statusColor(norm.connected, norm.presenceStatus)
             val regionTitle = if (norm.connected) {
                 norm.regionName?.let { isolateWearDynamicName(it) }
                     ?: stringResource(R.string.wear_region_unknown)
@@ -83,9 +82,9 @@ internal fun WearOverviewScreen(
                 onClick = { onCommand(WearCommand.RequestSync) },
                 enabled = !isSending,
                 colors = CardDefaults.cardColors(
-                    containerColor = WearStatusPalette.CardSurface,
-                    contentColor = WearStatusPalette.TextSecondary,
-                    titleColor = WearStatusPalette.TextPrimary,
+                    containerColor = palette.cardSurface,
+                    contentColor = palette.textSecondary,
+                    titleColor = palette.textPrimary,
                     timeColor = statusColor,
                 ),
                 transformation = SurfaceTransformation(transformationSpec),
@@ -168,15 +167,15 @@ internal fun WearOverviewScreen(
                     !norm.voiceActive -> ButtonDefaults.filledTonalButtonColors()
 
                     norm.voiceMuted -> ButtonDefaults.buttonColors(
-                        containerColor = WearStatusPalette.VoiceMuted,
-                        contentColor = WearStatusPalette.TextPrimary,
-                        secondaryContentColor = WearStatusPalette.TextPrimary,
+                        containerColor = palette.voiceMuted,
+                        contentColor = palette.onVoiceMuted,
+                        secondaryContentColor = palette.onVoiceMuted,
                     )
 
                     else -> ButtonDefaults.buttonColors(
-                        containerColor = WearStatusPalette.VoiceLive,
-                        contentColor = WearStatusPalette.TextPrimary,
-                        secondaryContentColor = WearStatusPalette.TextPrimary,
+                        containerColor = palette.voiceLive,
+                        contentColor = palette.onVoiceLive,
+                        secondaryContentColor = palette.onVoiceLive,
                     )
                 }
                 WearAudioButton(
@@ -221,9 +220,9 @@ internal fun WearOverviewScreen(
                     enabled = !isSending,
                     colors = if (isAway) {
                         ButtonDefaults.buttonColors(
-                            containerColor = WearStatusPalette.Away,
-                            contentColor = WearStatusPalette.TextOnAmber,
-                            secondaryContentColor = WearStatusPalette.TextOnAmber,
+                            containerColor = palette.away,
+                            contentColor = palette.onAway,
+                            secondaryContentColor = palette.onAway,
                         )
                     } else {
                         ButtonDefaults.filledTonalButtonColors()
@@ -270,9 +269,9 @@ internal fun WearOverviewScreen(
                     enabled = !isSending,
                     colors = if (isBusy) {
                         ButtonDefaults.buttonColors(
-                            containerColor = WearStatusPalette.Busy,
-                            contentColor = WearStatusPalette.TextOnAmber,
-                            secondaryContentColor = WearStatusPalette.TextOnAmber,
+                            containerColor = palette.busy,
+                            contentColor = palette.onBusy,
+                            secondaryContentColor = palette.onBusy,
                         )
                     } else {
                         ButtonDefaults.filledTonalButtonColors()
@@ -432,9 +431,9 @@ internal fun WearOverviewScreen(
                     onClick = { onNavigate(WearDestination.OFFERS) },
                     colors = if (offersCount > 0) {
                         ButtonDefaults.buttonColors(
-                            containerColor = WearStatusPalette.Away,
-                            contentColor = WearStatusPalette.TextOnAmber,
-                            secondaryContentColor = WearStatusPalette.TextOnAmber,
+                            containerColor = palette.away,
+                            contentColor = palette.onAway,
+                            secondaryContentColor = palette.onAway,
                         )
                     } else {
                         ButtonDefaults.filledTonalButtonColors()
@@ -534,9 +533,9 @@ internal fun WearOverviewScreen(
                     onClick = onRequestTeleportHome,
                     enabled = !isSending,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = WearStatusPalette.Danger,
-                        contentColor = WearStatusPalette.TextPrimary,
-                        secondaryContentColor = WearStatusPalette.TextPrimary,
+                        containerColor = palette.danger,
+                        contentColor = palette.onDanger,
+                        secondaryContentColor = palette.onDanger,
                     ),
                     transformation = SurfaceTransformation(transformationSpec),
                     label = {
@@ -610,9 +609,9 @@ internal fun WearOverviewScreen(
             }
             val soundColors = if (localUiAudioMuted) {
                 ButtonDefaults.buttonColors(
-                    containerColor = WearStatusPalette.VoiceMuted,
-                    contentColor = WearStatusPalette.TextPrimary,
-                    secondaryContentColor = WearStatusPalette.TextPrimary,
+                    containerColor = palette.voiceMuted,
+                    contentColor = palette.onVoiceMuted,
+                    secondaryContentColor = palette.onVoiceMuted,
                 )
             } else {
                 ButtonDefaults.filledTonalButtonColors()

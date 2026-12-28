@@ -24,6 +24,7 @@ object SessionPresenceDataMapCodec {
         appLanguageTag: String = "",
         uiSoundsEnabled: Boolean = true,
         hapticFeedbackEnabled: Boolean = true,
+        paletteKey: String = "",
     ): WearPresenceSnapshot {
         val norm = snapshot.normalized()
         return WearPresenceSnapshot(
@@ -38,6 +39,7 @@ object SessionPresenceDataMapCodec {
             appLanguageTag = appLanguageTag.trim(),
             uiSoundsEnabled = uiSoundsEnabled,
             hapticFeedbackEnabled = hapticFeedbackEnabled,
+            paletteKey = paletteKey.trim(),
         ).normalized()
     }
 
@@ -62,6 +64,7 @@ object SessionPresenceDataMapCodec {
         appLanguageTag: String = "",
         uiSoundsEnabled: Boolean = true,
         hapticFeedbackEnabled: Boolean = true,
+        paletteKey: String = "",
     ): DataMap {
         val wear = toWearSnapshot(
             snapshot = snapshot,
@@ -69,6 +72,7 @@ object SessionPresenceDataMapCodec {
             appLanguageTag = appLanguageTag,
             uiSoundsEnabled = uiSoundsEnabled,
             hapticFeedbackEnabled = hapticFeedbackEnabled,
+            paletteKey = paletteKey,
         )
         target.putBoolean(WearPresenceKeys.CONNECTED, wear.connected)
         val regionName = wear.regionName
@@ -86,6 +90,7 @@ object SessionPresenceDataMapCodec {
         target.putString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG, wear.appLanguageTag)
         target.putBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, wear.uiSoundsEnabled)
         target.putBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, wear.hapticFeedbackEnabled)
+        target.putString(WearPresenceKeys.KEY_PALETTE_KEY, wear.paletteKey)
         return target
     }
 
@@ -95,6 +100,7 @@ object SessionPresenceDataMapCodec {
         appLanguageTag: String = "",
         uiSoundsEnabled: Boolean = true,
         hapticFeedbackEnabled: Boolean = true,
+        paletteKey: String = "",
     ): DataMap = writeToDataMap(
         snapshot = snapshot,
         target = DataMap(),
@@ -102,6 +108,7 @@ object SessionPresenceDataMapCodec {
         appLanguageTag = appLanguageTag,
         uiSoundsEnabled = uiSoundsEnabled,
         hapticFeedbackEnabled = hapticFeedbackEnabled,
+        paletteKey = paletteKey,
     )
 
     fun fromDataMap(dataMap: DataMap): SessionPresenceSnapshot {

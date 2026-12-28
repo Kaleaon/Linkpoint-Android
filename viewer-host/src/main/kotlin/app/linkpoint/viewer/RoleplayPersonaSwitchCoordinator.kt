@@ -31,6 +31,8 @@ fun LocalChatRange.toPersonaChatRange(): PersonaChatRange = when (this) {
     LocalChatRange.WHISPER -> PersonaChatRange.WHISPER
 }
 
+/** Account/grid/session identity of the loaded Persona Studio state. */
+data class RoleplayPersonaSessionScope(val avatarId: UUID, val gridScope: String, val revision: Long)
 /** Typed failure reasons emitted during a [RoleplayPersona] switch for localized formatting. */
 sealed interface PersonaSwitchFailure {
     data class AoSetNotFound(val label: String) : PersonaSwitchFailure
@@ -116,7 +118,7 @@ class RoleplayPersonaSwitchCoordinator(
     /**
      * Launches a persona switch for [persona], canceling any previously pending switch job.
      */
-    fun launchSwitch(persona: RoleplayPersona): Job {
+    fun launchSwitch(persona: RoleplayPersona, isStillCurrent: () -> Boolean = { true }): Job {
         val nextJob = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 val failures = ArrayList<PersonaSwitchFailure>()
@@ -124,10 +126,12 @@ class RoleplayPersonaSwitchCoordinator(
                 var titlerSent = false
                 var outfitEquipped = false
 
+                if (!isStillCurrent()) return@launch
                 applyChatDefaults(persona.defaultChatRange.toLocalChatRange(), persona.oocBracketStyle)
 
                 val targetAoSetId = persona.aoSetId?.trim()?.takeIf { it.isNotEmpty() }
                 if (targetAoSetId != null) {
+                    if (!isStillCurrent()) return@launch
                     val selected = selectAoSet(targetAoSetId)
                     if (selected) {
                         aoSelected = true
@@ -146,6 +150,7 @@ class RoleplayPersonaSwitchCoordinator(
                         val _ = failures.add(PersonaSwitchFailure.TitlerNotConnected)
                     } else {
                         runCatching {
+                            if (!isStillCurrent()) return@launch
                             sendTitlerCommand(titlerChannel, titlerCommand)
                             titlerSent = true
                         }.onFailure { err ->
@@ -165,6 +170,7 @@ class RoleplayPersonaSwitchCoordinator(
                     if (!isConnected()) {
                         val _ = failures.add(PersonaSwitchFailure.OutfitNotConnected)
                     } else {
+                        if (!isStillCurrent()) return@launch
                         val result = wearOutfitFolder(outfitFolderId, true)
                         coroutineContext.ensureActive()
                         if (result.isSuccess) {
@@ -181,6 +187,7 @@ class RoleplayPersonaSwitchCoordinator(
                 }
 
                 coroutineContext.ensureActive()
+                if (!isStillCurrent()) return@launch
                 onSwitchOutcome(
                     PersonaSwitchOutcome(
                         persona = persona,
