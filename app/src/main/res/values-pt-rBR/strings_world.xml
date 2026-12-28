@@ -991,6 +991,7 @@
     <string name="teleport_transfer_failed">Não foi possível concluir a transferência</string>
     <string name="teleport_within_region">Teletransportando dentro de %1$s</string>
     <string name="texture_console_action_copied">Copiado</string>
+    <string name="texture_console_action_copied_cd">UUID da textura %1$s copiado</string>
     <string name="texture_console_action_copy">Copiar</string>
     <string name="texture_console_action_copy_cd">Copiar UUID da textura %1$s</string>
     <string name="texture_console_action_evict">Descartar</string>
@@ -1319,6 +1320,7 @@
     <string name="world_animation_explorer_title">Explorador de Animações</string>
     <string name="world_animation_explorer_unknown_source">Origem desconhecida</string>
     <string name="world_ao_add_animation_chip">Adicionar animação</string>
+    <string name="world_ao_body_attachment_fallback">AO de acessório corporal</string>
     <string name="world_ao_client_enabled_summary">Substitui ficar em pé, andar, correr, voar, pairar e sentar sem HUDs com script</string>
     <string name="world_ao_client_enabled_title">AO do cliente ativado</string>
     <string name="world_ao_confirm_delete_set_message">Exclui permanentemente o conjunto de Animação Overrider \"%1$s\" e suas tarefas de slot.</string>
@@ -1387,6 +1389,7 @@
     <string name="world_ao_rename_set_title">Renomear conjunto AO</string>
     <string name="world_ao_section_animation_slots">Espaços de animação</string>
     <string name="world_ao_section_sets">Conjuntos AO</string>
+    <string name="world_ao_server_override_fallback">AO do servidor</string>
     <string name="world_ao_shuffle_chip">Aleatório</string>
     <string name="world_ao_sit_mode_always">Sempre</string>
     <string name="world_ao_sit_mode_always_summary">Sempre reproduz o sentar do AO, mesmo em móveis com script e poseballs</string>
@@ -1395,6 +1398,7 @@
     <string name="world_ao_sit_mode_smart">Inteligente</string>
     <string name="world_ao_sit_mode_smart_summary">Usa o sentar do AO em assentos sem script; cede para móveis com script</string>
     <string name="world_ao_stop_preview_anim_cd">Parar pré-visualização local de %1$s</string>
+    <string name="world_ao_subtitle_body_ao_conflict">%1$s · %2$s · conflito de AO corporal (%3$s)</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · conflito de HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Pausado em Mouselook</string>
     <string name="world_ao_subtitle_no_override">Ativo · %1$s (nenhuma substituição atribuída)</string>
@@ -1404,6 +1408,7 @@
         <item quantity="other">Desligado · %1$s (%2$d anim.)</item>
     </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">Pausado ao sentar em móvel</string>
+    <string name="world_ao_subtitle_server_ao_conflict">%1$s · %2$s · conflito de AO do servidor (%3$s)</string>
     <string name="world_ao_subtitle_yielded">Cedido para %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Cedido para móvel com script</string>
     <string name="world_ao_subtitle_yielded_furniture_named">Cedido para %1$s</string>
@@ -1411,8 +1416,8 @@
     <string name="world_ao_tab_slots">Espaços AO</string>
     <string name="world_ao_transport_idle_format">Ativo: %1$s</string>
     <string name="world_ao_transport_off">AO do cliente desativado</string>
-    <string name="world_ao_yield_hud_summary">Pausa o AO do cliente quando um HUD com script vestido anima seu avatar</string>
-    <string name="world_ao_yield_hud_title">Ceder para o AO do HUD vestido</string>
+    <string name="world_ao_yield_hud_summary">Pausa o AO do cliente quando um HUD vestido, um AO corporal ou uma substituição do servidor anima seu avatar</string>
+    <string name="world_ao_yield_hud_title">Ceder para o AO externo</string>
     <string name="world_area_search_action_clear_beacon">Limpar sinalizador</string>
     <string name="world_area_search_action_derez">Remover</string>
     <string name="world_area_search_action_deselect">Desmarcar</string>

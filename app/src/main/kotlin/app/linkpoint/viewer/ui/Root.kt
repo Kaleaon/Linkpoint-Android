@@ -1167,6 +1167,9 @@ internal fun Main(
         )
     }
 
+    val navLayout = rememberRootNavigationLayoutProjection(host)
+    val currentNavLayoutState = rememberUpdatedState(navLayout)
+    val currentHandleSelectDestinationState = rememberUpdatedState(handleSelectDestination)
     // movableContentOf preserves each screen's internal state — and keeps WorldScreen's
     // Filament WorldRenderer alive — across ANY layout pack swap or orientation change!
     val activeContent =
@@ -1241,6 +1244,7 @@ internal fun Main(
                                 },
                         ) {
                             val currentWindowClass = currentLinkpointWindowClass()
+                            val activeVisibleNavDestinations = resolveCurrentVisibleNavDestinations(currentNavLayoutState.value, currentWindowClass.useWideRail)
                             val currentPosture = currentWindowClass.posture
                             val layoutDirection = LocalLayoutDirection.current
                             val floatingWorldStartInsetDp = if (currentDestination == NavDestination.WORLD) {
@@ -1299,11 +1303,11 @@ internal fun Main(
                                     onDismissModal = if (showDesktopMoreModal) dismissDesktopMoreModal else null,
                                     modalContent = if (showDesktopMoreModal) {
                                         {
-                                            MoreScreen(
+                                            DesktopMoreModalContent(
                                                 host = host,
-                                                returnDestination = NavDestination.WORLD,
-                                                onReturnToDestination = { dismissDesktopMoreModal() },
-                                                onSelectNavDestination = handleSelectDestination,
+                                                visibleNavDestinations = activeVisibleNavDestinations,
+                                                onDismiss = dismissDesktopMoreModal,
+                                                onSelectNavDestination = currentHandleSelectDestinationState.value,
                                             )
                                         }
                                     } else {
@@ -1364,8 +1368,8 @@ internal fun Main(
                                 val currentPocketModeEnabledState = rememberUpdatedState(pocketModeEnabled)
                                 val currentReturnDestinationState = rememberUpdatedState(returnDestination)
                                 val currentToggleZenState = rememberUpdatedState(toggleZen)
-                                val currentHandleSelectDestinationState = rememberUpdatedState(handleSelectDestination)
                                 val currentWorldViewportState = rememberUpdatedState(worldViewport)
+                                val currentVisibleNavDestinationsState = rememberUpdatedState(activeVisibleNavDestinations)
                                 val destinationBody = remember(host) {
                                     movableContentOf {
                                         RootDestinationBody(
@@ -1385,6 +1389,7 @@ internal fun Main(
                                                 currentHandleSelectDestinationState.value(target)
                                                 returnDestination = null
                                             },
+                                            visibleNavDestinations = currentVisibleNavDestinationsState.value,
                                             worldViewport = currentWorldViewportState.value,
                                         )
                                     }
@@ -1533,12 +1538,6 @@ internal fun Main(
                 .onPreviewKeyEvent(handleShellPreviewKeyEvent)
                 .onKeyEvent(handleShellBubbleKeyEvent),
         ) {
-            val compactGroupsSlot by host.compactGroupsSlot.collectAsStateWithLifecycle()
-            val navLayout = remember(compactGroupsSlot) {
-                NavigationLayoutProjection(
-                    compactItems = NavDestination.resolveCompactItems(NavDestination.fromRouteName(compactGroupsSlot)),
-                )
-            }
             if (isInPictureInPictureMode && destination == NavDestination.WORLD) {
                 // Chrome-free Picture-in-Picture 3D viewport preserving the live WorldSurfaceView
                 // and Filament WorldRenderEngine via movableContentOf.

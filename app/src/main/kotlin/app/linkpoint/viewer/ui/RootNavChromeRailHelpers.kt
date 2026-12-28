@@ -1,9 +1,59 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+
+@Composable
+internal fun rememberRootNavigationLayoutProjection(host: ViewerHost): NavigationLayoutProjection {
+    val navigationLayoutSettings by host.navigationLayoutSettings.collectAsStateWithLifecycle()
+    val compactGroupsSlot by host.compactGroupsSlot.collectAsStateWithLifecycle()
+    return remember(navigationLayoutSettings, compactGroupsSlot) {
+        navigationLayoutSettings.toProjection(compactGroupsSlot = compactGroupsSlot)
+    }
+}
+
+@Composable
+internal fun resolveCurrentVisibleNavDestinations(
+    navLayout: NavigationLayoutProjection,
+    useWideRail: Boolean,
+): List<NavDestination> {
+    val effectiveNavChrome = resolveEffectiveNavChrome(
+        requested = LocalLinkpointLayout.current.navChrome,
+        keypadActive = LocalKeypadMode.current.isKeypadActive,
+    )
+    return resolveVisibleNavDestinations(
+        navLayout = navLayout,
+        useWideRail = useWideRail,
+        effectiveNavChrome = effectiveNavChrome,
+    )
+}
+
+@Composable
+internal fun DesktopMoreModalContent(
+    host: ViewerHost,
+    visibleNavDestinations: List<NavDestination>,
+    onDismiss: () -> Unit,
+    onSelectNavDestination: (NavDestination) -> Unit,
+) {
+    MoreScreen(
+        host = host,
+        returnDestination = NavDestination.WORLD,
+        onReturnToDestination = { onDismiss() },
+        visibleNavDestinations = visibleNavDestinations,
+        onSelectNavDestination = { target ->
+            onDismiss()
+            onSelectNavDestination(target)
+        },
+    )
+}
 
 internal fun resolveRuleAndRailBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) 104.dp else 56.dp
 

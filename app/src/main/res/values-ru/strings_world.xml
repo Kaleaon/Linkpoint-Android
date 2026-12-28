@@ -1004,6 +1004,7 @@
     <string name="teleport_transfer_failed">Не удалось завершить перенос</string>
     <string name="teleport_within_region">Телепортация внутри %1$s</string>
     <string name="texture_console_action_copied">Скопировано</string>
+    <string name="texture_console_action_copied_cd">UUID текстуры %1$s скопирован</string>
     <string name="texture_console_action_copy">Копировать</string>
     <string name="texture_console_action_copy_cd">Копировать UUID текстуры %1$s</string>
     <string name="texture_console_action_evict">Вытеснить</string>
@@ -1347,6 +1348,7 @@
     <string name="world_animation_explorer_title">Обозреватель анимаций</string>
     <string name="world_animation_explorer_unknown_source">Неизвестный источник</string>
     <string name="world_ao_add_animation_chip">Добавить анимацию</string>
+    <string name="world_ao_body_attachment_fallback">AO на теле</string>
     <string name="world_ao_client_enabled_summary">Заменяет стойку, ходьбу, бег, полёт, парение и сидение без скриптовых HUD</string>
     <string name="world_ao_client_enabled_title">Клиентский AO включён</string>
     <string name="world_ao_confirm_delete_set_message">Безвозвратно удаляет набор Animation Overrider «%1$s» и назначения его слотов.</string>
@@ -1417,6 +1419,7 @@
     <string name="world_ao_rename_set_title">Переименовать набор AO</string>
     <string name="world_ao_section_animation_slots">Слоты анимаций</string>
     <string name="world_ao_section_sets">Наборы AO</string>
+    <string name="world_ao_server_override_fallback">Серверный AO</string>
     <string name="world_ao_shuffle_chip">Случайно</string>
     <string name="world_ao_sit_mode_always">Всегда</string>
     <string name="world_ao_sit_mode_always_summary">Всегда воспроизводит позу сидения AO, даже на скриптовой мебели и позболах</string>
@@ -1425,6 +1428,7 @@
     <string name="world_ao_sit_mode_smart">Умный</string>
     <string name="world_ao_sit_mode_smart_summary">Использует позу AO на обычных сиденьях и уступает скриптовой мебели</string>
     <string name="world_ao_stop_preview_anim_cd">Остановить предпросмотр %1$s</string>
+    <string name="world_ao_subtitle_body_ao_conflict">%1$s · %2$s · конфликт AO на теле (%3$s)</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · конфликт HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Пауза в обзоре мышью</string>
     <string name="world_ao_subtitle_no_override">Активно · %1$s (переопределение не назначено)</string>
@@ -1435,6 +1439,7 @@
         <item quantity="other">Выкл. · %1$s (%2$d аним.)</item>
     </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">Приостановлено при посадке на мебель</string>
+    <string name="world_ao_subtitle_server_ao_conflict">%1$s · %2$s · конфликт серверного AO (%3$s)</string>
     <string name="world_ao_subtitle_yielded">Уступлено %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Уступлено скриптовой мебели</string>
     <string name="world_ao_subtitle_yielded_furniture_named">Уступлено: %1$s</string>
@@ -1442,8 +1447,8 @@
     <string name="world_ao_tab_slots">Слоты AO</string>
     <string name="world_ao_transport_idle_format">Активно: %1$s</string>
     <string name="world_ao_transport_off">Клиентский AO выкл.</string>
-    <string name="world_ao_yield_hud_summary">Приостанавливает клиентский AO, когда надетый скриптовый HUD анимирует аватар</string>
-    <string name="world_ao_yield_hud_title">Уступать надетому HUD AO</string>
+    <string name="world_ao_yield_hud_summary">Приостанавливает клиентский AO, когда надетый HUD, телесный AO или серверное переопределение анимирует аватар</string>
+    <string name="world_ao_yield_hud_title">Уступать внешнему AO</string>
     <string name="world_area_search_action_clear_beacon">Убрать маяк</string>
     <string name="world_area_search_action_derez">Удалить</string>
     <string name="world_area_search_action_deselect">Снять выбор</string>

@@ -3268,6 +3268,7 @@ class ViewerHost(
     internal val groupChatHydratedForSession = java.util.concurrent.atomic.AtomicBoolean(false)
     internal val aoLock = Any()
     internal val aoController = ClientAoController()
+    internal val pendingExternalAoAnimDecodes: MutableSet<UUID> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     internal val _aoMouselookActive = MutableStateFlow(false)
     val aoProfile = MutableStateFlow(AoProfile())
     val aoRuntime = MutableStateFlow(AoRuntimeState())
@@ -4525,7 +4526,7 @@ class ViewerHost(
     /** Manages up to two concurrent headless companion alt sessions alongside the primary 3D [session]. */
     val companionSessionManager: CompanionSessionManager = CompanionSessionManager(
         parentScope = scope,
-        activePrimaryAccountScope = ::activeAccountKey,
+        activePrimaryAccountScope = ::activePrimaryCompanionScope,
         endpointPolicyForGrid = ::endpointPolicyForGrid,
         sessionFactory = { grid, _, gridPolicy, sessionScope ->
             val (compCapHttp, compEqHttp) = companionHttpClientsFor(grid, gridPolicy)
@@ -6243,10 +6244,6 @@ class ViewerHost(
     ) {
         if (loginUi.value is LoginUi.Working || session.state.value != ConnectionState.DISCONNECTED) return
         val isLocalGrid = grid.key == Grid.LOCAL.key
-        val targetScope = prefs.canonicalAccountScope(grid.key, name)
-        if (companionSessionManager.isMonitoring(targetScope)) {
-            val _ = scope.launch { companionSessionManager.disconnectCompanion(targetScope) }
-        }
         // TPV compliance: never assert agree_to_tos on the user's behalf for external grids.
         // The login screen presents the grid's Terms of Service and collects explicit acceptance first.
         // The built-in On-device Local Region is hosted locally on this device and has no external ToS.
@@ -6345,6 +6342,10 @@ class ViewerHost(
                     )
                     effectiveGrid = target.grid
                     effectivePassword = target.password
+                }
+                val targetCompanionScope = SavedAccountProfile.normalizedIdentity(grid.key, name)
+                if (companionSessionManager.isMonitoring(targetCompanionScope)) {
+                    companionSessionManager.disconnectCompanion(targetCompanionScope)
                 }
                 val handoff = _pendingHandoffSession.value
                 if (!isLocalGrid &&
@@ -7335,6 +7336,8 @@ class ViewerHost(
      */
     fun clearGridCache(gridKey: String) = clearGridCacheImpl(gridKey)
 
+    fun clearCachesAndRelog(clearAllGrids: Boolean, targetGridKey: String? = null) = clearCachesAndRelogImpl(clearAllGrids = clearAllGrids, targetGridKey = targetGridKey)
+
     /**
      * Resolve a human-readable display label for a per-grid cache directory key, matching built-in
      * presets and saved [customGrids] before falling back to [gridKey].
@@ -7654,35 +7657,7 @@ class ViewerHost(
         }
     }
 
-    /**
-     * Triggers graceful [logout] for an authenticated local-network handoff release request and
-     * suspends until [ViewerSession.logout] finishes (awaiting `Incoming.LogoutReply`) or
-     * [timeoutMs] elapses.
-     */
-    suspend fun logoutForHandoff(timeoutMs: Long = 4_500L): Boolean {
-        if (session.state.value == ConnectionState.DISCONNECTED) return true
-        bugReporter.recordBreadcrumb("handoff", "Graceful logout requested by local handoff peer")
-        val existingJob = logoutJob
-        val job = when {
-            existingJob?.isActive == true -> existingJob
-
-            session.state.value == ConnectionState.LOGGING_OUT -> null
-
-            else -> {
-                logout()
-                logoutJob
-            }
-        }
-        val completed = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
-            if (job != null) {
-                job.join()
-            } else {
-                val _ = session.state.first { it == ConnectionState.DISCONNECTED }
-            }
-            true
-        } ?: false
-        return completed && session.state.value == ConnectionState.DISCONNECTED
-    }
+    suspend fun logoutForHandoff(timeoutMs: Long = 4_500L): Boolean = logoutForHandoffImpl(timeoutMs)
 
     fun openPaymentModal(target: PaymentTarget) {
         paymentTarget.value = target
@@ -9297,43 +9272,10 @@ class ViewerHost(
     fun setAudio(change: (AudioSettings) -> AudioSettings) {
         val prev = audioSettings.value
         val n = change(prev)
-        prefs.masterMuted = n.masterMuted
-        prefs.masterVolume = n.masterVolume
-        prefs.soundOn = n.soundOn
-        prefs.soundVolume = n.soundVolume
-        prefs.musicOn = n.musicOn
-        prefs.musicVolume = n.musicVolume
-        prefs.mediaOn = n.mediaOn
-        prefs.mediaVolume = n.mediaVolume
-        prefs.mediaFilterEnabled = n.mediaFilterEnabled
-        prefs.uiSoundsOn = n.uiSoundsOn
-        prefs.uiSoundsVolume = n.uiSoundsVolume
-        prefs.uiSoundsChatOn = n.chatSoundsOn
-        prefs.uiSoundsImAndGroupsOn = n.imAndGroupSoundsOn
-        prefs.uiSoundsInventoryAndCommerceOn = n.inventoryAndCommerceSoundsOn
-        prefs.uiSoundsWorldEventsOn = n.worldEventSoundsOn
-        prefs.uiSoundsCameraAndUiOn = n.cameraAndUiSoundsOn
-        prefs.uiSoundMutedEventNames = n.mutedUiSoundEffects.mapTo(LinkedHashSet()) { it.name }
-        prefs.uiSoundCustomUuids = n.customUiSoundUuids.entries.associate { (effect, id) -> effect.name to id.toString() }
-        prefs.uiSoundMoneyThreshold = n.moneyChangeSoundThreshold
-        prefs.uiInteractionSoundsOn = n.uiInteractionSoundsOn
-        prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
-        prefs.earsAtCamera = n.earsAtCamera
-        prefs.headTrackedSpatialAudio = n.headTrackedSpatialAudio
-        prefs.environmentAcousticsEnabled = n.environmentAcousticsEnabled
-        prefs.soundRadarMode = n.soundRadarMode
+        persistAudioSettingsToPrefs(prefs, n)
         if (_hudClusterVisibility.value.soundRadarMode != n.soundRadarMode) {
             _hudClusterVisibility.update { it.copy(soundRadarMode = n.soundRadarMode) }
         }
-        prefs.spokenReadoutEnabled = n.spokenReadoutEnabled
-        prefs.spokenReadoutVolume = n.spokenReadoutVolume
-        prefs.spokenReadoutRate = n.spokenReadoutRate
-        prefs.spokenReadoutHeadsetOnly = n.spokenReadoutHeadsetOnly
-        prefs.spokenReadoutLocalChat = n.spokenReadoutLocalChat
-        prefs.spokenReadoutPrivateIm = n.spokenReadoutPrivateIm
-        prefs.spokenReadoutGroupChat = n.spokenReadoutGroupChat
-        prefs.spokenReadoutRadarAlerts = n.spokenReadoutRadarAlerts
-        prefs.spokenReadoutScriptDialogs = n.spokenReadoutScriptDialogs
         audioSettings.value = n
         uiSounds.onSettingsChanged(n)
         if (prev.customUiSoundUuids != n.customUiSoundUuids) {
@@ -14174,6 +14116,8 @@ class ViewerHost(
     fun activeGridAndResident(): Pair<String, String> = activeGridAndResidentImpl()
 
     fun activeAccountKey(): String = activeAccountKeyImpl()
+
+    internal fun activePrimaryCompanionScope(): String = activePrimaryCompanionScopeImpl()
 
     /** Load and apply the persisted custom Favorites order for the active avatar and grid. */
     fun syncFavoriteLandmarkOrderFromPrefs() = syncFavoriteLandmarkOrderFromPrefsImpl()
