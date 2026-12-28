@@ -17,36 +17,6 @@ import java.util.concurrent.atomic.AtomicInteger
 
 private const val INV_TYPE_WEARABLE = 18
 
-internal data class PendingCreationMetadata(
-    val assetType: Int,
-    val wearableType: Int,
-    val name: String,
-)
-
-private val pendingCreationMetadata = java.util.Collections.synchronizedMap(
-    java.util.WeakHashMap<PendingInventoryCreation, PendingCreationMetadata>(),
-)
-
-internal fun recordPendingCreationMetadata(
-    pending: PendingInventoryCreation,
-    assetType: Int,
-    wearableType: Int,
-    name: String,
-) {
-    val _ = pendingCreationMetadata.put(
-        pending,
-        PendingCreationMetadata(
-            assetType = assetType,
-            wearableType = wearableType,
-            name = name,
-        ),
-    )
-}
-
-internal fun clearPendingCreationMetadata(pending: PendingInventoryCreation) {
-    val _ = pendingCreationMetadata.remove(pending)
-}
-
 /**
  * Resolves the `TransactionID` sent in UDP `CreateInventoryItem`.
  *
@@ -69,9 +39,10 @@ internal fun resolveUdpInventoryCreationTransactionId(
  * [pendingCreations].
  *
  * Prefers exact correlation by non-zero [callbackId] or non-null [transactionId]. When a simulator
- * omits both (`callbackId == 0L && transactionId == Messages.NULL_UUID`), falls back to matching
- * by `(folderId, assetType, name)` (preferring a matching wearable flag when multiple candidates
- * share the same tuple), while rejecting null item IDs.
+ * omits [callbackId] (`callbackId == 0L`) and either omits [transactionId] or replies with a
+ * server-generated [transactionId] for a `NULL_UUID` creation request (such as default wearables),
+ * falls back to matching by `(folderId, assetType, name)` (preferring a matching wearable flag when
+ * multiple candidates share the same tuple), while rejecting null item IDs.
  */
 internal fun matchPendingInventoryCreation(
     pendingCreations: List<PendingInventoryCreation>,
@@ -84,28 +55,31 @@ internal fun matchPendingInventoryCreation(
             (transactionId != Messages.NULL_UUID && pending.transactionId == transactionId)
     }
     if (exact != null) return exact
-    if (callbackId != 0L || transactionId != Messages.NULL_UUID) return null
-    if (item.id == Messages.NULL_UUID || item.parentId == Messages.NULL_UUID) return null
-    val tupleMatches = pendingCreations.mapNotNull { pending ->
-        val meta = pendingCreationMetadata[pending] ?: return@mapNotNull null
-        if (pending.folderId == item.parentId &&
-            meta.assetType >= 0 &&
-            item.assetType == meta.assetType &&
-            meta.name.isNotBlank() &&
-            item.name.equals(meta.name, ignoreCase = true)
-        ) {
-            pending to meta
-        } else {
-            null
-        }
+    if (callbackId != 0L) return null
+    if (item.id == Messages.NULL_UUID) return null
+    val incomingName = item.name.trim()
+    val hasIncomingTxId = transactionId != Messages.NULL_UUID
+    val tupleMatches = pendingCreations.filter { pending ->
+        if (hasIncomingTxId && pending.transactionId != Messages.NULL_UUID) return@filter false
+        val folderMatches = item.parentId == pending.folderId ||
+            (item.parentId == Messages.NULL_UUID && pending.folderId != Messages.NULL_UUID)
+        folderMatches &&
+            pending.assetType >= 0 &&
+            item.assetType == pending.assetType &&
+            pending.name.isNotBlank() &&
+            incomingName.equals(pending.name.trim(), ignoreCase = true)
     }
     if (tupleMatches.isEmpty()) return null
     val itemWearableFlag = item.flags and 0xFF
-    val matched = tupleMatches.firstOrNull { (_, meta) ->
-        meta.wearableType != 0 && (meta.wearableType and 0xFF) == itemWearableFlag
-    }?.first ?: tupleMatches.first().first
-    clearPendingCreationMetadata(matched)
-    return matched
+    return tupleMatches.firstOrNull { pending ->
+        pending.folderId == item.parentId &&
+            pending.wearableType != 0 &&
+            (pending.wearableType and 0xFF) == itemWearableFlag
+    } ?: tupleMatches.firstOrNull { pending ->
+        pending.folderId == item.parentId
+    } ?: tupleMatches.firstOrNull { pending ->
+        pending.wearableType != 0 && (pending.wearableType and 0xFF) == itemWearableFlag
+    } ?: tupleMatches.first()
 }
 
 /**
@@ -252,6 +226,12 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
     var retriesSent = 0
     var lastFolderFetchError: Throwable? = null
 
+    fun resolveSecondarySystemFolderId(): UUID? {
+        val inv = _inventory.value
+        if (folderId != inv.rootId) return null
+        return inv.personalSystemFolderId(assetType)?.takeIf { it != folderId && it != Messages.NULL_UUID }
+    }
+
     fun sendCreateRequest() {
         val callbackId = nextInventoryCallbackId()
         val txId = resolveUdpInventoryCreationTransactionId(
@@ -264,9 +244,6 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
             syntheticItemId = if (recordSyntheticItemId) txId else Messages.NULL_UUID,
             folderId = folderId,
             deferred = replyDeferred,
-        )
-        recordPendingCreationMetadata(
-            pending = pending,
             assetType = assetType,
             wearableType = wearableType,
             name = name,
@@ -324,22 +301,38 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
         }
     }
 
-    fun findInFolder(): InventoryItem? = matchCreatedInventoryCandidateInternal(
-        items = _inventory.value.items[folderId].orEmpty(),
-        beforeIds = beforeIds,
-        assetType = assetType,
-        invType = invType,
-        wearableType = wearableType,
-        name = name,
-        rejectNullItemId = rejectNullItemId,
-    )
+    fun findInFolder(): InventoryItem? {
+        val inv = _inventory.value
+        matchCreatedInventoryCandidateInternal(
+            items = inv.items[folderId].orEmpty(),
+            beforeIds = beforeIds,
+            assetType = assetType,
+            invType = invType,
+            wearableType = wearableType,
+            name = name,
+            rejectNullItemId = rejectNullItemId,
+        )?.let { return it }
+        val secondaryFolder = resolveSecondarySystemFolderId() ?: return null
+        return matchCreatedInventoryCandidateInternal(
+            items = inv.items[secondaryFolder].orEmpty(),
+            beforeIds = beforeIds,
+            assetType = assetType,
+            invType = invType,
+            wearableType = wearableType,
+            name = name,
+            rejectNullItemId = rejectNullItemId,
+        )
+    }
 
     val deliveryListenerJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
         inventoryDeliveries.collect { event ->
             val _ = observedDeliveryEvents.incrementAndGet()
             if (replyDeferred.isCompleted) return@collect
+            val secondaryFolder = resolveSecondarySystemFolderId()
             val deliveredInFolder = event.items.filter { candidate ->
-                candidate.parentId == folderId
+                candidate.parentId == folderId ||
+                    candidate.parentId == Messages.NULL_UUID ||
+                    (secondaryFolder != null && candidate.parentId == secondaryFolder)
             }
             if (deliveredInFolder.isEmpty()) return@collect
             val matched = matchCreatedInventoryCandidateInternal(
@@ -357,13 +350,28 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
         }
     }
 
+    val inventoryStateListenerJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        _inventory.collect {
+            if (replyDeferred.isCompleted) return@collect
+            val matched = findInFolder()
+            if (matched != null) {
+                val _ = replyDeferred.complete(matched)
+            }
+        }
+    }
+
     // Prefer the direct UpdateCreateInventoryItem / BulkUpdateInventory server push.
     var created: InventoryItem? = null
     try {
         sendCreateRequest()
         created = withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
+            ?: awaitCompletedReplyOrNull()
+            ?: findInFolder()
         // Fallback for simulators that do not push UpdateCreateInventoryItem promptly: refresh the folder.
         if (created == null) {
+            if (_capabilities.value["FetchInventoryDescendents2"].isNullOrBlank()) {
+                awaitCapabilitiesIfPending()
+            }
             val totalPolls = udpInventoryFallbackPollAttempts.coerceAtLeast(0)
             val maxRetries = udpInventoryCreateMaxRetries.coerceAtLeast(0).coerceAtMost(1)
             val retryTriggerPolls = if (totalPolls >= 2) {
@@ -415,15 +423,15 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
                         throw e
                     } catch (_: Exception) {
                         null
-                    }
+                    } ?: awaitCompletedReplyOrNull() ?: findInFolder()
                     if (created != null) break
                 }
             }
         }
     } finally {
         deliveryListenerJob.cancel()
+        inventoryStateListenerJob.cancel()
         for (pending in registeredPending) {
-            clearPendingCreationMetadata(pending)
             val _ = pendingCreations.remove(pending)
         }
     }
