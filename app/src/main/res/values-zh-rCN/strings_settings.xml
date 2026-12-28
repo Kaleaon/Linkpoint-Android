@@ -1480,7 +1480,7 @@
     <string name="settings_estate_tools_buy_land">买地</string>
     <string name="settings_estate_tools_buy_pass">购买通行证 · L$ %1$s (%2$s)</string>
     <string name="settings_estate_tools_buy_pass_body">L$ %2$s(%3$s)购买\"%1$s\"的临时接入权? 本期余额:%4$s.</string>
-    <string name="settings_estate_tools_buy_pass_sent">L$ %1$s购买了包裹出入证.</string>
+    <string name="settings_estate_tools_buy_pass_sent">已以 L$ %1$s 购买地块通行证。</string>
     <string name="settings_estate_tools_buy_pass_title">购买 Parcel 访问通道</string>
     <string name="settings_estate_tools_cancel_restart">取消重新启动</string>
     <string name="settings_estate_tools_choose_group">选择群组</string>
@@ -2431,7 +2431,7 @@
     <string name="settings_parcel_admin_brush_radius">画笔半径</string>
     <string name="settings_parcel_admin_brush_size">刷子大小: %1$s</string>
     <string name="settings_parcel_admin_brush_small">小</string>
-    <string name="settings_parcel_admin_confirm_return_group_message">将本包裹上所有组所有或组设定的对象返回到所有者的库存中。 无法撤销 。</string>
+    <string name="settings_parcel_admin_confirm_return_group_message">将此地块上所有群组拥有或设为群组的对象退回至其所有者的库存中。此操作无法撤销。</string>
     <string name="settings_parcel_admin_confirm_return_group_title">返回组对象 ?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">将其他居民拥有的此地块上的所有对象返回到其所有者的库存中。 无法撤销 。</string>
     <string name="settings_parcel_admin_confirm_return_others_title">返回非奥纳对象吗 ?</string>
@@ -2478,7 +2478,7 @@
     <string name="settings_parcel_admin_media_width">宽度 (px)</string>
     <string name="settings_parcel_admin_no_object_owners">此地块尚未报告任何物体。</string>
     <string name="settings_parcel_admin_no_object_owners_title">地块上暂无物体</string>
-    <string name="settings_parcel_admin_not_authorized">您没有权限编辑此包裹 。</string>
+    <string name="settings_parcel_admin_not_authorized">您没有权限编辑此地块。</string>
     <string name="settings_parcel_admin_object_owners_title">物体所有者</string>
     <string name="settings_parcel_admin_objects_section_title">地块物体与自动退回</string>
     <string name="settings_parcel_admin_obscure_cap_unsupported">此区域不支持隐藏音乐或媒体流 URL。</string>
@@ -2502,7 +2502,7 @@
     <string name="settings_parcel_admin_pass_sell_summary">允许访客支付入场费以获得此地块的限时访问权限。</string>
     <string name="settings_parcel_admin_pass_sell_switch">出售入场通行证</string>
     <string name="settings_parcel_admin_permissions_confirmed">应用包权限(由模拟器确认).</string>
-    <string name="settings_parcel_admin_readonly_notice">只读:只有包裹所有者或授权的组官员才能修改包裹设置或返回对象.</string>
+    <string name="settings_parcel_admin_readonly_notice">只读：只有地块所有者或获授权的群组管理员才能修改地块设置或退回对象。</string>
     <string name="settings_parcel_admin_refresh_owners">刷新</string>
     <string name="settings_parcel_admin_reload_server_values">重新加载服务器值</string>
     <string name="settings_parcel_admin_remove_allowed">移出允许列表</string>
@@ -2516,7 +2516,7 @@
     <string name="settings_parcel_admin_return_selected_requested">已请求退回所选所有者的物体。</string>
     <string name="settings_parcel_admin_save_parcel_changes">保存 Parcel 更改</string>
     <string name="settings_parcel_admin_save_timeout">更新已发送, 但模拟器确认尚未到达 。</string>
-    <string name="settings_parcel_admin_saved_confirmed">已保存的包裹属性( 由模拟器确认) 。</string>
+    <string name="settings_parcel_admin_saved_confirmed">已保存地块属性（模拟器已确认）。</string>
     <string name="settings_parcel_admin_saving_changes">正在等待模拟器确认…</string>
     <string name="settings_parcel_admin_search_category">搜索类别</string>
     <string name="settings_parcel_admin_search_listing_title">搜索条目</string>
@@ -2537,7 +2537,7 @@
     <string name="settings_parcel_admin_undo_terrain_requested">已请求撤销上次地形编辑。</string>
     <string name="settings_parcel_admin_voice_restrict_summary">使用私密地块语音频道而非领地语音</string>
     <string name="settings_parcel_admin_voice_restrict_title">将语音限制在此地块</string>
-    <string name="settings_parcel_admin_waiting_for_parcel_data_from">正在等待来自该地区的包裹数据…</string>
+    <string name="settings_parcel_admin_waiting_for_parcel_data_from">正在等待来自该区域的地块数据…</string>
     <string name="settings_parcel_bounds_area">已选面积：%1$s m²</string>
     <string name="settings_parcel_bounds_area_none">已选面积：—</string>
     <string name="settings_parcel_bounds_confirm_join_message">要将与所选 %1$s m² 区域（西 %2$dm、南 %3$dm、东 %4$dm、北 %5$dm）重叠且属于同一所有者的相邻地块合并为单个地块吗？</string>
@@ -2589,6 +2589,16 @@
     <string name="settings_proxy_auth_none">无</string>
     <string name="settings_proxy_auth_user_pass">用户名和密码</string>
     <string name="settings_proxy_close_cd">关闭代理设置</string>
+    <string name="settings_proxy_error_http_host_empty">请输入 HTTP 代理主机。</string>
+    <string name="settings_proxy_error_http_host_invalid">HTTP 代理主机“%1$s”不是有效的主机名或 IP 地址。</string>
+    <string name="settings_proxy_error_http_port_invalid">HTTP 代理端口必须介于 %1$d 和 %2$d 之间。</string>
+    <string name="settings_proxy_error_other_http_requires_http">请启用 HTTP 代理以通过其路由其他 HTTP 流量。</string>
+    <string name="settings_proxy_error_other_http_requires_socks5">请启用 SOCKS5 UDP 代理以通过 SOCKS5 路由其他 HTTP 流量。</string>
+    <string name="settings_proxy_error_socks5_credentials_too_long">SOCKS5 用户名和密码各自最多为 %1$d 个 UTF-8 字节。</string>
+    <string name="settings_proxy_error_socks5_host_empty">请输入 SOCKS5 代理主机。</string>
+    <string name="settings_proxy_error_socks5_host_invalid">SOCKS5 代理主机“%1$s”不是有效的主机名或 IP 地址。</string>
+    <string name="settings_proxy_error_socks5_port_invalid">SOCKS5 代理端口必须介于 %1$d 和 %2$d 之间。</string>
+    <string name="settings_proxy_error_socks5_username_empty">请输入 SOCKS5 用户名，或将身份验证切换为“无”。</string>
     <string name="settings_proxy_host_label">主机</string>
     <string name="settings_proxy_http_enable_summary">用于网页和资产请求的可选独立代理</string>
     <string name="settings_proxy_http_enable_title">启用 HTTP 代理</string>
@@ -2616,7 +2626,16 @@
     <string name="settings_proxy_status_socks5_and_http">SOCKS5 UDP 代理 (%1$s:%2$d) + HTTP (%3$s:%4$d)</string>
     <string name="settings_proxy_subtitle">路由登录、资产和模拟器流量</string>
     <string name="settings_proxy_test_action">测试代理</string>
+    <string name="settings_proxy_test_direct_active">直接连接已启用（未启用代理）</string>
+    <string name="settings_proxy_test_failed_generic">代理连接测试失败。</string>
+    <string name="settings_proxy_test_http_reachable">HTTP 代理可访问</string>
+    <string name="settings_proxy_test_http_unreachable">HTTP 代理 (%1$s:%2$d) 无法访问：%3$s</string>
+    <string name="settings_proxy_test_http_unreachable_generic">HTTP 代理无法访问：%1$s</string>
     <string name="settings_proxy_test_running">正在测试代理连接…</string>
+    <string name="settings_proxy_test_socks5_failed">SOCKS5 代理 (%1$s:%2$d) 失败：%3$s</string>
+    <string name="settings_proxy_test_socks5_failed_generic">SOCKS5 代理连接失败：%1$s</string>
+    <string name="settings_proxy_test_socks5_verified">SOCKS5 握手已验证</string>
+    <string name="settings_proxy_test_success_latency">%1$s · %2$d 毫秒</string>
     <string name="settings_proxy_title">代理设置</string>
     <string name="settings_proxy_username_label">用户名</string>
     <string name="settings_reduce_motion">减少运动</string>

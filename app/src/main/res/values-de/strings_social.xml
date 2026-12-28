@@ -2024,7 +2024,7 @@
         <item quantity="one">Gruppenanruf verbunden · %1$d aktiv</item>
         <item quantity="other">Gruppenanruf verbunden · %1$d aktiv</item>
     </plurals>
-    <string name="social_voice_status_ready_spatial">Voice ready (räumlicher Paketkanal)</string>
+    <string name="social_voice_status_ready_spatial">Sprache bereit (räumlicher Parzellenkanal)</string>
     <string name="social_voice_status_ready_webrtc">Region unterstützt WebRTC Voice</string>
     <plurals name="social_voice_status_spatial_connected">
         <item quantity="one">Spatial Voice Connected · %1$d aktiv</item>

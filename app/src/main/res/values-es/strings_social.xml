@@ -2097,7 +2097,7 @@
         <item quantity="many">Llamada de grupo conectado · %1$d activo</item>
         <item quantity="other">Llamada de grupo conectado · %1$d activo</item>
     </plurals>
-    <string name="social_voice_status_ready_spatial">Voz lista (canal de paquete espacial)</string>
+    <string name="social_voice_status_ready_spatial">Voz lista (canal espacial de la parcela)</string>
     <string name="social_voice_status_ready_webrtc">Región soporta Voz WebRTC</string>
     <plurals name="social_voice_status_spatial_connected">
         <item quantity="one">Voz espacial conectada · %1$d activo</item>

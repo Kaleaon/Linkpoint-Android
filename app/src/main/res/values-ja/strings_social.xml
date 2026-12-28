@@ -1951,7 +1951,7 @@
     <plurals name="social_voice_status_group_connected">
         <item quantity="other">グループコールコネクティッド・%1$dアクティブ</item>
     </plurals>
-    <string name="social_voice_status_ready_spatial">音声対応(小包チャンネル)</string>
+    <string name="social_voice_status_ready_spatial">ボイス準備完了（空間区画チャンネル）</string>
     <string name="social_voice_status_ready_webrtc">地域は WebRTC 音声をサポート</string>
     <plurals name="social_voice_status_spatial_connected">
         <item quantity="other">空間音声接続・%1$dアクティブ</item>

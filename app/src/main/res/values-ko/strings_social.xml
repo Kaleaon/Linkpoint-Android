@@ -1951,7 +1951,7 @@
     <plurals name="social_voice_status_group_connected">
         <item quantity="other">그룹 통화 연결 · %1$d 활성</item>
     </plurals>
-    <string name="social_voice_status_ready_spatial">음성 준비 (공간 소포 채널)</string>
+    <string name="social_voice_status_ready_spatial">음성 준비 완료(공간 구획 채널)</string>
     <string name="social_voice_status_ready_webrtc">지역 지원 WebRTC Voice</string>
     <plurals name="social_voice_status_spatial_connected">
         <item quantity="other">공간 음성 연결됨 · %1$d명 활성</item>

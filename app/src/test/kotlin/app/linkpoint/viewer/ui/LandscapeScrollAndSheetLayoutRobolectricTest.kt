@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -101,11 +102,11 @@ class LandscapeScrollAndSheetLayoutRobolectricTest {
     @Test
     fun compactLayoutPrimitivesActivateAtLargeFontScaleOnStandardPhones() {
         val windowSize = mutableStateOf(IntSize(412, 915))
-        val fontScale = mutableStateOf(1.0f)
+        val fontScale = mutableFloatStateOf(1.0f)
         var compact: Pair<Boolean, Boolean>? = null
         composeRule.setContent {
             CompositionLocalProvider(
-                LocalDensity provides Density(density = 1f, fontScale = fontScale.value),
+                LocalDensity provides Density(density = 1f, fontScale = fontScale.floatValue),
                 LocalWindowInfo provides LandscapeWindowInfo(windowSize.value),
             ) {
                 val widthCompact = rememberIsUltraCompactWidth()
@@ -115,15 +116,15 @@ class LandscapeScrollAndSheetLayoutRobolectricTest {
         }
         composeRule.runOnIdle {
             assertEquals(false to false, compact)
-            fontScale.value = 1.49f
+            fontScale.floatValue = 1.49f
         }
         composeRule.runOnIdle {
             assertEquals(false to false, compact)
-            fontScale.value = 1.5f
+            fontScale.floatValue = 1.5f
         }
         composeRule.runOnIdle {
             assertEquals(true to true, compact)
-            fontScale.value = 2.0f
+            fontScale.floatValue = 2.0f
             windowSize.value = IntSize(360, 800)
         }
         composeRule.runOnIdle {

@@ -27,6 +27,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -232,6 +235,8 @@ object WearPresencePublisher {
     private val flushScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private var hasConnectedWatch: Boolean = false
+    private val _watchConnected = MutableStateFlow(false)
+    val watchConnected: StateFlow<Boolean> = _watchConnected.asStateFlow()
     private var nodeProbeInFlight: Boolean = false
     private var lastNegativeProbeAtMs: Long = Long.MIN_VALUE
     private var watchStateGeneration: Long = 0L
@@ -283,6 +288,7 @@ object WearPresencePublisher {
     fun markWatchConnected(context: Context? = null, forceSync: Boolean = false) {
         synchronized(lock) {
             hasConnectedWatch = true
+            _watchConnected.value = true
             nodeProbeInFlight = false
             lastNegativeProbeAtMs = Long.MIN_VALUE
             watchStateGeneration++
@@ -303,6 +309,7 @@ object WearPresencePublisher {
         val nowMs = clockMs()
         val cancelPrevious = synchronized(lock) {
             hasConnectedWatch = false
+            _watchConnected.value = false
             nodeProbeInFlight = false
             lastNegativeProbeAtMs = nowMs
             watchStateGeneration++
@@ -517,6 +524,7 @@ object WearPresencePublisher {
     fun resetForTesting() {
         val cancelPrevious = synchronized(lock) {
             hasConnectedWatch = false
+            _watchConnected.value = false
             nodeProbeInFlight = false
             lastNegativeProbeAtMs = Long.MIN_VALUE
             watchStateGeneration++
@@ -592,10 +600,12 @@ object WearPresencePublisher {
                     false
                 } else if (connected) {
                     hasConnectedWatch = true
+                    _watchConnected.value = true
                     lastNegativeProbeAtMs = Long.MIN_VALUE
                     true
                 } else {
                     hasConnectedWatch = false
+                    _watchConnected.value = false
                     lastNegativeProbeAtMs = clockMs()
                     false
                 }
@@ -715,12 +725,19 @@ object WearCompanionPublisher {
     private var latestOffers: WearOffersSnapshot? = null
     private var latestOutfits: WearOutfitsSnapshot? = null
 
+    var unreadImsProvider: ((Context) -> WearImUnreadSnapshot)? = null
+    var nearbyRadarProvider: ((Context) -> WearRadarSnapshot)? = null
+    var routinesProvider: ((Context) -> WearRoutinesSnapshot)? = null
+    var pendingOffersProvider: ((Context) -> WearOffersSnapshot)? = null
+    var savedOutfitsProvider: ((Context) -> WearOutfitsSnapshot)? = null
+
     fun publishUnreadIms(
         context: Context,
         snapshot: WearImUnreadSnapshot,
         forceImmediate: Boolean = false,
+        alreadyNormalized: Boolean = false,
     ): Boolean {
-        val normalized = snapshot.normalized()
+        val normalized = if (alreadyNormalized) snapshot else snapshot.normalized()
         synchronized(lock) {
             latestUnreadIms = normalized
         }
@@ -756,8 +773,9 @@ object WearCompanionPublisher {
         context: Context,
         snapshot: WearRadarSnapshot,
         forceImmediate: Boolean = false,
+        alreadyNormalized: Boolean = false,
     ): Boolean {
-        val normalized = snapshot.normalized()
+        val normalized = if (alreadyNormalized) snapshot else snapshot.normalized()
         synchronized(lock) {
             latestRadar = normalized
         }
@@ -793,8 +811,9 @@ object WearCompanionPublisher {
         context: Context,
         snapshot: WearRoutinesSnapshot,
         forceImmediate: Boolean = false,
+        alreadyNormalized: Boolean = false,
     ): Boolean {
-        val normalized = snapshot.normalized()
+        val normalized = if (alreadyNormalized) snapshot else snapshot.normalized()
         synchronized(lock) {
             latestRoutines = normalized
         }
@@ -836,8 +855,9 @@ object WearCompanionPublisher {
         context: Context,
         snapshot: WearCameraStatusSnapshot,
         forceImmediate: Boolean = false,
+        alreadyNormalized: Boolean = false,
     ): Boolean {
-        val normalized = snapshot.normalized()
+        val normalized = if (alreadyNormalized) snapshot else snapshot.normalized()
         synchronized(lock) {
             latestCameraStatus = normalized
         }
@@ -873,8 +893,9 @@ object WearCompanionPublisher {
         context: Context,
         snapshot: WearOffersSnapshot,
         forceImmediate: Boolean = false,
+        alreadyNormalized: Boolean = false,
     ): Boolean {
-        val normalized = snapshot.normalized()
+        val normalized = if (alreadyNormalized) snapshot else snapshot.normalized()
         synchronized(lock) {
             latestOffers = normalized
         }
@@ -915,8 +936,9 @@ object WearCompanionPublisher {
         context: Context,
         snapshot: WearOutfitsSnapshot,
         forceImmediate: Boolean = false,
+        alreadyNormalized: Boolean = false,
     ): Boolean {
-        val normalized = snapshot.normalized()
+        val normalized = if (alreadyNormalized) snapshot else snapshot.normalized()
         synchronized(lock) {
             latestOutfits = normalized
         }
@@ -949,6 +971,7 @@ object WearCompanionPublisher {
     }
 
     fun publishAllLatest(context: Context, forceImmediate: Boolean = false) {
+        val appContext = context.applicationContext ?: context
         val latest = synchronized(lock) {
             LatestSnapshots(
                 ims = latestUnreadIms,
@@ -959,12 +982,30 @@ object WearCompanionPublisher {
                 outfits = latestOutfits,
             )
         }
-        latest.ims?.let { val _ = publishUnreadIms(context, it, forceImmediate = forceImmediate) }
-        latest.radar?.let { val _ = publishNearbyRadar(context, it, forceImmediate = forceImmediate) }
-        latest.routines?.let { val _ = publishRoutinesState(context, it, forceImmediate = forceImmediate) }
-        latest.camera?.let { val _ = publishCameraStatus(context, it, forceImmediate = forceImmediate) }
-        latest.offers?.let { val _ = publishPendingOffers(context, it, forceImmediate = forceImmediate) }
-        latest.outfits?.let { val _ = publishSavedOutfits(context, it, forceImmediate = forceImmediate) }
+        val imsSnapshot = unreadImsProvider?.invoke(appContext) ?: latest.ims
+        val radarSnapshot = nearbyRadarProvider?.invoke(appContext) ?: latest.radar
+        val routinesSnapshot = routinesProvider?.invoke(appContext) ?: latest.routines
+        val offersSnapshot = pendingOffersProvider?.invoke(appContext) ?: latest.offers
+        val outfitsSnapshot = savedOutfitsProvider?.invoke(appContext) ?: latest.outfits
+
+        imsSnapshot?.let {
+            val _ = publishUnreadIms(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
+        }
+        radarSnapshot?.let {
+            val _ = publishNearbyRadar(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
+        }
+        routinesSnapshot?.let {
+            val _ = publishRoutinesState(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
+        }
+        latest.camera?.let {
+            val _ = publishCameraStatus(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
+        }
+        offersSnapshot?.let {
+            val _ = publishPendingOffers(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
+        }
+        outfitsSnapshot?.let {
+            val _ = publishSavedOutfits(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
+        }
     }
 
     fun onWatchDisconnected() {
@@ -993,6 +1034,11 @@ object WearCompanionPublisher {
             latestOffers = null
             latestOutfits = null
         }
+        unreadImsProvider = null
+        nearbyRadarProvider = null
+        routinesProvider = null
+        pendingOffersProvider = null
+        savedOutfitsProvider = null
     }
 
     private data class LatestSnapshots(

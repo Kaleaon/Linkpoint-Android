@@ -5,13 +5,9 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -72,23 +68,6 @@ class WearMainActivity : ComponentActivity() {
                 }
             }
 
-            val view = LocalView.current
-            val latestSnapshot by rememberUpdatedState(snapshot)
-            val latestLocalUiAudioMuted by rememberUpdatedState(localUiAudioMuted)
-            val audioFeedback = remember(view, audioPolicyGate) {
-                { cue: WearUiAudioCue ->
-                    val decision = audioPolicyGate.evaluateFeedback(
-                        snapshot = latestSnapshot,
-                        localUiAudioMuted = latestLocalUiAudioMuted,
-                    )
-                    if (decision.allowAudio) {
-                        performWearUiAudioCue(view, cue)
-                    } else if (decision.allowHapticFallback) {
-                        performWearUiHapticFallback(view, cue)
-                    }
-                }
-            }
-
             LaunchedEffect(snapshot.appLanguageTag) {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU &&
                     snapshot.appLanguageTag != initialLanguageTag
@@ -97,7 +76,11 @@ class WearMainActivity : ComponentActivity() {
                 }
             }
 
-            CompositionLocalProvider(LocalWearUiAudioFeedback provides audioFeedback) {
+            ProvideWearAudioFeedback(
+                audioPolicyGate = audioPolicyGate,
+                snapshot = snapshot,
+                localUiAudioMuted = localUiAudioMuted,
+            ) {
                 WearCompanionScreen(
                     snapshot = snapshot,
                     unreadIms = unreadIms,

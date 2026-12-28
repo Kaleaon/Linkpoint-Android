@@ -209,6 +209,8 @@ internal fun GroupsRolesSubView(
                             loadingTestTag = "group_roles_titles_loading",
                             errorTestTag = "group_roles_titles_error",
                             retryTestTag = "group_roles_titles_retry",
+                            skeletonCount = 1,
+                            skeletonMinHeight = 0.dp,
                         )
                     } else {
                         FlowRow(
