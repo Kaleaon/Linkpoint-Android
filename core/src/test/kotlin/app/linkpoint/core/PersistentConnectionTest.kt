@@ -25,7 +25,6 @@ import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -34,6 +33,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -48,6 +49,7 @@ import java.net.SocketTimeoutException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Unit tests for Lumiya-style persistent connection mechanics:
@@ -79,7 +81,7 @@ class PersistentConnectionTest {
         raw = emptyMap(),
     )
 
-    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun scope() = liveIoTestScope()
 
     // ---- 1. UDP Keepalives & Ping Timeout/Retry Handling ------------------------------------
 
@@ -624,6 +626,53 @@ class PersistentConnectionTest {
             val _ = abortSignal.awaitValue(what = "abort attempt") { abortAttempts.get().takeIf { it == 1 } }
             val _ = controller.state.awaitState(what = "Idle after abort") { it == AutoReconnectState.Idle }
             assertEquals(1, abortAttempts.get())
+        } finally {
+            controller.cancel()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun autoReconnectControllerRecordsMonotonicScheduledDeadlineAcrossAttempts(): Unit = runTest {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        val clockMs = AtomicLong(100_000L)
+        val controller = AutoReconnectController(
+            scope = sc,
+            networkMonitor = monitor,
+            maxAttempts = 4,
+            baseDelayMs = 60_000L,
+            maxDelayMs = 180_000L,
+            monotonicClock = clockMs::get,
+        )
+
+        // Keep each schedule current until it has been checked, then skip the real delay.
+        suspend fun checkScheduleAndWake(attempt: Int, expectedDelayMs: Long, expectedDeadlineMs: Long) {
+            val scheduled = controller.state.awaitStateValue(what = "Scheduled attempt $attempt") { state ->
+                (state as? AutoReconnectState.Scheduled)?.takeIf { it.attempt == attempt }
+            }
+            assertEquals(expectedDelayMs, scheduled.delayMs)
+            assertEquals(expectedDeadlineMs, scheduled.scheduledDeadlineElapsedMs)
+            controller.wakeScheduledBackoff()
+        }
+        try {
+            assertTrue(
+                controller.start(
+                    shouldContinue = { true },
+                    attemptReconnect = { attempt ->
+                        clockMs.set(200_000L + attempt * 10_000L)
+                        if (attempt < 3) {
+                            ReconnectAttemptResult.RETRY
+                        } else {
+                            ReconnectAttemptResult.CONNECTED
+                        }
+                    },
+                ),
+            )
+            checkScheduleAndWake(1, 60_000L, 160_000L)
+            checkScheduleAndWake(2, 120_000L, 330_000L)
+            checkScheduleAndWake(3, 180_000L, 400_000L)
+            val _ = controller.state.awaitState(what = "Idle after deadline test") { it == AutoReconnectState.Idle }
         } finally {
             controller.cancel()
             sc.cancel()

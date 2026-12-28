@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -36,6 +37,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.DirPlaceResult
 import app.linkpoint.core.model.GridSearchState
 import app.linkpoint.core.model.GridSearchTab
+import app.linkpoint.core.model.GroupBanListState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -46,6 +48,8 @@ import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingPlaceholder
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.SkeletonTree
@@ -122,27 +126,47 @@ class SkeletonLoadingStatesComposeRobolectricTest {
     }
 
     @Test
-    fun linkpointAsyncStateContainerSupportsCustomSkeletonSlotAndPreservesDefaultSpinner() {
-        var state by mutableStateOf<AsyncLoadState<String>>(AsyncLoadState.Loading("Searching…"))
-        var defaultState by mutableStateOf<AsyncLoadState<String>>(AsyncLoadState.Loading("Connecting…"))
+    fun linkpointAsyncStateContainerDefaultsBlockToSkeletonCardListSupportsPlaceholdersAndPreservesInlineSpinner() {
+        var blockState by mutableStateOf<AsyncLoadState<String>>(AsyncLoadState.Loading("Loading list…"))
+        var detailState by mutableStateOf<AsyncLoadState<String>>(AsyncLoadState.Loading("Loading profile…"))
+        var treeState by mutableStateOf<AsyncLoadState<String>>(AsyncLoadState.Loading("Loading folders…"))
+        var inlineState by mutableStateOf<AsyncLoadState<String>>(AsyncLoadState.Loading("Syncing…"))
 
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 CompositionLocalProvider(LocalDecorativeMotionAllowed provides false) {
-                    Column(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
                         LinkpointAsyncStateContainer(
-                            state = state,
-                            loadingContent = { label -> SkeletonCardList(contentDescription = label) },
-                            testTagPrefix = "demo_async",
+                            state = blockState,
+                            testTagPrefix = "demo_block",
                         ) { loaded ->
-                            Text(loaded, modifier = Modifier.testTag("demo_async_loaded"))
+                            Text(loaded, modifier = Modifier.testTag("demo_block_loaded"))
                         }
                         LinkpointAsyncStateContainer(
-                            state = defaultState,
-                            testTagPrefix = "demo_default",
+                            state = detailState,
+                            loadingPlaceholder = LinkpointLoadingPlaceholder.Detail,
+                            testTagPrefix = "demo_detail",
                         ) { loaded ->
-                            Text(loaded, modifier = Modifier.testTag("demo_default_loaded"))
+                            Text(loaded, modifier = Modifier.testTag("demo_detail_loaded"))
+                        }
+                        LinkpointAsyncStateContainer(
+                            state = treeState,
+                            loadingPlaceholder = LinkpointLoadingPlaceholder.Tree,
+                            testTagPrefix = "demo_tree",
+                        ) { loaded ->
+                            Text(loaded, modifier = Modifier.testTag("demo_tree_loaded"))
+                        }
+                        LinkpointAsyncStateContainer(
+                            state = inlineState,
+                            loadingLayout = LinkpointLoadingLayout.Inline,
+                            testTagPrefix = "demo_inline",
+                        ) { loaded ->
+                            Text(loaded, modifier = Modifier.testTag("demo_inline_loaded"))
                         }
                     }
                 }
@@ -150,19 +174,88 @@ class SkeletonLoadingStatesComposeRobolectricTest {
         }
 
         composeRule.mainClock.advanceTimeByFrame()
-        val _ = composeRule.onNodeWithTag("demo_async_loading").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("skeleton_card_list").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("demo_default_loading").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("demo_block_loading").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("skeleton_card_list").assertExists()
+        val _ = composeRule.onNodeWithTag("demo_detail_loading").assertExists()
+        val _ = composeRule.onNodeWithTag("skeleton_detail").assertExists()
+        val _ = composeRule.onNodeWithTag("demo_tree_loading").assertExists()
+        val _ = composeRule.onNodeWithTag("skeleton_tree").assertExists()
+        val _ = composeRule.onNodeWithTag("demo_inline_loading").assertExists()
 
         composeRule.runOnUiThread {
-            state = AsyncLoadState.Loaded("Loaded item")
-            defaultState = AsyncLoadState.Loaded("Connected")
+            blockState = AsyncLoadState.Loaded("Loaded list")
+            detailState = AsyncLoadState.Loaded("Loaded detail")
+            treeState = AsyncLoadState.Loaded("Loaded tree")
+            inlineState = AsyncLoadState.Loaded("Synced")
         }
         composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("skeleton_card_list").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("demo_async_loaded").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("demo_default_loaded").assertIsDisplayed()
+        composeRule.onNodeWithTag("skeleton_detail").assertDoesNotExist()
+        composeRule.onNodeWithTag("skeleton_tree").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("demo_block_loaded").assertExists()
+        val _ = composeRule.onNodeWithTag("demo_detail_loaded").assertExists()
+        val _ = composeRule.onNodeWithTag("demo_tree_loaded").assertExists()
+        val _ = composeRule.onNodeWithTag("demo_inline_loaded").assertExists()
+    }
+
+    @Test
+    fun migratedGroupAndLandExperiencesRenderSkeletonsWhileAoImportPreservesCompactSpinner() {
+        val groupId = UUID.randomUUID()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalDecorativeMotionAllowed provides false) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        AoNotecardImportStatus(
+                            importingNotecard = true,
+                            importError = null,
+                        )
+                        LazyColumn(modifier = Modifier.weight(1f)) {
+                            groupBansTabContent(
+                                banListState = GroupBanListState(
+                                    groupId = groupId,
+                                    entries = emptyList(),
+                                    loading = true,
+                                    error = null,
+                                ),
+                                canBanAccess = true,
+                                knownNames = emptyMap(),
+                                actionError = null,
+                                onAddBan = {},
+                                onUnban = {},
+                                onRefresh = {},
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeByFrame()
+        val _ = composeRule.onNodeWithTag("ao_notecard_importing").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("skeleton_card_list").assertIsDisplayed()
+    }
+
+    @Test
+    fun aoNotecardImportSpinnerDoesNotRenderFullPanelSkeleton() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalDecorativeMotionAllowed provides false) {
+                    AoNotecardImportStatus(
+                        importingNotecard = true,
+                        importError = null,
+                    )
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeByFrame()
+        val _ = composeRule.onNodeWithTag("ao_notecard_importing").assertIsDisplayed()
+        composeRule.onNodeWithTag("skeleton_card_list").assertDoesNotExist()
+        composeRule.onNodeWithTag("skeleton_detail").assertDoesNotExist()
+        composeRule.onNodeWithTag("skeleton_tree").assertDoesNotExist()
     }
 
     @Test
@@ -505,16 +598,18 @@ class SkeletonLoadingStatesComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("detail_inspector_inventory").assertExists()
             val _ = composeRule.onNodeWithText("Neon Visor").assertExists()
 
-            // Selecting an unloaded outfit folder while connected shows SkeletonDetail in OutfitsDetailInspector
+            // Selecting an unloaded outfit folder while connected keeps the outfit card and actions visible
+            // instead of hiding them behind a full-pane SkeletonDetail.
             composeRule.runOnUiThread {
                 currentDestination = NavDestination.OUTFITS
                 selectionState.selectOutfitFolder(outfitId)
             }
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("detail_inspector_outfits").assertExists()
-            val _ = composeRule.onNodeWithTag("skeleton_detail").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("detail_outfit_name").assertExists()
+            val _ = composeRule.onNodeWithTag("detail_outfit_action_wear").assertExists()
 
-            // Once the outfit folder finishes loading, SkeletonDetail is replaced by the outfit card
+            // Once the outfit folder finishes loading, any inline hydration/error state is cleared
             composeRule.runOnUiThread {
                 setSessionField(
                     host.session,
@@ -524,6 +619,7 @@ class SkeletonLoadingStatesComposeRobolectricTest {
             }
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("skeleton_detail").assertDoesNotExist()
+            composeRule.onNodeWithTag("detail_outfit_retry").assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("detail_outfit_name").assertExists()
         } finally {
             setSessionField(host.session, "_inventory", initialInventory)

@@ -20,9 +20,6 @@ import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -195,7 +192,7 @@ class BuildStudioFeaturesProtocolTest {
             }
         }
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, seedCap = seedCapUrl))
@@ -418,7 +415,7 @@ class BuildStudioFeaturesProtocolTest {
     @Test
     fun requestObjectPhysicsDataFallsBackGracefullyWithoutCapability() = runBlocking {
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val emptyHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(emptyHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
