@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""Unit and workflow-contract tests for tools/ci/drain_dynamic_runs.py and
+.github/workflows/drain-dynamic-runs.yml.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from drain_dynamic_runs import (
+    CUTOVER_RUNBOOK_PATH,
+    DEFAULT_MIN_QUEUED_THRESHOLD,
+    DYNAMIC_WORKFLOW_PATH_PREFIX,
+    format_drain_summary_markdown,
+    is_dynamic_workflow_path,
+    select_dynamic_runs_to_cancel,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DRAIN_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "drain-dynamic-runs.yml"
+PINNED_ACTION_RE = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
+
+FAKE_GH_SCRIPT = """#!/usr/bin/env python3
+import json
+import os
+from pathlib import Path
+import sys
+
+state_path = Path(os.environ["FAKE_GH_STATE"])
+state = json.loads(state_path.read_text(encoding="utf-8"))
+args = sys.argv[1:]
+state.setdefault("calls", []).append(args)
+
+if args[:3] == ["api", "--paginate", "--slurp"]:
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    print(json.dumps(state.get("queued_pages", [])))
+    sys.exit(0)
+
+if args[:3] == ["api", "--method", "POST"]:
+    endpoint = args[3]
+    # repos/<owner>/<repo>/actions/runs/<id>/cancel
+    parts = endpoint.rstrip("/").split("/")
+    run_id = int(parts[-2])
+    if run_id in set(state.get("fail_cancel_ids", [])):
+        state_path.write_text(json.dumps(state), encoding="utf-8")
+        sys.stderr.write(f"409 conflict: {run_id}\\n")
+        sys.exit(1)
+    state.setdefault("cancelled_ids", []).append(run_id)
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    sys.exit(0)
+
+state_path.write_text(json.dumps(state), encoding="utf-8")
+sys.stderr.write(f"unexpected gh args: {args}\\n")
+sys.exit(1)
+"""
+
+
+def _load_yaml(path: Path) -> dict:
+    ruby_script = (
+        'require "yaml"; require "json"; '
+        'data = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), '
+        'permitted_classes: [Symbol], aliases: true); '
+        'puts JSON.generate(data)'
+    )
+    proc = subprocess.run(
+        ["ruby", "-e", ruby_script, str(path)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    parsed = json.loads(proc.stdout)
+    assert isinstance(parsed, dict)
+    return parsed
+
+
+def _run(
+    run_id: int,
+    path: str,
+    *,
+    status: str = "queued",
+    head_branch: str = "main",
+    created_at: str = "2026-12-28T00:00:00Z",
+) -> dict:
+    return {
+        "id": run_id,
+        "path": path,
+        "name": path.rsplit("/", 1)[-1],
+        "status": status,
+        "head_branch": head_branch,
+        "created_at": created_at,
+        "html_url": f"https://github.com/Kaleaon/Linkpoint-Android/actions/runs/{run_id}",
+    }
+
+
+class DrainDynamicRunsTest(unittest.TestCase):
+    def test_is_dynamic_workflow_path_strictly_matches_dynamic_prefix(self) -> None:
+        self.assertEqual(DYNAMIC_WORKFLOW_PATH_PREFIX, "dynamic/")
+        self.assertEqual(DEFAULT_MIN_QUEUED_THRESHOLD, 10)
+        self.assertTrue(is_dynamic_workflow_path("dynamic/dependency-graph/auto-submission"))
+        self.assertTrue(is_dynamic_workflow_path("dynamic/github-code-scanning/codeql"))
+        for non_dynamic in (
+            "",
+            None,
+            "dynamic/",
+            ".github/workflows/ci.yml",
+            ".github/workflows/pr-audit.yml",
+            ".github/workflows/codeql.yml",
+            "workflows/dynamic/foo.yml",
+        ):
+            with self.subTest(path=non_dynamic):
+                self.assertFalse(is_dynamic_workflow_path(non_dynamic))
+
+    def test_select_dynamic_runs_to_cancel_filters_status_path_and_threshold(self) -> None:
+        raw_runs = [
+            _run(101, "dynamic/dependency-graph/auto-submission", status="queued", created_at="2026-12-28T00:02:00Z"),
+            _run(102, "dynamic/github-code-scanning/codeql", status="queued", created_at="2026-12-28T00:01:00Z"),
+            # Non-queued dynamic run must be excluded.
+            _run(103, "dynamic/dependency-graph/auto-submission", status="in_progress"),
+            # Repository workflows under .github/workflows/ must NEVER be selected.
+            _run(104, ".github/workflows/ci.yml", status="queued"),
+            _run(105, ".github/workflows/pr-audit.yml", status="queued"),
+            _run(106, ".github/workflows/codeql.yml", status="queued"),
+        ]
+
+        plan_below = select_dynamic_runs_to_cancel(raw_runs, min_queued_threshold=2)
+        self.assertEqual(plan_below.total_queued_runs, 5)
+        self.assertEqual(plan_below.matching_count, 2)
+        self.assertEqual([r.run_id for r in plan_below.matching_runs], [102, 101])
+        self.assertFalse(plan_below.threshold_exceeded)
+
+        plan_above = select_dynamic_runs_to_cancel(raw_runs, min_queued_threshold=1)
+        self.assertTrue(plan_above.threshold_exceeded)
+
+        plan_filtered = select_dynamic_runs_to_cancel(
+            raw_runs,
+            min_queued_threshold=0,
+            workflow_path_filter="dynamic/github-code-scanning/codeql",
+        )
+        self.assertEqual([r.run_id for r in plan_filtered.matching_runs], [102])
+        self.assertTrue(plan_filtered.threshold_exceeded)
+
+        with self.assertRaises(ValueError):
+            select_dynamic_runs_to_cancel(
+                raw_runs,
+                workflow_path_filter=".github/workflows/ci.yml",
+            )
+
+    def test_cli_dry_run_default_threshold_gating_and_live_cancellation(self) -> None:
+        script = str(Path(__file__).resolve().parent / "drain_dynamic_runs.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            tmpdir = Path(tmp)
+            bin_dir = tmpdir / "bin"
+            bin_dir.mkdir()
+            gh_bin = bin_dir / "gh"
+            gh_bin.write_text(FAKE_GH_SCRIPT, encoding="utf-8")
+            gh_bin.chmod(gh_bin.stat().st_mode | stat.S_IXUSR)
+
+            queued_runs = [
+                _run(201, "dynamic/dependency-graph/auto-submission", status="queued", created_at="2026-12-28T00:01:00Z"),
+                _run(202, "dynamic/github-code-scanning/codeql", status="queued", created_at="2026-12-28T00:02:00Z"),
+                _run(203, "dynamic/dependency-graph/auto-submission", status="queued", created_at="2026-12-28T00:03:00Z"),
+                _run(204, ".github/workflows/ci.yml", status="queued", created_at="2026-12-28T00:04:00Z"),
+                _run(205, "dynamic/dependency-graph/auto-submission", status="in_progress", created_at="2026-12-28T00:05:00Z"),
+            ]
+
+            def run_cli(extra_args: list[str]) -> tuple[subprocess.CompletedProcess[str], dict, str]:
+                state_file = tmpdir / "state.json"
+                summary_file = tmpdir / "summary.md"
+                if summary_file.exists():
+                    summary_file.unlink()
+                state_file.write_text(
+                    json.dumps({"queued_pages": [{"workflow_runs": queued_runs}], "fail_cancel_ids": [203]}),
+                    encoding="utf-8",
+                )
+                env = os.environ.copy()
+                env["PATH"] = f"{bin_dir}:{env['PATH']}"
+                env["FAKE_GH_STATE"] = str(state_file)
+                env["GITHUB_STEP_SUMMARY"] = str(summary_file)
+                proc = subprocess.run(
+                    [sys.executable, script, "--repo", "Kaleaon/Linkpoint-Android", *extra_args],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                after = json.loads(state_file.read_text(encoding="utf-8"))
+                summary = summary_file.read_text(encoding="utf-8") if summary_file.exists() else ""
+                return proc, after, summary
+
+            # 1. Default invocation (dry-run) with threshold 2: lists 201, 202, 203 without cancelling.
+            proc_dry, after_dry, summary_dry = run_cli(["--min-queued-threshold", "2"])
+            self.assertEqual(proc_dry.returncode, 0, msg=proc_dry.stderr)
+            self.assertEqual(after_dry.get("cancelled_ids", []), [])
+            self.assertIn("[dry-run] Would cancel queued dynamic run 201", proc_dry.stdout)
+            self.assertIn("[dry-run] Would cancel queued dynamic run 202", proc_dry.stdout)
+            self.assertIn("Dry-Run", summary_dry)
+            self.assertIn(CUTOVER_RUNBOOK_PATH, summary_dry)
+
+            # 2. Live mode (--no-dry-run) when matching count (3) <= threshold (3): cancels nothing.
+            proc_gated, after_gated, summary_gated = run_cli(
+                ["--no-dry-run", "--min-queued-threshold", "3"]
+            )
+            self.assertEqual(proc_gated.returncode, 0, msg=proc_gated.stderr)
+            self.assertEqual(after_gated.get("cancelled_ids", []), [])
+            self.assertIn("Threshold not exceeded", proc_gated.stdout)
+            self.assertIn("Skipped cancellation", summary_gated)
+
+            # 3. Live mode (--no-dry-run) when matching count (3) > threshold (2): cancels only queued dynamic/* runs.
+            proc_live, after_live, summary_live = run_cli(
+                ["--no-dry-run", "--min-queued-threshold", "2"]
+            )
+            self.assertEqual(proc_live.returncode, 0)
+            self.assertEqual(after_live.get("cancelled_ids"), [201, 202])
+            self.assertNotIn(204, after_live.get("cancelled_ids", []))
+            self.assertNotIn(205, after_live.get("cancelled_ids", []))
+            self.assertIn("Cancelled **2** queued `dynamic/*` run(s)", summary_live)
+            self.assertIn("1 failed", summary_live)
+
+            # 4. Reject non-dynamic --workflow-path at CLI argument parsing.
+            proc_bad, _, _ = run_cli(["--workflow-path", ".github/workflows/ci.yml"])
+            self.assertNotEqual(proc_bad.returncode, 0)
+
+    def test_drain_dynamic_runs_workflow_contract(self) -> None:
+        self.assertTrue(DRAIN_WORKFLOW_PATH.is_file(), f"Missing workflow: {DRAIN_WORKFLOW_PATH}")
+        wf = _load_yaml(DRAIN_WORKFLOW_PATH)
+        on_cfg = wf.get("on") if wf.get("on") is not None else wf.get("true")
+        self.assertIsInstance(on_cfg, dict)
+        # Must trigger ONLY on workflow_dispatch (never pull_request or pull_request_target).
+        self.assertEqual(list(on_cfg.keys()), ["workflow_dispatch"])
+        inputs = (on_cfg.get("workflow_dispatch") or {}).get("inputs") or {}
+        self.assertIn("dry_run", inputs)
+        self.assertIs(inputs["dry_run"].get("default"), True)
+        self.assertIn("min_queued_threshold", inputs)
+
+        self.assertEqual(wf.get("permissions"), {"contents": "read"})
+        concurrency = wf.get("concurrency") or {}
+        self.assertTrue(str(concurrency.get("group") or "").strip())
+        self.assertIs(concurrency.get("cancel-in-progress"), False)
+
+        jobs = wf.get("jobs") or {}
+        self.assertEqual(list(jobs.keys()), ["drain-dynamic-runs"])
+        job = jobs["drain-dynamic-runs"]
+        self.assertEqual(job.get("permissions"), {"contents": "read", "actions": "write"})
+        for step in job.get("steps") or []:
+            uses = str(step.get("uses") or "").strip()
+            if uses and not uses.startswith("./"):
+                self.assertRegex(uses, PINNED_ACTION_RE)
+
+    def test_format_drain_summary_markdown_covers_empty_and_populated_plans(self) -> None:
+        empty_plan = select_dynamic_runs_to_cancel([], min_queued_threshold=10)
+        md = format_drain_summary_markdown(empty_plan, dry_run=True)
+        self.assertIn("Skipped cancellation", md)
+        self.assertIn(CUTOVER_RUNBOOK_PATH, md)
+
+
+if __name__ == "__main__":
+    unittest.main()

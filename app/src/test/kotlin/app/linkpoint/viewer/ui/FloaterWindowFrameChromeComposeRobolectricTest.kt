@@ -3422,7 +3422,8 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                 assertEquals("$tag must keep pack-owned DesktopAdaptation", layout.desktopAdaptation, look.desktopAdaptation)
                 assertFalse("$tag must not enable Art Deco stepped chrome", chrome.isGeometricStepped)
                 composeRule.onNodeWithTag("floater_art_deco_frame_pack_iso").assertDoesNotExist()
-                val expectedTitle = if (look.uppercaseLabels) "RADAR" else "Radar"
+                val baseTitle = if (look.uppercaseLabels) "RADAR" else "Radar"
+                val expectedTitle = if (layout.key == LayoutPacks.PIP_BOY.key) "> $baseTitle" else baseTitle
                 val _ = composeRule.onNodeWithTag("floater_title_pack_iso")
                     .assertIsDisplayed()
                     .assertTextEquals(expectedTitle)

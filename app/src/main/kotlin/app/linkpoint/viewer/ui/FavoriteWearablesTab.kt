@@ -57,6 +57,8 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -462,9 +464,14 @@ internal fun FavoriteWearablesTab(
         statusMessage?.let { msg ->
             ThemedInlineStatusBanner(
                 message = msg,
-                tone = if (statusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.PRIMARY,
-                icon = if (statusIsError) LinkpointIcons.Status.BadgeAlert else LinkpointIcons.Status.Confirm,
+                tone = if (statusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.POSITIVE,
+                icon = if (statusIsError) {
+                    LinkpointIcons.Status.ErrorOutline
+                } else {
+                    LinkpointIcons.Status.CheckCircle
+                },
                 textStyle = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("outfits_favorites_status_banner"),
                 trailingAction = {
                     ThemedIconButton(
                         onClick = { statusMessage = null },
@@ -478,7 +485,6 @@ internal fun FavoriteWearablesTab(
                         )
                     }
                 },
-                modifier = Modifier.testTag("outfits_favorites_status_banner"),
             )
         }
 
@@ -492,38 +498,24 @@ internal fun FavoriteWearablesTab(
         ) {
             if (displayedEntries.isEmpty() && !loading) {
                 item(key = "empty") {
-                    ThemedCard(
+                    LinkpointStateBlock(
+                        kind = StateBlockKind.EMPTY,
+                        title = if (snapshot.entries.isEmpty()) {
+                            stringResource(R.string.outfits_favorites_empty_title)
+                        } else {
+                            null
+                        },
+                        message = if (snapshot.entries.isEmpty()) {
+                            stringResource(R.string.outfits_favorites_empty_body)
+                        } else {
+                            stringResource(R.string.outfits_favorites_empty_filtered)
+                        },
+                        scrollable = false,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .linkpointPoliteStatus(mergeDescendants = true)
+                            .linkpointPoliteStatus()
                             .testTag("outfits_favorites_empty_state"),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = densityTokens.listSpacing),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                        ) {
-                            Text(
-                                text = if (snapshot.entries.isEmpty()) {
-                                    stringResource(R.string.outfits_favorites_empty_title)
-                                } else {
-                                    stringResource(R.string.outfits_favorites_empty_filtered)
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                textAlign = TextAlign.Center,
-                            )
-                            if (snapshot.entries.isEmpty()) {
-                                Text(
-                                    text = stringResource(R.string.outfits_favorites_empty_body),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                )
-                            }
-                        }
-                    }
+                    )
                 }
             } else {
                 items(displayedEntries, key = { it.linkItem.id }) { entry ->

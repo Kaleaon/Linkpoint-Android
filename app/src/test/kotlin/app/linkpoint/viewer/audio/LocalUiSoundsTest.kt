@@ -4,6 +4,8 @@ import android.app.NotificationManager
 import android.media.AudioManager
 import android.os.Build
 import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.liveIoTestDispatcher
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.viewer.AlertEventClassifier
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.data.Prefs
@@ -12,7 +14,6 @@ import app.linkpoint.viewer.toNotificationChannel
 import app.linkpoint.viewer.ui.components.UiAudioProfile
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -1503,7 +1504,7 @@ class LocalUiSoundsTest {
             autoCompleteOnLoad = true,
             onLoad = { loadedLatch.countDown() },
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, uiSoundsVolume = 0.7f))
         val sounds = LocalUiSounds(
             scope = scope,
@@ -1511,7 +1512,7 @@ class LocalUiSoundsTest {
             cacheDir = dir,
             poolFactory = { pool },
             clockMs = { 1_000L },
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             synthesizer = LocalUiSounds::synthesize,
         )
 

@@ -39,6 +39,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
@@ -642,6 +643,55 @@ class FavoriteWearablesTabRobolectricTest {
         val _ = composeRule.onNodeWithTag("outfits_favorites_status_banner")
             .assertIsDisplayed()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+        val _ = composeRule.onNodeWithTag("outfits_favorites_status_dismiss").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("outfits_favorites_status_banner").assertDoesNotExist()
+    }
+
+    @Test
+    fun favoriteWearablesTabUsesSharedEmptyStateBlockAndInlineStatusBanner() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val inv = sampleInventory()
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_inventory", inv)
+        setSessionFlow(host.session, "_isOutfitMutationBusy", false)
+        host.setRlvaEnabled(false)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LCARS) {
+                    FavoriteWearablesTab(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Filter to zero matches -> renders LinkpointStateBlock empty state preserving outfits_favorites_empty_state.
+        composeRule.onNodeWithTag("outfits_favorites_search_input").performTextInput("NoSuchFavoriteWearable")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("outfits_favorites_empty_state").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("linkpoint_state_block_empty").assertIsDisplayed()
+
+        // Clear search and trigger wear action while offline-disconnected circuit -> inline status banner appears with live region + dismiss.
+        composeRule.onNodeWithTag("outfits_favorites_search_clear").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("outfits_favorites_wear_$jacketLinkId").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("outfits_favorites_status_banner")
+            .assertIsDisplayed()
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.LiveRegion,
+                    LiveRegionMode.Assertive,
+                ).or(
+                    SemanticsMatcher.expectValue(
+                        SemanticsProperties.LiveRegion,
+                        LiveRegionMode.Polite,
+                    ),
+                ),
+            )
         val _ = composeRule.onNodeWithTag("outfits_favorites_status_dismiss").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("outfits_favorites_status_banner").assertDoesNotExist()

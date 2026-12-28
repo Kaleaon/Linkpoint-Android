@@ -48,5 +48,26 @@ class PrefsInventoryFolderSortTest {
         assertNotNull(alwaysNameSpec)
         assertEquals(SettingsCategory.APPEARANCE_UI, alwaysNameSpec?.category)
         assertEquals(PrefValueType.BOOLEAN, alwaysNameSpec?.valueType)
+
+        val emptyFolderSpec = byKey[Prefs.KEY_INVENTORY_EMPTY_FOLDER_VISIBILITY]
+        assertNotNull(emptyFolderSpec)
+        assertEquals(SettingsCategory.APPEARANCE_UI, emptyFolderSpec?.category)
+        assertEquals(PrefValueType.STRING, emptyFolderSpec?.valueType)
+    }
+
+    @Test
+    fun inventoryEmptyFolderVisibilityDefaultsToShowEmptySystemAndPersists() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val sp = context.getSharedPreferences("prefs_inventory_empty_folder_visibility_test", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp)
+
+        assertEquals(Prefs.DEFAULT_INVENTORY_EMPTY_FOLDER_VISIBILITY, prefs.inventoryEmptyFolderVisibility)
+
+        prefs.inventoryEmptyFolderVisibility = "hide_empty"
+        assertEquals("hide_empty", Prefs(sp).inventoryEmptyFolderVisibility)
+
+        prefs.inventoryEmptyFolderVisibility = "always_show"
+        assertEquals("always_show", Prefs(sp).inventoryEmptyFolderVisibility)
     }
 }
