@@ -113,7 +113,8 @@ fun resolveWorldChatBarSurfaceConfig(
         navChrome == NavChrome.ORBITAL_HUD ||
         navChrome == NavChrome.BOTTOM_DOCK ||
         navChrome == NavChrome.PSP_XMB
-    val isFrostedGlassBarActive = isFrostedGlassChrome && glassEnabled
+    val effectiveHighContrast = highContrast || look.highContrast
+    val isFrostedGlassBarActive = isFrostedGlassChrome && glassEnabled && !effectiveHighContrast
     val shape = when {
         worldChatBarUsesTopPivotChrome(navChrome) -> RectangleShape
         isFrostedGlassBarActive && navChrome != NavChrome.PSP_XMB -> CircleShape
@@ -130,6 +131,9 @@ fun resolveWorldChatBarSurfaceConfig(
                 look.surfaceTreatment == SurfaceTreatment.FROSTED ||
                 look.surfaceTreatment == SurfaceTreatment.GLOSS
             ) && !glassEnabled ->
+            look.panelSurface.copy(alpha = 1f)
+
+        isFrostedGlassChrome && effectiveHighContrast ->
             look.panelSurface.copy(alpha = 1f)
 
         else -> look.panelSurface
@@ -247,8 +251,9 @@ fun worldChatBarSurfaceBorder(
     navChrome: NavChrome,
     glassEnabled: Boolean,
     border: BorderStroke,
+    highContrast: Boolean = false,
 ): BorderStroke? = if (
-    glassEnabled && (
+    glassEnabled && !highContrast && (
         navChrome == NavChrome.LIQUID_GLASS ||
             navChrome == NavChrome.ORBITAL_HUD ||
             navChrome == NavChrome.BOTTOM_DOCK ||
