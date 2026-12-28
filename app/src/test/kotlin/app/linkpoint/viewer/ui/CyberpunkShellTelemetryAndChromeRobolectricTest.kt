@@ -31,7 +31,10 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -426,6 +429,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
         val _ = composeRule.onNodeWithTag("shell_cyberpunk_rail").assertExists()
         val _ = composeRule.onNodeWithTag("shell_compact_rail_header").assertExists()
         val _ = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").assertExists()
+        composeRule.onNodeWithTag("adaptive_rail_overflow_top").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertExists()
 
         val railBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail").getUnclippedBoundsInRoot()
@@ -468,6 +472,26 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             "Telemetry strip (${telemetryBounds.top}) must sit below the last tab ($previousBottom) without overlap",
             telemetryBounds.top >= previousBottom - 0.5.dp,
         )
+
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").performScrollTo()
+        composeRule.waitForIdle()
+        repeat(3) {
+            if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isNotEmpty()) {
+                val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").performClick()
+                composeRule.waitForIdle()
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").assertIsDisplayed()
+        val revealedTelemetryBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Scrolled telemetry strip must stay vertically inside rail bounds at ${viewportHeightDp}dp viewport " +
+                "(strip=${revealedTelemetryBounds.top}..${revealedTelemetryBounds.bottom}, rail=${railBounds.top}..${railBounds.bottom})",
+            revealedTelemetryBounds.top >= railBounds.top - 0.5.dp &&
+                revealedTelemetryBounds.bottom <= railBounds.bottom + 0.5.dp,
+        )
+        composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_top").assertExists()
     }
 
     @Test
