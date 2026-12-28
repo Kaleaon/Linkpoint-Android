@@ -291,13 +291,18 @@ private fun BuildStudioLinksetOutlinerRow(
     }
     val textColor = if (isSelected) cs.primary else cs.onSurface
     val indexColor = if (isSelected) cs.primary else cs.onSurfaceVariant
+    val isNarrowViewport = currentLinkpointWindowClass().widthDp < 360f
     val startPadding = if (part.isChildInLinkset) {
-        densityTokens.sectionSpacing + densityTokens.listSpacing
+        if (isNarrowViewport) {
+            densityTokens.listSpacing
+        } else {
+            densityTokens.sectionSpacing + densityTokens.listSpacing
+        }
     } else {
         densityTokens.microSpacing
     }
-
-    val hasBadges = (part.isRoot && part.groupSize >= 2) || part.isScripted || part.isLocked
+    val showRootBadge = part.isRoot && part.groupSize >= 2
+    val hasBadges = showRootBadge || part.isScripted || part.isLocked
     val fontScale = currentEffectiveFontScale()
     val trailingActions: @Composable () -> Unit = {
         ThemedFlowActionRow(
@@ -418,7 +423,9 @@ private fun BuildStudioLinksetOutlinerRow(
                             color = textColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("build_linkset_outliner_name_${part.localId}"),
                         )
                     }
                     if (hasBadges) {
@@ -427,7 +434,7 @@ private fun BuildStudioLinksetOutlinerRow(
                             verticalSpacing = densityTokens.microSpacing,
                             itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
-                            if (part.isRoot && part.groupSize >= 2) {
+                            if (showRootBadge) {
                                 ThemedStatusBadge(
                                     label = stringResource(R.string.world_inspector_linkset_root_badge),
                                     tone = StatusBadgeTone.NEUTRAL,
