@@ -50,6 +50,16 @@ internal suspend fun ViewerSession.readNotecardImpl(assetId: UUID): Pair<String,
 /** Activate a group title/tag (`groupId = null` activates "none"). */
 internal fun ViewerSession.activateGroupImpl(groupId: UUID?) {
     requireConnected()
+    if (!rlva.canSetGroup()) {
+        val reason = "Changing active group is restricted by RLVa"
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                reason,
+                typedReason = SessionNoticeReason.Generic(reason),
+            ),
+        )
+        return
+    }
     circuit!!.send(Messages.activateGroup(agentId, sessionId, groupId ?: UUID(0L, 0L)))
     _activeGroupId.value = groupId
     val label = _groups.value.firstOrNull { it.id == groupId }?.name ?: "None"
@@ -108,9 +118,8 @@ internal fun ViewerSession.refreshGroupNoticeDigestImpl(throttleMs: Long = UDP_B
     if (_state.value != ConnectionState.CONNECTED || isTearingDown) return false
     val identity = snapshotSessionIdentity() ?: return false
     val generation = groupNoticeDigestConnectionGeneration.get()
-    fun isOriginalConnection(): Boolean =
-        _state.value == ConnectionState.CONNECTED && !isTearingDown && circuit === refreshCircuit &&
-            groupNoticeDigestConnectionGeneration.get() == generation && snapshotSessionIdentity() == identity
+    fun isOriginalConnection(): Boolean = _state.value == ConnectionState.CONNECTED && !isTearingDown && circuit === refreshCircuit &&
+        groupNoticeDigestConnectionGeneration.get() == generation && snapshotSessionIdentity() == identity
     val eligibleGroups = _groups.value.filter { it.acceptNotices }
     if (eligibleGroups.isEmpty()) {
         _groupNoticeDigestRefresh.value = GroupNoticeDigestRefreshState(
