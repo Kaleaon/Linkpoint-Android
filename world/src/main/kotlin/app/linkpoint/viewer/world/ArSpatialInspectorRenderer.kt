@@ -502,6 +502,7 @@ class ArSpatialInspectorRenderer(
             addCallback = { it.addCallback(this) },
             onReplaceSurface = {
                 surfaceFrameRateApplier.reset()
+                pacingCoordinator.resetPresentationPacing()
                 surfaceLease.clear()
                 cancelScheduledFrame()
                 if (arCoreCameraFrameSubmitted) attachedSurface?.let(::concealCameraSurface)
@@ -538,6 +539,7 @@ class ArSpatialInspectorRenderer(
         if (paused) {
             displayPowerMonitor.stop()
             cancelScheduledFrame()
+            pacingCoordinator.resetPresentationPacing()
             hideArSurfaceWhilePaused()
             deactivateArCoreSession()
             trimDispatcher.onStopped()
@@ -704,6 +706,7 @@ class ArSpatialInspectorRenderer(
         val generation = surfaceLease.created(holder) ?: return
         if (!paused) displayPowerMonitor.start(attachedSurface?.display)
         surfaceFrameRateApplier.reset()
+        pacingCoordinator.resetPresentationPacing()
         vsyncDirty = true
         viewQualityDirty = true
         recreateSwapChain(holder, generation)
@@ -729,6 +732,7 @@ class ArSpatialInspectorRenderer(
         if (destroyed || !surfaceLease.destroyed(holder)) return
         displayPowerMonitor.stop()
         surfaceFrameRateApplier.reset()
+        pacingCoordinator.resetPresentationPacing()
         cancelScheduledFrame()
         deactivateArCoreSession()
         val _ = swapChainCoordinator.onSurfaceDestroyed()
@@ -805,6 +809,10 @@ class ArSpatialInspectorRenderer(
             )
             applyFramePassPolicy(framePassPolicy)
             if (activeRenderer.beginFrame(swapChain, frameTimeNanos)) {
+                pacingCoordinator.computePresentationTimeNanos(
+                    frameTimeNanos = frameTimeNanos,
+                    telemetry = telemetry,
+                )?.let(activeRenderer::setPresentationTime)
                 if (framePassPolicy.renderCameraBackground) {
                     arCoreSceneLayer?.renderCameraBackground(activeRenderer, width, height)
                 }
@@ -843,6 +851,7 @@ class ArSpatialInspectorRenderer(
         displayPowerMonitor.stop()
         performanceHintController.close()
         surfaceFrameRateApplier.reset()
+        pacingCoordinator.resetPresentationPacing()
         cancelScheduledFrame()
         trimDispatcher.cancel()
         mainHandler.removeCallbacks(pendingGpuCacheFlushDrainRunnable)
@@ -1382,7 +1391,7 @@ class ArSpatialInspectorRenderer(
             val primMesh = PrimVolume.build(prim.params)
             if (primMesh.faces.isEmpty()) continue
             primMesh.faces.forEachIndexed { faceIdx, meshFace ->
-                val faceApp = prim.textures?.face(faceIdx) ?: DEFAULT_FACE_APPEARANCE
+                val faceApp = prim.textures?.face(faceIdx) ?: DEFAULT_AR_INSPECTOR_FACE_APPEARANCE
                 val texId = faceApp.textureId.takeIf { it != FaceAppearance.NULL_ID }
                 val meta = texId?.let { textureBudgetController.metadataFor(it) }
                 val decision = resolveBuildStudioFaceDecision(
@@ -1441,13 +1450,13 @@ class ArSpatialInspectorRenderer(
             val gpuFace = Geometry.upload(engine, face)
             val mi = if (litMaterialSupported) {
                 mats.faceLit(
-                    app = DEFAULT_MESH_APPEARANCE,
+                    app = DEFAULT_AR_INSPECTOR_MESH_APPEARANCE,
                     texture = null,
                     baseTextureRequiresShaderSrgbDecode = false,
                 )
             } else {
                 mats.face(
-                    app = DEFAULT_MESH_APPEARANCE,
+                    app = DEFAULT_AR_INSPECTOR_MESH_APPEARANCE,
                     texture = null,
                     blend = false,
                     light = lighting,
@@ -2028,130 +2037,41 @@ class ArSpatialInspectorRenderer(
         val _ = mats.reclaimUnusedRetired(activeNativeObjects)
     }
 
+    private val trimHost: FilamentBuildStudioTrimHost<Texture> = FilamentEngineBuildStudioTrimHost(
+        engine = engine,
+        logTag = TAG,
+        logScope = "AR inspector",
+        materialsProvider = { materials },
+        stagingBufferPool = stagingBufferPool,
+        textureLoadQueue = textureLoadQueue,
+        onCancelTextureLoadJobs = { textureLoadJob = textureLoadJob?.cancel().let { null } },
+        onClearSceneGeometry = ::clearSubjectGeometry,
+        onReclaimRetiredMaterials = ::reclaimUnusedRetiredMaterials,
+        onMarkSceneGeometryDirty = { subjectGeometryDirty = true },
+        onRequestPostDrainFrame = { fromStopped ->
+            if (!fromStopped && started && !paused && swapChainCoordinator.windowSwapChain != null) scheduleNextFrame()
+        },
+    )
+
     private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
         if (destroyed) return
         val tier = pendingTrim.consumeTier() ?: return
-        val _ = executeArSpatialInspectorTrim(
-            tier = tier,
-            fromStoppedHandler = fromStoppedHandler,
-            hasVisibleActiveSurface = started && !paused && swapChainCoordinator.windowSwapChain != null,
-            trimCoordinator = trimCoordinator,
-            textureBudgetController = textureBudgetController,
-            textureLoadQueue = textureLoadQueue,
-            trimDispatcher = trimDispatcher,
-            cancelTextureLoad = {
-                textureLoadQueue.clearPendingAndInFlight()
-                textureLoadJob?.cancel()
-                textureLoadJob = null
-            },
-            clearSubjectGeometry = ::clearSubjectGeometry,
-            flushAndWait = {
-                flushFilamentEngineBounded(
-                    timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
-                    flushAndWait = { ns -> engine.flushAndWait(ns) },
-                    onTimeout = { waitedNanos ->
-                        Log.w(TAG, "Filament flushAndWait($waitedNanos ns) timed out during AR inspector trim ($tier)")
-                    },
-                )
-            },
-            onBeforeDestroyTexture = { tex ->
-                materials?.onBeforeDestroyTexture(tex, null)
-            },
-            destroyTexture = { tex ->
-                engine.destroyTexture(tex)
-            },
-            trimMaterials = { aggressive ->
-                materials?.trimCaches(aggressive = aggressive)
-            },
-            reclaimRetiredMaterials = {
-                reclaimUnusedRetiredMaterials()
-            },
-            clearStagingPool = {
-                stagingBufferPool.clear()
-            },
-            releaseScratchBuffers = {
-                Geometry.releaseScratchBuffers()
-            },
-            onAggressiveTrimCompleted = {
-                if (arCoreSessionActive || arCoreEglBridge != null || arCoreSceneLayer != null) {
-                    deactivateArCoreSession()
-                }
-                clearArHdrIndirectLight()
-                arLightingOverrideActive = false
-                lightingDirty = true
-            },
-            markSceneGeometryDirty = {
-                subjectGeometryDirty = true
-            },
-            requestActiveFrame = ::scheduleNextFrame,
-        )
+        val _ = trimCoordinator.drainTrim(tier, trimHost, textureLoadQueue, trimDispatcher, fromStoppedHandler) {
+            if (arCoreSessionActive || arCoreEglBridge != null || arCoreSceneLayer != null) deactivateArCoreSession()
+            clearArHdrIndirectLight()
+            arLightingOverrideActive = false
+            lightingDirty = true
+        }
     }
 
     private fun drainPendingGpuCacheFlush(fromStoppedHandler: Boolean = false) {
         if (destroyed) return
-        val request = pendingGpuCacheFlush.consume() ?: return
-        val result = trimCoordinator.executeGpuCacheFlush(
-            flushTextures = request.flushTextures,
-            flushGeometry = request.flushGeometry,
-            cancelTextureLoad = {
-                textureLoadQueue.clearPendingAndInFlight()
-                textureLoadJob?.cancel()
-                textureLoadJob = null
-            },
-            clearPrimScene = ::clearSubjectGeometry,
-            flushAndWait = {
-                flushFilamentEngineBounded(
-                    timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
-                    flushAndWait = { ns -> engine.flushAndWait(ns) },
-                    onTimeout = { waitedNanos ->
-                        Log.w(TAG, "Filament flushAndWait($waitedNanos ns) timed out during AR inspector GPU cache flush; deferring teardown")
-                    },
-                )
-            },
-            onBeforeDestroyTexture = { tex ->
-                materials?.onBeforeDestroyTexture(tex, null)
-            },
-            destroyTexture = { tex ->
-                engine.destroyTexture(tex)
-            },
-            trimMaterials = {
-                materials?.trimCaches(aggressive = false)
-            },
-            reclaimRetiredMaterials = {
-                reclaimUnusedRetiredMaterials()
-            },
-            clearStagingPool = {
-                stagingBufferPool.clear()
-            },
-            clearSessionCaches = {},
-            releaseScratchBuffers = {
-                Geometry.releaseScratchBuffers()
-            },
-            markSceneGeometryDirty = {
-                subjectGeometryDirty = true
-            },
-            requestActiveFrameIfVisible = {
-                val hasVisibleSurface = started && !paused && swapChainCoordinator.windowSwapChain != null
-                if (!fromStoppedHandler && hasVisibleSurface) {
-                    scheduleNextFrame()
-                }
-            },
-        )
-        textureLoadQueue.retainAttempted(textureBudgetController.attemptedTextureIds)
-        if (!result.completed) {
-            pendingGpuCacheFlush.request(
-                flushTextures = request.flushTextures,
-                flushGeometry = request.flushGeometry,
-                flushMedia = request.flushMedia,
-            )
-            stoppedGpuCacheFlushRetries.scheduleAfterTimeout(
-                fromStoppedHandler = fromStoppedHandler,
-                hasActiveFrame = started && !paused && frameScheduled,
-                destroyed = destroyed,
-                schedule = ::scheduleStoppedGpuCacheFlushDrain,
-            )
-        } else {
-            stoppedGpuCacheFlushRetries.reset()
+        val _ = trimCoordinator.drainGpuCacheFlush(pendingGpuCacheFlush, trimHost, textureLoadQueue, fromStoppedHandler) { completed ->
+            if (!completed) {
+                stoppedGpuCacheFlushRetries.scheduleAfterTimeout(fromStoppedHandler, started && !paused && frameScheduled, destroyed, ::scheduleStoppedGpuCacheFlushDrain)
+            } else {
+                stoppedGpuCacheFlushRetries.reset()
+            }
         }
     }
 
@@ -2170,24 +2090,6 @@ class ArSpatialInspectorRenderer(
         private const val FAR_PLANE_3D_METERS = 500.0f
         private const val AR_INDIRECT_LIGHT_INTENSITY = 28_000f
         private const val MAX_PRIM_FACES = 9
-
-        private val DEFAULT_FACE_APPEARANCE = FaceAppearance(
-            textureId = FaceAppearance.NULL_ID,
-            color = floatArrayOf(0.82f, 0.84f, 0.88f, 1f),
-            repeatU = 1f,
-            repeatV = 1f,
-            glow = 0f,
-            fullbright = false,
-        )
-
-        private val DEFAULT_MESH_APPEARANCE = FaceAppearance(
-            textureId = FaceAppearance.NULL_ID,
-            color = floatArrayOf(0.84f, 0.80f, 0.74f, 1f),
-            repeatU = 1f,
-            repeatV = 1f,
-            glow = 0f,
-            fullbright = false,
-        )
 
         internal fun defaultOrbitCameraFor(subject: ArSpatialInspectorSubject): BuildStudioCameraState {
             val center = Vec3(0f, 0f, subject.boundsSizeMeters.z * 0.5f)

@@ -31,7 +31,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -45,9 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -500,7 +496,10 @@ internal fun OfflineBuildStudioScreen(
                                         taskInventoryByLocalId = restored.taskInventoryByLocalId,
                                         faceMaterialOverridesByLocalId = restored.faceMaterialOverridesByLocalId,
                                         faceLegacyMaterialsByLocalId = restored.faceLegacyMaterialsByLocalId,
+                                        linkOrderByLocalId = restored.linkOrderByLocalId,
+                                        primNameByLocalId = restored.primNameByLocalId,
                                     )
+                                    state.restoreWorkspaceSettings(parsed.project.workspaceSettings)
                                 }
                                 parsed
                             }
@@ -1354,9 +1353,11 @@ internal fun OfflineBuildStudioScreen(
                     copySelectionEnabled = state.copySelectionEnabled,
                     selectedCount = state.selectedLocalIds.size,
                     onMarqueeSelect = { ids ->
-                        val applied = state.applyMarqueeSelection(ids)
-                        if (applied.isEmpty()) {
-                            setStatus(resources.getString(R.string.world_build_studio_marquee_none_found), false)
+                        runGuardedAction {
+                            val applied = state.applyMarqueeSelection(ids)
+                            if (applied.isEmpty()) {
+                                setStatus(resources.getString(R.string.world_build_studio_marquee_none_found), false)
+                            }
                         }
                     },
                     onGroundTap = if (state.copySelectionEnabled && state.selectedLocalIds.isNotEmpty()) {
@@ -1460,7 +1461,7 @@ internal fun OfflineBuildStudioScreen(
                 is2DMode = force2DFallback,
                 editLinkedEnabled = state.editLinkedEnabled,
                 multiSelectEnabled = state.multiSelectEnabled,
-                onToggleEditLinked = { enabled -> state.toggleEditLinked(enabled) },
+                onToggleEditLinked = { enabled -> runGuardedAction { state.toggleEditLinked(enabled) } },
                 onToggleMultiSelect = { enabled -> state.toggleMultiSelect(enabled) },
                 onResetCamera = {
                     val (targetCenter, targetRadius) = state.computeFocusTargetAndRadius(useSelectionOnly = false)
@@ -1536,23 +1537,27 @@ internal fun OfflineBuildStudioScreen(
                             canUndo = undoRedoUi.canUndo,
                             canRedo = undoRedoUi.canRedo,
                             onUndo = {
-                                snack.currentSnackbarData?.dismiss()
-                                val entry = state.undo()
-                                if (entry != null) {
-                                    statusBanner = BuildStudioStatus(
-                                        message = formatOfflineHistoryStatus(resources, entry, isRedo = false),
-                                        isError = false,
-                                    )
+                                runGuardedAction {
+                                    snack.currentSnackbarData?.dismiss()
+                                    val entry = state.undo()
+                                    if (entry != null) {
+                                        statusBanner = BuildStudioStatus(
+                                            message = formatOfflineHistoryStatus(resources, entry, isRedo = false),
+                                            isError = false,
+                                        )
+                                    }
                                 }
                             },
                             onRedo = {
-                                snack.currentSnackbarData?.dismiss()
-                                val entry = state.redo()
-                                if (entry != null) {
-                                    statusBanner = BuildStudioStatus(
-                                        message = formatOfflineHistoryStatus(resources, entry, isRedo = true),
-                                        isError = false,
-                                    )
+                                runGuardedAction {
+                                    snack.currentSnackbarData?.dismiss()
+                                    val entry = state.redo()
+                                    if (entry != null) {
+                                        statusBanner = BuildStudioStatus(
+                                            message = formatOfflineHistoryStatus(resources, entry, isRedo = true),
+                                            isError = false,
+                                        )
+                                    }
                                 }
                             },
                             undoTestTag = "offline_build_undo_button",
@@ -1840,12 +1845,14 @@ internal fun OfflineBuildStudioScreen(
                     ) {
                         ThemedButton(
                             onClick = {
-                                val created = state.createPrim(preset = createPreset)
-                                cameraState = cameraState.focusOn(
-                                    center = created.position,
-                                    radiusMeters = OfflineBuildStudioState.computePrimFocusRadius(created),
-                                )
-                                statusBanner = null
+                                runGuardedAction {
+                                    val created = state.createPrim(preset = createPreset)
+                                    cameraState = cameraState.focusOn(
+                                        center = created.position,
+                                        radiusMeters = OfflineBuildStudioState.computePrimFocusRadius(created),
+                                    )
+                                    statusBanner = null
+                                }
                             },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -2116,7 +2123,7 @@ internal fun OfflineBuildStudioScreen(
                             }
                         }
                         ThemedButton(
-                            onClick = handleDeleteSelectedPrims,
+                            onClick = { runGuardedAction(handleDeleteSelectedPrims) },
                             enabled = canDelete,
                             variant = ThemedButtonVariant.OUTLINED,
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
@@ -2261,30 +2268,32 @@ internal fun OfflineBuildStudioScreen(
                         }
                     },
                     onRequestDelete = {
-                        val deleteResult = state.deleteSelectedPrimsWithResult()
-                        val removed = deleteResult.deletedCount
-                        val skippedLocked = deleteResult.skippedLockedCount
-                        statusBanner = when {
-                            removed == 0 && skippedLocked > 0 -> BuildStudioStatus(
-                                message = resources.getQuantityString(
-                                    R.plurals.offline_build_delete_blocked_locked,
-                                    skippedLocked,
-                                    skippedLocked,
-                                ),
-                                isError = true,
-                            )
+                        runGuardedAction {
+                            val deleteResult = state.deleteSelectedPrimsWithResult()
+                            val removed = deleteResult.deletedCount
+                            val skippedLocked = deleteResult.skippedLockedCount
+                            statusBanner = when {
+                                removed == 0 && skippedLocked > 0 -> BuildStudioStatus(
+                                    message = resources.getQuantityString(
+                                        R.plurals.offline_build_delete_blocked_locked,
+                                        skippedLocked,
+                                        skippedLocked,
+                                    ),
+                                    isError = true,
+                                )
 
-                            removed > 0 && skippedLocked > 0 -> BuildStudioStatus(
-                                message = resources.getQuantityString(
-                                    R.plurals.offline_build_delete_partial_locked,
-                                    removed,
-                                    removed,
-                                    skippedLocked,
-                                ),
-                                isError = false,
-                            )
+                                removed > 0 && skippedLocked > 0 -> BuildStudioStatus(
+                                    message = resources.getQuantityString(
+                                        R.plurals.offline_build_delete_partial_locked,
+                                        removed,
+                                        removed,
+                                        skippedLocked,
+                                    ),
+                                    isError = false,
+                                )
 
-                            else -> null
+                                else -> null
+                            }
                         }
                     },
                     onOpenRezStudioPlan = openQueueOutboxDialog,
@@ -2337,6 +2346,7 @@ internal fun OfflineBuildStudioScreen(
                         onBufferedMetadataDirtyChange = objectEditGuard.onBufferedMetadataDirtyChange,
                         transformClipboard = activeTransformClipboard,
                         onTransformClipboardChange = updateTransformClipboard,
+                        resetRevision = objectEditGuard.discardRevision,
                     )
                 }
 
@@ -2354,10 +2364,10 @@ internal fun OfflineBuildStudioScreen(
                 }
 
                 BuildStudioTab.SHAPE -> if (selectedPrim != null) {
-                    var offlineShapeParams by remember(selectedPrim.localId, state.revision) {
+                    var offlineShapeParams by remember(selectedPrim.localId, state.revision, objectEditGuard.discardRevision) {
                         mutableStateOf(selectedPrim.params)
                     }
-                    var offlineSculptInfo by remember(selectedPrim.localId, state.revision) {
+                    var offlineSculptInfo by remember(selectedPrim.localId, state.revision, objectEditGuard.discardRevision) {
                         mutableStateOf(selectedPrim.sculpt)
                     }
                     BuildStudioShapeTab(
@@ -2373,8 +2383,10 @@ internal fun OfflineBuildStudioScreen(
                         assetDisplayNames = assetDisplayNames,
                         historyRevision = state.revision.toInt(),
                         onOpenAssetPicker = openOfflineAssetPicker,
-                        onRecordShapeEdit = { _, _ -> },
+                        onRecordShapeEdit = { _, _ -> objectEditGuard.onBufferedShapeDirtyChange(false) },
                         onStatus = setStatus,
+                        onBufferedEditsDirtyChange = objectEditGuard.onBufferedShapeDirtyChange,
+                        resetRevision = objectEditGuard.discardRevision,
                     )
                 }
 
@@ -2409,6 +2421,10 @@ internal fun OfflineBuildStudioScreen(
                         onClose = {},
                         materialEnv = offlineMaterialEnv,
                         onSceneVersionRefresh = { state.notifySceneVersionChanged() },
+                        onBufferedEditsDirtyChange = objectEditGuard.onBufferedTextureDirtyChange,
+                        onBufferedMediaDirtyChange = objectEditGuard.onBufferedMediaDirtyChange,
+                        onGuardAction = runGuardedAction,
+                        resetRevision = objectEditGuard.discardRevision,
                     )
                 }
 
@@ -2638,47 +2654,6 @@ internal fun OfflineBuildStudioScreen(
         onError = { setStatus(it, true) },
         onDismiss = { activeAssetPicker = null },
     )
-}
-
-private class BuildStudioFocusCoordinator {
-    var activeFocusRequester: FocusRequester? = null
-    var activeFocusKey: Any? = null
-    var isLayoutTransitioning: Boolean = false
-}
-
-private val LocalBuildStudioFocusCoordinator = compositionLocalOf<BuildStudioFocusCoordinator?> { null }
-
-@Composable
-internal fun Modifier.preserveBuildStudioFocus(focusKey: Any? = null): Modifier {
-    val coordinator = LocalBuildStudioFocusCoordinator.current ?: return this
-    val requester = remember { FocusRequester() }
-    DisposableEffect(coordinator, requester, focusKey) {
-        if (focusKey != null && coordinator.activeFocusKey == focusKey) {
-            coordinator.activeFocusRequester = requester
-            val _ = runCatching { requester.requestFocus() }
-        }
-        onDispose {
-            if (coordinator.activeFocusRequester === requester) {
-                coordinator.activeFocusRequester = null
-            }
-            if (focusKey != null && coordinator.activeFocusKey == focusKey && !coordinator.isLayoutTransitioning) {
-                coordinator.activeFocusKey = null
-            }
-        }
-    }
-    return this
-        .focusRequester(requester)
-        .onFocusChanged { focusState ->
-            if (focusState.isFocused) {
-                coordinator.activeFocusRequester = requester
-                coordinator.activeFocusKey = focusKey
-            } else if (coordinator.activeFocusRequester === requester && !coordinator.isLayoutTransitioning) {
-                coordinator.activeFocusRequester = null
-                if (coordinator.activeFocusKey == focusKey) {
-                    coordinator.activeFocusKey = null
-                }
-            }
-        }
 }
 
 @Composable

@@ -1148,6 +1148,11 @@ class ShellErgonomicsAndA11yContractTest {
                 "ThemedHorizontalDivider(thickness = chromeRuleWidth)" in pressBody,
         )
         assertTrue(
+            "PressEditorialShell must combine state.look.controlBorderWidth into chromeRuleWidth",
+            Regex("""val\s+chromeRuleWidth\s*=\s*maxOf\([\s\S]*?state\.look\.controlBorderWidth[\s\S]*?\)""")
+                .find(pressBody) != null,
+        )
+        assertTrue(
             "PressEditorialShell compact active tab icon must use cs.primary tint",
             Regex("""ShellBadgedTabIcon\([\s\S]*?tint\s*=\s*if\s*\(active\)\s*cs\.primary\s*else\s*cs\.onSurfaceVariant""")
                 .find(pressBody) != null,

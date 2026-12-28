@@ -9,7 +9,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/AssetUploadBulkQueue.kt 2033
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioFeaturesTab.kt 2300
 app/src/main/kotlin/app/linkpoint/viewer/ui/CameraTextureCaptureDialog.kt 2373
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt 2052
-app/src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt 2040
+app/src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt 2073
 app/src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt 2306
 app/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt 2539
 app/src/main/kotlin/app/linkpoint/viewer/ui/GroupAdminPanels.kt 2192
@@ -27,7 +27,7 @@ core/src/main/kotlin/app/linkpoint/core/scene/CameraRig.kt 2100
 core/src/main/kotlin/app/linkpoint/core/scene/PrimToColladaExporter.kt 2341
 viewer-data/src/main/kotlin/app/linkpoint/viewer/data/OfflineOutboxStore.kt 2064
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt 7502
-world/src/main/kotlin/app/linkpoint/viewer/world/ArSpatialInspectorRenderer.kt 2198
+world/src/main/kotlin/app/linkpoint/viewer/world/ArSpatialInspectorRenderer.kt 2109
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderOptimization.kt 2121
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererFrameLoopDelegate.kt 2442
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesDrawList.kt 2145
