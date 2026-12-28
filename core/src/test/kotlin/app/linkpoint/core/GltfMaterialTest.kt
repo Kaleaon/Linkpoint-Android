@@ -11,8 +11,6 @@ import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.WIRE_OVERRIDE_TEXTURE_SLOTS
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -340,7 +338,7 @@ class GltfMaterialTest {
             assertTrue(url.startsWith("https://cap.example/asset/?material_id=$id"))
             HttpResponse(200, envelope(json))
         }
-        val scope = CoroutineScope(Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = MaterialFetcher(http, scope, { "https://cap.example/asset/" })
             val first = fetcher.request(id)!!
@@ -356,7 +354,7 @@ class GltfMaterialTest {
     @Test fun fetcherRecordsHttpFailure() = runBlocking {
         val id = UUID.randomUUID()
         val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
-        val scope = CoroutineScope(Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = MaterialFetcher(http, scope, { "https://cap.example/asset/" })
             val result = fetcher.request(id)!!.await()
@@ -369,7 +367,7 @@ class GltfMaterialTest {
     }
 
     @Test fun fetcherReturnsNullWithoutCapability() {
-        val scope = CoroutineScope(Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = MaterialFetcher(FakeHttp { _, _ -> HttpResponse(200, ByteArray(0)) }, scope, { null })
             assertNull(fetcher.request(UUID.randomUUID()))

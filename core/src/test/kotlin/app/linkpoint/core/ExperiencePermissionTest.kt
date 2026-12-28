@@ -1295,7 +1295,7 @@ class ExperiencePermissionTest {
     fun experienceMessageEnforcesObjectExperienceChildPrimAndNameMutes() = runBlocking {
         val sc = testScope()
         val noHttp = ExperienceTestHttp { _, _, _ -> HttpResponse(404, ByteArray(0)) }
-        val s = ViewerSession(
+        val s = createTestViewerSession(
             http = noHttp,
             scope = sc,
             clock = { 30_000L },

@@ -150,17 +150,25 @@ class WorldActionSheetRlvaTouchEditRobolectricTest {
         }
 
         val blockedState = app.getString(R.string.world_action_sheet_blocked_by_rlva)
+        val editBlockedBannerText = app.getString(R.string.core_notice_rlva_edit_restricted)
 
-        // Open Build & Inventory accordion and inline Edit panel while unrestricted.
+        // Open Build & Inventory and Danger & Moderation accordions and inline Edit panel while unrestricted.
         val _ = composeRule.onNodeWithTag("world_action_touch")
             .performScrollTo()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, ""))
+        composeRule.onNodeWithTag("build_rlva_edit_restricted_banner").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("world_action_accordion_build_inventory").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_action_edit").performScrollTo().assertIsEnabled().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_action_build").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("world_action_take").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("world_action_take_copy").performScrollTo().assertIsEnabled()
         val _ = composeRule.onNodeWithTag("world_edit_save_meta").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("world_action_accordion_danger_moderation").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_action_return").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("world_action_delete").performScrollTo().assertIsEnabled()
 
         // Apply @touchworld=n -> Touch enters RLVa-blocked state immediately while Edit remains enabled.
         composeRule.runOnUiThread {
@@ -172,8 +180,15 @@ class WorldActionSheetRlvaTouchEditRobolectricTest {
             .performScrollTo()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, blockedState))
         val _ = composeRule.onNodeWithTag("world_action_edit").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("world_action_take").performScrollTo().assertIsEnabled()
 
-        // Apply @touchworld=y,touchall=n,edit=n -> Touch stays RLVa-blocked; Edit, Build, Contents, and Save Info disable.
+        // Open inline delete confirmation before @edit=n arrives to verify confirmation buttons also lock reactively.
+        val _ = composeRule.onNodeWithTag("world_action_delete").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_delete_move_to_trash").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("world_delete_permanently").performScrollTo().assertIsEnabled()
+
+        // Apply @touchworld=y,touchall=n,edit=n -> banner appears and Edit, Build, Contents, Take, Take Copy, Return, Delete, and Delete Confirm buttons disable.
         composeRule.runOnUiThread {
             val _ = app.host.session.rlva.processCommand(controllerId, "Collar", "@touchworld=y,touchall=n,edit=n")
             syncRlvaRestrictions(app.host.session)
@@ -182,10 +197,31 @@ class WorldActionSheetRlvaTouchEditRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_action_touch")
             .performScrollTo()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, blockedState))
+        val _ = composeRule.onNodeWithTag("build_rlva_edit_restricted_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Text, listOf(androidx.compose.ui.text.AnnotatedString(editBlockedBannerText))))
         val _ = composeRule.onNodeWithTag("world_action_edit").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("world_action_build").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("world_action_contents").performScrollTo().assertIsNotEnabled()
-        val _ = composeRule.onNodeWithTag("world_edit_save_meta").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_action_take").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_action_take_copy").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_action_return").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_action_delete").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_delete_move_to_trash").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_delete_permanently").performScrollTo().assertIsNotEnabled()
+
+        // Exempt object via @edit:<uuid>=add -> banner disappears and Take/Take Copy/Return/Delete re-enable.
+        composeRule.runOnUiThread {
+            val _ = app.host.session.rlva.processCommand(controllerId, "Collar", "@edit:$objId=add")
+            syncRlvaRestrictions(app.host.session)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("build_rlva_edit_restricted_banner").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_action_take").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("world_action_take_copy").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("world_action_return").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("world_action_delete").performScrollTo().assertIsEnabled()
 
         // Clear all restrictions -> all controls re-enable reactively.
         composeRule.runOnUiThread {
@@ -198,7 +234,10 @@ class WorldActionSheetRlvaTouchEditRobolectricTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, ""))
         val _ = composeRule.onNodeWithTag("world_action_edit").performScrollTo().assertIsEnabled()
         val _ = composeRule.onNodeWithTag("world_action_build").performScrollTo().assertIsEnabled()
-        val _ = composeRule.onNodeWithTag("world_edit_save_meta").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("world_action_take").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("world_action_take_copy").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("world_action_return").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("world_action_delete").performScrollTo().assertIsEnabled()
     }
 
     @Test

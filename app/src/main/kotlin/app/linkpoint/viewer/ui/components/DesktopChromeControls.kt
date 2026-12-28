@@ -487,7 +487,11 @@ internal fun DesktopMenuBarTrigger(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
-        bevelRaised = !expanded,
+        bevelRaised = rememberSkeuomorphBevelRaised(
+            look = look,
+            interactionSource = interactionSource,
+            selectedOrActive = expanded,
+        ),
     ) {
         Box(
             modifier = Modifier.padding(contentPadding),
@@ -699,6 +703,7 @@ internal fun DesktopInlineChatInput(
     height: Dp,
     modifier: Modifier = Modifier,
     onFocusChanged: (Boolean) -> Unit = {},
+    onReturnFocusToViewport: () -> Unit = {},
     shape: Shape = LookResolver.resolveDesktopCornerShape(
         radius = LocalLinkpointLook.current.desktopAdaptation.taskbar.quickChatBorderRadius,
         isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
@@ -896,6 +901,7 @@ internal fun DesktopInlineChatInput(
 
                             keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape -> {
                                 focusManager.clearFocus(force = true)
+                                onReturnFocusToViewport()
                                 true
                             }
 
@@ -1396,7 +1402,11 @@ internal fun DesktopTaskbarWindowPill(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
-        bevelRaised = !isFocused,
+        bevelRaised = rememberSkeuomorphBevelRaised(
+            look = look,
+            interactionSource = interactionSource,
+            selectedOrActive = isFocused,
+        ),
     ) {
         if (useStargateLockBar && !isMinimized) {
             val inactiveLockBarColor = ColorContrast.ensureMinContrast(
@@ -1616,7 +1626,12 @@ internal fun DesktopTaskbarToggleButton(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
-        bevelRaised = !active,
+        bevelRaised = rememberSkeuomorphBevelRaised(
+            look = look,
+            interactionSource = interactionSource,
+            selectedOrActive = active,
+            enabled = enabled,
+        ),
         enabled = enabled,
     ) {
         Row(

@@ -131,4 +131,58 @@ class ResponsiveTwoPaneMovableGuardrailTest {
         val violations = ResponsiveTwoPaneMovableScanner.scanRootLoginSplit(unguardedRoot)
         assertFalse("Expected unguarded Root LoginScreen split to fail guardrail", violations.isEmpty())
     }
+
+    @Test
+    fun scannerFlagsUnguardedShouldFoldSearchFilterHeaderIntoListBranching() {
+        val unguardedSearchScreen =
+            """
+            @Composable
+            fun SampleSearchScreen() {
+                BoxWithConstraints {
+                    val foldHeader = shouldFoldSearchFilterHeaderIntoList(maxHeight, currentEffectiveFontScale())
+                    if (foldHeader) {
+                        LazyColumn {
+                            item { SearchHeader() }
+                        }
+                    } else {
+                        Column {
+                            SearchHeader()
+                            LazyColumn { }
+                        }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = ResponsiveTwoPaneMovableScanner.scanFoldableSearchHeaderSource(
+            "SampleSearchScreen.kt",
+            unguardedSearchScreen,
+        )
+        assertFalse("Expected unguarded shouldFoldSearchFilterHeaderIntoList branching to fail guardrail", violations.isEmpty())
+    }
+
+    @Test
+    fun scannerAcceptsMovableFoldableHeaderListForSearchFilterHeader() {
+        val guardedSearchScreen =
+            """
+            @Composable
+            fun GuardedSearchScreen() {
+                BoxWithConstraints {
+                    val foldHeader = shouldFoldSearchFilterHeaderIntoList(maxHeight, currentEffectiveFontScale())
+                    MovableFoldableHeaderList(
+                        foldHeaderIntoList = foldHeader,
+                        headerContent = { SearchHeader() },
+                    ) {
+                        items(entries) { RowItem(it) }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = ResponsiveTwoPaneMovableScanner.scanFoldableSearchHeaderSource(
+            "GuardedSearchScreen.kt",
+            guardedSearchScreen,
+        )
+        assertTrue("Expected MovableFoldableHeaderList usage to satisfy guardrail", violations.isEmpty())
+    }
 }

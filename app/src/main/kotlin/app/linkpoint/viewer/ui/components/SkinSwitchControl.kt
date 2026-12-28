@@ -592,7 +592,7 @@ private fun SkinSwitchIndicatorContent(
                     .clip(resolved.controlTrackShape)
                     .background(trackBg)
                     .border(resolved.controlBorderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
-                    .padding(horizontal = 4.dp, vertical = 3.dp) // guardrail-allow-literal-padding: fixed optical thumb inset inside 48x24dp Art Deco switch track
+                    .padding(horizontal = LocalLinkpointDensity.current.hudChipIconGap, vertical = 3.dp)
                     .testTag("skin_switch_artdeco"),
             ) {
                 Box(
@@ -693,7 +693,7 @@ private fun SkinSwitchIndicatorContent(
                     .clip(resolved.controlTrackShape)
                     .background(trackBg)
                     .border(if (checked) 1.5.dp else resolved.controlBorderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
-                    .padding(horizontal = 4.dp, vertical = 3.dp) // guardrail-allow-literal-padding: fixed optical thumb inset inside 52x28dp M3 Expressive switch track
+                    .padding(horizontal = LocalLinkpointDensity.current.hudChipIconGap, vertical = 3.dp)
                     .testTag("skin_switch_m3_expressive"),
             ) {
                 Box(

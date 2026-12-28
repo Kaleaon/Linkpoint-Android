@@ -349,7 +349,7 @@ class MaterialFetcherCacheTest {
             ): HttpResponse = HttpResponse(405, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = MaterialFetcher(
                 http = http,

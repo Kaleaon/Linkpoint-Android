@@ -112,7 +112,12 @@ internal object ObjectInspectorActions {
         }
         var resetCount = 0
         for (script in scripts) {
-            session.resetScript(targetId, script.itemId)
+            if (!session.resetScript(targetId, script.itemId)) {
+                return ObjectInspectorActionOutcome(
+                    message = context.getString(R.string.core_notice_rlva_edit_restricted),
+                    isError = true,
+                )
+            }
             resetCount++
         }
         return ObjectInspectorActionOutcome(
