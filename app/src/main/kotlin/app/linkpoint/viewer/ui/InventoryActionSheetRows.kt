@@ -3,8 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.NoteAdd
-import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -301,7 +299,7 @@ internal fun InventoryActionFolderCreateRows(
 ) {
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.social_info_new_notecard_here)) },
-        leadingContent = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
+        leadingContent = { Icon(LinkpointIcons.Inventory.NoteAdd, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .audioClickable(role = Role.Button) { onNewNotecard(folderId) }
@@ -343,7 +341,7 @@ internal fun InventoryActionFolderCreateRows(
     )
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.inventory_create_new_body_parts)) },
-        leadingContent = { Icon(Icons.Filled.Face, contentDescription = null) },
+        leadingContent = { Icon(LinkpointIcons.Avatar.Face, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .audioClickable(role = Role.Button) { onNewBodyParts(folderId) }

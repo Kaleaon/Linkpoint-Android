@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddBox
-import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.*
@@ -495,7 +493,7 @@ internal fun InventoryActionBottomSheet(
                                             },
                                         )
                                     },
-                                    leadingContent = { Icon(Icons.Filled.AddBox, contentDescription = null) },
+                                    leadingContent = { Icon(LinkpointIcons.Action.AddBox, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .themedEnabledState(rezEnabled)
@@ -1102,7 +1100,7 @@ internal fun InventoryActionBottomSheet(
                                 )
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_activate_gesture)) },
-                                    leadingContent = { Icon(Icons.Filled.AddCircleOutline, contentDescription = null) },
+                                    leadingContent = { Icon(LinkpointIcons.Action.AddCircleOutline, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .audioClickable(role = Role.Button) {

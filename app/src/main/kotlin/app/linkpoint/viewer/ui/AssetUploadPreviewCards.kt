@@ -21,7 +21,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Transform
-import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -355,7 +354,7 @@ internal fun ColladaToGltfPipelineCard(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(
-                            imageVector = if (diag.isHealthy) LinkpointIcons.Status.CheckCircle else Icons.Filled.WarningAmber,
+                            imageVector = if (diag.isHealthy) LinkpointIcons.Status.CheckCircle else LinkpointIcons.Status.WarningAmber,
                             contentDescription = null,
                             tint = colors.iconTint,
                             modifier = Modifier.size(16.dp),
@@ -1024,7 +1023,7 @@ private fun InlineWarningBanner(message: String) {
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Icon(
-                imageVector = Icons.Filled.WarningAmber,
+                imageVector = LinkpointIcons.Status.WarningAmber,
                 contentDescription = null,
                 tint = colors.iconTint,
                 modifier = Modifier.size(16.dp),

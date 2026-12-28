@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -27,6 +25,7 @@ import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.BuildShapeClipboard
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
 import kotlinx.coroutines.Dispatchers
@@ -608,4 +607,4 @@ internal fun BuildStudioScopedBulkContentPermissionsHost(
 }
 
 internal val BuildStudioPasteIcon
-    get() = Icons.Filled.ContentPaste
+    get() = LinkpointIcons.Action.Paste

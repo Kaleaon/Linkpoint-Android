@@ -1,9 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Landscape
-import androidx.compose.material.icons.filled.People
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.linkpoint.viewer.data.NavigationLayoutSettings
@@ -43,7 +40,7 @@ enum class NavDestination(
         labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_PEOPLE),
         railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_FRIENDS),
         compactShortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_PEOPLE_COMPACT),
-        icon = Icons.Filled.People,
+        icon = LinkpointIcons.Avatar.People,
         isCompactPrimary = true,
         testTagKey = "people",
     ),
@@ -108,7 +105,7 @@ enum class NavDestination(
         label = "Parcel",
         labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_PARCEL),
         railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_PARCEL),
-        icon = Icons.Filled.Landscape,
+        icon = LinkpointIcons.World.ParcelLandscape,
         isCompactPrimary = false,
         testTagKey = "parcel",
     ),
