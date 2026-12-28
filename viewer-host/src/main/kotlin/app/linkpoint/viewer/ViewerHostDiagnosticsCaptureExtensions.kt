@@ -420,14 +420,16 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
         val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
         val _ = offlineOutboxStore.sweepOrphanedStagedBuilds()
     }
+    if (tier != MemoryTrimTier.MODERATE) {
+        meshes.trimMemory(tier)
+        materials.trimMemory(tier)
+        legacyMaterials.trimMemory(tier)
+        sounds.trimMemory(tier)
+        session.settingsAssets.trimMemory(tier)
+        session.scene.trimRecentAvatarAnimations()
+    }
     if (aggressive) {
         terrainTilePipeline.clear()
-        meshes.trimMemory()
-        materials.trimMemory()
-        legacyMaterials.trimMemory()
-        sounds.trimMemory()
-        session.settingsAssets.trimMemory()
-        session.scene.trimRecentAvatarAnimations()
         cancelAppSearchFriendsSync(resetCache = false)
         scope.launch(Dispatchers.IO) {
             appSearchIndexManager.close()

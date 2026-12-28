@@ -5,6 +5,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.BackgroundAssetCacheEngine
+import app.linkpoint.core.env.SettingsAssetFetcher
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
@@ -158,6 +159,7 @@ class MemoryBudgetProfileTest {
                 assertEquals(LegacyMaterialFetcher.DEFAULT_MAX_CACHE_ENTRIES, profile.legacyMaterialCacheEntries)
                 assertEquals(BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES, profile.backgroundPendingWriteBytes)
                 assertEquals(SoundFetcher.DEFAULT_MAX_CACHE_BYTES, profile.soundRawCacheBytes)
+                assertEquals(SettingsAssetFetcher.DEFAULT_MAX_SETTINGS_CACHE_BYTES, profile.settingsAssetCacheBytes)
                 assertEquals(AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES, profile.soundPcmCacheBytes)
                 assertEquals(StreamingCacheController.DEFAULT_MEMORY_CACHE_BYTES, profile.coilMemoryCacheBytes)
                 assertEquals(MemoryBudgetProfile.DEFAULT_MAP_TILE_CACHE_BYTES, profile.mapTileCacheBytes)
@@ -302,6 +304,10 @@ class MemoryBudgetProfileTest {
                     profile.backgroundPendingWriteBytes < BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES,
                 )
                 assertTrue("$label soundRaw must scale down", profile.soundRawCacheBytes < SoundFetcher.DEFAULT_MAX_CACHE_BYTES)
+                assertTrue(
+                    "$label settingsAssetCacheBytes must scale down",
+                    profile.settingsAssetCacheBytes < SettingsAssetFetcher.DEFAULT_MAX_SETTINGS_CACHE_BYTES,
+                )
                 assertTrue("$label soundPcm must scale down", profile.soundPcmCacheBytes < AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES)
                 assertTrue("$label coilMemory must scale down", profile.coilMemoryCacheBytes < StreamingCacheController.DEFAULT_MEMORY_CACHE_BYTES)
                 assertTrue("$label mapTileCache must scale down", profile.mapTileCacheBytes < MemoryBudgetProfile.DEFAULT_MAP_TILE_CACHE_BYTES)
@@ -1005,6 +1011,7 @@ class MemoryBudgetProfileTest {
             constrainedLowRam.legacyMaterialCacheBytes +
             constrainedLowRam.backgroundPendingWriteBytes +
             constrainedLowRam.soundRawCacheBytes +
+            constrainedLowRam.settingsAssetCacheBytes +
             constrainedLowRam.soundPcmCacheBytes +
             constrainedLowRam.coilMemoryCacheBytes +
             constrainedLowRam.mapTileCacheBytes +
@@ -1061,6 +1068,40 @@ class MemoryBudgetProfileTest {
                 profile.localMeshCacheBytes > previousLocalMeshBytes,
             )
             previousLocalMeshBytes = profile.localMeshCacheBytes
+        }
+    }
+
+    @Test
+    fun `settingsAssetCacheBytes scales across all four constrained device classes within 55 percent heap ceiling`() {
+        val constrainedClasses = listOf(
+            ConstrainedDeviceCase(2L * GIB, isLowRam = true, label = "2 GiB low-RAM", expectedEffectiveHeap = 128L * MIB),
+            ConstrainedDeviceCase(2L * GIB, isLowRam = false, label = "2 GiB standard", expectedEffectiveHeap = 192L * MIB),
+            ConstrainedDeviceCase(3L * GIB, isLowRam = false, label = "3 GiB", expectedEffectiveHeap = 256L * MIB),
+            ConstrainedDeviceCase(4L * GIB, isLowRam = false, label = "4 GiB", expectedEffectiveHeap = 384L * MIB),
+        )
+        var previousSettingsBytes = 0L
+        for ((ramBytes, isLowRam, label, expectedEffectiveHeap) in constrainedClasses) {
+            val profile = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = 512L * MIB,
+                totalDeviceRamBytes = ramBytes,
+                vramBudgetMb = 256,
+                isLowRamDevice = isLowRam,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            val maxAllowed = (expectedEffectiveHeap * 55L) / 100L
+            assertTrue(
+                "$label settingsAssetCacheBytes (${profile.settingsAssetCacheBytes}) must be in [512 KiB, 2 MiB)",
+                profile.settingsAssetCacheBytes in (512L * 1024L) until SettingsAssetFetcher.DEFAULT_MAX_SETTINGS_CACHE_BYTES,
+            )
+            assertTrue(
+                "$label settingsAssetCacheBytes must scale monotonically across constrained device classes",
+                profile.settingsAssetCacheBytes > previousSettingsBytes,
+            )
+            assertTrue(
+                "$label totalJvmHeapCacheBytes (${profile.totalJvmHeapCacheBytes}) must stay <= 55% ($maxAllowed) of $expectedEffectiveHeap",
+                profile.totalJvmHeapCacheBytes <= maxAllowed,
+            )
+            previousSettingsBytes = profile.settingsAssetCacheBytes
         }
     }
 

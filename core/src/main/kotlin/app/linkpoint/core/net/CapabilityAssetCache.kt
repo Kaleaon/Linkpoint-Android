@@ -1,5 +1,6 @@
 package app.linkpoint.core.net
 
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
 import app.linkpoint.core.diagnostics.DiagnosticsTrace
@@ -624,24 +625,85 @@ internal class CapabilityAssetCache<T>(
         if (removedAny) bumpCompletionVersion()
     }
 
-    /** Drop completed in-memory entries under OS memory pressure (disk cache retains raw payloads). */
-    fun trimMemory() {
-        // ArrayList(Collection) iterates via hasNext/next; Kotlin toList() on a
-        // size-1 ConcurrentHashMap view calls iterator.next() unchecked and throws
-        // NoSuchElementException when a concurrent clear() removes the sole entry.
-        val snapshot = ArrayList(cache.entries)
-        var removedAny = false
-        for ((id, d) in snapshot) {
-            if (d.isCompletedSuccess() && cache.remove(id, d)) {
-                removedAny = true
+    /**
+     * Drop completed in-memory entries under OS memory pressure (disk cache retains raw payloads).
+     *
+     * Delegates to [MemoryTrimTier.AGGRESSIVE] for backward compatibility.
+     */
+    fun trimMemory() = trimMemory(MemoryTrimTier.AGGRESSIVE)
+
+    /**
+     * Tier-aware in-memory trim (in-flight requests and disk cache payloads are always preserved).
+     *
+     * - [MemoryTrimTier.MODERATE]: no-op.
+     * - [MemoryTrimTier.NORMAL]: evict oldest completed RAM entries down to 50% of [maxCachedBytes]
+     *   while preserving failure cooldown state.
+     * - [MemoryTrimTier.AGGRESSIVE]: evict all completed RAM entries and clear failure cooldowns.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        when (tier) {
+            MemoryTrimTier.MODERATE -> return
+
+            MemoryTrimTier.NORMAL -> {
+                val limit = maxCachedBytes
+                var removedAny = false
+                if (limit >= Long.MAX_VALUE) {
+                    val completed = ArrayList<Map.Entry<UUID, Deferred<Result<T>>>>()
+                    for (entry in ArrayList(cache.entries)) {
+                        if (entry.value.isCompletedSuccess()) {
+                            completed += entry
+                        }
+                    }
+                    val toEvict = completed.size / 2
+                    for (i in 0 until toEvict) {
+                        val (id, d) = completed[i]
+                        if (cache.remove(id, d)) {
+                            removedAny = true
+                        }
+                    }
+                } else {
+                    val targetBytes = limit / 2L
+                    val evicted = ArrayList<UUID>()
+                    synchronized(lruLock) {
+                        if (totalCachedBytes > targetBytes) {
+                            val it = lruBytes.entries.iterator()
+                            while (totalCachedBytes > targetBytes && it.hasNext()) {
+                                val entry = it.next()
+                                totalCachedBytes = (totalCachedBytes - entry.value).coerceAtLeast(0L)
+                                evicted += entry.key
+                                it.remove()
+                            }
+                        }
+                    }
+                    for (victim in evicted) {
+                        val d = cache[victim]
+                        if (d != null && d.isCompletedSuccess() && cache.remove(victim, d)) {
+                            removedAny = true
+                        }
+                    }
+                }
+                if (removedAny) bumpCompletionVersion()
             }
-        }
-        if (removedAny) bumpCompletionVersion()
-        synchronized(lruLock) {
-            lruBytes.clear()
-            totalCachedBytes = 0L
-            failures.clear()
-            transientFailures.clear()
+
+            MemoryTrimTier.AGGRESSIVE -> {
+                // ArrayList(Collection) iterates via hasNext/next; Kotlin toList() on a
+                // size-1 ConcurrentHashMap view calls iterator.next() unchecked and throws
+                // NoSuchElementException when a concurrent clear() removes the sole entry.
+                val snapshot = ArrayList(cache.entries)
+                var removedAny = false
+                for ((id, d) in snapshot) {
+                    if (d.isCompletedSuccess() && cache.remove(id, d)) {
+                        removedAny = true
+                    }
+                }
+                if (removedAny) bumpCompletionVersion()
+                synchronized(lruLock) {
+                    lruBytes.clear()
+                    totalCachedBytes = 0L
+                    failures.clear()
+                    transientFailures.clear()
+                }
+            }
         }
     }
 

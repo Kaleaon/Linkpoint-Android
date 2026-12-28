@@ -6,6 +6,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierThresholds
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.BackgroundAssetCacheEngine
+import app.linkpoint.core.env.SettingsAssetFetcher
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.scene.AnimFetcher
@@ -56,6 +57,7 @@ data class MemoryBudgetProfile(
     val legacyMaterialCacheEntries: Int,
     val backgroundPendingWriteBytes: Long,
     val soundRawCacheBytes: Long,
+    val settingsAssetCacheBytes: Long = SettingsAssetFetcher.DEFAULT_MAX_SETTINGS_CACHE_BYTES,
     // JVM heap audio PCM & UI image caches
     val soundPcmCacheBytes: Long,
     val coilMemoryCacheBytes: Long,
@@ -110,7 +112,7 @@ data class MemoryBudgetProfile(
         get() = legacyMaterialCacheEntries.toLong() * ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES
 
     /**
-     * Sum of all 21 independent JVM-heap-resident caches.
+     * Sum of all 22 independent JVM-heap-resident caches.
      *
      * Note: [sharedRiggedGeometryPoolBytes] is a sub-cap enforced within [sharedGeometryPoolBytes]
      * (`SharedRenderResourcePool.geometryLru`), so it is not double-counted.
@@ -128,6 +130,7 @@ data class MemoryBudgetProfile(
             legacyMaterialCacheBytes +
             backgroundPendingWriteBytes +
             soundRawCacheBytes +
+            settingsAssetCacheBytes +
             soundPcmCacheBytes +
             coilMemoryCacheBytes +
             mapTileCacheBytes +
@@ -261,6 +264,7 @@ data class MemoryBudgetProfile(
                     legacyMaterialCacheEntries = LegacyMaterialFetcher.DEFAULT_MAX_CACHE_ENTRIES,
                     backgroundPendingWriteBytes = BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES,
                     soundRawCacheBytes = SoundFetcher.DEFAULT_MAX_CACHE_BYTES,
+                    settingsAssetCacheBytes = SettingsAssetFetcher.DEFAULT_MAX_SETTINGS_CACHE_BYTES,
                     soundPcmCacheBytes = DEFAULT_SOUND_PCM_CACHE_BYTES,
                     coilMemoryCacheBytes = DEFAULT_COIL_MEMORY_CACHE_BYTES,
                     mapTileCacheBytes = DEFAULT_MAP_TILE_CACHE_BYTES,
@@ -365,6 +369,7 @@ data class MemoryBudgetProfile(
             ).coerceIn(64, LegacyMaterialFetcher.DEFAULT_MAX_CACHE_ENTRIES)
             val backgroundPendingWrite = heapShare(5L, BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES)
             val soundRaw = heapShare(5L, SoundFetcher.DEFAULT_MAX_CACHE_BYTES)
+            val settingsAssets = heapShare(1L, SettingsAssetFetcher.DEFAULT_MAX_SETTINGS_CACHE_BYTES)
             val soundPcm = heapShare(5L, DEFAULT_SOUND_PCM_CACHE_BYTES)
             val coilMem = heapShare(6L, DEFAULT_COIL_MEMORY_CACHE_BYTES)
             val mapTiles = heapShare(3L, DEFAULT_MAP_TILE_CACHE_BYTES)
@@ -522,6 +527,7 @@ data class MemoryBudgetProfile(
                 legacyMaterialCacheEntries = legacyMaterialEntries,
                 backgroundPendingWriteBytes = backgroundPendingWrite,
                 soundRawCacheBytes = soundRaw,
+                settingsAssetCacheBytes = settingsAssets,
                 soundPcmCacheBytes = soundPcm,
                 coilMemoryCacheBytes = coilMem,
                 mapTileCacheBytes = mapTiles,
