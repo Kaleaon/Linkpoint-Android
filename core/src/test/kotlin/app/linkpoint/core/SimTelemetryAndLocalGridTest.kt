@@ -141,6 +141,68 @@ class SimTelemetryAndLocalGridTest {
     }
 
     @Test
+    fun `SimStats UDP packet and ViewerSession parse all seven extended simulator metrics and preserve omitted values`() {
+        val outgoing = Messages.simStats(
+            regionX = 1000L,
+            regionY = 1001L,
+            regionFlags = 0L,
+            objectCapacity = 20_000L,
+            stats = mapOf(
+                SimStatId.SIM_OBJECTS to 4_250f,
+                SimStatId.SIM_ACTIVE_OBJECTS to 312f,
+                SimStatId.SIM_SPARE_MS to 14.3f,
+                SimStatId.SIM_SLEEP_MS to 2.7f,
+                SimStatId.SIM_SCRIPT_IPS to 18_400f,
+                SimStatId.SIM_IN_PPS to 412.5f,
+                SimStatId.SIM_OUT_PPS to 986.2f,
+            ),
+        )
+        val decoded = Messages.parse(outgoing.id, outgoing.body) as Incoming.SimStats
+        assertEquals(4_250f, decoded.stats[SimStatId.SIM_OBJECTS] ?: 0f, 0.001f)
+        assertEquals(312f, decoded.stats[SimStatId.SIM_ACTIVE_OBJECTS] ?: 0f, 0.001f)
+        assertEquals(14.3f, decoded.stats[SimStatId.SIM_SPARE_MS] ?: 0f, 0.001f)
+        assertEquals(2.7f, decoded.stats[SimStatId.SIM_SLEEP_MS] ?: 0f, 0.001f)
+        assertEquals(18_400f, decoded.stats[SimStatId.SIM_SCRIPT_IPS] ?: 0f, 0.001f)
+        assertEquals(412.5f, decoded.stats[SimStatId.SIM_IN_PPS] ?: 0f, 0.001f)
+        assertEquals(986.2f, decoded.stats[SimStatId.SIM_OUT_PPS] ?: 0f, 0.001f)
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(UrlConnectionHttp(), scope)
+            assertTrue(session.onSimStats(decoded.stats, nowMs = 1_000L))
+            val first = session.simTelemetry.value
+            assertEquals(4_250, first.simObjects)
+            assertEquals(312, first.activeObjects)
+            assertEquals(14.3f, first.spareTimeMs ?: 0f, 0.01f)
+            assertEquals(2.7f, first.sleepTimeMs ?: 0f, 0.01f)
+            assertEquals(18_400f, first.scriptIps ?: 0f, 0.1f)
+            assertEquals(412.5f, first.inPps ?: 0f, 0.01f)
+            assertEquals(986.2f, first.outPps ?: 0f, 0.01f)
+
+            // Partial packet updates only SIM_OBJECTS and SIM_OUT_PPS while preserving all other fields
+            assertTrue(
+                session.onSimStats(
+                    mapOf(
+                        SimStatId.SIM_OBJECTS to 4_310f,
+                        SimStatId.SIM_OUT_PPS to 1_024.0f,
+                    ),
+                    nowMs = 2_000L,
+                ),
+            )
+            val second = session.simTelemetry.value
+            assertEquals(4_310, second.simObjects)
+            assertEquals(312, second.activeObjects)
+            assertEquals(14.3f, second.spareTimeMs ?: 0f, 0.01f)
+            assertEquals(2.7f, second.sleepTimeMs ?: 0f, 0.01f)
+            assertEquals(18_400f, second.scriptIps ?: 0f, 0.1f)
+            assertEquals(412.5f, second.inPps ?: 0f, 0.01f)
+            assertEquals(1_024.0f, second.outPps ?: 0f, 0.01f)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun `ViewerSession throttles SimTelemetry updates to at most once per second`() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {

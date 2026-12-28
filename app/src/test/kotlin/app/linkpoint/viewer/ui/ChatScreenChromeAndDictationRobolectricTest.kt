@@ -7,6 +7,7 @@ import android.content.pm.ServiceInfo
 import android.speech.RecognitionService
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -15,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -62,6 +64,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import java.util.UUID
 
@@ -406,6 +409,7 @@ class ChatScreenChromeAndDictationRobolectricTest {
         host.chatDrafts.clear(ChatDraftKey.Local)
         host.setAutoSendDictatedChat(false)
         host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+        RuntimeEnvironment.setQualifiers("w720dp-h800dp")
 
         var hooks by androidx.compose.runtime.mutableStateOf(
             ComposerDictationTestHooks(
@@ -530,10 +534,11 @@ class ChatScreenChromeAndDictationRobolectricTest {
         val host = app.host
         host.chatDrafts.clear(ChatDraftKey.Local)
         host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+        RuntimeEnvironment.setQualifiers("w720dp-h800dp")
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                Box(Modifier.width(411.dp).fillMaxSize()) {
+                Box(Modifier.width(720.dp).fillMaxSize()) {
                     ChatScreen(host)
                 }
             }
@@ -717,6 +722,7 @@ class ChatScreenChromeAndDictationRobolectricTest {
         )
         val capturedSounds = mutableListOf<UiInteractionSound>()
         host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+        RuntimeEnvironment.setQualifiers("w720dp-h800dp")
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -759,6 +765,7 @@ class ChatScreenChromeAndDictationRobolectricTest {
         val host = app.host
         val capturedSounds = mutableListOf<UiInteractionSound>()
         var compactLayout by mutableStateOf(false)
+        RuntimeEnvironment.setQualifiers("w600dp-h800dp")
 
         composeRule.setContent {
             val focusRequester = remember { FocusRequester() }
@@ -800,5 +807,145 @@ class ChatScreenChromeAndDictationRobolectricTest {
             emptyList<UiInteractionSound>(),
             capturedSounds,
         )
+    }
+
+    @Test
+    fun worldChatBarDictateWithLongClickStaysSilentAndExposesCustomAccessibilityAction() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val shadowPm = Shadows.shadowOf(app.packageManager)
+        val serviceInfo = ServiceInfo().apply {
+            packageName = app.packageName
+            name = "app.linkpoint.viewer.FakeRecognitionService"
+        }
+        shadowPm.addOrUpdateService(serviceInfo)
+        shadowPm.addIntentFilterForService(
+            ComponentName(serviceInfo.packageName, serviceInfo.name),
+            IntentFilter(RecognitionService.SERVICE_INTERFACE),
+        )
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var voicePaletteOpened = 0
+        RuntimeEnvironment.setQualifiers("w600dp-h800dp")
+
+        composeRule.setContent {
+            val focusRequester = remember { FocusRequester() }
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    WorldChatBar(
+                        host = app.host,
+                        focusRequester = focusRequester,
+                        onOpenFullChat = {},
+                        compactLayout = false,
+                        onOpenCommandPaletteVoice = { voicePaletteOpened++ },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        val dictateNode = composeRule.onNodeWithTag("world_chat_dictate").assertIsDisplayed()
+        val _ = dictateNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Tapping world_chat_dictate with long-click enabled must stay silent",
+            emptyList<UiInteractionSound>(),
+            capturedSounds,
+        )
+
+        val expectedLongClickLabel = app.getString(R.string.world_command_palette_voice_cd)
+        val customActions = dictateNode.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        val voiceCommandAction = customActions.firstOrNull { it.label == expectedLongClickLabel }
+        assertTrue(
+            "world_chat_dictate must expose TalkBack custom action '$expectedLongClickLabel'",
+            voiceCommandAction != null,
+        )
+        composeRule.runOnUiThread {
+            assertTrue(voiceCommandAction!!.action())
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, voicePaletteOpened)
+        assertEquals(
+            "Invoking world_chat_dictate long-click custom action must stay silent",
+            emptyList<UiInteractionSound>(),
+            capturedSounds,
+        )
+    }
+
+    @Test
+    fun imInboxFoldsChromeHeaderFilterAndEmptyStateInCompactLandscapeImeViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.randomUUID()
+        val peers = (1..6).map { index -> UUID.randomUUID() to "Resident $index" }
+
+        setSessionSelfId(host.session, selfId)
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setVoiceState(host.session.voice, VoiceSessionState.IDLE)
+        setSessionFlow(
+            host.session,
+            "_chat",
+            peers.mapIndexed { idx, (peerId, name) ->
+                ChatEntry(
+                    id = idx + 1L,
+                    kind = ChatKind.IM,
+                    fromId = peerId,
+                    fromName = name,
+                    text = "Hello from $name",
+                    sessionId = Messages.imSessionId(selfId, peerId),
+                    outgoing = false,
+                    timestampMs = 1_000L + idx * 100L,
+                )
+            },
+        )
+        host.chatNavigationState.clearActiveImOrConference()
+        host.chatNavigationState.setImInboxSearchQuery("")
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.size(width = 640.dp, height = 240.dp)) {
+                    ChatScreen(host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Top chrome, Direct Messages header, and filter bar start at top of the folded IM LazyColumn.
+        val _ = composeRule.onNodeWithTag("im_inbox_list").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("chat_chrome_more_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("im_inbox_new_message_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("im_inbox_list")
+            .performScrollToNode(hasTestTag("im_inbox_search_input"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("im_inbox_search_input").assertIsDisplayed()
+
+        // Scrolling down exposes the oldest IM thread and scrolls folded chrome/filter bar away.
+        val oldestPeerId = peers.first().first
+        val _ = composeRule.onNodeWithTag("im_inbox_list")
+            .performScrollToNode(hasTestTag("im_thread_row_$oldestPeerId"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("im_thread_row_$oldestPeerId").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_chrome_more_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("im_inbox_search_input").assertDoesNotExist()
+
+        // Scroll back to filter bar, enter unmatched query, verify empty filter state renders inside LazyColumn and can be cleared.
+        val _ = composeRule.onNodeWithTag("im_inbox_list")
+            .performScrollToNode(hasTestTag("im_inbox_search_input"))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("im_inbox_search_input").performTextReplacement("zzzz_no_matching_resident")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("im_inbox_list")
+            .performScrollToNode(hasTestTag("im_inbox_empty_filter_state"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("im_inbox_empty_filter_state").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("im_inbox_list")
+            .performScrollToNode(hasTestTag("im_inbox_search_clear"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("im_inbox_search_clear").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("im_inbox_empty_filter_state").assertDoesNotExist()
     }
 }

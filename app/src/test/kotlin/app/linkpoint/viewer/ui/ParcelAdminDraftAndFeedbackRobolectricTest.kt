@@ -4,16 +4,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
@@ -771,9 +774,15 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
         // Switch to Terraform tab and Terraform Brush mode
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "terraform")
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("parcel_land_mode_terraform").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("parcel_land_mode_terraform")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("parcel_terraform_undo").fetchSemanticsNodes().isNotEmpty()
+        }
         val undoBtn = composeRule.onNodeWithTag("parcel_terraform_undo")
         val _ = undoBtn.performScrollTo().assertIsDisplayed().assertIsEnabled()
         assertTrue("Undo terrain button must be >= 48dp", undoBtn.getUnclippedBoundsInRoot().height >= 48.dp)
@@ -808,11 +817,17 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_terraform_undo").performScrollTo().assertIsNotEnabled()
 
-        // Disconnected manager also disables Undo button
-        emitParcel(app.host.session, parcel)
-        configureSession(app.host.session, ConnectionState.DISCONNECTED, selfId = ownerId, parcel = parcel)
+        // Retain the selected parcel while reconnecting, then verify terminal disconnect resets the view.
+        configureSession(app.host.session, ConnectionState.RECONNECTING, selfId = ownerId, parcel = parcel, sessionId = expectedSessionId)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_terraform_undo").performScrollTo().assertIsNotEnabled()
+
+        configureSession(app.host.session, ConnectionState.DISCONNECTED, selfId = ownerId, parcel = parcel)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            app.host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_PARCEL] == "general"
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_terraform_undo").assertDoesNotExist()
     }
 
     @Test
@@ -828,7 +843,10 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
 
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "terraform")
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("parcel_land_mode_terraform").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("parcel_land_mode_terraform")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 
         // Drop the underlying circuit while UI still reflects connected state to simulate a race
@@ -836,6 +854,9 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
         circuitField.isAccessible = true
         circuitField.set(app.host.session, null)
 
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("parcel_terraform_undo").fetchSemanticsNodes().isNotEmpty()
+        }
         val _ = composeRule.onNodeWithTag("parcel_terraform_undo").performScrollTo().performClick()
         composeRule.waitForIdle()
 

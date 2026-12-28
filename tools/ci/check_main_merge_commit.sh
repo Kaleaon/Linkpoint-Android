@@ -26,6 +26,7 @@
 #   CHECK_MAIN_MERGE_DEEPEN_MAX_STEPS   Max shallow --deepen iterations (default: 10)
 #   CHECK_MAIN_MERGE_GIT_REMOTE         Git remote name used for shallow deepening (default: origin)
 #   CHECK_MAIN_MERGE_FALLBACK_LOOKBACK  First-parent commit window when checkpoint API fails and before is empty (default: 10)
+#   CHECK_MAIN_MERGE_HISTORICAL_AUDIT_LIMIT Max single-parent commits reported in non-blocking historical push audits (default: 25)
 
 set -euo pipefail
 
@@ -403,13 +404,20 @@ if token:
 retryable_statuses = {408, 429, 500, 502, 503, 504}
 
 
-def query_latest_checkpoint(event_name: str) -> tuple[str | None, str, int, str | None]:
-    """Query latest successful run for an event. Returns (sha, created_at, run_id_int, error)."""
+def query_latest_checkpoint(event_name: str) -> tuple[str | None, str, int, str, str | None]:
+    """Query latest evaluated run for an event. Returns (sha, created_at, run_id_int, conclusion, error)."""
+    if event_name == "push":
+        query_status = "completed"
+        accepted_conclusions = {"success", "failure"}
+    else:
+        query_status = "success"
+        accepted_conclusions = {"success"}
+
     query = urllib.parse.urlencode(
         {
             "branch": target_branch,
             "event": event_name,
-            "status": "success",
+            "status": query_status,
             "per_page": "20",
         }
     )
@@ -436,8 +444,9 @@ def query_latest_checkpoint(event_name: str) -> tuple[str | None, str, int, str 
                 run_id = str(run.get("id", "")).strip()
                 if current_run_id and run_id == current_run_id:
                     continue
-                conclusion = str(run.get("conclusion", "")).strip()
-                if conclusion and conclusion != "success":
+                raw_conclusion = run.get("conclusion")
+                conclusion = raw_conclusion.strip().lower() if isinstance(raw_conclusion, str) else ""
+                if conclusion not in accepted_conclusions:
                     continue
                 head_branch = str(run.get("head_branch", "")).strip()
                 if head_branch and head_branch != target_branch:
@@ -452,9 +461,9 @@ def query_latest_checkpoint(event_name: str) -> tuple[str | None, str, int, str 
                         run_id_int = int(run_id) if run_id else 0
                     except ValueError:
                         run_id_int = 0
-                    return head_sha, created_at, run_id_int, None
+                    return head_sha, created_at, run_id_int, conclusion, None
 
-            return None, "", 0, None
+            return None, "", 0, "", None
         except urllib.error.HTTPError as exc:
             body_snippet = ""
             try:
@@ -480,37 +489,34 @@ def query_latest_checkpoint(event_name: str) -> tuple[str | None, str, int, str 
                 continue
             break
 
-    return None, "", 0, (last_error or "unknown error")
+    return None, "", 0, "", (last_error or "unknown error")
 
 
-candidates: list[tuple[str, int, str]] = []
+candidates: list[tuple[str, int, str, str, str]] = []
 errors: list[str] = []
 for ev in ("push", "workflow_dispatch"):
-    sha, created_at, run_id_int, err = query_latest_checkpoint(ev)
+    sha, created_at, run_id_int, conclusion, err = query_latest_checkpoint(ev)
     if err is not None:
         errors.append(f"{ev}: {err}")
     elif sha is not None:
-        candidates.append((created_at, run_id_int, sha))
+        candidates.append((created_at, run_id_int, ev, conclusion, sha))
 
 if candidates:
     # Sort newest-first by (created_at, run_id) so git ancestry comparison sees newest first.
     candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
-    seen: set[str] = set()
-    for _created_at, _run_id_int, sha in candidates:
-        if sha not in seen:
-            seen.add(sha)
-            print(sha)
+    for _created_at, _run_id_int, ev, conclusion, sha in candidates:
+        print(f"{ev}\t{conclusion}\t{sha}")
     sys.exit(0)
 
 if errors:
     msg = (
-        f"Failed to query last successful '{workflow_id}' run on '{target_branch}' "
+        f"Failed to query last evaluated '{workflow_id}' run on '{target_branch}' "
         f"({'; '.join(errors)}); falling back to GITHUB_EVENT_BEFORE or bounded lookback."
     )
     print(f"check_main_merge_commit warning: {msg}", file=sys.stderr)
     sys.exit(2)
 
-# Successful response with no prior successful push or workflow_dispatch run.
+# Successful response with no prior evaluated push or successful workflow_dispatch run.
 sys.exit(3)
 PY
 }
@@ -717,6 +723,7 @@ ensure_baseline_commit_present() {
 }
 
 CHECKPOINT_API_FAILED=false
+WORKFLOW_DISPATCH_AUDITED_SHA=""
 if [ -n "$CHECKPOINT_WORKFLOW" ]; then
     if [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ]; then
         echo "[check_main_merge_commit] workflow_dispatch event detected; skipping checkpoint lookup and falling back to GITHUB_EVENT_BEFORE."
@@ -724,42 +731,72 @@ if [ -n "$CHECKPOINT_WORKFLOW" ]; then
         checkpoint_rc=0
         checkpoint_output="$(resolve_checkpoint_sha "$CHECKPOINT_WORKFLOW")" || checkpoint_rc=$?
         if [ "$checkpoint_rc" -eq 0 ] && [ -n "$checkpoint_output" ]; then
+            CHECKPOINT_EVENTS=()
+            CHECKPOINT_CONCLUSIONS=()
             CHECKPOINT_CANDIDATES=()
-            while IFS= read -r line; do
-                [ -n "$line" ] && CHECKPOINT_CANDIDATES+=("$line")
+            while IFS=$'\t' read -r ev concl sha; do
+                if [ -n "$sha" ]; then
+                    CHECKPOINT_EVENTS+=("$ev")
+                    CHECKPOINT_CONCLUSIONS+=("$concl")
+                    CHECKPOINT_CANDIDATES+=("$sha")
+                    if [ "$ev" = "workflow_dispatch" ] && [ "$concl" = "success" ] && [ -z "$WORKFLOW_DISPATCH_AUDITED_SHA" ]; then
+                        WORKFLOW_DISPATCH_AUDITED_SHA="$sha"
+                    fi
+                fi
             done <<< "$checkpoint_output"
 
             checkpoint_sha="${CHECKPOINT_CANDIDATES[0]}"
+            checkpoint_conclusion="${CHECKPOINT_CONCLUSIONS[0]}"
             if [ "${#CHECKPOINT_CANDIDATES[@]}" -gt 1 ]; then
                 cand_a="${CHECKPOINT_CANDIDATES[0]}"
+                concl_a="${CHECKPOINT_CONCLUSIONS[0]}"
                 cand_b="${CHECKPOINT_CANDIDATES[1]}"
-                rc_a=0
-                try_ensure_commit_present "$cand_a" "$TARGET_SHA" || rc_a=$?
-                rc_b=0
-                try_ensure_commit_present "$cand_b" "$TARGET_SHA" || rc_b=$?
-
-                if [ "$rc_a" -eq 0 ] && [ "$rc_b" -eq 0 ]; then
-                    if git merge-base --is-ancestor "$cand_a" "$cand_b" 2>/dev/null; then
-                        checkpoint_sha="$cand_b"
-                    elif git merge-base --is-ancestor "$cand_b" "$cand_a" 2>/dev/null; then
-                        checkpoint_sha="$cand_a"
-                    else
-                        checkpoint_sha="$cand_a"
-                    fi
-                elif [ "$rc_a" -eq 0 ]; then
+                concl_b="${CHECKPOINT_CONCLUSIONS[1]}"
+                if [ "$cand_a" = "$cand_b" ]; then
                     checkpoint_sha="$cand_a"
-                elif [ "$rc_b" -eq 0 ]; then
-                    checkpoint_sha="$cand_b"
+                    if [ "$concl_a" = "success" ] || [ "$concl_b" = "success" ]; then
+                        checkpoint_conclusion="success"
+                    else
+                        checkpoint_conclusion="$concl_a"
+                    fi
+                else
+                    rc_a=0
+                    try_ensure_commit_present "$cand_a" "$TARGET_SHA" || rc_a=$?
+                    rc_b=0
+                    try_ensure_commit_present "$cand_b" "$TARGET_SHA" || rc_b=$?
+
+                    if [ "$rc_a" -eq 0 ] && [ "$rc_b" -eq 0 ]; then
+                        if git merge-base --is-ancestor "$cand_a" "$cand_b" 2>/dev/null; then
+                            checkpoint_sha="$cand_b"
+                            checkpoint_conclusion="$concl_b"
+                        elif git merge-base --is-ancestor "$cand_b" "$cand_a" 2>/dev/null; then
+                            checkpoint_sha="$cand_a"
+                            checkpoint_conclusion="$concl_a"
+                        else
+                            checkpoint_sha="$cand_a"
+                            checkpoint_conclusion="$concl_a"
+                        fi
+                    elif [ "$rc_a" -eq 0 ]; then
+                        checkpoint_sha="$cand_a"
+                        checkpoint_conclusion="$concl_a"
+                    elif [ "$rc_b" -eq 0 ]; then
+                        checkpoint_sha="$cand_b"
+                        checkpoint_conclusion="$concl_b"
+                    fi
                 fi
             fi
 
-            echo "[check_main_merge_commit] Resolved last successful '${CHECKPOINT_WORKFLOW}' checkpoint SHA: ${checkpoint_sha}."
+            if [ "$checkpoint_conclusion" = "success" ]; then
+                echo "[check_main_merge_commit] Resolved last successful '${CHECKPOINT_WORKFLOW}' checkpoint SHA: ${checkpoint_sha}."
+            else
+                echo "[check_main_merge_commit] Resolved last evaluated '${CHECKPOINT_WORKFLOW}' checkpoint SHA: ${checkpoint_sha} (conclusion: ${checkpoint_conclusion})."
+            fi
             BEFORE_SHA="$checkpoint_sha"
         elif [ "$checkpoint_rc" -eq 3 ]; then
             echo "[check_main_merge_commit] No prior successful push run found for '${CHECKPOINT_WORKFLOW}'; falling back to GITHUB_EVENT_BEFORE."
         else
             CHECKPOINT_API_FAILED=true
-            echo "::warning title=Guardrail checkpoint lookup failed::Could not resolve last successful '${CHECKPOINT_WORKFLOW}' run; falling back to GITHUB_EVENT_BEFORE or bounded lookback."
+            echo "::warning title=Guardrail checkpoint lookup failed::Could not resolve last evaluated '${CHECKPOINT_WORKFLOW}' run; falling back to GITHUB_EVENT_BEFORE or bounded lookback."
         fi
     fi
 fi
@@ -788,6 +825,9 @@ if [ -z "$BASELINE_SHA" ]; then
         load_baseline_from_file
     fi
 fi
+
+AUDITED_BASELINE_SHA="$BASELINE_SHA"
+AUDITED_BASELINE_SOURCE="$BASELINE_SOURCE"
 
 if [ -n "$BASELINE_SHA" ]; then
     if [ "$EXPLICIT_BASELINE" = false ] && [ "$BEFORE_VALIDATED" = true ] && ! git cat-file -e "${BASELINE_SHA}^{commit}" 2>/dev/null; then
@@ -889,3 +929,196 @@ fi
 for commit_sha in "${COMMITS[@]}"; do
     check_commit "$commit_sha"
 done
+
+emit_historical_direct_push_audit() {
+    if [ "${GITHUB_EVENT_NAME:-}" != "push" ]; then
+        return 0
+    fi
+    if [ -z "$BEFORE_SHA" ] || [ "$BEFORE_SHA" = "$ZERO_SHA" ]; then
+        return 0
+    fi
+
+    local eval_sha
+    eval_sha="$(git rev-parse --verify "${BEFORE_SHA}^{commit}" 2>/dev/null || true)"
+    if [ -z "$eval_sha" ]; then
+        return 0
+    fi
+
+    local baseline_cand="$AUDITED_BASELINE_SHA"
+    local baseline_cand_source="$AUDITED_BASELINE_SOURCE"
+    local dispatch_cand="$WORKFLOW_DISPATCH_AUDITED_SHA"
+    local baseline_local=false
+    local dispatch_local=false
+
+    if [ -n "$baseline_cand" ] && [ "$baseline_cand" != "$ZERO_SHA" ]; then
+        if git cat-file -e "${baseline_cand}^{commit}" 2>/dev/null && git merge-base --is-ancestor "$baseline_cand" "$TARGET_SHA" 2>/dev/null; then
+            baseline_cand="$(git rev-parse --verify "${baseline_cand}^{commit}" 2>/dev/null || echo "$baseline_cand")"
+            baseline_local=true
+        fi
+    else
+        baseline_cand=""
+    fi
+
+    if [ -n "$dispatch_cand" ] && [ "$dispatch_cand" != "$ZERO_SHA" ]; then
+        if git cat-file -e "${dispatch_cand}^{commit}" 2>/dev/null && git merge-base --is-ancestor "$dispatch_cand" "$TARGET_SHA" 2>/dev/null; then
+            dispatch_cand="$(git rev-parse --verify "${dispatch_cand}^{commit}" 2>/dev/null || echo "$dispatch_cand")"
+            dispatch_local=true
+        fi
+    else
+        dispatch_cand=""
+    fi
+
+    local anchor_sha=""
+    local anchor_source=""
+    local anchor_local=false
+
+    if [ -n "$baseline_cand" ] && [ -n "$dispatch_cand" ]; then
+        if [ "$baseline_local" = true ] && [ "$dispatch_local" = true ]; then
+            if [ "$baseline_cand" = "$dispatch_cand" ]; then
+                anchor_sha="$dispatch_cand"
+                anchor_source="workflow_dispatch"
+                anchor_local=true
+            elif git merge-base --is-ancestor "$baseline_cand" "$dispatch_cand" 2>/dev/null; then
+                anchor_sha="$dispatch_cand"
+                anchor_source="workflow_dispatch"
+                anchor_local=true
+            elif git merge-base --is-ancestor "$dispatch_cand" "$baseline_cand" 2>/dev/null; then
+                anchor_sha="$baseline_cand"
+                anchor_source="${baseline_cand_source:-baseline}"
+                anchor_local=true
+            else
+                local base_dist disp_dist
+                base_dist="$(git rev-list --count --first-parent "${baseline_cand}..${TARGET_SHA}" 2>/dev/null || echo 999999)"
+                disp_dist="$(git rev-list --count --first-parent "${dispatch_cand}..${TARGET_SHA}" 2>/dev/null || echo 999999)"
+                if [ "$disp_dist" -le "$base_dist" ]; then
+                    anchor_sha="$dispatch_cand"
+                    anchor_source="workflow_dispatch"
+                else
+                    anchor_sha="$baseline_cand"
+                    anchor_source="${baseline_cand_source:-baseline}"
+                fi
+                anchor_local=true
+            fi
+        elif [ "$dispatch_local" = true ]; then
+            anchor_sha="$dispatch_cand"
+            anchor_source="workflow_dispatch"
+            anchor_local=true
+        elif [ "$baseline_local" = true ]; then
+            anchor_sha="$baseline_cand"
+            anchor_source="${baseline_cand_source:-baseline}"
+            anchor_local=true
+        else
+            anchor_sha="$dispatch_cand"
+            anchor_source="workflow_dispatch"
+            anchor_local=false
+        fi
+    elif [ -n "$dispatch_cand" ]; then
+        anchor_sha="$dispatch_cand"
+        anchor_source="workflow_dispatch"
+        anchor_local="$dispatch_local"
+    elif [ -n "$baseline_cand" ]; then
+        anchor_sha="$baseline_cand"
+        anchor_source="${baseline_cand_source:-baseline}"
+        anchor_local="$baseline_local"
+    else
+        return 0
+    fi
+
+    local audit_limit="${CHECK_MAIN_MERGE_HISTORICAL_AUDIT_LIMIT:-25}"
+    if ! [[ "$audit_limit" =~ ^[1-9][0-9]*$ ]]; then
+        audit_limit=25
+    fi
+
+    local total_count=0
+    local sampled_commits=""
+    local range_desc=""
+    if [ "$anchor_local" = true ]; then
+        if [ "$anchor_sha" = "$eval_sha" ]; then
+            return 0
+        fi
+        if ! git merge-base --is-ancestor "$anchor_sha" "$eval_sha" 2>/dev/null; then
+            return 0
+        fi
+        total_count="$(git rev-list --count --first-parent --min-parents=1 --max-parents=1 "${anchor_sha}..${eval_sha}" 2>/dev/null || echo 0)"
+        if [ "$total_count" -le 0 ]; then
+            return 0
+        fi
+        sampled_commits="$(git rev-list --first-parent --min-parents=1 --max-parents=1 -n "$audit_limit" "${anchor_sha}..${eval_sha}" 2>/dev/null || true)"
+        range_desc="${anchor_sha}..${eval_sha}"
+    else
+        local is_shallow
+        is_shallow="$(git rev-parse --is-shallow-repository 2>/dev/null || echo false)"
+        if [ "$is_shallow" != "true" ]; then
+            return 0
+        fi
+        total_count="$(git rev-list --count --first-parent --min-parents=1 --max-parents=1 "${eval_sha}" 2>/dev/null || echo 0)"
+        if [ "$total_count" -le 0 ]; then
+            return 0
+        fi
+        sampled_commits="$(git rev-list --first-parent --min-parents=1 --max-parents=1 -n "$audit_limit" "${eval_sha}" 2>/dev/null || true)"
+        range_desc="<shallow-boundary>..${eval_sha} (audited anchor ${anchor_sha} outside shallow clone depth)"
+    fi
+
+    if [ -z "$sampled_commits" ]; then
+        return 0
+    fi
+
+    local sample_short_shas=""
+    local shown_count=0
+    local table_rows=""
+    while IFS= read -r sha; do
+        [ -z "$sha" ] && continue
+        shown_count=$((shown_count + 1))
+        local short_sha
+        short_sha="${sha:0:10}"
+        if [ "$shown_count" -le 5 ]; then
+            if [ -n "$sample_short_shas" ]; then
+                sample_short_shas="${sample_short_shas}, ${short_sha}"
+            else
+                sample_short_shas="${short_sha}"
+            fi
+        fi
+        local subject
+        subject="$(git log -1 --pretty=format:%s "$sha" 2>/dev/null || true)"
+        subject="${subject//$'\r'/ }"
+        subject="${subject//$'\n'/ }"
+        local md_subject="${subject//|/\\|}"
+        table_rows="${table_rows}| \`${short_sha}\` | ${md_subject} |"$'\n'
+    done <<< "$sampled_commits"
+
+    local extra_note=""
+    if [ "$total_count" -gt "$shown_count" ]; then
+        extra_note=" (showing newest ${shown_count} of ${total_count})"
+    fi
+
+    local warning_msg
+    warning_msg="Found ${total_count} single-parent commit(s) in unacknowledged historical range ${range_desc}${extra_note}, including: ${sample_short_shas}. This warning is non-blocking for valid PR merges. Acknowledge via Main Push Guardrail workflow_dispatch (baseline_sha=${eval_sha} + acknowledgment_reason) or update .github/main-push-guardrail-baseline.json via PR."
+    warning_msg="${warning_msg//%/%25}"
+    warning_msg="${warning_msg//$'\r'/%0D}"
+    warning_msg="${warning_msg//$'\n'/%0A}"
+    echo "::warning title=Unacknowledged historical direct pushes on main::${warning_msg}"
+
+    if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+        {
+            echo "### Main Push Guardrail — Unacknowledged Historical Direct Pushes (Non-Blocking Audit)"
+            echo ""
+            echo "- **Audited anchor:** \`${anchor_sha}\` (${anchor_source})"
+            echo "- **Evaluated checkpoint:** \`${eval_sha}\`"
+            echo "- **Single-parent commits in older range:** ${total_count}${extra_note}"
+            echo ""
+            echo "| Commit | Subject |"
+            echo "| --- | --- |"
+            printf '%s' "$table_rows"
+            if [ "$total_count" -gt "$shown_count" ]; then
+                echo ""
+                echo "_$((total_count - shown_count)) additional single-parent commit(s) omitted (report capped at ${audit_limit})._"
+            fi
+            echo ""
+            echo "**How to acknowledge:**"
+            echo "1. Run the **Main Push Guardrail** workflow via \`workflow_dispatch\` with \`baseline_sha=${eval_sha}\` and a non-empty \`acknowledgment_reason\`, **or**"
+            echo "2. Open a pull request updating \`.github/main-push-guardrail-baseline.json\` with \`\"baseline_sha\": \"${eval_sha}\"\` and an audit \`reason\`."
+        } >> "${GITHUB_STEP_SUMMARY}"
+    fi
+}
+
+emit_historical_direct_push_audit

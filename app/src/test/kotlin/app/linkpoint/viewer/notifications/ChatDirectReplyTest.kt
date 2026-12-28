@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Build
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.OutboundChatFlushReport
 import app.linkpoint.core.OutboundChatQueue
 import app.linkpoint.core.OutboundChatTarget
@@ -70,7 +71,11 @@ private class DirectReplyRecordingPoster : BackgroundNotificationPoster {
 
     override fun ensureChannelsRegistered() = Unit
 
-    override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
+    override fun postConversation(
+        snapshot: UnreadConversationSnapshot,
+        onlyAlertOnce: Boolean,
+        silent: Boolean,
+    ) {
         postedConversations[snapshot.notificationId] = snapshot
         postedOnlyAlertOnce += snapshot.notificationId to onlyAlertOnce
     }
@@ -114,11 +119,7 @@ private class DirectReplyRecordingPoster : BackgroundNotificationPoster {
 
 class ChatDirectReplyTest {
 
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     // --- 1. RemoteInput Extraction & Extras Round-Trip ---
 
@@ -743,7 +744,7 @@ class ChatDirectReplyTest {
         )
 
         val receiverSource =
-            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/notifications/ChatDirectReplyReceiver.kt").readText()
+            KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer.notifications")
         assertTrue(receiverSource.contains("""const val KEY_TEXT_REPLY = "key_direct_reply_text""""))
         assertTrue(receiverSource.contains("RemoteInput.Builder(KEY_TEXT_REPLY)"))
         assertTrue(receiverSource.contains("NotificationCompat.Action.SEMANTIC_ACTION_REPLY"))
@@ -755,8 +756,7 @@ class ChatDirectReplyTest {
         assertTrue(receiverSource.contains("markGroupChatRead("))
 
         val managerSource =
-            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt")
-                .readText()
+            KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
         assertTrue(managerSource.contains("ChatDirectReply.buildReplyAction"))
         assertTrue(managerSource.contains("NotificationCompat.MessagingStyle"))
         assertTrue(managerSource.contains("reconnect = true"))
@@ -1755,7 +1755,11 @@ class ChatDirectReplyReconnectBehaviorTest {
         val poster = object : BackgroundNotificationPoster {
             override fun ensureChannelsRegistered() = Unit
 
-            override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
+            override fun postConversation(
+                snapshot: UnreadConversationSnapshot,
+                onlyAlertOnce: Boolean,
+                silent: Boolean,
+            ) {
                 val _ = events.add("postConversation:${snapshot.notificationId}")
                 val _ = activeCards.put(snapshot.notificationId, "conversation:${snapshot.latestLine}")
             }

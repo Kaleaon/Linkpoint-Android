@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world
 
+import kotlinx.coroutines.CancellationException
+
 /**
  * Coordinates Filament `SwapChain` creation, bounded-flush teardown, and deferred reclamation
  * so `SurfaceHolder.Callback.surfaceDestroyed` never blocks the Android main thread past the
@@ -30,6 +32,7 @@ class SwapChainLifecycleCoordinator<T : Any>(
     private val surfaceDestroyFlushTimeoutNanos: Long = DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
     private val probeFlushTimeoutNanos: Long = DEFAULT_PROBE_FLUSH_TIMEOUT_NS,
     private val retryDelayMs: Long = DEFAULT_RETRY_DELAY_MS,
+    private val onCreateFailure: (Throwable) -> Unit = {},
 ) {
     var windowSwapChain: T? = null
         private set
@@ -58,6 +61,9 @@ class SwapChainLifecycleCoordinator<T : Any>(
     val hasPendingExternalCreate: Boolean
         get() = pendingExternalCreate != null
 
+    /** A resize may update dimensions for an active or genuinely queued external target. */
+    internal fun canAcceptExternalViewport(surfaceValid: Boolean, width: Int, height: Int): Boolean = surfaceValid && width > 0 && height > 0 && (externalSwapChain != null || hasPendingExternalCreate)
+
     val hasAnySwapChain: Boolean
         get() = windowSwapChain != null ||
             externalSwapChain != null ||
@@ -76,10 +82,11 @@ class SwapChainLifecycleCoordinator<T : Any>(
      * window) SwapChain with bounded flush waits, opportunistically drains pending destructions,
      * and creates the new window SwapChain.
      *
-     * When replacing an active [windowSwapChain] in place (or coalescing onto an already-pending
-     * replacement), creation is deferred until prior teardown destroys and flushes on the backend
-     * so two producers are never connected to the same live `ANativeWindow`. Returns `null` when
-     * creation is deferred or when [createWindowSwapChain] declines creation.
+     * When replacing an active [windowSwapChain] in place, coalescing onto an already-pending
+     * replacement, or when prior teardown is still pending ([hasPendingDestroy]), creation is
+     * deferred until prior teardown destroys and flushes on the backend so two producers are never
+     * connected to the same live `ANativeWindow`. Returns `null` when creation is deferred or when
+     * [createWindowSwapChain] declines creation.
      */
     fun onSurfaceCreated(createWindowSwapChain: () -> T?): T? {
         val _ = retireHeadlessSwapChain()
@@ -95,17 +102,14 @@ class SwapChainLifecycleCoordinator<T : Any>(
                 return null
             }
             pendingWindowCreate = null
-            return createWindowSwapChain()?.also { windowSwapChain = it }
+            return invokeCreateSafely(createWindowSwapChain)?.also { windowSwapChain = it }
         }
-        if (pendingWindowCreate != null) {
+        if (pendingWindowCreate != null || hasPendingDestroy) {
             pendingWindowCreate = createWindowSwapChain
             val _ = drainPending(probeFlushTimeoutNanos)
             return windowSwapChain
         }
-        if (pendingDestroy.isNotEmpty() || pendingPostDestroyFlush) {
-            val _ = drainPending(probeFlushTimeoutNanos)
-        }
-        return createWindowSwapChain()?.also { windowSwapChain = it }
+        return invokeCreateSafely(createWindowSwapChain)?.also { windowSwapChain = it }
     }
 
     /**
@@ -129,9 +133,10 @@ class SwapChainLifecycleCoordinator<T : Any>(
      * Retires any active headless (or live external) SwapChain with bounded flush waits,
      * opportunistically drains pending destructions, and creates the new [externalSwapChain].
      *
-     * When replacing an active [externalSwapChain] in place (or coalescing onto an already-pending
-     * replacement), creation is deferred until prior teardown destroys and flushes on the backend.
-     * Returns `null` when creation is deferred or when [createExternalSwapChain] declines creation.
+     * When replacing an active [externalSwapChain] in place, coalescing onto an already-pending
+     * replacement, or when prior teardown is still pending ([hasPendingDestroy]), creation is
+     * deferred until prior teardown destroys and flushes on the backend. Returns `null` when
+     * creation is deferred or when [createExternalSwapChain] declines creation.
      */
     fun onExternalSurfaceCreated(createExternalSwapChain: () -> T?): T? {
         val _ = retireHeadlessSwapChain()
@@ -147,17 +152,14 @@ class SwapChainLifecycleCoordinator<T : Any>(
                 return null
             }
             pendingExternalCreate = null
-            return createExternalSwapChain()?.also { externalSwapChain = it }
+            return invokeCreateSafely(createExternalSwapChain)?.also { externalSwapChain = it }
         }
-        if (pendingExternalCreate != null) {
+        if (pendingExternalCreate != null || hasPendingDestroy) {
             pendingExternalCreate = createExternalSwapChain
             val _ = drainPending(probeFlushTimeoutNanos)
             return externalSwapChain
         }
-        if (pendingDestroy.isNotEmpty() || pendingPostDestroyFlush) {
-            val _ = drainPending(probeFlushTimeoutNanos)
-        }
-        return createExternalSwapChain()?.also { externalSwapChain = it }
+        return invokeCreateSafely(createExternalSwapChain)?.also { externalSwapChain = it }
     }
 
     /**
@@ -287,16 +289,25 @@ class SwapChainLifecycleCoordinator<T : Any>(
         if (windowCreate != null) {
             pendingWindowCreate = null
             if (windowSwapChain == null) {
-                windowSwapChain = windowCreate()
+                windowSwapChain = invokeCreateSafely(windowCreate)
             }
         }
         val externalCreate = pendingExternalCreate
         if (externalCreate != null) {
             pendingExternalCreate = null
             if (externalSwapChain == null) {
-                externalSwapChain = externalCreate()
+                externalSwapChain = invokeCreateSafely(externalCreate)
             }
         }
+    }
+
+    private fun invokeCreateSafely(create: () -> T?): T? = try {
+        create()
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (t: Throwable) {
+        onCreateFailure(t)
+        null
     }
 
     private fun retireSwapChain(sc: T, flushTimeoutNanos: Long): Boolean {
@@ -434,10 +445,14 @@ inline fun finishFilamentEngineDestroyBounded(
  * 2. If the initial flush times out, runs [abandonResourcesCpuOnly] and abandons SwapChains via
  *    [finishFilamentEngineDestroyBounded], skipping all native `Engine.destroy*` and
  *    `Engine.destroy()` calls and reporting `"initial-flush-timeout"` to [onAbandonStalledBackend].
- * 3. If the initial flush succeeds, runs [destroySceneResources] and finishes teardown through
- *    [finishFilamentEngineDestroyBounded], running a bounded post-swapchain flush when
- *    [hasAnySwapChain] is true and reporting `"swapchain-flush-timeout"` (without calling
- *    [destroyEngineAndCoreHandles]) if that flush times out.
+ * 3. If the initial flush succeeds, runs [destroySceneResources]. If [destroySceneResources] returns
+ *    `false` (indicating a mid-teardown flush timeout such as video recorder SwapChain teardown),
+ *    runs [abandonResourcesCpuOnly], [abandonAllSwapChains], [releaseScratchBuffers], and
+ *    [onAbandonStalledBackend] with `"scene-teardown-flush-timeout"`, skipping `flushAllTextures`,
+ *    `destroyAllSwapChains`, `flushAfterSwapChainDestroy`, and `destroyEngineAndCoreHandles`.
+ * 4. Otherwise finishes teardown through [finishFilamentEngineDestroyBounded], running a bounded
+ *    post-swapchain flush when [hasAnySwapChain] is true and reporting `"swapchain-flush-timeout"`
+ *    (without calling [destroyEngineAndCoreHandles]) if that flush times out.
  *
  * Returns `true` if full synchronous native teardown completed, or `false` if teardown was
  * abandoned to avoid a main-thread ANR.
@@ -448,7 +463,7 @@ inline fun destroyFilamentRendererBounded(
     hasAnySwapChain: () -> Boolean,
     onInitialFlushTimeout: (Long) -> Unit,
     onPostSwapChainFlushTimeout: (Long) -> Unit,
-    destroySceneResources: () -> Unit,
+    destroySceneResources: () -> Boolean,
     abandonResourcesCpuOnly: () -> Unit,
     flushAllTextures: () -> Unit = {},
     destroyAllSwapChains: () -> Unit,
@@ -476,7 +491,13 @@ inline fun destroyFilamentRendererBounded(
             onAbandonStalledBackend = onAbandonStalledBackend,
         )
     }
-    destroySceneResources()
+    if (!destroySceneResources()) {
+        abandonResourcesCpuOnly()
+        abandonAllSwapChains()
+        releaseScratchBuffers()
+        onAbandonStalledBackend("scene-teardown-flush-timeout")
+        return false
+    }
     return finishFilamentEngineDestroyBounded(
         initialBackendFlushed = true,
         hasAnySwapChain = hasAnySwapChain(),
@@ -576,4 +597,27 @@ fun runBoundedCloseAction(
         onTimeout()
     }
     return completed
+}
+
+/**
+ * Guards native Filament `Engine.createSwapChain(surface)` creation on the Android main thread.
+ *
+ * Returns `null` when the renderer is already destroyed, the target `Surface` is no longer valid,
+ * or native SwapChain creation throws — invoking [onFailure] instead of crashing the UI thread.
+ */
+internal inline fun <T : Any> createSwapChainGuarded(
+    isDestroyed: Boolean,
+    isSurfaceValid: Boolean,
+    create: () -> T,
+    onFailure: (Throwable) -> Unit,
+): T? {
+    if (isDestroyed || !isSurfaceValid) return null
+    return try {
+        create()
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (t: Throwable) {
+        onFailure(t)
+        null
+    }
 }

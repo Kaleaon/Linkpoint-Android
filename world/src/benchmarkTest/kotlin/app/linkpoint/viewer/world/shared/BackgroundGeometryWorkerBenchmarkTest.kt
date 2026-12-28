@@ -95,8 +95,9 @@ class BackgroundGeometryWorkerBenchmarkTest {
         )
 
         try {
-            val warmupIterations = 25
-            val sampleCount = 35
+            val warmupIterations = 40
+            val sampleCount = 50
+            val drainBatchesPerSample = 10
             var sink = 0L
 
             repeat(warmupIterations) {
@@ -121,6 +122,7 @@ class BackgroundGeometryWorkerBenchmarkTest {
             val buildSamples = LongArray(sampleCount)
             val drainSamples = LongArray(sampleCount)
 
+            // Phase 1: Measure enqueue + prim tessellation + vertex packing
             for (s in 0 until sampleCount) {
                 worker.invalidate()
 
@@ -139,7 +141,6 @@ class BackgroundGeometryWorkerBenchmarkTest {
                 }
                 buildSamples[s] = System.nanoTime() - buildStart
 
-                val drainStart = System.nanoTime()
                 var uploadedBytes = 0L
                 val drained = worker.drainReadyWithinBudget(
                     uploadTimeBudgetNs = Long.MAX_VALUE,
@@ -147,10 +148,41 @@ class BackgroundGeometryWorkerBenchmarkTest {
                 ) { ready ->
                     uploadedBytes += ready.estimatedBytes
                 }
-                drainSamples[s] = System.nanoTime() - drainStart
-
                 assertEquals(enqueued, drained.uploadedCount)
                 sink = sink xor uploadedBytes
+            }
+
+            // Phase 2: Measure ready-queue draining amortized across multiple passes per sample
+            // to smooth out sub-microsecond timer and GC jitter.
+            for (s in 0 until sampleCount) {
+                var totalDrainNs = 0L
+                for (b in 0 until drainBatchesPerSample) {
+                    worker.invalidate()
+                    var enqueued = 0
+                    for (i in 0 until shapeCount) {
+                        if (worker.enqueue(
+                                key = keys[i],
+                                spec = specs[i],
+                                distanceSq = ((i * 7 + s + b) % shapeCount + 1).toFloat() * 3.5f,
+                                localId = 1_000L + i,
+                            )
+                        ) {
+                            enqueued++
+                        }
+                    }
+                    val drainStart = System.nanoTime()
+                    var uploadedBytes = 0L
+                    val drained = worker.drainReadyWithinBudget(
+                        uploadTimeBudgetNs = Long.MAX_VALUE,
+                        maxEntries = shapeCount,
+                    ) { ready ->
+                        uploadedBytes += ready.estimatedBytes
+                    }
+                    totalDrainNs += System.nanoTime() - drainStart
+                    assertEquals(enqueued, drained.uploadedCount)
+                    sink = sink xor uploadedBytes
+                }
+                drainSamples[s] = totalDrainNs
             }
 
             val blackhole = BenchmarkBlackhole()
@@ -169,7 +201,7 @@ class BackgroundGeometryWorkerBenchmarkTest {
                 metric = "drain_ready_24_packed_geometries",
                 samplesNanos = drainSamples,
                 unit = "us/pass",
-                scaleDivisor = 1_000.0,
+                scaleDivisor = 1_000.0 * drainBatchesPerSample,
             )
         } finally {
             worker.shutdown()

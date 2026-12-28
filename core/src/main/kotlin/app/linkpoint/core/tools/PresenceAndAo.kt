@@ -4,27 +4,6 @@ import app.linkpoint.core.model.InventoryItem
 import java.util.UUID
 import kotlin.random.Random
 
-/**
- * Resident online presence state mirrored to the simulator (`AgentControl.AWAY` + standard SL
- * Away/Busy built-in animations) and used to trigger rate-limited IM auto-responses.
- */
-enum class PresenceStatus(val label: String, val shortLabel: String) {
-    ONLINE("Online", "Online"),
-    AWAY("Away", "Away"),
-    BUSY("Busy (Do Not Disturb)", "Busy"),
-    ;
-
-    companion object {
-        /** Standard Second Life built-in Away animation UUID (`ANIM_AGENT_AWAY`). */
-        val AWAY_ANIM_ID: UUID = UUID.fromString("fd037134-85d4-f241-72c6-4f42164fedee")
-
-        /** Standard Second Life built-in Busy animation UUID (`ANIM_AGENT_BUSY`). */
-        val BUSY_ANIM_ID: UUID = UUID.fromString("efcf670c-2d18-8128-973a-034ebc806b67")
-
-        fun fromKey(raw: String?): PresenceStatus = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: ONLINE
-    }
-}
-
 /** Editable presence configuration persisted locally. */
 data class PresenceConfig(
     val status: PresenceStatus = PresenceStatus.ONLINE,
@@ -600,6 +579,18 @@ data class AoLocomotionState(
     }
 }
 
+/** Kind of external Animation Overrider currently driving the resident's avatar. */
+enum class ExternalAoConflictKind {
+    /** A worn scripted HUD attachment is actively animating the avatar. */
+    HUD,
+
+    /** A worn non-HUD body attachment (e.g., mesh avatar or collar AO) is animating core posture joints. */
+    BODY_ATTACHMENT,
+
+    /** A simulator-driven `llSetAnimationOverride` (source `NULL_UUID` or self) is playing a non-built-in, non-local animation. */
+    SERVER_OVERRIDE,
+}
+
 /** Live UI telemetry for the World HUD AO badge & AO Manager sheet. */
 data class AoRuntimeState(
     val enabled: Boolean = false,
@@ -614,8 +605,11 @@ data class AoRuntimeState(
     val mouselookSuppressed: Boolean = false,
     val yieldedToFurnitureSit: Boolean = false,
     val furnitureSitSourceName: String? = null,
+    val externalAoConflictKind: ExternalAoConflictKind? = null,
 ) {
     val smartSitYielded: Boolean get() = yieldedToFurnitureSit
+    val externalAoConflictDetected: Boolean get() = hudAoConflictDetected || externalAoConflictKind != null
+    val yieldedToExternalAo: Boolean get() = yieldedToHudAo
 }
 
 /**
@@ -625,10 +619,24 @@ data class AoRuntimeState(
  */
 class ClientAoController(
     private val random: Random = Random.Default,
+    private val startGraceWindowMs: Long = DEFAULT_START_GRACE_WINDOW_MS,
+    private val retryBaseBackoffMs: Long = DEFAULT_RETRY_BASE_BACKOFF_MS,
+    private val maxRestartRetries: Int = DEFAULT_MAX_RESTART_RETRIES,
 ) {
     private var playingAssetId: UUID? = null
     private var playingName: String? = null
+    private var playbackConfirmed: Boolean = false
+    private var startEmittedAtMs: Long = 0L
     private var lastSlot: AoSlot = AoSlot.STAND
+    private var lastActiveSetId: String? = null
+    private var lastProfileEnabled: Boolean = false
+    private var manuallyStoppedAssetId: UUID? = null
+    private var manuallyStoppedSlot: AoSlot? = null
+    private var retrySlot: AoSlot? = null
+    private var retryAssetId: UUID? = null
+    private var consecutiveExternalStops: Int = 0
+    private var lastExternalStopMs: Long = 0L
+    private var currentBackoffMs: Long = 0L
     private val slotIndices = java.util.EnumMap<AoSlot, Int>(AoSlot::class.java)
     private val lastSlotSwitchMs = java.util.EnumMap<AoSlot, Long>(AoSlot::class.java)
 
@@ -651,12 +659,18 @@ class ClientAoController(
         if (idx < 0) return false
         slotIndices[slot] = idx
         lastSlotSwitchMs[slot] = nowMs
+        clearManualStopSuppression()
+        clearRetryTracking()
         return true
     }
 
     /**
      * Evaluate [profile] against [locomotion] at [nowMs] and return any `AgentAnimation` updates
      * `(assetId to start)` required plus the updated [AoRuntimeState].
+     *
+     * When [simulatorActiveAnimations] is provided, tracks playback confirmation against simulator
+     * state, detects external stops after confirmation or start grace-window expiry, and applies
+     * bounded exponential backoff to prevent packet spam against fighting scripts.
      */
     fun evaluate(
         profile: AoProfile,
@@ -671,16 +685,41 @@ class ClientAoController(
         forceStepDirection: AoStepDirection? = null,
         selectSlot: AoSlot? = null,
         selectAssetId: UUID? = null,
+        simulatorActiveAnimations: Set<UUID>? = null,
+        allowManualStopRestart: Boolean = true,
+        externalAoConflictKind: ExternalAoConflictKind? = if (hudAoConflictDetected) ExternalAoConflictKind.HUD else null,
     ): Pair<List<Pair<UUID, Boolean>>, AoRuntimeState> {
         val activeSet = profile.activeSet()
+        val effectiveConflictKind = externalAoConflictKind ?: if (hudAoConflictDetected) ExternalAoConflictKind.HUD else null
+        val effectiveConflictDetected = hudAoConflictDetected || effectiveConflictKind != null
         val slot = locomotion.detectSlot()
+        val slotChanged = slot != lastSlot
+        val profileChanged = (lastActiveSetId != null && lastActiveSetId != activeSet.id) ||
+            (lastActiveSetId != null && lastProfileEnabled != profile.enabled)
         lastSlot = slot
+        lastActiveSetId = activeSet.id
+        lastProfileEnabled = profile.enabled
+
+        if (slotChanged || profileChanged) {
+            clearManualStopSuppression()
+            clearRetryTracking()
+        }
+
+        val explicitAction = forceNextStand || forceStepDirection != null || (selectSlot != null && selectAssetId != null)
+        if (allowManualStopRestart || explicitAction) {
+            clearManualStopSuppression()
+        }
+        if (explicitAction) {
+            clearRetryTracking()
+        }
 
         if (selectSlot != null && selectAssetId != null) {
-            selectSlotIndex(activeSet, selectSlot, selectAssetId, nowMs)
+            val _ = selectSlotIndex(activeSet, selectSlot, selectAssetId, nowMs)
         }
 
         if (!profile.enabled) {
+            clearManualStopSuppression()
+            clearRetryTracking()
             val stopList = stopCurrent()
             return stopList to AoRuntimeState(
                 enabled = false,
@@ -689,17 +728,20 @@ class ClientAoController(
                 detectedSlot = slot,
                 playingAssetId = null,
                 playingName = null,
-                hudAoConflictDetected = hudAoConflictDetected,
+                hudAoConflictDetected = effectiveConflictDetected,
                 hudAoConflictSourceName = hudAoConflictSourceName,
                 yieldedToHudAo = false,
                 yieldedToFurnitureSit = false,
                 furnitureSitSourceName = null,
+                externalAoConflictKind = effectiveConflictKind,
             )
         }
 
-        // Optional HUD AO yield: when a worn scripted HUD AO is actively animating the avatar
-        // and the set is configured to yield, stop client AO overrides cleanly.
-        if (hudAoConflictDetected && activeSet.yieldToHudAo) {
+        // Optional external AO yield: when a worn HUD AO, full-body attachment AO, or server-side
+        // llSetAnimationOverride is actively animating the avatar and the set is configured to
+        // yield, stop client AO overrides cleanly.
+        if (effectiveConflictDetected && activeSet.yieldToHudAo) {
+            clearRetryTracking()
             val stopList = stopCurrent()
             return stopList to AoRuntimeState(
                 enabled = true,
@@ -713,11 +755,13 @@ class ClientAoController(
                 yieldedToHudAo = true,
                 yieldedToFurnitureSit = false,
                 furnitureSitSourceName = null,
+                externalAoConflictKind = effectiveConflictKind,
             )
         }
 
         // Mouselook stand disable: pause STAND overrides while in Mouselook without affecting other slots.
         if (slot == AoSlot.STAND && locomotion.isMouselook && activeSet.mouselookStandDisable) {
+            clearRetryTracking()
             val stopList = stopCurrent()
             return stopList to AoRuntimeState(
                 enabled = true,
@@ -726,12 +770,13 @@ class ClientAoController(
                 detectedSlot = slot,
                 playingAssetId = null,
                 playingName = null,
-                hudAoConflictDetected = hudAoConflictDetected,
+                hudAoConflictDetected = effectiveConflictDetected,
                 hudAoConflictSourceName = hudAoConflictSourceName,
                 yieldedToHudAo = false,
                 mouselookSuppressed = true,
                 yieldedToFurnitureSit = false,
                 furnitureSitSourceName = null,
+                externalAoConflictKind = effectiveConflictKind,
             )
         }
 
@@ -742,6 +787,7 @@ class ClientAoController(
         if (slot == AoSlot.SIT) {
             when (activeSet.sitOverrideMode) {
                 AoSitOverrideMode.OFF -> {
+                    clearRetryTracking()
                     val stopList = stopCurrent()
                     return stopList to AoRuntimeState(
                         enabled = true,
@@ -750,15 +796,17 @@ class ClientAoController(
                         detectedSlot = slot,
                         playingAssetId = null,
                         playingName = null,
-                        hudAoConflictDetected = hudAoConflictDetected,
+                        hudAoConflictDetected = effectiveConflictDetected,
                         hudAoConflictSourceName = hudAoConflictSourceName,
                         yieldedToHudAo = false,
                         yieldedToFurnitureSit = false,
                         furnitureSitSourceName = null,
+                        externalAoConflictKind = effectiveConflictKind,
                     )
                 }
 
                 AoSitOverrideMode.SMART -> if (seatAnimationSourceActive) {
+                    clearRetryTracking()
                     val stopList = stopCurrent()
                     return stopList to AoRuntimeState(
                         enabled = true,
@@ -767,11 +815,12 @@ class ClientAoController(
                         detectedSlot = slot,
                         playingAssetId = null,
                         playingName = null,
-                        hudAoConflictDetected = hudAoConflictDetected,
+                        hudAoConflictDetected = effectiveConflictDetected,
                         hudAoConflictSourceName = hudAoConflictSourceName,
                         yieldedToHudAo = false,
                         yieldedToFurnitureSit = true,
                         furnitureSitSourceName = worldAnimationSourceName,
+                        externalAoConflictKind = effectiveConflictKind,
                     )
                 }
 
@@ -781,6 +830,23 @@ class ClientAoController(
 
         val effectiveStep = forceStepDirection ?: if (forceNextStand) AoStepDirection.NEXT else null
         val (resolvedSlot, candidates) = resolveFallbackSlotAndCandidates(activeSet, slot)
+
+        // Reconcile currently tracked AO clip against simulator-authoritative active animations.
+        val currentPlaying = playingAssetId
+        if (simulatorActiveAnimations != null && currentPlaying != null) {
+            if (currentPlaying in simulatorActiveAnimations) {
+                playbackConfirmed = true
+            } else {
+                val graceElapsedMs = (nowMs - startEmittedAtMs).coerceAtLeast(0L)
+                if (playbackConfirmed || graceElapsedMs >= startGraceWindowMs) {
+                    playingAssetId = null
+                    playingName = null
+                    clearPlaybackConfirmation()
+                    recordExternalStop(resolvedSlot, currentPlaying, nowMs)
+                }
+            }
+        }
+
         val explicitTargetId = if (selectSlot == resolvedSlot) selectAssetId else null
         val desired = selectAnimationForSlot(
             set = activeSet,
@@ -792,13 +858,39 @@ class ClientAoController(
         )
         val updates = ArrayList<Pair<UUID, Boolean>>(2)
         if (desired == null) {
+            clearRetryTracking()
             updates += stopCurrent()
         } else if (desired.assetId != playingAssetId) {
-            playingAssetId?.let { prev -> updates += (prev to false) }
-            updates += (desired.assetId to true)
-            playingAssetId = desired.assetId
-            playingName = desired.name
-            lastSlotSwitchMs[resolvedSlot] = nowMs
+            val suppressedByManualStop = !allowManualStopRestart &&
+                manuallyStoppedAssetId == desired.assetId &&
+                manuallyStoppedSlot == slot
+            if (!suppressedByManualStop) {
+                val matchingRetry = retrySlot == resolvedSlot && retryAssetId == desired.assetId
+                val retryPaused = matchingRetry && consecutiveExternalStops > maxRestartRetries
+                val retryInBackoff = matchingRetry &&
+                    !retryPaused &&
+                    currentBackoffMs > 0L &&
+                    (nowMs - lastExternalStopMs).coerceAtLeast(0L) < currentBackoffMs
+                if (retryPaused || retryInBackoff) {
+                    if (simulatorActiveAnimations != null && desired.assetId in simulatorActiveAnimations) {
+                        playingAssetId = desired.assetId
+                        playingName = desired.name
+                        playbackConfirmed = true
+                        startEmittedAtMs = nowMs
+                    }
+                } else {
+                    if (!matchingRetry) {
+                        clearRetryTracking()
+                    }
+                    playingAssetId?.let { prev -> updates += (prev to false) }
+                    updates += (desired.assetId to true)
+                    playingAssetId = desired.assetId
+                    playingName = desired.name
+                    playbackConfirmed = false
+                    startEmittedAtMs = nowMs
+                    lastSlotSwitchMs[resolvedSlot] = nowMs
+                }
+            }
         }
 
         return updates to AoRuntimeState(
@@ -808,11 +900,12 @@ class ClientAoController(
             detectedSlot = slot,
             playingAssetId = playingAssetId,
             playingName = playingName,
-            hudAoConflictDetected = hudAoConflictDetected,
+            hudAoConflictDetected = effectiveConflictDetected,
             hudAoConflictSourceName = hudAoConflictSourceName,
             yieldedToHudAo = false,
             yieldedToFurnitureSit = false,
             furnitureSitSourceName = null,
+            externalAoConflictKind = effectiveConflictKind,
         )
     }
 
@@ -824,17 +917,26 @@ class ClientAoController(
     fun invalidateSimulatorState() {
         playingAssetId = null
         playingName = null
+        clearPlaybackConfirmation()
+        clearRetryTracking()
+        clearManualStopSuppression()
     }
 
     /**
      * Clears local simulator playback tracking only when [assetId] matches the currently tracked
      * animation (e.g. after a single-animation stop in Animation Explorer), without emitting a
-     * stop packet or disabling the AO profile. Returns `true` if matching state was cleared.
+     * stop packet or disabling the AO profile. Records the manually stopped UUID for the current
+     * slot so subsequent simulator stop confirmations do not immediately restart it. Returns
+     * `true` if matching state was cleared.
      */
     fun clearPlayingAsset(assetId: UUID): Boolean {
         if (playingAssetId != assetId) return false
         playingAssetId = null
         playingName = null
+        clearPlaybackConfirmation()
+        clearRetryTracking()
+        manuallyStoppedAssetId = assetId
+        manuallyStoppedSlot = lastSlot
         return true
     }
 
@@ -859,13 +961,57 @@ class ClientAoController(
     fun remainingStandCycleMs(set: AoSet, nowMs: Long): Long = remainingSlotCycleMs(set, AoSlot.STAND, nowMs)
 
     /** Stop any active override cleanly (e.g. on disconnect or logout). */
-    fun reset(): List<Pair<UUID, Boolean>> = stopCurrent()
+    fun reset(): List<Pair<UUID, Boolean>> {
+        clearRetryTracking()
+        clearManualStopSuppression()
+        return stopCurrent()
+    }
 
     private fun stopCurrent(): List<Pair<UUID, Boolean>> {
         val prev = playingAssetId ?: return emptyList()
         playingAssetId = null
         playingName = null
+        clearPlaybackConfirmation()
         return listOf(prev to false)
+    }
+
+    private fun clearPlaybackConfirmation() {
+        playbackConfirmed = false
+        startEmittedAtMs = 0L
+    }
+
+    private fun clearManualStopSuppression() {
+        manuallyStoppedAssetId = null
+        manuallyStoppedSlot = null
+    }
+
+    private fun clearRetryTracking() {
+        retrySlot = null
+        retryAssetId = null
+        consecutiveExternalStops = 0
+        lastExternalStopMs = 0L
+        currentBackoffMs = 0L
+    }
+
+    private fun recordExternalStop(slot: AoSlot, assetId: UUID, nowMs: Long) {
+        if (retrySlot == slot && retryAssetId == assetId) {
+            consecutiveExternalStops += 1
+        } else {
+            retrySlot = slot
+            retryAssetId = assetId
+            consecutiveExternalStops = 1
+        }
+        lastExternalStopMs = nowMs
+        currentBackoffMs = when {
+            consecutiveExternalStops <= 1 -> 0L
+
+            consecutiveExternalStops > maxRestartRetries -> Long.MAX_VALUE
+
+            else -> {
+                val shift = (consecutiveExternalStops - 2).coerceAtMost(10)
+                retryBaseBackoffMs * (1L shl shift)
+            }
+        }
     }
 
     private fun selectAnimationForSlot(
@@ -940,6 +1086,10 @@ class ClientAoController(
     }
 
     companion object {
+        const val DEFAULT_START_GRACE_WINDOW_MS: Long = 1_500L
+        const val DEFAULT_RETRY_BASE_BACKOFF_MS: Long = 1_000L
+        const val DEFAULT_MAX_RESTART_RETRIES: Int = 3
+
         fun resolveFallbackSlotAndCandidates(set: AoSet, slot: AoSlot): Pair<AoSlot, List<AoAnimEntry>> {
             val direct = set.animationsFor(slot)
             if (direct.isNotEmpty()) return slot to direct

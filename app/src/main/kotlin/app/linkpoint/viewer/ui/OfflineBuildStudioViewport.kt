@@ -17,6 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -37,6 +39,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
@@ -53,14 +56,18 @@ import app.linkpoint.viewer.world.BuildStudioPreFlightDecision
 import app.linkpoint.viewer.world.BuildStudioViewportRenderer
 import app.linkpoint.viewer.world.DressingRoomLightingPreset
 import app.linkpoint.viewer.world.FilamentGraphicsApi
+import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.OfflineBuildStudioRenderer
 import app.linkpoint.viewer.world.OfflineBuildStudioSession
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderMemoryTrimmable
+import app.linkpoint.viewer.world.StudioRenderSettings
+import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.evaluateBuildStudioPreFlight
 import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import java.util.UUID
@@ -68,6 +75,36 @@ import kotlin.math.hypot
 
 internal val ViewerHost.buildStudioTrimEvent: StateFlow<ViewerHost.MemoryTrimEvent>
     get() = dressingRoomTrimEvent
+
+internal fun initialStudioRenderSettings(host: ViewerHost?): StudioRenderSettings = if (host == null) {
+    StudioRenderSettings()
+} else {
+    StudioRenderSettings(
+        batterySaverEnabled = host.batterySaverEnabled.value,
+        frameRateCap = host.frameRateCap.value,
+        vsyncMode = host.vsyncMode.value,
+    )
+}
+
+@Composable
+internal fun rememberHostStudioRenderSettings(host: ViewerHost?): StudioRenderSettings {
+    val fallbackBatterySaverFlow = remember { MutableStateFlow(false) }
+    val fallbackFrameRateCapFlow = remember { MutableStateFlow(FrameRateCap.AUTO) }
+    val fallbackVsyncModeFlow = remember { MutableStateFlow(VSyncMode.ADAPTIVE) }
+    val batterySaverFlow = host?.batterySaverEnabled ?: fallbackBatterySaverFlow
+    val frameRateCapFlow = host?.frameRateCap ?: fallbackFrameRateCapFlow
+    val vsyncModeFlow = host?.vsyncMode ?: fallbackVsyncModeFlow
+    val batterySaverEnabled by batterySaverFlow.collectAsStateWithLifecycle()
+    val frameRateCap by frameRateCapFlow.collectAsStateWithLifecycle()
+    val vsyncMode by vsyncModeFlow.collectAsStateWithLifecycle()
+    return remember(batterySaverEnabled, frameRateCap, vsyncMode) {
+        StudioRenderSettings(
+            batterySaverEnabled = batterySaverEnabled,
+            frameRateCap = frameRateCap,
+            vsyncMode = vsyncMode,
+        )
+    }
+}
 
 internal fun handleBuildStudioTrimEvent(
     tier: MemoryTrimTier,
@@ -104,6 +141,16 @@ internal fun OfflineBuildStudioViewport(
     onPickHit: (PickHit?) -> Unit,
     viewportContentDescription: String,
     modifier: Modifier = Modifier,
+    boxSelectEnabled: Boolean = false,
+    copySelectionEnabled: Boolean = false,
+    selectedCount: Int = 0,
+    onMarqueeSelect: (List<Long>) -> Unit = {},
+    onGroundTap: ((app.linkpoint.core.scene.Vec3) -> Unit)? = null,
+    marqueeCandidateFilter: ((app.linkpoint.core.scene.SimObject, app.linkpoint.core.scene.Vec3) -> Boolean)? = null,
+    onMeasureReset: () -> Unit = {},
+    onMeasureSwapPins: () -> Unit = {},
+    onMeasureAvatarSilhouetteToggle: () -> Unit = {},
+    onMeasureAvatarHeightCycle: () -> Unit = {},
     assetCacheManager: AssetCacheManager? = null,
     localAssetStore: StudioLocalAssetStore? = null,
     gridKey: String = GridCacheKey.DEFAULT,
@@ -119,9 +166,11 @@ internal fun OfflineBuildStudioViewport(
     forceFallback: Boolean = false,
     requestedBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
     filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
+    renderSettings: StudioRenderSettings = StudioRenderSettings(),
     trimEventFlow: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
     registerAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = null,
     unregisterAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = null,
+    prepareHostEnginesForLaunch: ((DeviceTier, MemoryBudgetProfile) -> Unit)? = null,
     preFlightEvaluator: ((Context, RenderEngineBackend, FilamentGraphicsApi) -> BuildStudioPreFlightDecision)? = null,
     rendererFactory: ((Context, BuildStudioPreFlightDecision) -> BuildStudioViewportRenderer)? = null,
     fallbackContent: @Composable () -> Unit = {},
@@ -161,6 +210,7 @@ internal fun OfflineBuildStudioViewport(
             null to false
         } else {
             try {
+                prepareHostEnginesForLaunch?.invoke(deviceTier, memoryBudgetProfile)
                 val created = if (rendererFactory != null) {
                     rendererFactory(context, preFlight)
                 } else {
@@ -173,6 +223,7 @@ internal fun OfflineBuildStudioViewport(
                         gridKey = gridKey,
                         requestedFilamentApi = preFlight.activeFilamentApi,
                         filamentApiPreference = filamentApiPreference,
+                        settings = renderSettings,
                         session = session,
                         projectBaseMaterialProvider = projectBaseMaterialProvider ?: { null },
                         projectMeshBytesProvider = projectMeshBytesProvider ?: { null },
@@ -208,12 +259,17 @@ internal fun OfflineBuildStudioViewport(
     }
 
     val currentRenderer by rememberUpdatedState(activeRenderer)
+    val isRegisteredWithHost by rememberUpdatedState(registerAsActiveEngine != null)
     LaunchedEffect(trimEventFlow) {
         val events = trimEventFlow ?: return@LaunchedEffect
         events.drop(1).collect { event ->
             handleBuildStudioTrimEvent(
                 tier = event.tier,
-                onNormalTrim = { tier -> currentRenderer?.trimMemory(tier) },
+                onNormalTrim = { tier ->
+                    if (!isRegisteredWithHost) {
+                        currentRenderer?.trimMemory(tier)
+                    }
+                },
                 onAggressiveTrim = {
                     currentRenderer?.destroy()
                     trimmedToFallback = true
@@ -244,6 +300,9 @@ internal fun OfflineBuildStudioViewport(
     LaunchedEffect(activeRenderer, deviceTier) {
         activeRenderer?.applyDeviceTier(deviceTier)
     }
+    LaunchedEffect(activeRenderer, renderSettings) {
+        activeRenderer?.updateSettings(renderSettings)
+    }
     LaunchedEffect(activeRenderer, cameraState) {
         activeRenderer?.updateCamera(cameraState)
     }
@@ -256,7 +315,7 @@ internal fun OfflineBuildStudioViewport(
     LaunchedEffect(activeRenderer, gizmoCallbacks) {
         activeRenderer?.setGizmoCallbacks(gizmoCallbacks)
     }
-    var lastClearedProjectAssetsVersion by remember(assetResolver, session) { mutableStateOf(0) }
+    var lastClearedProjectAssetsVersion by remember(assetResolver, session) { mutableIntStateOf(0) }
     LaunchedEffect(activeRenderer, sceneGeometryVersion, projectAssetsVersion) {
         if (projectAssetsVersion > 0 && lastClearedProjectAssetsVersion != projectAssetsVersion) {
             lastClearedProjectAssetsVersion = projectAssetsVersion
@@ -274,6 +333,16 @@ internal fun OfflineBuildStudioViewport(
     val currentCamera by rememberUpdatedState(cameraState)
     val currentOnCameraChange by rememberUpdatedState(onCameraChange)
     val currentOnPickHit by rememberUpdatedState(onPickHit)
+    val currentBoxSelectEnabled by rememberUpdatedState(boxSelectEnabled)
+    val currentOnMarqueeSelect by rememberUpdatedState(onMarqueeSelect)
+    val currentOnGroundTap by rememberUpdatedState(onGroundTap)
+    val currentMarqueeFilter by rememberUpdatedState(marqueeCandidateFilter)
+    var marqueeRect by remember { mutableStateOf<app.linkpoint.viewer.world.shared.MarqueeSelectionRect?>(null) }
+    LaunchedEffect(boxSelectEnabled) {
+        if (!boxSelectEnabled) {
+            marqueeRect = null
+        }
+    }
 
     Box(
         modifier = modifier
@@ -372,12 +441,18 @@ internal fun OfflineBuildStudioViewport(
                             val startPos = down.position
                             var totalTravelPx = 0f
                             var multiTouchSeen = false
+                            var marqueeDragging = false
+                            var lastCentroid = startPos
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val pressed = event.changes.filter { it.pressed }
                                 if (pressed.isEmpty()) break
                                 if (pressed.size >= 2) {
                                     multiTouchSeen = true
+                                    if (marqueeDragging) {
+                                        marqueeDragging = false
+                                        marqueeRect = null
+                                    }
                                     val pan = event.calculatePan()
                                     val zoom = event.calculateZoom()
                                     val next = currentCamera.pan(pan.x, pan.y).zoom(zoom)
@@ -385,31 +460,83 @@ internal fun OfflineBuildStudioViewport(
                                     event.changes.forEach { it.consume() }
                                 } else if (!multiTouchSeen) {
                                     val centroid = event.calculateCentroid(useCurrent = true)
+                                    lastCentroid = centroid
                                     val pan = event.calculatePan()
                                     val stepDist = hypot(pan.x, pan.y)
                                     totalTravelPx += stepDist
-                                    if (totalTravelPx > TAP_SLOP_PX) {
-                                        currentOnCameraChange(currentCamera.orbit(pan.x, pan.y))
-                                        event.changes.forEach { it.consume() }
-                                    } else if (hypot(centroid.x - startPos.x, centroid.y - startPos.y) > TAP_SLOP_PX) {
-                                        currentOnCameraChange(currentCamera.orbit(pan.x, pan.y))
+                                    val pastSlop = totalTravelPx > TAP_SLOP_PX ||
+                                        hypot(centroid.x - startPos.x, centroid.y - startPos.y) > TAP_SLOP_PX
+                                    if (pastSlop) {
+                                        if (currentBoxSelectEnabled) {
+                                            marqueeDragging = true
+                                            marqueeRect = app.linkpoint.viewer.world.shared.MarqueeSelectionRect(
+                                                startX = startPos.x,
+                                                startY = startPos.y,
+                                                endX = centroid.x,
+                                                endY = centroid.y,
+                                            )
+                                        } else {
+                                            if (marqueeDragging) {
+                                                marqueeDragging = false
+                                                marqueeRect = null
+                                            }
+                                            currentOnCameraChange(currentCamera.orbit(pan.x, pan.y))
+                                        }
                                         event.changes.forEach { it.consume() }
                                     }
                                 }
                             }
-                            if (!multiTouchSeen && totalTravelPx <= TAP_SLOP_PX) {
-                                currentOnPickHit(activeRenderer.pickAtPixels(startPos.x, startPos.y))
+                            if (marqueeDragging && !multiTouchSeen) {
+                                val committedRect = app.linkpoint.viewer.world.shared.MarqueeSelectionRect(
+                                    startX = startPos.x,
+                                    startY = startPos.y,
+                                    endX = lastCentroid.x,
+                                    endY = lastCentroid.y,
+                                )
+                                marqueeRect = null
+                                val ids = activeRenderer.selectInMarqueePixels(
+                                    rect = committedRect,
+                                    candidateFilter = currentMarqueeFilter,
+                                )
+                                currentOnMarqueeSelect(ids)
+                            } else if (!multiTouchSeen && totalTravelPx <= TAP_SLOP_PX) {
+                                val hit = activeRenderer.pickAtPixels(startPos.x, startPos.y)
+                                if (hit != null) {
+                                    currentOnPickHit(hit)
+                                } else {
+                                    val groundHandler = currentOnGroundTap
+                                    val groundPt = if (groundHandler != null) {
+                                        activeRenderer.pickGroundPlaneAtPixels(startPos.x, startPos.y)
+                                    } else {
+                                        null
+                                    }
+                                    if (groundPt != null && groundHandler != null) {
+                                        groundHandler(groundPt)
+                                    } else {
+                                        currentOnPickHit(null)
+                                    }
+                                }
                             }
                         }
                     }
                     .testTag("offline_build_studio_3d_surface"),
             ) {
-                AndroidView(
-                    factory = { ctx -> SurfaceView(ctx) },
-                    update = { view -> activeRenderer.attach(view) },
-                    modifier = Modifier.fillMaxSize(),
-                )
+                key(activeRenderer) {
+                    AndroidView(
+                        factory = { ctx -> SurfaceView(ctx) },
+                        update = { view -> activeRenderer.attach(view) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
+
+            BuildMarqueeOverlay(
+                marqueeRect = marqueeRect,
+                boxSelectEnabled = boxSelectEnabled,
+                copySelectionEnabled = copySelectionEnabled,
+                selectedCount = selectedCount,
+                modifier = Modifier.fillMaxSize(),
+            )
 
             ViewportGizmoOverlay(
                 stateFlow = activeRenderer.gizmoState,
@@ -417,6 +544,10 @@ internal fun OfflineBuildStudioViewport(
                 onModeChange = onGizmoModeChange,
                 onCoordFrameToggle = onGizmoCoordFrameToggle,
                 onSnapToggle = onGizmoSnapToggle,
+                onMeasureReset = onMeasureReset,
+                onMeasureSwapPins = onMeasureSwapPins,
+                onMeasureAvatarSilhouetteToggle = onMeasureAvatarSilhouetteToggle,
+                onMeasureAvatarHeightCycle = onMeasureAvatarHeightCycle,
                 safeDrawingInsets = WindowInsets(0, 0, 0, 0),
                 topHudClearance = 8.dp,
                 modifier = Modifier.fillMaxSize(),

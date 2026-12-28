@@ -219,7 +219,7 @@ class GroupRoleAbilityAccordionComposeRobolectricTest {
             // Summary reflects 1 of 49 enabled (bit 47 is non-editable and excluded from the 49 count).
             val _ = composeRule.onNodeWithTag("group_role_abilities_count")
                 .performScrollTo()
-                .assertTextContains(app.getString(R.string.group_role_abilities_count, 1, 49))
+                .assertTextContains(app.resources.getQuantityString(R.plurals.group_role_abilities_count, 1, 1, 49))
 
             // Accordion headers and Enabled only chip meet >= 48dp touch height.
             val _ = composeRule.onNodeWithTag("group_role_abilities_enabled_only_chip")
@@ -371,7 +371,7 @@ class GroupRoleAbilityAccordionComposeRobolectricTest {
         val _ = composeRule.onNodeWithText(app.getString(R.string.group_ability_session_post_links)).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("group_role_abilities_overflow_chip")
             .assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.group_role_abilities_overflow_chip, 2))
+        val _ = composeRule.onNodeWithText(app.resources.getQuantityString(R.plurals.group_role_abilities_overflow_chip, 2, 2))
             .assertIsDisplayed()
         assertNotNull(composeRule.onNodeWithTag("group_role_abilities_overflow_chip"))
     }

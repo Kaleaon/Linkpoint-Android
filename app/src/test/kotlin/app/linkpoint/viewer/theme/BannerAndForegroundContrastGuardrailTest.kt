@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ActiveForegroundAlphaScanner
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
@@ -14,7 +13,9 @@ import app.linkpoint.viewer.ui.components.resolveMacAquaHudChipGel
 import app.linkpoint.viewer.ui.components.resolveMacAquaSegmentedTabGel
 import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
 import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
+import app.linkpoint.viewer.ui.components.resolveThemedContainerContrastColor
 import app.linkpoint.viewer.ui.components.resolveThemedContainerOutlinedButtonBorder
+import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.ui.resolveLcarsChromeColors
 import app.linkpoint.viewer.ui.resolveProfileHeroBannerColors
@@ -61,29 +62,26 @@ class BannerAndForegroundContrastGuardrailTest {
                     failures += "$tag: gradientStops must have at least 2 stops"
                     continue
                 }
-
-                // Sample every stop and dense interpolated points across the entire linear gradient.
-                for (i in 0 until banner.gradientStops.lastIndex) {
-                    val start = banner.gradientStops[i]
-                    val end = banner.gradientStops[i + 1]
-                    for (step in 0..4) {
-                        val t = step / 4f
-                        val bg = lerp(start, end, t)
-                        val nameRatio = ColorContrast.contrastRatio(banner.displayNameColor, bg)
-                        if (nameRatio < ColorContrast.WCAG_AA_TEXT) {
-                            failures += "$tag: displayName contrast ${"%.2f".format(nameRatio)}:1 < 4.5:1 at segment $i t=$t"
-                        }
-                        val statusRatio = ColorContrast.contrastRatio(banner.statusLineColor, bg)
-                        if (statusRatio < ColorContrast.WCAG_AA_TEXT) {
-                            failures += "$tag: statusLine contrast ${"%.2f".format(statusRatio)}:1 < 4.5:1 at segment $i t=$t"
-                        }
+                for ((idx, stop) in banner.gradientStops.withIndex()) {
+                    if (stop.alpha < 1f) {
+                        failures += "$tag: gradientStops[$idx] must be opaque (alpha=${stop.alpha})"
                     }
+                }
+
+                // Resident name and status render below the 158dp banner on the main surface.
+                val nameRatio = ColorContrast.contrastRatio(banner.displayNameColor, scheme.surface)
+                if (nameRatio < ColorContrast.WCAG_AA_TEXT) {
+                    failures += "$tag: displayName contrast ${"%.2f".format(nameRatio)}:1 < 4.5:1 on surface"
+                }
+                val statusRatio = ColorContrast.contrastRatio(banner.statusLineColor, scheme.surface)
+                if (statusRatio < ColorContrast.WCAG_AA_TEXT) {
+                    failures += "$tag: statusLine contrast ${"%.2f".format(statusRatio)}:1 < 4.5:1 on surface"
                 }
             }
         }
 
         assertTrue(
-            "ProfileScreen hero banner failed WCAG AA (4.5:1) across 128 palette modes:\n" +
+            "ProfileScreen hero header failed WCAG AA (4.5:1) across 128 palette modes:\n" +
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )
@@ -107,13 +105,16 @@ class BannerAndForegroundContrastGuardrailTest {
             )
 
             val fixedBanner = resolveProfileHeroBannerColors(scheme)
-            for (stop in fixedBanner.gradientStops) {
-                val ratio = ColorContrast.contrastRatio(fixedBanner.displayNameColor, stop)
-                assertTrue(
-                    "Expected fixed hero banner stop on $paletteKey to meet 4.5:1, got ${"%.2f".format(ratio)}:1",
-                    ratio >= ColorContrast.WCAG_AA_TEXT,
-                )
-            }
+            val nameRatio = ColorContrast.contrastRatio(fixedBanner.displayNameColor, scheme.surface)
+            assertTrue(
+                "Expected below-banner displayName on $paletteKey to meet 4.5:1 on surface, got ${"%.2f".format(nameRatio)}:1",
+                nameRatio >= ColorContrast.WCAG_AA_TEXT,
+            )
+            val statusRatio = ColorContrast.contrastRatio(fixedBanner.statusLineColor, scheme.surface)
+            assertTrue(
+                "Expected below-banner statusLine on $paletteKey to meet 4.5:1 on surface, got ${"%.2f".format(statusRatio)}:1",
+                statusRatio >= ColorContrast.WCAG_AA_TEXT,
+            )
         }
     }
 
@@ -126,12 +127,10 @@ class BannerAndForegroundContrastGuardrailTest {
                 val cs = buildLinkpointColorScheme(palette, layout)
                 val tag = "${palette.key}+$modeName"
 
-                // 1. ProfileScreen hero banner (displayName + statusLine)
+                // 1. ProfileScreen hero header (displayName + statusLine below banner on surface)
                 val banner = resolveProfileHeroBannerColors(cs)
-                for ((idx, stop) in banner.gradientStops.withIndex()) {
-                    checkContrast(failures, "$tag ProfileScreen displayName stop[$idx]", banner.displayNameColor, stop, ColorContrast.WCAG_AA_TEXT)
-                    checkContrast(failures, "$tag ProfileScreen statusLine stop[$idx]", banner.statusLineColor, stop, ColorContrast.WCAG_AA_TEXT)
-                }
+                checkContrast(failures, "$tag ProfileScreen displayName on surface", banner.displayNameColor, cs.surface, ColorContrast.WCAG_AA_TEXT)
+                checkContrast(failures, "$tag ProfileScreen statusLine on surface", banner.statusLineColor, cs.surface, ColorContrast.WCAG_AA_TEXT)
 
                 // 2. LoginScreen selected favorite & recent location subtitles over selected row bg
                 val loginSelectedBg = ColorContrast.blend(cs.surfaceContainerHigh, cs.primaryContainer, 0.15f)
@@ -176,71 +175,71 @@ class BannerAndForegroundContrastGuardrailTest {
                 val stateTokens = ThemedControlStateTokens.resolve(look, cs)
                 val tag = "${palette.key}+$modeName"
 
-                // Group notice attachment card (InfoScreens.kt): secondaryContainer + onSecondaryContainer
-                checkContrast(
-                    failures,
-                    "$tag InfoScreens attachment status text",
-                    cs.onSecondaryContainer,
-                    cs.secondaryContainer,
-                    ColorContrast.WCAG_AA_TEXT,
+                // All four semantic *Container roles propagated by ThemedSurface -> ThemedButton(OUTLINED):
+                // primaryContainer, secondaryContainer, tertiaryContainer, and errorContainer.
+                val semanticContainerRoles = listOf(
+                    Triple("primaryContainer", cs.primaryContainer, cs.onPrimaryContainer),
+                    Triple("secondaryContainer", cs.secondaryContainer, cs.onSecondaryContainer),
+                    Triple("tertiaryContainer", cs.tertiaryContainer, cs.onTertiaryContainer),
+                    Triple("errorContainer", cs.errorContainer, cs.onErrorContainer),
                 )
-                val declineBorder = resolveThemedContainerOutlinedButtonBorder(
-                    borderColor = cs.onSecondaryContainer,
-                    enabled = true,
-                    isRetroBevel = false,
-                    look = look,
-                    stateTokens = stateTokens,
-                )
-                assertNotNull("$tag decline border should be non-null for non-bevel layouts", declineBorder)
-                val declineBorderColor = (declineBorder!!.brush as SolidColor).value
-                assertEquals(look.controlBorderWidth, declineBorder.width)
-                checkContrast(
-                    failures,
-                    "$tag InfoScreens decline outlined button border",
-                    declineBorderColor,
-                    cs.secondaryContainer,
-                    ColorContrast.WCAG_AA_CHROME,
-                )
+                for ((roleName, containerColor, expectedOnContainer) in semanticContainerRoles) {
+                    val propagatedContrast = resolveThemedContainerContrastColor(containerColor, cs)
+                    assertNotNull("$tag $roleName must resolve a paired on*Container contrast color", propagatedContrast)
+                    val contrastColor = propagatedContrast!!
+                    checkContrast(
+                        failures,
+                        "$tag $roleName paired on*Container text",
+                        expectedOnContainer,
+                        containerColor,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    checkContrast(
+                        failures,
+                        "$tag $roleName propagated outlined button text",
+                        contrastColor,
+                        containerColor,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    val roleBorder = resolveThemedContainerOutlinedButtonBorder(
+                        borderColor = contrastColor,
+                        enabled = true,
+                        isRetroBevel = false,
+                        look = look,
+                        stateTokens = stateTokens,
+                    )
+                    assertNotNull("$tag $roleName outlined button border should be non-null for non-bevel layouts", roleBorder)
+                    val roleBorderColor = (roleBorder!!.brush as SolidColor).value
+                    assertEquals(look.controlBorderWidth, roleBorder.width)
+                    checkContrast(
+                        failures,
+                        "$tag $roleName propagated outlined button border",
+                        roleBorderColor,
+                        containerColor,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
 
-                // SLURL digest panel (ChatIntelligenceUi.kt): tertiaryContainer + onTertiaryContainer
-                checkContrast(
-                    failures,
-                    "$tag ChatIntelligenceUi SLURL text",
-                    cs.onTertiaryContainer,
-                    cs.tertiaryContainer,
-                    ColorContrast.WCAG_AA_TEXT,
-                )
+                // Nested standard surfaces must reset container contrast propagation to null
+                for ((surfaceName, surfaceColor) in listOf(
+                    "surface" to cs.surface,
+                    "surfaceContainer" to cs.surfaceContainer,
+                    "surfaceContainerHigh" to cs.surfaceContainerHigh,
+                    "cardSurface" to look.cardSurface,
+                    "transparent" to Color.Transparent,
+                )) {
+                    assertNull(
+                        "$tag $surfaceName must reset container contrast propagation to null",
+                        resolveThemedContainerContrastColor(surfaceColor, cs),
+                    )
+                }
+
+                // SLURL digest panel (ChatIntelligenceUi.kt): tertiaryContainer + onTertiaryContainer icon check
                 checkContrast(
                     failures,
                     "$tag ChatIntelligenceUi SLURL OpenInNew icon",
                     cs.onTertiaryContainer,
                     cs.tertiaryContainer,
-                    ColorContrast.WCAG_AA_CHROME,
-                )
-
-                // Launch-error banner (NotificationCenterUi.kt): errorContainer + onErrorContainer
-                checkContrast(
-                    failures,
-                    "$tag NotificationCenterUi copy link outlined button text",
-                    cs.onErrorContainer,
-                    cs.errorContainer,
-                    ColorContrast.WCAG_AA_TEXT,
-                )
-                val copyLinkBorder = resolveThemedContainerOutlinedButtonBorder(
-                    borderColor = cs.onErrorContainer,
-                    enabled = true,
-                    isRetroBevel = false,
-                    look = look,
-                    stateTokens = stateTokens,
-                )
-                assertNotNull("$tag copy link border should be non-null for non-bevel layouts", copyLinkBorder)
-                val copyLinkBorderColor = (copyLinkBorder!!.brush as SolidColor).value
-                assertEquals(look.controlBorderWidth, copyLinkBorder.width)
-                checkContrast(
-                    failures,
-                    "$tag NotificationCenterUi copy link outlined button border",
-                    copyLinkBorderColor,
-                    cs.errorContainer,
                     ColorContrast.WCAG_AA_CHROME,
                 )
 
@@ -283,96 +282,403 @@ class BannerAndForegroundContrastGuardrailTest {
         assertEquals(64, Palettes.ALL.size)
         val failures = mutableListOf<String>()
 
-        for (palette in Palettes.ALL) {
-            val cs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS)
-            val lcars = resolveLcarsChromeColors(cs)
-            val tag = "${palette.key}+lcars"
+        for (highContrast in listOf(false, true)) {
+            val mode = if (highContrast) "hc" else "aa"
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = highContrast)
+                val lcars = resolveLcarsChromeColors(cs)
+                val tag = "${palette.key}+lcars($mode)"
 
-            fun checkOpaque(label: String, color: Color) {
-                if (color.alpha < 1f) {
-                    failures += "$tag $label must be opaque (alpha=${color.alpha})"
+                fun checkOpaque(label: String, color: Color) {
+                    if (color.alpha < 1f) {
+                        failures += "$tag $label must be opaque (alpha=${color.alpha})"
+                    }
                 }
-            }
 
-            // Primary rail active block
-            checkOpaque("primary[active].bg", lcars.activePrimaryBlock.background)
-            checkOpaque("primary[active].fg", lcars.activePrimaryBlock.foreground)
-            checkOpaque("primary[active].code", lcars.activePrimaryBlock.codeColor)
+                // Primary rail active block
+                checkOpaque("primary[active].bg", lcars.activePrimaryBlock.background)
+                checkOpaque("primary[active].fg", lcars.activePrimaryBlock.foreground)
+                checkOpaque("primary[active].code", lcars.activePrimaryBlock.codeColor)
+                checkOpaque("primary[active].borderColor", lcars.activePrimaryBlock.borderColor)
+                checkContrast(
+                    failures,
+                    "$tag primary[active] fg",
+                    lcars.activePrimaryBlock.foreground,
+                    lcars.activePrimaryBlock.background,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                checkContrast(
+                    failures,
+                    "$tag primary[active] code",
+                    lcars.activePrimaryBlock.codeColor,
+                    lcars.activePrimaryBlock.background,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                checkContrast(
+                    failures,
+                    "$tag primary[active].borderColor vs primary[active].bg",
+                    lcars.activePrimaryBlock.borderColor,
+                    lcars.activePrimaryBlock.background,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                checkContrast(
+                    failures,
+                    "$tag primary[active].borderColor vs background",
+                    lcars.activePrimaryBlock.borderColor,
+                    cs.background,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                checkContrast(
+                    failures,
+                    "$tag primary[active].borderColor vs surface",
+                    lcars.activePrimaryBlock.borderColor,
+                    cs.surface,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+
+                // Primary rail inactive blocks (all 6 cycle slots)
+                assertEquals(6, lcars.inactivePrimaryBlocks.size)
+                checkContrast(
+                    failures,
+                    "$tag primary[active].bg vs primary[3].bg",
+                    lcars.activePrimaryBlock.background,
+                    lcars.inactivePrimaryBlocks[3].background,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                lcars.inactivePrimaryBlocks.forEachIndexed { idx, block ->
+                    checkOpaque("primary[$idx].bg", block.background)
+                    checkOpaque("primary[$idx].fg", block.foreground)
+                    checkOpaque("primary[$idx].code", block.codeColor)
+                    checkContrast(
+                        failures,
+                        "$tag primary[$idx].bg vs background",
+                        block.background,
+                        cs.background,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                    checkContrast(
+                        failures,
+                        "$tag primary[$idx].bg vs surface",
+                        block.background,
+                        cs.surface,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                    checkContrast(
+                        failures,
+                        "$tag primary[$idx] fg",
+                        block.foreground,
+                        block.background,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    checkContrast(
+                        failures,
+                        "$tag primary[$idx] code",
+                        block.codeColor,
+                        block.background,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
+
+                // Sub-view rail active and inactive blocks
+                checkContrast(
+                    failures,
+                    "$tag subView[active].bg vs background",
+                    lcars.activeSubViewBlock.background,
+                    cs.background,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                checkContrast(
+                    failures,
+                    "$tag subView[active].bg vs subView[inactive].bg",
+                    lcars.activeSubViewBlock.background,
+                    lcars.inactiveSubViewBlock.background,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                val rawPrimaryContainer = cs.primaryContainer.copy(alpha = 1f)
+                val rawInactiveSubBg = cs.surfaceContainerHigh.copy(alpha = 1f)
+                if (
+                    ColorContrast.contrastRatio(rawPrimaryContainer, cs.background) >= ColorContrast.WCAG_AA_CHROME &&
+                    ColorContrast.contrastRatio(rawPrimaryContainer, rawInactiveSubBg) >= ColorContrast.WCAG_AA_CHROME &&
+                    lcars.activeSubViewBlock.background != rawPrimaryContainer
+                ) {
+                    failures += "$tag subView[active].bg must preserve passing primaryContainer hue unchanged"
+                }
+
+                checkOpaque("subView[inactive].borderColor", lcars.inactiveSubViewBlock.borderColor)
+                checkContrast(
+                    failures,
+                    "$tag subView[inactive].borderColor vs background",
+                    lcars.inactiveSubViewBlock.borderColor,
+                    cs.background,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                checkContrast(
+                    failures,
+                    "$tag subView[inactive].badgeBg vs subView[inactive].bg",
+                    lcars.inactiveSubViewBlock.badgeBackground,
+                    lcars.inactiveSubViewBlock.background,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+
+                listOf(
+                    "subView[active]" to lcars.activeSubViewBlock,
+                    "subView[inactive]" to lcars.inactiveSubViewBlock,
+                ).forEach { (slotName, block) ->
+                    checkOpaque("$slotName.bg", block.background)
+                    checkOpaque("$slotName.fg", block.foreground)
+                    checkOpaque("$slotName.code", block.codeColor)
+                    checkOpaque("$slotName.badgeBg", block.badgeBackground)
+                    checkOpaque("$slotName.badgeFg", block.badgeForeground)
+                    checkContrast(
+                        failures,
+                        "$tag $slotName fg",
+                        block.foreground,
+                        block.background,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    checkContrast(
+                        failures,
+                        "$tag $slotName code",
+                        block.codeColor,
+                        block.background,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    checkContrast(
+                        failures,
+                        "$tag $slotName badge fg",
+                        block.badgeForeground,
+                        block.badgeBackground,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
+
+                // Lower spine anchor block (47-OK)
+                checkOpaque("lowerSpine.bg", lcars.lowerSpineBackground)
+                checkOpaque("lowerSpine.fg", lcars.lowerSpineForeground)
+                checkContrast(
+                    failures,
+                    "$tag lowerSpine fg",
+                    lcars.lowerSpineForeground,
+                    lcars.lowerSpineBackground,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+        }
+
+        assertTrue(
+            "LCARS rail and spine slots failed WCAG AA (4.5:1) across 64 canonical palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lcarsRailAndSpineSlotsMeetHighContrastFloorsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val baseCs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS)
+            assertEquals(
+                "${palette.key} highContrast=false must match default resolveLcarsChromeColors",
+                resolveLcarsChromeColors(baseCs),
+                resolveLcarsChromeColors(baseCs, highContrast = false),
+            )
+
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = true)
+            val lcars = resolveLcarsChromeColors(cs, highContrast = true)
+            val tag = "${palette.key}+lcars+hc"
+
+            checkContrast(
+                failures,
+                "$tag primary[active] bg vs background",
+                lcars.activePrimaryBlock.background,
+                cs.background,
+                ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+            )
             checkContrast(
                 failures,
                 "$tag primary[active] fg",
                 lcars.activePrimaryBlock.foreground,
                 lcars.activePrimaryBlock.background,
-                ColorContrast.WCAG_AA_TEXT,
+                ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
             )
             checkContrast(
                 failures,
                 "$tag primary[active] code",
                 lcars.activePrimaryBlock.codeColor,
                 lcars.activePrimaryBlock.background,
-                ColorContrast.WCAG_AA_TEXT,
+                ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
             )
 
-            // Primary rail inactive blocks (all 6 cycle slots)
             assertEquals(6, lcars.inactivePrimaryBlocks.size)
             lcars.inactivePrimaryBlocks.forEachIndexed { idx, block ->
-                checkOpaque("primary[$idx].bg", block.background)
-                checkOpaque("primary[$idx].fg", block.foreground)
-                checkOpaque("primary[$idx].code", block.codeColor)
+                checkContrast(
+                    failures,
+                    "$tag primary[$idx].bg vs background",
+                    block.background,
+                    cs.background,
+                    ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+                checkContrast(
+                    failures,
+                    "$tag primary[$idx].bg vs surface",
+                    block.background,
+                    cs.surface,
+                    ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
                 checkContrast(
                     failures,
                     "$tag primary[$idx] fg",
                     block.foreground,
                     block.background,
-                    ColorContrast.WCAG_AA_TEXT,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
                 )
                 checkContrast(
                     failures,
                     "$tag primary[$idx] code",
                     block.codeColor,
                     block.background,
-                    ColorContrast.WCAG_AA_TEXT,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
                 )
             }
 
-            // Sub-view rail active and inactive blocks
+            checkContrast(
+                failures,
+                "$tag subView[active].bg vs background",
+                lcars.activeSubViewBlock.background,
+                cs.background,
+                ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+            )
+            checkContrast(
+                failures,
+                "$tag subView[active].bg vs subView[inactive].bg",
+                lcars.activeSubViewBlock.background,
+                lcars.inactiveSubViewBlock.background,
+                ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+            )
+            checkContrast(
+                failures,
+                "$tag subView[inactive].borderColor vs background",
+                lcars.inactiveSubViewBlock.borderColor,
+                cs.background,
+                ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+            )
+            checkContrast(
+                failures,
+                "$tag subView[inactive].badgeBg vs subView[inactive].bg",
+                lcars.inactiveSubViewBlock.badgeBackground,
+                lcars.inactiveSubViewBlock.background,
+                ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+            )
+
             listOf(
                 "subView[active]" to lcars.activeSubViewBlock,
                 "subView[inactive]" to lcars.inactiveSubViewBlock,
             ).forEach { (slotName, block) ->
-                checkOpaque("$slotName.bg", block.background)
-                checkOpaque("$slotName.fg", block.foreground)
-                checkOpaque("$slotName.code", block.codeColor)
                 checkContrast(
                     failures,
                     "$tag $slotName fg",
                     block.foreground,
                     block.background,
-                    ColorContrast.WCAG_AA_TEXT,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
                 )
                 checkContrast(
                     failures,
                     "$tag $slotName code",
                     block.codeColor,
                     block.background,
-                    ColorContrast.WCAG_AA_TEXT,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+                checkContrast(
+                    failures,
+                    "$tag $slotName badge fg",
+                    block.badgeForeground,
+                    block.badgeBackground,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
                 )
             }
 
-            // Lower spine anchor block (47-OK)
-            checkOpaque("lowerSpine.bg", lcars.lowerSpineBackground)
-            checkOpaque("lowerSpine.fg", lcars.lowerSpineForeground)
+            checkContrast(
+                failures,
+                "$tag lowerSpine.bg vs background",
+                lcars.lowerSpineBackground,
+                cs.background,
+                ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+            )
             checkContrast(
                 failures,
                 "$tag lowerSpine fg",
                 lcars.lowerSpineForeground,
                 lcars.lowerSpineBackground,
-                ColorContrast.WCAG_AA_TEXT,
+                ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
             )
         }
 
         assertTrue(
-            "LCARS rail and spine slots failed WCAG AA (4.5:1) across 64 canonical palettes:\n" +
+            "LCARS rail and spine slots failed high-contrast floors (7.0:1 text / 4.5:1 chrome) across 64 canonical palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lcarsPanelChromeAndDropdownMeetHighContrastFloorsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+        val typography = Typography()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = true)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.LCARS, cs, highContrast = true)
+            val look = LookResolver.resolve(
+                layout = LayoutPacks.LCARS,
+                colorScheme = cs,
+                extra = extra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+                highContrast = true,
+            )
+            val style = panelChromeStyle(
+                pack = LayoutPacks.LCARS,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typography,
+                extra = extra,
+                resolvedLook = look,
+                glassEnabled = false,
+            )
+            val tag = "${palette.key}+lcars+hc"
+            checkContrast(
+                failures,
+                "$tag headerSubtitleColor on headerBackground",
+                style.headerSubtitleColor,
+                style.headerBackground,
+                ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+            )
+            checkContrast(
+                failures,
+                "$tag subtitleColor on containerColor",
+                style.subtitleColor,
+                style.containerColor,
+                ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+            )
+
+            val dropdownStyle = resolveThemedDropdownContainerStyle(look)
+            val dropdownBorder = dropdownStyle.border
+            assertNotNull("$tag LCARS dropdown must have a border", dropdownBorder)
+            val dropdownBorderColor = (dropdownBorder!!.brush as SolidColor).value
+            checkContrast(
+                failures,
+                "$tag dropdown border on containerColor",
+                dropdownBorderColor,
+                dropdownStyle.containerColor,
+                ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+            )
+        }
+
+        assertTrue(
+            "LCARS panelChromeStyle or dropdown border failed high-contrast floors across 64 canonical palettes:\n" +
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )
@@ -615,6 +921,80 @@ class BannerAndForegroundContrastGuardrailTest {
     }
 
     @Test
+    fun scannerDetectsMultilineNamedParameterIfAndWhenDisabledForegroundAlpha() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            @Composable
+            fun MultilineSample(cs: ColorScheme, enabled: Boolean, isMandatory: Boolean) {
+                // Bad: multiline tint = if (...) disabled foreground alpha
+                Icon(
+                    imageVector = Icons.Filled.BugReport,
+                    contentDescription = null,
+                    tint = if (enabled) {
+                        cs.onSurface
+                    } else {
+                        cs.onSurfaceVariant.copy(alpha = 0.38f)
+                    },
+                )
+                // Bad: multiline color = if (...) disabled foreground alpha
+                Text(
+                    text = "Clear read",
+                    color = if (enabled) {
+                        cs.onSurfaceVariant
+                    } else {
+                        cs.onSurfaceVariant.copy(alpha = 0.45f)
+                    },
+                )
+                // Bad: multiline tint = if (...) with onSurface.copy(alpha = 0.38f)
+                Icon(
+                    imageVector = Icons.Filled.BugReport,
+                    contentDescription = null,
+                    tint = if (isMandatory) {
+                        cs.onSurface.copy(alpha = 0.38f)
+                    } else {
+                        cs.onSurfaceVariant
+                    },
+                )
+                // Bad: multiline color = when (...) disabled foreground alpha
+                Text(
+                    text = "Status",
+                    color = when {
+                        enabled -> cs.onSurface
+                        else -> cs.onSurfaceVariant.copy(alpha = 0.38f)
+                    },
+                )
+                // Good: non-foreground Surface and HorizontalDivider multiline color = if (...)
+                Surface(
+                    color = if (enabled) {
+                        cs.surface
+                    } else {
+                        cs.onSurfaceVariant.copy(alpha = 0.12f)
+                    },
+                ) {}
+                HorizontalDivider(
+                    color = if (enabled) {
+                        cs.outlineVariant
+                    } else {
+                        cs.onSurfaceVariant.copy(alpha = 0.25f)
+                    },
+                )
+            }
+            """.trimIndent()
+
+        val violations = ActiveForegroundAlphaScanner.scanSource("MultilineSample.kt", sample)
+        assertEquals(
+            "Expected exactly 4 multiline foreground alpha violations, got: $violations",
+            4,
+            violations.size,
+        )
+        assertEquals(11, violations[0].lineNumber)
+        assertEquals(20, violations[1].lineNumber)
+        assertEquals(28, violations[2].lineNumber)
+        assertEquals(38, violations[3].lineNumber)
+    }
+
+    @Test
     fun disabledControlStateTokensAndHudOverlaysMeetWcagChromeContrastAcrossAll128Modes() {
         assertEquals(64, Palettes.ALL.size)
         val sceneBackdrops = listOf(
@@ -754,11 +1134,13 @@ class BannerAndForegroundContrastGuardrailTest {
                 }
 
                 // Mac Aqua gel disabled HUD chip & segmented tab
+                val aquaPolicy = MacAquaAccessibilityPolicy.from(look, glassEnabled = true)
                 val disabledGelChip = resolveMacAquaHudChipGel(
                     accent = cs.primary,
                     preferredForeground = cs.onPrimary,
                     colorScheme = cs,
                     specularHighlight = extra.specularHighlight,
+                    policy = aquaPolicy,
                     enabled = false,
                 )
                 val disabledGelTab = resolveMacAquaSegmentedTabGel(
@@ -768,34 +1150,37 @@ class BannerAndForegroundContrastGuardrailTest {
                     scrim = cs.scrim,
                     onSurface = cs.onSurface,
                     specularHighlight = extra.specularHighlight,
+                    policy = aquaPolicy,
                     enabled = false,
                     surface = cs.surface,
                 )
+                val disabledGelChipContent = checkNotNull(disabledGelChip.contentColor)
                 checkContrast(
                     failures = failures,
                     label = "$tag macAquaHudChip disabled vs base",
-                    fg = disabledGelChip.contentColor!!,
+                    fg = disabledGelChipContent,
                     bg = disabledGelChip.base,
                     minRatio = ColorContrast.WCAG_AA_CHROME,
                 )
                 checkContrast(
                     failures = failures,
                     label = "$tag macAquaHudChip disabled vs specularPeak",
-                    fg = disabledGelChip.contentColor,
+                    fg = disabledGelChipContent,
                     bg = disabledGelChip.specularPeakSurface,
                     minRatio = ColorContrast.WCAG_AA_CHROME,
                 )
+                val disabledGelTabContent = checkNotNull(disabledGelTab.contentColor)
                 checkContrast(
                     failures = failures,
                     label = "$tag macAquaSegmentedTab disabled vs base",
-                    fg = disabledGelTab.contentColor!!,
+                    fg = disabledGelTabContent,
                     bg = disabledGelTab.base,
                     minRatio = ColorContrast.WCAG_AA_CHROME,
                 )
                 checkContrast(
                     failures = failures,
                     label = "$tag macAquaSegmentedTab disabled vs specularPeak",
-                    fg = disabledGelTab.contentColor,
+                    fg = disabledGelTabContent,
                     bg = disabledGelTab.specularPeakSurface,
                     minRatio = ColorContrast.WCAG_AA_CHROME,
                 )

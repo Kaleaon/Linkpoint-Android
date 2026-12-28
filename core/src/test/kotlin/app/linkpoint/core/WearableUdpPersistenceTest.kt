@@ -22,9 +22,6 @@ import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.scene.WearableSaleInfo
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -284,7 +281,7 @@ class WearableUdpPersistenceTest {
     @Test
     fun saveWearableAsCopyAndPublicUploadUseUnifiedUdpOrderForBodyPartAndClothingWithZeroNewFileCalls() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val newFileCalls = AtomicInteger(0)
             val events = CopyOnWriteArrayList<String>()
             val bakeSignal = TestSignal()
@@ -504,7 +501,7 @@ class WearableUdpPersistenceTest {
     @Test
     fun bulkUpdateInventoryResolvesCreateAndUpdateByItemAssetFallback() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val secureId = UUID.randomUUID()
             val newItemId = UUID.randomUUID()
             val http = buildHttp(folderItems = { emptyMap() })
@@ -598,7 +595,7 @@ class WearableUdpPersistenceTest {
     @Test
     fun folderRefreshFallbackResolvesCreateAndUpdateWhenLiveDeliveryDrops() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val secureId = UUID.randomUUID()
             val newItemId = UUID.randomUUID()
             val serverFolderItems = AtomicReference<List<InventoryItem>>(emptyList())
@@ -689,7 +686,7 @@ class WearableUdpPersistenceTest {
     @Test
     fun folderRefreshFallbackStopsAfterFirstMatchAndDoesNotClobberOnSubsequentEmptySnapshot() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val secureId = UUID.randomUUID()
             val newItemId = UUID.randomUUID()
             val serverFolderItems = AtomicReference<List<InventoryItem>>(emptyList())
@@ -797,7 +794,7 @@ class WearableUdpPersistenceTest {
     @Test
     fun creationTimeoutAndNullUuidReplyFailCleanlyWithoutSyntheticItemsOrBake() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val bakePosts = AtomicInteger(0)
             val existingShape = InventoryItem(
                 id = shapeItemId,
@@ -895,7 +892,7 @@ class WearableUdpPersistenceTest {
     @Test
     fun updateAckTimeoutFailsCleanlyWithoutMutatingWornWearablesOrBaking() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val bakePosts = AtomicInteger(0)
             val secureId = UUID.randomUUID()
             val existingShape = InventoryItem(
@@ -968,7 +965,7 @@ class WearableUdpPersistenceTest {
         val cacheDir = Files.createTempDirectory("wearable-cache-test").toFile()
         try {
             FakeSim().use { sim ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                val scope = liveIoTestScope()
                 val secureId = UUID.randomUUID()
                 val viewerAssetCalls = AtomicInteger(0)
                 val bakePosts = AtomicInteger(0)
@@ -1081,7 +1078,7 @@ class WearableUdpPersistenceTest {
     @Test
     fun copySavesResetPermissionsAndSaleInfoAcrossAllCopySavePaths() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val secureId = UUID.randomUUID()
             val restrictedShape = makeRestrictedWearable(WearableType.SHAPE, "Creator Shape")
             val restrictedShirt = makeRestrictedWearable(WearableType.SHIRT, "Creator Shirt")
@@ -1241,7 +1238,7 @@ class WearableUdpPersistenceTest {
     @Test
     fun cofSyncFailurePreventsSuccessWornMutationAndBakeAcrossAllCopySavePaths() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val secureId = UUID.randomUUID()
             val bakePosts = AtomicInteger(0)
             val existingShape = InventoryItem(

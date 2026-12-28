@@ -3,6 +3,10 @@ package app.linkpoint.wear
 import android.app.RemoteInput
 import android.content.Intent
 import android.os.Bundle
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -331,6 +335,9 @@ class WearCompanionScreenComposeTest {
             .performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
         composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag(WearCompanionTestTags.CONTROLS_LIST).assertIsDisplayed()
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.REGION_CARD))
         composeRule.onNodeWithTag(WearCompanionTestTags.REGION_CARD).assertIsDisplayed()
     }
 
@@ -633,5 +640,304 @@ class WearCompanionScreenComposeTest {
             .performScrollToNode(hasTestTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}$offerId"))
         composeRule.onNodeWithTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}$offerId").assertIsNotEnabled()
         composeRule.onNodeWithTag("${WearCompanionTestTags.OFFER_DECLINE_PREFIX}$offerId").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `system back returns to overview from all six sub-screens and exits only from overview`() {
+        var backDispatcher: OnBackPressedDispatcher? = null
+        var rootExitCount = 0
+        val snapshot = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 4,
+            unreadImCount = 1,
+        )
+
+        composeRule.setContent {
+            val dispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+            backDispatcher = dispatcher
+            DisposableEffect(dispatcher) {
+                val fallback = object : OnBackPressedCallback(true) {
+                    override fun handleOnBackPressed() {
+                        rootExitCount++
+                    }
+                }
+                dispatcher.addCallback(fallback)
+                onDispose { fallback.remove() }
+            }
+            WearCompanionScreen(
+                snapshot = snapshot,
+                onCommand = { WearCommandResult.Sent },
+            )
+        }
+
+        val subScreens = listOf(
+            WearCompanionTestTags.NAV_IM_CHIP to WearCompanionTestTags.IM_LIST,
+            WearCompanionTestTags.NAV_RADAR_CHIP to WearCompanionTestTags.RADAR_LIST,
+            WearCompanionTestTags.NAV_ROUTINES_CHIP to WearCompanionTestTags.ROUTINES_LIST,
+            WearCompanionTestTags.NAV_CAMERA_CHIP to WearCompanionTestTags.CAMERA_LIST,
+            WearCompanionTestTags.NAV_OFFERS_CHIP to WearCompanionTestTags.OFFERS_LIST,
+            WearCompanionTestTags.NAV_OUTFITS_CHIP to WearCompanionTestTags.OUTFITS_LIST,
+        )
+
+        for ((navChipTag, screenListTag) in subScreens) {
+            composeRule.onNode(hasScrollAction())
+                .performScrollToNode(hasTestTag(navChipTag))
+            composeRule.onNodeWithTag(navChipTag).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(screenListTag).assertIsDisplayed()
+
+            composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(WearCompanionTestTags.CONTROLS_LIST).assertIsDisplayed()
+            assertEquals("Back from $screenListTag must not exit activity", 0, rootExitCount)
+        }
+
+        // System back from OVERVIEW delegates to the host activity exit path.
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
+        composeRule.waitForIdle()
+        assertEquals(1, rootExitCount)
+    }
+
+    @Test
+    fun `system back pops IM thread to unread list before returning to overview`() {
+        var backDispatcher: OnBackPressedDispatcher? = null
+        var rootExitCount = 0
+        val unreadIms = WearImUnreadSnapshot(
+            connected = true,
+            threads = listOf(
+                WearImPreview(
+                    peerId = "peer-1",
+                    peerName = "Alice Resident",
+                    lastMessagePreview = "Meet at the sandbox?",
+                    unreadCount = 2,
+                    timestampMs = 5_000L,
+                ),
+            ),
+            updatedAtMs = 5_000L,
+        )
+
+        composeRule.setContent {
+            val dispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+            backDispatcher = dispatcher
+            DisposableEffect(dispatcher) {
+                val fallback = object : OnBackPressedCallback(true) {
+                    override fun handleOnBackPressed() {
+                        rootExitCount++
+                    }
+                }
+                dispatcher.addCallback(fallback)
+                onDispose { fallback.remove() }
+            }
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern", unreadImCount = 2),
+                unreadIms = unreadIms,
+                onCommand = { WearCommandResult.Sent },
+            )
+        }
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.NAV_IM_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.NAV_IM_CHIP).performClick()
+        composeRule.waitForIdle()
+
+        val threadTag = "${WearCompanionTestTags.IM_THREAD_PREFIX}peer-1"
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(threadTag))
+        composeRule.onNodeWithTag(threadTag).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.IM_DICTATE_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.IM_DICTATE_CHIP).assertIsDisplayed()
+
+        // First back pops IM thread -> IM thread list.
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(WearCompanionTestTags.IM_DICTATE_CHIP).assertDoesNotExist()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(threadTag))
+        composeRule.onNodeWithTag(threadTag).assertIsDisplayed()
+        assertEquals(0, rootExitCount)
+
+        // Second back pops IM thread list -> OVERVIEW.
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(WearCompanionTestTags.CONTROLS_LIST).assertIsDisplayed()
+        assertEquals(0, rootExitCount)
+
+        // Third back exits from OVERVIEW.
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
+        composeRule.waitForIdle()
+        assertEquals(1, rootExitCount)
+    }
+
+    @Test
+    fun `initialDestination seeds overview on back stack so back returns to overview`() {
+        var backDispatcher: OnBackPressedDispatcher? = null
+        var rootExitCount = 0
+
+        composeRule.setContent {
+            val dispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+            backDispatcher = dispatcher
+            DisposableEffect(dispatcher) {
+                val fallback = object : OnBackPressedCallback(true) {
+                    override fun handleOnBackPressed() {
+                        rootExitCount++
+                    }
+                }
+                dispatcher.addCallback(fallback)
+                onDispose { fallback.remove() }
+            }
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                initialDestination = WearDestination.CAMERA,
+                onCommand = { WearCommandResult.Sent },
+            )
+        }
+
+        composeRule.onNodeWithTag(WearCompanionTestTags.CAMERA_LIST).assertIsDisplayed()
+
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(WearCompanionTestTags.CONTROLS_LIST).assertIsDisplayed()
+        assertEquals(0, rootExitCount)
+
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
+        composeRule.waitForIdle()
+        assertEquals(1, rootExitCount)
+    }
+
+    @Test
+    fun `system back dismisses offer confirmation dialog before popping offers route`() {
+        var backDispatcher: OnBackPressedDispatcher? = null
+        val commands = mutableListOf<WearCommand>()
+        val lureId = "77777777-7777-7777-7777-777777777777"
+        val offers = WearOffersSnapshot(
+            connected = true,
+            offers = listOf(
+                WearPendingOfferItem(
+                    id = lureId,
+                    kind = WearOfferKind.LURE,
+                    fromName = "Alice",
+                    messagePreview = "Meet at Ahern!",
+                ),
+            ),
+            totalCount = 1,
+        )
+
+        composeRule.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                pendingOffers = offers,
+                initialDestination = WearDestination.OFFERS,
+                onCommand = { command ->
+                    commands += command
+                    WearCommandResult.Sent
+                },
+            )
+        }
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}$lureId"))
+        composeRule.onNodeWithTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}$lureId").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(WearCompanionTestTags.OFFER_CONFIRM_DIALOG).assertIsDisplayed()
+
+        // First back dismisses the AlertDialog and keeps OFFERS active without sending command.
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(WearCompanionTestTags.OFFER_CONFIRM_DIALOG).assertDoesNotExist()
+        composeRule.onNodeWithTag(WearCompanionTestTags.OFFERS_LIST).assertIsDisplayed()
+        assertTrue(commands.isEmpty())
+
+        // Second back pops OFFERS -> OVERVIEW.
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(WearCompanionTestTags.CONTROLS_LIST).assertIsDisplayed()
+    }
+
+    @Test
+    fun `nested IM thread route and back stack survive state restoration`() {
+        val restorationTester = StateRestorationTester(composeRule)
+        val unreadIms = WearImUnreadSnapshot(
+            connected = true,
+            threads = listOf(
+                WearImPreview(
+                    peerId = "peer-1",
+                    peerName = "Alice Resident",
+                    lastMessagePreview = "Meet at the sandbox?",
+                    unreadCount = 2,
+                    timestampMs = 5_000L,
+                ),
+            ),
+            updatedAtMs = 5_000L,
+        )
+
+        restorationTester.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern", unreadImCount = 2),
+                unreadIms = unreadIms,
+                onCommand = { WearCommandResult.Sent },
+            )
+        }
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.NAV_IM_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.NAV_IM_CHIP).performClick()
+        composeRule.waitForIdle()
+
+        val threadTag = "${WearCompanionTestTags.IM_THREAD_PREFIX}peer-1"
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(threadTag))
+        composeRule.onNodeWithTag(threadTag).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.IM_DICTATE_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.IM_DICTATE_CHIP).assertIsDisplayed()
+
+        restorationTester.emulateSavedInstanceStateRestore()
+
+        // Thread route survives recreation.
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.IM_DICTATE_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.IM_DICTATE_CHIP).assertIsDisplayed()
+
+        // BACK_CHIP pops back to IM list, then back to OVERVIEW.
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(threadTag))
+        composeRule.onNodeWithTag(threadTag).assertIsDisplayed()
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(WearCompanionTestTags.CONTROLS_LIST).assertIsDisplayed()
+    }
+
+    @Test
+    fun `initialDestination does not re-navigate after returning to overview and restoring state`() {
+        val restorationTester = StateRestorationTester(composeRule)
+
+        restorationTester.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                initialDestination = WearDestination.ROUTINES,
+                onCommand = { WearCommandResult.Sent },
+            )
+        }
+
+        composeRule.onNodeWithTag(WearCompanionTestTags.ROUTINES_LIST).assertIsDisplayed()
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(WearCompanionTestTags.CONTROLS_LIST).assertIsDisplayed()
+
+        restorationTester.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithTag(WearCompanionTestTags.CONTROLS_LIST).assertIsDisplayed()
     }
 }

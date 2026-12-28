@@ -3,16 +3,28 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -22,6 +34,7 @@ import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConferenceSession
+import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.NearbyAvatar
@@ -29,7 +42,9 @@ import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.core.scene.GriefGuardState
 import app.linkpoint.viewer.DisconnectNotice
+import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.KeywordAlertConfig
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -43,6 +58,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -181,45 +197,62 @@ class PressQuietReadingScreensTest {
     @Test
     fun boxedLayoutPackPreservesFilledAndFourSidedBorderedChatRows() {
         val palette = Palettes.ALL.first()
-        val cs = buildLinkpointColorScheme(palette, boxPack)
-        val extra = buildLinkpointExtraColors(palette, boxPack)
-        val look = LookResolver.resolve(boxPack, cs, extra)
-        val alertStyle = KeywordAlertStyleResolver.resolveFromAccent(
-            rawAccent = extra.warn,
-            baseSurface = cs.surfaceContainer,
-            onSurface = cs.onSurface,
+        val boxPacks = LayoutPacks.ALL.filter { it.look.card == CardStyle.BOX }
+        assertTrue(
+            "Expected at least one wireframe CardStyle.BOX pack",
+            boxPacks.any { LookResolver.usesWireframeHudChrome(it) },
+        )
+        assertTrue(
+            "Expected at least one elevated CardStyle.BOX pack",
+            boxPacks.any { !LookResolver.usesWireframeHudChrome(it) },
         )
 
-        val standard = resolveChatTranscriptRowSurfaceStyle(
-            look = look,
-            colorScheme = cs,
-            bubbleBg = cs.surfaceContainer,
-            bubbleBorder = cs.outlineVariant.copy(alpha = 0.45f),
-            resolvedAlertStyle = alertStyle,
-            isKeywordMatch = false,
-            isHistorical = false,
-            isActiveSearchMessage = false,
-        )
-        assertEquals(cs.surfaceContainer, standard.containerColor)
-        assertNotEquals(Color.Transparent, standard.containerColor)
-        assertNotNull(standard.border)
-        assertEquals(0.dp, standard.bottomRuleWidth)
-        assertEquals(0.dp, standard.startAccentBarWidth)
+        for (pack in boxPacks) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val alertStyle = KeywordAlertStyleResolver.resolveFromAccent(
+                rawAccent = extra.warn,
+                baseSurface = cs.surfaceContainer,
+                onSurface = cs.onSurface,
+            )
 
-        val activeSearch = resolveChatTranscriptRowSurfaceStyle(
-            look = look,
-            colorScheme = cs,
-            bubbleBg = cs.surfaceContainer,
-            bubbleBorder = cs.outlineVariant.copy(alpha = 0.45f),
-            resolvedAlertStyle = alertStyle,
-            isKeywordMatch = false,
-            isHistorical = false,
-            isActiveSearchMessage = true,
-        )
-        assertNotNull(activeSearch.border)
-        assertTrue(activeSearch.border!!.width >= 2.dp)
-        assertEquals(0.dp, activeSearch.bottomRuleWidth)
-        assertEquals(0.dp, activeSearch.startAccentBarWidth)
+            val standard = resolveChatTranscriptRowSurfaceStyle(
+                look = look,
+                colorScheme = cs,
+                bubbleBg = cs.surfaceContainer,
+                bubbleBorder = cs.outlineVariant.copy(alpha = 0.45f),
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = false,
+                isHistorical = false,
+                isActiveSearchMessage = false,
+            )
+            assertEquals("${pack.key}: standard containerColor", cs.surfaceContainer, standard.containerColor)
+            assertNotEquals("${pack.key}: standard containerColor must not be transparent", Color.Transparent, standard.containerColor)
+            assertNotNull("${pack.key}: standard border must be present", standard.border)
+            assertEquals("${pack.key}: standard bottomRuleWidth", 0.dp, standard.bottomRuleWidth)
+            assertEquals("${pack.key}: standard startAccentBarWidth", 0.dp, standard.startAccentBarWidth)
+
+            val activeSearch = resolveChatTranscriptRowSurfaceStyle(
+                look = look,
+                colorScheme = cs,
+                bubbleBg = cs.surfaceContainer,
+                bubbleBorder = cs.outlineVariant.copy(alpha = 0.45f),
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = false,
+                isHistorical = false,
+                isActiveSearchMessage = true,
+            )
+            assertNotNull("${pack.key}: activeSearch border must be present", activeSearch.border)
+            val expectedActiveWidth = if (look.usesWireframeHudChrome) 1.dp else 2.dp
+            assertEquals(
+                "${pack.key}: activeSearch border width",
+                expectedActiveWidth,
+                activeSearch.border!!.width,
+            )
+            assertEquals("${pack.key}: activeSearch bottomRuleWidth", 0.dp, activeSearch.bottomRuleWidth)
+            assertEquals("${pack.key}: activeSearch startAccentBarWidth", 0.dp, activeSearch.startAccentBarWidth)
+        }
     }
 
     @Test
@@ -610,6 +643,7 @@ class PressQuietReadingScreensTest {
                 Triple(false, false, null),
                 Triple(true, false, null),
                 Triple(true, false, NotificationAlertSeverity.INFO),
+                Triple(true, false, NotificationAlertSeverity.SUCCESS),
                 Triple(true, false, NotificationAlertSeverity.WARNING),
                 Triple(true, false, NotificationAlertSeverity.CRITICAL),
                 Triple(true, true, NotificationAlertSeverity.CRITICAL),
@@ -622,6 +656,7 @@ class PressQuietReadingScreensTest {
                     isUnread = isUnread,
                     isCautionCard = isCaution,
                     alertSeverity = severity,
+                    successColor = pressExtra.ok,
                 )
                 assertEquals(Color.Transparent, style.containerColor)
                 assertNull("${palette.key}: Press notification card must omit 4-sided border", style.border)
@@ -722,6 +757,19 @@ class PressQuietReadingScreensTest {
             )
             assertEquals(m3Cs.subtleContainerTint(ContainerTone.TERTIARY), warning.containerColor)
             assertNull("${palette.key}: M3_EXPRESSIVE warning notification card must omit border", warning.border)
+
+            val success = resolveNotificationCardSurfaceStyle(
+                look = m3Look,
+                colorScheme = m3Cs,
+                isActive = true,
+                isUnread = true,
+                isCautionCard = false,
+                alertSeverity = NotificationAlertSeverity.SUCCESS,
+                successColor = m3Extra.ok,
+            )
+            assertNotEquals(Color.Transparent, success.containerColor)
+            assertNull("${palette.key}: M3_EXPRESSIVE success notification card must omit border", success.border)
+            assertNull(success.accentBarColor)
 
             val info = resolveNotificationCardSurfaceStyle(
                 look = m3Look,
@@ -1598,6 +1646,392 @@ class PressQuietReadingScreensTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithText("Elena Vance").assertIsDisplayed()
+    }
+
+    @Test
+    fun profileGroupsCardRendersPlainLabelsOnPressAndBadgesWhenChipsEnabled() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionSelfId(host.session, SELF_ID)
+        setSessionFlow(
+            host.session,
+            "_groups",
+            listOf(
+                GroupInfo(
+                    id = GROUP_ID,
+                    name = "Press Editorial Guild",
+                    acceptNotices = true,
+                ),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "2nd_life")
+
+        var activePack by mutableStateOf(pressPack)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    ProfileScreen(
+                        host = host,
+                        selfIdOverride = SELF_ID,
+                        loadProfile = {
+                            AvatarProfile(
+                                id = SELF_ID,
+                                about = "Editorial reader profile.",
+                                bornOn = "04/12/2018",
+                                partnerId = null,
+                                profileUrl = "",
+                                flags = 0L,
+                            )
+                        },
+                        loadPicks = { emptyList() },
+                        onCopyToClipboard = { _, _, _ -> true },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("profile_group_label_0", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_group_badge_0", useUnmergedTree = true).assertDoesNotExist()
+
+        composeRule.runOnIdle { activePack = boxPack }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("profile_group_badge_0", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_group_label_0", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun pressNotificationCardAlignsFlushHorizontallyAndDefaultKeepsCardPadding() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionSelfId(host.session, SELF_ID)
+        val alertId = "press-flush-alert-1"
+        setSessionFlow(
+            host.session,
+            "_notifications",
+            listOf(
+                NotificationRecord(
+                    id = alertId,
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Region Notice",
+                    body = "Flush alignment verification.",
+                    timestampMs = 1_700_000_000_000L,
+                    status = NotificationStatus.UNREAD,
+                ),
+            ),
+        )
+
+        var activePack by mutableStateOf(pressPack)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                NotificationCenterDrawer(
+                    host = host,
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressCard = composeRule.onNodeWithTag("notification_card_simulator_alert").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressAccent = composeRule.onNodeWithTag("notification_severity_accent_$alertId", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Press notification card content flush (0dp inset), cardLeft=${pressCard.left.value} contentLeft=${pressAccent.left.value}",
+            abs(pressAccent.left.value - pressCard.left.value) <= 1f,
+        )
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultCard = composeRule.onNodeWithTag("notification_card_simulator_alert").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultAccent = composeRule.onNodeWithTag("notification_severity_accent_$alertId", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Default notification card to retain horizontal cardPadding, inset=${defaultAccent.left.value - defaultCard.left.value} dp",
+            (defaultAccent.left.value - defaultCard.left.value) >= 7f,
+        )
+    }
+
+    @Test
+    fun pressPeopleSearchRowAlignsFlushHorizontallyAndDefaultKeepsCardPadding() {
+        val person = DirPeopleResult(
+            agentId = PEER_ID,
+            firstName = "Elena",
+            lastName = "Vance",
+            online = true,
+        )
+
+        var activePack by mutableStateOf(pressPack)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                PeopleSearchResultRow(
+                    person = person,
+                    relationship = PeopleSearchRelationship.NONE,
+                    isConnected = true,
+                    statusLabel = "Online",
+                    friendBadgeLabel = "Friend",
+                    offeredBadgeLabel = "Offered",
+                    addFriendLabel = "Add Friend",
+                    imLabel = "IM",
+                    profileLabel = "Profile",
+                    onAddFriend = {},
+                    onOpenIm = {},
+                    onOpenProfile = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressRow = composeRule.onNodeWithTag("grid_search_people_row_$PEER_ID").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressAvatar = composeRule.onNodeWithTag("grid_search_people_avatar_$PEER_ID", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Press people search card content flush (0dp inset), rowLeft=${pressRow.left.value} avatarLeft=${pressAvatar.left.value}",
+            abs(pressAvatar.left.value - pressRow.left.value) <= 1f,
+        )
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultRow = composeRule.onNodeWithTag("grid_search_people_row_$PEER_ID").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultAvatar = composeRule.onNodeWithTag("grid_search_people_avatar_$PEER_ID", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Default people search card to retain horizontal cardPadding, inset=${defaultAvatar.left.value - defaultRow.left.value} dp",
+            (defaultAvatar.left.value - defaultRow.left.value) >= 7f,
+        )
+    }
+
+    @Test
+    fun pressGriefGuardPanicCardIsFlushWhenInactiveAndPaddedWhenActive() {
+        var panicActive by mutableStateOf(false)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                GriefGuardQuarantineTraySheet(
+                    griefGuardState = GriefGuardState(),
+                    panicShield = GriefPanicShieldState(active = panicActive),
+                    onSetPanicShieldActive = {},
+                    onRestoreIncident = {},
+                    onPromotePermanent = {},
+                    onReportAbuse = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val trayBounds = composeRule.onNodeWithTag("grief_guard_quarantine_tray").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val inactiveSwitch = composeRule.onNodeWithTag("grief_guard_tray_panic_switch").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected inactive Press panic card flush (0dp inset), trayLeft=${trayBounds.left.value} switchLeft=${inactiveSwitch.left.value}",
+            abs(inactiveSwitch.left.value - trayBounds.left.value) <= 1f,
+        )
+
+        composeRule.runOnIdle { panicActive = true }
+        composeRule.waitForIdle()
+
+        val activeSwitch = composeRule.onNodeWithTag("grief_guard_tray_panic_switch").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected active opaque Press error panic card to retain horizontal padding, inset=${activeSwitch.left.value - trayBounds.left.value} dp",
+            (activeSwitch.left.value - trayBounds.left.value) >= 7f,
+        )
+    }
+
+    @Test
+    fun pressProfileHeroHeaderUsesEditorialMastheadTitleStyle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "2nd_life")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    ProfileScreen(
+                        host = app.host,
+                        selfIdOverride = SELF_ID,
+                        loadProfile = {
+                            AvatarProfile(
+                                id = SELF_ID,
+                                about = "Editorial profile bio.",
+                                bornOn = "04/12/2018",
+                                partnerId = null,
+                                profileUrl = "",
+                                flags = 0L,
+                            )
+                        },
+                        loadPicks = { emptyList() },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val nameNode = composeRule.onNodeWithTag("profile_display_name")
+        val _ = nameNode.assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        val action = nameNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+        assertTrue("Expected GetTextLayoutResult on profile_display_name", action.action?.invoke(layouts) == true)
+        assertTrue("Expected at least one TextLayoutResult", layouts.isNotEmpty())
+        val resolvedStyle = layouts.first().layoutInput.style
+        assertEquals(pressPack.bodyFontFamily, resolvedStyle.fontFamily)
+        assertEquals((-0.25f).sp, resolvedStyle.letterSpacing)
+        assertEquals((resolvedStyle.fontSize.value * 1.12f).sp, resolvedStyle.lineHeight)
+    }
+
+    @Test
+    fun nonEditorialProfileHeroHeaderPreservesTitleLargeDisplayFont() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "2nd_life")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    ProfileScreen(
+                        host = app.host,
+                        selfIdOverride = SELF_ID,
+                        loadProfile = {
+                            AvatarProfile(
+                                id = SELF_ID,
+                                about = "Default profile bio.",
+                                bornOn = "04/12/2018",
+                                partnerId = null,
+                                profileUrl = "",
+                                flags = 0L,
+                            )
+                        },
+                        loadPicks = { emptyList() },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val nameNode = composeRule.onNodeWithTag("profile_display_name")
+        val _ = nameNode.assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        val action = nameNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+        assertTrue("Expected GetTextLayoutResult on profile_display_name", action.action?.invoke(layouts) == true)
+        assertTrue("Expected at least one TextLayoutResult", layouts.isNotEmpty())
+        val resolvedStyle = layouts.first().layoutInput.style
+        assertEquals(LayoutPacks.DEFAULT.displayFontFamily, resolvedStyle.fontFamily)
+        assertNotEquals((-0.25f).sp, resolvedStyle.letterSpacing)
+    }
+
+    @Test
+    fun pressNotecardReaderEmbeddedItemsHeaderHasHeadingSemanticsAndDoubleEditorialChrome() {
+        val palette = Palettes.ALL.first()
+        val look = LookResolver.resolve(
+            pressPack,
+            buildLinkpointColorScheme(palette, pressPack),
+            buildLinkpointExtraColors(palette, pressPack),
+        )
+        assertEquals(SectionTitleDividerKind.DOUBLE_EDITORIAL, look.sectionTitleChrome.dividerKind)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = pressPack) {
+                NotecardReaderBottomSheet(
+                    notecardKey = "press-note-heading",
+                    title = "Editorial Dispatch",
+                    loading = false,
+                    error = null,
+                    body = "Body text.",
+                    embeddedItems = listOf(
+                        NotecardEmbeddedItem(
+                            extCharIndex = 0,
+                            itemId = ITEM_ID,
+                            name = "Salon Landmark",
+                            assetType = 3,
+                            invType = 3,
+                        ),
+                        NotecardEmbeddedItem(
+                            extCharIndex = 1,
+                            itemId = SECOND_ITEM_ID,
+                            name = "Archival Texture",
+                            assetType = 0,
+                            invType = 0,
+                        ),
+                    ),
+                    canEdit = false,
+                    onDismiss = {},
+                    onRetryLoad = {},
+                    onEdit = {},
+                    onTeleportSlurl = {},
+                    onCopyItem = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("notecard_embedded_items_header")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Embedded Items (2)")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        val _ = composeRule.onNodeWithTag("notecard_copy_all_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun pressNotecardEditorAttachmentsHeaderHasHeadingSemanticsAndPreservesTouchTarget() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val item = InventoryItem(
+            id = ITEM_ID,
+            parentId = SECOND_ITEM_ID,
+            assetId = GROUP_ID,
+            name = "Editorial Draft",
+            description = "",
+            assetType = 7,
+            invType = 7,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                NotecardEditorDialog(
+                    host = app.host,
+                    mode = NotecardEditMode.Edit(
+                        item = item,
+                        initialText = "Draft body",
+                        embeddedItems = listOf(
+                            NotecardEmbeddedItem(
+                                extCharIndex = 0,
+                                itemId = ITEM_ID,
+                                name = "Salon Landmark",
+                                assetType = 3,
+                                invType = 3,
+                            ),
+                        ),
+                    ),
+                    onSaved = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("notecard_editor_attachments_header")
+            .assertIsDisplayed()
+            .assertTextContains("Embedded Items (1)")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        val _ = composeRule.onNodeWithTag("notecard_editor_attach_button")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
     }
 
     private companion object {
