@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -44,6 +45,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -390,17 +392,18 @@ internal fun QuickPrefsEditPinnedDialog(
     onSave: (customLabel: String?, customMin: Float?, customMax: Float?, customStep: Float?) -> Unit,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val defaultTitle = stringResource(entry.titleRes)
     var labelText by remember(pinned.id) { mutableStateOf(pinned.customLabel.orEmpty()) }
     val sliderSpec = entry.control as? QuickPrefsControlSpec.Slider
-    var minText by remember(pinned.id) {
-        mutableStateOf(pinned.customMin?.let(::formatBoundNumber).orEmpty())
+    var minText by remember(pinned.id, activeLocale) {
+        mutableStateOf(pinned.customMin?.let { formatBoundNumber(it, activeLocale) }.orEmpty())
     }
-    var maxText by remember(pinned.id) {
-        mutableStateOf(pinned.customMax?.let(::formatBoundNumber).orEmpty())
+    var maxText by remember(pinned.id, activeLocale) {
+        mutableStateOf(pinned.customMax?.let { formatBoundNumber(it, activeLocale) }.orEmpty())
     }
-    var stepText by remember(pinned.id) {
-        mutableStateOf(pinned.customStep?.let(::formatBoundNumber).orEmpty())
+    var stepText by remember(pinned.id, activeLocale) {
+        mutableStateOf(pinned.customStep?.let { formatBoundNumber(it, activeLocale) }.orEmpty())
     }
 
     ThemedAlertDialog(
@@ -433,7 +436,7 @@ internal fun QuickPrefsEditPinnedDialog(
                                 Text(
                                     stringResource(
                                         R.string.world_quick_prefs_edit_bounds_min_label,
-                                        formatBoundNumber(sliderSpec.defaultMin),
+                                        formatBoundNumber(sliderSpec.defaultMin, activeLocale),
                                     ),
                                 )
                             },
@@ -450,7 +453,7 @@ internal fun QuickPrefsEditPinnedDialog(
                                 Text(
                                     stringResource(
                                         R.string.world_quick_prefs_edit_bounds_max_label,
-                                        formatBoundNumber(sliderSpec.defaultMax),
+                                        formatBoundNumber(sliderSpec.defaultMax, activeLocale),
                                     ),
                                 )
                             },
@@ -468,7 +471,7 @@ internal fun QuickPrefsEditPinnedDialog(
                             Text(
                                 stringResource(
                                     R.string.world_quick_prefs_edit_bounds_step_label,
-                                    formatBoundNumber(sliderSpec.defaultStep),
+                                    formatBoundNumber(sliderSpec.defaultStep, activeLocale),
                                 ),
                             )
                         },
@@ -484,9 +487,9 @@ internal fun QuickPrefsEditPinnedDialog(
         confirmButton = {
             ThemedButton(
                 onClick = {
-                    val parsedMin = minText.trim().toFloatOrNull()
-                    val parsedMax = maxText.trim().toFloatOrNull()
-                    val parsedStep = stepText.trim().toFloatOrNull()
+                    val parsedMin = LocaleFormatters.parseDecimalFloat(minText, activeLocale)
+                    val parsedMax = LocaleFormatters.parseDecimalFloat(maxText, activeLocale)
+                    val parsedStep = LocaleFormatters.parseDecimalFloat(stepText, activeLocale)
                     onSave(
                         labelText.trim().takeIf { it.isNotEmpty() },
                         parsedMin,
@@ -761,11 +764,7 @@ internal fun QuickPrefsAddSettingSheet(
     }
 }
 
-private fun formatBoundNumber(value: Float): String {
-    val asInt = value.toInt()
-    return if (value == asInt.toFloat()) {
-        asInt.toString()
-    } else {
-        String.format(Locale.ROOT, "%.2f", value).trimEnd('0').trimEnd('.')
-    }
-}
+private fun formatBoundNumber(
+    value: Float,
+    locale: Locale,
+): String = LocaleFormatters.formatTrimmedDecimal(value.toDouble(), maxDecimals = 2, locale = locale)
