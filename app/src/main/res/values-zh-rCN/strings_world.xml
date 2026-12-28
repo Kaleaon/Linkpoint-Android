@@ -4648,6 +4648,7 @@
     <string name="world_render_stats_hidden_state">已隐藏 Filament 和 OpenGL ES 渲染统计信息</string>
     <string name="world_render_stats_visible_state">已显示 Filament 和 OpenGL ES 渲染统计信息</string>
     <string name="world_rlva_inventory_locked_message">当前有效的 RLVa 会话限制了物品栏访问。</string>
+    <string name="world_rlva_texture_view_locked_message">当前有效的 RLVa 会话限制了纹理预览。</string>
     <string name="world_rlva_location_locked_message">当前有效的 RLVa 会话隐藏了区域位置详情。</string>
     <string name="world_rlva_location_locked_title">位置已隐藏</string>
     <string name="world_rlva_locked_state">已被 RLVa 锁定</string>

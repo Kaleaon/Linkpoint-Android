@@ -5206,6 +5206,7 @@
     <string name="world_render_stats_hidden_state">Статистика рендеринга Filament и OpenGL ES скрыта</string>
     <string name="world_render_stats_visible_state">Статистика рендеринга Filament и OpenGL ES видна</string>
     <string name="world_rlva_inventory_locked_message">Доступ к инвентарю сейчас ограничен активным сеансом RLVa.</string>
+    <string name="world_rlva_texture_view_locked_message">Просмотр текстур сейчас ограничен активным сеансом RLVa.</string>
     <string name="world_rlva_location_locked_message">Сведения о местоположении региона сейчас скрыты активным сеансом RLVa.</string>
     <string name="world_rlva_location_locked_title">Местоположение скрыто</string>
     <string name="world_rlva_locked_state">Заблокировано RLVa</string>

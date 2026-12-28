@@ -129,6 +129,7 @@ private fun rlvaRestrictionDescription(behaviour: String): String = when (behavi
     "showminimap" -> stringResource(R.string.social_rlva_desc_showminimap)
     "showloc" -> stringResource(R.string.social_rlva_desc_showloc)
     "showinv" -> stringResource(R.string.social_rlva_desc_showinv)
+    "viewtexture" -> stringResource(R.string.social_rlva_desc_viewtexture)
     "detach" -> stringResource(R.string.social_rlva_desc_detach)
     "remattach" -> stringResource(R.string.social_rlva_desc_remattach)
     "addattach" -> stringResource(R.string.social_rlva_desc_addattach)

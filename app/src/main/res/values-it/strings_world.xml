@@ -5020,6 +5020,7 @@
     <string name="world_render_stats_hidden_state">Statistiche di rendering Filament e OpenGL ES nascoste</string>
     <string name="world_render_stats_visible_state">Statistiche di rendering Filament e OpenGL ES visibili</string>
     <string name="world_rlva_inventory_locked_message">L’accesso all’inventario è attualmente limitato da una sessione RLVa attiva.</string>
+    <string name="world_rlva_texture_view_locked_message">L’anteprima delle texture è attualmente limitata da una sessione RLVa attiva.</string>
     <string name="world_rlva_location_locked_message">I dettagli della posizione della regione sono attualmente nascosti da una sessione RLVa attiva.</string>
     <string name="world_rlva_location_locked_title">Posizione nascosta</string>
     <string name="world_rlva_locked_state">Bloccato da RLVa</string>

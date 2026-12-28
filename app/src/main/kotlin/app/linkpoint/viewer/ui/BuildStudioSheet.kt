@@ -703,7 +703,7 @@ fun BuildStudioSheet(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            notecardError = e.toUserFacingError(errorContext, fallbackMessage = notecardLoadFailedMsg)
+            notecardError = e.toUserFacingError(context, fallbackMessage = notecardLoadFailedMsg)
         } finally {
             notecardLoading = false
         }

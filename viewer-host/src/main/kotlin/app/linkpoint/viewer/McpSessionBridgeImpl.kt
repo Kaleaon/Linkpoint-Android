@@ -2576,6 +2576,12 @@ class McpSessionBridgeImpl(
     }
 
     private fun inventorySummary(arguments: JsonObject): McpExecutionResult {
+        if (!host.session.rlva.canOpenInventory()) {
+            return McpExecutionResult(
+                isError = true,
+                text = "Inventory access is blocked by active RLVa @showinv restriction.",
+            )
+        }
         val inv = host.session.inventory.value
         val query = arguments.argTrimmed("query")
         val limit = (arguments.argInt("limit") ?: 20).coerceIn(1, 30)

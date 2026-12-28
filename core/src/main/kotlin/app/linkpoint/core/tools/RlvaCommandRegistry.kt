@@ -28,6 +28,7 @@ internal val SUPPORTED_RESTRICTION_BEHAVIOURS: Set<String> = setOf(
     "showloc",
     // Outfit & inventory
     "showinv",
+    "viewtexture",
     "addattach",
     "addoutfit",
     "defaultwear",
@@ -138,6 +139,7 @@ internal fun classifyRlvaCommandBehaviour(behaviour: String): RlvaCommandCategor
     -> RlvaCommandCategory.TELEPORT_AND_MAP
 
     "showinv",
+    "viewtexture",
     "attach",
     "attachover",
     "attachall",

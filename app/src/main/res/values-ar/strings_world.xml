@@ -5578,6 +5578,7 @@
     <string name="world_render_stats_hidden_state">إحصائيات تصيير Filament وOpenGL ES مخفية</string>
     <string name="world_render_stats_visible_state">إحصائيات تصيير Filament وOpenGL ES ظاهرة</string>
     <string name="world_rlva_inventory_locked_message">الوصول إلى المخزون مقيد حالياً بسبب جلسة RLVa نشطة.</string>
+    <string name="world_rlva_texture_view_locked_message">معاينة الخامات مقيدة حالياً بسبب جلسة RLVa نشطة.</string>
     <string name="world_rlva_location_locked_message">تفاصيل موقع المنطقة مخفية حالياً بسبب جلسة RLVa نشطة.</string>
     <string name="world_rlva_location_locked_title">الموقع مخفي</string>
     <string name="world_rlva_locked_state">مقفل بواسطة RLVa</string>

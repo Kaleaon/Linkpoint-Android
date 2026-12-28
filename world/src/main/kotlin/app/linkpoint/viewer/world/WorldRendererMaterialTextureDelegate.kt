@@ -778,7 +778,7 @@ internal class WorldRendererMaterialTextureDelegate(
                         targetDim = secondaryTargetDim,
                     )
                 }
-                val splitRefractKey = if (refractNeedsPacked && pbr != null) {
+                val splitRefractKey = if (refractNeedsPacked) {
                     SplitTransmissionThicknessKey(
                         transmissionTextureId = transmissionId,
                         transmissionTransform = pbr.transmissionTextureTransform,

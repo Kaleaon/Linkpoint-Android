@@ -4648,6 +4648,7 @@
     <string name="world_render_stats_hidden_state">FilamentおよびOpenGL ESの描画統計は非表示</string>
     <string name="world_render_stats_visible_state">FilamentおよびOpenGL ESの描画統計を表示中</string>
     <string name="world_rlva_inventory_locked_message">現在、有効なRLVaセッションによりインベントリへのアクセスが制限されています。</string>
+    <string name="world_rlva_texture_view_locked_message">現在、有効なRLVaセッションによりテクスチャのプレビューが制限されています。</string>
     <string name="world_rlva_location_locked_message">現在、有効なRLVaセッションによりリージョンの場所情報が非表示になっています。</string>
     <string name="world_rlva_location_locked_title">場所が非表示</string>
     <string name="world_rlva_locked_state">RLVaによりロック中</string>
