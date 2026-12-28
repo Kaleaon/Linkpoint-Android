@@ -2,12 +2,20 @@ package app.linkpoint.core
 
 import app.linkpoint.core.appearance.BakedTextureLayer
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.TextureEntry
 import java.io.IOException
 import java.util.UUID
 
 internal class LegacyBakeSupersededException : IOException("Legacy appearance bake superseded; retry with current appearance inputs.")
+
+/**
+ * Returns true only when [appearance] contains populated persisted visual params so
+ * legacy `AgentSetAppearance` never transmits `VisualParams.defaultParams()` or
+ * `IMG_DEFAULT_AVATAR` for a cleared or hover-only scene entry.
+ */
+internal fun isSelfAppearancePopulatedForLegacySync(appearance: AvatarAppearanceState?): Boolean = appearance != null && appearance.persistedVisualParams.isNotEmpty()
 
 /**
  * Resolves Stage 4 legacy bake outputs into `resolvedBaked`, updating [lastBakedTextures],

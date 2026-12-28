@@ -2,6 +2,18 @@ package app.linkpoint.core.tools
 
 import java.util.UUID
 
+/**
+ * Classifies the origin of an attachment, wearable, or `#RLV` shared-folder mutation for RLVa
+ * policy evaluation.
+ */
+enum class RlvaMutationOrigin {
+    /** Manual wearer action initiated from UI or direct inventory/outfit controls. */
+    USER,
+
+    /** Scripted RLVa force command (`@attach*`, `@detach*`, `@remoutfit=force`, `@remattach=force`, `@detachme=force`). */
+    SCRIPT,
+}
+
 /** Policy controlling which object owners are allowed to issue RLVa `@commands`. */
 enum class RlvaOwnerVerificationMode {
     /** Only execute RLVa commands from objects owned by the local agent (default). */
@@ -216,6 +228,13 @@ sealed class RlvaEffect {
         val localZ: Float,
         val sourceObjectId: UUID? = null,
     ) : RlvaEffect()
+    data class ForceTeleportByName(
+        val regionName: String,
+        val localX: Float,
+        val localY: Float,
+        val localZ: Float,
+        val sourceObjectId: UUID? = null,
+    ) : RlvaEffect()
     data class ForceYaw(val yawRadians: Float) : RlvaEffect()
     data class QuerySharedFolder(val channel: Int, val subPath: String, val includeWornState: Boolean) : RlvaEffect()
     data class FindSharedFolder(val channel: Int, val criteria: String) : RlvaEffect()
@@ -258,4 +277,8 @@ sealed class RlvaEffect {
     data class ForceDetachSelf(val objectId: UUID) : RlvaEffect()
     data class QueryAttachments(val channel: Int, val pointName: String = "") : RlvaEffect()
     data class QueryOutfit(val channel: Int, val layerName: String = "") : RlvaEffect()
+    data class SetDebugSetting(val sourceObjectId: UUID, val settingName: String, val rawValue: String) : RlvaEffect()
+    data class GetDebugSetting(val channel: Int, val settingName: String) : RlvaEffect()
+    data class ClearDebugSettings(val sourceObjectId: UUID, val filter: String = "") : RlvaEffect()
+    data class AdjustHoverHeight(val hoverHeightMeters: Float, val sourceObjectId: UUID? = null) : RlvaEffect()
 }

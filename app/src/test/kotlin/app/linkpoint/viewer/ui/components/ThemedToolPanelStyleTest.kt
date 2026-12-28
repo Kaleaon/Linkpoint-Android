@@ -2461,23 +2461,35 @@ class ThemedToolPanelStyleTest {
     fun resolveCyberpunkCornerCutsHonorsPerCornerRadiiRtlMirroringClampingAndZeroFlatCorners() {
         val density = Density(2f)
 
-        // Default null cornerRadii applies uniform cutSize to all four corners in LTR and RTL
-        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
-            val uniform = resolveCyberpunkCornerCuts(
-                cutSize = 6.dp,
-                cornerRadii = null,
-                layoutDirection = direction,
-                widthPx = 200f,
-                heightPx = 120f,
-                density = density,
-            )
-            assertEquals(12f, uniform.topLeftPx, 0.001f)
-            assertEquals(12f, uniform.topRightPx, 0.001f)
-            assertEquals(12f, uniform.bottomLeftPx, 0.001f)
-            assertEquals(12f, uniform.bottomRightPx, 0.001f)
-        }
+        // Default null cornerRadii applies canonical two-corner asymmetric cutSize (topEnd + bottomStart)
+        // and mirrors automatically in RTL while keeping flat 0.dp corners omitted
+        val defaultLtr = resolveCyberpunkCornerCuts(
+            cutSize = 6.dp,
+            cornerRadii = null,
+            layoutDirection = LayoutDirection.Ltr,
+            widthPx = 200f,
+            heightPx = 120f,
+            density = density,
+        )
+        assertEquals(0f, defaultLtr.topLeftPx, 0.001f)
+        assertEquals(12f, defaultLtr.topRightPx, 0.001f)
+        assertEquals(12f, defaultLtr.bottomLeftPx, 0.001f)
+        assertEquals(0f, defaultLtr.bottomRightPx, 0.001f)
 
-        // Positive cuts are clamped to 20% of the shortest side
+        val defaultRtl = resolveCyberpunkCornerCuts(
+            cutSize = 6.dp,
+            cornerRadii = null,
+            layoutDirection = LayoutDirection.Rtl,
+            widthPx = 200f,
+            heightPx = 120f,
+            density = density,
+        )
+        assertEquals(12f, defaultRtl.topLeftPx, 0.001f)
+        assertEquals(0f, defaultRtl.topRightPx, 0.001f)
+        assertEquals(0f, defaultRtl.bottomLeftPx, 0.001f)
+        assertEquals(12f, defaultRtl.bottomRightPx, 0.001f)
+
+        // Positive cuts are clamped to 20% of the shortest side on active cut corners
         val clamped = resolveCyberpunkCornerCuts(
             cutSize = 30.dp,
             cornerRadii = null,
@@ -2486,10 +2498,10 @@ class ThemedToolPanelStyleTest {
             heightPx = 100f,
             density = density,
         )
-        assertEquals(20f, clamped.topLeftPx, 0.001f)
+        assertEquals(0f, clamped.topLeftPx, 0.001f)
         assertEquals(20f, clamped.topRightPx, 0.001f)
         assertEquals(20f, clamped.bottomLeftPx, 0.001f)
-        assertEquals(20f, clamped.bottomRightPx, 0.001f)
+        assertEquals(0f, clamped.bottomRightPx, 0.001f)
 
         // Docked bottom sheet (sheetTopShapeFor): top corners cut, bottom 0.dp edges omitted
         val topSheetRadii = resolveSheetShaderCornerRadii(
@@ -2595,7 +2607,7 @@ class ThemedToolPanelStyleTest {
             ),
         )
         assertEquals(
-            SurfaceCornerRadii.topBottom(top = 8.dp, bottom = 0.dp),
+            SurfaceCornerRadii(topStart = 0.dp, topEnd = 8.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
             resolveCyberpunkChromeCornerRadii(
                 cornerRadii = null,
                 cornerRadius = null,
@@ -2603,7 +2615,7 @@ class ThemedToolPanelStyleTest {
             ),
         )
         assertEquals(
-            SurfaceCornerRadii.topBottom(top = 6.dp, bottom = 6.dp),
+            SurfaceCornerRadii.cyberpunkChamfer(6.dp),
             resolveCyberpunkChromeCornerRadii(
                 cornerRadii = null,
                 cornerRadius = 6.dp,
@@ -2611,7 +2623,7 @@ class ThemedToolPanelStyleTest {
             ),
         )
         assertEquals(
-            SurfaceCornerRadii.topBottom(top = 8.dp, bottom = 8.dp),
+            SurfaceCornerRadii.cyberpunkChamfer(8.dp),
             resolveCyberpunkChromeCornerRadii(
                 cornerRadii = null,
                 cornerRadius = null,
@@ -2619,8 +2631,9 @@ class ThemedToolPanelStyleTest {
             ),
         )
 
-        // Login card (6.dp) and chat bar (4.dp) chamfer alignment
-        assertEquals(6.dp, resolveLoginCardShellChamferSize(LayoutPacks.CYBERPUNK))
+        // Login card (8.dp Cyberpunk, 6.dp Stargate) and chat bar (4.dp) chamfer alignment
+        assertEquals(8.dp, resolveLoginCardShellChamferSize(LayoutPacks.CYBERPUNK))
+        assertEquals(6.dp, resolveLoginCardShellChamferSize(LayoutPacks.STARGATE))
         assertEquals(4.dp, LayoutPacks.CYBERPUNK.cornerSmall.coerceAtLeast(4.dp))
 
         // CutCornerShape corner extraction for Cyberpunk dropdowns
