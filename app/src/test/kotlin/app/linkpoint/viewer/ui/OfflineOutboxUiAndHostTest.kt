@@ -38,6 +38,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.scene.StudioBuildConflictResolution
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.viewer.R
@@ -216,7 +217,7 @@ class OfflineOutboxUiAndHostTest {
         host.offlineOutboxGatewayOverride = object : OfflineOutboxSyncGateway {
             override fun isConnected(): Boolean = true
             override fun currentAccountScope(): String = aliceScope
-            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String) {}
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String): SessionActionResult = SessionActionResult.Executed
             override suspend fun createNotecard(title: String, description: String, bodyText: String) {
                 sentTitles += title
             }
@@ -451,7 +452,7 @@ class OfflineOutboxUiAndHostTest {
         host.offlineOutboxGatewayOverride = object : OfflineOutboxSyncGateway {
             override fun isConnected(): Boolean = true
             override fun currentAccountScope(): String = aliceScope
-            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String) {}
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String): SessionActionResult = SessionActionResult.Executed
             override suspend fun createNotecard(title: String, description: String, bodyText: String) {
                 if (title == "Fails") {
                     throw IOException(rawExceptionText)

@@ -508,8 +508,12 @@ internal fun ViewerSession.dispatchRlvaEffects(effects: List<RlvaEffect>) {
 
             is RlvaEffect.QuerySharedFolder,
             is RlvaEffect.FindSharedFolder,
+            is RlvaEffect.FindSharedFolders,
+            is RlvaEffect.QuerySharedPath,
             is RlvaEffect.AttachSharedFolder,
             is RlvaEffect.DetachSharedFolder,
+            is RlvaEffect.AttachThisSharedFolder,
+            is RlvaEffect.DetachThisSharedFolder,
             is RlvaEffect.ForceDetachAttachments,
             is RlvaEffect.ForceRemoveOutfit,
             is RlvaEffect.ForceDetachSelf,
@@ -550,9 +554,17 @@ internal suspend fun ViewerSession.processRlvaSharedEffectsLoop(channel: Channel
                     c.send(Messages.chatFromViewer(agentId, sessionId, matchPath, 1, eff.channel))
                 }
 
+                is RlvaEffect.FindSharedFolders -> dispatchRlvaFindSharedFolders(c, eff)
+
+                is RlvaEffect.QuerySharedPath -> dispatchRlvaQuerySharedPath(c, eff)
+
                 is RlvaEffect.AttachSharedFolder -> dispatchRlvaSharedAttach(eff)
 
                 is RlvaEffect.DetachSharedFolder -> dispatchRlvaSharedDetach(eff)
+
+                is RlvaEffect.AttachThisSharedFolder -> dispatchRlvaAttachThisSharedFolder(eff)
+
+                is RlvaEffect.DetachThisSharedFolder -> dispatchRlvaDetachThisSharedFolder(eff)
 
                 is RlvaEffect.ForceDetachAttachments -> dispatchRlvaForceDetach(eff)
 
@@ -592,7 +604,7 @@ internal suspend fun ViewerSession.ensureInventoryFoldersLoaded(folderIds: Colle
     }
 }
 
-private suspend fun ViewerSession.ensureCurrentOutfitFolderLoaded() {
+internal suspend fun ViewerSession.ensureCurrentOutfitFolderLoaded() {
     var cofId = currentOutfitFolderId()
     if (cofId == null) {
         val rootId = _inventory.value.rootId ?: return
@@ -602,7 +614,7 @@ private suspend fun ViewerSession.ensureCurrentOutfitFolderLoaded() {
     ensureInventoryFolderLoaded(cofId)
 }
 
-private suspend fun ViewerSession.hydrateSharedFolderPath(
+internal suspend fun ViewerSession.hydrateSharedFolderPath(
     subPath: String,
     includeDescendants: Boolean,
 ): InventoryFolder? {
@@ -692,7 +704,7 @@ internal suspend fun ViewerSession.awaitWearablesSyncedImpl(timeoutMs: Long = DE
     return awaitWearablesSyncedFromServer(timeoutMs)
 }
 
-private suspend fun ViewerSession.awaitWearablesSyncedFromServer(timeoutMs: Long = this@awaitWearablesSyncedFromServer.rlvaWearablesSyncTimeoutMs): Boolean {
+internal suspend fun ViewerSession.awaitWearablesSyncedFromServer(timeoutMs: Long = this@awaitWearablesSyncedFromServer.rlvaWearablesSyncTimeoutMs): Boolean {
     if (wornWearablesStore.isSyncedFromServer) return true
     if (wearablesRequestSent.compareAndSet(false, true)) {
         circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
@@ -715,13 +727,14 @@ internal suspend fun ViewerSession.prepareRlvaSharedFolderLocked(
     subPath: String,
     recursive: Boolean,
     isFolderAllowed: (String) -> Boolean,
+    skipNostripDescendants: Boolean = false,
 ): PreparedRlvaSharedFolder? {
     if (!isConnectedForOutfitAction()) return null
     hydrateSharedFolderPath(subPath, includeDescendants = recursive)
     if (!isConnectedForOutfitAction()) return null
     ensureCurrentOutfitFolderLoaded()
     if (!isConnectedForOutfitAction()) return null
-    val initialEntries = rlva.collectSharedFolderItems(_inventory.value, subPath, recursive)
+    val initialEntries = rlva.collectSharedFolderItems(_inventory.value, subPath, recursive, skipNostripDescendants = skipNostripDescendants)
     if (initialEntries.isEmpty()) return null
 
     val linkItems = initialEntries.mapNotNull { (_, item) -> item.takeIf { it.assetType == AT_LINK } }
@@ -739,7 +752,7 @@ internal suspend fun ViewerSession.prepareRlvaSharedFolderLocked(
     }
 
     val inv = _inventory.value
-    val entries = rlva.collectSharedFolderItems(inv, subPath, recursive)
+    val entries = rlva.collectSharedFolderItems(inv, subPath, recursive, skipNostripDescendants = skipNostripDescendants)
     if (entries.isEmpty()) return null
 
     val allowedEntries = entries.filter { (folderPath, _) -> isFolderAllowed(folderPath) }
@@ -763,7 +776,7 @@ internal suspend fun ViewerSession.prepareRlvaSharedFolderLocked(
     )
 }
 
-private suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffect.AttachSharedFolder) {
+internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffect.AttachSharedFolder) {
     val prepared = prepareRlvaSharedFolderLocked(
         subPath = eff.subPath,
         recursive = eff.recursive,
@@ -911,8 +924,9 @@ private suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffect
         val item = resolveLinkedItem(rawItem, inv)
         val targetId = inv.linkTargetId(item)
         val itemIds = setOf(targetId, rawItem.id, item.id)
-        if (!attachmentRlvaGate.canAttachSharedItem(folderPath, itemIds, replaceExisting = eff.replaceExisting).isAllowed) continue
-        val resolvedKnownPt = attachmentStateReconciler.resolveKnownPointId(itemIds, scene, selfId)
+        val folderPointId = RlvaEngine.parseAttachPointFromFolderPath(folderPath)
+        if (!attachmentRlvaGate.canAttachSharedItem(folderPath, itemIds, replaceExisting = eff.replaceExisting, explicitAttachmentPt = folderPointId).isAllowed) continue
+        val resolvedKnownPt = folderPointId ?: attachmentStateReconciler.resolveKnownPointId(itemIds, scene, selfId)
         if (resolvedKnownPt != null) {
             batchIdsByPoint.getOrPut(resolvedKnownPt) { LinkedHashSet() } += itemIds
         }
@@ -1104,11 +1118,12 @@ private suspend fun ViewerSession.dispatchRlvaSharedDetach(eff: RlvaEffect.Detac
     }
 }
 
-private suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffect.DetachSharedFolder) {
+internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffect.DetachSharedFolder) {
     val prepared = prepareRlvaSharedFolderLocked(
         subPath = eff.subPath,
         recursive = eff.recursive,
         isFolderAllowed = rlva::canDetachSharedFolder,
+        skipNostripDescendants = eff.recursive,
     ) ?: return
     val c = circuit ?: return
     val inv = prepared.inventory
@@ -2198,9 +2213,27 @@ internal fun ViewerSession.trashObjectImpl(localId: Long): Boolean = deRezObject
 
 /** Edit an object's world position, rotation, and/or scale (MultipleObjectUpdate Medium 2). */
 internal fun ViewerSession.editObjectTransformImpl(localId: Long, position: Vec3? = null, rotationXyz: Vec3? = null, scale: Vec3? = null) {
+    val _ = editObjectTransformResultImpl(localId, position, rotationXyz, scale)
+}
+
+/** Edit an object's transform and return its typed [SessionActionResult]. */
+internal fun ViewerSession.editObjectTransformResultImpl(
+    localId: Long,
+    position: Vec3? = null,
+    rotationXyz: Vec3? = null,
+    scale: Vec3? = null,
+): SessionActionResult {
     requireConnected()
-    if (position == null && rotationXyz == null && scale == null) return
-    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return
+    if (position == null && rotationXyz == null && scale == null) {
+        return SessionActionResult.Skipped("No transform fields specified")
+    }
+    val decision = worldInteractionRlvaGate.requireRlvaEditAllowedDecision(localId = localId)
+    if (decision is WorldInteractionRlvaGate.Decision.Blocked) {
+        return SessionActionResult.BlockedByRlva(
+            reason = decision.reason,
+            typedReason = decision.typedReason,
+        )
+    }
     circuit!!.send(Messages.multipleObjectUpdate(agentId, sessionId, localId, position, rotationXyz, scale))
     scene.updateObjectLocal(localId) { obj ->
         obj.copy(
@@ -2209,6 +2242,7 @@ internal fun ViewerSession.editObjectTransformImpl(localId: Long, position: Vec3
             scale = scale ?: obj.scale,
         )
     }
+    return SessionActionResult.Executed
 }
 
 /**
