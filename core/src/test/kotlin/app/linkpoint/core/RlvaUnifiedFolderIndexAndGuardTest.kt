@@ -777,6 +777,7 @@ class RlvaUnifiedFolderIndexAndGuardTest {
         val createDecision = guard.canCreateFolder(inv, lockedFolderId)
         assertFalse(createDecision.isAllowed)
         assertTrue((createDecision as InventoryRlvaGuard.Decision.Blocked).reason.contains("#RLV/Outfits/LockedSet"))
+        assertEquals(SessionNoticeReason.RlvaInventoryRestricted, createDecision.typedReason)
         assertTrue(guard.canCreateFolder(inv, unlockedRlvFolderId).isAllowed)
         assertTrue(guard.canCreateFolder(inv, outsideFolderId).isAllowed)
 
@@ -816,6 +817,11 @@ class RlvaUnifiedFolderIndexAndGuardTest {
         assertTrue(guard.canCopyItem(inv, unlockedRlvItemId, targetFolderId = outsideDestId).isAllowed)
         assertTrue(guard.canCreateLink(inv, outsideItemId, targetFolderId = unlockedRlvDestId).isAllowed)
         assertTrue(guard.canCreateLink(inv, unlockedRlvItemId, targetFolderId = outsideDestId).isAllowed)
+        assertTrue(guard.canCreateLink(inv, unloadedTargetId, source = null, targetFolderId = unlockedRlvDestId).isAllowed)
+        // Destination lock still enforced after clearing unshared restrictions
+        assertFalse(guard.canCreateFolder(inv, lockedFolderId).isAllowed)
+        assertFalse(guard.canCopyItem(inv, outsideItemId, targetFolderId = lockedFolderId).isAllowed)
+        assertFalse(guard.canCreateLink(inv, outsideItemId, targetFolderId = lockedFolderId).isAllowed)
     }
 
     @Test
@@ -915,6 +921,7 @@ class RlvaUnifiedFolderIndexAndGuardTest {
                 // 2. Single item copy blocked on locked destination and cross-#RLV boundary
                 assertGuardBlocked { val _ = session.copyInventoryItemAsync(freeRlvItemId, lockedId) }
                 assertGuardBlocked { val _ = session.copyInventoryItemAsync(outsideItemId, freeDestId) }
+                assertGuardBlocked { val _ = session.copyInventoryItemAsync(freeRlvItemId, outsideId) }
 
                 // 3. Batch copy fails fast on locked #RLV destination
                 assertGuardBlocked {

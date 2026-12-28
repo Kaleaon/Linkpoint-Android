@@ -190,7 +190,7 @@ internal class ViewerSessionSocialDelegate(
     override fun payObject(targetId: UUID, amount: Int, isResident: Boolean, description: String) = with(session) { payObjectImpl(targetId, amount, isResident, description) }
     override fun updateAgentLanguage(language: String, isPublic: Boolean) = with(session) { updateAgentLanguageImpl(language, isPublic) }
     override suspend fun updateAccountMaturity(target: MaturityRating): Result<MaturityRating> = with(session) { updateAccountMaturityImpl(target) }
-    override fun activateGroup(groupId: UUID?) = with(session) { activateGroupImpl(groupId) }
+    override fun activateGroup(groupId: UUID?): Boolean = with(session) { activateGroupImpl(groupId) }
     override fun requestGroupProfile(groupId: UUID) = with(session) { requestGroupProfileImpl(groupId) }
     override suspend fun requestGroupProfileAsync(groupId: UUID): GroupProfile? = with(session) { requestGroupProfileAsyncImpl(groupId) }
     override suspend fun joinGroup(groupId: UUID): Boolean = with(session) { joinGroupImpl(groupId) }
