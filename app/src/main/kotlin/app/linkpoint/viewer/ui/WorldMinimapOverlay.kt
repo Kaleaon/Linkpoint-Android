@@ -103,6 +103,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
+import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_WHISPER_RING_ALPHA
 import app.linkpoint.viewer.ui.components.PipBoyMapTerrainScrimOverlay
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -988,9 +989,19 @@ fun WorldMinimapOverlay(
                     val residentColor = cs.secondary
                     val radarColors = rememberMinimapRadarContrastColors(cs, lp, mapPalette)
                     val pipBoyShoutRingColor = remember(radarColors, cs.background, highContrast) {
-                        resolvePipBoyMinimapShoutRingColor(
-                            shoutRingColor = radarColors.shoutRingColor,
-                            shoutRingHalo = radarColors.shoutRingHalo,
+                        resolvePipBoyMinimapRingColor(
+                            ringColor = radarColors.shoutRingColor,
+                            preferredAlpha = PIP_BOY_SHOUT_RING_ALPHA,
+                            ringHalo = radarColors.shoutRingHalo,
+                            minimapBackdrop = cs.background,
+                            highContrast = highContrast,
+                        )
+                    }
+                    val pipBoyWhisperRingColor = remember(radarColors, cs.background, highContrast) {
+                        resolvePipBoyMinimapRingColor(
+                            ringColor = radarColors.whisperRingColor,
+                            preferredAlpha = PIP_BOY_WHISPER_RING_ALPHA,
+                            ringHalo = radarColors.whisperRingHalo,
                             minimapBackdrop = cs.background,
                             highContrast = highContrast,
                         )
@@ -1189,7 +1200,7 @@ fun WorldMinimapOverlay(
                                 val whisperPx = MiniMapNavigation.metersToPixels(chatRanges.whisperMeters, canvasSpanPx, state.zoom)
                                 if (whisperPx > 1f) {
                                     val whisperColor = if (isPipBoyRings) {
-                                        radarColors.whisperRingColor.copy(alpha = PIP_BOY_WHISPER_RING_ALPHA)
+                                        pipBoyWhisperRingColor
                                     } else {
                                         radarColors.whisperRingColor
                                     }

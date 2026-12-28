@@ -1193,7 +1193,11 @@ class SystemHighContrastPropagationTest {
                     ContainerTone.TERTIARY -> listOf("onSurface" to scheme.onSurface, "onSurfaceVariant" to scheme.onSurfaceVariant, "primary" to scheme.primary, "tertiary" to scheme.tertiary)
                     ContainerTone.ERROR -> listOf("onSurface" to scheme.onSurface, "onSurfaceVariant" to scheme.onSurfaceVariant, "primary" to scheme.primary, "error" to scheme.error)
                 }
-                val backdrops = listOf("surface" to scheme.surface, "surfaceContainerHigh" to scheme.surfaceContainerHigh)
+                val backdrops = listOf(
+                    "surface" to scheme.surface,
+                    "surfaceContainerHigh" to scheme.surfaceContainerHigh,
+                    "surfaceContainerHighest" to scheme.surfaceContainerHighest,
+                )
                 for ((bgName, bg) in backdrops) {
                     val composited = ColorContrast.compositeOver(hcTint, bg)
                     for ((fgName, fg) in foregrounds) {
@@ -1230,7 +1234,7 @@ class SystemHighContrastPropagationTest {
         // Explicit regression check for paper PRIMARY tone in high-contrast mode.
         val paperHc = buildLinkpointColorScheme(Palettes.byKey("paper"), LayoutPacks.M3_EXPRESSIVE, highContrast = true)
         val paperPrimaryTint = paperHc.subtleContainerTint(ContainerTone.PRIMARY, highContrast = true)
-        for (bg in listOf(paperHc.surface, paperHc.surfaceContainerHigh)) {
+        for (bg in listOf(paperHc.surface, paperHc.surfaceContainerHigh, paperHc.surfaceContainerHighest)) {
             val composited = ColorContrast.compositeOver(paperPrimaryTint, bg)
             assertContrast("paper/PRIMARY onSurface", paperHc.onSurface, composited, HIGH_CONTRAST_TEXT_FLOOR)
             assertContrast("paper/PRIMARY onSurfaceVariant", paperHc.onSurfaceVariant, composited, HIGH_CONTRAST_TEXT_FLOOR)

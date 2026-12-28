@@ -70,12 +70,12 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.chromeSurfaceFrame
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceFramingSpec
 import app.linkpoint.viewer.ui.components.resolveCyberpunkFpsRatio
 import app.linkpoint.viewer.ui.components.resolveCyberpunkTelemetrySegments
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
-import app.linkpoint.viewer.ui.components.themedChromeSurfaceFrame
 import app.linkpoint.viewer.world.ExternalPresentationState
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1005,15 +1005,16 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
                     ColorContrast.contrastRatio(cyberColors.tick, opaqueBg) >= ColorContrast.WCAG_AA_CHROME,
                 )
 
-                val framedModifier = Modifier.themedChromeSurfaceFrame(
+                val framedModifier = Modifier.chromeSurfaceFrame(
                     pack = LayoutPacks.CYBERPUNK,
                     colorScheme = cyberCs,
                     containerColor = bg,
                     showChevronNotches = showTopTicks,
                     showTopEdgeTicks = showTopTicks,
+                    includeCyberpunkCornerTicks = true,
                 )
                 assertNotEquals(
-                    "Expected themedChromeSurfaceFrame to attach draw modifier for CYBERPUNK ${palette.key}/$label",
+                    "Expected chromeSurfaceFrame to attach draw modifier for CYBERPUNK ${palette.key}/$label",
                     Modifier,
                     framedModifier,
                 )
@@ -1047,12 +1048,13 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
                     ColorContrast.WCAG_AA_CHROME,
             )
             assertNotEquals(
-                "Expected themedChromeSurfaceFrame to attach draw modifier for STARGATE ${palette.key}",
+                "Expected chromeSurfaceFrame to attach draw modifier for STARGATE ${palette.key}",
                 Modifier,
-                Modifier.themedChromeSurfaceFrame(
+                Modifier.chromeSurfaceFrame(
                     pack = LayoutPacks.STARGATE,
                     colorScheme = stargateCs,
                     containerColor = stargateCs.surfaceContainerLow,
+                    includeCyberpunkCornerTicks = true,
                 ),
             )
         }
@@ -1080,12 +1082,13 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
             assertEquals("Expected preserved surfaceBorder for ${pack.key}", sampleBorder, spec.surfaceBorder)
             val baseModifier = Modifier
             assertSame(
-                "Expected themedChromeSurfaceFrame to be a no-op for ${pack.key}",
+                "Expected chromeSurfaceFrame to be a no-op for ${pack.key}",
                 baseModifier,
-                baseModifier.themedChromeSurfaceFrame(
+                baseModifier.chromeSurfaceFrame(
                     pack = pack,
                     colorScheme = cs,
                     containerColor = cs.surfaceContainerLow,
+                    includeCyberpunkCornerTicks = true,
                 ),
             )
         }

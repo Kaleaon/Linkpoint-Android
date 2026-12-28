@@ -129,8 +129,11 @@ class AndroidWebRtcVoiceEngine internal constructor(
     val audioRoutingState: StateFlow<VoiceAudioRoutingState>
         get() = audioLeaseManager.controller.routingState
 
-    /** Routes voice output to [deviceType] (Speaker, Earpiece, Bluetooth, USB, or Wired). */
-    fun selectAudioRoute(deviceType: Int): Boolean = audioLeaseManager.controller.selectRoute(deviceType)
+    /** Routes voice output to [deviceType] (Speaker, Earpiece, Bluetooth, USB, or Wired), optionally targeting [endpointId]. */
+    fun selectAudioRoute(
+        deviceType: Int,
+        endpointId: String? = null,
+    ): Boolean = audioLeaseManager.controller.selectRoute(deviceType, endpointId)
 
     /** Toggles between built-in Speakerphone and Earpiece (or available non-speaker fallback). */
     fun toggleSpeakerphone(): Boolean = audioLeaseManager.controller.toggleSpeakerphone()
@@ -151,7 +154,7 @@ class AndroidWebRtcVoiceEngine internal constructor(
     }
 
     /** Registers the Telecom endpoint-selection delegate used while Telecom owns call routing. */
-    fun setTelecomRouteSelector(selector: ((Int) -> Boolean)?) {
+    fun setTelecomRouteSelector(selector: ((Int, String?) -> Boolean)?) {
         audioLeaseManager.controller.setTelecomRouteSelector(selector)
     }
 
