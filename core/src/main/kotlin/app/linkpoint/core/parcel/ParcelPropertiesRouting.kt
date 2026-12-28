@@ -259,6 +259,7 @@ internal fun parseParcelPropertiesEvent(
             ?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
         seeAvatars = seeAvatars,
         haveNewParcelLimitData = haveNewParcelLimitData,
+        budgetFootprint = app.linkpoint.core.model.ParcelBudgetFootprint.fromBitmap(d["Bitmap"] as? ByteArray),
     )
     return ParsedParcelProperties(
         sequenceId = ParcelPropertiesProtocol.extractSequenceId(eventBody, d),

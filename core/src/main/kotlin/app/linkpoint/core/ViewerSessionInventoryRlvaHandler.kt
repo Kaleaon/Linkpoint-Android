@@ -2180,11 +2180,25 @@ internal fun ViewerSession.takeObjectIfCurrentImpl(
 internal fun ViewerSession.takeCopyObjectImpl(localId: Long): Boolean = deRezObjectToFolder(localId, "take a copy of", 6, Messages.DEST_TAKE_COPY)
 
 /** Return an in-world object to its owner (DeRezObject Low 291, destination 9). */
-internal fun ViewerSession.returnObjectImpl(localId: Long): Boolean {
+internal fun ViewerSession.returnObjectImpl(localId: Long): Boolean = returnObjectCheckedImpl(localId)
+
+internal fun ViewerSession.returnObjectCheckedImpl(
+    localId: Long,
+    scope: app.linkpoint.core.model.ParcelBudgetScope? = null,
+    expectedFullId: UUID? = null,
+): Boolean {
     requireConnected()
+    val requestCircuit = circuit ?: return false
     val target = resolveWorldObjectTarget(localId, "return") ?: return false
+    if (scope != null) {
+        val obj = target.obj ?: return false
+        if (expectedFullId == null || obj.fullId != expectedFullId || obj.localId != localId ||
+            !scope.containsRoot(obj) || !canReturnParcelBudgetObjects(scope)
+        ) {
+            return false
+        }
+    }
     if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId, objectId = target.obj?.fullId)) return false
-    val activeCircuit = circuit ?: return false
     val lostAndFoundFolder = _inventory.value.personalSystemFolderId(16)?.takeIf { it != Messages.NULL_UUID }
     val ownerId = target.obj?.ownerId?.takeIf { it != Messages.NULL_UUID }
         ?: target.obj?.fullId?.let { _objectOwners.value[it] }?.takeIf { it != Messages.NULL_UUID }
@@ -2199,7 +2213,15 @@ internal fun ViewerSession.returnObjectImpl(localId: Long): Boolean {
     if (refreshLocalFolder && lostAndFoundFolder != null) {
         markInventoryFolderStale(lostAndFoundFolder)
     }
-    activeCircuit.send(
+    if (scope != null && (
+            circuit !== requestCircuit || !canReturnParcelBudgetObjects(scope) ||
+                scene.get(localId)?.let { it.fullId == expectedFullId && scope.containsRoot(it) } != true
+            )
+    ) {
+        val _ = pendingDeRezFolders.remove(txId)
+        return false
+    }
+    requestCircuit.send(
         Messages.deRezObject(
             agentId = agentId,
             sessionId = sessionId,
