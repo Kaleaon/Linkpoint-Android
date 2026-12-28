@@ -3,9 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -30,6 +28,7 @@ import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
+import app.linkpoint.viewer.ui.components.cappedFractionalWidth
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 
 @Composable
@@ -76,8 +75,10 @@ internal fun PlacesDrawerModalOverlay(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
-                .then(if (isFullWidth) Modifier else Modifier.widthIn(max = maxWidth))
-                .fillMaxWidth(effectiveWidthFraction),
+                .cappedFractionalWidth(
+                    fraction = effectiveWidthFraction,
+                    maxWidth = if (isFullWidth) Dp.Unspecified else maxWidth,
+                ),
         ) {
             ThemedSurface(
                 role = ThemedSurfaceRole.PANEL,
