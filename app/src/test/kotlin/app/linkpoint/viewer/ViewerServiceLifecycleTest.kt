@@ -9,6 +9,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.viewer.audio.ParcelAudioState
@@ -45,12 +46,17 @@ class ViewerServiceLifecycleTest {
         private val fakeAction: String? = null,
         private val booleans: Map<String, Boolean> = emptyMap(),
         private val strings: Map<String, String?> = emptyMap(),
+        private val ints: Map<String, Int> = emptyMap(),
     ) : Intent() {
         override fun getAction(): String? = fakeAction
+
+        override fun hasExtra(name: String?): Boolean = name in booleans || name in strings || name in ints
 
         override fun getBooleanExtra(name: String?, defaultValue: Boolean): Boolean = booleans[name] ?: defaultValue
 
         override fun getStringExtra(name: String?): String? = strings[name]
+
+        override fun getIntExtra(name: String?, defaultValue: Int): Int = ints[name] ?: defaultValue
     }
 
     private class FakeViewerService(
@@ -59,6 +65,7 @@ class ViewerServiceLifecycleTest {
         var fakeHasLiveHost: Boolean = false,
         var fakeHostEffectiveState: ConnectionState? = null,
         var fakeHostSessionActiveOrReconnecting: Boolean = false,
+        var fakeHasActiveCompanionSessions: Boolean? = null,
     ) : ViewerService() {
         val events = mutableListOf<String>()
         val startedForegroundTypes = mutableListOf<Int>()
@@ -126,6 +133,8 @@ class ViewerServiceLifecycleTest {
         }
 
         override fun hasLiveHost(): Boolean = fakeHasLiveHost
+
+        override fun hasActiveCompanionSessions(): Boolean = fakeHasActiveCompanionSessions ?: super.hasActiveCompanionSessions()
 
         override fun invokeHostLogout() {
             hostLogoutCount++
@@ -820,6 +829,192 @@ class ViewerServiceLifecycleTest {
     }
 
     @Test
+    fun `ACTION_DISCONNECT fallback timer is cancelled when in-place updateNotification reports active companions`() {
+        val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasLiveHost = true)
+        service.onStartCommand(
+            FakeIntent(
+                booleans = mapOf(
+                    ViewerService.EXTRA_ACTIVE_SESSION to true,
+                    ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+                ),
+                strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+            ),
+            0,
+            62,
+        )
+        assertTrue(ViewerService.isRunning)
+
+        service.onStartCommand(
+            FakeIntent(fakeAction = ViewerService.ACTION_DISCONNECT),
+            0,
+            63,
+        )
+        assertTrue("Bounded disconnect fallback timer must be scheduled", service.scheduledFallbackAction != null)
+        val cancelCountBeforeUpdate = service.cancelFallbackCount
+
+        // Primary logout finishes while one companion alt stays connected -> ViewerHost updates notification in place.
+        val updated = ViewerService.updateNotification(
+            context = service,
+            connectionState = ConnectionState.DISCONNECTED,
+            companionCount = 1,
+        )
+
+        assertTrue(updated)
+        assertEquals(1, service.lastCompanionCount)
+        assertEquals(cancelCountBeforeUpdate + 1, service.cancelFallbackCount)
+        assertNull("Fallback timer must be cancelled when companion sessions remain active", service.scheduledFallbackAction)
+        assertTrue("Service must remain running for active companion alts", ViewerService.isRunning)
+        assertEquals(0, service.offlinePresenceCount)
+        assertEquals(0, service.releaseLocksCount)
+        assertTrue(service.stopSelfStartIds.isEmpty())
+    }
+
+    @Test
+    fun `ACTION_DISCONNECT fallback timer is cancelled when in-place updateNotification reports active primary state`() {
+        val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasLiveHost = true)
+        service.onStartCommand(
+            FakeIntent(
+                booleans = mapOf(
+                    ViewerService.EXTRA_ACTIVE_SESSION to true,
+                    ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+                ),
+                strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+            ),
+            0,
+            64,
+        )
+
+        service.onStartCommand(
+            FakeIntent(fakeAction = ViewerService.ACTION_DISCONNECT),
+            0,
+            65,
+        )
+        assertTrue(service.scheduledFallbackAction != null)
+        val cancelCountBeforeUpdate = service.cancelFallbackCount
+
+        val updated = ViewerService.updateNotification(
+            context = service,
+            connectionState = ConnectionState.CONNECTED,
+            companionCount = 0,
+        )
+
+        assertTrue(updated)
+        assertEquals(cancelCountBeforeUpdate + 1, service.cancelFallbackCount)
+        assertNull("Fallback timer must be cancelled when primary state becomes active", service.scheduledFallbackAction)
+        assertTrue(ViewerService.isRunning)
+    }
+
+    @Test
+    fun `ACTION_DISCONNECT fallback runnable stops service and releases locks even if companion logout stalls`() {
+        val service = FakeViewerService(
+            fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+            fakeHasLiveHost = true,
+            fakeHasActiveCompanionSessions = true,
+        )
+        service.onStartCommand(
+            FakeIntent(
+                booleans = mapOf(
+                    ViewerService.EXTRA_ACTIVE_SESSION to true,
+                    ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+                ),
+                strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+                ints = mapOf(ViewerService.EXTRA_COMPANION_COUNT to 1),
+            ),
+            0,
+            66,
+        )
+
+        service.onStartCommand(
+            FakeIntent(fakeAction = ViewerService.ACTION_DISCONNECT),
+            0,
+            67,
+        )
+        val fallback = service.scheduledFallbackAction
+        assertTrue("Bounded disconnect fallback timer must be scheduled", fallback != null)
+
+        // A stale in-place update with unchanged companionCount during LOGGING_OUT must not cancel the fallback.
+        val cancelCountBeforeStaleUpdate = service.cancelFallbackCount
+        val staleUpdated = ViewerService.updateNotification(
+            context = service,
+            connectionState = ConnectionState.LOGGING_OUT,
+            companionCount = 1,
+        )
+        assertTrue(staleUpdated)
+        assertEquals(
+            "Stale updateNotification with unchanged companionCount must keep disconnect fallback armed",
+            cancelCountBeforeStaleUpdate,
+            service.cancelFallbackCount,
+        )
+        assertSame(fallback, service.scheduledFallbackAction)
+
+        // Hung primary or companion logout: timer fires and stops service cleanly instead of stranding DISCONNECTING_STATUS.
+        fallback!!.run()
+        assertEquals(1, service.offlinePresenceCount)
+        assertEquals(1, service.releaseLocksCount)
+        assertEquals(listOf(Service.STOP_FOREGROUND_REMOVE), service.stopForegroundFlags)
+        assertEquals(listOf(67), service.stopSelfStartIds)
+        assertFalse("Service must stop after disconnect fallback timeout instead of stranding Disconnecting…", ViewerService.isRunning)
+        assertEquals(
+            listOf(
+                "Disconnect fallback timer fired after ${ViewerService.DISCONNECT_FALLBACK_TIMEOUT_MS}ms; stopping service",
+            ),
+            service.loggedWarnings,
+        )
+    }
+
+    @Test
+    fun `ACTION_DISCONNECT fallback timer stays armed when updateNotification reports zero companions during LOGGING_OUT`() {
+        val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasLiveHost = true)
+        service.onStartCommand(
+            FakeIntent(
+                booleans = mapOf(
+                    ViewerService.EXTRA_ACTIVE_SESSION to true,
+                    ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+                ),
+                strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+            ),
+            0,
+            68,
+        )
+
+        service.onStartCommand(
+            FakeIntent(fakeAction = ViewerService.ACTION_DISCONNECT),
+            0,
+            69,
+        )
+        val fallback = service.scheduledFallbackAction
+        assertTrue(fallback != null)
+        val cancelCountBeforeUpdate = service.cancelFallbackCount
+
+        val loggingOutUpdated = ViewerService.updateNotification(
+            context = service,
+            connectionState = ConnectionState.LOGGING_OUT,
+            companionCount = 0,
+        )
+        val disconnectedUpdated = ViewerService.updateNotification(
+            context = service,
+            connectionState = ConnectionState.DISCONNECTED,
+            companionCount = 0,
+        )
+
+        assertTrue(loggingOutUpdated)
+        assertTrue(disconnectedUpdated)
+        assertEquals(
+            "Fallback timer must stay armed when companionCount == 0 during LOGGING_OUT/DISCONNECTED",
+            cancelCountBeforeUpdate,
+            service.cancelFallbackCount,
+        )
+        assertSame(fallback, service.scheduledFallbackAction)
+
+        fallback!!.run()
+        assertEquals(1, service.offlinePresenceCount)
+        assertEquals(1, service.releaseLocksCount)
+        assertEquals(listOf(Service.STOP_FOREGROUND_REMOVE), service.stopForegroundFlags)
+        assertEquals(listOf(69), service.stopSelfStartIds)
+        assertFalse(ViewerService.isRunning)
+    }
+
+    @Test
     fun `reconcileForegroundServiceOnForegroundReturn starts service when not running for CONNECTING, RECONNECTING, and CONNECTED`() {
         for ((state, expectedStatus) in listOf(
             ConnectionState.CONNECTING to "Connecting…",
@@ -1303,9 +1498,11 @@ class ViewerServiceLifecycleTest {
 
     @Test
     fun `ViewerHost starts ViewerService eagerly at login on Main immediate and cleans up on cancel and logout`() {
-        val hostSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val hostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
 
-        val loginFn = hostSrc.substringAfter("fun login(").substringBefore("fun cancelLogin()")
+        val loginFn = hostSrc
+            .substringAfter("internal fun ViewerHost.loginImpl(")
+            .substringBefore("internal fun ViewerHost.clearSessionTransientStateImpl(")
         val loginPreamble = loginFn.substringBefore("loginJob = scope.launch")
         assertTrue(
             "ViewerHost.login() must gate eager ViewerService sync with shouldSyncForegroundServiceAtLoginStart()",
@@ -1317,7 +1514,7 @@ class ViewerServiceLifecycleTest {
         )
 
         val cancelCatch = loginFn
-            .substringAfter("catch (e: kotlinx.coroutines.CancellationException)")
+            .substringAfter("catch (e: CancellationException)")
             .substringBefore("catch (e: LoginFailure)")
         assertTrue(
             "CancellationException branch in ViewerHost.login() must check shouldStopForegroundServiceOnLoginAbort()",
@@ -1329,8 +1526,8 @@ class ViewerServiceLifecycleTest {
         )
 
         val syncFn = hostSrc
-            .substringAfter("private fun syncForegroundService(")
-            .substringBefore("private fun stopSessionForegroundService()")
+            .substringAfter("internal fun ViewerHost.syncForegroundServiceImpl(")
+            .substringBefore("internal fun ViewerHost.stopSessionForegroundService(")
         assertTrue(
             "syncForegroundService() must resolve connecting state during LoginUi.Working",
             syncFn.contains("resolveForegroundServiceConnectionState("),
@@ -1342,15 +1539,15 @@ class ViewerServiceLifecycleTest {
         )
 
         val voiceSyncFn = hostSrc
-            .substringAfter("private fun syncVoiceAndMediaForegroundService(")
-            .substringBefore("private fun activeGridLabel()")
+            .substringAfter("internal fun ViewerHost.syncVoiceAndMediaForegroundService(")
+            .substringBefore("internal fun ViewerHost.onForegroundServiceTimeoutImpl(")
         assertTrue(
             "syncVoiceAndMediaForegroundService() must pass loginInProgress to reconcileForegroundServiceOnForegroundReturn()",
             voiceSyncFn.contains("loginInProgress = loginUi.value is LoginUi.Working"),
         )
 
         val logoutFn = hostSrc
-            .substringAfter("fun logout()")
+            .substringAfter("internal fun ViewerHost.performLogoutImpl(")
             .substringBefore("fun openPaymentModal(")
         assertTrue(
             "ViewerHost.logout() must cancel any in-flight loginJob",
@@ -2040,8 +2237,8 @@ class ViewerServiceLifecycleTest {
 
     @Test
     fun `ViewerService and ViewerHost sources uphold START_NOT_STICKY, reconnect continuity, and guarded starts`() {
-        val serviceSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerService.kt").readText()
-        val hostSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val serviceSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer", symbolName = "ViewerService")
+        val hostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
 
         assertFalse("ViewerService must never return START_STICKY", serviceSrc.contains("return START_STICKY"))
         assertFalse("ViewerService must not reference FOREGROUND_SERVICE_TYPE_DATA_SYNC", serviceSrc.contains("FOREGROUND_SERVICE_TYPE_DATA_SYNC"))
@@ -2053,16 +2250,17 @@ class ViewerServiceLifecycleTest {
         assertTrue(hostSrc.contains("if (!willAutoReconnect)"))
         assertTrue(hostSrc.contains("ViewerService.updateNotification("))
         assertTrue(hostSrc.contains("ViewerService.syncMediaAndVoice("))
-        assertTrue(hostSrc.contains("internal fun syncForegroundService("))
+        assertTrue(hostSrc.contains("fun syncForegroundService("))
         // Ensure scheduleAutoReconnect does not call startForegroundService directly.
-        val reconnectFn = hostSrc.substringAfter("private fun scheduleAutoReconnect()").substringBefore("private fun startGroupNoticeChatLogging()")
+        val reconnectSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer", symbolName = "scheduleAutoReconnect")
+        val reconnectFn = reconnectSrc.substringAfter("internal fun ViewerHost.scheduleAutoReconnect()")
         assertFalse(
             "scheduleAutoReconnect must not call startForegroundService directly",
             reconnectFn.contains("startForegroundService("),
         )
         assertTrue(
             "scheduleAutoReconnect must stop ViewerService after exhausting attempts",
-            reconnectFn.contains("stopViewerService()"),
+            reconnectFn.contains("stopSessionForegroundService("),
         )
     }
 
@@ -2700,11 +2898,193 @@ class ViewerServiceLifecycleTest {
         assertEquals(1, releaseCount)
     }
 
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
+    @Test
+    fun `effective connection state and active checks stay active for companion-only sessions`() {
+        // Primary DISCONNECTED + companion CONNECTED -> CONNECTED and active.
+        assertEquals(
+            ConnectionState.CONNECTED,
+            resolveForegroundServiceConnectionState(
+                connectionState = ConnectionState.DISCONNECTED,
+                companionState = ConnectionState.CONNECTED,
+            ),
+        )
+        assertTrue(
+            isEffectiveSessionActive(
+                connectionState = ConnectionState.DISCONNECTED,
+                companionState = ConnectionState.CONNECTED,
+            ),
+        )
+
+        // Primary LOGGING_OUT + companion CONNECTED -> CONNECTED and active.
+        assertEquals(
+            ConnectionState.CONNECTED,
+            resolveForegroundServiceConnectionState(
+                connectionState = ConnectionState.LOGGING_OUT,
+                companionState = ConnectionState.CONNECTED,
+            ),
+        )
+        assertTrue(
+            isEffectiveSessionActive(
+                connectionState = ConnectionState.LOGGING_OUT,
+                companionState = ConnectionState.CONNECTED,
+            ),
+        )
+
+        // Primary DISCONNECTED + companion RECONNECTING / CONNECTING.
+        assertEquals(
+            ConnectionState.RECONNECTING,
+            resolveForegroundServiceConnectionState(
+                connectionState = ConnectionState.DISCONNECTED,
+                companionState = ConnectionState.RECONNECTING,
+            ),
+        )
+        assertEquals(
+            ConnectionState.CONNECTING,
+            resolveForegroundServiceConnectionState(
+                connectionState = ConnectionState.DISCONNECTED,
+                companionState = ConnectionState.CONNECTING,
+            ),
+        )
+
+        // Both DISCONNECTED -> DISCONNECTED and inactive.
+        assertEquals(
+            ConnectionState.DISCONNECTED,
+            resolveForegroundServiceConnectionState(
+                connectionState = ConnectionState.DISCONNECTED,
+                companionState = ConnectionState.DISCONNECTED,
+            ),
+        )
+        assertFalse(
+            isEffectiveSessionActive(
+                connectionState = ConnectionState.DISCONNECTED,
+                companionState = ConnectionState.DISCONNECTED,
+            ),
+        )
+
+        // Keepalive helper resolves paused state from companions when primary is disconnected.
+        assertTrue(
+            resolveKeepaliveAgentPaused(
+                primaryState = ConnectionState.DISCONNECTED,
+                primaryAgentPaused = false,
+                companionState = ConnectionState.CONNECTED,
+                companionsAllPaused = true,
+            ),
+        )
+        assertFalse(
+            resolveKeepaliveAgentPaused(
+                primaryState = ConnectionState.DISCONNECTED,
+                primaryAgentPaused = false,
+                companionState = ConnectionState.CONNECTED,
+                companionsAllPaused = false,
+            ),
+        )
+        assertFalse(isPrimarySessionRecoveryEligible(ConnectionState.DISCONNECTED))
+        assertTrue(isPrimarySessionRecoveryEligible(ConnectionState.CONNECTED))
+        assertTrue(isPrimarySessionRecoveryEligible(ConnectionState.RECONNECTING))
     }
+
+    @Test
+    fun `ViewerService isSessionActive and onDestroy preserve keepalive and locks for active companions`() {
+        val service = FakeViewerService(
+            fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+            fakeHasLiveHost = true,
+            fakeHostEffectiveState = ConnectionState.CONNECTED,
+            fakeHostSessionActiveOrReconnecting = true,
+        )
+        service.onStartCommand(
+            FakeIntent(
+                booleans = mapOf(ViewerService.EXTRA_ACTIVE_SESSION to true),
+                strings = mapOf(
+                    ViewerService.EXTRA_STATE to ConnectionState.DISCONNECTED.name,
+                    ViewerService.EXTRA_GRID_NAME to "Second Life",
+                ),
+                ints = mapOf(ViewerService.EXTRA_COMPANION_COUNT to 1),
+            ),
+            0,
+            101,
+        )
+        assertEquals(ConnectionState.DISCONNECTED, service.lastConnectionState)
+        assertEquals(1, service.lastCompanionCount)
+        assertTrue(
+            "ViewerService.isSessionActive() must return true while lastCompanionCount > 0",
+            service.isSessionActive(),
+        )
+
+        // Destroying ViewerService while host reports companion active preserves keepalive alarm and locks.
+        service.onDestroy()
+        assertEquals(0, service.cancelBackgroundKeepaliveAlarmCount)
+        assertEquals(0, service.releaseLocksCount)
+
+        // Once the last companion disconnects and primary is DISCONNECTED, isSessionActive becomes false
+        // and onDestroy cancels keepalive alarms and releases locks.
+        val serviceAfterDisconnect = FakeViewerService(
+            fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+            fakeHasLiveHost = true,
+            fakeHostEffectiveState = ConnectionState.DISCONNECTED,
+            fakeHostSessionActiveOrReconnecting = false,
+        )
+        serviceAfterDisconnect.onStartCommand(
+            FakeIntent(
+                booleans = mapOf(ViewerService.EXTRA_ACTIVE_SESSION to true),
+                strings = mapOf(ViewerService.EXTRA_STATE to ConnectionState.DISCONNECTED.name),
+                ints = mapOf(ViewerService.EXTRA_COMPANION_COUNT to 0),
+            ),
+            0,
+            102,
+        )
+        assertFalse(serviceAfterDisconnect.isSessionActive())
+        serviceAfterDisconnect.onDestroy()
+        assertEquals(1, serviceAfterDisconnect.cancelBackgroundKeepaliveAlarmCount)
+        assertEquals(1, serviceAfterDisconnect.releaseLocksCount)
+    }
+
+    @Test
+    fun `PowerAndWifiLockManager preserves Wi-Fi lock for companion-only session and releases when last disconnects`() {
+        var wifiHeld = false
+        val locks = PowerAndWifiLockManager(
+            wifiLockFactory = {
+                object : WifiLockHandle {
+                    override val isHeld: Boolean get() = wifiHeld
+                    override fun acquire() {
+                        wifiHeld = true
+                    }
+
+                    override fun release() {
+                        wifiHeld = false
+                    }
+                }
+            },
+            wakeLockFactory = { null },
+        )
+
+        // Primary DISCONNECTED, companion CONNECTED, keepWifiOn = true -> Wi-Fi lock acquired.
+        locks.syncWifiLock(
+            keepWifiOn = true,
+            sessionActive = isEffectiveSessionActive(
+                connectionState = ConnectionState.DISCONNECTED,
+                companionState = ConnectionState.CONNECTED,
+            ),
+            agentPaused = false,
+            voiceContinuityActive = false,
+            reconnectActive = false,
+        )
+        assertTrue(locks.isWifiLockHeld)
+
+        // Last companion disconnects -> Wi-Fi lock released.
+        locks.syncWifiLock(
+            keepWifiOn = true,
+            sessionActive = isEffectiveSessionActive(
+                connectionState = ConnectionState.DISCONNECTED,
+                companionState = ConnectionState.DISCONNECTED,
+            ),
+            agentPaused = false,
+            voiceContinuityActive = false,
+            reconnectActive = false,
+        )
+        assertFalse(locks.isWifiLockHeld)
+    }
+
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -2891,6 +3271,94 @@ class ViewerServiceColdStartHostResolutionRobolectricTest {
             )
         } finally {
             val _ = controller.destroy()
+        }
+    }
+
+    @Test
+    fun `createSessionNotification uses Disconnect all when companionCount gt 0 across all four branches with at most three actions`() {
+        val disconnectLabel = app.getString(R.string.service_action_disconnect)
+        val disconnectAllLabel = app.getString(R.string.service_action_disconnect_all)
+        val nowMs = 1_700_000_000_000L
+
+        val branches = listOf(
+            "RegionRestart" to { companionCount: Int ->
+                ViewerService.createSessionNotification(
+                    context = app,
+                    statusText = "Connected",
+                    voiceActive = false,
+                    mediaActive = false,
+                    nowPlaying = null,
+                    connectionState = ConnectionState.CONNECTED,
+                    regionRestartState = RegionRestartLiveUpdateState(
+                        regionName = "Sandcastle",
+                        restartAtMs = nowMs + 120_000L,
+                    ),
+                    companionCount = companionCount,
+                    nowMs = nowMs,
+                )
+            },
+            "EventCountdown" to { companionCount: Int ->
+                ViewerService.createSessionNotification(
+                    context = app,
+                    statusText = "Connected",
+                    voiceActive = false,
+                    mediaActive = false,
+                    nowPlaying = null,
+                    connectionState = ConnectionState.CONNECTED,
+                    eventCountdownState = EventCountdownLiveUpdateState(
+                        reminderId = "evt-1",
+                        title = "Live Set",
+                        regionName = "Club",
+                        slurl = "secondlife://Club/128/128/25",
+                        startTimeUtcMs = nowMs + 300_000L,
+                    ),
+                    companionCount = companionCount,
+                    nowMs = nowMs,
+                )
+            },
+            "SpokenReadout" to { companionCount: Int ->
+                ViewerService.createSessionNotification(
+                    context = app,
+                    statusText = "Connected",
+                    voiceActive = false,
+                    mediaActive = false,
+                    nowPlaying = null,
+                    connectionState = ConnectionState.CONNECTED,
+                    spokenReadoutActive = true,
+                    companionCount = companionCount,
+                    nowMs = nowMs,
+                )
+            },
+            "Default" to { companionCount: Int ->
+                ViewerService.createSessionNotification(
+                    context = app,
+                    statusText = "Connected",
+                    voiceActive = false,
+                    mediaActive = false,
+                    nowPlaying = null,
+                    connectionState = ConnectionState.CONNECTED,
+                    companionCount = companionCount,
+                    nowMs = nowMs,
+                )
+            },
+        )
+
+        for ((branchName, buildNotification) in branches) {
+            val singleActions = buildNotification(0).actions.orEmpty()
+            assertTrue("$branchName (companionCount=0) must not exceed 3 actions", singleActions.size <= 3)
+            assertEquals(
+                "$branchName (companionCount=0) must label disconnect action as '$disconnectLabel'",
+                disconnectLabel,
+                singleActions.last().title.toString(),
+            )
+
+            val multiActions = buildNotification(2).actions.orEmpty()
+            assertTrue("$branchName (companionCount=2) must not exceed 3 actions", multiActions.size <= 3)
+            assertEquals(
+                "$branchName (companionCount=2) must label disconnect action as '$disconnectAllLabel'",
+                disconnectAllLabel,
+                multiActions.last().title.toString(),
+            )
         }
     }
 }

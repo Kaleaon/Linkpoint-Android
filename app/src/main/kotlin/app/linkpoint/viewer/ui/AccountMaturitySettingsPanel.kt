@@ -140,9 +140,10 @@ internal fun AccountMaturitySettingsPanel(
                 liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier.testTag("settings_maturity_syncing"),
             )
-        } else if (!maturityState.lastError.isNullOrBlank()) {
+        } else if (maturityState.lastErrorReason != null) {
+            val errorText = maturityState.lastErrorReason?.formatLocalized().orEmpty()
             ThemedInlineStatusText(
-                text = stringResource(R.string.settings_maturity_sync_failed, maturityState.lastError.orEmpty()),
+                text = stringResource(R.string.settings_maturity_sync_failed, errorText),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.error,
                 liveRegionMode = LiveRegionMode.Assertive,

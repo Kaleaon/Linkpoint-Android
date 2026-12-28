@@ -49,12 +49,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.GroupAccountingState
 import app.linkpoint.core.model.GroupAccountingSubView
 import app.linkpoint.core.model.GroupContributionResult
@@ -73,6 +75,8 @@ import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.masterMuted
+import app.linkpoint.viewer.data.uiSoundsOn
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -130,31 +134,7 @@ class ControlAudioCuesComposeTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldHudTopOverlay.kt"),
-                File(file.parentFile, "WorldToolAndSessionEffects.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun segmentedSubViewBarEmitsTabSwitchOnlyWhenSelectingDifferentTab() {
@@ -197,7 +177,7 @@ class ControlAudioCuesComposeTest {
 
     @Test
     fun lcarsSpineSubViewsDispatchTabSwitchOnlyWhenSelectingDifferentSubView() {
-        val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val lcarsBlock = rootSrc
             .substringAfter("lcars_subview_group_")
             .substringBefore("Decorative LCARS lower spine")
@@ -258,7 +238,7 @@ class ControlAudioCuesComposeTest {
 
         // Collapsing emits only DRAWER_CLOSE (no duplicate BUTTON_TAP from ToolPanelCloseButton).
         captured.clear()
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("split_cockpit_collapse").performClick()
         composeRule.waitForIdle()
         assertTrue(collapsed)
         assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
@@ -296,7 +276,7 @@ class ControlAudioCuesComposeTest {
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
 
         // Closing via ToolPanelCloseButton emits only DRAWER_CLOSE (no BUTTON_TAP).
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("test_sheet_close").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertFalse(showSheet)
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
@@ -339,7 +319,7 @@ class ControlAudioCuesComposeTest {
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
 
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("test_dialog_close").performClick()
         composeRule.waitForIdle()
         assertFalse(showDialog)
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
@@ -411,7 +391,7 @@ class ControlAudioCuesComposeTest {
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
 
         // Closing via ToolPanelCloseButton emits only DRAWER_CLOSE (no BUTTON_TAP).
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("modal_panel_close").performClick()
         composeRule.waitForIdle()
         assertFalse(showDialog)
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
@@ -594,7 +574,7 @@ class ControlAudioCuesComposeTest {
         showPlaces = true
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("places_drawer_close").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
 
@@ -619,7 +599,7 @@ class ControlAudioCuesComposeTest {
 
     @Test
     fun camControlsExpandedAndWorldHudDrawerChipsEmitSingleDrawerCueWithoutDoubleFire() {
-        val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val camEffectBlock = worldSrc
             .substringAfter("LaunchedEffect(camControlsExpanded)")
             .substringBefore("LaunchedEffect(activeTool, camControlsExpanded)")
@@ -721,7 +701,7 @@ class ControlAudioCuesComposeTest {
         val _ = composeRule.onNodeWithTag("sim_cam_chip").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("sim_cam_close").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
     }
@@ -831,7 +811,7 @@ class ControlAudioCuesComposeTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("standalone_panel_close").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
 
@@ -921,7 +901,7 @@ class ControlAudioCuesComposeTest {
     @OptIn(ExperimentalMaterial3Api::class)
     @Test
     fun worldScreenModalToolSheetHasSingleAudioOwnerWithoutDoubleEmit() {
-        val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val modalSheetHostBlock = worldSrc
             .substringAfter("activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET")
             .substringBefore("world_tools_drawer")
@@ -974,7 +954,7 @@ class ControlAudioCuesComposeTest {
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
 
         // Closing via embedded panel close button emits DRAWER_CLOSE once (no duplicate and no BUTTON_TAP).
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("sim_modal_tool_close").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertFalse(sheetOpen)
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
@@ -983,7 +963,7 @@ class ControlAudioCuesComposeTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun placesAndNotificationDrawersRouteAllDismissPathsThroughOverlayHostOnce() {
-        val placesSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt")
+        val placesSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "PlacesDrawer must route PredictiveBackDrawerContainer through dismissOverlay",
             placesSrc.contains("PredictiveBackDrawerContainer(\n            onDismiss = dismissOverlay,"),
@@ -993,7 +973,7 @@ class ControlAudioCuesComposeTest {
             placesSrc.contains("UiInteractionSound.DRAWER_CLOSE"),
         )
 
-        val notifSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt")
+        val notifSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "NotificationCenterDrawer must route PredictiveBackDrawerContainer through dismissOverlay",
             notifSrc.contains("PredictiveBackDrawerContainer(\n            onDismiss = dismissOverlay,"),
@@ -1183,9 +1163,6 @@ class ControlAudioCuesComposeTest {
                             onOpenAppearance = { appearanceClicks++ },
                             onLogout = {},
                             host = null,
-                            // 720dp is a wide-rail posture with uncollapsed headers
-                            // (WindowPostureTest); force the collapsed layout this
-                            // test exercises so the overflow button exists.
                             forceCollapseSecondary = true,
                         )
                     }
@@ -1193,33 +1170,37 @@ class ControlAudioCuesComposeTest {
             }
         }
 
+        // Direct modal-opening balance pill suppresses BUTTON_TAP so the balance sheet owns DRAWER_OPEN.
         val _ = composeRule.onNodeWithTag("topbar_balance_pill").performClick()
         composeRule.waitForIdle()
         assertEquals(1, balanceClicks)
-        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
 
         // Declutter slice 5 (#2444): at 600dp the header collapses to
-        // mute + balance + overflow; appearance/account live in the menu.
+        // mute + balance + overflow; opening the menu emits BUTTON_TAP while modal-opening
+        // appearance/account items suppress BUTTON_TAP.
         captured.clear()
         val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
         composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
         captured.clear()
         val _ = composeRule.onNodeWithTag("topbar_appearance_button").performClick()
         composeRule.waitForIdle()
         assertEquals(1, appearanceClicks)
-        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
 
         captured.clear()
         val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
         composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
         captured.clear()
         val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
         composeRule.waitForIdle()
-        assertTrue(
-            "Tapping topbar_account_hub_button must emit BUTTON_TAP before opening the Account Hub sheet",
-            captured.firstOrNull() == UiInteractionSound.BUTTON_TAP,
+        assertEquals(
+            "Tapping topbar_account_hub_button must emit only DRAWER_OPEN with zero BUTTON_TAP",
+            listOf(UiInteractionSound.DRAWER_OPEN),
+            captured,
         )
-        assertEquals(1, captured.count { it == UiInteractionSound.BUTTON_TAP })
     }
 
     @Test
@@ -1269,7 +1250,7 @@ class ControlAudioCuesComposeTest {
 
     @Test
     fun sharedMediaScrubberEmitsSliderDetentAcrossIntervals() {
-        val mediaSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt")
+        val mediaSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val scrubberBlock = mediaSrc
             .substringAfter("val scrubberState = stringResource(")
             .substringBefore(".testTag(\"shared_media_scrubber\")")
@@ -1763,18 +1744,19 @@ class ControlAudioCuesComposeTest {
         assertFalse(zenMode)
         assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
 
-        // NotificationBellButton (both standard and tonalFloating) emits exactly one BUTTON_TAP.
+        // NotificationBellButton (both standard and tonalFloating) suppresses BUTTON_TAP by default
+        // so NotificationCenterDrawer owns DRAWER_OPEN without double-firing.
         captured.clear()
         val _ = composeRule.onNodeWithTag("test_bell_standard").performClick()
         composeRule.waitForIdle()
         assertEquals(1, bellClicks)
-        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
 
         captured.clear()
         val _ = composeRule.onNodeWithTag("test_bell_tonal").performClick()
         composeRule.waitForIdle()
         assertEquals(1, tonalBellClicks)
-        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
 
         // AccessibleControls opt-out forwarding suppresses audio on both trigger and menu item.
         captured.clear()
@@ -1786,13 +1768,16 @@ class ControlAudioCuesComposeTest {
         assertEquals(emptyList<UiInteractionSound>(), captured)
 
         // SoundScreen master mute emits TOGGLE_OFF then TOGGLE_ON with zero BUTTON_TAP.
+        // The master mixer is the second LazyColumn item, below the voice panel.
+        val _ = composeRule.onNodeWithTag("sound_mixer_list").performScrollToKey("master_mixer")
+        composeRule.waitForIdle()
         captured.clear()
-        val _ = composeRule.onNodeWithTag("sound_master_mute").performClick()
+        val _ = composeRule.onNodeWithTag("sound_master_mute", useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
 
         captured.clear()
-        val _ = composeRule.onNodeWithTag("sound_master_mute").performClick()
+        val _ = composeRule.onNodeWithTag("sound_master_mute", useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.TOGGLE_ON), captured)
 

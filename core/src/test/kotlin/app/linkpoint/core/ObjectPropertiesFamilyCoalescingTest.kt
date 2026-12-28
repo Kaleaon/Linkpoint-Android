@@ -6,9 +6,6 @@ import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireReader
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -77,7 +74,7 @@ class ObjectPropertiesFamilyCoalescingTest {
     @Test
     fun knownNameIsImmediateWhileStateFlowsCoalesceUntilFlush() = runBlocking<Unit> {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 // Use a long flush window so StateFlow publication stays deterministically pending until manual flush.
                 val session = ViewerSession(
@@ -187,7 +184,7 @@ class ObjectPropertiesFamilyCoalescingTest {
     @Test
     fun automaticCoalescedFlushPublishesAndBatchesAcrossDefaultWindow() = runBlocking<Unit> {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = ViewerSession(http = noopHttp, scope = scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(fakeLogin(sim))
@@ -222,7 +219,7 @@ class ObjectPropertiesFamilyCoalescingTest {
     @Test
     fun logoutAndTeardownCancelPendingFlushWithoutLeakingStaleState() = runBlocking<Unit> {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = ViewerSession(
                     http = noopHttp,
@@ -273,7 +270,7 @@ class ObjectPropertiesFamilyCoalescingTest {
         // (instance-identical snapshots). One publish per 1,500 replies is the
         // structural property the former median nanoTime sample approximated.
         repeat(12) {
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = ViewerSession(
                     http = noopHttp,
@@ -326,7 +323,7 @@ class ObjectPropertiesFamilyCoalescingTest {
     fun enterSimulatorResetsRegionObjectMetadataAndRequestedPropsWhilePreservingKnownNames() = runBlocking<Unit> {
         FakeSim().use { simA ->
             FakeSim().use { simB ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 try {
                     val session = ViewerSession(
                         http = noopHttp,
@@ -425,8 +422,8 @@ class ObjectPropertiesFamilyCoalescingTest {
         assertEquals(setOf(10L, 30L), lruSet.toSet())
         assertFalse(20L in lruSet)
 
-        // Verify ViewerSession object metadata maps cap at MAX_OBJECT_PROPERTIES_ENTRIES / MAX_OBJECT_OWNERS_ENTRIES.
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        // Verify ViewerSession object metadata maps cap at DeviceTierDefaults.DEFAULT_OBJECT_PROPERTIES_CACHE_CAP / DEFAULT_OBJECT_OWNERS_CACHE_CAP.
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(
                 http = noopHttp,
@@ -434,14 +431,14 @@ class ObjectPropertiesFamilyCoalescingTest {
                 objectMetadataFlushWindowMs = 5_000L,
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
-            val total = MAX_OBJECT_PROPERTIES_ENTRIES + 64
+            val total = DeviceTierDefaults.DEFAULT_OBJECT_PROPERTIES_CACHE_CAP + 64
             for (i in 1..total) {
                 session.handleObjectPropertiesFamily(familyReply(i))
             }
             session.flushPendingObjectMetadata()
 
-            assertEquals(MAX_OBJECT_PROPERTIES_ENTRIES, session.objectProperties.value.size)
-            assertEquals(MAX_OBJECT_OWNERS_ENTRIES, session.objectOwners.value.size)
+            assertEquals(DeviceTierDefaults.DEFAULT_OBJECT_PROPERTIES_CACHE_CAP, session.objectProperties.value.size)
+            assertEquals(DeviceTierDefaults.DEFAULT_OBJECT_OWNERS_CACHE_CAP, session.objectOwners.value.size)
             assertFalse(
                 "Oldest object metadata entry must be evicted past cap",
                 session.objectProperties.value.containsKey(UUID(0x2000L, 1L)),

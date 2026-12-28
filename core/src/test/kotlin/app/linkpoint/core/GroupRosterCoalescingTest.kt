@@ -16,8 +16,6 @@ import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -116,7 +114,7 @@ class GroupRosterCoalescingTest {
     @Test
     fun intermediateMembersAndRolesCoalesceUntilFlushAndBatchNameRequests() = runBlocking<Unit> {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = ViewerSession(
                     http = noopHttp,
@@ -229,7 +227,7 @@ class GroupRosterCoalescingTest {
 
     @Test
     fun timedWindowPublishesProgressiveRosterAndSinglePacketFlushesImmediately() = runBlocking<Unit> {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(
                 http = noopHttp,
@@ -292,7 +290,7 @@ class GroupRosterCoalescingTest {
 
     @Test
     fun groupRoleMembersCoalescesReusesImmutableSetsAndFlushesOnCompletion() = runBlocking<Unit> {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val sent = mutableListOf<Outgoing>()
             val controller = newAdminController(scope = scope, flushWindowMs = 5_000L, sentPackets = sent)
@@ -363,7 +361,7 @@ class GroupRosterCoalescingTest {
     @Test
     fun supersedeEjectUpdateRolesLeaveAndClearPreventStaleFlushes() = runBlocking<Unit> {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = ViewerSession(
                     http = noopHttp,
@@ -538,7 +536,7 @@ class GroupRosterCoalescingTest {
 
     @Test
     fun groupMembersAndRolesEvictLeastRecentlyUsedGroupsByDeviceTier() = runBlocking<Unit> {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(
                 http = noopHttp,
@@ -588,7 +586,7 @@ class GroupRosterCoalescingTest {
     @Test
     fun fiftyThousandMemberRosterCapsRetainedMembersBoundsNameLookupsAndPreservesTierTotal() = runBlocking<Unit> {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = ViewerSession(
                     http = noopHttp,
@@ -681,7 +679,7 @@ class GroupRosterCoalescingTest {
 
     @Test
     fun trimNavigationCachesEvictsGroupRostersAcrossAllMemoryTrimTiers() = runBlocking<Unit> {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(
                 http = noopHttp,
