@@ -3,9 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,7 +30,6 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -100,53 +96,74 @@ internal fun GroupsRolesSubView(
         failureMessage = rolesLoadFailedMsg,
         request = { targetId -> host.session.requestGroupRoles(targetId) },
     )
+    val shellHeaderController = LocalShellSubscreenHeaderController.current
+    val rolesHeaderTitle = roleGroup?.name?.ifBlank { null }
+        ?: stringResource(R.string.social_group_tab_roles)
+    val rolesBackCd = stringResource(R.string.social_info_back_to_groups)
+    val currentOnBackToGroups by rememberUpdatedState(onBackToGroups)
+    DisposableEffect(shellHeaderController, rolesHeaderTitle, rolesBackCd) {
+        shellHeaderController?.set(
+            "groups_roles",
+            ShellSubscreenHeader(
+                title = rolesHeaderTitle,
+                onBack = { currentOnBackToGroups() },
+                backContentDescription = rolesBackCd,
+                backButtonTestTag = "groups_roles_back_button",
+            ),
+        )
+        onDispose {
+            shellHeaderController?.set("groups_roles", null)
+        }
+    }
     ResponsiveLazyColumn(
         modifier = Modifier.fillMaxSize(),
         listModifier = Modifier.testTag("groups_roles_view"),
         maxWidth = 760.dp,
         applyShellOverlayBottomPadding = true,
     ) {
-        item(key = "roles_back_header") {
-            val look = LocalLinkpointLook.current
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (look.cardStackSpacing == 0.dp) {
-                            Modifier.padding(bottom = look.listSpacing)
-                        } else {
-                            Modifier
-                        },
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-            ) {
-                ThemedButton(
-                    onClick = onBackToGroups,
-                    variant = ThemedButtonVariant.OUTLINED,
+        if (shellHeaderController == null) {
+            item(key = "roles_back_header") {
+                val look = LocalLinkpointLook.current
+                Row(
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("groups_roles_back_button"),
+                        .fillMaxWidth()
+                        .then(
+                            if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(bottom = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Nav.Back,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.social_info_back_to_groups))
-                }
-                if (roleGroup != null) {
-                    Text(
-                        text = roleGroup.name.ifBlank { stringResource(R.string.notif_fallback_group) },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    ThemedButton(
+                        onClick = onBackToGroups,
+                        variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
-                            .weight(1f)
-                            .testTag("groups_roles_selected_group_title"),
-                    )
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("groups_roles_back_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Nav.Back,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(rolesBackCd)
+                    }
+                    if (roleGroup != null) {
+                        Text(
+                            text = roleGroup.name.ifBlank { stringResource(R.string.notif_fallback_group) },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("groups_roles_selected_group_title"),
+                        )
+                    }
                 }
             }
         }
@@ -210,6 +227,8 @@ internal fun GroupsRolesSubView(
                             loadingTestTag = "group_roles_titles_loading",
                             errorTestTag = "group_roles_titles_error",
                             retryTestTag = "group_roles_titles_retry",
+                            skeletonCount = 1,
+                            skeletonMinHeight = 0.dp,
                         )
                     } else {
                         FlowRow(
@@ -218,16 +237,16 @@ internal fun GroupsRolesSubView(
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             roleTitles.forEach { roleTitle ->
-                                ThemedHudChip(
+                                ThemedChip(
                                     label = roleTitle.title.ifBlank { "—" },
-                                    icon = Icons.Filled.Badge,
+                                    icon = LinkpointIcons.Avatar.Badge,
                                     selected = roleTitle.selected,
                                     onClick = {
                                         runGroupInlineSessionAction(titleUpdateFailedMsg) {
                                             host.session.updateGroupTitle(roleGroup.id, roleTitle.roleId)
                                         }
                                     },
-                                    modifier = Modifier.testTag("group_roles_title_${roleTitle.roleId}"),
+                                    modifier = Modifier.testTagForRoleId("group_roles_title", roleTitle.roleId),
                                 )
                             }
                         }
@@ -259,7 +278,7 @@ internal fun GroupsRolesSubView(
                         shape = MaterialTheme.shapes.small,
                         containerColor = cs.surfaceContainerLow,
                         borderColor = cs.outlineVariant,
-                        modifier = Modifier.fillMaxWidth().testTag("group_role_row_${role.roleId}"),
+                        modifier = Modifier.fillMaxWidth().testTagForRoleId("group_role_row", role.roleId),
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
@@ -303,7 +322,7 @@ internal fun GroupsRolesSubView(
                                 powers = role.powers,
                                 modifier = Modifier
                                     .padding(top = 4.dp)
-                                    .testTag("group_role_powers_${role.roleId}"),
+                                    .testTagForRoleId("group_role_powers", role.roleId),
                             )
                         }
                     }

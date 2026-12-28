@@ -156,6 +156,20 @@ class MediaPlaybackTest {
         assertFalse(ObjectMediaPlayback.passesWhitelist(exactDir, "https://example.com/app2"))
     }
 
+    @Test fun whitelistChecksBrowserCanonicalPathRatherThanJavaUriPath() {
+        val scoped = entry.copy(whitelistEnable = true, whitelist = listOf("https://example.org/app/*"))
+        // WebView removes escaped dot segments, including mixed escaped/literal dots.
+        for (segment in listOf("%2e%2e", "%2E.", ".%2E")) {
+            assertFalse(ObjectMediaPlayback.passesWhitelist(scoped, "https://example.org/app/$segment/private"))
+        }
+        // WebView preserves empty path segments; .. removes only the preceding empty segment.
+        assertFalse(ObjectMediaPlayback.passesWhitelist(scoped, "https://example.org/outside//../app/page"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(scoped, "https://example.org/app//../page"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(scoped, "https://example.org/app/%2e/page"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(scoped, "https://example.org/app/a%2eb.html?x=%2e%2e"))
+        assertTrue(ObjectMediaPlayback.passesWhitelist(scoped, "https://example.org/app/a/.."))
+    }
+
     @Test fun whitelistSupportsSubdomainWildcardsAndSchemelessDomains() {
         val wildcardDomain = entry.copy(whitelistEnable = true, whitelist = listOf("*.example.com"))
         assertTrue(ObjectMediaPlayback.passesWhitelist(wildcardDomain, "https://sub.example.com/page"))

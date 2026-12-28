@@ -14,7 +14,9 @@ on:
         default: 'emulator-and-profile'
         type: choice
         options:
+          - available
           - jvm
+          - macrobenchmark
           - emulator-macrobenchmark
           - pss-soak
           - thermal-stability
@@ -23,7 +25,9 @@ on:
           - emulator-and-profile
           - physical-macrobenchmark
           - physical-instrumentation
+          - physical-profile
           - physical
+          - physical-and-profile
           - opensim-live-latency
           - opensim-workload
           - opensim
@@ -159,66 +163,76 @@ jobs:
               ' >/dev/null
           }
 
-          if [ "${EVENT_NAME}" = "schedule" ]; then
+          if [ "${EVENT_NAME}" = "schedule" ] || [ "${INPUT_SCOPE}" = "available" ]; then
+            MODE_LABEL="available"
+            if [ "${EVENT_NAME}" = "schedule" ]; then
+              MODE_LABEL="scheduled"
+            fi
             SCOPES=()
             if has_verified_candidate "benchmark-baseline-refresh.yml" "benchmark-baseline-candidate-"; then
               SCOPES+=("jvm")
             else
-              echo "::notice::Skipping scheduled 'jvm' promotion: no verified main candidate artifact found."
+              echo "::notice::Skipping ${MODE_LABEL} 'jvm' promotion: no verified main candidate artifact found."
             fi
 
             if has_verified_candidate "macrobenchmark-baseline-refresh.yml" "macrobenchmark-baseline-candidate-"; then
               SCOPES+=("emulator-macrobenchmark")
             else
-              echo "::notice::Skipping scheduled 'emulator-macrobenchmark' promotion: no verified main candidate artifact found."
+              echo "::notice::Skipping ${MODE_LABEL} 'emulator-macrobenchmark' promotion: no verified main candidate artifact found."
             fi
 
             if has_verified_candidate "pss-soak-baseline-refresh.yml" "pss-soak-baseline-candidate-"; then
               SCOPES+=("pss-soak")
             else
-              echo "::notice::Skipping scheduled 'pss-soak' promotion: no verified main candidate artifact found."
+              echo "::notice::Skipping ${MODE_LABEL} 'pss-soak' promotion: no verified main candidate artifact found."
             fi
 
             if has_verified_candidate "thermal-stability-baseline-refresh.yml" "thermal-stability-baseline-candidate-"; then
               SCOPES+=("thermal-stability")
             else
-              echo "::notice::Skipping scheduled 'thermal-stability' promotion: no verified main candidate artifact found."
+              echo "::notice::Skipping ${MODE_LABEL} 'thermal-stability' promotion: no verified main candidate artifact found."
             fi
 
             if has_verified_candidate "baseline-profile-refresh.yml" "baseline-profile-candidate-"; then
               SCOPES+=("profile")
             else
-              echo "::notice::Skipping scheduled 'profile' promotion: no verified main candidate artifact found."
+              echo "::notice::Skipping ${MODE_LABEL} 'profile' promotion: no verified main candidate artifact found."
             fi
 
             if has_verified_candidate "physical-device-lab.yml" "physical-lab-macrobenchmark-reports-"; then
               SCOPES+=("physical-macrobenchmark")
             else
-              echo "::notice::Skipping scheduled 'physical-macrobenchmark' promotion: no verified main candidate artifact found."
+              echo "::notice::Skipping ${MODE_LABEL} 'physical-macrobenchmark' promotion: no verified main candidate artifact found."
             fi
 
             if has_verified_candidate "physical-device-lab.yml" "physical-lab-instrumentation-reports-"; then
               SCOPES+=("physical-instrumentation")
             else
-              echo "::notice::Skipping scheduled 'physical-instrumentation' promotion: no verified main candidate artifact found."
+              echo "::notice::Skipping ${MODE_LABEL} 'physical-instrumentation' promotion: no verified main candidate artifact found."
+            fi
+
+            if has_verified_candidate "physical-device-lab.yml" "physical-lab-baseline-profile-candidate-"; then
+              SCOPES+=("physical-profile")
+            else
+              echo "::notice::Skipping ${MODE_LABEL} 'physical-profile' promotion: no verified main candidate artifact found."
             fi
 
             if has_verified_candidate "opensim-live-latency-baseline-refresh.yml" "opensim-live-latency-baseline-candidate-"; then
               SCOPES+=("opensim-live-latency")
             else
-              echo "::notice::Skipping scheduled 'opensim-live-latency' promotion: no verified main candidate artifact found."
+              echo "::notice::Skipping ${MODE_LABEL} 'opensim-live-latency' promotion: no verified main candidate artifact found."
             fi
 
             if has_verified_candidate "opensim-workload-baseline-refresh.yml" "opensim-workload-baseline-candidate-"; then
               SCOPES+=("opensim-workload")
             else
-              echo "::notice::Skipping scheduled 'opensim-workload' promotion: no verified main candidate artifact found."
+              echo "::notice::Skipping ${MODE_LABEL} 'opensim-workload' promotion: no verified main candidate artifact found."
             fi
 
             if [ "${#SCOPES[@]}" -eq 0 ]; then
               echo "scopes=[]" >> "${GITHUB_OUTPUT}"
               echo "has_scopes=false" >> "${GITHUB_OUTPUT}"
-              echo "No verified candidate artifacts found on main for scheduled promotion." >> "${GITHUB_STEP_SUMMARY}"
+              echo "No verified candidate artifacts found on main for ${MODE_LABEL} promotion." >> "${GITHUB_STEP_SUMMARY}"
             else
               SCOPES_JSON="$(printf '%s\n' "${SCOPES[@]}" | jq -R . | jq -cs .)"
               echo "scopes=${SCOPES_JSON}" >> "${GITHUB_OUTPUT}"
@@ -227,7 +241,7 @@ jobs:
           else
             SCOPE="${INPUT_SCOPE}"
             case "${SCOPE}" in
-              jvm|emulator-macrobenchmark|pss-soak|thermal-stability|emulator|profile|emulator-and-profile|physical-macrobenchmark|physical-instrumentation|physical|opensim-live-latency|opensim-workload|opensim|all) ;;
+              jvm|macrobenchmark|emulator-macrobenchmark|pss-soak|thermal-stability|emulator|profile|emulator-and-profile|physical-macrobenchmark|physical-instrumentation|physical-profile|physical|physical-and-profile|opensim-live-latency|opensim-workload|opensim|all) ;;
               *)
                 echo "::error::Invalid promotion scope '${SCOPE}'."
                 exit 1
@@ -363,6 +377,7 @@ jobs:
                   "pss_soak_baseline_physical_candidate.json",
                   "thermal_stability_baseline_physical_candidate.json",
               ],
+              "physical-baseline-profile": ["baseline-prof.txt", "startup-prof.txt"],
               "opensim-live-latency": ["opensim_live_latency_baseline_candidate.json"],
               "opensim-workload": ["opensim_workload_baseline_candidate.json"],
           }[suite]
@@ -406,7 +421,7 @@ jobs:
             download_latest_artifact "benchmark-baseline-refresh.yml" "${JVM_BENCHMARK_RUN_ID}" "benchmark-baseline-candidate-" "jvm"
           fi
 
-          if [ "${SCOPE}" = "emulator-macrobenchmark" ] || [ "${SCOPE}" = "emulator" ] || [ "${SCOPE}" = "emulator-and-profile" ] || [ "${SCOPE}" = "all" ]; then
+          if [ "${SCOPE}" = "macrobenchmark" ] || [ "${SCOPE}" = "emulator-macrobenchmark" ] || [ "${SCOPE}" = "emulator" ] || [ "${SCOPE}" = "emulator-and-profile" ] || [ "${SCOPE}" = "all" ]; then
             download_latest_artifact "macrobenchmark-baseline-refresh.yml" "${MACROBENCHMARK_RUN_ID}" "macrobenchmark-baseline-candidate-" "macrobenchmark"
           fi
 
@@ -422,7 +437,7 @@ jobs:
             download_latest_artifact "baseline-profile-refresh.yml" "${BASELINE_PROFILE_RUN_ID}" "baseline-profile-candidate-" "baseline-profile"
           fi
 
-          if [ "${SCOPE}" = "physical-macrobenchmark" ] || [ "${SCOPE}" = "physical-instrumentation" ] || [ "${SCOPE}" = "physical" ] || [ "${SCOPE}" = "all" ]; then
+          if [ "${SCOPE}" = "physical-macrobenchmark" ] || [ "${SCOPE}" = "physical-instrumentation" ] || [ "${SCOPE}" = "physical-profile" ] || [ "${SCOPE}" = "physical" ] || [ "${SCOPE}" = "physical-and-profile" ] || [ "${SCOPE}" = "all" ]; then
             RESOLVED_PHYSICAL_LAB_RUN_ID="${PHYSICAL_LAB_RUN_ID}"
             if [ -z "${RESOLVED_PHYSICAL_LAB_RUN_ID}" ]; then
               RESOLVED_PHYSICAL_LAB_RUN_ID="$(gh run list \
@@ -434,11 +449,14 @@ jobs:
                 --json databaseId \
                 --jq '.[0].databaseId // ""')"
             fi
-            if [ "${SCOPE}" = "physical-macrobenchmark" ] || [ "${SCOPE}" = "physical" ] || [ "${SCOPE}" = "all" ]; then
+            if [ "${SCOPE}" = "physical-macrobenchmark" ] || [ "${SCOPE}" = "physical" ] || [ "${SCOPE}" = "physical-and-profile" ] || [ "${SCOPE}" = "all" ]; then
               download_latest_artifact "physical-device-lab.yml" "${RESOLVED_PHYSICAL_LAB_RUN_ID}" "physical-lab-macrobenchmark-reports-" "physical-macrobenchmark"
             fi
-            if [ "${SCOPE}" = "physical-instrumentation" ] || [ "${SCOPE}" = "physical" ] || [ "${SCOPE}" = "all" ]; then
+            if [ "${SCOPE}" = "physical-instrumentation" ] || [ "${SCOPE}" = "physical" ] || [ "${SCOPE}" = "physical-and-profile" ] || [ "${SCOPE}" = "all" ]; then
               download_latest_artifact "physical-device-lab.yml" "${RESOLVED_PHYSICAL_LAB_RUN_ID}" "physical-lab-instrumentation-reports-" "physical-instrumentation"
+            fi
+            if [ "${SCOPE}" = "physical-profile" ] || [ "${SCOPE}" = "physical-and-profile" ]; then
+              download_latest_artifact "physical-device-lab.yml" "${RESOLVED_PHYSICAL_LAB_RUN_ID}" "physical-lab-baseline-profile-candidate-" "physical-baseline-profile"
             fi
           fi
 
@@ -465,7 +483,7 @@ jobs:
       - name: Upload validated promotion candidate bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: promotion-candidates-${{ github.run_id }}-${{ matrix.scope }}
+          name: promotion-candidates-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.scope }}
           path: build/reports/promotion-candidates/**
           if-no-files-found: error
           retention-days: 1
@@ -497,7 +515,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: promotion-candidates-${{ github.run_id }}-${{ matrix.scope }}
+          name: promotion-candidates-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.scope }}
           path: ${{ runner.temp }}/promotion-candidates
 
       - name: Check candidate bundle availability
@@ -525,6 +543,9 @@ jobs:
           set -euo pipefail
           if [ -n "${PR_AUDIT_APP_ID:-}" ] && [ -n "${PR_AUDIT_APP_PRIVATE_KEY:-}" ]; then
             echo "configured=true" >> "${GITHUB_OUTPUT}"
+          elif [ -n "${PR_AUDIT_APP_ID:-}" ] || [ -n "${PR_AUDIT_APP_PRIVATE_KEY:-}" ]; then
+            echo "::error::Incomplete GitHub App configuration; refusing credential fallback."
+            exit 1
           else
             echo "configured=false" >> "${GITHUB_OUTPUT}"
           fi
@@ -532,7 +553,6 @@ jobs:
       - name: Mint GitHub App promotion token
         id: app-token
         if: steps.check-bundle.outputs.available == 'true' && steps.app-creds.outputs.configured == 'true'
-        continue-on-error: true
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}
@@ -548,7 +568,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
-          token: ${{ steps.app-token.outputs.token || secrets.PR_AUTOMATION_TOKEN || github.token }}
+          persist-credentials: false
 
       - name: Stage calibrated baselines, profiles, and one-way CI ratchets
         id: promote
@@ -571,13 +591,82 @@ jobs:
       - name: Push promotion branch and open or update pull request
         if: steps.check-bundle.outputs.available == 'true' && steps.promote.outputs.has_changes == 'true'
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.PR_AUTOMATION_TOKEN || github.token }}
-          HAS_CUSTOM_TOKEN: ${{ steps.app-token.outputs.token != '' || secrets.PR_AUTOMATION_TOKEN != '' }}
+          DEFAULT_GITHUB_TOKEN: ${{ github.token }}
+          APP_CONFIGURED: ${{ steps.app-creds.outputs.configured }}
+          APP_PROMOTION_TOKEN: ${{ steps.app-token.outputs.token }}
+          SECRET_PR_AUTOMATION_TOKEN: ${{ secrets.PR_AUTOMATION_TOKEN }}
           REPO: ${{ github.repository }}
           SCOPE: ${{ matrix.scope }}
         run: |
           set -euo pipefail
+
+          # A configured App must mint successfully. Never silently switch to a PAT or GITHUB_TOKEN.
+          GH_TOKEN=""
+          HAS_CUSTOM_TOKEN="false"
+          TOKEN_SOURCE="github-token"
+          if [ "${APP_CONFIGURED:-false}" = "true" ]; then
+            if [ -z "${APP_PROMOTION_TOKEN:-}" ]; then
+              echo "::error::Configured GitHub App did not mint a promotion token; refusing credential fallback."
+              if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+                printf '### Device baseline promotion blocked before push (`%s`)\n\n- Configured GitHub App did not mint a promotion token; refusing credential fallback.\n- Remediation: verify `PR_AUDIT_APP_ID` and `PR_AUDIT_APP_PRIVATE_KEY` (see `docs/AUTO-PUBLISH.md`).\n' "${SCOPE}" >> "${GITHUB_STEP_SUMMARY}"
+              fi
+              exit 1
+            fi
+            GH_TOKEN="${APP_PROMOTION_TOKEN}"
+            HAS_CUSTOM_TOKEN="true"
+            TOKEN_SOURCE="github-app"
+          elif [ -n "${SECRET_PR_AUTOMATION_TOKEN:-}" ]; then
+            GH_TOKEN="${SECRET_PR_AUTOMATION_TOKEN}"
+            HAS_CUSTOM_TOKEN="true"
+            TOKEN_SOURCE="PR_AUTOMATION_TOKEN"
+          else
+            GH_TOKEN="${DEFAULT_GITHUB_TOKEN:-}"
+          fi
+          export GH_TOKEN
+
+          if [ "${HAS_CUSTOM_TOKEN}" = "true" ] &&
+             ! BRANCH_UPDATE_TOKEN="${GH_TOKEN}" GH_TOKEN="${DEFAULT_GITHUB_TOKEN:-}" python3 tools/ci/audit_open_prs.py \
+               --repo "${REPO}" \
+               --branch-update-token-source "${TOKEN_SOURCE}" \
+               --verify-refresh-token; then
+            echo "::error::Configured promotion credential (${TOKEN_SOURCE}) could not be verified for ${REPO}; refusing git push to avoid leaving an orphaned remote branch."
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### Device baseline promotion blocked before push (\`${SCOPE}\`)"
+                echo ""
+                echo "- Dedicated promotion credential (\`${TOKEN_SOURCE}\`) failed exact repository/write verification for \`${REPO}\`."
+                echo "- Refused \`git push\` so an orphaned remote branch is not left behind."
+                echo "- Remediation: verify \`PR_AUDIT_APP_ID\` + \`PR_AUDIT_APP_PRIVATE_KEY\` (\`contents: write\`, \`pull_requests: write\`) or rotate \`PR_AUTOMATION_TOKEN\`; see \`docs/AUTO-PUBLISH.md\`."
+              } >> "${GITHUB_STEP_SUMMARY}"
+            fi
+            exit 1
+          fi
+          unset APP_PROMOTION_TOKEN SECRET_PR_AUTOMATION_TOKEN DEFAULT_GITHUB_TOKEN
+
           BRANCH="chore/promote-device-baselines-${SCOPE}"
+
+          EXISTING_PR="$(gh pr list \
+            --repo "${REPO}" \
+            --base main \
+            --head "${BRANCH}" \
+            --state open \
+            --json number \
+            --jq '.[0].number // ""')"
+
+          if [ -z "${EXISTING_PR}" ] && [ "${HAS_CUSTOM_TOKEN}" != "true" ]; then
+            echo "::error::Cannot open a new promotion PR for branch '${BRANCH}' with default GITHUB_TOKEN; refusing git push to avoid leaving an orphaned remote branch. Configure PR_AUDIT_APP_ID + PR_AUDIT_APP_PRIVATE_KEY or PR_AUTOMATION_TOKEN (see docs/AUTO-PUBLISH.md)."
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### Device baseline promotion blocked before push (\`${SCOPE}\`)"
+                echo ""
+                echo "- No open pull request exists for \`${BRANCH}\` and no dedicated PR automation credential is active."
+                echo "- Refused \`git push\` so an orphaned remote branch is not left behind."
+                echo "- Remediation: configure \`PR_AUDIT_APP_ID\` + \`PR_AUDIT_APP_PRIVATE_KEY\` (recommended repository-scoped GitHub App with \`contents: write\` and \`pull_requests: write\`) or \`PR_AUTOMATION_TOKEN\`; see \`docs/AUTO-PUBLISH.md\`."
+              } >> "${GITHUB_STEP_SUMMARY}"
+            fi
+            exit 1
+          fi
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
@@ -604,6 +693,28 @@ jobs:
           fi
 
           git commit -m "chore(ci): promote calibrated device baselines (${SCOPE})"
+
+          ORIGIN_URL="$(git remote get-url origin)"
+          if [ "${ORIGIN_URL}" != "https://github.com/${GITHUB_REPOSITORY}" ] &&
+             [ "${ORIGIN_URL}" != "https://github.com/${GITHUB_REPOSITORY}.git" ]; then
+            echo "::error::Unexpected origin; refusing device baseline promotion authentication."
+            exit 1
+          fi
+          ASKPASS_FILE="$(mktemp "${RUNNER_TEMP}/promote-baselines-askpass.XXXXXX")"
+          trap 'rm -f "${ASKPASS_FILE}"' EXIT
+          cat > "${ASKPASS_FILE}" <<'ASKPASS'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' x-access-token ;;
+            *Password*) printf '%s\n' "${GH_TOKEN}" ;;
+            *) exit 1 ;;
+          esac
+          ASKPASS
+          chmod 700 "${ASKPASS_FILE}"
+          export GIT_ASKPASS="${ASKPASS_FILE}" GIT_TERMINAL_PROMPT=0
+          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=http.followRedirects GIT_CONFIG_VALUE_0=false
+          export GIT_CONFIG_KEY_1=credential.helper GIT_CONFIG_VALUE_1=''
+
           NEEDS_PUSH="true"
           if git ls-remote --exit-code --heads origin "${BRANCH}" >/dev/null 2>&1; then
             git fetch --no-tags origin "refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}"
@@ -635,14 +746,6 @@ jobs:
               echo "_Note: pushed with \`GITHUB_TOKEN\`; if GitHub Actions did not auto-trigger required \`pull_request\` CI checks, close and reopen this PR or configure \`PR_AUDIT_APP_ID\` + \`PR_AUDIT_APP_PRIVATE_KEY\` or \`PR_AUTOMATION_TOKEN\`._"
             fi
           } > "${PR_BODY_FILE}"
-
-          EXISTING_PR="$(gh pr list \
-            --repo "${REPO}" \
-            --base main \
-            --head "${BRANCH}" \
-            --state open \
-            --json number \
-            --jq '.[0].number // ""')"
 
           if [ -n "${EXISTING_PR}" ]; then
             gh pr edit "${EXISTING_PR}" \

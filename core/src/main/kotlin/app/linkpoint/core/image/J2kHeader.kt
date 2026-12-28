@@ -34,9 +34,17 @@ object J2kHeader {
         return (safeMax shr shift).coerceIn(TextureFetcher.MIN_PRELOAD_MIP_DIM, safeMax)
     }
 
+    /** Basic image metadata parsed from a JPEG 2000 SIZ marker without decoding pixel buffers. */
+    data class Metadata(
+        val width: Int,
+        val height: Int,
+        val components: Int,
+    )
+
     private data class HeaderInfo(
         val width: Int,
         val height: Int,
+        val components: Int,
         val xsiz: Long,
         val ysiz: Long,
         val xosiz: Long,
@@ -84,6 +92,9 @@ object J2kHeader {
             if (!foundJp2c) return null
         }
         if (p + 2 + 40 > end || u16(p) != 0xFF4F || u16(p + 2) != 0xFF51) return null
+        val lsiz = u16(p + 4)
+        val csiz = u16(p + 40)
+        if (csiz == 0 || lsiz < 38 + csiz * 3 || p + 4 + lsiz > end) return null
         val xsiz = u32Long(p + 8)
         val ysiz = u32Long(p + 12)
         val xo = u32Long(p + 16)
@@ -93,30 +104,28 @@ object J2kHeader {
         if (w !in 1L..Int.MAX_VALUE.toLong() || h !in 1L..Int.MAX_VALUE.toLong()) return null
 
         var codLevels: Int? = null
-        val lsiz = u16(p + 4)
-        if (lsiz >= 38 && p + 4 + lsiz <= end) {
-            var q = p + 4 + lsiz
-            while (q + 2 <= end) {
-                val marker = u16(q)
-                q += 2
-                if (marker == 0xFF90 || marker == 0xFFD9 || marker == 0xFF93) break
-                if (marker == 0xFF4F || marker == 0xFF92 || marker in 0xFF30..0xFF3F) continue
-                if ((marker and 0xFF00) != 0xFF00) break
-                if (q + 2 > end) break
-                val len = u16(q)
-                if (len < 2 || q + len > end) break
-                if (marker == 0xFF52) {
-                    if (len >= 12) {
-                        codLevels = b[q + 7].toInt() and 0xFF
-                    }
-                    break
+        var q = p + 4 + lsiz
+        while (q + 2 <= end) {
+            val marker = u16(q)
+            q += 2
+            if (marker == 0xFF90 || marker == 0xFFD9 || marker == 0xFF93) break
+            if (marker == 0xFF4F || marker == 0xFF92 || marker in 0xFF30..0xFF3F) continue
+            if ((marker and 0xFF00) != 0xFF00) break
+            if (q + 2 > end) break
+            val len = u16(q)
+            if (len < 2 || q + len > end) break
+            if (marker == 0xFF52) {
+                if (len >= 12) {
+                    codLevels = b[q + 7].toInt() and 0xFF
                 }
-                q += len
+                break
             }
+            q += len
         }
         return HeaderInfo(
             width = w.toInt(),
             height = h.toInt(),
+            components = csiz,
             xsiz = xsiz,
             ysiz = ysiz,
             xosiz = xo,
@@ -167,6 +176,19 @@ object J2kHeader {
             h = max(1, h / 2)
         }
         return w to h
+    }
+
+    /**
+     * Parses `(width, height, components)` from the JPEG 2000 SIZ marker of a raw codestream or
+     * JP2 container without decoding tile packets or allocating pixel buffers. Returns `null` for
+     * malformed or truncated headers.
+     */
+    fun probe(b: ByteArray): Metadata? = parseHeader(b)?.let {
+        Metadata(
+            width = it.width,
+            height = it.height,
+            components = it.components,
+        )
     }
 
     fun size(b: ByteArray): Pair<Int, Int>? = parseHeader(b)?.let { it.width to it.height }

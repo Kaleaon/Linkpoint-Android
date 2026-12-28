@@ -18,6 +18,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -66,8 +67,10 @@ import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.RenderBackendStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -84,6 +87,14 @@ import kotlin.math.roundToInt
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class OrbitalHudShellOverlayComposeRobolectricTest {
+
+    private val managedScopes = ArrayList<CoroutineScope>()
+
+    @After
+    fun tearDownManagedScopes() {
+        managedScopes.forEach { it.cancel() }
+        managedScopes.clear()
+    }
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -221,7 +232,8 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
                 cutoutRightDp = 12f,
             )
         }
-        CoroutineScope(Dispatchers.Main.immediate).launch {
+        val snackbarScope = CoroutineScope(Dispatchers.Main.immediate).also { val _ = managedScopes.add(it) }
+        val _ = snackbarScope.launch {
             val _ = snackbarHostState.showSnackbar("Orbital compact snackbar", duration = SnackbarDuration.Indefinite)
         }
         composeRule.waitForIdle()
@@ -408,7 +420,8 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
                 cutoutRightDp = cutoutRightDp,
             )
         }
-        CoroutineScope(Dispatchers.Main.immediate).launch {
+        val snackbarScope = CoroutineScope(Dispatchers.Main.immediate).also { val _ = managedScopes.add(it) }
+        val _ = snackbarScope.launch {
             val _ = snackbarHostState.showSnackbar("Orbital wide snackbar", duration = SnackbarDuration.Indefinite)
         }
         composeRule.waitForIdle()
@@ -1869,7 +1882,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         val hingeHalfWidth = 10
         val hingeLeftDp = viewportWidthDp / 2 - hingeHalfWidth
         val hingeRightDp = viewportWidthDp / 2 + hingeHalfWidth
-        var activeFontScale by mutableStateOf(1.0f)
+        var activeFontScale by mutableFloatStateOf(1.0f)
         var activeDestination by mutableStateOf(NavDestination.WORLD)
 
         composeRule.setContent {
@@ -1957,7 +1970,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
     fun wide840dpBookCanopyFoldsBalanceWhenConstrainedAndPreservesTitleAcrossFontScales() {
         RuntimeEnvironment.setQualifiers("w840dp-h700dp-land")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        var activeFontScale by mutableStateOf(1.0f)
+        var activeFontScale by mutableFloatStateOf(1.0f)
         var activeDestination by mutableStateOf(NavDestination.WORLD)
 
         composeRule.setContent {
@@ -2046,7 +2059,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
     fun wide840dpSplitAndFloatingWorldCanopyBalanceBudgetAcrossFontScales() {
         RuntimeEnvironment.setQualifiers("w840dp-h700dp-land")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        var activeFontScale by mutableStateOf(1.0f)
+        var activeFontScale by mutableFloatStateOf(1.0f)
         var splitOpen by mutableStateOf(true)
 
         composeRule.setContent {
@@ -2446,7 +2459,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             secondaryPaneBounds.right.value <= 840f - 16f + 1f,
         )
 
-        // Closing split cockpit allows orbitalCanopy to expand back toward ORBITAL_WIDE_CANOPY_MAX_WIDTH.
+        // Closing split cockpit in BOOK posture keeps orbitalCanopy clamped clear of the vertical hinge.
         composeRule.runOnUiThread {
             isSplitCockpitOpen = false
         }
@@ -2454,8 +2467,12 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
 
         val closedSplitCanopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
         assertTrue(
-            "Closed split cockpit canopy width (${closedSplitCanopyBounds.width}) must expand wider than clamped book split width (${canopyBounds.width})",
-            closedSplitCanopyBounds.width.value > canopyBounds.width.value + 20f,
+            "Closed split cockpit BOOK canopy ($closedSplitCanopyBounds) must stay strictly left of hinge ($hingeBounds)",
+            !intersects(closedSplitCanopyBounds, hingeBounds) && closedSplitCanopyBounds.right.value <= hingeBounds.left.value + 1f,
+        )
+        assertTrue(
+            "Closed split cockpit BOOK canopy right (${closedSplitCanopyBounds.right}) must not cross 50% book midline (420dp)",
+            closedSplitCanopyBounds.right.value <= 420f + 1f,
         )
 
         // Null viewportWidthDp also falls back to ORBITAL_WIDE_CANOPY_MAX_WIDTH.
@@ -2471,7 +2488,20 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             nullWidthCanopyBounds.width.value > canopyBounds.width.value + 20f,
         )
 
-        // Fallback contracts when viewportWidthDp is null or split cockpit is closed.
+        // BOOK clamping applies whenever bookLeadingPaneWidthDp is non-null, even with split cockpit closed.
+        assertEquals(
+            328.dp,
+            resolveOrbitalWideCanopyMaxWidth(
+                splitMode = SplitCockpitMode.NONE,
+                viewportWidthDp = 840.dp,
+                startInset = 68.dp,
+                horizontalPadding = 16.dp,
+                isSplitCockpitOpen = false,
+                bookLeadingPaneWidthDp = 412.dp,
+            ),
+        )
+
+        // Fallback contracts when viewportWidthDp is null or split cockpit is closed without book geometry.
         assertEquals(
             ORBITAL_WIDE_CANOPY_MAX_WIDTH,
             resolveOrbitalWideCanopyMaxWidth(
@@ -2608,7 +2638,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         host.setLargeTypeEnabled(false)
         val _ = host.requestAppNavigation(tab = "WORLD")
 
-        var fontScale by mutableStateOf(1.2f)
+        var fontScale by mutableFloatStateOf(1.2f)
         var largeTypeEnabled by mutableStateOf(false)
         var provideAmbientWindowClass by mutableStateOf(true)
         lateinit var hostView: View
@@ -3052,6 +3082,183 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
                 tabBounds.height.value >= 48f - 0.5f,
             )
         }
+    }
+
+    @Test
+    fun orbitalCanopyRendersErrorRecoveryBannerUnclippedAboveCanopyAt1xAnd2xFontScale() {
+        verifyOrbitalCanopyErrorRecoveryBannerLayout(fontScale = 1.0f)
+    }
+
+    @Test
+    fun orbitalCanopyRendersErrorRecoveryBannerUnclippedAboveCanopyAt2xFontScale() {
+        verifyOrbitalCanopyErrorRecoveryBannerLayout(fontScale = 2.0f)
+    }
+
+    private fun verifyOrbitalCanopyErrorRecoveryBannerLayout(fontScale: Float) {
+        RuntimeEnvironment.setQualifiers("w390dp-h844dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(false) }
+        app.host.parcelAudio.setCustomMusicUrl("https://stream.example.test/orbital-banner.mp3")
+        val snackbarHostState = SnackbarHostState()
+        lateinit var hostView: View
+        var reportedTopInsetDp by mutableStateOf(0.dp)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    Box(Modifier.fillMaxSize()) {
+                        CompositionLocalProvider(
+                            LocalShellTopOverlayInsetReporter provides { reportedTopInsetDp = it },
+                        ) {
+                            LinkpointNavChromeShell(
+                                navChrome = NavChrome.ORBITAL_HUD,
+                                state = ShellChromeState(
+                                    title = "World",
+                                    subtitle = "Ahern (128, 128, 24)",
+                                    balance = "L$ 4,250",
+                                    isWide = false,
+                                    snack = snackbarHostState,
+                                    host = app.host,
+                                    onOpenBalance = {},
+                                    onOpenMyProfile = {},
+                                    onOpenAppearance = {},
+                                    onLogout = {},
+                                    selectedDestination = NavDestination.WORLD,
+                                    onSelectDestination = {},
+                                    layout = orbitalLayout(),
+                                ),
+                            ) {
+                                ShellBodyWithOverlayInsets(
+                                    host = app.host,
+                                    destination = NavDestination.WORLD,
+                                    shellHeight = 844.dp,
+                                ) {
+                                    Box(Modifier.fillMaxSize())
+                                }
+                            }
+                        }
+                        TopOverlayStack(
+                            host = app.host,
+                            privacyShield = PrivacyShieldState(screenshotNoticeVisible = true),
+                            topChromeInsetDp = reportedTopInsetDp,
+                            modifier = Modifier.align(Alignment.TopCenter),
+                        )
+                    }
+                }
+            }
+        }
+
+        val statusTopDp = 28f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = 24f,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val bannerBounds = composeRule.onNodeWithTag("error_recovery_banner").getUnclippedBoundsInRoot()
+        val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        val topOverlayBounds = composeRule.onNodeWithTag("top_overlay_stack").getUnclippedBoundsInRoot()
+        val parcelAudioBounds = composeRule.onNodeWithTag("parcel_audio_bar").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "ErrorRecoveryBanner ($bannerBounds) must clear status bar ($statusTopDp dp) at fontScale=$fontScale",
+            bannerBounds.top.value >= statusTopDp - 1f,
+        )
+        assertFalse(
+            "ErrorRecoveryBanner ($bannerBounds) must not intersect shell_orbital_canopy ($canopyBounds) at fontScale=$fontScale",
+            intersects(bannerBounds, canopyBounds),
+        )
+        assertTrue(
+            "ErrorRecoveryBanner ($bannerBounds) must sit strictly above shell_orbital_canopy ($canopyBounds) at fontScale=$fontScale",
+            bannerBounds.bottom.value <= canopyBounds.top.value + 1f,
+        )
+        assertTrue(
+            "Reported top overlay inset ($reportedTopInsetDp) must cover both banner and canopy bottom (${canopyBounds.bottom}) at fontScale=$fontScale",
+            reportedTopInsetDp.value >= canopyBounds.bottom.value - 1f,
+        )
+        assertTrue(
+            "TopOverlayStack ($topOverlayBounds) must clear shell_orbital_canopy ($canopyBounds) at fontScale=$fontScale",
+            !intersects(topOverlayBounds, canopyBounds) && topOverlayBounds.top.value >= canopyBounds.bottom.value - 1f,
+        )
+        assertTrue(
+            "ParcelAudioBar ($parcelAudioBounds) must clear shell_orbital_canopy ($canopyBounds) at fontScale=$fontScale",
+            !intersects(parcelAudioBounds, canopyBounds) && parcelAudioBounds.top.value >= canopyBounds.bottom.value - 1f,
+        )
+    }
+
+    @Test
+    fun orbitalNonWorldCanopyClearsStatusBarForBannerAndRespectsUppercaseHeaders() {
+        RuntimeEnvironment.setQualifiers("w390dp-h844dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(false) }
+        val snackbarHostState = SnackbarHostState()
+        lateinit var hostView: View
+        var uppercaseHeaders by mutableStateOf(true)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val layout = orbitalLayout().copy(uppercaseHeaders = uppercaseHeaders)
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                LinkpointNavChromeShell(
+                    navChrome = NavChrome.ORBITAL_HUD,
+                    state = ShellChromeState(
+                        title = "Nearby Chat",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = false,
+                        snack = snackbarHostState,
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.CHAT,
+                        onSelectDestination = {},
+                        layout = layout,
+                    ),
+                ) {
+                    Box(Modifier.fillMaxSize())
+                }
+            }
+        }
+
+        val statusTopDp = 28f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = 24f,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("NEARBY CHAT").assertIsDisplayed()
+        val bannerBounds = composeRule.onNodeWithTag("error_recovery_banner").getUnclippedBoundsInRoot()
+        val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Non-World ErrorRecoveryBanner ($bannerBounds) must clear status bar ($statusTopDp dp)",
+            bannerBounds.top.value >= statusTopDp - 1f,
+        )
+        assertFalse(
+            "Non-World ErrorRecoveryBanner ($bannerBounds) must not intersect shell_orbital_canopy ($canopyBounds)",
+            intersects(bannerBounds, canopyBounds),
+        )
+        assertTrue(
+            "Non-World ErrorRecoveryBanner ($bannerBounds) must sit strictly above shell_orbital_canopy ($canopyBounds)",
+            bannerBounds.bottom.value <= canopyBounds.top.value + 1f,
+        )
+
+        uppercaseHeaders = false
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Nearby Chat").assertIsDisplayed()
     }
 
     @Test

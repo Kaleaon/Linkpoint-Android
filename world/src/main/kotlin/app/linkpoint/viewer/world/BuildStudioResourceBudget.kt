@@ -5,58 +5,272 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.Texture
 import java.util.UUID
 
-/**
- * Returns the [TextureColorSpace] required for a bound glTF PBR [TextureSlot], or `null` for
- * slots that [OfflineBuildStudioRenderer] does not bind (`SPECULAR`):
- * - [TextureColorSpace.SRGB] for base color and emissive maps
- * - [TextureColorSpace.LINEAR] for normal, metallic-roughness, and occlusion data maps
- * - `null` for [TextureSlot.SPECULAR] (unbound in offline Build Studio)
- */
-internal fun buildStudioColorSpaceForPbrSlot(slot: TextureSlot): TextureColorSpace? = when (slot) {
-    TextureSlot.BASE_COLOR,
-    TextureSlot.EMISSIVE,
-    TextureSlot.SHEEN_COLOR,
-    -> TextureColorSpace.SRGB
+internal val BUILD_STUDIO_EXTENDED_PBR_MATERIAL_NAMES: List<String> = listOf(
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+)
 
+private val DEFAULT_BUILD_STUDIO_COLLECTION_FACE_APPEARANCE = FaceAppearance(
+    textureId = FaceAppearance.NULL_ID,
+    color = floatArrayOf(0.85f, 0.85f, 0.85f, 1f),
+    repeatU = 1f,
+    repeatV = 1f,
+    glow = 0f,
+)
+
+/**
+ * Returns the ordered list of extended PBR Filament materials (`prim_lit_ext*`) that are enabled
+ * by [RenderTierPolicy] for [deviceTier], supported when [allowLit] is `true`, and not yet in
+ * [loadedMaterialNames].
+ */
+internal fun selectBuildStudioExtendedPbrMaterialNames(
+    deviceTier: DeviceTier,
+    allowLit: Boolean = true,
+    loadedMaterialNames: Set<String> = emptySet(),
+): List<String> {
+    if (!allowLit) return emptyList()
+    val policy = RenderTierPolicy.forTier(deviceTier)
+    return BUILD_STUDIO_EXTENDED_PBR_MATERIAL_NAMES.filter { name ->
+        name !in loadedMaterialNames && policy.isMaterialEnabled(name)
+    }
+}
+
+/**
+ * Returns whether Offline Build Studio can bind extended PBR Filament shaders (`prim_lit_ext*`)
+ * for [deviceTier] when lit rendering is supported ([allowLit]).
+ */
+internal fun isBuildStudioExtendedPbrEnabled(
+    deviceTier: DeviceTier,
+    allowLit: Boolean = true,
+): Boolean = selectBuildStudioExtendedPbrMaterialNames(
+    deviceTier = deviceTier,
+    allowLit = allowLit,
+).isNotEmpty()
+
+/**
+ * Returns whether [shader] accepts extended PBR clearcoat, sheen, and anisotropy samplers in
+ * Offline Build Studio (`OPAQUE_LIT`, `MASKED_LIT`, and `BLEND_LIT`).
+ *
+ * `REFRACTIVE_LIT` (`Materials.faceLitRefract`), `UNLIT_*`, and `HIDDEN` shaders do not bind
+ * extended PBR samplers.
+ */
+internal fun shaderSupportsBuildStudioExtendedPbr(
+    shader: WorldRenderOptimization.FilamentFaceShader,
+): Boolean = when (shader) {
+    WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
+    WorldRenderOptimization.FilamentFaceShader.MASKED_LIT,
+    WorldRenderOptimization.FilamentFaceShader.BLEND_LIT,
+    -> true
+
+    WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT,
+    WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
+    WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
+    WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
+    WorldRenderOptimization.FilamentFaceShader.HIDDEN,
+    -> false
+}
+
+/**
+ * Resolves the packed extended PBR texture plan for Offline Build Studio using the same clearcoat,
+ * sheen, and anisotropy packing rules as [WorldRendererSceneSyncDelegate.resolveExtendedPbrPlan].
+ */
+internal fun resolveBuildStudioExtendedPbrPlan(
+    pbr: ResolvedPbr?,
+    allowExtendedPbr: Boolean = true,
+): ExtendedPbrPlan {
+    if (pbr == null || !allowExtendedPbr || !pbr.hasExtendedPbrTextures || pbr.legacySpecular != null) {
+        return ExtendedPbrPlan()
+    }
+    val ccId = pbr.textures[TextureSlot.CLEARCOAT]?.takeUnless { it == FaceAppearance.NULL_ID }
+    val ccRoughId = pbr.textures[TextureSlot.CLEARCOAT_ROUGHNESS]?.takeUnless { it == FaceAppearance.NULL_ID }
+    val ccKhr = pbr.transforms[TextureSlot.CLEARCOAT] ?: TextureTransform()
+    val ccRoughKhr = pbr.transforms[TextureSlot.CLEARCOAT_ROUGHNESS] ?: TextureTransform()
+    val clearcoatId: UUID?
+    val clearcoatKhr: TextureTransform?
+    val clearcoatChannelMask: Float
+    when {
+        ccId != null && ccId == ccRoughId && ccKhr == ccRoughKhr -> {
+            clearcoatId = ccId
+            clearcoatKhr = ccKhr
+            clearcoatChannelMask = 3f
+        }
+
+        ccId != null -> {
+            clearcoatId = ccId
+            clearcoatKhr = ccKhr
+            clearcoatChannelMask = 1f
+        }
+
+        ccRoughId != null -> {
+            clearcoatId = ccRoughId
+            clearcoatKhr = ccRoughKhr
+            clearcoatChannelMask = 2f
+        }
+
+        else -> {
+            clearcoatId = null
+            clearcoatKhr = null
+            clearcoatChannelMask = 0f
+        }
+    }
+    val ccNormalId = pbr.textures[TextureSlot.CLEARCOAT_NORMAL]?.takeUnless { it == FaceAppearance.NULL_ID }
+    val ccNormalKhr = if (ccNormalId != null) pbr.transforms[TextureSlot.CLEARCOAT_NORMAL] else null
+    val shColorId = pbr.textures[TextureSlot.SHEEN_COLOR]?.takeUnless { it == FaceAppearance.NULL_ID }
+    val shRoughId = pbr.textures[TextureSlot.SHEEN_ROUGHNESS]?.takeUnless { it == FaceAppearance.NULL_ID }
+    val shColorKhr = pbr.transforms[TextureSlot.SHEEN_COLOR] ?: TextureTransform()
+    val shRoughKhr = pbr.transforms[TextureSlot.SHEEN_ROUGHNESS] ?: TextureTransform()
+    val sheenId: UUID?
+    val sheenKhr: TextureTransform?
+    val sheenChannelMask: Float
+    val sheenUsesSrgb: Boolean
+    when {
+        shColorId != null && shColorId == shRoughId && shColorKhr == shRoughKhr -> {
+            sheenId = shColorId
+            sheenKhr = shColorKhr
+            sheenChannelMask = 3f
+            sheenUsesSrgb = true
+        }
+
+        shColorId != null -> {
+            sheenId = shColorId
+            sheenKhr = shColorKhr
+            sheenChannelMask = 1f
+            sheenUsesSrgb = true
+        }
+
+        shRoughId != null -> {
+            sheenId = shRoughId
+            sheenKhr = shRoughKhr
+            sheenChannelMask = 2f
+            sheenUsesSrgb = false
+        }
+
+        else -> {
+            sheenId = null
+            sheenKhr = null
+            sheenChannelMask = 0f
+            sheenUsesSrgb = false
+        }
+    }
+    val anisoId = pbr.textures[TextureSlot.ANISOTROPY]?.takeUnless { it == FaceAppearance.NULL_ID }
+    val anisoKhr = if (anisoId != null) pbr.transforms[TextureSlot.ANISOTROPY] else null
+    return ExtendedPbrPlan(
+        clearcoatId = clearcoatId,
+        clearcoatKhr = clearcoatKhr,
+        clearcoatChannelMask = clearcoatChannelMask,
+        clearcoatNormalId = ccNormalId,
+        clearcoatNormalKhr = ccNormalKhr,
+        sheenId = sheenId,
+        sheenKhr = sheenKhr,
+        sheenChannelMask = sheenChannelMask,
+        sheenUsesSrgb = sheenUsesSrgb,
+        anisotropyId = anisoId,
+        anisotropyKhr = anisoKhr,
+    )
+}
+
+/**
+ * Returns the [TextureColorSpace] required for a bound glTF PBR [TextureSlot] on [deviceTier], or
+ * `null` for slots that [OfflineBuildStudioRenderer] does not bind on that tier:
+ * - [TextureColorSpace.SRGB] for `BASE_COLOR` and `EMISSIVE` on all tiers, and for `SHEEN_COLOR`
+ *   when extended PBR shaders (`prim_lit_ext*`) are enabled for [deviceTier] (`STANDARD` /
+ *   `HIGH_END`)
+ * - [TextureColorSpace.LINEAR] for `NORMAL`, `METALLIC_ROUGHNESS`, and `OCCLUSION` on all tiers,
+ *   and for `CLEARCOAT`, `CLEARCOAT_ROUGHNESS`, `CLEARCOAT_NORMAL`, `SHEEN_ROUGHNESS`, and
+ *   `ANISOTROPY` when extended PBR shaders are enabled for [deviceTier] (`STANDARD` / `HIGH_END`)
+ * - `null` for all six extended PBR slots on [DeviceTier.CONSTRAINED] (where [RenderTierPolicy]
+ *   disables `prim_lit_ext*`) and for [TextureSlot.SPECULAR] on all tiers
+ */
+internal fun buildStudioColorSpaceForPbrSlot(
+    slot: TextureSlot,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): TextureColorSpace? {
+    val extendedEnabled = isBuildStudioExtendedPbrEnabled(deviceTier)
+    return when (slot) {
+        TextureSlot.BASE_COLOR,
+        TextureSlot.EMISSIVE,
+        -> TextureColorSpace.SRGB
+
+        TextureSlot.NORMAL,
+        TextureSlot.METALLIC_ROUGHNESS,
+        TextureSlot.OCCLUSION,
+        -> TextureColorSpace.LINEAR
+
+        TextureSlot.SHEEN_COLOR -> if (extendedEnabled) TextureColorSpace.SRGB else null
+
+        TextureSlot.CLEARCOAT,
+        TextureSlot.CLEARCOAT_ROUGHNESS,
+        TextureSlot.CLEARCOAT_NORMAL,
+        TextureSlot.SHEEN_ROUGHNESS,
+        TextureSlot.ANISOTROPY,
+        -> if (extendedEnabled) TextureColorSpace.LINEAR else null
+
+        TextureSlot.SPECULAR -> null
+    }
+}
+
+private fun isBuildStudioBasePbrSlot(slot: TextureSlot): Boolean = when (slot) {
+    TextureSlot.BASE_COLOR,
     TextureSlot.NORMAL,
     TextureSlot.METALLIC_ROUGHNESS,
+    TextureSlot.EMISSIVE,
     TextureSlot.OCCLUSION,
+    -> true
+
+    TextureSlot.SPECULAR,
     TextureSlot.CLEARCOAT,
     TextureSlot.CLEARCOAT_ROUGHNESS,
     TextureSlot.CLEARCOAT_NORMAL,
+    TextureSlot.SHEEN_COLOR,
     TextureSlot.SHEEN_ROUGHNESS,
     TextureSlot.ANISOTROPY,
-    -> TextureColorSpace.LINEAR
-
-    TextureSlot.SPECULAR -> null
+    -> false
 }
 
 /**
  * Collects all non-null texture [UUID]s referenced by renderable prims in [objects] along with the
  * required [TextureColorSpace]s for each UUID, preserving deterministic encounter order.
  *
- * Includes legacy [FaceAppearance] textures ([TextureColorSpace.SRGB]) and the five glTF PBR
- * base-material and [MaterialOverride] slots bound by [OfflineBuildStudioRenderer] (`BASE_COLOR`,
- * `NORMAL`, `METALLIC_ROUGHNESS`, `EMISSIVE`, and `OCCLUSION`). Unbound `SPECULAR` maps are
- * excluded so they do not consume GPU texture budget.
+ * Includes:
+ * - Legacy [FaceAppearance] textures ([TextureColorSpace.SRGB])
+ * - Base glTF PBR slots (`BASE_COLOR`, `NORMAL`, `METALLIC_ROUGHNESS`, `EMISSIVE`, `OCCLUSION`)
+ * - Packed extended glTF PBR slots (`CLEARCOAT`, `CLEARCOAT_ROUGHNESS`, `CLEARCOAT_NORMAL`,
+ *   `SHEEN_COLOR`, `SHEEN_ROUGHNESS`, `ANISOTROPY`) via [resolveBuildStudioExtendedPbrPlan] ONLY
+ *   when [isBuildStudioExtendedPbrEnabled] is `true` for [deviceTier] / [allowLit] AND the face
+ *   shader is `OPAQUE_LIT`, `MASKED_LIT`, or `BLEND_LIT`
+ * - Legacy Blinn-Phong [LegacyMaterial] `normMap` and `specMap` textures
+ *   ([TextureColorSpace.LINEAR]) for faces without an active glTF PBR base material or override
+ *
+ * Unbound glTF `SPECULAR` maps, extended PBR maps on [DeviceTier.CONSTRAINED] or on
+ * `REFRACTIVE_LIT` / `UNLIT_*` / `HIDDEN` faces, unbound split extended slots, and shadowed legacy
+ * maps are excluded so they do not consume GPU texture budget.
  */
 internal fun collectActiveBuildStudioTextureColorSpaces(
     objects: Iterable<SimObject>,
     overridesForObject: (Long) -> Map<Int, MaterialOverride>? = { null },
     baseMaterialLookup: (UUID) -> GltfMaterial? = { null },
+    legacyMaterialsForObject: (Long) -> Map<Int, LegacyMaterial>? = { null },
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    allowLit: Boolean = true,
+    allowLitRefraction: Boolean = false,
 ): LinkedHashMap<UUID, LinkedHashSet<TextureColorSpace>> {
     val active = LinkedHashMap<UUID, LinkedHashSet<TextureColorSpace>>()
+    val extendedPbrTierEnabled = isBuildStudioExtendedPbrEnabled(deviceTier = deviceTier, allowLit = allowLit)
 
     fun record(id: UUID?, colorSpace: TextureColorSpace) {
         if (id == null || id == FaceAppearance.NULL_ID) return
@@ -94,9 +308,48 @@ internal fun collectActiveBuildStudioTextureColorSpaces(
                 val baseMat = baseId?.let(baseMaterialLookup)
                 val resolved = ResolvedPbr.resolve(baseMat, override)
                 for ((slot, texId) in resolved.textures) {
-                    val colorSpace = buildStudioColorSpaceForPbrSlot(slot) ?: continue
+                    if (!isBuildStudioBasePbrSlot(slot)) continue
+                    val colorSpace = buildStudioColorSpaceForPbrSlot(slot, deviceTier) ?: continue
                     record(texId, colorSpace)
                 }
+                if (extendedPbrTierEnabled && resolved.hasExtendedPbrTextures) {
+                    val faceApp = textures?.face(faceIdx) ?: DEFAULT_BUILD_STUDIO_COLLECTION_FACE_APPEARANCE
+                    val decision = resolveBuildStudioFaceDecision(
+                        faceApp = faceApp,
+                        textureHasAlpha = false,
+                        textureFullyTransparent = false,
+                        allowLit = allowLit,
+                        pbrAlphaMode = resolved.alphaMode,
+                        pbrAlphaCutoff = resolved.alphaCutoff,
+                        pbrBaseColorAlpha = resolved.baseColor.getOrElse(3) { 1f },
+                        transmissionFactor = resolved.transmissionFactor,
+                        allowLitRefraction = allowLitRefraction,
+                        isUnlit = resolved.unlit,
+                    )
+                    if (shaderSupportsBuildStudioExtendedPbr(decision.shader)) {
+                        val extPlan = resolveBuildStudioExtendedPbrPlan(
+                            pbr = resolved,
+                            allowExtendedPbr = true,
+                        )
+                        record(extPlan.clearcoatId, TextureColorSpace.LINEAR)
+                        record(extPlan.clearcoatNormalId, TextureColorSpace.LINEAR)
+                        record(
+                            extPlan.sheenId,
+                            if (extPlan.sheenUsesSrgb) TextureColorSpace.SRGB else TextureColorSpace.LINEAR,
+                        )
+                        record(extPlan.anisotropyId, TextureColorSpace.LINEAR)
+                    }
+                }
+            }
+        }
+        val legacyMaterials = legacyMaterialsForObject(obj.localId)
+        if (!legacyMaterials.isNullOrEmpty()) {
+            for ((faceIdx, legacyMat) in legacyMaterials) {
+                val hasPbrBase = matIds.getOrNull(faceIdx)?.takeUnless { it == FaceAppearance.NULL_ID } != null
+                val hasPbrOverride = overrides?.get(faceIdx) != null
+                if (hasPbrBase || hasPbrOverride) continue
+                record(legacyMat.normMap, TextureColorSpace.LINEAR)
+                record(legacyMat.specMap, TextureColorSpace.LINEAR)
             }
         }
     }
@@ -111,19 +364,25 @@ internal fun collectActiveBuildStudioTextureIds(
     objects: Iterable<SimObject>,
     overridesForObject: (Long) -> Map<Int, MaterialOverride>? = { null },
     baseMaterialLookup: (UUID) -> GltfMaterial? = { null },
+    legacyMaterialsForObject: (Long) -> Map<Int, LegacyMaterial>? = { null },
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    allowLit: Boolean = true,
+    allowLitRefraction: Boolean = false,
 ): LinkedHashSet<UUID> = LinkedHashSet(
     collectActiveBuildStudioTextureColorSpaces(
         objects = objects,
         overridesForObject = overridesForObject,
         baseMaterialLookup = baseMaterialLookup,
+        legacyMaterialsForObject = legacyMaterialsForObject,
+        deviceTier = deviceTier,
+        allowLit = allowLit,
+        allowLitRefraction = allowLitRefraction,
     ).keys,
 )
 
 /**
  * Selects up to `DeviceTierDefaults.forTier(deviceTier).maxDrawnObjects` renderable prims for
- * synchronous GPU upload in [OfflineBuildStudioRenderer].
- *
- * Priority order when the scene exceeds the tier cap:
+ * synchronous GPU upload in [OfflineBuildStudioRenderer], always returning them in priority order:
  * 1. Directly selected prims ([selectedLocalIds])
  * 2. Other prims belonging to selected linksets
  * 3. Remaining prims ordered by squared distance from world position to [cameraTarget]
@@ -146,7 +405,7 @@ internal fun selectBuildStudioPrimsForUpload(
             val _ = renderable.add(obj)
         }
     }
-    if (renderable.size <= maxPrims) return renderable
+    if (renderable.isEmpty()) return emptyList()
 
     val selectedSet = HashSet<Long>(selectedLocalIds.size * 2 + 1)
     for (id in selectedLocalIds) {
@@ -190,8 +449,9 @@ internal fun selectBuildStudioPrimsForUpload(
             .thenBy { it.obj.localId },
     )
 
-    val result = ArrayList<SimObject>(maxPrims)
-    for (i in 0 until maxPrims) {
+    val limit = minOf(scored.size, maxPrims)
+    val result = ArrayList<SimObject>(limit)
+    for (i in 0 until limit) {
         val _ = result.add(scored[i].obj)
     }
     return result
@@ -293,22 +553,27 @@ internal class BuildStudioTextureBudgetController<T : Any>(
 
     /**
      * Enforces [deviceTier] texture count and decoded byte caps against currently resident GPU
-     * textures (e.g. after a runtime downgrade in `drainPendingDeviceTier()`), evicting oldest
-     * entries first with flush + unbind-before-destroy. If [flushAndWait] returns `false`,
-     * defers eviction and returns `0` without unbinding or destroying resident textures.
+     * textures (e.g. after a runtime downgrade in `drainPendingDeviceTier()`), with flush +
+     * unbind-before-destroy. When [prioritizedTextureIds] is non-empty, evicts resident textures
+     * absent from [prioritizedTextureIds] first and then lowest-priority entries first (retaining
+     * selected and nearest prim textures); when empty, falls back to oldest-inserted eviction
+     * order. If [flushAndWait] returns `false`, defers eviction and returns `0` without unbinding
+     * or destroying resident textures.
      */
     fun enforceTierCap(
         deviceTier: DeviceTier,
         flushAndWait: () -> Boolean,
         onBeforeDestroyTexture: (T) -> Unit,
         destroyTexture: (T) -> Unit,
+        prioritizedTextureIds: Iterable<UUID> = emptyList(),
     ): Int {
         val maxCount = maxTextureCount(deviceTier)
         val maxBytes = maxDecodedBytes(deviceTier)
         var projectedCount = residentCount
         var projectedBytes = residentBytes
+        val evictionCandidates = buildEvictionOrder(prioritizedTextureIds)
         val toEvict = ArrayList<UUID>()
-        for (id in residentIdsOrder) {
+        for (id in evictionCandidates) {
             if (projectedCount <= maxCount && projectedBytes <= maxBytes) break
             var idSlots = 0
             var idBytes = 0L
@@ -332,6 +597,158 @@ internal class BuildStudioTextureBudgetController<T : Any>(
             )
         }
         return toEvict.size
+    }
+
+    /**
+     * Evicts strictly lower-priority resident GPU textures when higher-priority textures in
+     * [prioritizedTextureIds] are missing one or more required [TextureColorSpace]s and the
+     * [deviceTier] slot cap or decoded byte budget cannot accommodate them.
+     *
+     * Flushes Filament once before unbinding and destroying evicted textures and clears their
+     * metadata and [attemptedTextureIds] entries so they remain reloadable later. Never evicts
+     * a resident texture for a missing texture of equal or lower priority. If [flushAndWait]
+     * returns `false`, defers eviction and returns `0` without unbinding or destroying resident
+     * textures.
+     */
+    fun evictLowerPriorityForMissing(
+        prioritizedTextureIds: Iterable<UUID>,
+        deviceTier: DeviceTier,
+        requiredColorSpaces: Map<UUID, Set<TextureColorSpace>> = emptyMap(),
+        flushAndWait: () -> Boolean,
+        onBeforeDestroyTexture: (T) -> Unit,
+        destroyTexture: (T) -> Unit,
+    ): Int {
+        if (residentIdsOrder.isEmpty()) return 0
+        val maxCount = maxTextureCount(deviceTier)
+        val maxBytes = maxDecodedBytes(deviceTier)
+        if (maxCount <= 0 || maxBytes <= 0L) return 0
+
+        val priorityById = buildPriorityRankMap(prioritizedTextureIds)
+        if (priorityById.isEmpty()) return 0
+
+        class MissingEntry(
+            val priorityRank: Int,
+            val neededSlots: Int,
+        )
+
+        val missingEntries = ArrayList<MissingEntry>()
+        for ((id, rank) in priorityById) {
+            val spaces = requiredColorSpaces[id]?.takeIf { it.isNotEmpty() } ?: DEFAULT_SRGB_COLOR_SPACES
+            if (hasAllColorSpaces(id, spaces)) continue
+            if (id in attemptedIds && id !in residentIdsOrder) continue
+            var neededSlots = 0
+            for (space in spaces) {
+                if (!textureCache.contains(DressingRoomTextureKey(id, space))) {
+                    neededSlots++
+                }
+            }
+            if (neededSlots > 0) {
+                val _ = missingEntries.add(MissingEntry(priorityRank = rank, neededSlots = neededSlots))
+            }
+        }
+        if (missingEntries.isEmpty()) return 0
+
+        class ResidentEntry(
+            val id: UUID,
+            val priorityRank: Int,
+            val insertionIndex: Int,
+            val residentSlots: Int,
+            val residentBytes: Long,
+        )
+
+        val residentByLowestPriority = ArrayList<ResidentEntry>(residentIdsOrder.size)
+        var insertionIndex = 0
+        for (id in residentIdsOrder) {
+            var idSlots = 0
+            var idBytes = 0L
+            for (space in TextureColorSpace.entries) {
+                val bytes = residentBytesByKey[DressingRoomTextureKey(id, space)] ?: continue
+                idSlots++
+                idBytes += bytes
+            }
+            val _ = residentByLowestPriority.add(
+                ResidentEntry(
+                    id = id,
+                    priorityRank = priorityById[id] ?: Int.MAX_VALUE,
+                    insertionIndex = insertionIndex++,
+                    residentSlots = idSlots,
+                    residentBytes = idBytes,
+                ),
+            )
+        }
+        residentByLowestPriority.sortWith(
+            compareByDescending<ResidentEntry> { it.priorityRank }
+                .thenBy { it.insertionIndex },
+        )
+
+        val avgBytesPerSlot = if (residentCount > 0 && residentBytes > 0L) {
+            (residentBytes / residentCount.toLong()).coerceAtLeast(1L)
+        } else {
+            0L
+        }
+
+        var projectedCount = residentCount
+        var projectedBytes = residentBytes
+        var evictionCursor = 0
+        val toEvict = ArrayList<UUID>()
+
+        for (missing in missingEntries) {
+            val estimatedNeededBytes = if (avgBytesPerSlot > 0L) {
+                minOf(avgBytesPerSlot * missing.neededSlots.toLong(), maxBytes)
+            } else {
+                0L
+            }
+            while (
+                evictionCursor < residentByLowestPriority.size &&
+                residentByLowestPriority[evictionCursor].priorityRank > missing.priorityRank &&
+                (projectedCount + missing.neededSlots > maxCount || projectedBytes + estimatedNeededBytes > maxBytes)
+            ) {
+                val victim = residentByLowestPriority[evictionCursor++]
+                val _ = toEvict.add(victim.id)
+                projectedCount = (projectedCount - victim.residentSlots).coerceAtLeast(0)
+                projectedBytes = (projectedBytes - victim.residentBytes).coerceAtLeast(0L)
+            }
+            if (projectedCount + missing.neededSlots <= maxCount && projectedBytes + estimatedNeededBytes <= maxBytes) {
+                projectedCount += missing.neededSlots
+                projectedBytes += estimatedNeededBytes
+            }
+        }
+
+        if (toEvict.isEmpty()) return 0
+        if (!flushAndWait()) return 0
+        for (id in toEvict) {
+            val _ = evictSingleIdLocked(
+                id = id,
+                onBeforeDestroyTexture = onBeforeDestroyTexture,
+                destroyTexture = destroyTexture,
+            )
+        }
+        return toEvict.size
+    }
+
+    private fun buildPriorityRankMap(prioritizedTextureIds: Iterable<UUID>): LinkedHashMap<UUID, Int> {
+        val priorityById = LinkedHashMap<UUID, Int>()
+        var rank = 0
+        for (id in prioritizedTextureIds) {
+            if (id !in priorityById) {
+                priorityById[id] = rank++
+            }
+        }
+        return priorityById
+    }
+
+    private fun buildEvictionOrder(prioritizedTextureIds: Iterable<UUID>): List<UUID> {
+        val priorityById = buildPriorityRankMap(prioritizedTextureIds)
+        if (priorityById.isEmpty()) {
+            return residentIdsOrder.toList()
+        }
+        val indexed = residentIdsOrder.mapIndexed { idx, id -> id to idx }
+        return indexed
+            .sortedWith(
+                compareByDescending<Pair<UUID, Int>> { priorityById[it.first] ?: Int.MAX_VALUE }
+                    .thenBy { it.second },
+            )
+            .map { it.first }
     }
 
     /**

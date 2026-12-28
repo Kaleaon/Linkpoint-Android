@@ -1,0 +1,356 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.CombatDeathAction
+import app.linkpoint.core.model.CombatSettingsValidationError
+import app.linkpoint.core.model.RegionCombatSettings
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+/**
+ * Combat 2.0 Region Settings dialog matching official Second Life Viewer `floater_combat_settings.xml`
+ * and `llfloatercombatsettings.cpp`. Posts updates to `DispatchRegionInfo` when available and falls
+ * back gracefully to legacy `setregioninfo` (`allowDamage`) on OpenSim or legacy simulators.
+ */
+@Composable
+internal fun CombatSettingsDialog(
+    host: ViewerHost,
+    isConnected: Boolean,
+    canManageEstate: Boolean,
+    onDismiss: () -> Unit,
+    onStatus: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val liveSettings by host.session.regionCombatSettings.collectAsStateWithLifecycle()
+    val region by host.session.region.collectAsStateWithLifecycle()
+    val canEdit = isConnected && canManageEstate
+
+    LaunchedEffect(isConnected) {
+        if (isConnected) {
+            host.session.requestRegionCombatSettings()
+        }
+    }
+
+    val initialSettings = remember(liveSettings, region?.allowDamage) {
+        if (liveSettings.loaded) {
+            liveSettings
+        } else {
+            liveSettings.copy(allowDamage = region?.allowDamage == true)
+        }
+    }
+
+    var submitting by remember { mutableStateOf(false) }
+
+    CombatSettingsDialogContent(
+        initialSettings = initialSettings,
+        canEdit = canEdit && !submitting,
+        canManageEstate = canManageEstate,
+        onDismiss = onDismiss,
+        onApply = { updated ->
+            submitting = true
+            scope.launch {
+                try {
+                    val ok = host.session.updateRegionCombatSettings(updated)
+                    if (ok) {
+                        onStatus(context.getString(R.string.combat_settings_applied_status))
+                        onDismiss()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    onStatus(context.getString(R.string.combat_settings_apply_failed_status))
+                } finally {
+                    submitting = false
+                }
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CombatSettingsDialogContent(
+    initialSettings: RegionCombatSettings,
+    canEdit: Boolean,
+    canManageEstate: Boolean,
+    onDismiss: () -> Unit,
+    onApply: (RegionCombatSettings) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val supportsCombat2 = initialSettings.supportsCombat2
+    val canEditCombat2 = canEdit && supportsCombat2
+
+    var allowDamage by remember(initialSettings) { mutableStateOf(initialSettings.allowDamage) }
+    var restrictCombatLog by remember(initialSettings) { mutableStateOf(initialSettings.restrictCombatLog) }
+    var allowDamageAdjustments by remember(initialSettings) { mutableStateOf(initialSettings.allowDamageAdjustments) }
+    var restoreHealthOnDeath by remember(initialSettings) { mutableStateOf(initialSettings.restoreHealthOnDeath) }
+    var onDeathAction by remember(initialSettings) { mutableStateOf(initialSettings.onDeathAction) }
+    var dpsThrottleText by remember(initialSettings) { mutableStateOf(formatNumericField(initialSettings.dpsThrottle)) }
+    var damageLimitText by remember(initialSettings) { mutableStateOf(formatNumericField(initialSettings.damageLimit)) }
+    var hpsRegenText by remember(initialSettings) { mutableStateOf(formatNumericField(initialSettings.hpsRegenRate)) }
+    var invulnTimeText by remember(initialSettings) { mutableStateOf(formatNumericField(initialSettings.invulnerabilityTimeSeconds)) }
+    var validationErrors by remember { mutableStateOf<List<CombatSettingsValidationError>>(emptyList()) }
+
+    ThemedDialog(
+        title = stringResource(R.string.combat_settings_dialog_title),
+        onDismissRequest = onDismiss,
+        closeTestTag = "combat_settings_close_btn",
+        modifier = modifier.testTag("combat_settings_dialog"),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (!canManageEstate) {
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.combat_settings_read_only_banner),
+                    modifier = Modifier.testTag("combat_settings_readonly_banner"),
+                )
+            }
+            if (!supportsCombat2) {
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.combat_settings_legacy_fallback_banner),
+                    modifier = Modifier.testTag("combat_settings_legacy_banner"),
+                )
+            }
+
+            ThemedSwitchRow(
+                title = stringResource(R.string.combat_settings_enable_combat),
+                checked = allowDamage,
+                onCheckedChange = { allowDamage = it },
+                enabled = canEdit,
+                modifier = Modifier.testTag("combat_settings_allow_damage_switch"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.combat_settings_restrict_log),
+                checked = restrictCombatLog,
+                onCheckedChange = { restrictCombatLog = it },
+                enabled = canEditCombat2,
+                modifier = Modifier.testTag("combat_settings_restrict_log_switch"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.combat_settings_allow_damage_adjustments),
+                checked = allowDamageAdjustments,
+                onCheckedChange = { allowDamageAdjustments = it },
+                enabled = canEditCombat2,
+                modifier = Modifier.testTag("combat_settings_damage_adjustments_switch"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.combat_settings_restore_health_on_death),
+                checked = restoreHealthOnDeath,
+                onCheckedChange = { restoreHealthOnDeath = it },
+                enabled = canEditCombat2,
+                modifier = Modifier.testTag("combat_settings_restore_health_switch"),
+            )
+
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+            Text(
+                text = stringResource(R.string.combat_settings_on_death_label),
+                style = MaterialTheme.typography.labelLarge,
+                color = cs.onSurface,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                for (action in CombatDeathAction.entries) {
+                    val label = when (action) {
+                        CombatDeathAction.TELEPORT_HOME -> stringResource(R.string.combat_settings_on_death_home)
+                        CombatDeathAction.TELEPORT_TELEHUB -> stringResource(R.string.combat_settings_on_death_telehub)
+                        CombatDeathAction.STAY_IN_PLACE -> stringResource(R.string.combat_settings_on_death_stay)
+                    }
+                    ThemedChip(
+                        label = label,
+                        selected = onDeathAction == action,
+                        enabled = canEditCombat2,
+                        onClick = { onDeathAction = action },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("combat_settings_on_death_${action.name.lowercase(Locale.US)}"),
+                    )
+                }
+            }
+
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+            ThemedTextField(
+                value = dpsThrottleText,
+                onValueChange = {
+                    dpsThrottleText = it
+                    validationErrors = emptyList()
+                },
+                label = { Text(stringResource(R.string.combat_settings_dps_throttle_label)) },
+                singleLine = true,
+                enabled = canEditCombat2,
+                isError = CombatSettingsValidationError.DPS_THROTTLE_OUT_OF_RANGE in validationErrors,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("combat_settings_dps_throttle_input"),
+            )
+            ThemedTextField(
+                value = damageLimitText,
+                onValueChange = {
+                    damageLimitText = it
+                    validationErrors = emptyList()
+                },
+                label = { Text(stringResource(R.string.combat_settings_damage_limit_label)) },
+                singleLine = true,
+                enabled = canEditCombat2,
+                isError = CombatSettingsValidationError.DAMAGE_LIMIT_OUT_OF_RANGE in validationErrors,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("combat_settings_damage_limit_input"),
+            )
+            ThemedTextField(
+                value = hpsRegenText,
+                onValueChange = {
+                    hpsRegenText = it
+                    validationErrors = emptyList()
+                },
+                label = { Text(stringResource(R.string.combat_settings_hps_regen_label)) },
+                singleLine = true,
+                enabled = canEditCombat2,
+                isError = CombatSettingsValidationError.HPS_REGEN_OUT_OF_RANGE in validationErrors,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("combat_settings_hps_regen_input"),
+            )
+            ThemedTextField(
+                value = invulnTimeText,
+                onValueChange = {
+                    invulnTimeText = it
+                    validationErrors = emptyList()
+                },
+                label = { Text(stringResource(R.string.combat_settings_invuln_time_label)) },
+                singleLine = true,
+                enabled = canEditCombat2,
+                isError = CombatSettingsValidationError.INVULN_TIME_OUT_OF_RANGE in validationErrors,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("combat_settings_invuln_time_input"),
+            )
+
+            if (validationErrors.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.combat_settings_validation_error),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.error,
+                    modifier = Modifier.testTag("combat_settings_validation_error"),
+                )
+            }
+
+            Spacer(Modifier.height(densityTokens.compactSpacing))
+
+            ThemedButton(
+                onClick = {
+                    if (!supportsCombat2) {
+                        onApply(
+                            initialSettings.copy(
+                                allowDamage = allowDamage,
+                                supportsCombat2 = false,
+                                loaded = true,
+                            ),
+                        )
+                        return@ThemedButton
+                    }
+                    val dps = dpsThrottleText.trim().toFloatOrNull()
+                    val limit = damageLimitText.trim().toFloatOrNull()
+                    val hps = hpsRegenText.trim().toFloatOrNull()
+                    val invuln = invulnTimeText.trim().toFloatOrNull()
+                    val errors = RegionCombatSettings.validateNumericValues(
+                        dpsThrottle = dps,
+                        damageLimit = limit,
+                        hpsRegenRate = hps,
+                        invulnerabilityTimeSeconds = invuln,
+                    )
+                    if (errors.isNotEmpty()) {
+                        validationErrors = errors
+                        return@ThemedButton
+                    }
+                    validationErrors = emptyList()
+                    onApply(
+                        RegionCombatSettings(
+                            allowDamage = allowDamage,
+                            restrictCombatLog = restrictCombatLog,
+                            allowDamageAdjustments = allowDamageAdjustments,
+                            restoreHealthOnDeath = restoreHealthOnDeath,
+                            onDeathAction = onDeathAction,
+                            dpsThrottle = dps!!,
+                            damageLimit = limit!!,
+                            hpsRegenRate = hps!!,
+                            invulnerabilityTimeSeconds = invuln!!,
+                            supportsCombat2 = true,
+                            loaded = true,
+                        ),
+                    )
+                },
+                enabled = canEdit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("combat_settings_apply_btn"),
+            ) {
+                Text(stringResource(R.string.combat_settings_apply_button))
+            }
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("combat_settings_cancel_btn"),
+            ) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    }
+}
+
+private fun formatNumericField(value: Float): String {
+    val intVal = value.toInt()
+    return if (kotlin.math.abs(value - intVal.toFloat()) < 0.001f) {
+        intVal.toString()
+    } else {
+        String.format(Locale.US, "%.1f", value)
+    }
+}

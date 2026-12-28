@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -9,14 +8,21 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.key
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import app.linkpoint.core.diagnostics.AvatarComplexitySummary
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
+import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
+import app.linkpoint.viewer.ui.components.AudioPredictiveBackHandler
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.PointerCapturePolicy
 import app.linkpoint.viewer.world.SnapshotCapture
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.UUID
 
 @Composable
 internal fun WorldScreenState.WorldEngineLifecycleEffects() {
@@ -112,45 +118,27 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
     DisposableEffect(renderer, host) {
         host.registerActiveRenderEngine(renderer)
         host.activeWorldCaptureHook = { includeScene, includeSnapshot, resolveMissingNames ->
-            var sceneMd = ""
-            var sceneJson = ""
-            var objCount = 0
-            var drawnCount = 0
-            if (includeScene) {
-                val initial = renderer.captureSceneDiagnostics(
-                    includeMeshIntegrityCheck = true,
-                    includeAllRegionObjects = true,
-                )
-                val rawFinalSnap = if (resolveMissingNames && initial.missingNameRequests.isNotEmpty()) {
-                    host.resolveNamesForObjects(initial.missingNameRequests, maxRequests = 500, timeoutMs = 1500L)
+            executeActiveWorldCapture(
+                includeScene = includeScene,
+                includeSnapshot = includeSnapshot,
+                resolveMissingNames = resolveMissingNames,
+                captureDiagnostics = {
                     renderer.captureSceneDiagnostics(
                         includeMeshIntegrityCheck = true,
                         includeAllRegionObjects = true,
                     )
-                } else {
-                    initial
-                }
-                val finalSnap = if (rawFinalSnap.avatarComplexity == null) {
-                    host.avatarComplexitySummarySnapshot()?.let { rawFinalSnap.copy(avatarComplexity = it) } ?: rawFinalSnap
-                } else {
-                    rawFinalSnap
-                }
-                sceneMd = SceneDiagnosticsFormatter.toFullSceneMarkdown(finalSnap)
-                sceneJson = SceneDiagnosticsFormatter.toJson(finalSnap)
-                objCount = finalSnap.regionObjectCount
-                drawnCount = finalSnap.drawnCount
-            }
-            val capturedSnap: CapturedSnapshot? = if (includeSnapshot && latestIsActive) {
-                surfaceViewRef?.takeIf { it.isShown }?.let { SnapshotCapture.captureBugReportSnapshot(it) }
-            } else {
-                null
-            }
-            ViewerHost.CapturedWorldSceneBundle(
-                sceneReportMarkdown = sceneMd,
-                sceneReportJson = sceneJson,
-                sceneObjectCount = objCount,
-                sceneDrawnCount = drawnCount,
-                snapshot = capturedSnap,
+                },
+                resolveObjectNames = { missing ->
+                    host.resolveNamesForObjects(missing, maxRequests = 500, timeoutMs = 1500L)
+                },
+                avatarComplexitySummary = host::avatarComplexitySummarySnapshot,
+                captureViewportSnapshot = {
+                    if (latestIsActive) {
+                        surfaceViewRef?.takeIf { it.isShown }?.let { SnapshotCapture.captureBugReportSnapshot(it) }
+                    } else {
+                        null
+                    }
+                },
             )
         }
         onDispose {
@@ -171,66 +159,99 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
         textInputFocused = textInputFocused,
         imeVisible = imeVisible,
     )
-    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hud2dEditLayoutMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || arSpatialInspectorSubject != null || editorSpatialPinDraft != null || inspectedSpatialPinId != null || visualLensTarget != null || inspectAvatarAttachmentsTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || cameraPassthroughState.active || chatMiniFeedExpanded || isCameraDecoupled || releaseViewportFocusOnBack)) { progressFlow ->
-        try {
-            progressFlow.collect { event ->
-                worldBackPreviewState.onEvent(
-                    event = event,
-                    reducedMotion = worldReducedMotion,
-                )
-            }
-            when {
-                diagnosticPickMode -> diagnosticPickMode = false
+    AudioPredictiveBackHandler(
+        enabled = isActive && (diagnosticPickMode || hud2dEditLayoutMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || arSpatialInspectorSubject != null || editorSpatialPinDraft != null || inspectedSpatialPinId != null || visualLensTarget != null || inspectAvatarAttachmentsTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || cameraPassthroughState.active || chatMiniFeedExpanded || isCameraDecoupled || releaseViewportFocusOnBack),
+        sound = null,
+        onProgress = { event ->
+            worldBackPreviewState.onEvent(
+                event = event,
+                reducedMotion = worldReducedMotion,
+            )
+        },
+        onCancel = {
+            worldBackPreviewState.onCancelled(reducedMotion = worldReducedMotion)
+        },
+        onCommit = {
+            val target = resolveWorldBackDismissTarget(
+                diagnosticPickMode = diagnosticPickMode,
+                hud2dEditLayoutMode = hud2dEditLayoutMode,
+                hudEditLayoutMode = hudEditLayoutMode,
+                showSnapshotPreview = showSnapshotPreview,
+                hudMenuOpen = hudMenuOpen,
+                camControlsExpanded = camControlsExpanded,
+                hasArSpatialInspectorSubject = arSpatialInspectorSubject != null,
+                hasEditorSpatialPinDraft = editorSpatialPinDraft != null,
+                hasInspectedSpatialPin = inspectedSpatialPinId != null,
+                hasVisualLensTarget = visualLensTarget != null,
+                hasInspectAvatarAttachmentsTarget = inspectAvatarAttachmentsTarget != null,
+                hasSharedMediaTarget = sharedMediaTarget != null,
+                hasQuickBuyTarget = quickBuyTarget != null,
+                hasSelectedPick = selectedPick != null,
+                hasActiveTool = activeTool != ActiveWorldTool.NONE,
+                cameraPassthroughActive = cameraPassthroughState.active,
+                chatMiniFeedExpanded = chatMiniFeedExpanded,
+                isCameraDecoupled = isCameraDecoupled,
+            )
+            when (target) {
+                WorldBackDismissTarget.DIAGNOSTIC_PICK -> diagnosticPickMode = false
 
-                hud2dEditLayoutMode -> exitHud2dEditLayoutMode()
+                WorldBackDismissTarget.HUD_2D_EDIT_LAYOUT -> exitHud2dEditLayoutMode()
 
-                hudEditLayoutMode -> hudEditLayoutMode = false
+                WorldBackDismissTarget.HUD_EDIT_LAYOUT -> hudEditLayoutMode = false
 
-                showSnapshotPreview -> clearSnapshotPreview()
+                WorldBackDismissTarget.SNAPSHOT_PREVIEW -> clearSnapshotPreview()
 
-                hudMenuOpen -> hudMenuOpen = false
+                WorldBackDismissTarget.HUD_MENU -> hudMenuOpen = false
 
-                camControlsExpanded -> camControlsExpanded = false
+                // WorldToolAndSessionEffects emits DRAWER_CLOSE when camControlsExpanded becomes false.
+                WorldBackDismissTarget.CAM_CONTROLS -> camControlsExpanded = false
 
-                arSpatialInspectorSubject != null -> arSpatialInspectorSubject = null
+                WorldBackDismissTarget.AR_SPATIAL_INSPECTOR -> arSpatialInspectorSubject = null
 
-                editorSpatialPinDraft != null -> editorSpatialPinDraft = null
+                WorldBackDismissTarget.EDITOR_SPATIAL_PIN_DRAFT -> editorSpatialPinDraft = null
 
-                inspectedSpatialPinId != null -> inspectedSpatialPinId = null
+                WorldBackDismissTarget.INSPECTED_SPATIAL_PIN -> inspectedSpatialPinId = null
 
-                visualLensTarget != null -> visualLensTarget = null
+                WorldBackDismissTarget.VISUAL_LENS -> visualLensTarget = null
 
-                inspectAvatarAttachmentsTarget != null -> inspectAvatarAttachmentsTarget = null
+                WorldBackDismissTarget.INSPECT_AVATAR_ATTACHMENTS -> inspectAvatarAttachmentsTarget = null
 
-                sharedMediaTarget != null -> {
+                WorldBackDismissTarget.SHARED_MEDIA -> {
                     sharedMediaTarget = null
                     host.session.clearObjectMediaFocus()
                 }
 
-                quickBuyTarget != null -> quickBuyTarget = null
+                WorldBackDismissTarget.QUICK_BUY -> quickBuyTarget = null
 
-                selectedPick != null -> selectedPick = null
+                WorldBackDismissTarget.SELECTED_PICK -> selectedPick = null
 
-                activeTool != ActiveWorldTool.NONE -> activeTool = ActiveWorldTool.NONE
+                // WorldToolAndSessionEffects emits DRAWER_CLOSE when activeTool transitions to NONE.
+                WorldBackDismissTarget.ACTIVE_TOOL -> {
+                    if (canDismissActiveDockedTool()) {
+                        activeTool = ActiveWorldTool.NONE
+                    }
+                }
 
-                cameraPassthroughState.active -> exitCameraPassthrough()
+                WorldBackDismissTarget.CAMERA_PASSTHROUGH -> exitCameraPassthrough()
 
-                chatMiniFeedExpanded -> chatMiniFeedExpanded = false
+                WorldBackDismissTarget.CHAT_MINI_FEED -> chatMiniFeedExpanded = false
 
-                isCameraDecoupled -> {
+                // Non-overlay camera recenter intentionally stays quiet (no drawer close cue).
+                WorldBackDismissTarget.CAMERA_RECENTER -> {
                     renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)
                 }
 
-                else -> {
+                // Non-overlay viewport focus release intentionally stays quiet (no drawer close cue).
+                WorldBackDismissTarget.RELEASE_VIEWPORT_FOCUS -> {
                     releaseViewportFocusToHud()
                 }
             }
+            if (target.emitsDrawerCloseAudio) {
+                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+            }
             worldBackPreviewState.onCompleted()
-        } catch (e: CancellationException) {
-            worldBackPreviewState.onCancelled(reducedMotion = worldReducedMotion)
-            throw e
-        }
-    }
+        },
+    )
     GyroViewfinderLifecycleEffect(
         gyroViewfinder = gyroViewfinder,
         cameraRig = renderer.cameraRig,
@@ -319,6 +340,9 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
             haltWorldInputs()
             renderer.diagnosticPickMode = false
             renderer.onDiagnosticPick = null
+            renderer.boxSelectModeEnabled = false
+            renderer.onMarqueeRectChanged = null
+            renderer.onMarqueeSelectionResult = null
             renderer.onWorldPick = null
             renderer.onWorldTerrainTap = null
             renderer.onStylusContextMenu = null
@@ -346,4 +370,136 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
             hudPanExpanded = false
         }
     }
+}
+
+internal enum class WorldBackDismissTarget(val emitsDrawerCloseAudio: Boolean) {
+    DIAGNOSTIC_PICK(true),
+    HUD_2D_EDIT_LAYOUT(true),
+    HUD_EDIT_LAYOUT(true),
+    SNAPSHOT_PREVIEW(true),
+    HUD_MENU(true),
+    CAM_CONTROLS(false),
+    AR_SPATIAL_INSPECTOR(true),
+    EDITOR_SPATIAL_PIN_DRAFT(true),
+    INSPECTED_SPATIAL_PIN(true),
+    VISUAL_LENS(true),
+    INSPECT_AVATAR_ATTACHMENTS(true),
+    SHARED_MEDIA(true),
+    QUICK_BUY(true),
+    SELECTED_PICK(true),
+    ACTIVE_TOOL(false),
+    CAMERA_PASSTHROUGH(true),
+    CHAT_MINI_FEED(true),
+    CAMERA_RECENTER(false),
+    RELEASE_VIEWPORT_FOCUS(false),
+}
+
+internal fun resolveWorldBackDismissTarget(
+    diagnosticPickMode: Boolean = false,
+    hud2dEditLayoutMode: Boolean = false,
+    hudEditLayoutMode: Boolean = false,
+    showSnapshotPreview: Boolean = false,
+    hudMenuOpen: Boolean = false,
+    camControlsExpanded: Boolean = false,
+    hasArSpatialInspectorSubject: Boolean = false,
+    hasEditorSpatialPinDraft: Boolean = false,
+    hasInspectedSpatialPin: Boolean = false,
+    hasVisualLensTarget: Boolean = false,
+    hasInspectAvatarAttachmentsTarget: Boolean = false,
+    hasSharedMediaTarget: Boolean = false,
+    hasQuickBuyTarget: Boolean = false,
+    hasSelectedPick: Boolean = false,
+    hasActiveTool: Boolean = false,
+    cameraPassthroughActive: Boolean = false,
+    chatMiniFeedExpanded: Boolean = false,
+    isCameraDecoupled: Boolean = false,
+): WorldBackDismissTarget = when {
+    diagnosticPickMode -> WorldBackDismissTarget.DIAGNOSTIC_PICK
+    hud2dEditLayoutMode -> WorldBackDismissTarget.HUD_2D_EDIT_LAYOUT
+    hudEditLayoutMode -> WorldBackDismissTarget.HUD_EDIT_LAYOUT
+    showSnapshotPreview -> WorldBackDismissTarget.SNAPSHOT_PREVIEW
+    hudMenuOpen -> WorldBackDismissTarget.HUD_MENU
+    camControlsExpanded -> WorldBackDismissTarget.CAM_CONTROLS
+    hasArSpatialInspectorSubject -> WorldBackDismissTarget.AR_SPATIAL_INSPECTOR
+    hasEditorSpatialPinDraft -> WorldBackDismissTarget.EDITOR_SPATIAL_PIN_DRAFT
+    hasInspectedSpatialPin -> WorldBackDismissTarget.INSPECTED_SPATIAL_PIN
+    hasVisualLensTarget -> WorldBackDismissTarget.VISUAL_LENS
+    hasInspectAvatarAttachmentsTarget -> WorldBackDismissTarget.INSPECT_AVATAR_ATTACHMENTS
+    hasSharedMediaTarget -> WorldBackDismissTarget.SHARED_MEDIA
+    hasQuickBuyTarget -> WorldBackDismissTarget.QUICK_BUY
+    hasSelectedPick -> WorldBackDismissTarget.SELECTED_PICK
+    hasActiveTool -> WorldBackDismissTarget.ACTIVE_TOOL
+    cameraPassthroughActive -> WorldBackDismissTarget.CAMERA_PASSTHROUGH
+    chatMiniFeedExpanded -> WorldBackDismissTarget.CHAT_MINI_FEED
+    isCameraDecoupled -> WorldBackDismissTarget.CAMERA_RECENTER
+    else -> WorldBackDismissTarget.RELEASE_VIEWPORT_FOCUS
+}
+
+/**
+ * Executes an active world capture request with strict thread confinement:
+ * - [captureDiagnostics] and [captureViewportSnapshot] always run on [mainDispatcher] so renderer
+ *   state and `SurfaceView` / `PixelCopy` are only accessed on the Android main thread.
+ * - [resolveObjectNames], [avatarComplexitySummary], and Markdown/JSON report formatting run on
+ *   [backgroundDispatcher] so UI frame pacing is never stalled.
+ */
+internal suspend fun executeActiveWorldCapture(
+    includeScene: Boolean,
+    includeSnapshot: Boolean,
+    resolveMissingNames: Boolean,
+    captureDiagnostics: () -> SceneDiagnosticsSnapshot,
+    resolveObjectNames: suspend (List<Pair<Long, UUID?>>) -> Unit,
+    avatarComplexitySummary: () -> AvatarComplexitySummary?,
+    captureViewportSnapshot: suspend () -> CapturedSnapshot?,
+    mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    backgroundDispatcher: CoroutineDispatcher = Dispatchers.Default,
+): ViewerHost.CapturedWorldSceneBundle {
+    var sceneMd = ""
+    var sceneJson = ""
+    var objCount = 0
+    var drawnCount = 0
+    if (includeScene) {
+        val initial = withContext(mainDispatcher) {
+            captureDiagnostics()
+        }
+        val rawFinalSnap = if (resolveMissingNames && initial.missingNameRequests.isNotEmpty()) {
+            withContext(backgroundDispatcher) {
+                resolveObjectNames(initial.missingNameRequests)
+            }
+            withContext(mainDispatcher) {
+                captureDiagnostics()
+            }
+        } else {
+            initial
+        }
+        val formatted = withContext(backgroundDispatcher) {
+            val finalSnap = if (rawFinalSnap.avatarComplexity == null) {
+                avatarComplexitySummary()?.let { rawFinalSnap.copy(avatarComplexity = it) } ?: rawFinalSnap
+            } else {
+                rawFinalSnap
+            }
+            Triple(
+                SceneDiagnosticsFormatter.toFullSceneMarkdown(finalSnap),
+                SceneDiagnosticsFormatter.toJson(finalSnap),
+                finalSnap.regionObjectCount to finalSnap.drawnCount,
+            )
+        }
+        sceneMd = formatted.first
+        sceneJson = formatted.second
+        objCount = formatted.third.first
+        drawnCount = formatted.third.second
+    }
+    val capturedSnap: CapturedSnapshot? = if (includeSnapshot) {
+        withContext(mainDispatcher) {
+            captureViewportSnapshot()
+        }
+    } else {
+        null
+    }
+    return ViewerHost.CapturedWorldSceneBundle(
+        sceneReportMarkdown = sceneMd,
+        sceneReportJson = sceneJson,
+        sceneObjectCount = objCount,
+        sceneDrawnCount = drawnCount,
+        snapshot = capturedSnap,
+    )
 }

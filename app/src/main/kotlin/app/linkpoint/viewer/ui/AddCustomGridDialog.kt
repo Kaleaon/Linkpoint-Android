@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -429,7 +428,7 @@ internal fun AddCustomGridDialog(
                     .testTag("custom_grid_scan_qr_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.QrCodeScanner,
+                    imageVector = LinkpointIcons.Action.QrScan,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )

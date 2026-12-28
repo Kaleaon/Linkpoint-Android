@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.RotateRight
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -61,6 +60,7 @@ import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedJointPin
 import app.linkpoint.viewer.world.shared.ProjectedMeasurePin
 import app.linkpoint.viewer.world.shared.ProjectedMeasureRuler
+import app.linkpoint.viewer.world.shared.ProjectedTerrainBrushRing
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -149,7 +149,22 @@ internal fun ViewportGizmoOverlay(
             val hoveredAxis = (state.hoveredHandle as? GizmoHandleId.Axis)?.axis
             val alphaMultiplier = if (state.locked) 0.4f else 1f
 
-            if (state.mode == GizmoMode.MEASURE && !state.isPoserMode) {
+            val terrainBrush = state.terrainBrush
+            if (terrainBrush != null) {
+                val ringColor = when {
+                    terrainBrush.isBlocked -> cs.error
+                    terrainBrush.isSampleMode -> highlightColor
+                    else -> cs.primary
+                }
+                drawProjectedTerrainBrushRing(
+                    brush = terrainBrush,
+                    ringColor = ringColor,
+                    haloColor = haloColor.copy(alpha = 0.85f),
+                    strokePx = if (terrainBrush.isActiveStroke) activeStrokePx else baseStrokePx,
+                    haloPadPx = haloPadPx,
+                    crosshairArmPx = arrowHeadLenPx * 0.65f,
+                )
+            } else if (state.mode == GizmoMode.MEASURE && !state.isPoserMode) {
                 val measure = state.measureState
                 if (measure != null) {
                     val dashedEffect = PathEffect.dashPathEffect(floatArrayOf(dashLenPx, dashGapPx), 0f)
@@ -263,7 +278,7 @@ internal fun ViewportGizmoOverlay(
             val targetX = state.pivotScreenX
             val targetY = (state.pivotScreenY - badgeOffsetYPx).coerceAtLeast(safeTopPx + marginPx)
             ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 modifier = Modifier
                     .clampedFloatingBadgeLayout(
                         targetX = targetX,
@@ -304,7 +319,7 @@ internal fun ViewportGizmoOverlay(
                     deltaZLabel,
                 )
                 ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                     modifier = Modifier
                         .clampedFloatingBadgeLayout(
                             targetX = ruler.midpointScreenX,
@@ -343,7 +358,7 @@ internal fun ViewportGizmoOverlay(
             } else if (ruler != null && !ruler.hasSegment && ruler.pointA != null && deltaText == null) {
                 val pinA = ruler.pointA!!
                 ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                     modifier = Modifier
                         .clampedFloatingBadgeLayout(
                             targetX = pinA.screenX,
@@ -385,7 +400,7 @@ internal fun ViewportGizmoOverlay(
                         gapFormatted,
                     )
                     ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
+                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                         modifier = Modifier
                             .clampedFloatingBadgeLayout(
                                 targetX = span.midpointScreenX,
@@ -427,7 +442,7 @@ internal fun ViewportGizmoOverlay(
                         targetHeightFormatted
                     }
                     ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
+                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                         modifier = Modifier
                             .clampedFloatingBadgeLayout(
                                 targetX = silhouette.headScreenX,
@@ -458,7 +473,66 @@ internal fun ViewportGizmoOverlay(
             }
         }
 
-        if (!state.isPoserMode) {
+        val terrainBrush = state.terrainBrush
+        if (terrainBrush != null) {
+            val radiusFormatted = LocaleFormatters.formatDecimal(terrainBrush.radiusMeters, decimals = 1)
+            val badgeText = when {
+                terrainBrush.isBlocked -> stringResource(R.string.world_terrain_sculpt_ring_blocked)
+
+                terrainBrush.isSampleMode -> stringResource(
+                    R.string.world_terrain_sculpt_ring_sample_badge,
+                    LocaleFormatters.formatDecimal(terrainBrush.centerWorld.z, decimals = 1),
+                )
+
+                terrainBrush.lockedHeightMeters != null -> stringResource(
+                    R.string.world_terrain_sculpt_ring_locked_badge,
+                    terrainBrush.actionLabel,
+                    radiusFormatted,
+                    LocaleFormatters.formatDecimal(terrainBrush.lockedHeightMeters!!, decimals = 1),
+                )
+
+                else -> stringResource(
+                    R.string.world_terrain_sculpt_ring_badge,
+                    terrainBrush.actionLabel,
+                    radiusFormatted,
+                )
+            }
+            val badgeColor = when {
+                terrainBrush.isBlocked -> cs.error
+                terrainBrush.isSampleMode -> highlightColor
+                else -> cs.primary
+            }
+            ThemedSurface(
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                modifier = Modifier
+                    .clampedFloatingBadgeLayout(
+                        targetX = terrainBrush.centerScreenX,
+                        targetY = (terrainBrush.centerScreenY - badgeOffsetYPx * 1.45f).coerceAtLeast(safeTopPx + marginPx),
+                        safeLeftPx = safeLeftPx,
+                        safeTopPx = safeTopPx,
+                        safeRightPx = safeRightPx,
+                        safeBottomPx = safeBottomPx,
+                        marginPx = marginPx,
+                        maxWidthPx = maxWidthPx,
+                        maxHeightPx = maxHeightPx,
+                    )
+                    .linkpointPoliteStatus(mergeDescendants = true)
+                    .testTag("viewport_terrain_brush_badge"),
+            ) {
+                Text(
+                    text = badgeText,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = badgeColor,
+                    modifier = Modifier.padding(
+                        horizontal = densitySpacing.listSpacing,
+                        vertical = densitySpacing.compactSpacing,
+                    ),
+                )
+            }
+        }
+
+        if (!state.isPoserMode && state.terrainBrush == null) {
             val densityTokens = LocalLinkpointLook.current.densityTokens
             ThemedFlowActionRow(
                 horizontalSpacing = densityTokens.listSpacing,
@@ -481,6 +555,7 @@ internal fun ViewportGizmoOverlay(
                         icon = LinkpointIcons.Action.MoveObject,
                         selected = state.mode == GizmoMode.TRANSLATE,
                         role = Role.RadioButton,
+                        allowHairlineTab = false,
                         onClick = { onModeChange(GizmoMode.TRANSLATE) },
                         modifier = Modifier.testTag("gizmo_mode_translate"),
                     )
@@ -489,6 +564,7 @@ internal fun ViewportGizmoOverlay(
                         icon = Icons.AutoMirrored.Filled.RotateRight,
                         selected = state.mode == GizmoMode.ROTATE,
                         role = Role.RadioButton,
+                        allowHairlineTab = false,
                         onClick = { onModeChange(GizmoMode.ROTATE) },
                         modifier = Modifier.testTag("gizmo_mode_rotate"),
                     )
@@ -497,6 +573,7 @@ internal fun ViewportGizmoOverlay(
                         icon = Icons.Filled.Straighten,
                         selected = state.mode == GizmoMode.SCALE,
                         role = Role.RadioButton,
+                        allowHairlineTab = false,
                         onClick = { onModeChange(GizmoMode.SCALE) },
                         modifier = Modifier.testTag("gizmo_mode_scale"),
                     )
@@ -505,6 +582,7 @@ internal fun ViewportGizmoOverlay(
                         icon = LinkpointIcons.Action.Pin,
                         selected = state.mode == GizmoMode.MEASURE,
                         role = Role.RadioButton,
+                        allowHairlineTab = false,
                         onClick = { onModeChange(GizmoMode.MEASURE) },
                         modifier = Modifier.testTag("gizmo_mode_measure"),
                     )
@@ -518,7 +596,7 @@ internal fun ViewportGizmoOverlay(
                 )
                 ThemedHudChip(
                     label = frameLabel,
-                    icon = Icons.Filled.Public,
+                    icon = LinkpointIcons.World.PublicGlobe,
                     active = state.coordFrame == GizmoCoordFrame.LOCAL,
                     role = Role.Button,
                     contentDescription = stringResource(R.string.world_build_studio_grid_frame_cd),
@@ -963,6 +1041,101 @@ private fun DrawScope.drawProjectedJointPin(
     drawCircle(
         color = fillColor,
         radius = radius,
+        center = center,
+    )
+}
+
+private fun buildTerrainBrushRingPath(
+    points: List<Pair<Float, Float>>,
+    segmentStarts: List<Int>,
+    closed: Boolean,
+): Path = Path().apply {
+    for ((i, pt) in points.withIndex()) {
+        if (i == 0 || i in segmentStarts) {
+            moveTo(pt.first, pt.second)
+        } else {
+            lineTo(pt.first, pt.second)
+        }
+    }
+    if (closed) close()
+}
+
+private fun DrawScope.drawProjectedTerrainBrushRing(
+    brush: ProjectedTerrainBrushRing,
+    ringColor: Color,
+    haloColor: Color,
+    strokePx: Float,
+    haloPadPx: Float,
+    crosshairArmPx: Float,
+) {
+    if (brush.outerRingPoints.size >= 2) {
+        val outerPath = buildTerrainBrushRingPath(brush.outerRingPoints, brush.outerRingSegmentStarts, brush.outerRingClosed)
+        if (brush.outerRingClosed && brush.outerRingPoints.size >= 3) {
+            drawPath(
+                path = outerPath,
+                color = ringColor.copy(alpha = if (brush.isActiveStroke) 0.14f else 0.08f),
+            )
+        }
+        drawPath(
+            path = outerPath,
+            color = haloColor,
+            style = Stroke(width = strokePx + haloPadPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        drawPath(
+            path = outerPath,
+            color = ringColor,
+            style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+
+    if (brush.innerRingPoints.size >= 2) {
+        val innerPath = buildTerrainBrushRingPath(brush.innerRingPoints, brush.innerRingSegmentStarts, brush.innerRingClosed)
+        if (brush.innerRingClosed && brush.innerRingPoints.size >= 3) {
+            drawPath(
+                path = innerPath,
+                color = ringColor.copy(alpha = if (brush.isActiveStroke) 0.16f else 0.09f),
+            )
+        }
+        drawPath(
+            path = innerPath,
+            color = ringColor.copy(alpha = 0.55f),
+            style = Stroke(width = (strokePx * 0.6f).coerceAtLeast(1.5f), cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+
+    val center = Offset(brush.centerScreenX, brush.centerScreenY)
+    val crossStroke = (strokePx * 0.7f).coerceAtLeast(1.75f)
+    drawLine(
+        color = haloColor,
+        start = Offset(center.x - crosshairArmPx, center.y),
+        end = Offset(center.x + crosshairArmPx, center.y),
+        strokeWidth = crossStroke + haloPadPx * 0.6f,
+        cap = StrokeCap.Round,
+    )
+    drawLine(
+        color = haloColor,
+        start = Offset(center.x, center.y - crosshairArmPx),
+        end = Offset(center.x, center.y + crosshairArmPx),
+        strokeWidth = crossStroke + haloPadPx * 0.6f,
+        cap = StrokeCap.Round,
+    )
+    drawLine(
+        color = ringColor,
+        start = Offset(center.x - crosshairArmPx, center.y),
+        end = Offset(center.x + crosshairArmPx, center.y),
+        strokeWidth = crossStroke,
+        cap = StrokeCap.Round,
+    )
+    drawLine(
+        color = ringColor,
+        start = Offset(center.x, center.y - crosshairArmPx),
+        end = Offset(center.x, center.y + crosshairArmPx),
+        strokeWidth = crossStroke,
+        cap = StrokeCap.Round,
+    )
+    drawCircle(
+        color = ringColor,
+        radius = (strokePx * 1.1f).coerceAtLeast(3f),
         center = center,
     )
 }

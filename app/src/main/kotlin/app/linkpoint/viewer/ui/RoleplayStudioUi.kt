@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -74,12 +75,12 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
@@ -88,7 +89,10 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -117,7 +121,6 @@ internal fun RoleplayChatStrip(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
-    val layout = LocalLinkpointLayout.current
     val performHaptic = rememberHapticPerformer()
 
     val oocMode by host.roleplayOocMode.collectAsStateWithLifecycle()
@@ -149,7 +152,7 @@ internal fun RoleplayChatStrip(
             role = ThemedSurfaceRole.PANEL,
             shape = MaterialTheme.shapes.medium,
             containerColor = cs.surfaceContainer,
-            border = look.borderStroke(cs.outlineVariant, width = layout.borderWidth),
+            border = look.borderStroke(cs.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             LinkpointHorizontalScrollStrip(
@@ -195,7 +198,6 @@ internal fun RoleplayChatStrip(
                     containerColor = cs.surfaceContainerHigh,
                     border = look.borderStroke(
                         if (activePersona != null) cs.primary else cs.outlineVariant,
-                        width = layout.borderWidth,
                     ),
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -239,7 +241,7 @@ internal fun RoleplayChatStrip(
                         shape = look.chipShape,
                         containerColor = diceColors.container,
                         contentColor = diceColors.content,
-                        border = look.borderStroke(cs.secondary, width = layout.borderWidth),
+                        border = look.borderStroke(cs.secondary),
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(look.chipShape)
@@ -293,53 +295,69 @@ internal fun RoleplayChatStrip(
                 role = ThemedSurfaceRole.PANEL,
                 shape = MaterialTheme.shapes.medium,
                 containerColor = cs.surfaceContainerHigh,
-                border = look.borderStroke(cs.outlineVariant, width = layout.borderWidth),
+                border = look.borderStroke(cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("roleplay_dice_tray"),
             ) {
+                val isUltraCompact = rememberIsUltraCompactWidth()
+                val customDiceInputField: @Composable (Modifier) -> Unit = { fieldModifier ->
+                    ThemedTextField(
+                        value = customDiceInput,
+                        onValueChange = {
+                            customDiceInput = it
+                            diceError = null
+                        },
+                        label = { Text(stringResource(R.string.roleplay_dice_expression_label)) },
+                        placeholder = { Text(stringResource(R.string.roleplay_dice_expression_hint)) },
+                        singleLine = true,
+                        isError = diceError != null,
+                        modifier = fieldModifier
+                            .worldTextInputFocus(host.worldInput)
+                            .linkpointFieldError(diceError)
+                            .testTag("roleplay_dice_custom_input"),
+                    )
+                }
+                val customDiceRollButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+                    ThemedButton(
+                        onClick = {
+                            val parsed = DiceRoller.parse(customDiceInput)
+                            if (parsed == null) {
+                                diceError = invalidDiceMsg
+                                performHaptic(HapticEffect.REJECT)
+                            } else {
+                                diceError = null
+                                performHaptic(HapticEffect.CONFIRM)
+                                onRollDice(parsed, privateRoll)
+                            }
+                        },
+                        modifier = buttonModifier.testTag("roleplay_dice_custom_roll"),
+                    ) {
+                        Text(stringResource(R.string.roleplay_dice_roll_action))
+                    }
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(density.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-                    ) {
-                        ThemedTextField(
-                            value = customDiceInput,
-                            onValueChange = {
-                                customDiceInput = it
-                                diceError = null
-                            },
-                            label = { Text(stringResource(R.string.roleplay_dice_expression_label)) },
-                            placeholder = { Text(stringResource(R.string.roleplay_dice_expression_hint)) },
-                            singleLine = true,
-                            isError = diceError != null,
-                            errorMessage = diceError,
-                            modifier = Modifier
-                                .weight(1f)
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("roleplay_dice_custom_input"),
-                        )
-                        ThemedButton(
-                            onClick = {
-                                val parsed = DiceRoller.parse(customDiceInput)
-                                if (parsed == null) {
-                                    diceError = invalidDiceMsg
-                                    performHaptic(HapticEffect.REJECT)
-                                } else {
-                                    diceError = null
-                                    performHaptic(HapticEffect.CONFIRM)
-                                    onRollDice(parsed, privateRoll)
-                                }
-                            },
-                            modifier = Modifier.testTag("roleplay_dice_custom_roll"),
+                    if (isUltraCompact) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                         ) {
-                            Text(stringResource(R.string.roleplay_dice_roll_action))
+                            customDiceInputField(Modifier.fillMaxWidth())
+                            customDiceRollButton(Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                        ) {
+                            customDiceInputField(Modifier.weight(1f))
+                            customDiceRollButton(Modifier)
                         }
                     }
                     diceError?.let { err ->
@@ -347,6 +365,7 @@ internal fun RoleplayChatStrip(
                             text = err,
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.error,
+                            modifier = Modifier.linkpointPoliteStatus(),
                         )
                     }
                     ThemedSwitchRow(
@@ -455,27 +474,24 @@ internal fun PersonaStudioSheet(
     val personas by host.roleplayPersonas.collectAsStateWithLifecycle()
     val activePersonaId by host.activeRoleplayPersonaId.collectAsStateWithLifecycle()
     val switchStatus by host.roleplaySwitchStatus.collectAsStateWithLifecycle()
+    val personaScope = host.roleplayPersonaAccountScope.collectAsStateWithLifecycle().value
     val aoProfile by host.aoProfile.collectAsStateWithLifecycle()
     val inventory by host.session.inventory.collectAsStateWithLifecycle()
 
     val outfitFolders = remember(inventory) {
         val myOutfitsId = host.session.myOutfitsFolderId()
-        if (myOutfitsId == null) {
-            emptyList()
-        } else {
-            inventory.folders.values
-                .filter { it.parentId == myOutfitsId }
-                .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
-        }
+        inventory.collectPersonalOutfitsTree(myOutfitsId)
+            .wearableOutfitFolders
+            .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
     }
 
-    var editingPersona by remember { mutableStateOf<RoleplayPersona?>(null) }
-    var isCreatingNew by remember { mutableStateOf(false) }
-    var pendingDeletePersona by remember { mutableStateOf<RoleplayPersona?>(null) }
+    var editingPersona by remember(personaScope) { mutableStateOf<RoleplayPersona?>(null) }
+    var isCreatingNew by remember(personaScope) { mutableStateOf(false) }
+    var pendingDeletePersona by remember(personaScope) { mutableStateOf<RoleplayPersona?>(null) }
 
     val activatePersona: (RoleplayPersona) -> Unit = { persona ->
         performHaptic(HapticEffect.CONFIRM)
-        host.activateRoleplayPersona(persona)
+        host.activateRoleplayPersona(persona, personaScope)
     }
     val editPersona: (RoleplayPersona) -> Unit = { persona ->
         performHaptic(HapticEffect.CHIP_TAP)
@@ -519,6 +535,7 @@ internal fun PersonaStudioSheet(
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.linkpointHeading(),
                         )
                     },
                     trailing = {
@@ -586,7 +603,7 @@ internal fun PersonaStudioSheet(
                                 editingPersona = null
                             },
                             onSave = { saved ->
-                                host.saveRoleplayPersona(saved)
+                                host.saveRoleplayPersona(saved, personaScope)
                                 isCreatingNew = false
                                 editingPersona = null
                                 performHaptic(HapticEffect.CONFIRM)
@@ -697,7 +714,7 @@ internal fun PersonaStudioSheet(
             confirmLabel = stringResource(R.string.world_confirm_delete_action),
             onConfirm = {
                 performHaptic(HapticEffect.TOGGLE_OFF)
-                host.deleteRoleplayPersona(target.id)
+                host.deleteRoleplayPersona(target.id, personaScope)
                 pendingDeletePersona = null
             },
             onDismiss = { pendingDeletePersona = null },
@@ -880,9 +897,12 @@ private fun PersonaEditorForm(
     var titlerCommand by remember(initial?.id) { mutableStateOf(initial?.titlerCommand.orEmpty()) }
     var chatRange by remember(initial?.id) { mutableStateOf(initial?.defaultChatRange ?: PersonaChatRange.SAY) }
     var oocStyle by remember(initial?.id) { mutableStateOf(initial?.oocBracketStyle ?: OocBracketStyle.DOUBLE_PAREN) }
-    var validationError by remember { mutableStateOf<String?>(null) }
+    var nameError by remember(initial?.id) { mutableStateOf<String?>(null) }
+    var titlerChannelError by remember(initial?.id) { mutableStateOf<String?>(null) }
+    var validationError by remember(initial?.id) { mutableStateOf<String?>(null) }
     var showOutfitPicker by remember { mutableStateOf(false) }
     var showAoPicker by remember { mutableStateOf(false) }
+    val isUltraCompact = rememberIsUltraCompactWidth()
 
     val selectedOutfitLabel = remember(selectedOutfitId, selectedOutfitName, outfitFolders) {
         selectedOutfitId?.let { id ->
@@ -912,11 +932,14 @@ private fun PersonaEditorForm(
             value = displayName,
             onValueChange = {
                 displayName = it
+                nameError = null
                 validationError = null
             },
             label = { Text(stringResource(R.string.roleplay_persona_name_label)) },
             placeholder = { Text(stringResource(R.string.roleplay_persona_name_hint)) },
             singleLine = true,
+            isError = nameError != null,
+            errorMessage = nameError,
             modifier = Modifier
                 .fillMaxWidth()
                 .worldTextInputFocus(host.worldInput)
@@ -953,51 +976,76 @@ private fun PersonaEditorForm(
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-        ) {
+        val titlerChannelField: @Composable (Modifier) -> Unit = { fieldModifier ->
             ThemedTextField(
                 value = titlerChannelText,
                 onValueChange = {
                     titlerChannelText = it
+                    titlerChannelError = null
                     validationError = null
                 },
                 label = { Text(stringResource(R.string.roleplay_persona_titler_channel_label)) },
                 placeholder = { Text("9") },
                 singleLine = true,
+                isError = titlerChannelError != null,
+                errorMessage = titlerChannelError,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier
-                    .weight(0.35f)
+                modifier = fieldModifier
                     .worldTextInputFocus(host.worldInput)
                     .testTag("persona_editor_titler_channel"),
             )
+        }
+        val titlerCommandField: @Composable (Modifier) -> Unit = { fieldModifier ->
             ThemedTextField(
                 value = titlerCommand,
                 onValueChange = {
                     titlerCommand = it
+                    titlerChannelError = null
                     validationError = null
                 },
                 label = { Text(stringResource(R.string.roleplay_persona_titler_command_label)) },
                 placeholder = { Text(stringResource(R.string.roleplay_persona_titler_command_hint)) },
                 singleLine = true,
-                modifier = Modifier
-                    .weight(0.65f)
+                modifier = fieldModifier
                     .worldTextInputFocus(host.worldInput)
                     .testTag("persona_editor_titler_command"),
             )
+        }
+        if (isUltraCompact) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+            ) {
+                titlerChannelField(Modifier.fillMaxWidth())
+                titlerCommandField(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+            ) {
+                titlerChannelField(Modifier.weight(0.35f))
+                titlerCommandField(Modifier.weight(0.65f))
+            }
         }
 
         Text(
             text = stringResource(R.string.roleplay_persona_range_section),
             style = MaterialTheme.typography.labelMedium,
             color = cs.onSurfaceVariant,
+            modifier = Modifier.linkpointHeading(),
         )
-        ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+        ThemedFlowActionRow(
+            horizontalSpacing = 6.dp,
+            modifier = Modifier
+                .selectableGroup()
+                .testTag("persona_editor_range_group"),
+        ) {
             for (option in PersonaChatRange.entries) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(option.toLocalChatRange().shortLabelRes),
                     selected = chatRange == option,
+                    role = Role.RadioButton,
                     onClick = { chatRange = option },
                 )
             }
@@ -1007,23 +1055,44 @@ private fun PersonaEditorForm(
             text = stringResource(R.string.roleplay_persona_ooc_style_section),
             style = MaterialTheme.typography.labelMedium,
             color = cs.onSurfaceVariant,
+            modifier = Modifier.linkpointHeading(),
         )
-        ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+        ThemedFlowActionRow(
+            horizontalSpacing = 6.dp,
+            modifier = Modifier
+                .selectableGroup()
+                .testTag("persona_editor_ooc_style_group"),
+        ) {
             for (style in OocBracketStyle.entries) {
-                ThemedHudChip(
+                ThemedChip(
                     label = style.displayLabel,
                     selected = oocStyle == style,
+                    role = Role.RadioButton,
                     onClick = { oocStyle = style },
                 )
             }
         }
 
         validationError?.let { err ->
-            Text(
-                text = err,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.error,
-            )
+            if (err == nameError || err == titlerChannelError) {
+                // Field-level errorMessage is already rendered inline; expose an assertive
+                // live-region announcement synchronized to save attempts without duplicating text.
+                Box(
+                    modifier = Modifier
+                        .size(1.dp)
+                        .linkpointAssertiveAlert(announcement = err)
+                        .testTag("persona_editor_validation_error"),
+                )
+            } else {
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.error,
+                    modifier = Modifier
+                        .linkpointAssertiveAlert()
+                        .testTag("persona_editor_validation_error"),
+                )
+            }
         }
 
         ThemedFlowActionRow(
@@ -1040,6 +1109,8 @@ private fun PersonaEditorForm(
                 onClick = {
                     val cleanName = displayName.trim()
                     if (cleanName.isEmpty()) {
+                        nameError = nameRequiredMsg
+                        titlerChannelError = null
                         validationError = nameRequiredMsg
                         return@ThemedButton
                     }
@@ -1048,6 +1119,8 @@ private fun PersonaEditorForm(
                     val parsedChannel = if (trimmedChan.isNotEmpty() || trimmedCmd.isNotEmpty()) {
                         val parsed = trimmedChan.toIntOrNull()
                         if (parsed == null || parsed == 0) {
+                            nameError = null
+                            titlerChannelError = channelNonZeroMsg
                             validationError = channelNonZeroMsg
                             return@ThemedButton
                         }
@@ -1055,6 +1128,9 @@ private fun PersonaEditorForm(
                     } else {
                         null
                     }
+                    nameError = null
+                    titlerChannelError = null
+                    validationError = null
                     onSave(
                         RoleplayPersona(
                             id = initial?.id ?: UUID.randomUUID().toString(),
@@ -1141,6 +1217,7 @@ private fun PersonaPickerSelectorRow(
             text = sectionLabel,
             style = MaterialTheme.typography.labelMedium,
             color = cs.onSurfaceVariant,
+            modifier = Modifier.linkpointHeading(),
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1250,6 +1327,7 @@ private fun <T : Any> PersonaOptionPickerDialog(
             ThemedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
+                accessibilityLabel = stringResource(R.string.roleplay_persona_picker_search_hint),
                 placeholder = { Text(stringResource(R.string.roleplay_persona_picker_search_hint)) },
                 leadingIcon = {
                     Icon(
@@ -1285,6 +1363,7 @@ private fun <T : Any> PersonaOptionPickerDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 360.dp)
+                    .selectableGroup()
                     .testTag(listTestTag),
                 verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
             ) {

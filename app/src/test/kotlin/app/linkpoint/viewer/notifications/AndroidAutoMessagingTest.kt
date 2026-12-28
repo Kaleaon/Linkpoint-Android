@@ -31,8 +31,10 @@ import app.linkpoint.viewer.ViewerHost
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -49,8 +51,16 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 class AndroidAutoMessagingTest {
 
+    private val managedScopes = ArrayList<CoroutineScope>()
+
     private lateinit var context: Context
     private lateinit var notificationManager: NotificationManager
+
+    @After
+    fun tearDownManagedScopes() {
+        managedScopes.forEach { it.cancel() }
+        managedScopes.clear()
+    }
 
     @Before
     fun setUp() {
@@ -349,7 +359,7 @@ class AndroidAutoMessagingTest {
         var canShowNames = false
         var canSendIm = false
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { val _ = managedScopes.add(it) }
         val session = ViewerSession(UrlConnectionHttp(), scope)
         val manager = BackgroundNotificationManager(
             session = session,
@@ -559,6 +569,92 @@ class AndroidAutoMessagingTest {
     }
 
     @Test
+    fun shieldActivationCancelsStandalonePlaintextResultsAndRepostsTrackedConversation() {
+        var shieldActive = false
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = ViewerSession(UrlConnectionHttp(), scope)
+        val poster = AndroidBackgroundNotificationPoster(
+            context = context,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+            isChatBubblesEnabled = { false },
+            sdkIntProvider = { Build.VERSION_CODES.VANILLA_ICE_CREAM },
+            isPrivacyShieldActive = { shieldActive },
+        )
+        val manager = BackgroundNotificationManager(
+            session = session,
+            scope = scope,
+            appInForeground = MutableStateFlow(false),
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(true),
+            poster = poster,
+            ioDispatcher = Dispatchers.Unconfined,
+            isPrivacyShieldActive = { shieldActive },
+        )
+        val peer = UUID.randomUUID()
+        val request = DirectReplyRequest(
+            target = DirectReplyTarget.PrivateIm(peerId = peer, sessionId = peer, peerName = "Fixture Peer"),
+            replyText = "Fixture reply",
+            notificationId = 7300,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+        try {
+            poster.postDirectReplySent(request, "Fixture Self", 10_000L)
+            poster.postDirectReplyQueued(request.copy(notificationId = 7301), "Fixture Self", 10_001L, null)
+            poster.postDirectReplyDisconnected(request.copy(notificationId = 7302))
+            poster.postDirectReplyStaleSession(request.copy(notificationId = 7303))
+            poster.postDirectReplyBlocked(request.copy(notificationId = 7304))
+            val unrelatedId = 7305
+            val unrelated = NotificationCompat.Builder(context, BackgroundNotificationChannel.PRIVATE_IM.channelId)
+                .setSmallIcon(android.R.drawable.stat_notify_chat)
+                .setContentTitle("Unrelated fixture")
+                .build()
+            notificationManager.notify(unrelatedId, unrelated)
+            for (id in 7300..7305) {
+                assertNotNull("Fixture notification $id posted before Shield", shadowOf(notificationManager).getNotification(id))
+            }
+            assertTrue(manager.store.activeConversations().isEmpty())
+
+            // Existing activation returned early for the empty store and leaked these cards.
+            shieldActive = true
+            manager.onPrivacyShieldStateChanged(true)
+            for (id in 7300..7304) {
+                assertNull("Standalone unredacted direct result $id must be dismissed", shadowOf(notificationManager).getNotification(id))
+            }
+            assertNotNull(shadowOf(notificationManager).getNotification(unrelatedId))
+
+            // A live tracked card uses its normal redaction/repost path, never cancellation.
+            shieldActive = false
+            manager.onIncomingChatEntry(
+                ChatEntry(
+                    id = 1L,
+                    kind = ChatKind.IM,
+                    fromId = peer,
+                    fromName = "Fixture Peer",
+                    text = "Fixture incoming",
+                    sessionId = peer,
+                    timestampMs = 10_002L,
+                ),
+            )
+            val trackedId = manager.store.activeConversations().single().notificationId
+            poster.postDirectReplySent(request.copy(notificationId = trackedId), "Fixture Self", 10_003L)
+            shieldActive = true
+            manager.onPrivacyShieldStateChanged(true)
+            val reposted = shadowOf(notificationManager).getNotification(trackedId)
+            assertNotNull(reposted)
+            val repostedTitle = reposted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString().orEmpty()
+            assertTrue(repostedTitle.startsWith(context.getString(R.string.privacy_shield_redacted_chat_sender)))
+            assertFalse(repostedTitle.contains("Fixture"))
+            assertFalse(reposted.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString().orEmpty().contains("Fixture"))
+            assertNotNull(shadowOf(notificationManager).getNotification(unrelatedId))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun postDirectReplyDisconnectedAndStaleSessionRedactTitleAndApplyPrivateVisibilityUnderPrivacyShield() {
         val groupId = UUID.randomUUID()
         var shieldActive = false
@@ -651,7 +747,7 @@ class AndroidAutoMessagingTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { val _ = managedScopes.add(it) }
         val session = ViewerSession(UrlConnectionHttp(), scope)
         val manager = BackgroundNotificationManager(
             session = session,
@@ -859,11 +955,13 @@ class AndroidAutoMessagingTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun seedUnreadImCount(host: ViewerHost, sessionId: UUID, count: Int) {
-        val backingField = host.session.javaClass.getDeclaredField("unreadImCountsBacking").apply { isAccessible = true }
-        val backing = backingField.get(host.session) as MutableMap<UUID, Int>
+        val socialField = host.session.javaClass.getDeclaredField("socialState").apply { isAccessible = true }
+        val socialState = checkNotNull(socialField.get(host.session))
+        val backingField = socialState.javaClass.getDeclaredField("unreadImCountsBacking").apply { isAccessible = true }
+        val backing = backingField.get(socialState) as MutableMap<UUID, Int>
         backing[sessionId] = count
-        val flowField = host.session.javaClass.getDeclaredField("_unreadImCounts").apply { isAccessible = true }
-        val flow = flowField.get(host.session) as MutableStateFlow<Map<UUID, Int>>
+        val flowField = socialState.javaClass.getDeclaredField("_unreadImCounts").apply { isAccessible = true }
+        val flow = flowField.get(socialState) as MutableStateFlow<Map<UUID, Int>>
         flow.value = LinkedHashMap(backing)
     }
 }

@@ -20,6 +20,7 @@ import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.viewer.data.applyGraphicsSnapshot
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
 import kotlinx.coroutines.CancellationException
@@ -488,9 +489,9 @@ class ViewerHostMcpController(
             arguments = arguments,
             clientName = app.linkpoint.core.mcp.CommandPaletteRegistry.CLIENT_NAME,
         )
-        if (!result.isError && preSnapshot != null) {
+        if (!result.isError && undoable) {
             lastManualUndoSnapshot = preSnapshot
-            host.canUndoQuickRoutineStateFlow.value = true
+            host.canUndoQuickRoutineStateFlow.value = preSnapshot != null
         }
         return result
     }
@@ -532,13 +533,13 @@ class ViewerHostMcpController(
             routine = routine,
             scope = host.scope,
             onBeforeStart = {
-                if (!host.mcpPolicy.killSwitchEngaged.value) {
-                    val snapshot = captureUndoSnapshotSafely("startQuickRoutine:${routine.id}")
-                    if (snapshot != null) {
-                        lastManualUndoSnapshot = snapshot
-                        host.canUndoQuickRoutineStateFlow.value = true
-                    }
+                val snapshot = if (!host.mcpPolicy.killSwitchEngaged.value) {
+                    captureUndoSnapshotSafely("startQuickRoutine:${routine.id}")
+                } else {
+                    null
                 }
+                lastManualUndoSnapshot = snapshot
+                host.canUndoQuickRoutineStateFlow.value = snapshot != null
             },
         )
         if (!started) {
@@ -761,17 +762,17 @@ class ViewerHostMcpController(
         host.selectAoSet(snapshot.aoActiveSetId)
         host.setAoEnabled(snapshot.aoEnabled)
         if (snapshot.skyPreset.equals("Region", ignoreCase = true) && snapshot.skyActiveAssetId == null) {
-            host.useSharedEnvironment()
+            host.auroraWeather.useSharedEnvironment()
         } else {
-            host.setPhototoolsSkyPreset(
+            host.auroraWeather.setPhototoolsSkyPreset(
                 preset = snapshot.skyPreset,
                 azimuthDeg = snapshot.skyAzimuthDeg,
                 elevationDeg = snapshot.skyElevationDeg,
                 activeAssetId = snapshot.skyActiveAssetId,
             )
         }
-        host.updateWeatherSettings(snapshot.weather)
-        host.updateCinematicLook(snapshot.cinematicLook)
+        host.auroraWeather.updateWeatherSettings(snapshot.weather)
+        host.auroraWeather.updateCinematicLook(snapshot.cinematicLook)
         host.setPrivacyShieldManualEnabled(snapshot.privacyShieldManualEnabled)
     }
 
