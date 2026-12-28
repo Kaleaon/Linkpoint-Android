@@ -581,13 +581,16 @@ internal fun runGlesStoppedTrimDrain(
 /**
  * Pure-Kotlin coordinator for [GlesWorldRenderer.drainPendingTrim].
  *
- * Evicts GPU textures, sweeps inactive GPU geometry caches, releases direct native staging
- * buffers (particle, weather, terrain, and geometry scratch pools), and under
- * [MemoryTrimTier.AGGRESSIVE] releases offscreen bloom and shadow targets.
+ * Clears the retained draw cache before texture eviction under [MemoryTrimTier.AGGRESSIVE] or
+ * stopped/background trims (`!protectActiveFrame`), evicts GPU textures, sweeps inactive GPU
+ * geometry caches, releases direct native staging buffers (particle, weather, terrain, and
+ * geometry scratch pools), and under [MemoryTrimTier.AGGRESSIVE] releases offscreen bloom and
+ * shadow targets.
  */
 internal fun runGlesMemoryTrim(
     tier: MemoryTrimTier,
     protectActiveFrame: Boolean,
+    clearRetainedDrawCache: () -> Unit = {},
     trimTextures: (MemoryTrimTier, Boolean) -> Unit,
     clearSplitSpecularCache: () -> Unit = {},
     trimAndSweepGeometry: (Boolean) -> Unit,
@@ -603,6 +606,9 @@ internal fun runGlesMemoryTrim(
     refreshGpuMemoryStats: () -> Unit = {},
 ) {
     val aggressive = tier.isAggressive
+    if (aggressive || !protectActiveFrame) {
+        clearRetainedDrawCache()
+    }
     trimTextures(tier, protectActiveFrame)
     clearSplitSpecularCache()
     trimSplitSpecular(aggressive)
@@ -623,11 +629,13 @@ internal fun runGlesMemoryTrim(
 /**
  * Pure-Kotlin coordinator for [GlesWorldRenderer.evictInactiveCachesOnRegionChange].
  *
- * Sweeps inactive GPU geometry caches, clears sculpt face caches, evicts inactive GPU textures,
- * clears split-specular GPU caches, and releases particle, weather, and geometry scratch buffers
- * so native and video memory from the previous region are not retained across teleports.
+ * Clears the retained draw cache, sweeps inactive GPU geometry caches, clears sculpt face caches,
+ * evicts inactive GPU textures, clears split-specular GPU caches, and releases particle, weather,
+ * and geometry scratch buffers so native and video memory from the previous region are not
+ * retained across teleports.
  */
 internal fun runGlesRegionChangeCacheEviction(
+    clearRetainedDrawCache: () -> Unit = {},
     trimAndSweepGeometry: () -> Unit,
     clearSculptFaceCache: () -> Unit,
     evictInactiveTextures: () -> Unit,
@@ -636,6 +644,7 @@ internal fun runGlesRegionChangeCacheEviction(
     releaseWeatherBuffers: () -> Unit,
     releaseGeometryScratchBuffers: () -> Unit,
 ) {
+    clearRetainedDrawCache()
     trimAndSweepGeometry()
     clearSculptFaceCache()
     evictInactiveTextures()

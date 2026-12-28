@@ -404,4 +404,87 @@ class GlesLowMemoryTrimReclamationTest {
             regionEvents.indexOf("evictInactiveTextures") + 1 == regionEvents.indexOf("clearSplitSpecularCache"),
         )
     }
+
+    @Test
+    fun memoryTrimClearsRetainedDrawCacheBeforeTexturesOnAggressiveOrStoppedTrimsOnly() {
+        fun recordTrimEvents(
+            tier: MemoryTrimTier,
+            protectActiveFrame: Boolean,
+        ): List<String> {
+            val events = mutableListOf<String>()
+            runGlesMemoryTrim(
+                tier = tier,
+                protectActiveFrame = protectActiveFrame,
+                clearRetainedDrawCache = { events += "clearRetainedDrawCache" },
+                trimTextures = { _, _ -> events += "trimTextures" },
+                clearSplitSpecularCache = { events += "clearSplitSpecularCache" },
+                trimAndSweepGeometry = { events += "trimAndSweepGeometry" },
+                releaseParticleBuffers = { events += "releaseParticleBuffers" },
+                releaseWeatherBuffers = { events += "releaseWeatherBuffers" },
+                releaseTerrainStagingBuffers = { events += "releaseTerrainStagingBuffers" },
+                releaseGeometryScratchBuffers = { events += "releaseGeometryScratchBuffers" },
+                clearSculptFaceCache = { events += "clearSculptFaceCache" },
+                releasePostTargets = { events += "releasePostTargets" },
+                releaseShadowTargets = { events += "releaseShadowTargets" },
+            )
+            return events
+        }
+
+        // Aggressive foreground, aggressive stopped, and non-aggressive stopped trims must clear
+        // retainedDrawCache strictly before trimTextures.
+        for ((tier, protect) in listOf(
+            MemoryTrimTier.AGGRESSIVE to false,
+            MemoryTrimTier.AGGRESSIVE to true,
+            MemoryTrimTier.NORMAL to false,
+            MemoryTrimTier.MODERATE to false,
+        )) {
+            val events = recordTrimEvents(tier, protect)
+            val clearIdx = events.indexOf("clearRetainedDrawCache")
+            val trimIdx = events.indexOf("trimTextures")
+            assertTrue(
+                "Expected clearRetainedDrawCache for tier=$tier protectActiveFrame=$protect",
+                clearIdx >= 0,
+            )
+            assertTrue(
+                "clearRetainedDrawCache must run before trimTextures for tier=$tier protectActiveFrame=$protect",
+                clearIdx < trimIdx,
+            )
+        }
+
+        // Foreground MODERATE and NORMAL trims keep retainedDrawCache warm for active-frame reuse.
+        for (tier in listOf(MemoryTrimTier.MODERATE, MemoryTrimTier.NORMAL)) {
+            val events = recordTrimEvents(tier, protectActiveFrame = true)
+            assertFalse(
+                "Foreground $tier trim must skip clearRetainedDrawCache",
+                "clearRetainedDrawCache" in events,
+            )
+        }
+    }
+
+    @Test
+    fun regionChangeCacheEvictionClearsRetainedDrawCacheBeforeTextureAndSpecularEviction() {
+        val events = mutableListOf<String>()
+        runGlesRegionChangeCacheEviction(
+            clearRetainedDrawCache = { events += "clearRetainedDrawCache" },
+            trimAndSweepGeometry = { events += "trimAndSweepGeometry" },
+            clearSculptFaceCache = { events += "clearSculptFaceCache" },
+            evictInactiveTextures = { events += "evictInactiveTextures" },
+            clearSplitSpecularCache = { events += "clearSplitSpecularCache" },
+            releaseParticleBuffers = { events += "releaseParticleBuffers" },
+            releaseWeatherBuffers = { events += "releaseWeatherBuffers" },
+            releaseGeometryScratchBuffers = { events += "releaseGeometryScratchBuffers" },
+        )
+        val clearIdx = events.indexOf("clearRetainedDrawCache")
+        val textureIdx = events.indexOf("evictInactiveTextures")
+        val specularIdx = events.indexOf("clearSplitSpecularCache")
+        assertTrue("Expected clearRetainedDrawCache in region-change eviction", clearIdx >= 0)
+        assertTrue(
+            "clearRetainedDrawCache must run before evictInactiveTextures",
+            clearIdx < textureIdx,
+        )
+        assertTrue(
+            "clearRetainedDrawCache must run before clearSplitSpecularCache",
+            clearIdx < specularIdx,
+        )
+    }
 }

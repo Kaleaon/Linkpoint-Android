@@ -1118,6 +1118,7 @@ class GlesWorldRenderer(
         pssSampler.stop()
         displayPowerMonitor.stop()
         Choreographer.getInstance().removeFrameCallback(this)
+        clearRetainedDrawCacheState()
         trimDispatcher.onStopped()
     }
 
@@ -1467,7 +1468,11 @@ class GlesWorldRenderer(
                 if (tierResult.shadowsDirty || tierResult.postProcessingDirty || tierResult.budgetTierChanged || effectiveArcChanged) {
                     forceSync = true
                 }
-                retainedDrawCache.invalidate()
+                if (tier == DeviceTier.CONSTRAINED) {
+                    clearRetainedDrawCacheState()
+                } else {
+                    retainedDrawCache.invalidate()
+                }
             },
             applyGlCleanup = { tier ->
                 val hadAllocatedConstrainedTargets = tier == DeviceTier.CONSTRAINED && hasAllocatedOffscreenPostTargets()

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
@@ -10,9 +11,14 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
+import app.linkpoint.viewer.world.gles.GlesEglStatus
 import app.linkpoint.viewer.world.gles.GlesPendingTextureIndex
+import app.linkpoint.viewer.world.gles.GlesTexture
+import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
 import app.linkpoint.viewer.world.gles.rebindOrClearDrawItemsTexture
+import app.linkpoint.viewer.world.gles.runGlesDeviceTierSwitch
+import app.linkpoint.viewer.world.gles.runGlesMemoryTrim
 import app.linkpoint.viewer.world.gles.spliceObjectItemsInScratch
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
@@ -1561,6 +1567,344 @@ class RetainedGlesDrawCacheLifecycleTest {
         assertEquals(1, lastObservedVersion)
         assertEquals(2L, cache.rebuildCount)
         assertFalse(cache.isDirty)
+    }
+
+    private data class TextureEvictionHarness(
+        val scope: CoroutineScope,
+        val pool: SharedRenderResourcePool,
+        val cache: GlesTextureCache,
+        val deletedGlIds: MutableList<Int>,
+    ) {
+        fun close() {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    private fun createTextureEvictionHarness(): TextureEvictionHarness {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val pool = SharedRenderResourcePool()
+        val fetcher = TextureFetcher(dummyHttp, scope, { null })
+        val nextGlId = AtomicInteger(100)
+        val deletedGlIds = ArrayList<Int>()
+        val cache = GlesTextureCache(
+            fetcher = fetcher,
+            isEs3 = true,
+            sharedPool = pool,
+            uploadOverride = { _, data ->
+                GlesTexture(
+                    glId = nextGlId.getAndIncrement(),
+                    hasAlpha = data.hasAlpha,
+                    width = data.width,
+                    height = data.height,
+                    isFullyTransparent = data.isFullyTransparent,
+                    isPreviewMip = data.isPreviewMip,
+                    targetMaxDimension = data.targetMaxDimension,
+                )
+            },
+            deleteOverride = { glId ->
+                val _ = deletedGlIds.add(glId)
+            },
+            clockNs = { 1_000_000L },
+        )
+        return TextureEvictionHarness(scope, pool, cache, deletedGlIds)
+    }
+
+    private fun populateReferencedDrawCache(
+        drawCache: RetainedGlesDrawCache<String>,
+        opaqueTextureUuid: UUID,
+        opaqueTextureGlId: Int,
+        transparentTextureUuid: UUID,
+        transparentTextureGlId: Int,
+    ) {
+        val _ = drawCache.getOrRebuild(
+            sceneVersion = 1L,
+            glowOn = true,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            hasPendingTextures = false,
+        ) {
+            listOf(
+                GlesDrawItem(
+                    localId = 10L,
+                    mesh = "opaque_mesh",
+                    modelMatrix = identity,
+                    textureGlId = opaqueTextureGlId,
+                    diffuseTextureId = opaqueTextureUuid,
+                    colorR = 1f,
+                    colorG = 1f,
+                    colorB = 1f,
+                    colorA = 1f,
+                    isTransparent = false,
+                ),
+                GlesDrawItem(
+                    localId = 20L,
+                    mesh = "transparent_mesh",
+                    modelMatrix = identity,
+                    textureGlId = transparentTextureGlId,
+                    diffuseTextureId = transparentTextureUuid,
+                    colorR = 1f,
+                    colorG = 1f,
+                    colorB = 1f,
+                    colorA = 0.5f,
+                    isTransparent = true,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun stoppedAggressiveTrimAfterClearPerformsZeroDestroyScansAndZeroBatchRefreshes() {
+        val harness = createTextureEvictionHarness()
+        try {
+            val opaqueUuid = UUID.randomUUID()
+            val transparentUuid = UUID.randomUUID()
+            val pendingUuid = UUID.randomUUID()
+            harness.pool.putTexture(opaqueUuid, sampleRgbaTexture(32))
+            harness.pool.putTexture(transparentUuid, sampleRgbaTexture(32))
+
+            val drawCache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+            val pendingTextureIndex = GlesPendingTextureIndex()
+            var destroyCallbackCalls = 0
+            harness.cache.onBeforeDestroyTexture = { _, oldGlId, replacementGlId ->
+                destroyCallbackCalls++
+                drawCache.onBeforeDestroyTexture(oldGlId, replacementGlId, WHITE_TEX)
+            }
+
+            harness.cache.beginFrame()
+            val opaqueTex = requireNotNull(harness.cache.get(opaqueUuid))
+            val transparentTex = requireNotNull(harness.cache.get(transparentUuid))
+            populateReferencedDrawCache(drawCache, opaqueUuid, opaqueTex.glId, transparentUuid, transparentTex.glId)
+            pendingTextureIndex.record(pendingUuid, localId = 99L)
+
+            assertTrue(drawCache.isTextureReferenced(opaqueTex.glId))
+            assertTrue(drawCache.isTextureReferenced(transparentTex.glId))
+            assertTrue(drawCache.isTextureUuidReferenced(opaqueUuid))
+            assertTrue(drawCache.isTextureUuidReferenced(transparentUuid))
+            assertTrue(pendingTextureIndex.isNotEmpty)
+
+            runGlesMemoryTrim(
+                tier = MemoryTrimTier.AGGRESSIVE,
+                protectActiveFrame = false,
+                clearRetainedDrawCache = {
+                    drawCache.clear()
+                    pendingTextureIndex.clear()
+                },
+                trimTextures = { tier, protect ->
+                    harness.cache.trimMemory(tier, protectActiveFrame = protect)
+                },
+                trimAndSweepGeometry = {},
+                releaseParticleBuffers = {},
+                releaseWeatherBuffers = {},
+                releaseTerrainStagingBuffers = {},
+                releaseGeometryScratchBuffers = {},
+                clearSculptFaceCache = {},
+                releasePostTargets = {},
+                releaseShadowTargets = {},
+            )
+
+            assertTrue("Stopped aggressive trim must evict opaque texture", opaqueTex.glId in harness.deletedGlIds)
+            assertTrue("Stopped aggressive trim must evict transparent texture", transparentTex.glId in harness.deletedGlIds)
+            assertTrue("Texture destroy callback must still be invoked for evicted handles", destroyCallbackCalls >= 2)
+            assertEquals(
+                "Cleared retainedDrawCache must perform zero list scans during texture eviction",
+                0L,
+                drawCache.textureDestroyScanCount,
+            )
+            assertEquals(
+                "Cleared retainedDrawCache must perform zero opaque-batch refreshes during texture eviction",
+                0L,
+                drawCache.opaqueBatchRefreshCount,
+            )
+            assertFalse(drawCache.isTextureReferenced(opaqueTex.glId))
+            assertFalse(drawCache.isTextureReferenced(transparentTex.glId))
+            assertFalse(drawCache.isTextureUuidReferenced(opaqueUuid))
+            assertFalse(drawCache.isTextureUuidReferenced(transparentUuid))
+            assertFalse(pendingTextureIndex.isNotEmpty)
+            assertEquals(0, pendingTextureIndex.trackedTextureCount)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun staleRetainedDrawCacheScansListsAndRefreshesBatchesWhenNotClearedBeforeEviction() {
+        val harness = createTextureEvictionHarness()
+        try {
+            val opaqueUuid = UUID.randomUUID()
+            val transparentUuid = UUID.randomUUID()
+            harness.pool.putTexture(opaqueUuid, sampleRgbaTexture(32))
+            harness.pool.putTexture(transparentUuid, sampleRgbaTexture(32))
+
+            val drawCache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+            harness.cache.onBeforeDestroyTexture = { _, oldGlId, replacementGlId ->
+                drawCache.onBeforeDestroyTexture(oldGlId, replacementGlId, WHITE_TEX)
+            }
+
+            harness.cache.beginFrame()
+            val opaqueTex = requireNotNull(harness.cache.get(opaqueUuid))
+            val transparentTex = requireNotNull(harness.cache.get(transparentUuid))
+            populateReferencedDrawCache(drawCache, opaqueUuid, opaqueTex.glId, transparentUuid, transparentTex.glId)
+
+            // Evicting without clearing first triggers linear scans and opaque batch refreshes.
+            harness.cache.trimMemory(MemoryTrimTier.AGGRESSIVE, protectActiveFrame = false)
+
+            assertEquals(2L, drawCache.textureDestroyScanCount)
+            assertEquals(1L, drawCache.opaqueBatchRefreshCount)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun gpuTextureFlushAfterClearPerformsZeroDestroyScansAndZeroBatchRefreshes() {
+        val harness = createTextureEvictionHarness()
+        try {
+            val opaqueUuid = UUID.randomUUID()
+            val transparentUuid = UUID.randomUUID()
+            harness.pool.putTexture(opaqueUuid, sampleRgbaTexture(32))
+            harness.pool.putTexture(transparentUuid, sampleRgbaTexture(32))
+
+            val drawCache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+            val pendingTextureIndex = GlesPendingTextureIndex()
+            harness.cache.onBeforeDestroyTexture = { _, oldGlId, replacementGlId ->
+                drawCache.onBeforeDestroyTexture(oldGlId, replacementGlId, WHITE_TEX)
+            }
+
+            harness.cache.beginFrame()
+            val opaqueTex = requireNotNull(harness.cache.get(opaqueUuid))
+            val transparentTex = requireNotNull(harness.cache.get(transparentUuid))
+            populateReferencedDrawCache(drawCache, opaqueUuid, opaqueTex.glId, transparentUuid, transparentTex.glId)
+            pendingTextureIndex.record(opaqueUuid, localId = 10L)
+
+            drawCache.clear()
+            pendingTextureIndex.clear()
+            harness.cache.flushCachedTextures()
+
+            assertTrue(opaqueTex.glId in harness.deletedGlIds)
+            assertTrue(transparentTex.glId in harness.deletedGlIds)
+            assertEquals(0L, drawCache.textureDestroyScanCount)
+            assertEquals(0L, drawCache.opaqueBatchRefreshCount)
+            assertFalse(pendingTextureIndex.isNotEmpty)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun foregroundModerateAndNormalTrimsKeepRetainedDrawCacheReuseHitsIntact() {
+        val harness = createTextureEvictionHarness()
+        try {
+            val opaqueUuid = UUID.randomUUID()
+            val transparentUuid = UUID.randomUUID()
+            harness.pool.putTexture(opaqueUuid, sampleRgbaTexture(32))
+            harness.pool.putTexture(transparentUuid, sampleRgbaTexture(32))
+            harness.cache.collectActiveTextureIds = { setOf(opaqueUuid, transparentUuid) }
+
+            val drawCache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+            harness.cache.onBeforeDestroyTexture = { _, oldGlId, replacementGlId ->
+                drawCache.onBeforeDestroyTexture(oldGlId, replacementGlId, WHITE_TEX)
+            }
+
+            harness.cache.beginFrame()
+            val opaqueTex = requireNotNull(harness.cache.get(opaqueUuid))
+            val transparentTex = requireNotNull(harness.cache.get(transparentUuid))
+            populateReferencedDrawCache(drawCache, opaqueUuid, opaqueTex.glId, transparentUuid, transparentTex.glId)
+            assertEquals(1L, drawCache.rebuildCount)
+
+            var clearCalls = 0
+            for (tier in listOf(MemoryTrimTier.MODERATE, MemoryTrimTier.NORMAL)) {
+                runGlesMemoryTrim(
+                    tier = tier,
+                    protectActiveFrame = true,
+                    clearRetainedDrawCache = {
+                        clearCalls++
+                        drawCache.clear()
+                    },
+                    trimTextures = { t, protect ->
+                        harness.cache.trimMemory(t, protectActiveFrame = protect)
+                    },
+                    trimAndSweepGeometry = {},
+                    releaseParticleBuffers = {},
+                    releaseWeatherBuffers = {},
+                    releaseTerrainStagingBuffers = {},
+                    releaseGeometryScratchBuffers = {},
+                    clearSculptFaceCache = {},
+                    releasePostTargets = {},
+                    releaseShadowTargets = {},
+                )
+            }
+
+            assertEquals("Foreground MODERATE/NORMAL trims must not clear retainedDrawCache", 0, clearCalls)
+            assertFalse("Protected active textures must keep retainedDrawCache clean", drawCache.isDirty)
+
+            val reused = drawCache.getOrRebuild(
+                sceneVersion = 1L,
+                glowOn = true,
+                camX = 0f,
+                camY = 0f,
+                camZ = 0f,
+                hasPendingTextures = false,
+            ) {
+                error("Foreground MODERATE/NORMAL trim must preserve active-frame reuse hits")
+            }
+            assertEquals(1L, drawCache.rebuildCount)
+            assertEquals(1L, drawCache.reuseHits)
+            assertEquals(opaqueTex.glId, reused.opaque.single().textureGlId)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun constrainedDeviceTierDowngradeClearsRetainedDrawCacheBeforeTextureEviction() {
+        val harness = createTextureEvictionHarness()
+        try {
+            val opaqueUuid = UUID.randomUUID()
+            val transparentUuid = UUID.randomUUID()
+            harness.pool.putTexture(opaqueUuid, sampleRgbaTexture(32))
+            harness.pool.putTexture(transparentUuid, sampleRgbaTexture(32))
+
+            val drawCache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+            val pendingTextureIndex = GlesPendingTextureIndex()
+            harness.cache.onBeforeDestroyTexture = { _, oldGlId, replacementGlId ->
+                drawCache.onBeforeDestroyTexture(oldGlId, replacementGlId, WHITE_TEX)
+            }
+
+            harness.cache.beginFrame()
+            val opaqueTex = requireNotNull(harness.cache.get(opaqueUuid))
+            val transparentTex = requireNotNull(harness.cache.get(transparentUuid))
+            populateReferencedDrawCache(drawCache, opaqueUuid, opaqueTex.glId, transparentUuid, transparentTex.glId)
+            pendingTextureIndex.record(opaqueUuid, localId = 10L)
+
+            val _ = runGlesDeviceTierSwitch(
+                nextTier = DeviceTier.CONSTRAINED,
+                glInitialized = true,
+                makeCurrentStatus = { GlesEglStatus.OK },
+                applyNonGlState = { tier ->
+                    if (tier == DeviceTier.CONSTRAINED) {
+                        drawCache.clear()
+                        pendingTextureIndex.clear()
+                    } else {
+                        drawCache.invalidate()
+                    }
+                },
+                applyGlCleanup = { _ ->
+                    harness.cache.trimMemory(MemoryTrimTier.AGGRESSIVE, protectActiveFrame = false)
+                },
+                onContextLost = { error("Unexpected context loss") },
+                requeueTier = { error("Unexpected requeue") },
+            )
+
+            assertTrue(opaqueTex.glId in harness.deletedGlIds)
+            assertTrue(transparentTex.glId in harness.deletedGlIds)
+            assertEquals(0L, drawCache.textureDestroyScanCount)
+            assertEquals(0L, drawCache.opaqueBatchRefreshCount)
+            assertFalse(pendingTextureIndex.isNotEmpty)
+        } finally {
+            harness.close()
+        }
     }
 
     private data class FakeGlesTex(

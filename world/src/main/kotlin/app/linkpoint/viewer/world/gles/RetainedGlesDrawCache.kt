@@ -52,6 +52,10 @@ class RetainedGlesDrawCache<T>(
         private set
     var objectPatchCount: Long = 0L
         private set
+    internal var textureDestroyScanCount: Long = 0L
+        private set
+    internal var opaqueBatchRefreshCount: Long = 0L
+        private set
 
     internal val isDirty: Boolean
         get() = invalidationEpoch.get() != lastBuiltEpoch
@@ -100,6 +104,7 @@ class RetainedGlesDrawCache<T>(
         val replacement = replacementGlId?.takeIf { it != 0 }
         if (replacement == oldGlId) return
 
+        textureDestroyScanCount++
         var matched = false
         cachedOpaque?.let { opaque ->
             if (rebindOrClearDrawItemsTexture(opaque, oldGlId, replacement, whiteTextureId, replacementFlipY, replacementIsSrgb)) {
@@ -488,6 +493,7 @@ class RetainedGlesDrawCache<T>(
     private fun refreshOpaqueBatchesInPlace(opaque: List<GlesDrawItem<T>>) {
         val batches = cachedOpaqueBatches
         if (batches != null) {
+            opaqueBatchRefreshCount++
             batches.clear()
             val _ = batches.addAll(GlesDrawListPlanner.planOpaqueInstanceBatches(opaque))
         }
