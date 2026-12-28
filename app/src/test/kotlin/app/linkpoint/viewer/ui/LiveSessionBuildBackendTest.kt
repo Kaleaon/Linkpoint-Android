@@ -24,6 +24,7 @@ import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SculptInfo
@@ -161,6 +162,7 @@ class LiveSessionBuildBackendTest {
                 ),
             )
             assertFalse(backend.updateObjectClickAction(101L, clickAction = 0, onError = recordError))
+            assertFalse(backend.updateObjectMaterial(101L, material = PhysicalMaterial.STONE, onError = recordError))
             assertFalse(backend.updateObjectSale(101L, saleType = 1, salePrice = 10, onError = recordError))
             assertFalse(backend.renameObject(101L, "Test", "Desc", recordError))
             assertFalse(
@@ -196,7 +198,7 @@ class LiveSessionBuildBackendTest {
                 ),
             )
 
-            assertEquals(36, errors.size)
+            assertEquals(37, errors.size)
             assertTrue(
                 "Expected every error to match disconnectedMessage, got: $errors",
                 errors.all { it == disconnectedMsg },
@@ -355,7 +357,10 @@ class LiveSessionBuildBackendTest {
                 ),
             )
 
-            val backend = LiveSessionBuildBackend(session = session)
+            val backend = LiveSessionBuildBackend(
+                session = session,
+                taskPermissionError = { "Localized permission failure" },
+            )
             val errors = mutableListOf<String>()
             val recordError: (String) -> Unit = { errors += it }
             val inventoryItem = InventoryItem(
@@ -377,7 +382,7 @@ class LiveSessionBuildBackendTest {
             assertEquals(5, errors.size)
             assertTrue(
                 "Expected non-blank permission error messages, got: $errors",
-                errors.all { it.isNotBlank() && it != backend.disconnectedMessage },
+                errors.all { it == "Localized permission failure" },
             )
             assertTrue(pendingPacketBytes(circuit).isEmpty())
         } finally {

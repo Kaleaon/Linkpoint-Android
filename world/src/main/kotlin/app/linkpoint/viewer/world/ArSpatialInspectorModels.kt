@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PrimParams
@@ -28,6 +29,18 @@ enum class ArSpatialMeshLod(
     MEDIUM("medium_lod"),
     LOW("low_lod"),
     LOWEST("lowest_lod"),
+    ;
+
+    companion object {
+        /** Default initial mesh LOD for [deviceTier], keeping constrained devices on [MEDIUM]. */
+        fun defaultForTier(deviceTier: DeviceTier): ArSpatialMeshLod = when (deviceTier) {
+            DeviceTier.CONSTRAINED -> MEDIUM
+
+            DeviceTier.STANDARD,
+            DeviceTier.HIGH_END,
+            -> HIGH
+        }
+    }
 }
 
 /** Reason why the AR Spatial Inspector fell back to the interactive 3D orbit studio viewport. */
@@ -423,6 +436,7 @@ object ArSpatialInspectorReducer {
     fun initial(
         subject: ArSpatialInspectorSubject,
         defaultScalePreset: ArSpatialScalePreset = ArSpatialScalePreset.TABLETOP,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): ArSpatialInspectorState {
         val autoFit = ArCoreCoordinateBridge.computeTabletopAutoFitScale(subject.boundsSizeMeters)
         val startScale = when (defaultScalePreset) {
@@ -433,7 +447,7 @@ object ArSpatialInspectorReducer {
             scalePreset = defaultScalePreset,
             tabletopAutoFitScale = autoFit,
             currentScale = startScale,
-            selectedLod = ArSpatialMeshLod.HIGH,
+            selectedLod = ArSpatialMeshLod.defaultForTier(deviceTier),
             liveLightMatchEnabled = true,
             showBoundsOverlay = true,
             isArMode = false,

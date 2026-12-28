@@ -14,12 +14,17 @@ import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.world.gles.GlesAvatarSyncCoordinator
 import app.linkpoint.viewer.world.gles.GlesDrawnObject
 import app.linkpoint.viewer.world.gles.GlesMeshBuffer
+import app.linkpoint.viewer.world.shared.FilamentVertexLayout
+import app.linkpoint.viewer.world.shared.PackedFilamentMeshFace
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
+import app.linkpoint.viewer.world.shared.VertexCacheOptimizer
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteOrder
 import java.util.UUID
 import kotlin.math.sqrt
 
@@ -364,6 +369,114 @@ class AvatarVertexMorphSyncTest {
             riggedVertexUploadCalls,
         )
         assertEquals(ClassicVertexMorphWeights.NEUTRAL == drawnObj.appliedVertexMorphs, false)
+    }
+
+    @Test
+    fun gpuSkinnedAvatarBodyPackingWithoutVertexFetchRemapPreservesMorphTargetAlignment() {
+        val compacted = AvatarBodyMesh.COMPACTED_MESH
+        val morphTable = AvatarBodyMesh.MORPH_TARGETS
+        val maxIdx = (compacted.boneCount - 1).coerceIn(0, SharedBoneStagingBuffer.MAX_GPU_BONES)
+        val layout = Geometry.selectConsolidatedVertexLayout(compacted.faces)
+
+        val packedPreservedFaces = compacted.faces.map { face ->
+            Geometry.packRiggedFace(
+                f = face,
+                maxBoneIndex = maxIdx,
+                vertexLayout = layout,
+                optimizeCache = true,
+                remapVertexFetch = false,
+            )
+        }
+
+        fun readPackedPositions(packed: PackedFilamentMeshFace): FloatArray {
+            val out = FloatArray(packed.vertexCount * 3)
+            val buf = packed.vertexBuffer.duplicate().order(ByteOrder.nativeOrder())
+            val stride = packed.vertexLayout.strideBytes
+            for (v in 0 until packed.vertexCount) {
+                val base = v * stride
+                if (packed.vertexLayout == FilamentVertexLayout.COMPACT_HALF) {
+                    out[v * 3] = decodeHalfBitsToFloat(buf.getShort(base))
+                    out[v * 3 + 1] = decodeHalfBitsToFloat(buf.getShort(base + 2))
+                    out[v * 3 + 2] = decodeHalfBitsToFloat(buf.getShort(base + 4))
+                } else {
+                    out[v * 3] = buf.getFloat(base)
+                    out[v * 3 + 1] = buf.getFloat(base + 4)
+                    out[v * 3 + 2] = buf.getFloat(base + 8)
+                }
+            }
+            return out
+        }
+
+        fun readPackedIndices(packed: PackedFilamentMeshFace): IntArray {
+            val ib = packed.indexBuffer.duplicate().order(ByteOrder.nativeOrder())
+            return if (packed.useUintIndices) {
+                IntArray(packed.indexCount) { ib.int }
+            } else {
+                IntArray(packed.indexCount) { ib.short.toInt() and 0xFFFF }
+            }
+        }
+
+        // 1. Every avatar face keeps original vertex order and valid cache-optimized triangle indices.
+        for (faceIdx in compacted.faces.indices) {
+            val originalFace = compacted.faces[faceIdx]
+            val packed = packedPreservedFaces[faceIdx]
+            assertEquals(originalFace.vertexCount, packed.vertexCount)
+            assertEquals(originalFace.indices.size, packed.indexCount)
+            val packedPositions = readPackedPositions(packed)
+            val maxPosErr = maxDelta(originalFace.positions, packedPositions)
+            assertTrue(
+                "Avatar face $faceIdx packed with remapVertexFetch=false must keep original vertex order (err=$maxPosErr)",
+                maxPosErr < 2e-3f,
+            )
+            val packedIndices = readPackedIndices(packed)
+            val expectedForsythIndices = VertexCacheOptimizer.optimizeTriangleOrder(
+                originalFace.indices,
+                originalFace.vertexCount,
+            )
+            assertArrayEquals(
+                "Avatar face $faceIdx must retain Forsyth triangle cache reordering when remapVertexFetch=false",
+                expectedForsythIndices,
+                packedIndices,
+            )
+        }
+
+        // 2. Adding AvatarBodyMesh.MORPH_TARGETS deltas to packed vertices matches CPU-morphed positions 1:1.
+        val morphChecks = listOf(
+            Triple(AvatarBodyMesh.FACE_HEAD_LOWER, ClassicVertexMorphWeights.TARGET_CHIN_CLEFT, ClassicVertexMorphWeights(chinCleft = 1f)),
+            Triple(AvatarBodyMesh.FACE_HEAD_UPPER, ClassicVertexMorphWeights.TARGET_EAR_ANGLE, ClassicVertexMorphWeights(earAngle = 1f)),
+            Triple(AvatarBodyMesh.FACE_EYES, ClassicVertexMorphWeights.TARGET_EYE_POP, ClassicVertexMorphWeights(eyePop = 1f)),
+        )
+        for ((faceIdx, targetIdx, unitWeights) in morphChecks) {
+            val expectedMorphed = AvatarBodyMesh.bindFacesFor(unitWeights)[faceIdx]
+            val targetData = morphTable.targets.first { it.targetIndex == targetIdx }
+            val faceVertOffset = morphTable.faceVertexOffsets[faceIdx]
+            val basePositions = readPackedPositions(packedPreservedFaces[faceIdx])
+            val appliedMorphed = FloatArray(basePositions.size) { k ->
+                basePositions[k] + targetData.positionDeltas[faceVertOffset * 3 + k]
+            }
+            val err = maxDelta(expectedMorphed.positions, appliedMorphed)
+            assertTrue(
+                "Morph target $targetIdx on face $faceIdx must align 1:1 with packed vertices (err=$err)",
+                err < 2e-3f,
+            )
+        }
+
+        // 3. Contrast: enabling vertex-fetch remapping permutes morphable avatar face vertices and breaks alignment.
+        val remappedHeadLower = Geometry.packRiggedFace(
+            f = compacted.faces[AvatarBodyMesh.FACE_HEAD_LOWER],
+            maxBoneIndex = maxIdx,
+            vertexLayout = layout,
+            optimizeCache = true,
+            remapVertexFetch = true,
+        )
+        val remappedMismatch = maxDelta(
+            compacted.faces[AvatarBodyMesh.FACE_HEAD_LOWER].positions,
+            readPackedPositions(remappedHeadLower),
+        )
+        assertTrue(
+            "Vertex-fetch remapping permutes FACE_HEAD_LOWER vertices, justifying remapVertexFetch=false (err=$remappedMismatch)",
+            remappedMismatch > 0.01f,
+        )
     }
 
     private fun maxDelta(a: FloatArray, b: FloatArray): Float {

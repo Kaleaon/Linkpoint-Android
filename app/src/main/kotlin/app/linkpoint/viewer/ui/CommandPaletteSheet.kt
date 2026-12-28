@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,9 +57,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -83,9 +85,11 @@ import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.viewer.QuickRoutineStartResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
@@ -97,9 +101,13 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -187,6 +195,7 @@ internal fun WorldCommandPaletteSheet(
         },
         paneTitleText = stringResource(R.string.world_command_palette_title),
         sheetState = sheetState,
+        compactHeightScrollAdaptive = false,
         playTransitionSound = playTransitionSound,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = modifier.testTag("command_palette_sheet"),
@@ -465,8 +474,8 @@ internal fun CommandPaletteSheetContent(
                         throw e
                     } catch (e: Exception) {
                         performHaptic(HapticEffect.REJECT)
-                        val detail = e.message?.takeIf { it.isNotBlank() }
-                        val message = if (detail != null) {
+                        val detail = e.toUserFacingError(context)
+                        val message = if (detail != context.getString(R.string.core_error_generic)) {
                             context.getString(R.string.world_command_palette_tool_failed_detail, entry.title, detail)
                         } else {
                             context.getString(R.string.world_command_palette_tool_failed, entry.title)
@@ -595,7 +604,6 @@ internal fun CommandPaletteSheetContent(
             CommandPaletteCategoryRow(
                 selected = selectedCategory,
                 onSelect = { cat ->
-                    performHaptic(HapticEffect.CHIP_TAP)
                     selectedCategory = cat
                     selectedEntryId = null
                 },
@@ -922,6 +930,16 @@ internal fun CommandPaletteSheetContent(
     )
 }
 
+internal fun resolveCommandPaletteSearchBarBorder(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isListening: Boolean,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
+    null
+} else {
+    look.borderStroke(color = if (isListening) colorScheme.primary else colorScheme.outlineVariant)
+}
+
 @Composable
 private fun CommandPaletteSearchBar(
     query: String,
@@ -964,6 +982,7 @@ private fun CommandPaletteSearchBar(
     }
 
     val searchPlaceholder = stringResource(R.string.world_command_palette_search_placeholder)
+    val tonalListening = isListening && look.look.card == CardStyle.TONAL && !look.highContrast
     LinkpointInlineTextField(
         value = query,
         onValueChange = onQueryChange,
@@ -974,8 +993,11 @@ private fun CommandPaletteSearchBar(
         textStyle = MaterialTheme.typography.bodyMedium,
         imeAction = ImeAction.Go,
         onSubmit = onSubmit,
-        border = look.borderStroke(
-            color = if (isListening) cs.primary else cs.outlineVariant,
+        containerColor = if (tonalListening) cs.secondaryContainer else null,
+        border = resolveCommandPaletteSearchBarBorder(
+            look = look,
+            colorScheme = cs,
+            isListening = isListening,
         ),
         contentPadding = PaddingValues(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 4.dp),
         minHeight = 52.dp,
@@ -1012,7 +1034,11 @@ private fun CommandPaletteSearchBar(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(look.buttonShape)
-                        .audioClickable(role = Role.Button, onClick = onVoiceClick)
+                        .audioClickable(
+                            role = Role.Button,
+                            sound = if (isListening) UiInteractionSound.TOGGLE_OFF else null,
+                            onClick = onVoiceClick,
+                        )
                         .semantics {
                             contentDescription = voiceCd
                             stateDescription = voiceStateDesc
@@ -1054,47 +1080,25 @@ private fun CommandPaletteCategoryRow(
     selected: CommandPaletteCategory,
     onSelect: (CommandPaletteCategory) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val density = look.densityTokens
-    LinkpointHorizontalScrollStrip(
-        modifier = Modifier.fillMaxWidth().selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        for (cat in CommandPaletteCategory.entries) {
-            val isSelected = cat == selected
-            val label = stringResource(categoryLabelRes(cat))
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clip(look.chipShape)
-                    .linkpointBringIntoViewOnFocus()
-                    .audioClickable(role = Role.Tab) { onSelect(cat) }
-                    .semantics {
-                        this.selected = isSelected
-                    }
-                    .testTag("command_palette_category_${cat.name.lowercase()}"),
-            ) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    shape = look.chipShape,
-                    containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainer,
-                    border = look.borderStroke(
-                        color = if (isSelected) cs.primary else cs.outlineVariant,
-                    ),
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                    )
-                }
-            }
-        }
+    val options = CommandPaletteCategory.entries.map { cat ->
+        ThemedSegmentedOption(
+            value = cat,
+            label = stringResource(categoryLabelRes(cat)),
+            testTag = "command_palette_category_${cat.name.lowercase()}",
+        )
     }
+    ThemedSegmentedSelector(
+        options = options,
+        selectedValue = selected,
+        onSelect = onSelect,
+        modifier = Modifier.fillMaxWidth(),
+        role = Role.Tab,
+        fillMaxWidth = true,
+        scrollable = true,
+        compact = true,
+        sound = UiInteractionSound.SELECTION_TICK,
+        hapticEffect = HapticEffect.CHIP_TAP,
+    )
 }
 
 @Composable
@@ -1148,7 +1152,7 @@ private fun BestMatchCard(
                         shape = look.badgeShape,
                         containerColor = cs.primaryContainer,
                         contentColor = cs.onPrimaryContainer,
-                        border = look.borderStroke(cs.primary.copy(alpha = 0.35f)),
+                        border = look.borderStroke(cs.primary),
                         modifier = Modifier.size(40.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -1253,9 +1257,12 @@ private fun SlotEditorRow(
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(look.chipShape)
                             .linkpointBringIntoViewOnFocus()
-                            .audioClickable(role = Role.RadioButton) { onValueChange(opt.value) }
+                            .audioSelectable(
+                                selected = isSelected,
+                                role = Role.RadioButton,
+                                onClick = { onValueChange(opt.value) },
+                            )
                             .semantics {
-                                selected = isSelected
                                 contentDescription = chipCd
                             }
                             .testTag("command_palette_slot_${entryId}_${slot.key}_${opt.value}"),
@@ -1322,7 +1329,7 @@ private fun CommandRoutineRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
             .audioClickable(enabled = !disabled, role = Role.Button, onClick = onRun)
-            .semantics(mergeDescendants = true) { contentDescription = runCd }
+            .semantics(mergeDescendants = false) { contentDescription = runCd }
             .padding(
                 start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
                 end = 6.dp,
@@ -1365,6 +1372,7 @@ private fun CommandRoutineRow(
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .clip(look.buttonShape)
+                .semantics { if (disabled) disabled() }
                 .testTag("command_palette_run_${entry.id}"),
         ) {
             val stateTokens = rememberThemedControlStateTokens()

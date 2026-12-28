@@ -3,24 +3,26 @@
 // routing directional sun/moon diffuse darkening and GGX specular glint through Filament's lit BRDF
 // so 4-cascade CSM shadows from bridges, cliffs, and buildings darken the water surface and occlude
 // sun/moon glare cleanly. Unshadowed EEP refracted scene, sky reflection, and ambient-lit shoreline
-// foam are emitted via material.emissive (exposure weight 1.0) so Filament applies both view fog
-// and camera exposure to the full water surface.
+// foam are emitted via material.emissive (exposure weight 1.0) so Filament applies camera exposure
+// once to the full water surface while postLightingBlending stays omitted. Above-water Z-up aerial
+// perspective fog is evaluated via pbr_aerial_fog.glsl (Filament View.FogOptions is disabled).
 // Keeps user sampler count at 7 (<= 9 Feature Level 1 limit).
 material {
     name : water_lit,
     shadingModel : lit,
-    reflections : screenspace,
+    reflections : default,
     blending : transparent,
     culling : none,
     depthWrite : false,
     depthCulling : true,
     specularAntiAliasing : true,
-    variantFilter : [ skinning, stereo, motionVectors ],
+    variantFilter : [ skinning, stereo, motionVectors, fog ],
     requires : [ tangents ],
     variables : [
         world
     ],
     parameters : [
+//!include pbr_aerial_fog_params.glsl
         { type : float3, name : uBlueHorizon },
         { type : float3, name : uBlueDensity },
         { type : float3, name : uAmbient },
@@ -367,10 +369,16 @@ fragment {
         vec3 specColor = pow(materialParams.uSpecular, vec3(2.2));
         float specPeak = max(max(specColor.r, specColor.g), specColor.b);
 
+        vec3 fragPos = vWorld.xyz;
+//!include pbr_aerial_fog.glsl
+        float aerialTrans = 1.0 - fogFactor;
+        unshadowedColor = unshadowedColor * aerialTrans + fogColor * fogFactor;
+        dirDiffuse *= aerialTrans;
+
         material.baseColor = vec4(dirDiffuse * alpha, alpha);
         material.metallic = 0.0;
         material.roughness = rough;
-        material.reflectance = clamp(sqrt(max(specPeak, 0.02) / 0.16), 0.0, 1.0) * shoreFade;
+        material.reflectance = clamp(sqrt(max(specPeak, 0.02) / 0.16), 0.0, 1.0) * shoreFade * sqrt(aerialTrans);
         material.ambientOcclusion = 0.0;
         material.emissive = vec4(unshadowedColor * alpha, 1.0);
     }

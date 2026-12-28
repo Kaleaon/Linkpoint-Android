@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -20,6 +21,11 @@ import org.junit.Test
  * capability refresh, and staged optional-material failures staying non-fatal.
  */
 class RenderAttemptRecoveryTest {
+
+    @After
+    fun tearDown() {
+        RenderBackendProbe.resetGpuRendererCacheForTests()
+    }
 
     @Test
     fun interruptedFilamentAttemptRecoversToGles() {
@@ -793,5 +799,104 @@ class RenderAttemptRecoveryTest {
         assertEquals("engine", engine)
         assertEquals(listOf("broken"), failures)
         assertEquals(listOf("good"), attached)
+    }
+
+    @Test
+    fun renderAttemptMarkerRoundTripsThreePartAndLegacyTwoPartFormats() {
+        val autoVulkanMarker = RenderBackendProbe.encodeRenderAttemptMarker(
+            apiPreference = FilamentGraphicsApi.AUTO,
+            resolvedApi = FilamentBackendApi.VULKAN,
+        )
+        assertEquals("filament:auto:vulkan", autoVulkanMarker)
+        val decodedAutoVulkan = RenderBackendProbe.interruptedRenderAttempt(
+            marker = autoVulkanMarker,
+            persistedBackend = RenderEngineBackend.FILAMENT,
+        )
+        assertEquals(
+            InterruptedRenderAttempt(
+                apiPreference = FilamentGraphicsApi.AUTO,
+                resolvedApi = FilamentBackendApi.VULKAN,
+            ),
+            decodedAutoVulkan,
+        )
+        assertTrue(decodedAutoVulkan!!.usedVulkan)
+        assertEquals(
+            FilamentGraphicsApi.AUTO,
+            RenderBackendProbe.interruptedRenderAttemptApi(autoVulkanMarker, RenderEngineBackend.FILAMENT),
+        )
+
+        val autoGlesMarker = RenderBackendProbe.encodeRenderAttemptMarker(
+            apiPreference = FilamentGraphicsApi.AUTO,
+            resolvedApi = FilamentBackendApi.OPENGL_ES,
+        )
+        assertEquals("filament:auto:opengl_es", autoGlesMarker)
+        val decodedAutoGles = RenderBackendProbe.interruptedRenderAttempt(
+            marker = autoGlesMarker,
+            persistedBackend = RenderEngineBackend.FILAMENT,
+        )
+        assertEquals(
+            InterruptedRenderAttempt(
+                apiPreference = FilamentGraphicsApi.AUTO,
+                resolvedApi = FilamentBackendApi.OPENGL_ES,
+            ),
+            decodedAutoGles,
+        )
+        assertFalse(decodedAutoGles!!.usedVulkan)
+
+        val explicitVulkanMarker = RenderBackendProbe.encodeRenderAttemptMarker(
+            apiPreference = FilamentGraphicsApi.VULKAN,
+            resolvedApi = FilamentBackendApi.VULKAN,
+        )
+        assertEquals("filament:vulkan:vulkan", explicitVulkanMarker)
+        val decodedExplicitVulkan = RenderBackendProbe.interruptedRenderAttempt(
+            marker = explicitVulkanMarker,
+            persistedBackend = RenderEngineBackend.FILAMENT,
+        )
+        assertTrue(decodedExplicitVulkan!!.usedVulkan)
+
+        // Explicit Vulkan can resolve to GLES in preflight or after an initialization fallback.
+        // The recorded native API is authoritative for the interrupted attempt.
+        val explicitVulkanGlesMarker = RenderBackendProbe.encodeRenderAttemptMarker(
+            apiPreference = FilamentGraphicsApi.VULKAN,
+            resolvedApi = FilamentBackendApi.OPENGL_ES,
+        )
+        val decodedExplicitVulkanGles = RenderBackendProbe.interruptedRenderAttempt(
+            marker = explicitVulkanGlesMarker,
+            persistedBackend = RenderEngineBackend.FILAMENT,
+        )
+        assertEquals("filament:vulkan:opengl_es", explicitVulkanGlesMarker)
+        assertFalse(decodedExplicitVulkanGles!!.usedVulkan)
+
+        // Legacy 2-part markers remain backward-compatible with resolvedApi = null.
+        val legacyAuto = RenderBackendProbe.interruptedRenderAttempt(
+            marker = RenderBackendProbe.encodeRenderAttemptMarker(FilamentGraphicsApi.AUTO),
+            persistedBackend = RenderEngineBackend.FILAMENT,
+        )
+        assertEquals(
+            InterruptedRenderAttempt(
+                apiPreference = FilamentGraphicsApi.AUTO,
+                resolvedApi = null,
+            ),
+            legacyAuto,
+        )
+        assertFalse(legacyAuto!!.usedVulkan)
+
+        val legacyVulkan = RenderBackendProbe.interruptedRenderAttempt(
+            marker = RenderBackendProbe.encodeRenderAttemptMarker(FilamentGraphicsApi.VULKAN),
+            persistedBackend = RenderEngineBackend.FILAMENT,
+        )
+        assertEquals(
+            InterruptedRenderAttempt(
+                apiPreference = FilamentGraphicsApi.VULKAN,
+                resolvedApi = null,
+            ),
+            legacyVulkan,
+        )
+        assertTrue(legacyVulkan!!.usedVulkan)
+
+        // Invalid 3rd segment, extra segments, or non-Filament persisted backend return null.
+        assertNull(RenderBackendProbe.interruptedRenderAttempt("filament:auto:bogus", RenderEngineBackend.FILAMENT))
+        assertNull(RenderBackendProbe.interruptedRenderAttempt("filament:auto:vulkan:extra", RenderEngineBackend.FILAMENT))
+        assertNull(RenderBackendProbe.interruptedRenderAttempt(autoVulkanMarker, RenderEngineBackend.OPENGL_ES))
     }
 }

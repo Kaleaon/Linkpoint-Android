@@ -8,16 +8,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +50,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.model.PathfindingLinkset
+import app.linkpoint.core.model.PathfindingLinksetUseType
+import app.linkpoint.core.net.Caps
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.LIGHT_DEFAULT_CUTOFF
 import app.linkpoint.core.scene.LIGHT_DEFAULT_FALLOFF
@@ -66,6 +66,7 @@ import app.linkpoint.core.scene.LIGHT_MIN_RADIUS
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.REFLECTION_PROBE_MAX_AMBIANCE
 import app.linkpoint.core.scene.REFLECTION_PROBE_MIN_AMBIANCE
 import app.linkpoint.core.scene.REFLECTION_PROBE_MIN_CLIP_DISTANCE
@@ -75,7 +76,11 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -329,6 +334,7 @@ internal fun BuildStudioFeaturesTab(
     inventoryState: InventoryState = InventoryState(),
     capabilities: Map<String, String>,
     isConnected: Boolean = backend.canMutate,
+    rlvaAllowsEdit: Boolean = true,
     host: ViewerHost? = null,
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit = { _, _, _ -> },
     onStatus: (String, Boolean) -> Unit,
@@ -337,8 +343,13 @@ internal fun BuildStudioFeaturesTab(
     colorSampler: BuildStudioColorSamplerState? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val canModify = remember(inspectInfo, backend.isLiveSession, backend.selfId, backend.activeGroupId) {
-        !backend.isLiveSession || BuildStudioFeaturesLogic.canModifyObject(inspectInfo, backend.selfId, backend.activeGroupId)
+    val isOfflineLocked = !backend.isLiveSession && backend.isObjectLocked(selectedObject.localId)
+    val canModify = remember(inspectInfo, backend.isLiveSession, backend.selfId, backend.activeGroupId, isOfflineLocked, rlvaAllowsEdit) {
+        if (!backend.isLiveSession) {
+            !isOfflineLocked
+        } else {
+            rlvaAllowsEdit && BuildStudioFeaturesLogic.canModifyObject(inspectInfo, backend.selfId, backend.activeGroupId)
+        }
     }
     val canEdit = isConnected && canModify
 
@@ -353,10 +364,14 @@ internal fun BuildStudioFeaturesTab(
     val flexibleUpdatedMsg = stringResource(R.string.world_build_studio_features_flexible_updated)
     val flexibleDisabledMsg = stringResource(R.string.world_build_studio_features_flexible_disabled)
     val physicsUpdatedMsg = stringResource(R.string.world_build_studio_features_physics_updated)
+    val physicalMaterialUpdatedMsg = stringResource(R.string.world_build_studio_features_physics_material_updated)
     val probeUpdatedMsg = stringResource(R.string.world_build_studio_features_probe_updated)
     val probeDisabledMsg = stringResource(R.string.world_build_studio_features_probe_disabled)
     val animeshEnabledMsg = stringResource(R.string.world_build_studio_features_animesh_enabled)
     val animeshDisabledMsg = stringResource(R.string.world_build_studio_features_animesh_disabled)
+    val pathfindingUpdatedMsg = stringResource(R.string.world_build_studio_features_pathfinding_updated)
+    val pathfindingContext = LocalContext.current
+    val pathfindingScope = rememberCoroutineScope()
 
     var localFeedback by remember(selectedObject.localId) {
         mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle)
@@ -391,6 +406,10 @@ internal fun BuildStudioFeaturesTab(
     var committedAnimesh by remember(selectedObject.localId, initialAnimesh) {
         mutableStateOf(initialAnimesh)
     }
+    val initialPhysicalMaterial = selectedObject.physicalMaterial and PhysicalMaterial.MASK
+    var committedPhysicalMaterial by remember(selectedObject.localId, initialPhysicalMaterial) {
+        mutableIntStateOf(initialPhysicalMaterial)
+    }
 
     fun currentFeaturesSnapshot(): BuildFeaturesSnapshot = BuildFeaturesSnapshot(
         light = committedLight,
@@ -399,6 +418,7 @@ internal fun BuildStudioFeaturesTab(
         physicsData = fetchedPhysics ?: ObjectPhysicsData(),
         reflectionProbe = committedReflectionProbe,
         isAnimesh = committedAnimesh,
+        physicalMaterial = committedPhysicalMaterial,
     )
 
     val selectedObjectId = selectedObject.localId
@@ -543,6 +563,66 @@ internal fun BuildStudioFeaturesTab(
         }
     }
 
+    // ---- Pathfinding Linkset state ----
+    val hasPathfindingCaps = !capabilities[Caps.CAP_RETRIEVE_NAV_MESH_SRC].isNullOrBlank() &&
+        !capabilities[Caps.CAP_OBJECT_NAV_MESH_PROPERTIES].isNullOrBlank()
+    val isRootObject = selectedObject.parentId == 0L
+    var fetchedPathfinding by remember(selectedObjectId) { mutableStateOf<PathfindingLinkset?>(null) }
+    var pathfindingCanModifyNavMesh by remember(selectedObjectId, hasPathfindingCaps, isConnected) {
+        mutableStateOf(false)
+    }
+    var pathfindingSaving by remember(selectedObjectId) { mutableStateOf(false) }
+
+    LaunchedEffect(selectedObject.localId, selectedObject.fullId, isConnected, hasPathfindingCaps) {
+        val fullId = selectedObject.fullId
+        if (isConnected && hasPathfindingCaps && fullId != null) {
+            try {
+                pathfindingCanModifyNavMesh = backend.requestPathfindingCanModifyNavMesh()
+                fetchedPathfinding = backend.requestObjectPathfinding(fullId)
+            } catch (e: CancellationException) {
+                throw e
+            }
+        } else {
+            pathfindingCanModifyNavMesh = false
+            fetchedPathfinding = null
+        }
+    }
+
+    val canEditPathfinding = isConnected &&
+        canModify &&
+        isRootObject &&
+        hasPathfindingCaps &&
+        pathfindingCanModifyNavMesh &&
+        !pathfindingSaving &&
+        selectedObject.fullId != null
+
+    fun commitPathfindingUseType(nextType: PathfindingLinksetUseType) {
+        val fullId = selectedObject.fullId ?: return
+        if (!canEditPathfinding || pathfindingSaving) return
+        pathfindingSaving = true
+        val _ = pathfindingScope.launch {
+            try {
+                val ok = backend.updateObjectPathfinding(
+                    objectId = fullId,
+                    useType = nextType,
+                    walkability = fetchedPathfinding?.walkability,
+                    onError = { msg ->
+                        val reason = host?.session?.pathfindingState?.value?.lastErrorReason
+                        val resolved = resolveBuildStudioPathfindingErrorMessage(msg, reason, pathfindingContext)
+                        reportFeedback(resolved, isError = true)
+                    },
+                )
+                if (ok) {
+                    fetchedPathfinding = (fetchedPathfinding ?: PathfindingLinkset(objectId = fullId))
+                        .copy(useType = nextType)
+                    reportFeedback(pathfindingUpdatedMsg)
+                }
+            } finally {
+                pathfindingSaving = false
+            }
+        }
+    }
+
     // ---- Physics state ----
     val hasPhysicsCap = !capabilities["GetObjectPhysicsData"].isNullOrBlank()
     val resolvedPhysics = fetchedPhysics ?: ObjectPhysicsData()
@@ -617,6 +697,16 @@ internal fun BuildStudioFeaturesTab(
             fetchedPhysics = data
             onRecordFeatureEdit(before, before.copy(physicsData = data))
             reportFeedback(physicsUpdatedMsg)
+        }
+    }
+
+    fun commitPhysicalMaterial(materialCode: Int) {
+        val normalized = materialCode and PhysicalMaterial.MASK
+        val before = currentFeaturesSnapshot()
+        if (backend.updateObjectMaterial(selectedObject.localId, normalized, onError = { reportFeedback(it, isError = true) })) {
+            committedPhysicalMaterial = normalized
+            onRecordFeatureEdit(before, before.copy(physicalMaterial = normalized))
+            reportFeedback(physicalMaterialUpdatedMsg)
         }
     }
 
@@ -1124,6 +1214,12 @@ internal fun BuildStudioFeaturesTab(
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 ThemedSectionTitle(stringResource(R.string.world_build_studio_features_section_physics))
+                BuildStudioPhysicalMaterialSection(
+                    selectedMaterial = committedPhysicalMaterial,
+                    canEdit = canEdit,
+                    onSelectMaterial = { commitPhysicalMaterial(it) },
+                )
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 val primLabel = stringResource(R.string.world_build_studio_features_physics_shape_prim)
                 val convexLabel = stringResource(R.string.world_build_studio_features_physics_shape_convex)
                 val noneLabel = stringResource(R.string.world_build_studio_features_physics_shape_none)
@@ -1205,6 +1301,180 @@ internal fun BuildStudioFeaturesTab(
                     onCommitPhysics = { commitPhysics() },
                 )
             }
+        }
+
+        // ---- 7. Pathfinding Linkset ----
+        BuildStudioPathfindingLinksetCard(
+            hasPathfindingCaps = hasPathfindingCaps,
+            isConnected = isConnected,
+            isRootObject = isRootObject,
+            canModifyObject = canModify,
+            canModifyNavMesh = pathfindingCanModifyNavMesh,
+            canEdit = canEditPathfinding,
+            currentType = fetchedPathfinding?.useType ?: PathfindingLinksetUseType.UNKNOWN,
+            onSelectType = { nextType -> commitPathfindingUseType(nextType) },
+        )
+    }
+}
+
+@Composable
+private fun BuildStudioPathfindingLinksetCard(
+    hasPathfindingCaps: Boolean,
+    isConnected: Boolean,
+    isRootObject: Boolean,
+    canModifyObject: Boolean,
+    canModifyNavMesh: Boolean,
+    canEdit: Boolean,
+    currentType: PathfindingLinksetUseType,
+    onSelectType: (PathfindingLinksetUseType) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    val currentLabel = pathfindingUseTypeLabel(currentType)
+
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("features_pathfinding_card"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            ThemedSectionTitle(stringResource(R.string.world_build_studio_features_section_pathfinding))
+            if (!hasPathfindingCaps) {
+                Text(
+                    text = stringResource(R.string.world_build_studio_features_pathfinding_unavailable),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("features_pathfinding_unavailable_note"),
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.world_build_studio_features_pathfinding_current, currentLabel),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("features_pathfinding_current_type"),
+                )
+                if (!isRootObject) {
+                    Text(
+                        text = stringResource(R.string.world_build_studio_features_pathfinding_child_disabled),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("features_pathfinding_readonly_note"),
+                    )
+                } else if (!isConnected || !canModifyObject || !canModifyNavMesh) {
+                    Text(
+                        text = stringResource(R.string.world_build_studio_features_pathfinding_readonly),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("features_pathfinding_readonly_note"),
+                    )
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                ) {
+                    for (useType in PathfindingLinksetUseType.EDITABLE_ENTRIES) {
+                        val isSelected = currentType == useType
+                        ThemedChip(
+                            selected = isSelected,
+                            enabled = canEdit,
+                            onClick = { onSelectType(useType) },
+                            leadingIcon = if (isSelected) {
+                                {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Status.Confirm,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            label = { Text(pathfindingUseTypeLabel(useType)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("features_pathfinding_type_${useType.name.lowercase()}"),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BuildStudioPhysicalMaterialSection(
+    selectedMaterial: Int,
+    canEdit: Boolean,
+    onSelectMaterial: (Int) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    val stoneLabel = stringResource(R.string.world_build_studio_features_physics_material_stone)
+    val metalLabel = stringResource(R.string.world_build_studio_features_physics_material_metal)
+    val glassLabel = stringResource(R.string.world_build_studio_features_physics_material_glass)
+    val woodLabel = stringResource(R.string.world_build_studio_features_physics_material_wood)
+    val fleshLabel = stringResource(R.string.world_build_studio_features_physics_material_flesh)
+    val plasticLabel = stringResource(R.string.world_build_studio_features_physics_material_plastic)
+    val rubberLabel = stringResource(R.string.world_build_studio_features_physics_material_rubber)
+    val currentMaterialLabel = when (selectedMaterial) {
+        PhysicalMaterial.STONE -> stoneLabel
+        PhysicalMaterial.METAL -> metalLabel
+        PhysicalMaterial.GLASS -> glassLabel
+        PhysicalMaterial.WOOD -> woodLabel
+        PhysicalMaterial.FLESH -> fleshLabel
+        PhysicalMaterial.PLASTIC -> plasticLabel
+        PhysicalMaterial.RUBBER -> rubberLabel
+        else -> BuildStudioFeaturesLogic.UNKNOWN_VALUE
+    }
+    Text(
+        text = stringResource(R.string.world_build_studio_features_physics_material),
+        style = MaterialTheme.typography.labelMedium,
+        color = cs.onSurface,
+    )
+    Text(
+        text = stringResource(R.string.world_build_studio_features_physics_material_current, currentMaterialLabel),
+        style = MaterialTheme.typography.bodySmall,
+        color = cs.onSurfaceVariant,
+        modifier = Modifier.testTag("features_physics_current_material"),
+    )
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+    ) {
+        val materials = listOf(
+            Triple(PhysicalMaterial.STONE, stoneLabel, "features_physics_material_stone"),
+            Triple(PhysicalMaterial.METAL, metalLabel, "features_physics_material_metal"),
+            Triple(PhysicalMaterial.GLASS, glassLabel, "features_physics_material_glass"),
+            Triple(PhysicalMaterial.WOOD, woodLabel, "features_physics_material_wood"),
+            Triple(PhysicalMaterial.FLESH, fleshLabel, "features_physics_material_flesh"),
+            Triple(PhysicalMaterial.PLASTIC, plasticLabel, "features_physics_material_plastic"),
+            Triple(PhysicalMaterial.RUBBER, rubberLabel, "features_physics_material_rubber"),
+        )
+        for ((materialCode, label, tag) in materials) {
+            val isSelected = selectedMaterial == materialCode
+            ThemedChip(
+                selected = isSelected,
+                enabled = canEdit,
+                onClick = { onSelectMaterial(materialCode) },
+                leadingIcon = if (isSelected) {
+                    {
+                        Icon(
+                            imageVector = LinkpointIcons.Status.Confirm,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                } else {
+                    null
+                },
+                label = { Text(label) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag(tag),
+            )
         }
     }
 }
@@ -1349,7 +1619,7 @@ private fun BuildStudioReflectionProbeCard(
                 val nearClipLabel = stringResource(R.string.world_build_studio_features_probe_near_clip)
                 val applyLabel = stringResource(R.string.world_build_studio_features_probe_apply)
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    if (maxWidth >= 320.dp) {
+                    if (rememberShouldUseExpandedInlineRow(containerWidth = maxWidth, minInlineWidth = 320.dp)) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1524,7 +1794,7 @@ private fun FeaturesNumericFieldsRow(
     host: ViewerHost?,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        if (maxWidth >= wideBreakpoint) {
+        if (rememberShouldUseExpandedInlineRow(containerWidth = maxWidth, minInlineWidth = wideBreakpoint)) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(wideSpacing),
                 modifier = Modifier.fillMaxWidth(),
@@ -1777,55 +2047,31 @@ private fun PbrColorEyedropperActionRow(
             .testTag("${testTagPrefix}_eyedropper_controls"),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            ThemedButton(
-                enabled = enabled,
-                onClick = { colorSampler.onRequestViewportSample(colorTarget, onApplySrgb) },
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .semantics { contentDescription = viewportDesc }
-                    .testTag("${testTagPrefix}_viewport_eyedropper"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Colorize,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.world_build_studio_viewport_eyedropper_label),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedButton(
-                enabled = enabled,
-                onClick = { colorSampler.onRequestCameraSample(colorTarget, onApplySrgb) },
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .semantics { contentDescription = cameraDesc }
-                    .testTag("${testTagPrefix}_camera_eyedropper"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.CameraAlt,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.world_build_studio_camera_eyedropper_label),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        AdaptiveCardActionBar(
+            actions = listOf(
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.world_build_studio_viewport_eyedropper_label),
+                    onClick = { colorSampler.onRequestViewportSample(colorTarget, onApplySrgb) },
+                    enabled = enabled,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    icon = Icons.Filled.Colorize,
+                    modifier = Modifier.semantics { contentDescription = viewportDesc },
+                    testTag = "${testTagPrefix}_viewport_eyedropper",
+                ),
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.world_build_studio_camera_eyedropper_label),
+                    onClick = { colorSampler.onRequestCameraSample(colorTarget, onApplySrgb) },
+                    enabled = enabled,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    icon = LinkpointIcons.Media.CameraSnapshot,
+                    modifier = Modifier.semantics { contentDescription = cameraDesc },
+                    testTag = "${testTagPrefix}_camera_eyedropper",
+                ),
+            ),
+            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+            horizontalSpacing = density.listSpacing,
+            verticalSpacing = density.listSpacing,
+        )
         if (colorSampler.recentSwatches.isNotEmpty()) {
             Row(
                 modifier = Modifier
@@ -1888,19 +2134,16 @@ internal fun rememberBuildStudioColorSamplerState(
     val viewportUnavailableMsg = stringResource(R.string.world_build_studio_viewport_eyedropper_unavailable)
     val hasCameraHardware = remember(ctx) { hasCameraHardware(ctx) }
 
-    var cameraPermissionGranted by remember(ctx) {
-        mutableStateOf(hasCameraPermission(ctx))
-    }
+    var cameraPermissionGranted by remember(ctx) { mutableStateOf(hasCameraPermission(ctx)) }
     var cameraPermissionDenied by remember { mutableStateOf(false) }
+    var cameraPermissionPermanentlyDenied by remember { mutableStateOf(false) }
     var localCameraPermissionRequested by remember { mutableStateOf(false) }
     var activeViewportBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var activeViewportRequest by remember { mutableStateOf<ActiveColorSampleRequest?>(null) }
     var activeCameraRequest by remember { mutableStateOf<ActiveColorSampleRequest?>(null) }
     var captureInFlight by remember { mutableStateOf(false) }
 
-    val hasRequestedCameraPermission: () -> Boolean = {
-        host?.hasRequestedCameraPermission() ?: localCameraPermissionRequested
-    }
+    val hasRequestedCameraPermission: () -> Boolean = { host?.hasRequestedCameraPermission() ?: localCameraPermissionRequested }
     val markCameraPermissionRequested: () -> Unit = {
         localCameraPermissionRequested = true
         host?.markCameraPermissionRequested()
@@ -1918,26 +2161,38 @@ internal fun rememberBuildStudioColorSamplerState(
                 cameraPermissionGranted = grantedNow
                 if (grantedNow) {
                     cameraPermissionDenied = false
+                    cameraPermissionPermanentlyDenied = false
                 }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    fun requestCameraPermissionForEyedropper() {
+    fun requestCameraPermissionForEyedropper(pendingRequest: ActiveColorSampleRequest? = null) {
         cameraPermissionRequester.request(
             onGranted = {
                 cameraPermissionGranted = true
                 cameraPermissionDenied = false
+                cameraPermissionPermanentlyDenied = false
+                pendingRequest?.let { activeCameraRequest = it }
             },
             onDenied = {
                 cameraPermissionGranted = false
                 cameraPermissionDenied = true
+                cameraPermissionPermanentlyDenied = isRuntimePermissionPermanentlyDenied(
+                    granted = false,
+                    shouldShowRationale = shouldShowCameraRationale(ctx),
+                )
+                pendingRequest?.let { activeCameraRequest = it }
             },
         )
+    }
+
+    fun closeCameraEyedropper() {
+        cameraPermissionRequester.dismissRecovery()
+        activeCameraRequest = null
+        cameraPermissionPermanentlyDenied = false
     }
 
     fun launchViewportCapture(onPicked: (SampledSrgbColor) -> Unit) {
@@ -1972,12 +2227,16 @@ internal fun rememberBuildStudioColorSamplerState(
     fun launchCameraEyedropper(onPicked: (SampledSrgbColor) -> Unit) {
         val currentlyGranted = cameraPermissionRequester.hasPermission()
         cameraPermissionGranted = currentlyGranted
-        if (currentlyGranted) {
-            cameraPermissionDenied = false
-        }
-        activeCameraRequest = ActiveColorSampleRequest(onPicked = onPicked)
-        if (hasCameraHardware && !currentlyGranted) {
-            requestCameraPermissionForEyedropper()
+        val request = ActiveColorSampleRequest(onPicked = onPicked)
+        if (!hasCameraHardware || currentlyGranted) {
+            if (currentlyGranted) {
+                cameraPermissionDenied = false
+                cameraPermissionPermanentlyDenied = false
+            }
+            activeCameraRequest = request
+        } else {
+            cameraPermissionPermanentlyDenied = false
+            requestCameraPermissionForEyedropper(request)
         }
     }
 
@@ -2002,36 +2261,28 @@ internal fun rememberBuildStudioColorSamplerState(
 
     val cameraReq = activeCameraRequest
     if (cameraReq != null) {
-        val isCameraPermissionPermanentlyDenied = isRuntimePermissionPermanentlyDenied(
-            isGranted = cameraPermissionGranted,
-            alreadyRequested = hasRequestedCameraPermission(),
-            shouldShowRationale = shouldShowCameraRationale(ctx),
-        )
         CameraColorEyedropperDialog(
             hasCameraHardware = hasCameraHardware,
             cameraPermissionGranted = cameraPermissionGranted,
             cameraPermissionDenied = cameraPermissionDenied,
-            onRequestCameraPermission = ::requestCameraPermissionForEyedropper,
+            onRequestCameraPermission = { requestCameraPermissionForEyedropper() },
             onColorSelected = { srgb ->
                 BuildStudioRecentSwatchSession.record(srgb)
                 cameraReq.onPicked(srgb)
-                activeCameraRequest = null
+                closeCameraEyedropper()
             },
-            onDismiss = {
-                activeCameraRequest = null
-            },
-            onFallbackToViewport = if (onCaptureViewportBitmap != null) {
+            onDismiss = ::closeCameraEyedropper,
+            onFallbackToViewport = onCaptureViewportBitmap?.let {
                 {
                     val callback = cameraReq.onPicked
-                    activeCameraRequest = null
+                    closeCameraEyedropper()
                     launchViewportCapture(callback)
                 }
-            } else {
-                null
             },
             cameraSessionBinder = cameraSessionBinder,
-            isCameraPermissionPermanentlyDenied = isCameraPermissionPermanentlyDenied,
+            isCameraPermissionPermanentlyDenied = cameraPermissionPermanentlyDenied,
             onOpenAppSettings = {
+                cameraPermissionRequester.dismissRecovery()
                 val _ = launchAppDetailsSettings(ctx)
             },
         )

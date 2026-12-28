@@ -27,6 +27,7 @@ fun effectiveVramBudgetMb(
     maxHeapBytes: Long,
     totalMemBytes: Long = 0L,
     isLowRamDevice: Boolean = false,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ): Int = RenderMemoryBudget.effectiveVramBudgetMb(
     requestedMb = requestedMb,
     memoryProfile = DeviceMemoryProfile(
@@ -34,6 +35,7 @@ fun effectiveVramBudgetMb(
         isLowRamDevice = isLowRamDevice,
         maxJavaHeapBytes = maxHeapBytes,
     ),
+    deviceTier = deviceTier,
 )
 
 /**
@@ -41,9 +43,14 @@ fun effectiveVramBudgetMb(
  * and [DeviceMemoryProfile.isLowRamDevice] when available so `android:largeHeap="true"` cannot
  * inflate low-RAM devices past safe LMK ceilings.
  */
-fun effectiveVramBudgetMb(requestedMb: Int, memoryProfile: DeviceMemoryProfile?): Int = RenderMemoryBudget.effectiveVramBudgetMb(
+fun effectiveVramBudgetMb(
+    requestedMb: Int,
+    memoryProfile: DeviceMemoryProfile?,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): Int = RenderMemoryBudget.effectiveVramBudgetMb(
     requestedMb = requestedMb,
     memoryProfile = memoryProfile,
+    deviceTier = deviceTier,
 )
 
 /**
@@ -88,6 +95,7 @@ sealed interface SharedGeometryKey {
             const val AVATAR_BODY_LOD: String = "body"
         }
     }
+    data object AvatarJellyDollSilhouette : SharedGeometryKey
 }
 
 /**
@@ -137,6 +145,7 @@ class PackedFilamentMeshFace(
     val indexBuffer: ByteBuffer,
     val boundsCenter: FloatArray,
     val boundsHalfExtents: FloatArray,
+    val vertexLayout: FilamentVertexLayout = FilamentVertexLayout.FLOAT,
 ) {
     val byteSize: Long =
         vertexBuffer.capacity().toLong() +
@@ -278,13 +287,24 @@ class SharedRenderResourcePool(
         is SharedGeometryKey.RiggedMesh -> isNonFetchableTextureId(key.assetId)
         is SharedGeometryKey.Prim -> false
         is SharedGeometryKey.Foliage -> false
+        SharedGeometryKey.AvatarJellyDollSilhouette -> false
     }
 
-    /** Shared bounded LRU background cache for CPU-packed split `KHR_materials_specular` textures. */
-    val splitSpecularPackCache: SplitSpecularPackCache = SplitSpecularPackCache(
+    /** Shared worker permit limiter bounding combined concurrent CPU split-pack jobs across caches. */
+    internal val splitPackWorkerPermitLimiter: SplitPackWorkerPermitLimiter = SplitPackWorkerPermitLimiter(
         initialMaxConcurrentWorkers = SharedTextureStreamer.workerCountForDeviceTier(
             if (isLowRamDevice) DeviceTier.CONSTRAINED else DeviceTier.STANDARD,
         ),
+    )
+
+    /** Shared bounded LRU background cache for CPU-packed split `KHR_materials_specular` textures. */
+    val splitSpecularPackCache: SplitSpecularPackCache = SplitSpecularPackCache(
+        workerPermitLimiter = splitPackWorkerPermitLimiter,
+    )
+
+    /** Shared bounded LRU background cache for CPU-packed linear RG transmission/thickness textures. */
+    val splitTransmissionThicknessPackCache: SplitTransmissionThicknessPackCache = SplitTransmissionThicknessPackCache(
+        workerPermitLimiter = splitPackWorkerPermitLimiter,
     )
 
     internal fun currentTextureEpoch(): Long = textureEpoch.get()
@@ -406,7 +426,11 @@ class SharedRenderResourcePool(
             newMaxEntries = profile.splitSpecularPackCacheEntries,
             newMaxBytes = profile.splitSpecularPackCacheBytes,
         )
-        splitSpecularPackCache.updateWorkerConcurrency(profile.deviceTier)
+        splitTransmissionThicknessPackCache.resize(
+            newMaxEntries = profile.splitTransmissionThicknessPackCacheEntries,
+            newMaxBytes = profile.splitTransmissionThicknessPackCacheBytes,
+        )
+        splitPackWorkerPermitLimiter.updateConcurrency(profile.deviceTier)
         textureStreamer.updateWorkerConcurrency(profile.deviceTier)
         textureStreamer.updateMaxReadyForGpuBytes(SharedTextureStreamer.capForTexturePoolBytes(nextTexCap))
         synchronized(geometryLock) {
@@ -859,6 +883,7 @@ class SharedRenderResourcePool(
         textureStagingPool.clear()
         geometryScratchPool.clear()
         splitSpecularPackCache.trimMemory(aggressive)
+        splitTransmissionThicknessPackCache.trimMemory(aggressive)
         if (aggressive) {
             synchronized(textureLock) {
                 val _ = textureEpoch.incrementAndGet()
@@ -889,6 +914,7 @@ class SharedRenderResourcePool(
             _texturePoolBytes = 0L
         }
         splitSpecularPackCache.clear()
+        splitTransmissionThicknessPackCache.clear()
         textureStreamer.clear()
         textureStagingPool.clear()
         geometryScratchPool.clear()
@@ -901,6 +927,7 @@ class SharedRenderResourcePool(
     /** Shut down background streaming worker threads cleanly. */
     fun shutdown() {
         splitSpecularPackCache.close()
+        splitTransmissionThicknessPackCache.close()
         textureStreamer.shutdown()
         clear()
     }

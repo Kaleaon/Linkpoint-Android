@@ -90,6 +90,12 @@ object M3ExpressiveVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "m3_expressive_phone_360dp_material_dark_scrolled_topbar.png"
     const val SNAPSHOT_LANDSCAPE_MATERIAL_DARK_COMPRESSED_RAIL =
         "m3_expressive_landscape_640dp_material_dark_compressed_rail.png"
+    const val SNAPSHOT_PHONE_MATERIAL_DARK_HIGH_CONTRAST_SHELL =
+        "m3_expressive_phone_360dp_material_dark_high_contrast_shell.png"
+    const val SNAPSHOT_PHONE_MATERIAL_LIGHT_HIGH_CONTRAST_SHELL =
+        "m3_expressive_phone_360dp_material_light_high_contrast_shell.png"
+    const val SNAPSHOT_TABLET_MATERIAL_DARK_HIGH_CONTRAST_DESKTOP_WORKSPACE =
+        "m3_expressive_tablet_1024dp_material_dark_high_contrast_desktop_workspace.png"
 
     val REQUIRED_SNAPSHOTS: List<String> = listOf(
         SNAPSHOT_PHONE_MATERIAL_DARK_SHELL,
@@ -104,6 +110,9 @@ object M3ExpressiveVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         SNAPSHOT_TABLET_MATERIAL_DARK_DESKTOP_WORKSPACE,
         SNAPSHOT_PHONE_MATERIAL_DARK_SCROLLED_TOPBAR,
         SNAPSHOT_LANDSCAPE_MATERIAL_DARK_COMPRESSED_RAIL,
+        SNAPSHOT_PHONE_MATERIAL_DARK_HIGH_CONTRAST_SHELL,
+        SNAPSHOT_PHONE_MATERIAL_LIGHT_HIGH_CONTRAST_SHELL,
+        SNAPSHOT_TABLET_MATERIAL_DARK_HIGH_CONTRAST_DESKTOP_WORKSPACE,
     )
 
     override val expectedSnapshotFileNames: List<String>
@@ -206,6 +215,7 @@ class M3ExpressiveVisualSnapshotTest {
     private fun M3ExpressiveDeterministicFixture(
         palette: PaletteDef,
         fontScale: Float = 1.0f,
+        highContrastOverride: Boolean? = null,
         content: @Composable () -> Unit,
     ) {
         val baseDensity = LocalDensity.current
@@ -214,7 +224,11 @@ class M3ExpressiveVisualSnapshotTest {
             LocalDecorativeMotionAllowed provides false,
             LocalReduceMotionPreference provides true,
         ) {
-            LinkpointTheme(palette = palette, layout = m3ExpressivePack) {
+            LinkpointTheme(
+                palette = palette,
+                layout = m3ExpressivePack,
+                highContrastOverride = highContrastOverride,
+            ) {
                 content()
             }
         }
@@ -226,13 +240,17 @@ class M3ExpressiveVisualSnapshotTest {
         isWide: Boolean,
         expectedIsLight: Boolean,
         fileName: String,
+        highContrast: Boolean = false,
     ) {
         RuntimeEnvironment.setQualifiers(qualifiers)
         val host = seedOnlineHost()
         var observedIsLight: Boolean? = null
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            M3ExpressiveDeterministicFixture(palette = palette) {
+            M3ExpressiveDeterministicFixture(
+                palette = palette,
+                highContrastOverride = if (highContrast) true else null,
+            ) {
                 observedIsLight = LocalLinkpoint.current.isLight
                 val snack = remember { SnackbarHostState() }
                 val state = ShellChromeState(
@@ -326,6 +344,7 @@ class M3ExpressiveVisualSnapshotTest {
                     host = host,
                     focusRequester = remember { FocusRequester() },
                     onOpenFullChat = {},
+                    compactLayout = true,
                 )
             }
         }
@@ -640,6 +659,106 @@ class M3ExpressiveVisualSnapshotTest {
         }
         captureRootSnapshot(
             fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_LANDSCAPE_MATERIAL_DARK_COMPRESSED_RAIL,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpM3ExpressiveShellMaterialDarkHighContrast() {
+        renderM3ExpressiveShellWithSettings(
+            palette = materialDarkPalette,
+            qualifiers = "w360dp-h800dp-night",
+            isWide = false,
+            expectedIsLight = false,
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_MATERIAL_DARK_HIGH_CONTRAST_SHELL,
+            highContrast = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpM3ExpressiveShellMaterialLightHighContrast() {
+        renderM3ExpressiveShellWithSettings(
+            palette = materialLightPalette,
+            qualifiers = "w360dp-h800dp-notnight",
+            isWide = false,
+            expectedIsLight = true,
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_PHONE_MATERIAL_LIGHT_HIGH_CONTRAST_SHELL,
+            highContrast = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpM3ExpressiveDesktopFloaterWorkspaceHighContrast() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land-night")
+        val host = seedOnlineHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            M3ExpressiveDeterministicFixture(
+                palette = materialDarkPalette,
+                highContrastOverride = true,
+            ) {
+                val snack = remember { SnackbarHostState() }
+                val state = ShellChromeState(
+                    title = "Ahern",
+                    subtitle = "Resident",
+                    balance = "L$ 2,500",
+                    isWide = true,
+                    isCompactHeight = false,
+                    snack = snack,
+                    host = host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.WORLD,
+                    onSelectDestination = {},
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    packGeometry = LpLayoutModel.geometryFor("m3_expressive"),
+                    telemetry = ShellTelemetrySummary(
+                        fps = 60,
+                        simStatus = "SIM OK",
+                        regionName = "Ahern",
+                        regionMaturity = "G",
+                        connectionState = ConnectionState.CONNECTED,
+                    ),
+                    desktopChrome = DesktopChromeState(
+                        enabled = true,
+                        clockText = "14:25",
+                    ),
+                )
+                DesktopWorkspaceShell(state = state) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            ThemedToolPanel(
+                                title = "M3 Expressive Floater · Telemetry",
+                                subtitle = "Ahern · Wide Workspace",
+                                onClose = {},
+                                modifier = Modifier.fillMaxWidth(0.55f),
+                            ) {
+                                Text(
+                                    text = "Menu bar, taskbar, and floating Material 3 Expressive panel chrome.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(
+            fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_TABLET_MATERIAL_DARK_HIGH_CONTRAST_DESKTOP_WORKSPACE,
         )
     }
 

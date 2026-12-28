@@ -95,7 +95,7 @@ class TextureMemoryTierProbeTest {
         memoryClassMb: Int,
     ): Context {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val am = context.getSystemService(ActivityManager::class.java)!!
         val shadow = shadowOf(am)
         shadow.setIsLowRamDevice(isLowRam)
         shadow.setMemoryClass(memoryClassMb)
