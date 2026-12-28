@@ -5,9 +5,9 @@ import java.io.IOException
 import java.net.URI
 import java.net.URLDecoder
 import java.security.SecureRandom
-import java.util.Base64
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
+import kotlin.io.encoding.Base64
 
 /** Flickr OAuth 1.0a consumer (application) credentials. */
 data class FlickrConsumerCredentials(
@@ -199,7 +199,7 @@ object FlickrSnapshotClient {
         val mac = Mac.getInstance("HmacSHA1")
         mac.init(SecretKeySpec(keyString.toByteArray(Charsets.UTF_8), "HmacSHA1"))
         val digest = mac.doFinal(baseString.toByteArray(Charsets.UTF_8))
-        return Base64.getEncoder().encodeToString(digest)
+        return Base64.encode(digest)
     }
 
     /** Builds an RFC 5849 `Authorization: OAuth ...` header from OAuth parameters and signature. */

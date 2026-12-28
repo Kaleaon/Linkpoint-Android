@@ -43,6 +43,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
@@ -768,6 +769,10 @@ internal data class CyberpunkShellChromeColors(
     val activeTabContainer: Color,
     val activeTabContent: Color,
     val inactiveTabBorder: Color,
+    val inactiveTabLabel: Color,
+    val inactiveTabIcon: Color,
+    val headerTitle: Color,
+    val headerSubtitle: Color,
     val railDivider: Color,
     val topBarDivider: Color,
 )
@@ -855,6 +860,26 @@ internal fun resolveCyberpunkShellChromeColors(
             cs.outlineVariant,
             cs.surfaceContainer,
             chromeFloor,
+        ),
+        inactiveTabLabel = ColorContrast.ensureMinContrast(
+            cs.onSurfaceVariant,
+            cs.surfaceContainer,
+            textFloor,
+        ),
+        inactiveTabIcon = ColorContrast.ensureMinContrast(
+            cs.secondary,
+            cs.surfaceContainer,
+            chromeFloor,
+        ),
+        headerTitle = ColorContrast.ensureMinContrast(
+            cs.primary,
+            cs.surfaceContainerLow,
+            textFloor,
+        ),
+        headerSubtitle = ColorContrast.ensureMinContrast(
+            cs.secondary,
+            cs.surfaceContainerLow,
+            textFloor,
         ),
         railDivider = ColorContrast.ensureMinContrast(
             cs.primary,
@@ -1007,7 +1032,7 @@ internal fun CyberpunkShell(
                         selected = active,
                         shape = navShape,
                         color = if (active) cyberpunkChrome.activeTabContainer else cs.surfaceContainer,
-                        contentColor = if (active) cyberpunkChrome.activeTabContent else cs.onSurfaceVariant,
+                        contentColor = if (active) cyberpunkChrome.activeTabContent else cyberpunkChrome.inactiveTabLabel,
                         border = state.look.borderStroke(
                             color = if (active) cyberpunkChrome.activeTabBorder else cyberpunkChrome.inactiveTabBorder,
                             width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
@@ -1019,60 +1044,36 @@ internal fun CyberpunkShell(
                             .shellChatDropTarget(state, dest, navShape)
                             .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
-                        if (isCompressed) {
-                            Column(
-                                modifier = Modifier.padding(
-                                    vertical = LocalLinkpointDensity.current.microSpacing,
-                                    horizontal = 2.dp,
-                                ),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                ShellBadgedTabIcon(
-                                    destination = dest,
-                                    badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cyberpunkChrome.activeTabContent else cs.secondary,
-                                    iconSize = 16.dp,
-                                    active = active,
-                                )
-                                Text(
-                                    text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center,
-                                    softWrap = allowCompressedLabelWrap,
-                                    maxLines = if (allowCompressedLabelWrap) 2 else 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        } else {
-                            Column(
-                                modifier = Modifier.padding(
-                                    vertical = LocalLinkpointDensity.current.compactSpacing,
-                                    horizontal = 2.dp,
-                                ),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                ShellBadgedTabIcon(
-                                    destination = dest,
-                                    badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cyberpunkChrome.activeTabContent else cs.secondary,
-                                    iconSize = 18.dp,
-                                    active = active,
-                                )
-                                Text(
-                                    text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center,
-                                    softWrap = true,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                        ShellVerticalRailItemContent(
+                            destination = dest,
+                            badgeCount = state.badgeCount(dest),
+                            active = active,
+                            isCompressed = isCompressed,
+                            iconTint = if (active) cyberpunkChrome.activeTabContent else cyberpunkChrome.inactiveTabIcon,
+                            labelText = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
+                            modifier = Modifier.padding(
+                                vertical = if (isCompressed) {
+                                    LocalLinkpointDensity.current.microSpacing
+                                } else {
+                                    LocalLinkpointDensity.current.compactSpacing
+                                },
+                                horizontal = 2.dp,
+                            ),
+                            labelModifier = if (isCompressed) {
+                                Modifier
+                                    .fillMaxWidth()
+                                    .testTag("nav_tab_label_${dest.testTagKey}")
+                            } else {
+                                Modifier.testTag("nav_tab_label_${dest.testTagKey}")
+                            },
+                            iconSize = if (isCompressed) 16.dp else 18.dp,
+                            activeTabContainerColor = cyberpunkChrome.activeTabContainer,
+                            labelFontWeight = FontWeight.Bold,
+                            labelMaxLines = 2,
+                            compressedLabelMaxLines = if (allowCompressedLabelWrap) 2 else 1,
+                            labelSoftWrap = if (isCompressed) allowCompressedLabelWrap else true,
+                            uncompressedVerticalSpacing = 0.dp,
+                        )
                     }
                 }
                 CyberpunkRailTelemetryStrip(
@@ -1087,27 +1088,46 @@ internal fun CyberpunkShell(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
             topBar = {
+                val showCompactTopBarTelemetry = !compactPolicy.useStartRail && !compactPolicy.collapseHeaderToSingleLine
+                val headerRuleFillFraction = resolveCyberpunkHeaderRuleFillFraction(state.telemetry)
                 ShellTopBarFrame(
                     host = state.host,
                     modifier = Modifier.background(cs.surfaceContainerLow),
                 ) {
                     ShellHeaderWithBottomRule(
                         overlayRule = compactPolicy.collapseHeaderToSingleLine,
-                        rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cyberpunkChrome.topBarDivider) },
+                        rule = {
+                            CyberpunkTelemetryHeaderRule(
+                                activeIndex = state.selectedDestination.ordinal,
+                                fillFraction = headerRuleFillFraction,
+                                accentColor = cyberpunkChrome.topBarDivider,
+                                surfaceBackground = cs.surfaceContainerLow,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .testTag("shell_cyberpunk_header_rule"),
+                            )
+                        },
                     ) {
-                        ShellHeaderRow(
-                            state = state,
-                            modifier = Modifier.padding(
-                                horizontal = LocalLinkpointDensity.current.screenPadding,
-                                vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
-                            ),
-                            titleText = state.title.uppercase(),
-                            subtitleText = state.subtitle.uppercase(),
-                            titleStyle = MaterialTheme.typography.titleMedium,
-                            titleColor = cs.primary,
-                            titleFontWeight = FontWeight.Bold,
-                            subtitleColor = cs.secondary,
-                        )
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            ShellHeaderRow(
+                                state = state,
+                                modifier = Modifier.padding(
+                                    horizontal = LocalLinkpointDensity.current.screenPadding,
+                                    vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                ),
+                                titleText = state.title.uppercase(),
+                                subtitleText = state.subtitle.uppercase(),
+                                titleStyle = MaterialTheme.typography.titleMedium,
+                                titleColor = cyberpunkChrome.headerTitle,
+                                titleFontWeight = FontWeight.Bold,
+                                titleLetterSpacing = state.layout.headerLetterSpacing.sp,
+                                subtitleColor = cyberpunkChrome.headerSubtitle,
+                            )
+                            if (showCompactTopBarTelemetry) {
+                                CyberpunkCompactTopBarTelemetryTicker(state = state)
+                            }
+                        }
                     }
                 }
             },
@@ -1145,7 +1165,7 @@ internal fun CyberpunkShell(
                             selected = active,
                             shape = navShape,
                             color = if (active) cyberpunkChrome.activeTabContainer else cs.surfaceContainer,
-                            contentColor = if (active) cyberpunkChrome.activeTabContent else cs.onSurfaceVariant,
+                            contentColor = if (active) cyberpunkChrome.activeTabContent else cyberpunkChrome.inactiveTabLabel,
                             border = state.look.borderStroke(
                                 color = if (active) cyberpunkChrome.activeTabBorder else cyberpunkChrome.inactiveTabBorder,
                                 width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
@@ -1167,9 +1187,10 @@ internal fun CyberpunkShell(
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cyberpunkChrome.activeTabContent else cs.secondary,
+                                    tint = if (active) cyberpunkChrome.activeTabContent else cyberpunkChrome.inactiveTabIcon,
                                     iconSize = 18.dp,
                                     active = active,
+                                    activeTabContainerColor = cyberpunkChrome.activeTabContainer,
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
@@ -1184,6 +1205,88 @@ internal fun CyberpunkShell(
                 }
             },
             content = content,
+        )
+    }
+}
+
+@Composable
+private fun CyberpunkCompactTopBarTelemetryTicker(
+    state: ShellChromeState,
+) {
+    val cs = MaterialTheme.colorScheme
+    val extra = LocalLinkpoint.current
+    val density = LocalLinkpointDensity.current
+    val display = formatCyberpunkRailTelemetry(state.telemetry)
+    val telemetryDescription = formatCyberpunkRailTelemetryContentDescription(state.telemetry)
+    val containerColor = cs.surfaceContainerLow
+    val fpsColor = ColorContrast.ensureMinContrast(
+        cs.primary,
+        containerColor,
+        state.look.textFloor,
+    )
+    val rawStatusColor = when {
+        display.isHealthy -> extra.ok
+        display.isDegraded -> cs.error
+        else -> cs.secondary
+    }
+    val statusColor = ColorContrast.ensureMinContrast(
+        rawStatusColor,
+        containerColor,
+        state.look.textFloor,
+    )
+    val regionColor = ColorContrast.ensureMinContrast(
+        cs.onSurfaceVariant,
+        containerColor,
+        state.look.textFloor,
+    )
+    val monoStyle = MaterialTheme.typography.labelSmall.copy(
+        fontFamily = state.look.monoFontFamily,
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = density.screenPadding,
+                end = density.screenPadding,
+                bottom = density.microSpacing,
+            )
+            .testTag("shell_cyberpunk_topbar_telemetry")
+            .clearAndSetSemantics { contentDescription = telemetryDescription },
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = display.fpsLabel,
+            style = monoStyle,
+            color = fpsColor,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("shell_cyberpunk_topbar_telemetry_fps"),
+        )
+        Text(
+            text = display.statusLabel,
+            style = monoStyle,
+            color = statusColor,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("shell_cyberpunk_topbar_telemetry_status"),
+        )
+        Text(
+            text = display.regionLabel,
+            style = monoStyle,
+            color = regionColor,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("shell_cyberpunk_topbar_telemetry_region"),
         )
     }
 }

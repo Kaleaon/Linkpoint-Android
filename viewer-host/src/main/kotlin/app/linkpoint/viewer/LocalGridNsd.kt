@@ -524,7 +524,7 @@ class NsdLanGridDiscoveryClient(
         if (sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
         ) {
-            resolveServiceApi34(serviceInfo, onGridsChanged)
+            resolveServiceApi34(serviceInfo, onGridsChanged, resolveSessionId)
         } else {
             resolveServiceLegacy(serviceInfo, onGridsChanged, resolveSessionId)
         }
@@ -534,13 +534,18 @@ class NsdLanGridDiscoveryClient(
     private fun resolveServiceApi34(
         serviceInfo: NsdServiceInfo,
         onGridsChanged: (List<DiscoveredLanGrid>) -> Unit,
+        resolveSessionId: Long,
     ) {
         val executor = synchronized(lock) { callbackExecutor } ?: return
         val key = serviceKey(serviceInfo.serviceType, serviceInfo.serviceName)
+        var callbackTerminated = false
         val callback = object : NsdManager.ServiceInfoCallback {
             override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) {
                 synchronized(lock) {
-                    val _ = activeServiceInfoCallbacks.remove(key)
+                    callbackTerminated = true
+                    if (activeServiceInfoCallbacks[key] === this) {
+                        val _ = activeServiceInfoCallbacks.remove(key)
+                    }
                 }
             }
 
@@ -554,7 +559,9 @@ class NsdLanGridDiscoveryClient(
                     attributes = updatedInfo.attributes,
                 ) ?: return
                 val snapshot = synchronized(lock) {
-                    if (stopped) return
+                    if (stopped || sessionId != resolveSessionId || activeServiceInfoCallbacks[key] !== this) {
+                        return
+                    }
                     discovered = LocalGridNsd.mergeDiscoveredGrid(discovered, grid)
                     discovered
                 }
@@ -566,7 +573,9 @@ class NsdLanGridDiscoveryClient(
                 val lostType = parts.getOrNull(0).orEmpty()
                 val lostName = parts.getOrNull(1).orEmpty()
                 val snapshot = synchronized(lock) {
-                    if (stopped) return
+                    if (stopped || sessionId != resolveSessionId || activeServiceInfoCallbacks[key] !== this) {
+                        return
+                    }
                     discovered = discovered.filterNot {
                         it.serviceName == lostName && it.serviceType == lostType
                     }
@@ -577,17 +586,35 @@ class NsdLanGridDiscoveryClient(
 
             override fun onServiceInfoCallbackUnregistered() {
                 synchronized(lock) {
-                    val _ = activeServiceInfoCallbacks.remove(key)
+                    callbackTerminated = true
+                    if (activeServiceInfoCallbacks[key] === this) {
+                        val _ = activeServiceInfoCallbacks.remove(key)
+                    }
                 }
             }
         }
         synchronized(lock) {
-            if (stopped) return
+            if (stopped || sessionId != resolveSessionId) return
             unregisterServiceCallbackLocked(key)
             activeServiceInfoCallbacks[key] = callback
         }
-        val _ = runCatching {
+        val registrationResult = runCatching {
             backend.registerServiceInfoCallback(serviceInfo, executor, callback)
+        }
+        if (registrationResult.isFailure) {
+            synchronized(lock) {
+                if (activeServiceInfoCallbacks[key] === callback) {
+                    val _ = activeServiceInfoCallbacks.remove(key)
+                }
+            }
+            return
+        }
+        val shouldUnregister = synchronized(lock) {
+            !callbackTerminated &&
+                (stopped || sessionId != resolveSessionId || activeServiceInfoCallbacks[key] !== callback)
+        }
+        if (shouldUnregister) {
+            unregisterServiceInfoCallbackApi34(callback)
         }
     }
 

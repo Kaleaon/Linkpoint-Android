@@ -3,6 +3,7 @@ package app.linkpoint.core.inventory
 import app.linkpoint.core.FakeSim
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitStateValue
+import app.linkpoint.core.inventoryRepository
 import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd

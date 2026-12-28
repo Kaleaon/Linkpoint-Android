@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.cyberpunkChamferShape
 
 /**
  * Container roles whose clip shape, chamfer size, and outer border suppression must stay
@@ -47,7 +48,7 @@ internal fun resolveChamferedContainerFrameStyle(
         )
 
         NavChrome.CYBERPUNK -> ChamferedContainerFrameStyle(
-            shape = CutCornerShape(8.dp),
+            shape = cyberpunkChamferShape(8.dp),
             chamferSize = 8.dp,
             border = null,
             showChevronNotches = false,
@@ -82,7 +83,7 @@ internal fun resolveChamferedContainerFrameStyle(
 
     ChamferedContainerFrameRole.TOUCH_COCKPIT_HEADER -> when (navChrome) {
         NavChrome.CYBERPUNK -> ChamferedContainerFrameStyle(
-            shape = CutCornerShape(6.dp),
+            shape = cyberpunkChamferShape(6.dp),
             chamferSize = 6.dp,
             border = null,
         )
@@ -121,10 +122,14 @@ internal fun resolveChamferedContainerFrameStyle(
     }
 
     ChamferedContainerFrameRole.NON_WORLD_SPLIT_TOGGLE -> when (navChrome) {
-        NavChrome.STARGATE_COMMAND,
-        NavChrome.CYBERPUNK,
-        -> ChamferedContainerFrameStyle(
+        NavChrome.STARGATE_COMMAND -> ChamferedContainerFrameStyle(
             shape = CutCornerShape(5.dp),
+            chamferSize = 5.dp,
+            border = null,
+        )
+
+        NavChrome.CYBERPUNK -> ChamferedContainerFrameStyle(
+            shape = cyberpunkChamferShape(5.dp),
             chamferSize = 5.dp,
             border = null,
         )

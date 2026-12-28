@@ -64,8 +64,7 @@ import java.util.UUID
 internal const val MAX_PRIMARY_ACTIONS = 6
 
 /**
- * Resolves the border for [WorldActionSharedMediaBanner] and [WorldActionAccordionSection]
- * clickable tiles from [look].
+ * Resolves the border for [WorldActionSharedMediaBanner] clickable tiles from [look].
  * Omits the border under borderless [CardStyle.TONAL] packs (`M3_EXPRESSIVE`, where
  * [ResolvedLook.cardBorder] is `null`, relying on tonal container fills and error tints for
  * danger states) and preserves [ResolvedLook.borderStroke] with [borderColor] for non-tonal packs.
@@ -175,15 +174,20 @@ internal fun resolveObjectDisplayName(
     props: ObjectPropertiesInfo?,
     knownNames: Map<UUID, String>,
     fallbackLabel: String = "Unnamed object",
+    allowHoverTextFallback: Boolean = true,
 ): String {
     val fullId = obj.fullId
     return props?.name?.takeIf { it.isNotBlank() }
         ?: fullId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
-        ?: obj.text
-            ?.lineSequence()
-            ?.firstOrNull()
-            ?.take(42)
-            ?.takeIf { it.isNotBlank() }
+        ?: if (allowHoverTextFallback) {
+            obj.text
+                ?.lineSequence()
+                ?.firstOrNull()
+                ?.take(42)
+                ?.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
         ?: fallbackLabel
 }
 

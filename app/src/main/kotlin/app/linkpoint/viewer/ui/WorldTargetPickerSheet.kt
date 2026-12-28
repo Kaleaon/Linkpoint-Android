@@ -54,6 +54,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -113,10 +114,12 @@ internal fun queryNearbyTargetPickerEntries(
     inspectLookup: (Long, UUID?) -> ObjectInspectInfo? = { _, _ -> null },
     maxDistanceMeters: Float = DEFAULT_TARGET_PICKER_RADIUS_METERS,
     maxResults: Int = TARGET_PICKER_MAX_RESULTS,
+    canShowNearby: Boolean = true,
+    canShowHoverText: (UUID?) -> Boolean = { true },
 ): List<TargetPickerEntry> {
     val query = AreaSearchQuery(
         includeObjects = filter != TargetPickerFilter.AVATARS,
-        includeAvatars = filter != TargetPickerFilter.OBJECTS,
+        includeAvatars = canShowNearby && filter != TargetPickerFilter.OBJECTS,
         maxDistanceMeters = maxDistanceMeters,
         excludeAttachments = true,
         sortByDistance = true,
@@ -128,6 +131,7 @@ internal fun queryNearbyTargetPickerEntries(
         nameLookup = nameLookup,
         inspectLookup = inspectLookup,
         selfId = selfId,
+        canShowHoverText = canShowHoverText,
     )
     return items
         .asSequence()
@@ -191,10 +195,19 @@ internal fun WorldTargetPickerSheet(
     val knownNames by session.knownNames.collectAsStateWithLifecycle()
     val objectProperties by session.objectProperties.collectAsStateWithLifecycle()
     val friends by session.friends.collectAsStateWithLifecycle()
+    val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val structuralRevision by session.scene.structuralRevision.collectAsStateWithLifecycle()
     val refPos by rememberQuantizedAgentPosition(session.agentPosition)
 
     var selectedFilter by rememberSaveable { mutableStateOf(TargetPickerFilter.ALL) }
+    val effectiveFilter = if (!canShowNearby && selectedFilter == TargetPickerFilter.AVATARS) {
+        TargetPickerFilter.OBJECTS
+    } else {
+        selectedFilter
+    }
     var observedSceneVersion by remember { mutableLongStateOf(session.scene.version) }
     var sceneVersionTick by remember { mutableIntStateOf(0) }
 
@@ -214,13 +227,17 @@ internal fun WorldTargetPickerSheet(
     val entries by produceState<List<TargetPickerEntry>>(
         initialValue = emptyList(),
         keys = arrayOf(
-            selectedFilter,
+            effectiveFilter,
+            canShowNearby,
             refPos,
             structuralRevision,
             sceneVersionTick,
             knownNames,
             objectProperties,
             friendIds,
+            privacyShield.isActive,
+            rlvaEnabled,
+            rlvaRestrictions,
         ),
     ) {
         observedSceneVersion = session.scene.version
@@ -228,12 +245,16 @@ internal fun WorldTargetPickerSheet(
             queryNearbyTargetPickerEntries(
                 scene = session.scene,
                 referencePos = refPos,
-                filter = selectedFilter,
+                filter = effectiveFilter,
                 selfId = session.selfId,
                 friendIds = friendIds,
                 nameLookup = { session.knownName(it) },
                 inspectLookup = { localId, fullId ->
                     fullId?.let { objectProperties[it] } ?: session.objectPropertiesFor(localId, fullId)
+                },
+                canShowNearby = canShowNearby,
+                canShowHoverText = { fullId ->
+                    !privacyShield.isActive && (!rlvaEnabled || session.rlva.canShowHoverTextForObject(fullId, isHud = false))
                 },
             )
         }
@@ -241,8 +262,12 @@ internal fun WorldTargetPickerSheet(
 
     WorldTargetPickerSheetContent(
         entries = entries,
-        selectedFilter = selectedFilter,
-        onSelectFilter = { selectedFilter = it },
+        selectedFilter = effectiveFilter,
+        onSelectFilter = { next ->
+            if (canShowNearby || next != TargetPickerFilter.AVATARS) {
+                selectedFilter = next
+            }
+        },
         onSelectEntry = { entry ->
             val liveHit = resolveLiveTargetPickHit(
                 scene = session.scene,
@@ -256,6 +281,7 @@ internal fun WorldTargetPickerSheet(
         onOpenAreaSearch = onOpenAreaSearch,
         onClose = onClose,
         embeddedInSheet = embeddedInSheet,
+        canShowNearby = canShowNearby,
         modifier = modifier,
     )
 }
@@ -271,6 +297,7 @@ internal fun WorldTargetPickerSheetContent(
     radiusMeters: Float = DEFAULT_TARGET_PICKER_RADIUS_METERS,
     onClose: (() -> Unit)? = null,
     embeddedInSheet: Boolean = false,
+    canShowNearby: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
@@ -320,7 +347,8 @@ internal fun WorldTargetPickerSheetContent(
             )
             TargetPickerFilterChip(
                 label = stringResource(R.string.world_area_search_avatars),
-                selected = selectedFilter == TargetPickerFilter.AVATARS,
+                selected = canShowNearby && selectedFilter == TargetPickerFilter.AVATARS,
+                enabled = canShowNearby,
                 onClick = { onSelectFilter(TargetPickerFilter.AVATARS) },
                 modifier = Modifier.testTag("world_target_picker_filter_avatars"),
             )
@@ -421,10 +449,12 @@ private fun TargetPickerFilterChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     ThemedChip(
         onClick = onClick,
         selected = selected,
+        enabled = enabled,
         label = {
             Text(
                 text = label,

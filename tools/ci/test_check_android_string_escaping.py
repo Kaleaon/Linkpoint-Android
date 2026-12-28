@@ -81,6 +81,75 @@ class CheckAndroidStringEscapingTest(unittest.TestCase):
         self.assertEqual(violations[1].rule, "even_backslash_apostrophe")
         self.assertEqual(violations[1].pattern, "\\\\\\\\'")
 
+    def test_rejects_invalid_apostrophe_in_plurals_and_string_array(self) -> None:
+        xml_text = (
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            "<resources>\n"
+            '    <plurals name="plural_broken">\n'
+            '        <item quantity="one">l\\\\\'élément</item>\n'
+            '        <item quantity="other">user\'s items</item>\n'
+            "    </plurals>\n"
+            '    <string-array name="array_broken">\n'
+            "        <item>can't do that</item>\n"
+            "    </string-array>\n"
+            "</resources>\n"
+        )
+        violations = guard.check_string_xml_content(xml_text, Path("strings.xml"))
+        self.assertEqual(len(violations), 3)
+        self.assertEqual(violations[0].line_number, 4)
+        self.assertEqual(violations[0].resource_key, "plural_broken[quantity=one]")
+        self.assertEqual(
+            violations[0].resource_label,
+            '<plurals name="plural_broken"><item quantity="one">',
+        )
+        self.assertEqual(violations[0].rule, "even_backslash_apostrophe")
+        self.assertEqual(violations[0].pattern, "\\\\'")
+        self.assertEqual(violations[1].line_number, 5)
+        self.assertEqual(violations[1].resource_key, "plural_broken[quantity=other]")
+        self.assertEqual(
+            violations[1].resource_label,
+            '<plurals name="plural_broken"><item quantity="other">',
+        )
+        self.assertEqual(violations[1].rule, "unescaped_apostrophe")
+        self.assertEqual(violations[1].pattern, "'")
+        self.assertEqual(violations[2].line_number, 8)
+        self.assertEqual(violations[2].resource_key, "array_broken")
+        self.assertEqual(
+            violations[2].resource_label,
+            '<string-array name="array_broken"><item>',
+        )
+        self.assertEqual(violations[2].rule, "unescaped_apostrophe")
+        self.assertEqual(violations[2].pattern, "'")
+
+    def test_escaped_double_quote_does_not_open_quote_mode(self) -> None:
+        xml_text = (
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            "<resources>\n"
+            '    <string name="escaped_quote_broken">\\"%1$s\\" n\'est pas valide.</string>\n'
+            "</resources>\n"
+        )
+        violations = guard.check_string_xml_content(xml_text, Path("strings.xml"))
+        self.assertEqual(len(violations), 1)
+        self.assertEqual(violations[0].line_number, 3)
+        self.assertEqual(violations[0].resource_key, "escaped_quote_broken")
+        self.assertEqual(violations[0].rule, "unescaped_apostrophe")
+        self.assertEqual(violations[0].pattern, "'")
+
+    def test_tracks_line_numbers_across_multiline_and_nested_tags(self) -> None:
+        xml_text = (
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            "<resources>\n"
+            '    <string name="multiline_broken">Line one\n'
+            "Line two with <b>can't</b> fail</string>\n"
+            "</resources>\n"
+        )
+        violations = guard.check_string_xml_content(xml_text, Path("strings.xml"))
+        self.assertEqual(len(violations), 1)
+        self.assertEqual(violations[0].line_number, 4)
+        self.assertEqual(violations[0].resource_key, "multiline_broken")
+        self.assertEqual(violations[0].rule, "unescaped_apostrophe")
+        self.assertEqual(violations[0].pattern, "'")
+
     def test_rejects_redundant_multi_backslash_apostrophes(self) -> None:
         xml_text = (
             '<?xml version="1.0" encoding="utf-8"?>\n'

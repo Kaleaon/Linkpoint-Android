@@ -31,6 +31,7 @@ import app.linkpoint.viewer.world.shared.MainThreadMarshal
 import app.linkpoint.viewer.world.shared.OrmRepackCache
 import app.linkpoint.viewer.world.shared.OwnedDrawnGeometryTracker
 import app.linkpoint.viewer.world.shared.ReadyPackedGeometry
+import app.linkpoint.viewer.world.shared.SecondaryPassVisibilityVolumes
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
@@ -472,6 +473,7 @@ class WorldRenderer(
      */
     internal val refractionPass = RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer)
     internal val sceneDepthPass = SceneDepthPass(engine, scene, camera, textureDestroyer = textureDestroyer)
+    internal val visionSphereOverlay = VisionSphereOverlayRenderer(engine, scene, materials)
     internal val projectorShadowPass = ProjectorShadowPass(engine, scene, textureDestroyer = textureDestroyer)
     internal val projectorGoboAtlasPass = ProjectorGoboAtlasPass(engine, { materials.ensureProjectorGoboBlitMaterial() }, textureDestroyer)
     internal val cubemapGgxPrefilterPass = CubemapGgxPrefilterPass(
@@ -526,6 +528,7 @@ class WorldRenderer(
     internal var waterPlanarReflectionLastMatrix: FloatArray? = null
     internal var activeBoundProjectors: List<SpotProjector> = emptyList()
     internal var activeProjectorFrustums: List<FrustumCuller> = emptyList()
+    internal val secondaryPassVisibility = SecondaryPassVisibilityVolumes()
     internal var activeProjectorShadowSlotSize: Int = ProjectorShadowPass.SHADOW_MAP_SIZE
     internal var projectorShadowEnabledThisFrame: Boolean = false
     internal var projectorShadowTargetValid: Boolean = false
@@ -1257,6 +1260,17 @@ class WorldRenderer(
                 field = value
                 vsyncDirty = true
                 val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = false)
+            }
+        }
+
+    /** User-selected governor degradation priority (`Balanced`, `Protect avatars`, `Protect world`). */
+    @Volatile override var governorDegradationPriority: app.linkpoint.core.scene.GovernorDegradationPriority =
+        app.linkpoint.core.scene.GovernorDegradationPriority.DEFAULT
+        set(value) {
+            if (field != value) {
+                field = value
+                val _ = framePacing.updateDegradationPriority(value)
+                forceSync = true
             }
         }
 

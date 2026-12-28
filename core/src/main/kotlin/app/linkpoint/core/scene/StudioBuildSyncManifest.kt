@@ -128,7 +128,7 @@ data class StudioBuildSyncManifest(
         fun generateProvenanceToken(): String {
             val bytes = ByteArray(32)
             provenanceRandom.nextBytes(bytes)
-            return bytes.joinToString("") { "%02x".format(Locale.ROOT, it) }
+            return bytes.toHexString()
         }
 
         private fun parseUuidMap(raw: Map<String, String>): Map<UUID, UUID> {

@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -43,19 +44,20 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioSelectable
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -109,7 +111,7 @@ fun SellLandModal(
     val balance by session.balance.collectAsStateWithLifecycle()
     val groups by session.groups.collectAsStateWithLifecycle()
     val gridSearch by session.gridSearch.collectAsStateWithLifecycle()
-    val nearbyAvatars by session.nearby.collectAsStateWithLifecycle()
+    val nearbyAvatars by host.visibleNearby.collectAsStateWithLifecycle()
     val friends by session.friends.collectAsStateWithLifecycle()
     val knownNames by session.knownNames.collectAsStateWithLifecycle()
 
@@ -316,35 +318,15 @@ fun SellLandModal(
 
             // Inline warning when listing for L$ 0 to Anyone
             if (showFreePublicWarning) {
-                ThemedSurface(
-                    shape = MaterialTheme.shapes.small,
-                    containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.error),
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.settings_sell_land_free_public_warning),
+                    tone = StatusBadgeTone.WARNING,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Polite,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .linkpointPoliteStatus()
                         .testTag("sell_land_free_public_warning"),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Status.WarningAmber,
-                            contentDescription = null,
-                            tint = cs.error,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_sell_land_free_public_warning),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.error,
-                        )
-                    }
-                }
+                )
             }
 
             // 4. Specific Resident search, suggestions, and UUID fallback
@@ -428,11 +410,11 @@ fun SellLandModal(
                             }
                         }
                     } else if (residentQuery.isNotBlank()) {
-                        Text(
-                            text = stringResource(R.string.settings_sell_land_no_residents_found),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.linkpointPoliteStatus(),
+                        ThemedInlineStatusBanner(
+                            message = stringResource(R.string.settings_sell_land_no_residents_found),
+                            tone = StatusBadgeTone.NEUTRAL,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            liveRegionMode = LiveRegionMode.Polite,
                         )
                     }
 
@@ -441,20 +423,19 @@ fun SellLandModal(
                             primary = selectedResident?.takeIf { it.agentId == resolvedBuyerId }?.name,
                             fallback = knownNames[resolvedBuyerId],
                         )
-                        Text(
-                            text = stringResource(R.string.settings_sell_land_selected_buyer, buyerDisplayName),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.primary,
-                            modifier = Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("sell_land_selected_buyer"),
+                        ThemedInlineStatusBanner(
+                            message = stringResource(R.string.settings_sell_land_selected_buyer, buyerDisplayName),
+                            tone = StatusBadgeTone.NEUTRAL,
+                            textStyle = MaterialTheme.typography.labelMedium,
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.testTag("sell_land_selected_buyer"),
                         )
                     } else if (uuidError == null) {
-                        Text(
-                            text = stringResource(R.string.settings_sell_land_buyer_required),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.linkpointPoliteStatus(),
+                        ThemedInlineStatusBanner(
+                            message = stringResource(R.string.settings_sell_land_buyer_required),
+                            tone = StatusBadgeTone.NEUTRAL,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            liveRegionMode = LiveRegionMode.Polite,
                         )
                     }
 

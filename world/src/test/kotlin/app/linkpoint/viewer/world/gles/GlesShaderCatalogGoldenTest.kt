@@ -68,7 +68,7 @@ class GlesShaderCatalogGoldenTest {
         md.update(pair.vertexSource.toByteArray(Charsets.UTF_8))
         md.update(0)
         md.update(pair.fragmentSource.toByteArray(Charsets.UTF_8))
-        return md.digest().joinToString("") { "%02x".format(it) }
+        return md.digest().toHexString()
     }
 
     private companion object {

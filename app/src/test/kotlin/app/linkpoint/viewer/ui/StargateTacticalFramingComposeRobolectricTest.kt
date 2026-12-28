@@ -6,7 +6,9 @@ import android.view.View
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,6 +50,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -71,15 +74,20 @@ import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
+import app.linkpoint.viewer.ui.components.StargateTacticalColors
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
@@ -89,16 +97,15 @@ import app.linkpoint.viewer.ui.components.chromeSurfaceFrame
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
+import app.linkpoint.viewer.ui.components.resolveChromeSurfaceFramingSpec
 import app.linkpoint.viewer.ui.components.resolveHudSurfaceBorderPolicy
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
 import app.linkpoint.viewer.ui.components.resolveStargateChevronSegments
-import app.linkpoint.viewer.ui.components.resolveStargateChromeFramingSpec
 import app.linkpoint.viewer.ui.components.resolveStargateCornerChamfers
 import app.linkpoint.viewer.ui.components.resolveStargateTacticalFrameColors
 import app.linkpoint.viewer.ui.components.sheetLeadingEdgeShapeFor
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
-import app.linkpoint.viewer.ui.components.stargateChromeSurfaceFrame
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedChromeSurfaceDecoration
@@ -138,6 +145,59 @@ class StargateTacticalFramingComposeRobolectricTest {
             Palettes.byKey("stargate_sg1"),
             Palettes.byKey("stargate_destiny"),
         )
+    }
+
+    private fun captureRootBitmap(rootView: View): Bitmap {
+        val bitmap = Bitmap.createBitmap(rootView.width, rootView.height, Bitmap.Config.ARGB_8888)
+        rootView.draw(Canvas(bitmap))
+        return bitmap
+    }
+
+    private fun assertStargateTacticalFramePixels(
+        bitmap: Bitmap,
+        nodeTag: String,
+        density: Density,
+        expectedBorderColor: Color,
+        expectedChevronColor: Color? = null,
+        chamferSize: Dp = 7.dp,
+        strokeWidth: Dp = 1.5.dp,
+        expectedTopBorderColor: Color = expectedBorderColor,
+        label: String = nodeTag,
+    ) {
+        val bounds = composeRule.onNodeWithTag(nodeTag).fetchSemanticsNode().boundsInRoot
+        val swPx = with(density) { strokeWidth.toPx() }.coerceAtLeast(1f)
+        val halfPx = swPx / 2f
+        val maxChamfer = minOf(bounds.width, bounds.height) * 0.25f
+        val chamferPx = with(density) { chamferSize.toPx() }.coerceIn(0f, maxChamfer)
+        val armPx = (chamferPx * 1.4f).coerceAtMost(minOf(bounds.width, bounds.height) * 0.35f)
+        val bracketX = (bounds.left + halfPx + chamferPx + armPx * 0.5f).roundToInt()
+        val topBracketY = (bounds.top + halfPx).toInt()
+        val bottomBracketY = (bounds.bottom - halfPx).toInt()
+
+        assertEquals(
+            "$label top-left tactical bracket pixel must match expected border color",
+            expectedTopBorderColor.toArgb(),
+            bitmap.getPixel(bracketX, topBracketY),
+        )
+        assertEquals(
+            "$label bottom-left tactical bracket pixel must match expected border color",
+            expectedBorderColor.toArgb(),
+            bitmap.getPixel(bracketX, bottomBracketY),
+        )
+
+        if (expectedChevronColor != null) {
+            assertTrue(
+                "$label must be large enough (>= 64dp x 20dp) to draw top-center chevron notches",
+                bounds.width >= with(density) { 64.dp.toPx() } && bounds.height >= with(density) { 20.dp.toPx() },
+            )
+            val chevronX = ((bounds.left + bounds.right) * 0.5f).roundToInt()
+            val chevronY = (bounds.top + swPx + with(density) { 1.25.dp.toPx() }).roundToInt()
+            assertEquals(
+                "$label top-center chevron pixel must match expected chevronActive color",
+                expectedChevronColor.toArgb(),
+                bitmap.getPixel(chevronX, chevronY),
+            )
+        }
     }
 
     @Test
@@ -350,13 +410,39 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun worldChatBarRendersStargateFramingAndPreservesTouchTargets() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var palette by mutableStateOf(stargatePalettes.first())
         var layout by mutableStateOf(LayoutPacks.STARGATE)
+        var rootView: View? = null
+        var density: Density? = null
+        var expectedTactical: StargateTacticalColors? = null
 
         composeRule.setContent {
             LinkpointTheme(palette = palette, layout = layout) {
+                rootView = LocalView.current
+                density = LocalDensity.current
+                val cs = MaterialTheme.colorScheme
+                val look = LocalLinkpointLook.current
+                val lp = LocalLinkpoint.current
+                val glassEnabled = LocalGlassEffectsEnabled.current
+                val highContrast = LocalHighContrastEnabled.current
+                val surfaceConfig = resolveWorldChatBarSurfaceConfig(
+                    navChrome = layout.navChrome,
+                    look = look,
+                    inputFocused = false,
+                    glassEnabled = glassEnabled,
+                    colorScheme = cs,
+                    recessed = false,
+                    extra = lp,
+                    highContrast = highContrast,
+                )
+                expectedTactical = stargateTacticalColors(
+                    colorScheme = cs,
+                    accentColor = cs.secondary,
+                    surfaceBackground = surfaceConfig.containerColor,
+                )
                 WorldChatBar(
                     host = app.host,
                     focusRequester = remember { FocusRequester() },
@@ -371,12 +457,25 @@ class StargateTacticalFramingComposeRobolectricTest {
                 layout = LayoutPacks.STARGATE
             }
             composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("world_chat_bar_surface").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("world_chat_stargate_chevron_accent").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("world_chat_input").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("world_chat_history_toggle")
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(48.dp)
                 .assertHeightIsAtLeast(48.dp)
+
+            val tactical = requireNotNull(expectedTactical)
+            val bitmap = captureRootBitmap(requireNotNull(rootView))
+            assertStargateTacticalFramePixels(
+                bitmap = bitmap,
+                nodeTag = "world_chat_bar_surface",
+                density = requireNotNull(density),
+                expectedBorderColor = tactical.border,
+                expectedChevronColor = tactical.chevronActive,
+                chamferSize = LayoutPacks.STARGATE.cornerSmall.coerceAtLeast(4.dp),
+                label = "world_chat_bar_surface (${targetPalette.key})",
+            )
 
             composeRule.runOnIdle { layout = LayoutPacks.DEFAULT }
             composeRule.waitForIdle()
@@ -971,9 +1070,13 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun nearbyChatToastOverlayRendersStargateFramingAndPreserves48dpTouchTarget() {
         var layout by mutableStateOf(LayoutPacks.STARGATE)
         var toastClicks = 0
+        var rootView: View? = null
+        var density: Density? = null
+        var expectedTactical: StargateTacticalColors? = null
         val sampleToast = NearbyChatToastItem(
             entry = ChatEntry(
                 id = 42L,
@@ -989,7 +1092,20 @@ class StargateTacticalFramingComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("stargate_atlantis"), layout = layout) {
+                rootView = LocalView.current
+                density = LocalDensity.current
+                val cs = MaterialTheme.colorScheme
                 val look = LocalLinkpointLook.current
+                val pillAlpha = resolveNearbyChatToastSurfaceAlpha(
+                    pack = layout,
+                    look = look,
+                    ageFromNewest = 0,
+                )
+                expectedTactical = stargateTacticalColors(
+                    colorScheme = cs,
+                    accentColor = cs.primary,
+                    surfaceBackground = look.panelSurface.copy(alpha = pillAlpha),
+                )
                 NearbyChatOverlayStripForTest(
                     toasts = listOf(sampleToast),
                     translationStates = emptyMap(),
@@ -1003,6 +1119,17 @@ class StargateTacticalFramingComposeRobolectricTest {
         val stargateToast = composeRule.onNodeWithTag("world_chat_toast_item_42")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
+        val bitmap = captureRootBitmap(requireNotNull(rootView))
+        assertStargateTacticalFramePixels(
+            bitmap = bitmap,
+            nodeTag = "world_chat_toast_item_42",
+            density = requireNotNull(density),
+            expectedBorderColor = requireNotNull(expectedTactical).border,
+            expectedChevronColor = null,
+            chamferSize = LayoutPacks.STARGATE.cornerMedium.coerceAtLeast(6.dp),
+            strokeWidth = 1.25.dp,
+            label = "world_chat_toast_item_42",
+        )
         val _ = stargateToast.performClick()
         assertEquals(1, toastClicks)
 
@@ -1061,6 +1188,62 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun appearanceLivePreviewCardDrawsStargateTacticalFramePixels() {
+        var palette by mutableStateOf(stargatePalettes.first())
+        var rootView: View? = null
+        var density: Density? = null
+        var expectedTactical: StargateTacticalColors? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.STARGATE) {
+                rootView = LocalView.current
+                density = LocalDensity.current
+                val cs = MaterialTheme.colorScheme
+                val look = LocalLinkpointLook.current
+                val highContrast = LocalHighContrastEnabled.current
+                val cardColor = previewCardContainerColor(
+                    previewCardChrome = look.previewCardChrome,
+                    cardSurface = look.cardSurface,
+                    glassEnabled = false,
+                    highContrast = highContrast,
+                )
+                expectedTactical = stargateTacticalColors(
+                    colorScheme = cs,
+                    accentColor = cs.primary,
+                    surfaceBackground = cardColor,
+                )
+                Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                    LiveDesignPreviewCardForTest(
+                        activeLayout = LayoutPacks.STARGATE,
+                        activePalette = palette,
+                        crtEffectsEnabled = false,
+                        glassEffectsEnabled = false,
+                    )
+                }
+            }
+        }
+
+        for (targetPalette in stargatePalettes) {
+            composeRule.runOnIdle { palette = targetPalette }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+            val tactical = requireNotNull(expectedTactical)
+            val bitmap = captureRootBitmap(requireNotNull(rootView))
+            assertStargateTacticalFramePixels(
+                bitmap = bitmap,
+                nodeTag = "appearance_live_preview_card",
+                density = requireNotNull(density),
+                expectedBorderColor = tactical.border,
+                expectedChevronColor = tactical.chevronActive,
+                chamferSize = LayoutPacks.STARGATE.cornerMedium.coerceAtLeast(6.dp),
+                label = "appearance_live_preview_card (${targetPalette.key})",
+            )
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun moreHubSuppressesProfileAndTileBorderAndPreservesTouchTargetsUnderStargateCommand() {
         val stargatePack = LayoutPacks.STARGATE
         val palette = Palettes.byKey("stargate_sg1")
@@ -1098,8 +1281,33 @@ class StargateTacticalFramingComposeRobolectricTest {
         )
 
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var rootView: View? = null
+        var density: Density? = null
+        var expectedProfileTactical: StargateTacticalColors? = null
+        var expectedTileTactical: StargateTacticalColors? = null
+
         composeRule.setContent {
             LinkpointTheme(palette = palette, layout = stargatePack) {
+                rootView = LocalView.current
+                density = LocalDensity.current
+                val cs = MaterialTheme.colorScheme
+                val look = LocalLinkpointLook.current
+                val glassEnabled = LocalGlassEffectsEnabled.current
+                val hubChrome = resolveMoreHubChromeConfig(
+                    layout = stargatePack,
+                    look = look,
+                    glassEnabled = glassEnabled,
+                )
+                expectedProfileTactical = stargateTacticalColors(
+                    colorScheme = cs,
+                    accentColor = cs.primary,
+                    surfaceBackground = hubChrome.profileSurfaceColor,
+                )
+                expectedTileTactical = stargateTacticalColors(
+                    colorScheme = cs,
+                    accentColor = cs.primary,
+                    surfaceBackground = hubChrome.tileSurfaceColor,
+                )
                 Box(modifier = Modifier.fillMaxSize()) {
                     MoreScreen(host = app.host)
                 }
@@ -1112,6 +1320,30 @@ class StargateTacticalFramingComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("more_item_outfits")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(64.dp)
+
+        val bitmap = captureRootBitmap(requireNotNull(rootView))
+        val currentDensity = requireNotNull(density)
+        val profileTactical = requireNotNull(expectedProfileTactical)
+        val tileTactical = requireNotNull(expectedTileTactical)
+        assertStargateTacticalFramePixels(
+            bitmap = bitmap,
+            nodeTag = "more_item_my_profile",
+            density = currentDensity,
+            expectedBorderColor = profileTactical.border,
+            expectedChevronColor = profileTactical.chevronActive,
+            chamferSize = stargatePack.cornerMedium.coerceAtLeast(6.dp),
+            label = "more_item_my_profile",
+        )
+        assertStargateTacticalFramePixels(
+            bitmap = bitmap,
+            nodeTag = "more_item_outfits",
+            density = currentDensity,
+            expectedBorderColor = tileTactical.border,
+            expectedChevronColor = tileTactical.chevronActive,
+            chamferSize = 5.dp,
+            label = "more_item_outfits",
+        )
+
         val _ = composeRule.onNodeWithTag("more_menu_list")
             .performScrollToNode(hasTestTag("more_section_toggle_system_and_account"))
         val _ = composeRule.onNodeWithTag("more_section_toggle_system_and_account").performClick()
@@ -1435,6 +1667,7 @@ class StargateTacticalFramingComposeRobolectricTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun worldChatMiniFeedSuppressesBorderAndRendersUnderStargateAndDefaultPacks() {
         for (targetPalette in stargatePalettes) {
             val stargateCs = buildLinkpointColorScheme(targetPalette, LayoutPacks.STARGATE)
@@ -1456,9 +1689,21 @@ class StargateTacticalFramingComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var palette by mutableStateOf(stargatePalettes.first())
         var layout by mutableStateOf(LayoutPacks.STARGATE)
+        var rootView: View? = null
+        var density: Density? = null
+        var expectedTactical: StargateTacticalColors? = null
 
         composeRule.setContent {
             LinkpointTheme(palette = palette, layout = layout) {
+                rootView = LocalView.current
+                density = LocalDensity.current
+                val cs = MaterialTheme.colorScheme
+                val look = LocalLinkpointLook.current
+                expectedTactical = stargateTacticalColors(
+                    colorScheme = cs,
+                    accentColor = cs.primary,
+                    surfaceBackground = look.panelSurface,
+                )
                 WorldChatBar(
                     host = app.host,
                     focusRequester = remember { FocusRequester() },
@@ -1482,6 +1727,18 @@ class StargateTacticalFramingComposeRobolectricTest {
                 val _ = composeRule.onNodeWithTag("world_chat_open_full")
                     .assertIsDisplayed()
                     .assertHeightIsAtLeast(48.dp)
+                if (targetPack == LayoutPacks.STARGATE) {
+                    val bitmap = captureRootBitmap(requireNotNull(rootView))
+                    assertStargateTacticalFramePixels(
+                        bitmap = bitmap,
+                        nodeTag = "world_chat_feed",
+                        density = requireNotNull(density),
+                        expectedBorderColor = requireNotNull(expectedTactical).border,
+                        expectedChevronColor = null,
+                        chamferSize = LayoutPacks.STARGATE.cornerMedium.coerceAtLeast(6.dp),
+                        label = "world_chat_feed (${targetPalette.key})",
+                    )
+                }
             }
         }
     }
@@ -1697,23 +1954,28 @@ class StargateTacticalFramingComposeRobolectricTest {
                 val opaqueBg = bg.copy(alpha = 1f)
                 val showNotches = label != "snackbar(inverseSurface)"
                 val chamferSize = if (showNotches) LayoutPacks.STARGATE.cornerSmall else 8.dp
-                val spec = resolveStargateChromeFramingSpec(
+                val spec = resolveChromeSurfaceFramingSpec(
                     pack = LayoutPacks.STARGATE,
                     colorScheme = cs,
                     containerColor = bg,
                     border = sampleBorder,
                     chamferSize = chamferSize,
                     showChevronNotches = showNotches,
+                    highContrast = false,
                 )
-                assertTrue("Expected isStargateFrame=true for ${palette.key}/$label", spec.isStargateFrame)
+                assertEquals(
+                    "Expected STARGATE_TACTICAL_FRAME for ${palette.key}/$label",
+                    SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
+                    spec.surfaceCornerFrame,
+                )
                 assertNull(
                     "Expected suppressed outer Surface border under STARGATE for ${palette.key}/$label",
                     spec.surfaceBorder,
                 )
                 assertEquals(chamferSize, spec.chamferSize)
                 assertEquals(showNotches, spec.showChevronNotches)
-                val tactical = requireNotNull(spec.tacticalColors) {
-                    "Expected non-null tacticalColors under STARGATE for ${palette.key}/$label"
+                val tactical = requireNotNull(spec.stargateTacticalColors) {
+                    "Expected non-null stargateTacticalColors under STARGATE for ${palette.key}/$label"
                 }
                 assertTrue(
                     "Border contrast < 3.0:1 for ${palette.key}/$label",
@@ -1727,7 +1989,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                     "Divider contrast < 3.0:1 for ${palette.key}/$label",
                     ColorContrast.contrastRatio(tactical.divider, opaqueBg) >= ColorContrast.WCAG_AA_CHROME,
                 )
-                val framedModifier = Modifier.stargateChromeSurfaceFrame(
+                val framedModifier = Modifier.chromeSurfaceFrame(
                     pack = LayoutPacks.STARGATE,
                     colorScheme = cs,
                     containerColor = bg,
@@ -1735,7 +1997,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                     showChevronNotches = showNotches,
                 )
                 assertNotEquals(
-                    "Expected stargateChromeSurfaceFrame to attach draw modifier for ${palette.key}/$label",
+                    "Expected chromeSurfaceFrame to attach draw modifier for ${palette.key}/$label",
                     Modifier,
                     framedModifier,
                 )
@@ -1753,27 +2015,32 @@ class StargateTacticalFramingComposeRobolectricTest {
             val cs = buildLinkpointColorScheme(testPalette, nonStargatePack)
             val lp = buildLinkpointExtraColors(testPalette, nonStargatePack)
             val look = LookResolver.resolve(nonStargatePack, cs, lp)
-            val spec = resolveStargateChromeFramingSpec(
+            val spec = resolveChromeSurfaceFramingSpec(
                 pack = nonStargatePack,
                 colorScheme = cs,
                 containerColor = cs.inverseSurface,
                 border = sampleBorder,
+                highContrast = false,
             )
-            assertFalse("Expected isStargateFrame=false for ${nonStargatePack.key}", spec.isStargateFrame)
-            assertNull("Expected null tacticalColors for ${nonStargatePack.key}", spec.tacticalColors)
+            assertNotEquals(
+                "Expected non-STARGATE_TACTICAL_FRAME for ${nonStargatePack.key}",
+                SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
+                spec.surfaceCornerFrame,
+            )
+            assertNull("Expected null stargateTacticalColors for ${nonStargatePack.key}", spec.stargateTacticalColors)
             assertEquals(
                 "Expected outer border preserved for ${nonStargatePack.key}",
                 sampleBorder,
                 spec.surfaceBorder,
             )
             val baseModifier = Modifier
-            val resultModifier = baseModifier.stargateChromeSurfaceFrame(
+            val resultModifier = baseModifier.chromeSurfaceFrame(
                 pack = nonStargatePack,
                 colorScheme = cs,
                 containerColor = cs.surfaceContainerLow,
             )
             assertSame(
-                "Expected stargateChromeSurfaceFrame to be a no-op for ${nonStargatePack.key}",
+                "Expected chromeSurfaceFrame to be a no-op for ${nonStargatePack.key}",
                 baseModifier,
                 resultModifier,
             )
@@ -1853,6 +2120,94 @@ class StargateTacticalFramingComposeRobolectricTest {
                     .assertHeightIsAtLeast(48.dp)
             }
         }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun stargateParcelAudioBarAndChatComposerClipOuterCornerFillOutsideDiagonalBrackets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = Palettes.byKey("stargate_atlantis")
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+        val containerArgb = cs.surfaceContainerLow.toArgb()
+        val backdropColor = Color(0xFFFF00FF)
+        val backdropArgb = backdropColor.toArgb()
+        assertNotEquals(
+            "Test backdrop color must differ from Stargate bar container color",
+            containerArgb,
+            backdropArgb,
+        )
+
+        val audioState = ParcelAudioState(
+            activeMusicUrl = "https://radio.example.com/stargate",
+            music = StreamStatus.PLAYING,
+            musicMeta = StreamMeta(nowPlaying = "Pegasus Drift", station = "Atlantis FM"),
+        )
+        val audioSettings = AudioSettings(musicOn = true, musicVolume = 0.7f)
+        var rootView: View? = null
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(palette = palette, layout = LayoutPacks.STARGATE) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(backdropColor)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(24.dp),
+                ) {
+                    ParcelAudioBarContent(
+                        audioState = audioState,
+                        audioSettings = audioSettings,
+                        compact = false,
+                        onPrimaryAction = {},
+                        onToggleMusicMute = {},
+                        onVolumeChange = {},
+                    )
+                    Composer(
+                        host = app.host,
+                        text = "",
+                        onText = {},
+                        hint = "Send message",
+                        onSend = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = requireNotNull(rootView)
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+
+        fun assertOuterCornersClipped(tag: String) {
+            val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            val left = bounds.left.roundToInt().coerceIn(0, bitmap.width - 1)
+            val top = bounds.top.roundToInt().coerceIn(0, bitmap.height - 1)
+            val right = (bounds.right.roundToInt() - 1).coerceIn(0, bitmap.width - 1)
+            val bottom = (bounds.bottom.roundToInt() - 1).coerceIn(0, bitmap.height - 1)
+            val corners = listOf(
+                "top-left" to (left to top),
+                "top-right" to (right to top),
+                "bottom-left" to (left to bottom),
+                "bottom-right" to (right to bottom),
+            )
+            for ((cornerName, coords) in corners) {
+                val pixel = bitmap.getPixel(coords.first, coords.second)
+                assertNotEquals(
+                    "$tag $cornerName outer corner must not paint unclipped bar container color",
+                    containerArgb,
+                    pixel,
+                )
+                assertEquals(
+                    "$tag $cornerName outer corner outside diagonal bracket must reveal backdrop",
+                    backdropArgb,
+                    pixel,
+                )
+            }
+        }
+
+        assertOuterCornersClipped("parcel_audio_bar")
+        assertOuterCornersClipped("chat_composer_bar")
     }
 
     @Test

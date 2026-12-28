@@ -564,18 +564,10 @@ internal object LslScriptEditorLogic {
     ): Boolean = !readOnly && hasLoadedSource && !saving && !loading && loadError == null
 
     const val INLINE_SAVEABLE_SOURCE_MAX_CHARS: Int = 16 * 1024
-    private const val HEX_DIGITS: String = "0123456789abcdef"
 
     fun sourceFingerprint(source: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(source.toByteArray(Charsets.UTF_8))
-        val hex = buildString(digest.size * 2) {
-            for (byte in digest) {
-                val value = byte.toInt() and 0xFF
-                append(HEX_DIGITS[value ushr 4])
-                append(HEX_DIGITS[value and 0x0F])
-            }
-        }
-        return "${source.length}:$hex"
+        return "${source.length}:${digest.toHexString()}"
     }
 
     fun matchesFingerprint(source: String, fingerprint: String): Boolean {
