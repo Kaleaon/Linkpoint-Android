@@ -2387,38 +2387,6 @@ internal class WorldRendererFrameLoopDelegate(
         }
     }
 
-    private fun applyPostFrameGovernorResult(
-        frameResult: SharedFramePacingCoordinator.FrameCompletionResult,
-    ) {
-        with(host) {
-            PostFrameGovernorReconciliation.apply(
-                frameResult = frameResult,
-                lastBudgetAllowSecondaryMaps = lastBudgetAllowSecondaryMaps,
-                onVsyncDirty = { vsyncDirty = true },
-                onDynamicResDirty = { dynamicResDirty = true },
-                onSunShadowsDirty = { sunShadowsDirty = true },
-                onQualityPostDirty = { qualityPostDirty = true },
-                onSecondaryMaterialMapsChanged = { allowSecondaryMaps ->
-                    lastBudgetAllowSecondaryMaps = allowSecondaryMaps
-                    staticInstancePool.destroyAll()
-                    forceSync = true
-                    hudRenderer.invalidateTextures()
-                },
-                onBudgetTierChanged = {
-                    hudRenderer.invalidateTextures()
-                    lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
-                        previousEffectiveCeiling = lastEffectiveMaxAvatarComplexity,
-                        userMaxAvatarComplexity = avatarRenderer.maxAvatarComplexity,
-                        avatarComplexityScale = frameResult.budget.avatarComplexityScale,
-                        deviceTier = deviceTier,
-                    ) {
-                        forceSync = true
-                    }
-                },
-            )
-        }
-    }
-
     private fun recordRenderedFrameTelemetry(
         frameResult: SharedFramePacingCoordinator.FrameCompletionResult,
         drainedGpuDurationsNanos: LongArray? = null,
