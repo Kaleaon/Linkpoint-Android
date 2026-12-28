@@ -1764,109 +1764,6 @@ private fun MaturityTierPicker(
 }
 
 @Composable
-private fun ScheduleWindowEditor(
-    matchValue: String,
-    onMatchValueChange: (String) -> Unit,
-    tagPrefix: String,
-    editorKey: Any = Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val initialParsed = remember(editorKey) { AutomationScheduleWindow.parse(matchValue) }
-    var startText by remember(editorKey) {
-        mutableStateOf(
-            initialParsed?.let { AutomationScheduleWindow.formatMinute(it.startMinuteOfDay) }
-                ?: matchValue.substringBefore('-').ifBlank { "20:00" },
-        )
-    }
-    var endText by remember(editorKey) {
-        mutableStateOf(
-            initialParsed?.let { AutomationScheduleWindow.formatMinute(it.endMinuteOfDay) }
-                ?: matchValue.substringAfter('-', "02:00").substringBefore('@').ifBlank { "02:00" },
-        )
-    }
-    var selectedDays by remember(editorKey) {
-        mutableStateOf(initialParsed?.daysOfWeek ?: emptySet())
-    }
-
-    fun emitEncoded(start: String, end: String, days: Set<Int>) {
-        val base = "${start.trim()}-${end.trim()}"
-        val encoded = if (days.isEmpty()) {
-            base
-        } else {
-            "$base@${days.sorted().joinToString(",")}"
-        }
-        onMatchValueChange(encoded)
-    }
-
-    val startInvalid = AutomationScheduleWindow.parseTimeToMinute(startText) == null
-    val endInvalid = AutomationScheduleWindow.parseTimeToMinute(endText) == null
-
-    val densityTokens = LocalLinkpointLook.current.densityTokens
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedTextField(
-                value = startText,
-                onValueChange = { raw ->
-                    val cleaned = raw.filter { it.isDigit() || it == ':' }.take(5)
-                    startText = cleaned
-                    emitEncoded(cleaned, endText, selectedDays)
-                },
-                label = { Text(stringResource(R.string.automation_schedule_start_label)) },
-                isError = startInvalid,
-                errorMessage = if (startInvalid) stringResource(R.string.automation_schedule_invalid_hint) else null,
-                singleLine = true,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("${tagPrefix}_start_input"),
-            )
-            ThemedTextField(
-                value = endText,
-                onValueChange = { raw ->
-                    val cleaned = raw.filter { it.isDigit() || it == ':' }.take(5)
-                    endText = cleaned
-                    emitEncoded(startText, cleaned, selectedDays)
-                },
-                label = { Text(stringResource(R.string.automation_schedule_end_label)) },
-                isError = endInvalid,
-                errorMessage = if (endInvalid) stringResource(R.string.automation_schedule_invalid_hint) else null,
-                singleLine = true,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("${tagPrefix}_end_input"),
-            )
-        }
-        Text(
-            text = stringResource(R.string.automation_schedule_days_label),
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-        )
-        ThemedFlowActionRow(horizontalSpacing = 6.dp) {
-            for (day in 1..7) {
-                val isSelected = day in selectedDays
-                ThemedChip(
-                    selected = isSelected,
-                    onClick = {
-                        val nextDays = if (isSelected) selectedDays - day else selectedDays + day
-                        selectedDays = nextDays
-                        emitEncoded(startText, endText, nextDays)
-                    },
-                    label = { Text(dayOfWeekShortLabel(day)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("${tagPrefix}_day_$day"),
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun maturityTierLabel(tier: RegionRatingKind): String = when (tier) {
     RegionRatingKind.GENERAL -> stringResource(R.string.automation_maturity_general)
     RegionRatingKind.MODERATE -> stringResource(R.string.automation_maturity_moderate)
@@ -1875,7 +1772,7 @@ private fun maturityTierLabel(tier: RegionRatingKind): String = when (tier) {
 }
 
 @Composable
-private fun dayOfWeekShortLabel(isoDay: Int): String = when (isoDay) {
+internal fun dayOfWeekShortLabel(isoDay: Int): String = when (isoDay) {
     1 -> stringResource(R.string.automation_day_mon)
     2 -> stringResource(R.string.automation_day_tue)
     3 -> stringResource(R.string.automation_day_wed)
