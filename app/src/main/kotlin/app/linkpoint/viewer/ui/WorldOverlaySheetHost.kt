@@ -275,7 +275,11 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     isOneHandedActive = isOneHandedActive,
                     measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
                 )
-                val maxSafeInlineBottomPadding = (maxHeight - 120.dp).coerceAtLeast(0.dp)
+                val effectiveInlineViewportHeight = resolveWorldInlineEffectiveViewportHeightDp(
+                    viewportHeightDp = maxHeight,
+                    foldableSafePanes = foldableSafePanes,
+                )
+                val maxSafeInlineBottomPadding = (effectiveInlineViewportHeight - 120.dp).coerceAtLeast(0.dp)
                 val measuredMacroStripHeightDp = if (macroStripHeightPx > 0) {
                     with(density) { macroStripHeightPx.toDp() }
                 } else {
@@ -300,8 +304,11 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     minimapHeightDp = minimapClearance.minimapBudget.totalHeightDp,
                 )
                 val availableInlineVerticalClearance = computeWorldInlineAvailableVerticalClearance(
-                    viewportHeightDp = maxHeight,
-                    topClearanceDp = effectiveInlineTopClearance,
+                    viewportHeightDp = effectiveInlineViewportHeight,
+                    topClearanceDp = resolveWorldInlineEffectiveTopClearanceDp(
+                        topClearanceDp = effectiveInlineTopClearance,
+                        foldableSafePanes = foldableSafePanes,
+                    ),
                     inlineBottomPaddingDp = inlineBottomPadding,
                 )
                 val hasInlineVerticalClearance = hasWorldInlineOverlayVerticalClearance(
@@ -350,6 +357,13 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     } else {
                         maxOf(inlineStartPad, trailingDrawerClearance)
                     }
+                    val isTabletopConstrained = overlayMetrics.isConstrained &&
+                        overlayMetrics.postureKind == DevicePostureKind.TABLETOP
+                    val effectiveInlineBottomPadding = clampTabletopOverlayBottomPaddingDp(
+                        bottomPaddingDp = resolvedInlineLayout.inlineBottomPadding,
+                        paneHeightDp = overlayMetrics.paneHeightDp,
+                        isTabletopConstrained = isTabletopConstrained,
+                    )
                     WorldInlineSubViewOverlayHost(
                         host = host,
                         worldSubView = worldSubView,
@@ -378,7 +392,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             .padding(
                                 start = inlineStartPad,
                                 end = inlineEndPad,
-                                bottom = resolvedInlineLayout.inlineBottomPadding,
+                                bottom = effectiveInlineBottomPadding,
                             )
                             .onSizeChanged { size ->
                                 inlineSubViewWidthPx = size.width
