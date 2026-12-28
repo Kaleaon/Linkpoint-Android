@@ -192,7 +192,7 @@ class LiveRegionsAndPanelFocusTest {
     @Test
     fun mcpHudOverlaysAndWorldDrawersWirePaneTitleFocusAndLiveRegions() {
         val mcpHud = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/McpHudOverlays.kt")
-        val minimap = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt")
+        val minimap = readUiPackageSource()
         val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
 
         assertTrue("McpApprovalOverlayCard must set paneTitle", mcpHud.contains("paneTitle ="))

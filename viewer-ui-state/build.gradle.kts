@@ -10,6 +10,8 @@ plugins {
 }
 
 val isImportBuild = isImportBuild(project)
+val hasCoreTestFixtures =
+    !isImportBuild && isolated.rootProject.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
 val hasViewerUiStateTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
 
@@ -51,6 +53,9 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     if (hasViewerUiStateTestSources) {
+        if (hasCoreTestFixtures) {
+            testImplementation(testFixtures(project(":core")))
+        }
         testImplementation(libs.junit)
         testImplementation(libs.kotlinx.coroutines.test)
         testImplementation(libs.robolectric)

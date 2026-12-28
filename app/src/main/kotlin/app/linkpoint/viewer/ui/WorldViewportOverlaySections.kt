@@ -67,6 +67,7 @@ internal data class WorldHudBaseMetrics(
     val extraHudPadH: Dp,
     val extraHudPadTop: Dp,
     val extraHudPadBottom: Dp,
+    val extraHudEndClearance: Dp,
     val chatBarMaxWidth: Dp,
     val isCompactChatBar: Boolean,
     val joystickDiameter: Dp,
@@ -374,6 +375,7 @@ private fun WorldScreenState.WorldSideToolbarDockRails(
                 bottomClearanceDp = bottomClearance,
                 edgePaddingDp = edgePadding,
                 trailingDrawerClearanceDp = base.trailingDrawerClearance,
+                extraEndClearanceDp = base.extraHudEndClearance,
             )
             WorldHudSideToolbarDockRail(
                 edge = HudToolbarDockEdge.RIGHT,
@@ -453,6 +455,7 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
     val extraHudPadTop = hudOverlayLayout.overlayExtraTopInsetDp.dp
     val extraHudPadBottom = hudOverlayLayout.overlayExtraBottomInsetDp.dp +
         LocalWorldHudExtraBottomClearance.current
+    val extraHudEndClearance = LocalWorldHudExtraEndClearance.current
     val measuredTaskbarToggleWidthDp = with(density) { desktopCameraHudTaskbarWidthPx.toDp() }.let { measured ->
         if (measured > 0.dp) measured else Dp.Unspecified
     }
@@ -616,6 +619,7 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         extraHudPadH = extraHudPadH,
         extraHudPadTop = extraHudPadTop,
         extraHudPadBottom = extraHudPadBottom,
+        extraHudEndClearance = extraHudEndClearance,
         chatBarMaxWidth = chatBarMaxWidth,
         isCompactChatBar = isCompactChatBar,
         joystickDiameter = joystickDiameter,
@@ -1744,12 +1748,25 @@ private fun WorldScreenState.WorldMacroAndDesktopCameraClusters(
         isDesktopFloatersActive = isDesktopFloatersActive,
         hud2dEditLayoutMode = hud2dEditLayoutMode,
     )
+    val activeOrientation = Hud2dLayoutOrientation.fromViewport(
+        viewportWidthDp = state.metrics.maxWidth.value,
+        viewportHeightDp = state.metrics.maxHeight.value,
+    )
+    val hoistedResolvedBounds = resolveHoistedDesktopCameraHudBounds(
+        resolvedBounds = state.metrics.resolved2dClusterPlacements[Hud2dClusterId.DESKTOP_CAMERA_HUD]?.bounds,
+        hasCustomPosition = hudOverlayLayout.clusterPositionFor(
+            Hud2dClusterId.DESKTOP_CAMERA_HUD,
+            activeOrientation,
+        ) != null,
+        suspendCustomPositions = state.metrics.isOneHandedActive || state.metrics.foldableSafePanes.isConstrained,
+    )
     SyncHoistedDesktopCameraHudBridge(
         bridge = desktopCameraHudOverlayBridge,
         hoistActive = hoistDesktopCameraHud,
         visible = !zenMode && minimapClusters.showDesktopCameraHudContent && placement != null,
         camMode = camMode,
         placement = placement,
+        resolvedBounds = hoistedResolvedBounds,
         hudScale = hudOverlayLayout.desktopCameraHudScale,
         onAction = { action ->
             applyDesktopCameraHudAction(
@@ -1767,6 +1784,11 @@ private fun WorldScreenState.WorldMacroAndDesktopCameraClusters(
         onSizeMeasured = { widthPx, heightPx ->
             desktopCameraHudWidthPx = widthPx
             desktopCameraHudHeightPx = heightPx
+            reportHud2dClusterSize(
+                clusterId = Hud2dClusterId.DESKTOP_CAMERA_HUD,
+                widthDp = with(density) { widthPx.toDp().value },
+                heightDp = with(density) { heightPx.toDp().value },
+            )
         },
     )
     if (!hoistDesktopCameraHud && minimapClusters.mountDesktopCameraHudCluster && placement != null) {

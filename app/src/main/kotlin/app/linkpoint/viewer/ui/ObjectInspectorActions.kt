@@ -212,6 +212,11 @@ internal object ObjectInspectorActions {
                     isError = true,
                 )
 
+                is BuyObjectResult.BlockedByRlva -> ObjectInspectorActionOutcome(
+                    message = result.typedReason.formatLocalized(context),
+                    isError = true,
+                )
+
                 BuyObjectResult.Disconnected -> ObjectInspectorActionOutcome(
                     message = disconnectedMsg,
                     isError = true,

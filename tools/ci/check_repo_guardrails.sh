@@ -120,6 +120,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_kotlin_file_size.py"
     "tools/ci/check_kotlin_source_invariants.py"
     "tools/ci/check_module_abi_guardrails.py"
+    "tools/ci/check_polling_guardrail_coverage.py"
     "tools/ci/check_unused_kotlin_imports.py"
     "tools/ci/check_xml_localization_guardrails.py"
     "tools/ci/check_revyl_config.py"
@@ -826,6 +827,7 @@ for script_name, args in (
     ("check_unused_kotlin_imports.py", ["--repo-root", repo_root_str]),
     ("check_test_fork_and_robolectric_guardrails.py", ["--repo-root", repo_root_str]),
     ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
+    ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
     ("sort_string_catalogs.py", ["--check"]),
     ("check_xml_localization_guardrails.py", xml_localization_args),
 ):
@@ -4769,8 +4771,9 @@ ci_pr_types = ci_on.is_a?(Hash) && ci_on["pull_request"].is_a?(Hash) ? ci_on["pu
 unless ci_pr_types.is_a?(Array) && ci_pr_types.sort == %w[opened synchronize reopened ready_for_review closed].sort
   errors << "ci.yml: pull_request must subscribe only to code/lifecycle events, not label events (got #{ci_pr_types.inspect})"
 end
-unless ci_group.strip == "${{ format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref) }}"
-  errors << "ci.yml: concurrency.group must use the stable workflow/PR-or-ref key for code events (got #{ci_group.inspect})"
+expected_ci_group = "${{ github.event_name == 'workflow_dispatch' && format('ci-dispatch-{0}', github.run_id) || format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref) }}"
+unless ci_group.gsub(/\s+/, " ").strip == expected_ci_group
+  errors << "ci.yml: concurrency.group must use the stable workflow/PR-or-ref key for code events and dedicated dispatch key for workflow_dispatch (got #{ci_group.inspect})"
 end
 ci_verify_if = ci_wf.is_a?(Hash) && ci_wf["jobs"].is_a?(Hash) && ci_wf["jobs"]["verify"].is_a?(Hash) ? ci_wf["jobs"]["verify"]["if"].to_s : ""
 unless ci_verify_if.strip == "github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)"
@@ -4824,6 +4827,11 @@ unless opensim_group.include?("format('opensim-live-noop-{0}', github.run_id)") 
        opensim_group.include?("github.event.label.name != 'run-opensim-benchmarks'")
   errors << "opensim-live.yml: concurrency.group must route unrelated pull_request labeled/unlabeled events to format('opensim-live-noop-{0}', github.run_id) while preserving duplicate-pr and run-opensim-benchmarks (got #{opensim_group.inspect})"
 end
+opensim_on = opensim_wf.is_a?(Hash) ? (opensim_wf["on"] || opensim_wf[true]) : nil
+opensim_pr_types = opensim_on.is_a?(Hash) && opensim_on["pull_request"].is_a?(Hash) ? opensim_on["pull_request"]["types"] : nil
+unless opensim_pr_types.is_a?(Array) && %w[labeled unlabeled].all? { |event| opensim_pr_types.include?(event) }
+  errors << "opensim-live.yml: duplicate gate must still evaluate labeled and unlabeled events"
+end
 opensim_caller_job = opensim_wf.is_a?(Hash) && opensim_wf["jobs"].is_a?(Hash) ? opensim_wf["jobs"]["opensim-live"] : nil
 unless opensim_caller_job.is_a?(Hash) && opensim_caller_job["uses"] == "./.github/workflows/reusable-opensim-live.yml"
   errors << "opensim-live.yml (job opensim-live): must invoke ./.github/workflows/reusable-opensim-live.yml (got #{opensim_caller_job.is_a?(Hash) ? opensim_caller_job["uses"].inspect : "missing"})"
@@ -4854,6 +4862,11 @@ unless sensitive_group.include?("format('sensitive-path-gate-noop-{0}', github.r
        sensitive_group.include?("github.event.action == 'unlabeled'") &&
        sensitive_group.include?("github.event.label.name != 'duplicate-pr'")
   errors << "sensitive-path-gate.yml: concurrency.group must route non-duplicate-pr pull_request labeled/unlabeled events to format('sensitive-path-gate-noop-{0}', github.run_id) (got #{sensitive_group.inspect})"
+end
+sensitive_on = sensitive_wf.is_a?(Hash) ? (sensitive_wf["on"] || sensitive_wf[true]) : nil
+sensitive_pr_types = sensitive_on.is_a?(Hash) && sensitive_on["pull_request"].is_a?(Hash) ? sensitive_on["pull_request"]["types"] : nil
+unless sensitive_pr_types.is_a?(Array) && %w[labeled unlabeled].all? { |event| sensitive_pr_types.include?(event) }
+  errors << "sensitive-path-gate.yml: duplicate gate must still evaluate labeled and unlabeled events"
 end
 sensitive_caller_job = sensitive_wf.is_a?(Hash) && sensitive_wf["jobs"].is_a?(Hash) ? sensitive_wf["jobs"]["sensitive-path-gate"] : nil
 unless sensitive_caller_job.is_a?(Hash) && sensitive_caller_job["uses"] == "./.github/workflows/reusable-sensitive-path-gate.yml"

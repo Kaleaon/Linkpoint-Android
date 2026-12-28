@@ -1703,6 +1703,7 @@ class SystemDialogAndCsubTest {
             "WorldCamFlyActionCluster.kt",
             "WorldHudTopOverlay.kt",
             "WorldInlineSubViewOverlay.kt",
+            "WorldMinimapControlsAndCallouts.kt",
             "WorldMinimapOverlay.kt",
             "WorldScriptDebugAndGyro.kt",
             "WorldStatusBanners.kt",
