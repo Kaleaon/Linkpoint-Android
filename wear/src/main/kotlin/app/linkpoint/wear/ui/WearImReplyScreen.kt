@@ -5,7 +5,6 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -18,7 +17,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.lazy.items
@@ -64,6 +62,7 @@ internal fun WearImReplyScreen(
     modifier: Modifier = Modifier,
 ) {
     val threads = unreadIms.normalized().threads
+    val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
 
     TransformingLazyColumn(
@@ -71,8 +70,8 @@ internal fun WearImReplyScreen(
             .fillMaxSize()
             .testTag(WearCompanionTestTags.IM_LIST),
         state = listState,
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
             ListHeader(
@@ -81,7 +80,7 @@ internal fun WearImReplyScreen(
             ) {
                 Text(
                     text = stringResource(R.string.wear_im_title),
-                    color = WearStatusPalette.TextPrimary,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -101,7 +100,7 @@ internal fun WearImReplyScreen(
             item {
                 Text(
                     text = stringResource(R.string.wear_im_empty),
-                    color = WearStatusPalette.TextSecondary,
+                    color = palette.textSecondary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -114,10 +113,10 @@ internal fun WearImReplyScreen(
                     onClick = { onSelectThread(thread.peerId) },
                     enabled = !isSending,
                     colors = CardDefaults.cardColors(
-                        containerColor = WearStatusPalette.CardSurface,
-                        contentColor = WearStatusPalette.TextSecondary,
-                        titleColor = WearStatusPalette.TextPrimary,
-                        timeColor = WearStatusPalette.Online,
+                        containerColor = palette.cardSurface,
+                        contentColor = palette.textSecondary,
+                        titleColor = palette.textPrimary,
+                        timeColor = palette.online,
                     ),
                     transformation = SurfaceTransformation(transformationSpec),
                     title = {
@@ -180,6 +179,7 @@ internal fun WearImThreadScreen(
     modifier: Modifier = Modifier,
 ) {
     var dictateUnavailable by remember { mutableStateOf(false) }
+    val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
 
     val selectedThread: WearImPreview? = unreadIms.normalized().threads
@@ -211,8 +211,8 @@ internal fun WearImThreadScreen(
             .fillMaxSize()
             .testTag(WearCompanionTestTags.IM_LIST),
         state = listState,
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
             ListHeader(
@@ -221,7 +221,7 @@ internal fun WearImThreadScreen(
             ) {
                 Text(
                     text = selectedThread?.peerName ?: stringResource(R.string.wear_im_title),
-                    color = WearStatusPalette.TextPrimary,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -243,9 +243,9 @@ internal fun WearImThreadScreen(
                     onClick = {},
                     enabled = false,
                     colors = CardDefaults.cardColors(
-                        containerColor = WearStatusPalette.CardSurface,
-                        contentColor = WearStatusPalette.TextSecondary,
-                        titleColor = WearStatusPalette.TextPrimary,
+                        containerColor = palette.cardSurface,
+                        contentColor = palette.textSecondary,
+                        titleColor = palette.textPrimary,
                     ),
                     transformation = SurfaceTransformation(transformationSpec),
                     title = {
@@ -300,7 +300,7 @@ internal fun WearImThreadScreen(
                 item {
                     Text(
                         text = stringResource(R.string.wear_im_dictate_unavailable),
-                        color = WearStatusPalette.Error,
+                        color = palette.error,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -338,7 +338,7 @@ internal fun WearImThreadScreen(
             item {
                 Text(
                     text = stringResource(R.string.wear_im_empty),
-                    color = WearStatusPalette.TextSecondary,
+                    color = palette.textSecondary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()

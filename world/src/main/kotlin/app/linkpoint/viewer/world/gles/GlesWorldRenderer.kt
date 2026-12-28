@@ -1144,7 +1144,12 @@ class GlesWorldRenderer(
         height: Int,
     ) {
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
-        surfaceScaleState.onSurfaceChanged(width, height)
+        surfaceScaleState.onSurfaceChanged(
+            width = width,
+            height = height,
+            layoutWidth = attachedSurface?.width ?: 0,
+            layoutHeight = attachedSurface?.height ?: 0,
+        )
         applySurfaceScaleIfNeeded(holder)
         viewportWidth = width.coerceAtLeast(1)
         viewportHeight = height.coerceAtLeast(1)

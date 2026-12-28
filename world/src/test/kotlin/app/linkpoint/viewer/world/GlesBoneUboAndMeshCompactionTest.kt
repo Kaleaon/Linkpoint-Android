@@ -410,6 +410,48 @@ class GlesBoneUboAndMeshCompactionTest {
     }
 
     @Test
+    fun mixedRiggedAndUnriggedFacesNeverUseSharedGpuMeshPath() {
+        val rigged = makeRiggedFace(faceIndex = 3, jointRange = 4..7)
+        val unrigged = MeshFace(
+            faceIndex = 7,
+            positions = rigged.positions,
+            normals = rigged.normals,
+            uvs = rigged.uvs,
+            indices = rigged.indices,
+        )
+        assertTrue(rigged.isRigged)
+        assertFalse(unrigged.isRigged)
+
+        for (faces in listOf(listOf(rigged, unrigged), listOf(unrigged, rigged))) {
+            val plan = planGlesRiggedMeshSkinning(
+                faces = faces,
+                skinJointCount = 16,
+                canGpuSkin = true,
+                maxBonesSupported = 24,
+            )
+            assertTrue(plan is GlesRiggedSkinningPlan.PerFaceCompacted)
+            val perFace = plan as GlesRiggedSkinningPlan.PerFaceCompacted
+            assertFalse(perFace.allFacesCompacted)
+            assertEquals(2, perFace.compactedFaces.size)
+            val riggedIndex = faces.indexOf(rigged)
+            val staticIndex = faces.indexOf(unrigged)
+            val compacted = perFace.compactedFaces[riggedIndex]!!
+            assertEquals(3, compacted.face.faceIndex)
+            assertTrue(compacted.activeJointIndices.contentEquals(intArrayOf(4, 5, 6, 7)))
+            assertNull(perFace.compactedFaces[staticIndex])
+        }
+
+        assertEquals(
+            GlesRiggedSkinningPlan.CpuOnly,
+            planGlesRiggedMeshSkinning(listOf(unrigged), 16, true, 24),
+        )
+        assertEquals(
+            GlesRiggedSkinningPlan.CpuOnly,
+            planGlesRiggedMeshSkinning(listOf(rigged, unrigged), 16, false, 24),
+        )
+    }
+
+    @Test
     fun boneUboRingAlignmentWraparoundAndContextLossReset() {
         // Alignment sanitization clamps invalid/zero values to 256 and small values to 16.
         assertEquals(256, GlesUniformBuffers.sanitizeUboOffsetAlignment(0))
