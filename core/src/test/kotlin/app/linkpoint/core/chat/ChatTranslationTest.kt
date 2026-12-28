@@ -86,4 +86,53 @@ class ChatTranslationTest {
         cache.clear()
         assertEquals(0, cache.size())
     }
+
+    @Test
+    fun boundedTranslationCacheUpdateLimitsEvictsEldestEntriesAndSupportsUpwardExpansion() {
+        val cache = BoundedTranslationCache(maxEntries = 4)
+        val r1 = TranslationResult.Translated("One", "es", "en")
+        val r2 = TranslationResult.Translated("Two", "es", "en")
+        val r3 = TranslationResult.Translated("Three", "es", "en")
+        val r4 = TranslationResult.Translated("Four", "es", "en")
+        val r5 = TranslationResult.Translated("Five", "es", "en")
+
+        cache.put("Uno", "en", null, r1)
+        cache.put("Dos", "en", null, r2)
+        cache.put("Tres", "en", null, r3)
+        cache.put("Cuatro", "en", null, r4)
+        assertEquals(4, cache.maxEntries)
+        assertEquals(4, cache.size())
+
+        // Touch "Uno" so LRU order is Dos, Tres, Cuatro, Uno.
+        assertNotNull(cache.get("Uno", "en"))
+
+        // Shrink cap to 2 -> evicts eldest ("Dos" and "Tres"), keeps "Cuatro" and "Uno".
+        cache.updateLimits(maxEntries = 2)
+        assertEquals(2, cache.maxEntries)
+        assertEquals(2, cache.size())
+        assertNull(cache.get("Dos", "en"))
+        assertNull(cache.get("Tres", "en"))
+        assertNotNull(cache.get("Cuatro", "en"))
+        assertNotNull(cache.get("Uno", "en"))
+
+        // Subsequent insertions enforce the lowered cap of 2.
+        cache.put("Cinco", "en", null, r5)
+        assertEquals(2, cache.size())
+        assertNull(cache.get("Cuatro", "en"))
+        assertNotNull(cache.get("Uno", "en"))
+        assertNotNull(cache.get("Cinco", "en"))
+
+        // Upward expansion raises the cap without clearing valid entries.
+        cache.updateLimits(maxEntries = 5)
+        assertEquals(5, cache.maxEntries)
+        assertEquals(2, cache.size())
+        assertNotNull(cache.get("Uno", "en"))
+        assertNotNull(cache.get("Cinco", "en"))
+        cache.put("Dos", "en", null, r2)
+        cache.put("Tres", "en", null, r3)
+        assertEquals(4, cache.size())
+
+        assertTrue(runCatching { cache.updateLimits(0) }.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(runCatching { cache.updateLimits(-3) }.exceptionOrNull() is IllegalArgumentException)
+    }
 }

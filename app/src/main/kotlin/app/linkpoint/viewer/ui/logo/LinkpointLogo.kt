@@ -651,7 +651,7 @@ fun LinkpointLogo(
                         text = LinkpointLogoSpec.LOCKUP_TITLE,
                         color = titleColour,
                         style = typography.titleMedium.copy(
-                            fontWeight = FontWeight.ExtraBold,
+                            fontWeight = FontWeight.Bold,
                             fontSize = titleSp.sp,
                             lineHeight = (titleSp * 1.2f).sp,
                             letterSpacing = 0.14.em,

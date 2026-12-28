@@ -1016,12 +1016,37 @@ class LitMaterialTest {
                 src.contains("vec2 specUv = teUv(rawUv, materialParams.uKhrMrXform.zw, materialParams.uKhrMrXform.xy, materialParams.uKhrMrRotation);"),
             )
             assertTrue(
+                "$name: legacy gloss decoupled from specPeak",
+                src.contains("float gloss = clamp(materialParams.uSpecExp * normalAlpha, 0.0, 1.0);"),
+            )
+            assertFalse(
+                "$name: legacy gloss must not multiply by specPeak",
+                src.contains("materialParams.uSpecExp * normalAlpha * specPeak"),
+            )
+            assertTrue(
                 "$name: legacy roughness clamps at MIN_DIELECTRIC_ROUGHNESS (0.08)",
                 src.contains("material.roughness = clamp((1.0 - gloss) * (1.0 - 0.5 * env), 0.08, 1.0);"),
             )
             assertTrue(
                 "$name: legacy reflectance computed from specPeak and env",
                 src.contains("material.reflectance = clamp(0.5 * specPeak + 0.5 * env, 0.0, 1.0);"),
+            )
+        }
+
+        // Extended Filament PBR materials (pbr_lit_ext_channels.glsl) must also decouple legacy gloss from specPeak.
+        for (extName in listOf("prim_lit_ext.mat", "prim_lit_ext_mask.mat", "prim_lit_ext_blend.mat")) {
+            val extSrc = mat(extName)
+            assertTrue(
+                "$extName: legacy gloss decoupled from specPeak",
+                extSrc.contains("float gloss = clamp(materialParams.uSpecExp * normalAlpha, 0.0, 1.0);"),
+            )
+            assertFalse(
+                "$extName: legacy gloss must not multiply by specPeak",
+                extSrc.contains("materialParams.uSpecExp * normalAlpha * specPeak"),
+            )
+            assertTrue(
+                "$extName: legacy reflectance computed from specPeak and env",
+                extSrc.contains("material.reflectance = clamp(0.5 * specPeak + 0.5 * env, 0.0, 1.0);"),
             )
         }
 
@@ -1159,27 +1184,44 @@ class LitMaterialTest {
     fun allLitMaterialsEnableSpecularAaBentNormalAoAndPreservePostLightingBlending() {
         val depthWritingPostLightingBlending = mapOf(
             "prim_lit.mat" to "transparent",
+            "prim_lit_instanced.mat" to "transparent",
             "prim_lit_mask.mat" to "transparent",
+            "prim_lit_mask_instanced.mat" to "transparent",
             "prim_lit_ext.mat" to "transparent",
+            "prim_lit_ext_instanced.mat" to "transparent",
             "prim_lit_ext_mask.mat" to "transparent",
+            "prim_lit_ext_mask_instanced.mat" to "transparent",
             "prim_lit_ext_probe.mat" to "transparent",
+            "prim_lit_ext_probe_instanced.mat" to "transparent",
             "prim_lit_ext_probe_mask.mat" to "transparent",
+            "prim_lit_ext_probe_mask_instanced.mat" to "transparent",
+            "prim_lit_ext_proj.mat" to "transparent",
+            "prim_lit_ext_proj_instanced.mat" to "transparent",
+            "prim_lit_ext_proj_mask.mat" to "transparent",
+            "prim_lit_ext_proj_mask_instanced.mat" to "transparent",
             "terrain.mat" to "transparent",
             "prim_mirror.mat" to "transparent",
         )
         val transparentLitPolicies = mapOf(
             "prim_lit_blend.mat" to ("add" to "default"),
+            "prim_lit_blend_instanced.mat" to ("add" to "default"),
             "prim_lit_blend_2pass.mat" to ("add" to "default"),
+            "prim_lit_blend_2pass_instanced.mat" to ("add" to "default"),
             "prim_lit_ext_blend.mat" to ("add" to "default"),
+            "prim_lit_ext_blend_2pass.mat" to ("add" to "default"),
             "prim_lit_ext_probe_blend.mat" to ("add" to "default"),
-            "water_lit.mat" to (null to "screenspace"),
+            "prim_lit_ext_probe_blend_2pass.mat" to ("add" to "default"),
+            "prim_lit_ext_proj_blend.mat" to ("add" to "default"),
+            "prim_lit_ext_proj_blend_2pass.mat" to ("add" to "default"),
+            "water_lit.mat" to (null to "default"),
         )
 
         for ((name, expectedPostBlend) in depthWritingPostLightingBlending) {
             val parsed = MatFileParser.parse(mat(name))
             assertEquals("$name must use lit shadingModel", "lit", parsed.shadingModel)
             assertNotEquals("$name must write depth", false, parsed.depthWrite)
-            assertEquals("$name must enable screenspace reflections", "screenspace", parsed.reflections)
+            val expectedReflections = if (name == "terrain.mat") "default" else "screenspace"
+            assertEquals("$name reflections policy must match", expectedReflections, parsed.reflections)
             assertTrue("$name must enable specularAntiAliasing", parsed.specularAntiAliasing)
             assertEquals("$name must use canonical bentNormals specularAmbientOcclusion", "bentNormals", parsed.specularAmbientOcclusion)
             assertTrue("$name must enable multiBounceAmbientOcclusion", parsed.multiBounceAmbientOcclusion)
@@ -1200,7 +1242,9 @@ class LitMaterialTest {
 
         val lowTierConstrainedLitPostLightingBlending = mapOf(
             "prim_lit_low.mat" to "transparent",
+            "prim_lit_low_instanced.mat" to "transparent",
             "prim_lit_mask_low.mat" to "transparent",
+            "prim_lit_mask_low_instanced.mat" to "transparent",
             "terrain_low.mat" to "transparent",
         )
 
@@ -1236,6 +1280,7 @@ class LitMaterialTest {
             val parsed = MatFileParser.parse(mat(name))
             assertEquals("$name must use subsurface shadingModel", "subsurface", parsed.shadingModel)
             assertEquals("$name must use $expectedBlending blending", expectedBlending, parsed.blending)
+            assertEquals("$name must use default reflections", "default", parsed.reflections)
             assertTrue("$name must enable specularAntiAliasing", parsed.specularAntiAliasing)
             assertEquals("$name must enable bentNormals specularAmbientOcclusion", "bentNormals", parsed.specularAmbientOcclusion)
             assertTrue("$name must enable multiBounceAmbientOcclusion", parsed.multiBounceAmbientOcclusion)
@@ -1578,9 +1623,11 @@ class LitMaterialTest {
             "prim_lit_ext.mat",
             "prim_lit_ext_mask.mat",
             "prim_lit_ext_blend.mat",
+            "prim_lit_ext_blend_2pass.mat",
             "prim_lit_ext_probe.mat",
             "prim_lit_ext_probe_mask.mat",
             "prim_lit_ext_probe_blend.mat",
+            "prim_lit_ext_probe_blend_2pass.mat",
         )
         for (name in litPrimMaterials) {
             val src = mat(name)
@@ -1606,6 +1653,7 @@ class LitMaterialTest {
             "prim_lit_ext.mat",
             "prim_lit_ext_mask.mat",
             "prim_lit_ext_blend.mat",
+            "prim_lit_ext_blend_2pass.mat",
         )
         for (name in extMats) {
             val src = mat(name)
@@ -1631,6 +1679,7 @@ class LitMaterialTest {
             "prim_lit_ext_probe.mat",
             "prim_lit_ext_probe_mask.mat",
             "prim_lit_ext_probe_blend.mat",
+            "prim_lit_ext_probe_blend_2pass.mat",
         )
         for (name in extProbeMats) {
             val src = mat(name)
@@ -1709,9 +1758,11 @@ class LitMaterialTest {
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
         )) {
             assertFalse("CONSTRAINED must disable $matName", constrained.isMaterialEnabled(matName))
             assertTrue("STANDARD must enable $matName", standard.isMaterialEnabled(matName))
@@ -1785,10 +1836,44 @@ class LitMaterialTest {
             WorldRenderOptimization.selectLitExtShaderPath("prim_lit_blend", hasExtendedTexture = true, extMaterialReady = true),
         )
         assertEquals(
-            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND_2PASS,
             WorldRenderOptimization.selectLitExtShaderPath("prim_lit_blend_2pass", hasExtendedTexture = true, extMaterialReady = true),
         )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                "prim_lit_blend_2pass",
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                extTwoPassMaterialReady = false,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                "prim_lit_blend_2pass",
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = false,
+                extProbeMaterialReady = true,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                "prim_lit_blend_2pass",
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = false,
+                extProbeMaterialReady = true,
+                hasActiveProjector = true,
+                extProjMaterialReady = true,
+            ),
+        )
         assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND))
+        assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND_2PASS))
+        assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND_2PASS))
+        assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS))
         assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT))
         assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK))
     }

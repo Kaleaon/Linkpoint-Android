@@ -19,9 +19,6 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.scene.Vec3
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -273,7 +270,7 @@ class AbuseReportTest {
     fun submitAbuseReportWithScreenshotPostsLlsdAndUploadsJ2k(): Unit = runBlocking {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = buildHttp(includeAbuseCap = true, calls = calls),
                 scope = scope,
@@ -328,7 +325,7 @@ class AbuseReportTest {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
             val httpSignal = TestSignal()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = buildHttp(includeAbuseCap = false, calls = calls, signal = httpSignal),
                 scope = scope,
@@ -367,7 +364,7 @@ class AbuseReportTest {
     fun submitAbuseReportWithoutScreenshotUsesUdpEvenWhenCapPresent(): Unit = runBlocking {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = buildHttp(includeAbuseCap = true, calls = calls),
                 scope = scope,

@@ -11,11 +11,14 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.core.tools.PresenceNoticeFormatter
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeout
+import java.net.InetAddress
+import java.net.InetSocketAddress
 
 internal const val DEFAULT_TEST_UDP_LINK_REPLY_TIMEOUT_MS: Long = 100L
 internal const val DEFAULT_TEST_UDP_FOLDER_FETCH_TIMEOUT_MS: Long = 100L
@@ -77,6 +80,30 @@ internal class FakeMonotonicClock(initialMs: Long) {
 }
 
 /**
+ * Seeds the live-circuit half of a faked connected session. The paid-upload
+ * scope gate (ViewerSessionAssetUploadScope.currentUploadScope) requires
+ * CONNECTED + session identity + a non-null circuit, so helpers that fake
+ * only agent/session/state/caps now fail requestAssetUploadQuote with
+ * "Upload quote requires an active session" before reaching the behaviour
+ * under test. The circuit is never started and sends nothing; it exists so
+ * the scope identity is real, and it closes when [scope] completes.
+ * Idempotent: re-seeding a session that already has a circuit is a no-op.
+ */
+internal fun ViewerSession.seedActiveUploadCircuitForTest(scope: CoroutineScope) {
+    if (circuit != null) return
+    val seeded = Circuit(
+        scope,
+        InetSocketAddress(
+            InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34)),
+            9000,
+        ),
+        endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+    )
+    circuit = seeded
+    scope.coroutineContext[Job]?.invokeOnCompletion { seeded.close() }
+}
+
+/**
  * Shared test factory for [ViewerSession] that defaults to [EndpointPolicy.ALLOW_LOCAL] and short,
  * positive timeouts so non-live `:core` unit tests do not stall for seconds on unmocked UDP replies
  * or logout waits while still avoiding zero-millisecond race flakiness on slower CI runners.
@@ -109,6 +136,7 @@ internal fun createTestViewerSession(
     mapStateFlushWindowMs: Long = MAP_STATE_FLUSH_WINDOW_MS,
     settleDelay: suspend (Long) -> Unit = { delay(it) },
     backgroundPauseDelay: suspend (Long) -> Unit = { delay(it) },
+    oneShotAnimationDelay: suspend (Long) -> Unit = { delay(it) },
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     logoutTimeoutMs: Long = DEFAULT_TEST_LOGOUT_TIMEOUT_MS,
     udpLinkReplyTimeoutMs: Long = DEFAULT_TEST_UDP_LINK_REPLY_TIMEOUT_MS,
@@ -120,6 +148,7 @@ internal fun createTestViewerSession(
     defaultCreationPermissions: () -> DefaultCreationPermissions = { DefaultCreationPermissions.DEFAULT },
     initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
     studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore? = null,
+    initialLocalMeshMaxTotalBytes: Long? = null,
 ): ViewerSession {
     require(udpLinkReplyTimeoutMs > 0L) { "udpLinkReplyTimeoutMs must be positive" }
     require(udpFolderFetchTimeoutMs > 0L) { "udpFolderFetchTimeoutMs must be positive" }
@@ -156,12 +185,14 @@ internal fun createTestViewerSession(
         mapStateFlushWindowMs = mapStateFlushWindowMs,
         settleDelay = settleDelay,
         backgroundPauseDelay = backgroundPauseDelay,
+        oneShotAnimationDelay = oneShotAnimationDelay,
         deviceTier = deviceTier,
         maxMediaFrameQueueBytes = maxMediaFrameQueueBytes,
         logoutTimeoutMs = logoutTimeoutMs,
         presenceNoticeFormatter = presenceNoticeFormatter,
         initialChatOutboundOptions = initialChatOutboundOptions,
         studioLocalAssets = studioLocalAssets,
+        initialLocalMeshMaxTotalBytes = initialLocalMeshMaxTotalBytes,
     ).apply {
         this.udpLinkReplyTimeoutMs = udpLinkReplyTimeoutMs
         this.udpFolderFetchTimeoutMs = udpFolderFetchTimeoutMs
