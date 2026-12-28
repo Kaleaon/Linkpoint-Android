@@ -77,8 +77,8 @@ class SharedMediaSheetReactiveAndDismissalComposeTest {
             loadedUrl = url
         }
 
-        override fun setMuted(muted: Boolean) {
-            isMuted = muted
+        override fun ensureMuted() {
+            isMuted = true
         }
 
         override fun captureRgba(backgroundColorArgb: Int): ByteArray? {
@@ -407,7 +407,6 @@ class SharedMediaSheetReactiveAndDismissalComposeTest {
             clockMs = { nowMs },
             deviceTierProvider = { DeviceTier.HIGH_END },
             mediaEnabledProvider = { true },
-            isMutedProvider = { false },
             captureIntervalMs = 0L,
             lowPriorityCaptureIntervalMs = 0L,
             referencePositionProvider = { Vec3(128f, 128f, 25f) },
@@ -418,7 +417,7 @@ class SharedMediaSheetReactiveAndDismissalComposeTest {
         assertEquals(2, createdSurfaces.size)
         val face0Surface = createdSurfaces.first { it.loadedUrl == "https://example.com/hud-face-0" }
         assertFalse(face0Surface.isDestroyed)
-        assertFalse(face0Surface.isMuted)
+        assertTrue(face0Surface.isMuted)
 
         var showSheet by mutableStateOf(true)
         composeRule.setContent {

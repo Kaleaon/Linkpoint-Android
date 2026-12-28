@@ -1234,6 +1234,28 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
+        // 61a. InventoryHygieneSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "inventory_hygiene_sheet",
+            displayName = "Inventory Hygiene Sheet",
+            relativeFilePath = "InventoryHygieneSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "inventory_hygiene_sheet",
+            rendersAsDialog = true,
+            content = { host ->
+                InventoryHygieneSheet(
+                    host = host,
+                    inv = host.session.inventory.value,
+                    crawlProgress = host.session.inventoryCrawlProgress.value,
+                    isConnected = true,
+                    isMutationBusy = false,
+                    onJumpToFolder = {},
+                    onJumpToItem = {},
+                    onTrashTargetsWithUndo = { _, _ -> },
+                    onDismiss = {},
+                )
+            },
+        ),
         // 61b. ProxySettingsSheet.kt
         ConcreteOverlayEntry(
             surfaceId = "proxy_settings_sheet",

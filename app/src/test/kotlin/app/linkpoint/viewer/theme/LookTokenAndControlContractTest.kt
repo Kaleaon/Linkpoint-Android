@@ -293,6 +293,145 @@ class LookTokenAndControlContractTest {
             .getValue("shadows").jsonObject
         val win95Blur = win95ShadowsJson.getValue("blur").jsonPrimitive.content.toFloat()
         assertEquals("win95_classic in canonical-tokens.json must use zero-blur shadows", 0f, win95Blur, 0f)
+
+        val expectedWin95Da = LayoutPacks.WIN95.desktopAdaptation
+        val win95DaJson = win95PaletteJson.getValue("desktopAdaptation").jsonObject
+        val win95ChromeJson = win95DaJson.getValue("windowChrome").jsonObject
+        val win95ChromeShadowJson = win95ChromeJson.getValue("shadow").jsonObject
+        assertEquals(
+            expectedWin95Da.windowChrome.titleBarHeight.value,
+            win95ChromeJson.getValue("titleBarHeightDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.windowChrome.headerStyle.name,
+            win95ChromeJson.getValue("headerStyle").jsonPrimitive.content,
+        )
+        assertEquals(
+            expectedWin95Da.windowChrome.cornerStyle.name,
+            win95ChromeJson.getValue("cornerStyle").jsonPrimitive.content,
+        )
+        assertEquals(
+            expectedWin95Da.windowChrome.panelRadius.value,
+            win95ChromeJson.getValue("panelRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.windowChrome.controlRadius.value,
+            win95ChromeJson.getValue("controlRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.windowChrome.borderWidth.value,
+            win95ChromeJson.getValue("borderWidthDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.windowChrome.shadow.offsetX.value,
+            win95ChromeShadowJson.getValue("offsetXDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.windowChrome.shadow.offsetY.value,
+            win95ChromeShadowJson.getValue("offsetYDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.windowChrome.shadow.blurRadius.value,
+            win95ChromeShadowJson.getValue("blurRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+
+        val win95MenuJson = win95DaJson.getValue("menuBar").jsonObject
+        val win95MenuShadowJson = win95MenuJson.getValue("dropdownShadow").jsonObject
+        assertEquals(
+            expectedWin95Da.menuBar.height.value,
+            win95MenuJson.getValue("heightDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.menuBar.fontSize.value,
+            win95MenuJson.getValue("fontSizeSp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.menuBar.letterSpacingEm,
+            win95MenuJson.getValue("letterSpacingEm").jsonPrimitive.content.toFloat(),
+            0.0001f,
+        )
+        assertEquals(
+            expectedWin95Da.menuBar.textTransform.name,
+            win95MenuJson.getValue("textTransform").jsonPrimitive.content,
+        )
+        assertEquals(
+            expectedWin95Da.menuBar.dropdownRadius.value,
+            win95MenuJson.getValue("dropdownRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.menuBar.dropdownShadow.blurRadius.value,
+            win95MenuShadowJson.getValue("blurRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+
+        val win95TaskbarJson = win95DaJson.getValue("taskbar").jsonObject
+        assertEquals(
+            expectedWin95Da.taskbar.height.value,
+            win95TaskbarJson.getValue("heightDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.taskbar.buttonRadius.value,
+            win95TaskbarJson.getValue("buttonRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.taskbar.dockAlignment.name,
+            win95TaskbarJson.getValue("dockAlignment").jsonPrimitive.content,
+        )
+        assertEquals(
+            expectedWin95Da.taskbar.quickChatBorderRadius.value,
+            win95TaskbarJson.getValue("quickChatBorderRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+
+        val win95CameraJson = win95DaJson.getValue("cameraHud").jsonObject
+        val win95CameraShadowJson = win95CameraJson.getValue("shadow").jsonObject
+        assertEquals(
+            expectedWin95Da.cameraHud.panelRadius.value,
+            win95CameraJson.getValue("panelRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.cameraHud.buttonRadius.value,
+            win95CameraJson.getValue("buttonRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.cameraHud.shadow.blurRadius.value,
+            win95CameraShadowJson.getValue("blurRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+
+        val win95SweepJson = win95DaJson.getValue("sweep").jsonObject
+        assertEquals(
+            expectedWin95Da.sweep.elbowWidth.value,
+            win95SweepJson.getValue("elbowWidthDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.sweep.titleCapRadius.value,
+            win95SweepJson.getValue("titleCapRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.sweep.accentBand.name,
+            win95SweepJson.getValue("accentBand").jsonPrimitive.content,
+        )
+        assertEquals(
+            expectedWin95Da.sweep.showElbowBar,
+            win95SweepJson.getValue("showElbowBar").jsonPrimitive.content.toBooleanStrict(),
+        )
     }
 
     @Test
@@ -315,6 +454,27 @@ class LookTokenAndControlContractTest {
         assertEquals(0.dp, win95Layout.cornerSmall)
         assertEquals(0.dp, win95Layout.cornerMedium)
         assertEquals(0.dp, win95Layout.cornerLarge)
+
+        val paletteDa = palette.desktopAdaptation
+        assertNotNull("Palettes.byKey(\"win95_classic\") must declare desktopAdaptation", paletteDa)
+        assertEquals(
+            "Palettes.byKey(\"win95_classic\").desktopAdaptation must match LayoutPacks.WIN95.desktopAdaptation",
+            LayoutPacks.WIN95.desktopAdaptation,
+            paletteDa,
+        )
+        assertEquals(DesktopCornerStyle.SHARP, paletteDa!!.windowChrome.cornerStyle)
+        assertEquals(0.dp, paletteDa.windowChrome.panelRadius)
+        assertEquals(0.dp, paletteDa.windowChrome.controlRadius)
+        assertEquals(2.dp, paletteDa.windowChrome.borderWidth)
+        assertEquals(0.dp, paletteDa.windowChrome.shadow.blurRadius)
+        assertEquals(DesktopTextTransform.NONE, paletteDa.menuBar.textTransform)
+        assertEquals(0.dp, paletteDa.menuBar.dropdownRadius)
+        assertEquals(0.dp, paletteDa.menuBar.dropdownShadow.blurRadius)
+        assertEquals(0.dp, paletteDa.taskbar.buttonRadius)
+        assertEquals(0.dp, paletteDa.taskbar.quickChatBorderRadius)
+        assertEquals(0.dp, paletteDa.cameraHud.panelRadius)
+        assertEquals(0.dp, paletteDa.cameraHud.buttonRadius)
+        assertEquals(0.dp, paletteDa.cameraHud.shadow.blurRadius)
     }
 
     @Test
@@ -6857,6 +7017,19 @@ class LookTokenAndControlContractTest {
                 assertEquals("$tag Metro $preservedRole preserves borderColor surfaceBorder", expectedTintedStroke, colorPolicy.surfaceBorder)
                 assertEquals("$tag Metro $preservedRole preserves SolidColor style", expectedSolidStroke, solidStyle.border)
                 assertEquals("$tag Metro $preservedRole preserves SolidColor surfaceBorder", expectedSolidStroke, solidPolicy.surfaceBorder)
+                for ((resolved, containerColor) in listOf(
+                    colorStyle.border to colorStyle.containerColor,
+                    solidStyle.border to solidStyle.containerColor,
+                )) {
+                    val actualColor = (requireNotNull(resolved).brush as SolidColor).value
+                    assertTrue(
+                        "$tag Metro $preservedRole rendered border must meet 3.0:1 contrast",
+                        ColorContrast.compositedContrastRatio(
+                            actualColor,
+                            contrastBackdrop(containerColor),
+                        ) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
             }
 
             val overlayBorder = look.viewportOverlayBorder

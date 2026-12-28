@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.scene.LegacyMaterial
+import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
@@ -8,6 +12,82 @@ import java.util.UUID
 
 // Bound the size of a single synchronous edit and its undo snapshot on mobile.
 private const val MAX_NEW_PARTS = 512
+
+internal data class OfflineClonedPrimSpec(
+    val sourceLocalId: Long,
+    val cloned: SimObject,
+)
+
+/**
+ * Inserts [clones] into [OfflineBuildStudioState.scene] while copying face overrides, local
+ * legacy materials, [ObjectInspectInfo], and [TaskInventoryItem] entries (with fresh item and
+ * parent UUIDs) inside a single atomic [OfflineSceneEditKind.CREATE] mutation.
+ */
+internal fun OfflineBuildStudioState.commitClonedPrimsInternal(
+    clones: List<OfflineClonedPrimSpec>,
+    nextSelectedLocalIds: List<Long>,
+    label: String? = null,
+): Boolean {
+    if (clones.isEmpty()) return false
+    val clonedOverrides = HashMap<Long, Map<Int, MaterialOverride>>()
+    val clonedLegacy = HashMap<Long, Map<Int, LegacyMaterial>>()
+    val clonedInspect = HashMap<Long, ObjectInspectInfo>()
+    val clonedInventory = HashMap<Long, List<TaskInventoryItem>>()
+
+    for ((sourceLocalId, cloned) in clones) {
+        val newId = cloned.localId
+        val fullId = cloned.fullId ?: UUID(0L, newId)
+        scene.overridesFor(sourceLocalId)?.toMap()?.takeIf { it.isNotEmpty() }?.let {
+            clonedOverrides[newId] = it
+        }
+        scene.localLegacyMaterialsFor(sourceLocalId)?.toMap()?.takeIf { it.isNotEmpty() }?.let {
+            clonedLegacy[newId] = it
+        }
+        inspectInfoFor(sourceLocalId)?.let { info ->
+            clonedInspect[newId] = info.copy(objectId = fullId)
+        }
+        val items = taskInventoryFor(sourceLocalId)
+        if (items.isNotEmpty()) {
+            clonedInventory[newId] = items.map {
+                it.copy(itemId = UUID.randomUUID(), parentId = fullId)
+            }
+        }
+    }
+
+    val allNewIds = clones.map { it.cloned.localId }
+    return commitMutation(
+        kind = OfflineSceneEditKind.CREATE,
+        affectedLocalIds = allNewIds,
+        label = label,
+        beforeObjectsOverride = emptyMap(),
+        beforeOverridesOverride = emptyMap(),
+        beforeLegacyMaterialsOverride = emptyMap(),
+    ) {
+        for ((_, obj) in clones) {
+            scene.putObject(obj)
+        }
+        for ((newId, overrides) in clonedOverrides) {
+            for ((face, ov) in overrides) {
+                scene.setLocalFaceOverride(newId, face, ov)
+            }
+        }
+        for ((newId, legacy) in clonedLegacy) {
+            for ((face, mat) in legacy) {
+                scene.setLocalLegacyMaterial(newId, face, mat)
+            }
+        }
+        for ((newId, info) in clonedInspect) {
+            setInspectInfoInternal(newId, info)
+        }
+        for ((newId, inv) in clonedInventory) {
+            setTaskInventoryInternal(newId, inv)
+        }
+        updateSelectionInternal(
+            nextSelectedLocalIds = nextSelectedLocalIds,
+            nextSelectedFaceIndex = OfflineBuildStudioState.ALL_FACES_INDEX,
+        )
+    }
+}
 
 private fun Vec3.insideRegion(): Boolean = x in 0f..PrimAlignSolver.DEFAULT_REGION_SIZE_X &&
     y in 0f..PrimAlignSolver.DEFAULT_REGION_SIZE_Y &&
@@ -38,38 +118,27 @@ fun OfflineBuildStudioState.arrayPartCount(copies: Int, step: Vec3): Int = (arra
 fun OfflineBuildStudioState.createLinearArray(copies: Int, step: Vec3): Boolean {
     val sources = arraySources(copies, step) ?: return false
     val batches = List(copies) { sources.associate { it.localId to allocateLocalId() } }
-    return commitMutation(
-        kind = OfflineSceneEditKind.CREATE,
-        affectedLocalIds = batches.flatMap { it.values },
-    ) {
-        val newRoots = mutableListOf<Long>()
-        batches.forEachIndexed { index, ids ->
-            for (source in sources) {
-                val id = ids.getValue(source.localId)
-                val fullId = UUID.randomUUID()
-                val root = source.parentId == 0L
-                val part = source.copy(
-                    localId = id,
-                    fullId = fullId,
-                    parentId = if (root) 0L else ids.getValue(source.parentId),
-                    position = if (root) source.position + step * (index + 1).toFloat() else source.position,
-                )
-                scene.putObject(part)
-                if (root) {
-                    val _ = newRoots.add(id)
-                }
-                scene.overridesFor(source.localId)?.forEach { (face, value) ->
-                    scene.setLocalFaceOverride(id, face, value)
-                }
-                inspectInfoFor(source.localId)?.let { info ->
-                    setInspectInfoInternal(id, info.copy(objectId = fullId))
-                }
-                val items = taskInventoryFor(source.localId)
-                if (items.isNotEmpty()) {
-                    setTaskInventoryInternal(id, items.map { it.copy(itemId = UUID.randomUUID(), parentId = fullId) })
-                }
+    val clones = ArrayList<OfflineClonedPrimSpec>(sources.size * copies)
+    val newRoots = ArrayList<Long>(copies)
+    batches.forEachIndexed { index, ids ->
+        for (source in sources) {
+            val id = ids.getValue(source.localId)
+            val fullId = UUID.randomUUID()
+            val root = source.parentId == 0L
+            val part = source.copy(
+                localId = id,
+                fullId = fullId,
+                parentId = if (root) 0L else ids.getValue(source.parentId),
+                position = if (root) source.position + step * (index + 1).toFloat() else source.position,
+            )
+            val _ = clones.add(OfflineClonedPrimSpec(sourceLocalId = source.localId, cloned = part))
+            if (root) {
+                val _ = newRoots.add(id)
             }
         }
-        updateSelectionInternal(newRoots, nextSelectedFaceIndex = OfflineBuildStudioState.ALL_FACES_INDEX)
     }
+    return commitClonedPrimsInternal(
+        clones = clones,
+        nextSelectedLocalIds = newRoots,
+    )
 }

@@ -229,6 +229,7 @@
     <string name="crowd_diet_card_description">Shed heavy non-HUD items before crowded venues. Restore anytime.</string>
     <string name="crowd_diet_card_title">Crowd Diet</string>
     <string name="crowd_diet_notice_already_light">Already within the selected Crowd Diet target.</string>
+    <string name="crowd_diet_notice_no_reversible_items">No more attachments can be safely shed and restored. Keep the remaining items attached.</string>
     <string name="crowd_diet_notice_not_connected">Connect to Second Life before using Crowd Diet.</string>
     <string name="crowd_diet_notice_restored">Outfit restored from Crowd Diet.</string>
     <string name="crowd_diet_notice_rlva_blocked_restore">RLVa blocked restoring: %1$s</string>
@@ -2474,11 +2475,11 @@
     </plurals>
     <string name="world_build_studio_preflight_fix_all_confirm_title">Fix eligible item permissions?</string>
     <plurals name="world_build_studio_preflight_fix_all_status">
-        <item quantity="one">Updated next-owner permissions on %1$d item in %2$s</item>
-        <item quantity="other">Updated next-owner permissions on %1$d items in %2$s</item>
+        <item quantity="one">Requested next-owner permission update for %1$d item in %2$s; verify after contents refresh.</item>
+        <item quantity="other">Requested next-owner permission update for %1$d items in %2$s; verify after contents refresh.</item>
     </plurals>
     <string name="world_build_studio_preflight_fix_item">Fix</string>
-    <string name="world_build_studio_preflight_fix_item_status">Updated next-owner permissions for %1$s</string>
+    <string name="world_build_studio_preflight_fix_item_status">Requested next-owner permission update for %1$s; verify after contents refresh.</string>
     <string name="world_build_studio_preflight_item_leak_tag">Copy+Transfer leak</string>
     <string name="world_build_studio_preflight_item_mismatch_tag">Preset mismatch</string>
     <string name="world_build_studio_preflight_item_read_only_tag">Read-only</string>
@@ -4330,6 +4331,8 @@
     </plurals>
     <string name="world_parcel_budget_summary_scripts">Scripts %1$s · %2$s URLs</string>
     <string name="world_parcel_budget_summary_vram">Resident GPU est. %1$s</string>
+    <string name="world_parcel_budget_membership_unavailable">Parcel membership unavailable. Wait for current parcel data before inspecting or returning objects.</string>
+    <string name="world_parcel_budget_return_rejected">Object or parcel changed; nothing was returned. Refresh and try again.</string>
     <string name="world_parcel_budget_title">Parcel Budget Inspector</string>
     <string name="world_parcel_budget_unit_combined">%1$s×</string>
     <string name="world_parcel_budget_unit_kb">%1$s KB</string>
@@ -5443,10 +5446,10 @@
     <string name="world_world_chat_bar_dictate_listening">Listening for local chat…</string>
     <string name="world_world_chat_bar_dictate_listening_voice_muted">Listening… Spatial voice temporarily muted</string>
     <string name="world_world_chat_bar_dictate_permission_denied">Microphone permission is required for voice dictation.</string>
-    <string name="world_world_chat_bar_dictate_start">Dictate local chat</string>
+    <string name="world_world_chat_bar_dictate_start">Speech-to-text dictation</string>
     <string name="world_world_chat_bar_dictate_state_idle">Idle</string>
     <string name="world_world_chat_bar_dictate_state_listening">Listening</string>
-    <string name="world_world_chat_bar_dictate_stop">Stop voice dictation</string>
+    <string name="world_world_chat_bar_dictate_stop">Stop speech-to-text dictation</string>
     <string name="world_world_chat_bar_full_chat">Full Chat</string>
     <string name="world_world_chat_bar_local_chat">Local Chat</string>
     <string name="world_world_chat_bar_no_nearby_chat_yet">No nearby chat yet.</string>

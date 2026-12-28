@@ -8,6 +8,7 @@ import app.linkpoint.core.inventory.AisHttpException
 import app.linkpoint.core.inventory.AisLinkRequest
 import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.inventory.InventoryRepository
+import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.inventory.ParsedNotecard
 import app.linkpoint.core.inventory.PartialBatchCreateLinksException
 import app.linkpoint.core.inventory.UdpInventoryPacketSender
@@ -1314,7 +1315,13 @@ internal suspend fun ViewerSession.purgeInventoryFolderInternal(
     system("Emptied folder")
 }
 
-internal suspend fun ViewerSession.fetchNotecardBytesByAssetId(assetId: UUID): ByteArray {
+internal suspend fun ViewerSession.fetchNotecardBytesByAssetId(
+    assetId: UUID,
+    bypassRlvaViewNote: Boolean = false,
+): ByteArray {
+    if (!bypassRlvaViewNote) {
+        requireRlvaCanViewNote()
+    }
     if (isSentinelTextAssetId(assetId)) {
         throw java.io.IOException("This notecard has no readable asset ID.")
     }
@@ -1340,11 +1347,15 @@ internal suspend fun ViewerSession.fetchNotecardBytesByAssetId(assetId: UUID): B
     return r.body
 }
 
+/** Fetches an estate covenant notecard bypassing RLVa `@viewnote=n` for land purchase disclosures. */
+suspend fun ViewerSession.fetchEstateCovenantText(assetId: UUID): String = NotecardParser.parse(fetchNotecardBytesByAssetId(assetId, bypassRlvaViewNote = true)).bodyText
+
 /**
  * Fetches and parses a notecard asset (`AT_NOTECARD = 7`) through the region's `ViewerAsset`
  * capability (`?notecard_id=<assetId>`), preserving any `LLEmbeddedItems` block.
  */
 internal suspend fun ViewerSession.fetchNotecardImpl(item: InventoryItem): ParsedNotecard {
+    requireRlvaCanViewNote()
     requireConnected()
     val resolved = _inventory.value.resolveItem(item)
     if (resolved.isLink) {
