@@ -134,6 +134,18 @@
     "components/ThemedBottomSheet.kt",
     "components/ThemedDialog.kt"
   ],
+  "circle_shape_exempt_files": [
+    "VirtualTouchJoystick.kt",
+    "WorldChatBarSupport.kt",
+    "WorldRadialPieMenu.kt",
+    "WorldViewportLabelsAndReticle.kt",
+    "components/FrutigerAeroNativeControls.kt",
+    "components/LiquidGlassShaders.kt",
+    "components/SkinRadioControl.kt",
+    "components/SkinSliderControl.kt",
+    "components/SkinSwitchControl.kt",
+    "components/ThemedSurfacesAndCards.kt"
+  ],
   "decorative_or_glass_gated_surface_fill_counts": {
     "ControllerMappingDiagram.kt": 1,
     "WorldPhototoolsOverlay.kt": 1,

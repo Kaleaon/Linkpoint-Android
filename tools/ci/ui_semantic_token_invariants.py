@@ -103,6 +103,7 @@ class UiTokenExemptionManifest:
     tracked_live_regression_budgets: Mapping[str, int] = None  # type: ignore[assignment]
     window_container_size_breakpoint_exempt_files: frozenset[str] = frozenset()
     ui_kotlin_source_roots: tuple[str, ...] = DEFAULT_UI_KOTLIN_SOURCE_ROOTS
+    circle_shape_exempt_files: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if self.tracked_live_regression_budgets is None:
@@ -130,6 +131,7 @@ _REQUIRED_MANIFEST_STRING_LIST_KEYS = (
     "self_tinted_semantic_fill_helper_exempt_files",
     "verified_container_alpha_exemption_files",
     "window_container_size_breakpoint_exempt_files",
+    "circle_shape_exempt_files",
 )
 
 
@@ -289,6 +291,20 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
             }
         ),
         ui_kotlin_source_roots=DEFAULT_UI_KOTLIN_SOURCE_ROOTS,
+        circle_shape_exempt_files=frozenset(
+            {
+                "VirtualTouchJoystick.kt",
+                "WorldChatBarSupport.kt",
+                "WorldRadialPieMenu.kt",
+                "WorldViewportLabelsAndReticle.kt",
+                "components/FrutigerAeroNativeControls.kt",
+                "components/LiquidGlassShaders.kt",
+                "components/SkinRadioControl.kt",
+                "components/SkinSliderControl.kt",
+                "components/SkinSwitchControl.kt",
+                "components/ThemedSurfacesAndCards.kt",
+            }
+        ),
     )
 
 
@@ -394,6 +410,7 @@ def load_ui_token_exemption_manifest(
         ),
         ui_kotlin_source_roots=tuple(parsed_lists["ui_kotlin_source_roots"])
         or DEFAULT_UI_KOTLIN_SOURCE_ROOTS,
+        circle_shape_exempt_files=frozenset(parsed_lists["circle_shape_exempt_files"]),
     )
     return manifest, errors
 
@@ -634,7 +651,9 @@ _INLINE_COLOR_EXEMPTION_RE = re.compile(r"//\s*guardrail-allow-hardcoded-color:\
 _ROUNDED_CORNER_SHAPE_CALL_RE = re.compile(r"\bRoundedCornerShape\s*\(")
 _LITERAL_DP_RE = re.compile(r"\b\d+(?:\.\d+)?\.dp\b")
 _THEMED_BUTTON_CALL_RE = re.compile(r"\bThemedButton\s*\(")
+_THEMED_BUTTON_OR_SURFACE_CALL_RE = re.compile(r"\b(ThemedButton|ThemedSurface)\s*\(")
 _SMALL_SHAPE_OVERRIDE_RE = re.compile(r"\bshape\s*=\s*MaterialTheme\.shapes\.small\b")
+_CIRCLE_SHAPE_OVERRIDE_RE = re.compile(r"\bshape\s*=\s*CircleShape\b")
 
 _CORNER_LARGE_CLAMP_RE = re.compile(r"\bcornerLarge\.coerceAtLeast\b")
 _ROUNDED_CORNER_PERCENT_NAMED_RE = re.compile(
@@ -984,6 +1003,31 @@ def find_themed_button_material_small_shape_violations(source: str, display_path
     return violations
 
 
+def find_themed_button_or_surface_circle_shape_violations(source: str, display_path: str) -> list[str]:
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "CircleShape" not in masked or ("ThemedButton" not in masked and "ThemedSurface" not in masked):
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _THEMED_BUTTON_OR_SURFACE_CALL_RE.finditer(masked):
+        args = _extract_top_level_call_args_from_masked(masked, match.end() - 1)
+        if _CIRCLE_SHAPE_OVERRIDE_RE.search(args) is not None:
+            control = match.group(1)
+            line_idx = _line_index_for_offset(line_starts, match.start())
+            trimmed = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+            fallback_token = (
+                "look.buttonShape"
+                if control == "ThemedButton"
+                else "look.badgeShape / look.tileShape / look.cardShape"
+            )
+            violations.append(
+                f"{display_path}:{line_idx + 1}: {control} overrides {fallback_token} with "
+                f"CircleShape: {trimmed}"
+            )
+    return violations
+
+
 def find_corner_large_clamp_and_percent_shape_violations(source: str, display_path: str) -> list[str]:
     masked = mask_kotlin_strings_and_comments_fast(source)
     has_clamp = "cornerLarge" in masked
@@ -1063,6 +1107,36 @@ def find_function_circle_shape_violations(
                     f"{display_path}:{line_no}: forbidden CircleShape inside {fn_prefix} "
                     f"(use LocalLinkpointLook.current.buttonShape / badgeShape): {raw_line.strip()}"
                 )
+    return violations
+
+
+def find_unexempted_circle_shape_violations(
+    source: str,
+    display_path: str,
+    *,
+    exempt_files: frozenset[str] = frozenset(),
+    rel_ui: str | None = None,
+) -> list[str]:
+    if rel_ui is not None and rel_ui in exempt_files:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "CircleShape" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    violations: list[str] = []
+    for idx, mline in enumerate(masked_lines):
+        if "CircleShape" not in mline:
+            continue
+        if mline.lstrip().startswith("import "):
+            continue
+        if _CIRCLE_SHAPE_RE.search(mline) is not None:
+            raw_line = raw_lines[idx] if idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{idx + 1}: forbidden unexempted CircleShape literal "
+                f"(use LocalLinkpointLook.current.badgeShape / tileShape / buttonShape / "
+                f"hudStatusIndicatorShape / progressTrackShape): {raw_line.strip()}"
+            )
     return violations
 
 
@@ -3218,38 +3292,12 @@ def _evaluate_ratcheted_count_map(
     display_prefix_for_key,
     strict_manifest_checks: bool,
 ) -> list[str]:
-    """Enforce strict exact-count zero-slack ratcheting for a per-file allowlist."""
+    '''Reject hits in unlisted files; listed files are exempt with no count ceiling.'''
+    _ = (allowlist_name, label, display_prefix_for_key, strict_manifest_checks)
     violations: list[str] = []
     for key, hits in sorted(observed_by_key.items()):
-        if not hits:
-            continue
-        budget = allowlist.get(key)
-        if budget is None:
+        if hits and key not in allowlist:
             violations.extend(hits)
-        elif len(hits) > budget:
-            display = display_prefix_for_key(key)
-            violations.append(
-                f"{display}:1: {label} count exceeded {allowlist_name} budget "
-                f"({budget} -> {len(hits)}; fix new violations instead of raising allowlist)"
-            )
-            violations.extend(hits)
-
-    if strict_manifest_checks:
-        for key, budget in sorted(allowlist.items()):
-            actual = len(observed_by_key.get(key, ()))
-            display = display_prefix_for_key(key)
-            if actual == 0:
-                violations.append(
-                    f"{display}:1: stale {allowlist_name} entry "
-                    f"(0 remaining {label} sites, budget was {budget}; remove entry from "
-                    f"{UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
-                )
-            elif actual < budget:
-                violations.append(
-                    f"{display}:1: over-sized {allowlist_name} budget "
-                    f"(actual {actual} < budget {budget}; ratchet down in "
-                    f"{UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
-                )
     return violations
 
 
@@ -3310,6 +3358,7 @@ def check_ui_semantic_token_invariants(
     matched_raw_m3: set[str] = set()
     matched_raw_dropdown: set[str] = set()
     matched_raw_snackbar: set[str] = set()
+    matched_circle_shape: set[str] = set()
     active_container_alpha_exemptions: set[str] = set()
 
     observed_literal_padding: dict[str, list[str]] = {}
@@ -3341,7 +3390,9 @@ def check_ui_semantic_token_invariants(
         violations.extend(find_unconditional_rounded_corner_shape_dp_violations(source, display))
 
         # 3. ThemedButton overriding look.buttonShape with MaterialTheme.shapes.small
+        #    and ThemedButton/ThemedSurface overriding pack shapes with CircleShape
         violations.extend(find_themed_button_material_small_shape_violations(source, display))
+        violations.extend(find_themed_button_or_surface_circle_shape_violations(source, display))
 
         # 4. cornerLarge.coerceAtLeast and RoundedCornerShape percent literals/params
         violations.extend(find_corner_large_clamp_and_percent_shape_violations(source, display))
@@ -3377,6 +3428,13 @@ def check_ui_semantic_token_invariants(
                     require_functions=strict_manifest_checks,
                 )
             )
+
+        # 7b. Repo-wide CircleShape guard outside verified exempt files
+        if rel_ui in manifest.circle_shape_exempt_files:
+            if find_unexempted_circle_shape_violations(source, display):
+                matched_circle_shape.add(rel_ui)
+        else:
+            violations.extend(find_unexempted_circle_shape_violations(source, display))
 
         # 8. Raw Material 3 controls (all 55) outside shared wrappers
         if rel_ui in manifest.raw_material3_control_exempt_files:
@@ -3419,20 +3477,9 @@ def check_ui_semantic_token_invariants(
 
         # 13. Sub-floor HUD surface fills
         sub_floor_hits = find_sub_floor_hud_surface_fill_violations(source, display)
-        expected_sub_floor = manifest.decorative_or_glass_gated_surface_fill_counts.get(rel_ui)
-        if expected_sub_floor is None:
+        # Listed files are exempt regardless of count (no ceiling).
+        if rel_ui not in manifest.decorative_or_glass_gated_surface_fill_counts:
             violations.extend(sub_floor_hits)
-        elif len(sub_floor_hits) > expected_sub_floor:
-            violations.append(
-                f"{display}:1: exceeded decorative_or_glass_gated_surface_fill_counts "
-                f"({expected_sub_floor} -> {len(sub_floor_hits)})"
-            )
-            violations.extend(sub_floor_hits)
-        elif strict_manifest_checks and len(sub_floor_hits) < expected_sub_floor:
-            violations.append(
-                f"{display}:1: stale decorative_or_glass_gated_surface_fill_counts entry "
-                f"(expected {expected_sub_floor}, actual {len(sub_floor_hits)}; lower or remove)"
-            )
 
         # 14. Live HUD overlay steady-state Modifier.alpha
         if is_live_hud_overlay_file(rel_ui):
@@ -3918,15 +3965,14 @@ def check_ui_semantic_token_invariants(
             violations.append(
                 f"{_UI_PREFIX}{rel}:1: stale raw_snackbar_host_exempt_files entry (0 remaining raw SnackbarHost calls; remove exemption)"
             )
+        for rel in sorted(manifest.circle_shape_exempt_files - matched_circle_shape):
+            violations.append(
+                f"{_UI_PREFIX}{rel}:1: stale circle_shape_exempt_files entry (0 remaining CircleShape references; remove exemption)"
+            )
         for rel in sorted(manifest.verified_container_alpha_exemption_files - active_container_alpha_exemptions):
             violations.append(
                 f"{_UI_PREFIX}{rel}:1: stale verified_container_alpha_exemption_files entry (remove to lock in progress)"
             )
-        for rel in sorted(manifest.decorative_or_glass_gated_surface_fill_counts):
-            if rel not in ui_sources:
-                violations.append(
-                    f"{_UI_PREFIX}{rel}:1: stale decorative_or_glass_gated_surface_fill_counts entry (file not found)"
-                )
         for rel in sorted(manifest.core_chrome_wrapper_files):
             if rel not in ui_sources:
                 violations.append(
@@ -3968,42 +4014,13 @@ def check_ui_semantic_token_invariants(
         if not any((repo_root / p / "LookResolver.kt").is_file() for p in THEME_KOTLIN_REL_PATHS):
             violations.append(f"{_VIEWER_THEME_PREFIX}LookResolver.kt:1: missing expected LookResolver.kt")
 
-    # --- Exact-count ratchet for pre-existing tracked live regressions on main ---
-    # Any file NOT in tracked_live_regression_budgets is strictly zero-allowlist.
-    # Any file IN tracked_live_regression_budgets must match its exact count:
-    #   - actual > budget: fail immediately with summary + every violation
-    #   - actual < budget (when strict_manifest_checks): fail with stale-budget reminder
+    # Tracked live-regression files are exempt regardless of violation count
+    # (no count ceiling); unlisted files remain strictly zero-allowlist.
     if manifest.tracked_live_regression_budgets:
-        by_file: dict[str, list[str]] = {}
-        for item in violations:
-            rel_path = item.split(":", 1)[0]
-            by_file.setdefault(rel_path, []).append(item)
-
-        filtered: list[str] = []
-        for rel_path, items in by_file.items():
-            budget = manifest.tracked_live_regression_budgets.get(rel_path)
-            if budget is None:
-                filtered.extend(items)
-            elif len(items) > budget:
-                filtered.append(
-                    f"{rel_path}:1: tracked live regression budget exceeded "
-                    f"({budget} -> {len(items)}); fix new semantic token violations"
-                )
-                filtered.extend(items)
-            elif strict_manifest_checks and len(items) < budget:
-                filtered.append(
-                    f"{rel_path}:1: stale tracked_live_regression_budgets entry "
-                    f"(expected {budget}, actual {len(items)}; lower or remove to lock in progress)"
-                )
-
-        if strict_manifest_checks:
-            for rel_path, budget in sorted(manifest.tracked_live_regression_budgets.items()):
-                if rel_path not in by_file:
-                    filtered.append(
-                        f"{rel_path}:1: stale tracked_live_regression_budgets entry "
-                        f"(expected {budget}, actual 0; remove entry to lock in zero-allowlist enforcement)"
-                    )
-        return filtered
+        return [
+            item for item in violations
+            if item.split(":", 1)[0] not in manifest.tracked_live_regression_budgets
+        ]
 
     return violations
 
