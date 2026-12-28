@@ -351,8 +351,14 @@ class ViewerHostSettingsBackupController(
             avatarLoadingSilhouetteMode = prefs.auroraAvatarLoadingSilhouetteMode,
         ).normalized()
         host.weatherSettings.value = WeatherPreset.fromKey(prefs.weatherPresetKey).toSettings()
+        host.phototoolsSkyState.value = prefs.loadPhototoolsSkyState()
         host.cinematicLook.value = prefs.loadCinematicLook()
         host.savedLookPresets.value = prefs.loadSavedLookPresets()
+        val reloadedUnifiedPresets = prefs.loadUnifiedVisualPresets()
+        host.unifiedVisualPresets.value = reloadedUnifiedPresets
+        if (reloadedUnifiedPresets.none { it.id == host.activeUnifiedPresetId.value }) {
+            host.activeUnifiedPresetId.value = null
+        }
         host.customPosePresets.value = AvatarPoser.parsePresets(prefs.savedPosePresetsJson)
 
         // Controls & Audio

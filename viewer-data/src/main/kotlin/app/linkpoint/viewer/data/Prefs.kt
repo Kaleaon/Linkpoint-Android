@@ -579,6 +579,8 @@ class Prefs(
         const val KEY_CHAT_AI_DIGEST_ENABLED = "chat_ai_digest_enabled"
         const val KEY_POSE_STAND_AUTO_STAND = "pose_stand_auto_stand"
         const val KEY_POSE_STAND_SELECTED_STANCE = "pose_stand_selected_stance"
+        const val KEY_UNIFIED_VISUAL_PRESETS = app.linkpoint.viewer.UnifiedVisualPreset.PREFS_KEY
+        const val KEY_PHOTOTOOLS_SKY_STATE = app.linkpoint.viewer.UnifiedVisualPreset.ACTIVE_SKY_STATE_PREFS_KEY
         const val KEY_CHAT_AI_SMART_REPLY_ENABLED = "chat_ai_smart_reply_enabled"
         const val KEY_CHAT_AI_SMART_REPLY_AUTO_SEND = "chat_ai_smart_reply_auto_send"
         const val KEY_CHAT_AI_DIGEST_UNREAD_THRESHOLD = "chat_ai_digest_unread_threshold"
@@ -1828,6 +1830,26 @@ class Prefs(
 
     fun saveSavedLookPresets(presets: List<app.linkpoint.core.scene.SavedLookPreset>) {
         savedLookPresetsJson = app.linkpoint.core.scene.CinematicLookCodec.encodePresets(presets)
+    }
+
+    var unifiedVisualPresetsJson: String
+        get() = sp.getString(KEY_UNIFIED_VISUAL_PRESETS, "") ?: ""
+        set(v) = editPrefs { putString(KEY_UNIFIED_VISUAL_PRESETS, v) }
+
+    var phototoolsSkyStateJson: String
+        get() = sp.getString(KEY_PHOTOTOOLS_SKY_STATE, "") ?: ""
+        set(v) = editPrefs { putString(KEY_PHOTOTOOLS_SKY_STATE, v) }
+
+    fun loadUnifiedVisualPresets(): List<app.linkpoint.viewer.UnifiedVisualPreset> = app.linkpoint.viewer.UnifiedVisualPresetCodec.decode(unifiedVisualPresetsJson)
+
+    fun saveUnifiedVisualPresets(presets: List<app.linkpoint.viewer.UnifiedVisualPreset>) {
+        unifiedVisualPresetsJson = app.linkpoint.viewer.UnifiedVisualPresetCodec.encode(presets)
+    }
+
+    fun loadPhototoolsSkyState(): app.linkpoint.viewer.PhototoolsSkyState = app.linkpoint.viewer.PhototoolsSkyStateCodec.decode(phototoolsSkyStateJson)
+
+    fun savePhototoolsSkyState(state: app.linkpoint.viewer.PhototoolsSkyState) {
+        phototoolsSkyStateJson = app.linkpoint.viewer.PhototoolsSkyStateCodec.encode(state)
     }
 
     /** Per-grid persisted recent teleport history for the searchable dropdown picker. */
