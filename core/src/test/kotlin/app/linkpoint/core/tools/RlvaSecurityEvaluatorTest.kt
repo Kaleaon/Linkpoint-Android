@@ -1,0 +1,255 @@
+package app.linkpoint.core.tools
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.UUID
+
+class RlvaSecurityEvaluatorTest {
+
+    private fun enabledEngine(): RlvaEngine = RlvaEngine(enabled = true)
+
+    @Test
+    fun allRlva242SecurityDirectionalAndControlCommandsAreSupportedWithoutUnsupportedAudit() {
+        val rlva = enabledEngine()
+        val obj = UUID.randomUUID()
+        val target = UUID.randomUUID()
+
+        val commands = listOf(
+            "@permissive=n",
+            "@recvchat_sec=n",
+            "@recvchatfrom:$target=n",
+            "@recvemote_sec=n",
+            "@recvemotefrom:$target=n",
+            "@sendim_sec=n",
+            "@sendimto:$target=n",
+            "@recvim_sec=n",
+            "@recvimfrom:$target=n",
+            "@startim=n",
+            "@startim_sec=n",
+            "@startimto:$target=n",
+            "@sendchannel_sec=n",
+            "@tplure_sec=n",
+            "@accepttp_sec=n",
+            "@tprequest=n",
+            "@tprequest_sec=n",
+            "@accepttprequest=n",
+            "@accepttprequest_sec=n",
+            "@share_sec=n",
+            "@setgroup=n",
+            "@shownearby=n",
+            "@touchhud_sec=n",
+            "@touchworld_sec=n",
+            "@touchattach_sec=n",
+            "@touchattachself_sec=n",
+            "@touchattachother_sec=n",
+            "@touchall_sec=n",
+            "@edit_sec=n",
+        )
+
+        for (cmd in commands) {
+            val _ = rlva.processCommand(obj, "Collar", cmd)
+        }
+
+        val audit = rlva.auditLog()
+        assertEquals(commands.size, audit.size)
+        assertTrue(
+            "Expected zero UNSUPPORTED audit entries, got: ${audit.filter { it.outcome == RlvaAuditOutcome.UNSUPPORTED }}",
+            audit.none { it.outcome == RlvaAuditOutcome.UNSUPPORTED },
+        )
+        assertTrue(audit.all { it.outcome == RlvaAuditOutcome.APPLIED })
+    }
+
+    @Test
+    fun secRestrictionRequiresSameObjectExceptionAndRejectsCrossObjectException() {
+        val rlva = enabledEngine()
+        val objectA = UUID.randomUUID()
+        val objectB = UUID.randomUUID()
+        val senderX = UUID.randomUUID()
+        val senderY = UUID.randomUUID()
+
+        val _ = rlva.processCommand(objectA, "CollarA", "@recvchat_sec=n")
+        val _ = rlva.processCommand(objectB, "RelayB", "@recvchat:$senderX=add")
+
+        assertFalse("Cross-object exception must not bypass objectA's @recvchat_sec=n", rlva.canReceiveChat(senderX))
+        assertFalse(rlva.canReceiveChat(senderY))
+
+        val _ = rlva.processCommand(objectA, "CollarA", "@recvchat:$senderX=add")
+        assertTrue("Same-object exception must satisfy objectA's @recvchat_sec=n", rlva.canReceiveChat(senderX))
+        assertFalse(rlva.canReceiveChat(senderY))
+
+        // If objectB also adds @recvchat_sec=n, both objects must grant the exception.
+        val _ = rlva.processCommand(objectB, "RelayB", "@recvchat_sec=n")
+        assertTrue("Both objectA and objectB hold recvchat:$senderX=add", rlva.canReceiveChat(senderX))
+
+        val _ = rlva.processCommand(objectB, "RelayB", "@recvchat:$senderX=rem")
+        assertFalse("Removing objectB's exception must re-block under objectB's @recvchat_sec=n", rlva.canReceiveChat(senderX))
+    }
+
+    @Test
+    fun permissiveEnforcesPerObjectScopingAcrossPlainRestrictionsAndRestoresGlobalOnRelease() {
+        val rlva = enabledEngine()
+        val objectA = UUID.randomUUID()
+        val objectB = UUID.randomUUID()
+        val objectC = UUID.randomUUID()
+        val target = UUID.randomUUID()
+
+        // Plain @sendim=n on objectA + exception on objectB works globally when @permissive=n is inactive.
+        val _ = rlva.processCommand(objectA, "CollarA", "@sendim=n,tplure=n,edit=n,sendchannel=n")
+        val _ = rlva.processCommand(objectB, "RelayB", "@sendim:$target=add,tplure:$target=add,edit:$target=add,sendchannel:42=add")
+
+        assertTrue(rlva.canSendIm(target))
+        assertTrue(rlva.canAcceptTeleportLure(target))
+        assertTrue(rlva.canEditObject(target))
+        assertTrue(rlva.canSendChannel(42))
+
+        // Activating @permissive=n on objectC switches all plain restrictions to per-object scoping.
+        val _ = rlva.processCommand(objectC, "LockC", "@permissive=n")
+        assertFalse(rlva.canSendIm(target))
+        assertFalse(rlva.canAcceptTeleportLure(target))
+        assertFalse(rlva.canEditObject(target))
+        assertFalse(rlva.canSendChannel(42))
+
+        // Adding exception on objectA itself satisfies objectA's lock even while @permissive=n is active.
+        val _ = rlva.processCommand(objectA, "CollarA", "@sendim:$target=add")
+        assertTrue(rlva.canSendIm(target))
+        assertFalse(rlva.canAcceptTeleportLure(target))
+
+        // Releasing @permissive=y restores global exception scoping.
+        val _ = rlva.processCommand(objectC, "LockC", "@permissive=y")
+        assertTrue(rlva.canSendIm(target))
+        assertTrue(rlva.canAcceptTeleportLure(target))
+        assertTrue(rlva.canEditObject(target))
+        assertTrue(rlva.canSendChannel(42))
+    }
+
+    @Test
+    fun directionalDenialsAlwaysBlockMatchingUuidEvenWhenExceptionsExist() {
+        val rlva = enabledEngine()
+        val collar = UUID.randomUUID()
+        val target = UUID.randomUUID()
+        val other = UUID.randomUUID()
+
+        val _ = rlva.processCommand(
+            collar,
+            "Collar",
+            "@recvchat:$target=add,recvchatfrom:$target=n," +
+                "recvemote:$target=add,recvemotefrom:$target=n," +
+                "sendim:$target=add,sendimto:$target=n," +
+                "recvim:$target=add,recvimfrom:$target=n," +
+                "startim:$target=add,startimto:$target=n",
+        )
+
+        assertFalse(rlva.canReceiveChat(target))
+        assertTrue(rlva.canReceiveChat(other))
+
+        assertFalse(rlva.canReceiveEmote(target))
+        assertTrue(rlva.canReceiveEmote(other))
+
+        assertFalse(rlva.canSendIm(target))
+        assertTrue(rlva.canSendIm(other))
+
+        assertFalse(rlva.canReceiveIm(target))
+        assertTrue(rlva.canReceiveIm(other))
+
+        assertFalse(rlva.canStartIm(target))
+        assertTrue(rlva.canStartIm(other))
+    }
+
+    @Test
+    fun autoAcceptTeleportAndTeleportRequestHonorSecScoping() {
+        val rlva = enabledEngine()
+        val collar = UUID.randomUUID()
+        val otherObj = UUID.randomUUID()
+        val owner = UUID.randomUUID()
+        val stranger = UUID.randomUUID()
+
+        // Cross-object @accepttprequest:owner=add cannot bypass collar's @tprequest_sec=n.
+        val _ = rlva.processCommand(collar, "Collar", "@tprequest_sec=n")
+        val _ = rlva.processCommand(otherObj, "Other", "@accepttprequest:$owner=add")
+        assertFalse(rlva.shouldAutoAcceptTeleportRequest(owner))
+        assertFalse(rlva.canAcceptTeleportRequest(owner))
+
+        // Same-object @accepttprequest:owner=add satisfies collar's @tprequest_sec=n.
+        val _ = rlva.processCommand(collar, "Collar", "@accepttprequest:$owner=add")
+        assertTrue(rlva.shouldAutoAcceptTeleportRequest(owner))
+        assertTrue(rlva.canAcceptTeleportRequest(owner))
+        assertFalse(rlva.shouldAutoAcceptTeleportRequest(stranger))
+        assertFalse(rlva.canAcceptTeleportRequest(stranger))
+
+        // @accepttprequest_sec=n requires the holding object to grant @accepttprequest:<uuid>=add.
+        rlva.clearAll()
+        val _ = rlva.processCommand(collar, "Collar", "@accepttprequest_sec=n")
+        val _ = rlva.processCommand(otherObj, "Other", "@accepttprequest:$owner=add")
+        assertFalse(rlva.shouldAutoAcceptTeleportRequest(owner))
+        val _ = rlva.processCommand(collar, "Collar", "@accepttprequest:$owner=add")
+        assertTrue(rlva.shouldAutoAcceptTeleportRequest(owner))
+    }
+
+    @Test
+    fun getStatusPreservesOriginalCommandKeysAndClearReleaseAreAtomic() {
+        val rlva = enabledEngine()
+        val objectA = UUID.randomUUID()
+        val objectB = UUID.randomUUID()
+        val target = UUID.randomUUID()
+
+        val _ = rlva.processCommand(
+            objectA,
+            "CollarA",
+            "@recvchat_sec=n,permissive=n,recvchatfrom:$target=n,startimto:$target=n,setgroup=n,shownearby=n",
+        )
+        val _ = rlva.processCommand(objectB, "RelayB", "@sendim_sec=n,tprequest_sec=n")
+
+        val statusA = (rlva.processCommand(objectA, "CollarA", "@getstatus=1001").single() as RlvaEffect.ReplyOnChannel).message
+        assertTrue(statusA.contains("recvchat_sec"))
+        assertTrue(statusA.contains("permissive"))
+        assertTrue(statusA.contains("recvchatfrom:$target"))
+        assertTrue(statusA.contains("startimto:$target"))
+        assertTrue(statusA.contains("setgroup"))
+        assertTrue(statusA.contains("shownearby"))
+
+        val statusAll = (rlva.processCommand(objectA, "CollarA", "@getstatusall=1002").single() as RlvaEffect.ReplyOnChannel).message
+        assertTrue(statusAll.contains("recvchat_sec"))
+        assertTrue(statusAll.contains("sendim_sec"))
+        assertTrue(statusAll.contains("tprequest_sec"))
+
+        // @clear on objectA removes all objectA locks while leaving objectB intact.
+        val _ = rlva.processCommand(objectA, "CollarA", "@clear")
+        assertTrue(rlva.canSetGroup())
+        assertTrue(rlva.canShowNearby())
+        assertTrue(rlva.canReceiveChat(target))
+        assertFalse(rlva.canSendIm(target))
+        assertFalse(rlva.canAcceptTeleportRequest(target))
+
+        // releaseObject on objectB removes all remaining locks.
+        rlva.releaseObject(objectB)
+        assertTrue(rlva.canSendIm(target))
+        assertTrue(rlva.canAcceptTeleportRequest(target))
+        assertEquals(0, rlva.activeCount)
+    }
+
+    @Test
+    fun disabledRlvaEngineAlwaysReturnsOpenForAllNewGates() {
+        val rlva = RlvaEngine(enabled = false)
+        val obj = UUID.randomUUID()
+        val target = UUID.randomUUID()
+
+        // Even if restrictions exist while enabled, disabling immediately opens all gates.
+        rlva.enabled = true
+        val _ = rlva.processCommand(
+            obj,
+            "Collar",
+            "@permissive=n,recvchat_sec=n,sendim_sec=n,startim_sec=n,setgroup=n,shownearby=n,tprequest_sec=n,accepttprequest=n",
+        )
+        rlva.enabled = false
+
+        assertTrue(rlva.canReceiveChat(target))
+        assertTrue(rlva.canSendIm(target))
+        assertTrue(rlva.canStartIm(target))
+        assertTrue(rlva.canSetGroup())
+        assertTrue(rlva.canShowNearby())
+        assertTrue(rlva.canAcceptTeleportRequest(target))
+        assertFalse(rlva.shouldAutoAcceptTeleportRequest(target))
+    }
+}

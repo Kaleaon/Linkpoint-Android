@@ -512,6 +512,8 @@ fun BuildStudioSheet(
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val rlvaAllowsRez = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || session.rlva.canRez() }
     val rlvaAllowsEdit = rememberRlvaAllowsEdit(session, rlvaEnabled, rlvaRestrictions, selectedObject?.localId, selectedObject?.fullId)
+    val rlvaAllowsViewNote = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || session.rlva.canViewNote() }
+    val rlvaAllowsViewScript = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || session.rlva.canViewScript() }
 
     val assetDisplayNameBuilder = LocalBuildStudioAssetDisplayNameBuilder.current
     val assetDisplayNameCache = remember(session, assetDisplayNameBuilder) {
@@ -694,18 +696,17 @@ fun BuildStudioSheet(
         notecardBody = null
         notecardEmbeddedItems = emptyList()
         try {
-            val parsed = session.fetchTaskNotecard(
-                taskId = taskId,
-                itemId = card.itemId,
-                ownerId = card.ownerId,
-                assetId = card.assetId,
-            )
+            val parsed = session.fetchTaskNotecard(taskId, card.itemId, card.ownerId, card.assetId)
             notecardBody = parsed.bodyText
             notecardEmbeddedItems = parsed.embeddedItems
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            notecardError = e.toUserFacingError(errorContext, fallbackMessage = notecardLoadFailedMsg)
+            notecardError = if (e is IllegalStateException && !session.rlva.canViewNote()) {
+                resources.getString(R.string.core_notice_rlva_viewnote_restricted)
+            } else {
+                e.toUserFacingError(errorContext, fallbackMessage = notecardLoadFailedMsg)
+            }
         } finally {
             notecardLoading = false
         }
@@ -1634,13 +1635,15 @@ fun BuildStudioSheet(
                             inspectInfo = inspectInfo,
                             isConnected = isConnected,
                             rlvaAllowsEdit = rlvaAllowsEdit,
+                            rlvaAllowsViewNote = rlvaAllowsViewNote,
+                            rlvaAllowsViewScript = rlvaAllowsViewScript,
                             copyingContents = copyingContents,
                             copyWearFeedback = copyWearFeedback,
                             onClearCopyWearError = { localCopyWearError = null },
                             onCopyWearError = { localCopyWearError = it },
                             onShowAddItemDialog = { showAddItemDialog = true },
-                            onEditScript = { editingScript = it },
-                            onViewNotecard = { readingNotecard = it },
+                            onEditScript = { if (!rlvaAllowsViewScript) setStatus(resources.getString(R.string.core_notice_rlva_viewscript_restricted), isError = true) else editingScript = it },
+                            onViewNotecard = { if (!rlvaAllowsViewNote) setStatus(resources.getString(R.string.core_notice_rlva_viewnote_restricted), isError = true) else readingNotecard = it },
                             onRequestDeleteItem = { pendingDeleteItem = it },
                             onOpenBulkContentPermissions = { showBulkContentPermissions = true },
                             onStatus = { msg, isError -> setStatus(msg, isError) },

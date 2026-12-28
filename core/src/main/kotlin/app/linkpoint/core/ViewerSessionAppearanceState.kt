@@ -83,6 +83,7 @@ internal class ViewerSessionAppearanceState(
     var appearanceDirtyState = AppearanceDirtyState()
     val attachmentStateReconciler: AttachmentStateReconciler by lazy { session.createAttachmentStateReconciler() }
     val attachmentRlvaGate: AttachmentRlvaGate by lazy { session.createAttachmentRlvaGate() }
+    val inventoryRlvaGuard: InventoryRlvaGuard by lazy { InventoryRlvaGuard(session.rlva) }
     val cofCoordinator: CofSyncCoordinator by lazy { session.createCofCoordinator() }
     val localOneShotAnimationCoordinator: LocalOneShotAnimationCoordinator by lazy { session.createLocalOneShotAnimationCoordinator() }
 }
@@ -175,4 +176,5 @@ internal var ViewerSession.appearanceDirtyState: AppearanceDirtyState
         appearanceState.appearanceDirtyState = value
     }
 internal val ViewerSession.attachmentRlvaGate get() = appearanceState.attachmentRlvaGate
+internal val ViewerSession.inventoryRlvaGuard get() = appearanceState.inventoryRlvaGuard
 internal val ViewerSession.localOneShotAnimationCoordinator get() = appearanceState.localOneShotAnimationCoordinator

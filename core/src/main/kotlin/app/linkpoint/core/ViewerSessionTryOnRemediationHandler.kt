@@ -924,7 +924,8 @@ private suspend fun ViewerSession.removeOutfitFolderResultInternal(folderId: UUI
                 }
 
                 !rlva.canRemoveOutfit(slot.rlvaName) ||
-                    !attachmentRlvaGate.canDetachSharedFolderItem(sharedDetachCheckIds(worn.itemId)).isAllowed -> {
+                    !attachmentRlvaGate.canDetachSharedFolderItem(sharedDetachCheckIds(worn.itemId)).isAllowed ||
+                    !attachmentRlvaGate.canDetachUnsharedItem(sharedDetachCheckIds(worn.itemId), slot = slot).isAllowed -> {
                     kept += worn
                     lockedWearableTargetIds += worn.itemId
                     skippedRlvaCount++
@@ -974,7 +975,8 @@ private suspend fun ViewerSession.removeOutfitFolderResultInternal(folderId: UUI
         }
         if (
             (slot != null && !rlva.canRemoveOutfit(slot.rlvaName)) ||
-            !attachmentRlvaGate.canDetachSharedFolderItem(sharedDetachCheckIds(item.id, targetId)).isAllowed
+            !attachmentRlvaGate.canDetachSharedFolderItem(sharedDetachCheckIds(item.id, targetId)).isAllowed ||
+            !attachmentRlvaGate.canDetachUnsharedItem(sharedDetachCheckIds(item.id, targetId), slot = slot).isAllowed
         ) {
             lockedWearableTargetIds += targetId
             skippedRlvaCount++

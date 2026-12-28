@@ -354,6 +354,7 @@ internal fun ViewerSession.sendGroupChatImpl(groupId: UUID, text: String) {
         !_capabilities.value["ChatSessionRequest"].isNullOrBlank()
     if (groupId !in _activeGroupSessions.value || !startedGroupSessions.containsKey(groupId) || needsUpgrade) {
         startGroupSession(groupId)
+        if (groupId !in _activeGroupSessions.value) return
     }
     val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking.copy(wrapOutgoingOoc = false))
     if (chunks.isEmpty()) return
@@ -524,6 +525,7 @@ internal fun ViewerSession.acceptConferenceInvitationImpl(invitation: PendingOff
     requireConnected()
     val confId = invitation.sessionId
     if (confId == Messages.NULL_UUID) return
+    if (!RlvaImGate.checkAcceptConferenceInvitationOrNotice(this, invitation)) return
     val selfFullName = login!!.fullName
     val participantIds = buildSet {
         add(agentId)
@@ -1528,8 +1530,7 @@ internal fun ViewerSession.updateTouchObjectImpl(
  * replacement object, even if a stale renderer still owns the original gesture.
  * A temporarily absent scene entry does not prove recycling and must not suppress teardown.
  */
-private fun ViewerSession.isRecycledTouchGrab(grab: ActiveTouchGrab): Boolean =
-    scene.get(grab.localId)?.fullId?.let { it != grab.objectId } == true
+private fun ViewerSession.isRecycledTouchGrab(grab: ActiveTouchGrab): Boolean = scene.get(grab.localId)?.fullId?.let { it != grab.objectId } == true
 
 /**
  * Release any active touch grab with `ObjectDeGrab` and clear local grab tracking.
