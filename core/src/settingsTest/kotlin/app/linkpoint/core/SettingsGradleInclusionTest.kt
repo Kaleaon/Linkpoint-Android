@@ -1070,6 +1070,11 @@ class SettingsGradleInclusionTest {
                 """
                 tasks.register("assembleRelease")
                 tasks.register("assembleDebug")
+                tasks.register("bundleDebug")
+                tasks.register("bundleRelease")
+                tasks.register("bundleDebugAar")
+                tasks.register("bundleDebugClassesToCompileJar")
+                tasks.register("bundleDebugClassesToRuntimeJar")
                 tasks.register("benchmarkNativeJ2k")
                 tasks.register("benchmarkNativeTexcomp")
                 tasks.register("benchmarkNativeVorbis")
@@ -1089,6 +1094,8 @@ class SettingsGradleInclusionTest {
                 ":wear:assembleRelease",
                 ":wear:testDebugUnitTest",
                 ":wear:lintDebug",
+                ":app:bundleDebugClassesToCompileJar",
+                ":app:bundleDebugClassesToRuntimeJar",
                 ":app:benchmarkNativeJ2k",
                 ":app:benchmarkNativeTexcomp",
                 ":app:benchmarkNativeVorbis",
@@ -1115,6 +1122,9 @@ class SettingsGradleInclusionTest {
         for (blockedTask in listOf(
             ":app:assembleRelease",
             ":app:assembleDebug",
+            ":app:bundleDebug",
+            ":app:bundleRelease",
+            ":app:bundleDebugAar",
             "app:assembleRelease",
             "assembleRelease",
         )) {

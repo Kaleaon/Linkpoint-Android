@@ -270,8 +270,8 @@ internal fun Materials.faceLitBlendImpl(
     }
     return resolveLitFaceInstance(
         material = baseMaterial,
-        extendedMaterial = primLitExtBlend,
-        extendedProbeMaterial = primLitExtProbeBlend,
+        extendedMaterial = if (useTwoPass) (primLitExtBlend2Pass ?: primLitExtBlend) else primLitExtBlend,
+        extendedProbeMaterial = if (useTwoPass) (primLitExtProbeBlend2Pass ?: primLitExtProbeBlend) else primLitExtProbeBlend,
         instancedTintBaseName = if (useTwoPass) {
             RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS
         } else {
@@ -651,11 +651,18 @@ internal fun Materials.resolveLitFaceInstance(
             validSheen != null ||
             validAnisotropy != null
         )
-    val useExtendedPbrProj = wantsExtendedPbr &&
-        validAnisotropy == null &&
-        hasActiveProjector &&
-        resolveExtendedProjectorMaterial(cacheKind) != null
-    val extendedProjMaterial = if (useExtendedPbrProj) resolveExtendedProjectorMaterial(cacheKind) else null
+    val twoPassExtendedProjMaterial = if (wantsExtendedPbr && validAnisotropy == null && hasActiveProjector && useTwoPass) {
+        resolveExtendedProjectorMaterial(cacheKind, useTwoPass = true)
+    } else {
+        null
+    }
+    val singlePassExtendedProjMaterial = if (wantsExtendedPbr && validAnisotropy == null && hasActiveProjector && twoPassExtendedProjMaterial == null) {
+        resolveExtendedProjectorMaterial(cacheKind, useTwoPass = false)
+    } else {
+        null
+    }
+    val extendedProjMaterial = twoPassExtendedProjMaterial ?: singlePassExtendedProjMaterial
+    val useExtendedPbrProj = extendedProjMaterial != null
     val useExtendedPbrProbe = wantsExtendedPbr && !useExtendedPbrProj && validAnisotropy == null && extendedProbeMaterial != null
     val useExtendedPbr = useExtendedPbrProj || useExtendedPbrProbe || (wantsExtendedPbr && extendedMaterial != null)
     val instancedSelection = resolveLitInstancedTintSelection(
@@ -679,7 +686,14 @@ internal fun Materials.resolveLitFaceInstance(
         else -> material
     }
     val effectiveLocalProbeId = if (useExtendedPbr && !useExtendedPbrProbe) 0L else localProbeId
-    val effectiveTwoPass = useTwoPass && !useExtendedPbr
+    val effectiveTwoPass = when {
+        !useTwoPass -> false
+        useInstancedTint -> true
+        useExtendedPbrProj -> twoPassExtendedProjMaterial != null
+        useExtendedPbrProbe -> extendedProbeMaterial === primLitExtProbeBlend2Pass
+        useExtendedPbr -> extendedMaterial === primLitExtBlend2Pass
+        else -> true
+    }
     val k = khr ?: TextureTransform()
     val kn = normalKhr ?: TextureTransform()
     val km = mrKhr ?: TextureTransform()

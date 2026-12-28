@@ -324,6 +324,9 @@ private suspend fun ViewerSession.createWearableInventoryItemViaUdp(
     everyoneMask: Long? = null,
 ): InventoryItem {
     val c = circuit ?: throw java.io.IOException("Not connected to simulator.")
+    if (_capabilities.value.isEmpty()) {
+        awaitCapabilitiesIfPending()
+    }
     val assetType = if (isBodyPart) 13 else 5
     val cleanName = name.trim().take(63)
     val cleanDesc = description.trim().take(127)

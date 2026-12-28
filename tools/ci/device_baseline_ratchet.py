@@ -10,6 +10,11 @@ RENDERER_TRACE_METRIC_TOKENS = (
     ".rendererFrameDurationMs.",
     ".rendererRenderDurationMs.",
     ".rendererGpuSubmitSwapDurationMs.",
+    ".rendererSceneSyncDurationMs.",
+    ".rendererAvatarSkinDurationMs.",
+    ".rendererGpuTextureUploadDurationMs.",
+    ".rendererTextureDecodeDurationMs.",
+    ".rendererMeshDecodeDurationMs.",
 )
 
 

@@ -3813,6 +3813,76 @@ class UiLocalizationCoverageTest {
         )
     }
 
+    @Test
+    fun viewerUiDoesNotIntroduceLocaleRootDecimalFormattingOrRawFloatParsing() {
+        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        assertTrue("Viewer UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
+
+        // Strict, minimal allowlist with explicit rationale per file.
+        // Do NOT add new UI editors here — use LocaleFormatters.formatTrimmedDecimal /
+        // LocaleFormatters.parseDecimalFloat / LocaleFormatters.parseDecimalDouble instead.
+        val allowlistedFiles = mapOf(
+            "WorldChatBar.kt" to "ASCII slash-command, chat coordinate, and calculator parser/formatter",
+            "ParcelAdminScreen.kt" to "Tracked legacy parcel auto-return hours input parser",
+            "AreaSearchPanel.kt" to "Tracked legacy distance filter input parser",
+            "OfflineLinearArrayDialog.kt" to "Tracked legacy metre input parser",
+        )
+        assertNull(
+            "QuickPrefsEditMode.kt must remain migrated to LocaleFormatters and never be allowlisted",
+            allowlistedFiles["QuickPrefsEditMode.kt"],
+        )
+        assertNull(
+            "MaterialEditorDialog.kt must remain migrated to LocaleFormatters and never be allowlisted",
+            allowlistedFiles["MaterialEditorDialog.kt"],
+        )
+        allowlistedFiles.forEach { (file, rationale) ->
+            assertTrue("Allowlist entry '$file' must document a non-blank rationale", rationale.isNotBlank())
+        }
+
+        val forbiddenPatterns = listOf(
+            "locale_root_decimal_format" to Regex("""String\.format\s*\(\s*Locale\.ROOT\s*,\s*"%\."""),
+            "raw_float_or_double_parse" to Regex("""\.to(?:Float|Double)OrNull\s*\(\s*\)"""),
+        )
+        val violations = mutableListOf<String>()
+        val matchedAllowlistedFiles = mutableSetOf<String>()
+
+        for (file in uiDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.sortedBy { it.path }) {
+            val relative = file.relativeTo(uiDir).path.replace('\\', '/')
+            val codeOnly = readKotlinSourceWithoutComments(file)
+            for ((ruleName, regex) in forbiddenPatterns) {
+                var match = regex.find(codeOnly)
+                while (match != null) {
+                    if (allowlistedFiles[relative] != null) {
+                        matchedAllowlistedFiles += relative
+                    } else {
+                        val offset = match.range.first
+                        var lineNumber = 1
+                        for (i in 0 until offset) {
+                            if (codeOnly[i] == '\n') lineNumber++
+                        }
+                        val snippet = match.value.trim().replace('\n', ' ')
+                        violations += "$relative:$lineNumber [$ruleName]: $snippet"
+                    }
+                    match = match.next()
+                }
+            }
+        }
+
+        assertTrue(
+            "Found unallowlisted Locale.ROOT decimal formatting or raw .toFloatOrNull()/.toDoubleOrNull() " +
+                "in viewer/ui. Use LocaleFormatters.formatTrimmedDecimal and " +
+                "LocaleFormatters.parseDecimalFloat/parseDecimalDouble with the active Compose locale instead. " +
+                "Violations: $violations",
+            violations.isEmpty(),
+        )
+        val staleAllowlistEntries = (allowlistedFiles.keys - matchedAllowlistedFiles).sorted()
+        assertTrue(
+            "Remove stale entries from viewerUiDoesNotIntroduceLocaleRootDecimalFormattingOrRawFloatParsing " +
+                "allowlist once migrated: $staleAllowlistEntries",
+            staleAllowlistEntries.isEmpty(),
+        )
+    }
+
     private fun readKotlinSourceWithoutComments(file: File): String = stripKotlinCommentsPreservingLines(readUtf8(file))
 
     @Test
