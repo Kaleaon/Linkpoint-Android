@@ -20,19 +20,26 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.AvatarComplexitySeverity
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -44,8 +51,10 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.ThemedTelemetryCard
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.world.ViewportHoverTarget
+import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
@@ -1201,6 +1210,118 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun worldLagMeterOverlayRendersCyberpunkHeaderRuleOnlyForCyberpunkPack() {
+        val nowMs = 50_000L
+        var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
+        val simTelemetry = SimTelemetry(
+            simFps = 44.5f,
+            timeDilation = 0.99f,
+            physicsFps = 45.0f,
+            pingRttMs = 48L,
+            packetLossRatio = 0f,
+            activeAgents = 12,
+            activeScripts = 420,
+            updatedAtMs = nowMs - 1_000L,
+            frameTimeMs = 20.1f,
+            scriptsTimeMs = 9.4f,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = layoutPack) {
+                WorldLagMeterOverlay(
+                    worldStats = WorldStats(fps = 58, targetFps = 60, frameTimeMs = 17.2f),
+                    simTelemetry = simTelemetry,
+                    regionName = "Neon Sector",
+                    vramBudgetMb = 512,
+                    onDisableOverlay = {},
+                    initialExpanded = true,
+                    nowMsOverride = nowMs,
+                    telemetryVerbosity = TelemetryVerbosity.ADVANCED,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_lag_meter_cyberpunk_telemetry_rule").assertIsDisplayed()
+        composeRule.onNodeWithTag("world_lag_meter_pipboy_health_gauge").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_lag_meter_stargate_chevron_accent").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_causes_section").assertIsDisplayed()
+
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.PIP_BOY }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_lag_meter_cyberpunk_telemetry_rule").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_pipboy_health_gauge").assertIsDisplayed()
+
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.STARGATE }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_lag_meter_cyberpunk_telemetry_rule").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_stargate_chevron_accent").assertIsDisplayed()
+
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.POLISHED }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_lag_meter_cyberpunk_telemetry_rule").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_lag_meter_pipboy_health_gauge").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_lag_meter_stargate_chevron_accent").assertDoesNotExist()
+    }
+
+    @Test
+    fun themedTelemetryCardAndAvatarHealthSheetPreserveBoundsUnderCyberpunk() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
+        var highContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("vaporwave"),
+                layout = layoutPack,
+                highContrastOverride = highContrast,
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    ThemedTelemetryCard(
+                        modifier = Modifier
+                            .size(width = 180.dp, height = 64.dp)
+                            .testTag("cyberpunk_telemetry_card_probe"),
+                        showBorder = false,
+                    ) {
+                        Text("Telemetry Probe")
+                    }
+                    AvatarHealthSheet(
+                        host = app.host,
+                        onResetSkeleton = {},
+                        onClose = {},
+                        embeddedInSheet = true,
+                    )
+                }
+            }
+        }
+
+        val cyberpunkBounds = composeRule.onNodeWithTag("cyberpunk_telemetry_card_probe")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(180f, cyberpunkBounds.width.value, 1f)
+        assertEquals(64f, cyberpunkBounds.height.value, 1f)
+        val _ = composeRule.onNodeWithText("Telemetry Probe").assertIsDisplayed()
+
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+        val hcBounds = composeRule.onNodeWithTag("cyberpunk_telemetry_card_probe")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(cyberpunkBounds.width, hcBounds.width)
+        assertEquals(cyberpunkBounds.height, hcBounds.height)
+
+        composeRule.runOnUiThread {
+            highContrast = false
+            layoutPack = LayoutPacks.POLISHED
+        }
+        composeRule.waitForIdle()
+        val polishedBounds = composeRule.onNodeWithTag("cyberpunk_telemetry_card_probe")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(cyberpunkBounds.width, polishedBounds.width)
+        assertEquals(cyberpunkBounds.height, polishedBounds.height)
     }
 
     private fun borderWidthsOnNode(testTag: String): List<Dp> {
