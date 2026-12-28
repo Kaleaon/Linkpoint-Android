@@ -4881,6 +4881,7 @@
     <string name="world_sound_custom_stream_url_override_optional">自定义流 URL 覆盖( 可选)</string>
     <string name="world_sound_disk_caches_panel_subtitle">总预算：%1$s（可在设置中调至 100 GB）</string>
     <string name="world_sound_disk_caches_panel_title">音频与流媒体磁盘缓存</string>
+    <string name="world_sound_doppler_factor">多普勒频移</string>
     <string name="world_sound_ears_avatar_summary">3D 声像跟随化身位置与朝向</string>
     <string name="world_sound_ears_camera_summary">3D 声像跟随镜头位置与视线方向</string>
     <string name="world_sound_enter_an_http_or_https">输入 http:// 或 https:// stream URL。</string>
@@ -4964,6 +4965,7 @@
     <string name="world_sound_recent_tracks_title">最近播放的曲目</string>
     <string name="world_sound_region_command">区域命令: %1$s</string>
     <string name="world_sound_region_command_at_seconds">\"在%1$.0f s\" (美国英语).</string>
+    <string name="world_sound_rolloff_factor">距离衰减</string>
     <string name="world_sound_save_bookmark">保存收藏</string>
     <string name="world_sound_spatial_status_active">已启用 · 已连接头部追踪耳机（5.1 系统空间化器）。</string>
     <string name="world_sound_spatial_status_disabled">已关闭 · 正在使用恒定功率立体声声像。</string>
@@ -5003,6 +5005,7 @@
     <string name="world_sound_track_share">分享曲目</string>
     <string name="world_sound_track_share_cd">分享 %1$s</string>
     <string name="world_sound_track_share_chooser">分享曲目</string>
+    <string name="world_sound_underwater_rolloff_factor">水下衰减</string>
     <string name="world_sound_unmute_world_audio">取消静音世界音频</string>
     <string name="world_sound_use_parcel_stream">使用 Parcel 流线</string>
     <string name="world_sound_uuid_clip_label">声音 UUID</string>

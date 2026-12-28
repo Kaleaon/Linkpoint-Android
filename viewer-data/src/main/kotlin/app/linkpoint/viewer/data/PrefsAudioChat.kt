@@ -127,6 +127,15 @@ var Prefs.headTrackedSpatialAudio: Boolean
 var Prefs.environmentAcousticsEnabled: Boolean
     get() = sp.getBoolean("environment_acoustics_enabled", deviceTierDefaults.environmentAcousticsEnabled)
     set(v) = editPrefs { putBoolean("environment_acoustics_enabled", v) }
+var Prefs.audioRolloffFactor: Float
+    get() = sp.getFloat("audio_rolloff_factor", 1.0f).let { if (it.isFinite()) it.coerceIn(0f, 4f) else 1.0f }
+    set(v) = editPrefs { putFloat("audio_rolloff_factor", if (v.isFinite()) v.coerceIn(0f, 4f) else 1.0f) }
+var Prefs.audioUnderwaterRolloffFactor: Float
+    get() = sp.getFloat("audio_underwater_rolloff_factor", 1.0f).let { if (it.isFinite()) it.coerceIn(0f, 4f) else 1.0f }
+    set(v) = editPrefs { putFloat("audio_underwater_rolloff_factor", if (v.isFinite()) v.coerceIn(0f, 4f) else 1.0f) }
+var Prefs.audioDopplerFactor: Float
+    get() = sp.getFloat("audio_doppler_factor", 1.0f).let { if (it.isFinite()) it.coerceIn(0f, 4f) else 1.0f }
+    set(v) = editPrefs { putFloat("audio_doppler_factor", if (v.isFinite()) v.coerceIn(0f, 4f) else 1.0f) }
 var Prefs.soundRadarMode: app.linkpoint.viewer.audio.SoundRadarMode
     get() = app.linkpoint.viewer.audio.SoundRadarMode.fromKey(
         sp.getString("sound_radar_mode", app.linkpoint.viewer.audio.SoundRadarMode.AUTO_WHEN_MUTED.key),

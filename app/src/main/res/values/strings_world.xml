@@ -5204,6 +5204,7 @@
     <string name="world_sound_custom_stream_url_override_optional">Custom stream URL override (optional)</string>
     <string name="world_sound_disk_caches_panel_subtitle">Total budget: %1$s (up to 100 GB in Settings)</string>
     <string name="world_sound_disk_caches_panel_title">Sound &amp; Streaming Disk Caches</string>
+    <string name="world_sound_doppler_factor">Doppler shift</string>
     <string name="world_sound_ears_avatar_summary">3D panning follows your avatar body position &amp; facing</string>
     <string name="world_sound_ears_camera_summary">3D panning follows your camera position &amp; look direction</string>
     <string name="world_sound_enter_an_http_or_https">Enter an http:// or https:// stream URL.</string>
@@ -5290,6 +5291,7 @@
     <string name="world_sound_recent_tracks_title">Recent Tracks</string>
     <string name="world_sound_region_command">Region command: %1$s</string>
     <string name="world_sound_region_command_at_seconds">" at %1$.0f s"</string>
+    <string name="world_sound_rolloff_factor">Distance rolloff</string>
     <string name="world_sound_save_bookmark">Save Bookmark</string>
     <string name="world_sound_spatial_status_active">Active · Head-tracking earbuds connected (5.1 OS Spatializer).</string>
     <string name="world_sound_spatial_status_disabled">Off · Using constant-power stereo panning.</string>
@@ -5330,6 +5332,7 @@
     <string name="world_sound_track_share">Share Track</string>
     <string name="world_sound_track_share_cd">Share %1$s</string>
     <string name="world_sound_track_share_chooser">Share track</string>
+    <string name="world_sound_underwater_rolloff_factor">Underwater rolloff</string>
     <string name="world_sound_unmute_world_audio">Unmute world audio</string>
     <string name="world_sound_use_parcel_stream">Use Parcel Stream</string>
     <string name="world_sound_uuid_clip_label">Sound UUID</string>

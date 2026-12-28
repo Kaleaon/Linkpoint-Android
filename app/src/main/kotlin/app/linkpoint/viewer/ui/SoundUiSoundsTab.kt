@@ -66,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -806,6 +807,8 @@ internal fun SpatialAndRadarControlsSection(
     host: ViewerHost,
 ) {
     val density = LocalLinkpointDensity.current
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+    val multiplierTemplate = stringResource(R.string.settings_controls_unit_multiplier)
     val spatialStatusSummary =
         when {
             !spatialStatus.supportedByOs -> stringResource(R.string.world_sound_spatial_status_unsupported)
@@ -835,6 +838,33 @@ internal fun SpatialAndRadarControlsSection(
         checked = cfg.environmentAcousticsEnabled,
         onCheckedChange = { on -> host.setAudio { it.copy(environmentAcousticsEnabled = on) } },
         modifier = Modifier.testTag("sound_environment_acoustics_switch"),
+    )
+    ThemedLabeledSlider(
+        label = stringResource(R.string.world_sound_rolloff_factor),
+        value = cfg.effectiveRolloffFactor,
+        onValueChange = { v -> host.setAudio { it.copy(rolloffFactor = v) } },
+        valueRange = AudioSettings.MIN_ROLLOFF_FACTOR..AudioSettings.MAX_ROLLOFF_FACTOR,
+        enabled = cfg.effectiveSoundOn,
+        valueFormatter = { v -> LocaleFormatters.formatMultiplier(v, template = multiplierTemplate, locale = activeLocale) },
+        sliderModifier = Modifier.testTag("sound_rolloff_factor_slider"),
+    )
+    ThemedLabeledSlider(
+        label = stringResource(R.string.world_sound_underwater_rolloff_factor),
+        value = cfg.effectiveUnderwaterRolloffFactor,
+        onValueChange = { v -> host.setAudio { it.copy(underwaterRolloffFactor = v) } },
+        valueRange = AudioSettings.MIN_UNDERWATER_ROLLOFF_FACTOR..AudioSettings.MAX_UNDERWATER_ROLLOFF_FACTOR,
+        enabled = cfg.effectiveSoundOn,
+        valueFormatter = { v -> LocaleFormatters.formatMultiplier(v, template = multiplierTemplate, locale = activeLocale) },
+        sliderModifier = Modifier.testTag("sound_underwater_rolloff_factor_slider"),
+    )
+    ThemedLabeledSlider(
+        label = stringResource(R.string.world_sound_doppler_factor),
+        value = cfg.effectiveDopplerFactor,
+        onValueChange = { v -> host.setAudio { it.copy(dopplerFactor = v) } },
+        valueRange = AudioSettings.MIN_DOPPLER_FACTOR..AudioSettings.MAX_DOPPLER_FACTOR,
+        enabled = cfg.effectiveSoundOn,
+        valueFormatter = { v -> LocaleFormatters.formatMultiplier(v, template = multiplierTemplate, locale = activeLocale) },
+        sliderModifier = Modifier.testTag("sound_doppler_factor_slider"),
     )
     SoundScreenBeatHapticsControls(host.haptics)
     SoundRadarModeSelector(

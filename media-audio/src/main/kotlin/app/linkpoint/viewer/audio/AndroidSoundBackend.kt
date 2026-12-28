@@ -88,6 +88,7 @@ class AndroidSoundBackend private constructor(
         fun unload(sampleId: Int)
         fun play(sampleId: Int, left: Float, right: Float, loop: Boolean): Int
         fun setVolume(streamId: Int, left: Float, right: Float)
+        fun setRate(streamId: Int, rate: Float) = Unit
         fun stop(streamId: Int)
         fun release()
     }
@@ -731,16 +732,29 @@ class AndroidSoundBackend private constructor(
     }
 
     override fun setSourcePose(channel: Int, pose: SpatialSourcePose) {
-        if (!binauralEnabled) return
-        val updateMixer = synchronized(lock) {
+        val safeRate = if (pose.pitchRatio.isFinite()) {
+            pose.pitchRatio.coerceIn(
+                app.linkpoint.core.audio.SpatialAudio.MIN_PITCH_RATIO,
+                app.linkpoint.core.audio.SpatialAudio.MAX_PITCH_RATIO,
+            )
+        } else {
+            1f
+        }
+        var updateMixer = false
+        var legacyStream = 0
+        synchronized(lock) {
             if (released || suspended) return
             val c = channels[channel] ?: return
             if (c.nonSpatial) return
             c.pose = pose
-            c.binauralActive
+            updateMixer = binauralEnabled && c.binauralActive
+            legacyStream = c.stream
         }
         if (updateMixer) {
             mixer?.updateSourcePose(channel, pose)
+        }
+        if (legacyStream != 0) {
+            pool?.let { activePool -> val _ = runCatching { activePool.setRate(legacyStream, safeRate) } }
         }
     }
 
@@ -1911,6 +1925,7 @@ class AndroidSoundBackend private constructor(
         var updatedLeft = left
         var updatedRight = right
         var volumeChanged = false
+        var initialRate = 1f
         synchronized(lock) {
             if (released || suspended || channels[req.channel] !== req.chan) {
                 stopOrphanStream = true
@@ -1920,6 +1935,15 @@ class AndroidSoundBackend private constructor(
                     updatedLeft = req.chan.left
                     updatedRight = req.chan.right
                     volumeChanged = true
+                }
+                if (!req.chan.nonSpatial) {
+                    val posePitch = req.chan.pose?.pitchRatio
+                    if (posePitch != null && posePitch.isFinite()) {
+                        initialRate = posePitch.coerceIn(
+                            app.linkpoint.core.audio.SpatialAudio.MIN_PITCH_RATIO,
+                            app.linkpoint.core.audio.SpatialAudio.MAX_PITCH_RATIO,
+                        )
+                    }
                 }
                 if (finishRunnable != null) {
                     req.chan.finish = finishRunnable
@@ -1933,6 +1957,9 @@ class AndroidSoundBackend private constructor(
         }
         if (volumeChanged) {
             activePool?.let { val _ = runCatching { it.setVolume(stream, updatedLeft, updatedRight) } }
+        }
+        if (initialRate != 1f) {
+            activePool?.let { val _ = runCatching { it.setRate(stream, initialRate) } }
         }
         if (finishRunnable != null) {
             callbackScheduler.postDelayed(finishRunnable, finishDelayMs)

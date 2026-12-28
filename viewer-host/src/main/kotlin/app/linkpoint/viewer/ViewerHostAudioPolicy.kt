@@ -2,6 +2,9 @@ package app.linkpoint.viewer
 
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.audioDopplerFactor
+import app.linkpoint.viewer.data.audioRolloffFactor
+import app.linkpoint.viewer.data.audioUnderwaterRolloffFactor
 import app.linkpoint.viewer.data.damageAlertSoundOn
 import app.linkpoint.viewer.data.earsAtCamera
 import app.linkpoint.viewer.data.environmentAcousticsEnabled
@@ -79,6 +82,9 @@ internal fun persistAudioSettingsToPrefs(prefs: Prefs, n: AudioSettings) {
     prefs.earsAtCamera = n.earsAtCamera
     prefs.headTrackedSpatialAudio = n.headTrackedSpatialAudio
     prefs.environmentAcousticsEnabled = n.environmentAcousticsEnabled
+    prefs.audioRolloffFactor = n.effectiveRolloffFactor
+    prefs.audioUnderwaterRolloffFactor = n.effectiveUnderwaterRolloffFactor
+    prefs.audioDopplerFactor = n.effectiveDopplerFactor
     prefs.soundRadarMode = n.soundRadarMode
     prefs.spokenReadoutEnabled = n.spokenReadoutEnabled
     prefs.spokenReadoutVolume = n.spokenReadoutVolume

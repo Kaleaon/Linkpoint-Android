@@ -282,6 +282,7 @@ class SoundController(
                 outputController = outputController,
                 onSettingsApplied = { cfg ->
                     syncRadarTelemetryFlag(cfg)
+                    scene.spatialAudioConfig = cfg.spatialAudioConfig
                     backend.setSpatialAudioEnabled(cfg.headTrackedSpatialAudio)
                     backend.setEnvironmentAcousticsEnabled(cfg.environmentAcousticsEnabled)
                 },
@@ -325,6 +326,8 @@ class SoundController(
             session.region.map { it?.handle }.distinctUntilChanged().collect {
                 lastEnclosureScanMs = 0L
                 cachedEnclosure = EnclosureEstimate.OPEN_AIR
+                lastListenerPosition = null
+                lastListenerTimeMs = 0L
                 scene.stopAll()
                 _activeSources.value = emptyList()
                 _sourceOverrides.value = scene.sourceOverrides
@@ -340,6 +343,8 @@ class SoundController(
                 isSpatialChannel = session.voice.isSpatialChannel,
                 onSuspend = {
                     cancelStereoPanTest()
+                    lastListenerPosition = null
+                    lastListenerTimeMs = 0L
                     val _ = audioFocusCoordinator?.setWorldAudioWanted(false)
                     outputController.setBackgroundSuspended(true)
                 },
@@ -366,6 +371,8 @@ class SoundController(
                                 _soundHistory.value.isNotEmpty() ||
                                 scene.soundHistory.isNotEmpty()
                             ) {
+                                lastListenerPosition = null
+                                lastListenerTimeMs = 0L
                                 scene.stopAll()
                                 _playing.value = 0
                                 _activeSources.value = emptyList()
@@ -376,12 +383,13 @@ class SoundController(
                             }
                             return@runTickLoop
                         }
+                        val nowMs = System.currentTimeMillis()
                         val speakerPos = avatarPos ?: me
-                        val listener = resolveListener(speakerPos)
+                        val listener = resolveListener(speakerPos, nowMs)
                         val acousticEnvironment = resolveAcousticEnvironment(
                             listenerPosition = listener.position,
                             waterHeight = region.waterHeight ?: DEFAULT_WATER_HEIGHT,
-                            nowMs = System.currentTimeMillis(),
+                            nowMs = nowMs,
                         )
                         scene.tick(listener, session.scene, acousticEnvironment)
                         pushVoiceSpatial(region, speakerPos)
@@ -468,14 +476,41 @@ class SoundController(
         session.voice.updateSpatial(sp, sh, lp, lh)
     }
 
-    private fun resolveListener(avatarPos: Vec3): Listener {
+    @Volatile private var lastListenerPosition: Vec3? = null
+
+    @Volatile private var lastListenerTimeMs: Long = 0L
+
+    private fun resolveListener(avatarPos: Vec3, nowMs: Long): Listener {
         val useCam = settings.value.earsAtCamera
         val camEye = cameraPos
         val camFwd = cameraForward
-        return if (useCam && camEye != null && camFwd != null) {
+        val base = if (useCam && camEye != null && camFwd != null) {
             Listener(position = camEye, forward = camFwd)
         } else {
             Listener.atYaw(avatarPos, session.bodyYawRadians)
+        }
+        val velocity = computeClampedListenerVelocity(base.position, nowMs)
+        return base.copy(velocity = velocity)
+    }
+
+    private fun computeClampedListenerVelocity(currentPosition: Vec3, nowMs: Long): Vec3 {
+        val previous = lastListenerPosition
+        val previousTimeMs = lastListenerTimeMs
+        lastListenerPosition = currentPosition
+        lastListenerTimeMs = nowMs
+        if (previous == null || previousTimeMs <= 0L) return Vec3.ZERO
+        val dtSec = (nowMs - previousTimeMs) / 1000f
+        if (!dtSec.isFinite() || dtSec < 1e-3f || dtSec > 2.0f) return Vec3.ZERO
+        val delta = currentPosition - previous
+        val distance = delta.length()
+        if (!distance.isFinite() || distance >= SoundScene.TELEPORT_JUMP_DISTANCE_METERS) return Vec3.ZERO
+        val raw = delta * (1f / dtSec)
+        val speed = raw.length()
+        if (!speed.isFinite()) return Vec3.ZERO
+        return if (speed > SoundScene.MAX_TRACKED_VELOCITY_MPS) {
+            raw * (SoundScene.MAX_TRACKED_VELOCITY_MPS / speed)
+        } else {
+            raw
         }
     }
 

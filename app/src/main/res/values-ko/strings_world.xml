@@ -4881,6 +4881,7 @@
     <string name="world_sound_custom_stream_url_override_optional">사용자 정의 스트림 URL override (선택 사항)</string>
     <string name="world_sound_disk_caches_panel_subtitle">전체 한도: %1$s (설정에서 최대 100 GB)</string>
     <string name="world_sound_disk_caches_panel_title">사운드 및 스트리밍 디스크 캐시</string>
+    <string name="world_sound_doppler_factor">도플러 효과</string>
     <string name="world_sound_ears_avatar_summary">3D 패닝이 아바타 위치와 방향을 따릅니다</string>
     <string name="world_sound_ears_camera_summary">3D 패닝이 카메라 위치와 시선 방향을 따릅니다</string>
     <string name="world_sound_enter_an_http_or_https">http:// 또는 https:// 스트림 URL을 입력하십시오.</string>
@@ -4964,6 +4965,7 @@
     <string name="world_sound_recent_tracks_title">최근 재생 트랙</string>
     <string name="world_sound_region_command">지역 명령: %1$s</string>
     <string name="world_sound_region_command_at_seconds">\"%1$.0f s에서\"</string>
+    <string name="world_sound_rolloff_factor">거리 감쇠</string>
     <string name="world_sound_save_bookmark">북마크 저장</string>
     <string name="world_sound_spatial_status_active">활성 · 머리 추적 이어버드 연결됨(5.1 OS Spatializer).</string>
     <string name="world_sound_spatial_status_disabled">꺼짐 · 일정 출력 스테레오 패닝을 사용 중입니다.</string>
@@ -5003,6 +5005,7 @@
     <string name="world_sound_track_share">트랙 공유</string>
     <string name="world_sound_track_share_cd">%1$s 공유</string>
     <string name="world_sound_track_share_chooser">트랙 공유</string>
+    <string name="world_sound_underwater_rolloff_factor">수중 감쇠</string>
     <string name="world_sound_unmute_world_audio">월드 오디오 음소거 해제</string>
     <string name="world_sound_use_parcel_stream">Parcel Stream 사용</string>
     <string name="world_sound_uuid_clip_label">사운드 UUID</string>

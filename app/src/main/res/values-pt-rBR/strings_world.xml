@@ -5259,6 +5259,7 @@
     <string name="world_sound_custom_stream_url_override_optional">Substituir URL de fluxo personalizado (opcional)</string>
     <string name="world_sound_disk_caches_panel_subtitle">Orçamento total: %1$s (até 100 GB em Configurações)</string>
     <string name="world_sound_disk_caches_panel_title">Caches em disco de som e streaming</string>
+    <string name="world_sound_doppler_factor">Efeito Doppler</string>
     <string name="world_sound_ears_avatar_summary">A panorâmica 3D acompanha a posição e direção do seu avatar</string>
     <string name="world_sound_ears_camera_summary">A panorâmica 3D acompanha a posição e direção da sua câmera</string>
     <string name="world_sound_enter_an_http_or_https">Digite um URL de fluxo de http:// ou https://.</string>
@@ -5346,6 +5347,7 @@
     <string name="world_sound_recent_tracks_title">Faixas recentes</string>
     <string name="world_sound_region_command">Comando regional: %1$s</string>
     <string name="world_sound_region_command_at_seconds">\"em %1$.0f s\"</string>
+    <string name="world_sound_rolloff_factor">Atenuação por distância</string>
     <string name="world_sound_save_bookmark">Salvar favorito</string>
     <string name="world_sound_spatial_status_active">Ativo · Fones com rastreamento de cabeça conectados (Spatializer 5.1 do sistema).</string>
     <string name="world_sound_spatial_status_disabled">Desativado · Usando panorâmica estéreo de potência constante.</string>
@@ -5385,6 +5387,7 @@
     <string name="world_sound_track_share">Compartilhar faixa</string>
     <string name="world_sound_track_share_cd">Compartilhar %1$s</string>
     <string name="world_sound_track_share_chooser">Compartilhar faixa</string>
+    <string name="world_sound_underwater_rolloff_factor">Atenuação subaquática</string>
     <string name="world_sound_unmute_world_audio">Reativar áudio do mundo</string>
     <string name="world_sound_use_parcel_stream">Use o Parcel Stream.</string>
     <string name="world_sound_uuid_clip_label">UUID do som</string>

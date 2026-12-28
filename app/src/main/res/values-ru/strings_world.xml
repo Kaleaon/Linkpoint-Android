@@ -5448,6 +5448,7 @@
     <string name="world_sound_custom_stream_url_override_optional">Свой URL потока (необязательно)</string>
     <string name="world_sound_disk_caches_panel_subtitle">Общий бюджет: %1$s (до 100 ГБ в Настройках)</string>
     <string name="world_sound_disk_caches_panel_title">Дисковые кэши звука и потоков</string>
+    <string name="world_sound_doppler_factor">Эффект Доплера</string>
     <string name="world_sound_ears_avatar_summary">3D-панорамирование следует за положением и поворотом аватара</string>
     <string name="world_sound_ears_camera_summary">3D-панорамирование следует за положением и направлением камеры</string>
     <string name="world_sound_enter_an_http_or_https">Введите URL потока http:// или https://.</string>
@@ -5537,6 +5538,7 @@
     <string name="world_sound_recent_tracks_title">Недавние треки</string>
     <string name="world_sound_region_command">Команда региона: %1$s</string>
     <string name="world_sound_region_command_at_seconds">" на %1$.0f с"</string>
+    <string name="world_sound_rolloff_factor">Затухание с расстоянием</string>
     <string name="world_sound_save_bookmark">Сохранить закладку</string>
     <string name="world_sound_spatial_status_active">Активно · Подключены наушники с трекингом головы (Spatializer OS 5.1).</string>
     <string name="world_sound_spatial_status_disabled">Выкл. · Панорамирование стерео постоянной мощности.</string>
@@ -5576,6 +5578,7 @@
     <string name="world_sound_track_share">Поделиться треком</string>
     <string name="world_sound_track_share_cd">Поделиться %1$s</string>
     <string name="world_sound_track_share_chooser">Поделиться треком</string>
+    <string name="world_sound_underwater_rolloff_factor">Подводное затухание</string>
     <string name="world_sound_unmute_world_audio">Включить звук мира</string>
     <string name="world_sound_use_parcel_stream">Использовать поток участка</string>
     <string name="world_sound_uuid_clip_label">UUID звука</string>

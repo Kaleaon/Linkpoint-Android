@@ -5259,6 +5259,7 @@
     <string name="world_sound_custom_stream_url_override_optional">URL stream personalizzato (facoltativo)</string>
     <string name="world_sound_disk_caches_panel_subtitle">Budget totale: %1$s (fino a 100 GB in Impostazioni)</string>
     <string name="world_sound_disk_caches_panel_title">Cache disco audio e streaming</string>
+    <string name="world_sound_doppler_factor">Effetto Doppler</string>
     <string name="world_sound_ears_avatar_summary">Il panning 3D segue posizione e orientamento del tuo avatar</string>
     <string name="world_sound_ears_camera_summary">Il panning 3D segue posizione e direzione della tua fotocamera</string>
     <string name="world_sound_enter_an_http_or_https">Inserisci un URL di stream http:// o https://.</string>
@@ -5346,6 +5347,7 @@
     <string name="world_sound_recent_tracks_title">Brani recenti</string>
     <string name="world_sound_region_command">Comando regione: %1$s</string>
     <string name="world_sound_region_command_at_seconds">" a %1$.0f s"</string>
+    <string name="world_sound_rolloff_factor">Attenuazione distanza</string>
     <string name="world_sound_save_bookmark">Salva preferito</string>
     <string name="world_sound_spatial_status_active">Attivo · Auricolari con tracciamento testa connessi (Spatializer OS 5.1).</string>
     <string name="world_sound_spatial_status_disabled">Disattivo · Panning stereo a potenza costante.</string>
@@ -5385,6 +5387,7 @@
     <string name="world_sound_track_share">Condividi brano</string>
     <string name="world_sound_track_share_cd">Condividi %1$s</string>
     <string name="world_sound_track_share_chooser">Condividi brano</string>
+    <string name="world_sound_underwater_rolloff_factor">Attenuazione subacquea</string>
     <string name="world_sound_unmute_world_audio">Riattiva audio del mondo</string>
     <string name="world_sound_use_parcel_stream">Usa stream del lotto</string>
     <string name="world_sound_uuid_clip_label">UUID del suono</string>

@@ -5826,6 +5826,7 @@
     <string name="world_sound_custom_stream_url_override_optional">تجاوز مسار التقلبات العتيقة (اختياري)</string>
     <string name="world_sound_disk_caches_panel_subtitle">الميزانية الإجمالية: %1$s (حتى 100 جيجابايت في الإعدادات)</string>
     <string name="world_sound_disk_caches_panel_title">ذاكرة القرص المؤقتة للصوت والبث</string>
+    <string name="world_sound_doppler_factor">إزاحة دوبلر</string>
     <string name="world_sound_ears_avatar_summary">يتبع التوزيع الصوتي ثلاثي الأبعاد موقع واتجاه الأفاتار</string>
     <string name="world_sound_ears_camera_summary">يتبع التوزيع الصوتي ثلاثي الأبعاد موقع واتجاه الكاميرا</string>
     <string name="world_sound_enter_an_http_or_https">أدخل رابط بث http:// أو https://.</string>
@@ -5919,6 +5920,7 @@
     <string name="world_sound_recent_tracks_title">المقاطع الأخيرة</string>
     <string name="world_sound_region_command">قيادة المنطقة: %1$s</string>
     <string name="world_sound_region_command_at_seconds">" عند %1$.0f ث"</string>
+    <string name="world_sound_rolloff_factor">تضاؤل المسافة</string>
     <string name="world_sound_save_bookmark">حفظ الإشارة</string>
     <string name="world_sound_spatial_status_active">نشط · سماعات تتبع الرأس متصلة (مكاني 5.1 من النظام).</string>
     <string name="world_sound_spatial_status_disabled">متوقف · يتم استخدام التوزيع الاستريو ثابت القدرة.</string>
@@ -5958,6 +5960,7 @@
     <string name="world_sound_track_share">مشاركة المقطع</string>
     <string name="world_sound_track_share_cd">مشاركة %1$s</string>
     <string name="world_sound_track_share_chooser">مشاركة المقطع</string>
+    <string name="world_sound_underwater_rolloff_factor">التضاؤل تحت الماء</string>
     <string name="world_sound_unmute_world_audio">إلغاء كتم صوت العالم</string>
     <string name="world_sound_use_parcel_stream">استخدام بث القطعة</string>
     <string name="world_sound_uuid_clip_label">UUID الصوت</string>

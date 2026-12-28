@@ -199,6 +199,9 @@ class SoundScene(
      */
     @Volatile var telemetryEnabled: Boolean = false
 
+    /** Configurable 3D distance rolloff, underwater rolloff multiplier, and Doppler shift factors. */
+    @Volatile var spatialAudioConfig: SpatialAudioConfig = SpatialAudioConfig.DEFAULT
+
     private sealed class Key {
         data class Obj(val id: UUID) : Key()
         data class Shot(val n: Long) : Key()
@@ -292,6 +295,8 @@ class SoundScene(
     private val sourceGains = LinkedHashMap<UUID, Float>()
     private val sessionMutedSources = LinkedHashSet<UUID>()
     private val history = ArrayDeque<SoundHistoryEntry>()
+    private val lastObjectPositions = HashMap<UUID, Vec3>()
+    private var lastTickTimeMs: Long? = null
     private var paused: Boolean = false
 
     @Volatile private var _activeSources: List<ActiveSoundInfo> = emptyList()
@@ -624,6 +629,8 @@ class SoundScene(
                 manuallyStoppedObjectSounds.clear()
                 stoppedObjectSounds.clear()
                 lastObjectSoundId.clear()
+                lastObjectPositions.clear()
+                lastTickTimeMs = null
                 history.clear()
                 _activeSources = emptyList()
                 _soundHistory = emptyList()
@@ -650,6 +657,8 @@ class SoundScene(
                     channels.clear()
                     channelKeys.clear()
                     shots.clear()
+                    lastObjectPositions.clear()
+                    lastTickTimeMs = null
                     _activeSources = emptyList()
                     markAllHistoryInactiveLocked()
                     publishHistoryLocked()
@@ -662,6 +671,11 @@ class SoundScene(
                     }
                     val effectiveMaster = if (telemetryOnly) 1f else master
                     val now = clock()
+                    val dtSec = lastTickTimeMs?.let { prev -> (now - prev) / 1000f }
+                    lastTickTimeMs = now
+                    val audioConfig = spatialAudioConfig.sanitized()
+                    val underwater = environment.underwaterDepthFactor > 0f
+                    val currentObjectPositions = HashMap<UUID, Vec3>()
                     val muted = mutedIds()
                     val quarantined = quarantinedObjectAndOwnerIds()
                     val blacklisted = blacklistedSoundIds()
@@ -697,6 +711,12 @@ class SoundScene(
                         }
                         if (manuallyStoppedObjectSounds[id] == soundId) return
                         val pos = scene.worldTransform(o)?.first ?: return
+                        currentObjectPositions[id] = pos
+                        val sourceVelocity = if (nonSpatial) {
+                            Vec3.ZERO
+                        } else {
+                            computeClampedVelocity(lastObjectPositions[id], pos, dtSec)
+                        }
                         val rawGain = (gainChanges[id] ?: baseGain)
                         val sourceMuted = id in sessionMutedSources
                         val sourceMultiplier = sourceGains[id] ?: 1f
@@ -711,13 +731,32 @@ class SoundScene(
                                 val baselineAudible = if (nonSpatial) {
                                     nonSpatialParams(rawGain, effectiveMaster).audible
                                 } else {
-                                    scale(SpatialAudio.spatialize(listener, pos, rawGain, radius), effectiveMaster).audible
+                                    scale(
+                                        SpatialAudio.spatialize(
+                                            listener = listener,
+                                            source = pos,
+                                            gain = rawGain,
+                                            radius = radius,
+                                            config = audioConfig,
+                                            underwater = underwater,
+                                        ),
+                                        effectiveMaster,
+                                    ).audible
                                 }
                                 if (baselineAudible) {
                                     val baselinePose = if (nonSpatial) {
                                         SpatialSourcePose(listener.position, 0f, 0f, 0f, 0f)
                                     } else {
-                                        SpatialAudio.computeSourcePose(listener, pos, rawGain, radius, masterVolume = effectiveMaster)
+                                        SpatialAudio.computeSourcePose(
+                                            listener = listener,
+                                            source = pos,
+                                            gain = rawGain,
+                                            radius = radius,
+                                            masterVolume = effectiveMaster,
+                                            sourceVelocity = sourceVelocity,
+                                            config = audioConfig,
+                                            underwater = underwater,
+                                        )
                                             ?: SpatialSourcePose(pos, 0f, (pos - listener.position).length(), 0f, 0f)
                                     }
                                     val label = o.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
@@ -748,6 +787,9 @@ class SoundScene(
                                 gain = gain,
                                 radius = radius,
                                 masterVolume = effectiveMaster,
+                                sourceVelocity = sourceVelocity,
+                                config = audioConfig,
+                                underwater = underwater,
                             ) ?: return
                             val p = SpatialParams(pose.gain, pose.gain, pose.distance, true)
                             val label = o.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
@@ -759,7 +801,17 @@ class SoundScene(
                         val p = if (nonSpatial) {
                             nonSpatialParams(gain, effectiveMaster)
                         } else {
-                            scale(SpatialAudio.spatialize(listener, pos, gain, radius), effectiveMaster)
+                            scale(
+                                SpatialAudio.spatialize(
+                                    listener = listener,
+                                    source = pos,
+                                    gain = gain,
+                                    radius = radius,
+                                    config = audioConfig,
+                                    underwater = underwater,
+                                ),
+                                effectiveMaster,
+                            )
                         }
                         if (!p.audible) return
                         if (!stillPlayingOneShot && !assets.isReady(soundId)) {
@@ -769,7 +821,16 @@ class SoundScene(
                         val pose = if (nonSpatial) {
                             SpatialSourcePose(listener.position, p.loudness, 0f, 0f, 0f)
                         } else {
-                            SpatialAudio.computeSourcePose(listener, pos, gain, radius, masterVolume = effectiveMaster)
+                            SpatialAudio.computeSourcePose(
+                                listener = listener,
+                                source = pos,
+                                gain = gain,
+                                radius = radius,
+                                masterVolume = effectiveMaster,
+                                sourceVelocity = sourceVelocity,
+                                config = audioConfig,
+                                underwater = underwater,
+                            )
                                 ?: SpatialSourcePose(pos, p.loudness, p.distance, 0f, 0f)
                         }
                         val label = o.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
@@ -865,6 +926,8 @@ class SoundScene(
                     // a play-once or manually stopped sound that went away may play again if it comes back
                     val _ = playedOnce.keys.retainAll(seen)
                     val _ = manuallyStoppedObjectSounds.keys.retainAll(seen)
+                    lastObjectPositions.clear()
+                    lastObjectPositions.putAll(currentObjectPositions)
 
                     // ---- one-shots
                     val shotIter = shots.iterator()
@@ -909,6 +972,8 @@ class SoundScene(
                                 source = sh.position,
                                 gain = effectiveShotGain,
                                 masterVolume = effectiveMaster,
+                                config = audioConfig,
+                                underwater = underwater,
                             )
                             if (pose == null) {
                                 shotIter.remove()
@@ -925,7 +990,16 @@ class SoundScene(
                         val p = if (nonSpatial) {
                             nonSpatialParams(effectiveShotGain, effectiveMaster)
                         } else {
-                            scale(SpatialAudio.spatialize(listener, sh.position, effectiveShotGain), effectiveMaster)
+                            scale(
+                                SpatialAudio.spatialize(
+                                    listener = listener,
+                                    source = sh.position,
+                                    gain = effectiveShotGain,
+                                    config = audioConfig,
+                                    underwater = underwater,
+                                ),
+                                effectiveMaster,
+                            )
                         }
                         if (!p.audible) {
                             shotIter.remove()
@@ -938,7 +1012,14 @@ class SoundScene(
                         val pose = if (nonSpatial) {
                             SpatialSourcePose(listener.position, p.loudness, 0f, 0f, 0f)
                         } else {
-                            SpatialAudio.computeSourcePose(listener, sh.position, effectiveShotGain, masterVolume = effectiveMaster)
+                            SpatialAudio.computeSourcePose(
+                                listener = listener,
+                                source = sh.position,
+                                gain = effectiveShotGain,
+                                masterVolume = effectiveMaster,
+                                config = audioConfig,
+                                underwater = underwater,
+                            )
                                 ?: SpatialSourcePose(sh.position, p.loudness, p.distance, 0f, 0f)
                         }
                         val label = shObj?.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf(String::isNotEmpty)
@@ -975,13 +1056,29 @@ class SoundScene(
                         val p = if (nonSpatial) {
                             nonSpatialParams(effectiveShotGain, effectiveMaster)
                         } else {
-                            scale(SpatialAudio.spatialize(listener, sh.position, effectiveShotGain), effectiveMaster)
+                            scale(
+                                SpatialAudio.spatialize(
+                                    listener = listener,
+                                    source = sh.position,
+                                    gain = effectiveShotGain,
+                                    config = audioConfig,
+                                    underwater = underwater,
+                                ),
+                                effectiveMaster,
+                            )
                         }
                         if (!p.audible) continue
                         val pose = if (nonSpatial) {
                             SpatialSourcePose(listener.position, p.loudness, 0f, 0f, 0f)
                         } else {
-                            SpatialAudio.computeSourcePose(listener, sh.position, effectiveShotGain, masterVolume = effectiveMaster)
+                            SpatialAudio.computeSourcePose(
+                                listener = listener,
+                                source = sh.position,
+                                gain = effectiveShotGain,
+                                masterVolume = effectiveMaster,
+                                config = audioConfig,
+                                underwater = underwater,
+                            )
                                 ?: SpatialSourcePose(sh.position, p.loudness, p.distance, 0f, 0f)
                         }
                         val label = shObj?.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf(String::isNotEmpty)
@@ -1224,6 +1321,18 @@ class SoundScene(
         }
     }
 
+    private fun computeClampedVelocity(previous: Vec3?, current: Vec3, dtSec: Float?): Vec3 {
+        if (previous == null || dtSec == null || !dtSec.isFinite()) return Vec3.ZERO
+        if (dtSec < MIN_VELOCITY_DT_SEC || dtSec > MAX_VELOCITY_DT_SEC) return Vec3.ZERO
+        val delta = current - previous
+        val distance = delta.length()
+        if (!distance.isFinite() || distance >= TELEPORT_JUMP_DISTANCE_METERS) return Vec3.ZERO
+        val raw = delta * (1f / dtSec)
+        val speed = raw.length()
+        if (!speed.isFinite()) return Vec3.ZERO
+        return if (speed > MAX_TRACKED_VELOCITY_MPS) raw * (MAX_TRACKED_VELOCITY_MPS / speed) else raw
+    }
+
     private fun scale(p: SpatialParams, m: Float) = if (m >= 1f) p else p.copy(left = p.left * m, right = p.right * m, audible = p.audible && p.loudness * m >= 0.002f)
 
     companion object {
@@ -1232,6 +1341,10 @@ class SoundScene(
         const val MAX_METADATA_ENTRIES = 512
         const val MAX_QUEUED_SOUNDS_PER_OBJECT = 8
         const val DEFAULT_MAX_HISTORY_ENTRIES = 100
+        const val MAX_TRACKED_VELOCITY_MPS = 120f
+        const val TELEPORT_JUMP_DISTANCE_METERS = 32f
+        private const val MIN_VELOCITY_DT_SEC = 1e-3f
+        private const val MAX_VELOCITY_DT_SEC = 2.0f
         private const val SOURCE_GAIN_UNITY_EPSILON = 1e-4f
         private const val MAX_PARENT_DEPTH = 8
         private val NULL_UUID = UUID(0L, 0L)

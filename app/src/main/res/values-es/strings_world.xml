@@ -5259,6 +5259,7 @@
     <string name="world_sound_custom_stream_url_override_optional">Anulación de URL de flujo personalizado (opcional)</string>
     <string name="world_sound_disk_caches_panel_subtitle">Presupuesto total: %1$s (hasta 100 GB en Ajustes)</string>
     <string name="world_sound_disk_caches_panel_title">Cachés en disco de sonido y streaming</string>
+    <string name="world_sound_doppler_factor">Efecto Doppler</string>
     <string name="world_sound_ears_avatar_summary">La panoramización 3D sigue la posición y orientación de tu avatar</string>
     <string name="world_sound_ears_camera_summary">La panoramización 3D sigue la posición y dirección de tu cámara</string>
     <string name="world_sound_enter_an_http_or_https">Ingrese una dirección URL http:// o https:// stream.</string>
@@ -5346,6 +5347,7 @@
     <string name="world_sound_recent_tracks_title">Canciones recientes</string>
     <string name="world_sound_region_command">Comando de la región: %1$s</string>
     <string name="world_sound_region_command_at_seconds">\"en %1$.0f s\"</string>
+    <string name="world_sound_rolloff_factor">Atenuación por distancia</string>
     <string name="world_sound_save_bookmark">Guardar marcador</string>
     <string name="world_sound_spatial_status_active">Activo · Auriculares con seguimiento de cabeza conectados (Spatializer 5.1 del SO).</string>
     <string name="world_sound_spatial_status_disabled">Desactivado · Usando panorámica estéreo de potencia constante.</string>
@@ -5385,6 +5387,7 @@
     <string name="world_sound_track_share">Compartir canción</string>
     <string name="world_sound_track_share_cd">Compartir %1$s</string>
     <string name="world_sound_track_share_chooser">Compartir canción</string>
+    <string name="world_sound_underwater_rolloff_factor">Atenuación submarina</string>
     <string name="world_sound_unmute_world_audio">Activar audio del mundo</string>
     <string name="world_sound_use_parcel_stream">Usar flujo de la parcela</string>
     <string name="world_sound_uuid_clip_label">UUID del sonido</string>

@@ -5259,6 +5259,7 @@
     <string name="world_sound_custom_stream_url_override_optional">Surpassement personnalisé de l\'URL du flux (optionnel)</string>
     <string name="world_sound_disk_caches_panel_subtitle">Budget total : %1$s (jusqu\'à 100 Go dans Paramètres)</string>
     <string name="world_sound_disk_caches_panel_title">Caches disque audio et streaming</string>
+    <string name="world_sound_doppler_factor">Effet Doppler</string>
     <string name="world_sound_ears_avatar_summary">Le panoramique 3D suit la position et l\'orientation de votre avatar</string>
     <string name="world_sound_ears_camera_summary">Le panoramique 3D suit la position et la direction de votre caméra</string>
     <string name="world_sound_enter_an_http_or_https">Entrez une adresse http:// ou https:// stream URL.</string>
@@ -5346,6 +5347,7 @@
     <string name="world_sound_recent_tracks_title">Titres récents</string>
     <string name="world_sound_region_command">Commande Région : %1$s</string>
     <string name="world_sound_region_command_at_seconds">\"à %1$.0f s\"</string>
+    <string name="world_sound_rolloff_factor">Atténuation par distance</string>
     <string name="world_sound_save_bookmark">Enregistrer le favori</string>
     <string name="world_sound_spatial_status_active">Actif · Écouteurs avec suivi de la tête connectés (Spatializer 5.1 du système).</string>
     <string name="world_sound_spatial_status_disabled">Désactivé · Panoramique stéréo à puissance constante utilisé.</string>
@@ -5385,6 +5387,7 @@
     <string name="world_sound_track_share">Partager le titre</string>
     <string name="world_sound_track_share_cd">Partager %1$s</string>
     <string name="world_sound_track_share_chooser">Partager le titre</string>
+    <string name="world_sound_underwater_rolloff_factor">Atténuation sous-marine</string>
     <string name="world_sound_unmute_world_audio">Rétablir l\'audio du monde</string>
     <string name="world_sound_use_parcel_stream">Utiliser le ruisseau de la parcelle</string>
     <string name="world_sound_uuid_clip_label">UUID du son</string>

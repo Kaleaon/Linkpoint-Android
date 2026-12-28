@@ -5070,6 +5070,7 @@
     <string name="world_sound_custom_stream_url_override_optional">Eigene Stream-URL überschreiben (optional)</string>
     <string name="world_sound_disk_caches_panel_subtitle">Gesamtbudget: %1$s (bis zu 100 GB in Einstellungen)</string>
     <string name="world_sound_disk_caches_panel_title">Sound- &amp; Streaming-Festplattencaches</string>
+    <string name="world_sound_doppler_factor">Dopplereffekt</string>
     <string name="world_sound_ears_avatar_summary">3D-Panning folgt Position &amp; Blickrichtung deines Avatars</string>
     <string name="world_sound_ears_camera_summary">3D-Panning folgt Position &amp; Blickrichtung deiner Kamera</string>
     <string name="world_sound_enter_an_http_or_https">Geben Sie eine http:// oder https://stream-URL ein.</string>
@@ -5155,6 +5156,7 @@
     <string name="world_sound_recent_tracks_title">Zuletzt gehörte Titel</string>
     <string name="world_sound_region_command">Kommandobereich Region: %1$s</string>
     <string name="world_sound_region_command_at_seconds">\" bei %1$.0f s\"</string>
+    <string name="world_sound_rolloff_factor">Entfernungsabfall</string>
     <string name="world_sound_save_bookmark">Lesezeichen speichern</string>
     <string name="world_sound_spatial_status_active">Aktiv · Kopfhörer mit Kopfverfolgung verbunden (5.1 OS-Spatializer).</string>
     <string name="world_sound_spatial_status_disabled">Aus · Verwendet Stereo-Panning mit konstanter Leistung.</string>
@@ -5194,6 +5196,7 @@
     <string name="world_sound_track_share">Titel teilen</string>
     <string name="world_sound_track_share_cd">%1$s teilen</string>
     <string name="world_sound_track_share_chooser">Titel teilen</string>
+    <string name="world_sound_underwater_rolloff_factor">Unterwasser-Abfall</string>
     <string name="world_sound_unmute_world_audio">Welt-Audio einschalten</string>
     <string name="world_sound_use_parcel_stream">Parzellenstrom verwenden</string>
     <string name="world_sound_uuid_clip_label">Sound-UUID</string>
