@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.login.Grid
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -38,7 +39,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class PlanetScreenAndMyWorldTest {
@@ -518,9 +518,9 @@ class PlanetScreenAndMyWorldTest {
 
     @Test
     fun planetScreenAndGridSplashContractsEnforceStructuredConcurrencyAndOfflineGating() {
-        val planetSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt")
-        val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
-        val gridSplashSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt")
+        val planetSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val gridSplashSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertFalse("PlanetScreen must not allocate raw Thread for jump impulse", planetSrc.contains("Thread {"))
         assertFalse("PlanetScreen must replace legacy HoldPad", planetSrc.contains("fun HoldPad("))
@@ -535,9 +535,5 @@ class PlanetScreenAndMyWorldTest {
         )
     }
 
-    private fun readAppSource(relativePath: String): String {
-        val direct = File(relativePath)
-        val file = if (direct.exists()) direct else File("app/$relativePath")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 }

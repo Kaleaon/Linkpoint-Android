@@ -18,8 +18,8 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -29,6 +29,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.abs
@@ -555,7 +556,7 @@ class AgentUpdateCoordinatorTest {
     @Test
     fun seatedAvatarOnMovingVehicleUpdatesWorldPositionImmediatelyOnObjectUpdates() = runBlocking {
         FakeSim("VehicleSim").use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(loginResult(sim))
 
@@ -603,7 +604,7 @@ class AgentUpdateCoordinatorTest {
     @Test
     fun arrivalMessagesApplyLookAtHeadingAndPositionBeforeSendingAgentUpdate() = runBlocking {
         FakeSim("ArrivalSim").use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(loginResult(sim))
 
@@ -676,7 +677,7 @@ class AgentUpdateCoordinatorTest {
             FakeSim("East", 1001, 1001).use { east ->
                 FakeSim("North", 1001, 1002).use { north ->
                     val caps = ScriptedCaps()
-                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                    val scope = liveIoTestScope()
                     val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                     s.connect(loginResult(west, caps.seed("west")))
                     val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
@@ -761,7 +762,7 @@ class AgentUpdateCoordinatorTest {
         FakeSim("RootSim", 1000, 1001).use { root ->
             FakeSim("ChildSim", 1001, 1001).use { child ->
                 val caps = ScriptedCaps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 s.connect(loginResult(root, caps.seed("root")))
                 val _ = s.region.awaitStateValue(what = "RootSim region") { it?.takeIf { r -> r.name == "RootSim" } }
@@ -869,7 +870,7 @@ class AgentUpdateCoordinatorTest {
         FakeSim("RootSim", 1000, 1001).use { root ->
             FakeSim("EastSim", 1001, 1001).use { east ->
                 val caps = ScriptedCaps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 s.connect(loginResult(root, caps.seed("root")))
                 val _ = s.region.awaitStateValue(what = "RootSim region") { it?.takeIf { r -> r.name == "RootSim" } }
@@ -1012,7 +1013,7 @@ class AgentUpdateCoordinatorTest {
             FakeSim("MiddleSim", 1001, 1001).use { middle ->
                 FakeSim("EastSim", 1002, 1001).use { east ->
                     val caps = ScriptedCaps()
-                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                    val scope = liveIoTestScope()
                     val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                     s.connect(loginResult(west, caps.seed("west")))
                     val _ = s.region.awaitStateValue(what = "WestSim region") { it?.takeIf { r -> r.name == "WestSim" } }
@@ -1175,7 +1176,7 @@ class AgentUpdateCoordinatorTest {
         FakeSim("TypingSim1", 1000, 1001).use { sim ->
             val caps = ScriptedCaps()
             val scope = CoroutineScope(coroutineContext + SupervisorJob())
-            val s = createTestViewerSession(caps.http(), scope)
+            val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(loginResult(sim, caps.seed("typing1")))
             val _ = s.region.awaitStateValue(what = "TypingSim1 region") { it?.takeIf { r -> r.name == "TypingSim1" } }
 
@@ -1330,5 +1331,177 @@ class AgentUpdateCoordinatorTest {
         }
         assertEquals(0xFFFFFFFFL, bits.fold(0L) { acc, (value, _) -> acc or value })
         assertTrue(AgentControl.ML_LBUTTON_UP > Int.MAX_VALUE.toLong())
+    }
+
+    @Test
+    fun coordinatorTracksPendingCameraPoseAcrossThrottleClearReturnAndRace() {
+        val now = AtomicLong(1_000L)
+        val coord = AgentUpdateCoordinator(clock = { now.get() }, minUpdateIntervalMs = 100L)
+
+        // Initially clean
+        assertFalse(coord.hasPendingCameraPose())
+
+        // First pose emits immediately and leaves coordinator clean
+        val eye1 = Vec3(100f, 100f, 25f)
+        val target1 = Vec3(101f, 100f, 25f)
+        assertTrue(coord.updateCameraPose(eye1, target1))
+        assertFalse(coord.hasPendingCameraPose())
+
+        // Throttled pose 16ms later marks coordinator pending
+        now.addAndGet(16L)
+        val eye2 = Vec3(105f, 100f, 25f)
+        val target2 = Vec3(106f, 100f, 26f)
+        assertFalse(coord.updateCameraPose(eye2, target2))
+        assertTrue(coord.hasPendingCameraPose())
+
+        // Another throttled pose updates latestSnapshot and keeps pending true
+        now.addAndGet(16L)
+        val eye3 = Vec3(110f, 102f, 27f)
+        val target3 = Vec3(111f, 102f, 28f)
+        assertFalse(coord.updateCameraPose(eye3, target3))
+        assertTrue(coord.hasPendingCameraPose())
+
+        // Returning to the last emitted pose while still throttled clears pending state
+        now.addAndGet(16L)
+        assertFalse(coord.updateCameraPose(eye1, target1))
+        assertFalse(coord.hasPendingCameraPose())
+
+        // Race: pose3 arrives before recordSent(pose2) finishes -> pending must stay true until pose3 is sent
+        now.addAndGet(16L)
+        val snap2 = AgentUpdateCoordinator.buildSnapshot(eye = eye2, target = target2)
+        assertFalse(coord.updateCameraPose(eye3, target3))
+        assertTrue(coord.hasPendingCameraPose())
+        coord.recordSent(snap2)
+        assertTrue(
+            "pending state must be preserved when recordSent records an older pose",
+            coord.hasPendingCameraPose(),
+        )
+        val snap3 = coord.resolveSnapshot(fallbackPosition = eye3, bodyYaw = 0f)
+        coord.recordSent(snap3)
+        assertFalse(coord.hasPendingCameraPose())
+
+        // clearCameraPose clears pending state
+        now.addAndGet(16L)
+        assertFalse(coord.updateCameraPose(Vec3(120f, 100f, 25f), Vec3(121f, 100f, 25f)))
+        assertTrue(coord.hasPendingCameraPose())
+        coord.clearCameraPose()
+        assertFalse(coord.hasPendingCameraPose())
+    }
+
+    @Test
+    fun coordinatorPendingCameraPoseRespectsLookAtPrivacyAndDrawDistance() {
+        val now = AtomicLong(1_000L)
+        val coord = AgentUpdateCoordinator(clock = { now.get() }, minUpdateIntervalMs = 100L)
+        val privatePolicy = LookAtPrivacyPolicy(dontSendLookAtToOthers = true, dontSendAnyLookAt = false)
+        val publicPolicy = LookAtPrivacyPolicy()
+        val eye = Vec3(100f, 100f, 30f)
+        val pitchedTarget = Vec3(101f, 100f, 31f)
+
+        assertTrue(coord.updateCameraPose(eye, pitchedTarget, bodyYaw = 0f, lookAtPrivacy = privatePolicy))
+        assertFalse(coord.hasPendingCameraPose())
+
+        // In-place rotation under LookAt privacy produces no effective delta and must not mark pending
+        now.addAndGet(16L)
+        assertFalse(coord.updateCameraPose(eye, Vec3(100f, 101f, 32f), bodyYaw = 0f, lookAtPrivacy = privatePolicy))
+        assertFalse(coord.hasPendingCameraPose())
+
+        // Translating camera eye within throttle window marks pending
+        now.addAndGet(16L)
+        val movedEye = Vec3(108f, 100f, 30f)
+        assertFalse(coord.updateCameraPose(movedEye, Vec3(109f, 100f, 31f), bodyYaw = 0f, lookAtPrivacy = privatePolicy))
+        assertTrue(coord.hasPendingCameraPose())
+
+        // Recording the resolved effective snapshot clears pending
+        coord.recordSent(coord.resolveSnapshot(fallbackPosition = movedEye, bodyYaw = 0f, lookAtPrivacy = privatePolicy))
+        assertFalse(coord.hasPendingCameraPose())
+
+        // Toggling privacy off + refreshing effective snapshot + recordSent leaves coordinator clean
+        coord.refreshEffectiveSnapshot(bodyYaw = 0f, lookAtPrivacy = publicPolicy)
+        coord.recordSent(coord.resolveSnapshot(fallbackPosition = movedEye, bodyYaw = 0f, lookAtPrivacy = publicPolicy))
+        assertFalse(coord.hasPendingCameraPose())
+
+        // Draw distance change marks pending until the updated farMeters snapshot is recorded
+        assertTrue(coord.updateDrawDistance(256f))
+        assertTrue(coord.hasPendingCameraPose())
+        coord.recordSent(coord.resolveSnapshot(fallbackPosition = movedEye, bodyYaw = 0f, lookAtPrivacy = publicPolicy))
+        assertFalse(coord.hasPendingCameraPose())
+    }
+
+    @Test
+    fun viewerSessionFlushesThrottledFinalCameraPoseOnTrailingEdgeAndReturnsToIdleCadence() = runBlocking {
+        FakeSim("TrailingPoseSim", 1000, 1001).use { sim ->
+            val caps = ScriptedCaps()
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
+            val s =
+                ViewerSession(
+                    http = caps.http(),
+                    scope = scope,
+                    foregroundIdleUpdateIntervalMs = 30_000L,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
+            try {
+                // While disconnected, throttled camera poses must not wake agentUpdateLoop
+                s.updateCameraPose(Vec3(10f, 10f, 25f), Vec3(11f, 10f, 25f))
+                s.updateCameraPose(Vec3(20f, 10f, 25f), Vec3(21f, 10f, 25f))
+                assertTrue(
+                    "disconnected throttled poses must not enqueue agentUpdateWake",
+                    s.agentUpdateWake.tryReceive().isFailure,
+                )
+
+                s.connect(loginResult(sim, caps.seed("trailing")))
+                val _ = s.region.awaitStateValue(what = "TrailingPoseSim region") { it?.takeIf { r -> r.name == "TrailingPoseSim" } }
+                // Wait for initial agentUpdateLoop send so the loop is parked in idle sleep
+                val _ =
+                    sim.awaitState(what = "initial AgentUpdate") {
+                        sim.agentUpdates.firstOrNull()
+                    }
+                val _ = s._agentUpdateCycleProgress.awaitState(what = "initial AgentUpdate cycle completed") { it.completed > 0L }
+                assertEquals(30_000L, s.agentUpdateDelayMs())
+
+                // Push an initial pose (emits immediately) followed immediately by throttled poses
+                // whose final settled orientation must be flushed on the trailing edge well before 30s.
+                sim.agentUpdates.clear()
+                val eye1 = Vec3(80f, 90f, 30f)
+                val target1 = Vec3(81f, 90f, 30f)
+                val eye2 = Vec3(95f, 90f, 30f)
+                val target2 = Vec3(96f, 90f, 31f)
+                val eyeFinal = Vec3(140f, 115f, 38f)
+                val targetFinal = Vec3(140f, 116f, 39f)
+
+                val completedBeforePoses = s._agentUpdateCycleProgress.value.completed
+                s.updateCameraPose(eye1, target1)
+                s.updateCameraPose(eye2, target2)
+                s.updateCameraPose(eyeFinal, targetFinal)
+                assertTrue(s.agentUpdateCoordinator.hasPendingCameraPose())
+                assertEquals(100L, s.agentUpdateDelayMs())
+
+                val flushedFinal =
+                    sim.awaitState(timeoutMs = 2_000, what = "trailing-edge final camera pose AgentUpdate") {
+                        sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
+                            abs(it.cameraCenter.x - eyeFinal.x) < 0.05f &&
+                                abs(it.cameraCenter.y - eyeFinal.y) < 0.05f &&
+                                abs(it.cameraCenter.z - eyeFinal.z) < 0.05f
+                        }
+                    }
+                assertVec3Equals(eyeFinal, flushedFinal.cameraCenter, 0.05f)
+                assertTrue("trailing flush must carry final pitched orientation", flushedFinal.atAxis.z > 0.5f)
+                // The simulator can receive the queued datagram before the sender records the pose.
+                val _ = s._agentUpdateCycleProgress.awaitState(what = "trailing AgentUpdate cycle recorded final camera pose") {
+                    it.completed > completedBeforePoses && !s.agentUpdateCoordinator.hasPendingCameraPose()
+                }
+                assertFalse(s.agentUpdateCoordinator.hasPendingCameraPose())
+                assertEquals(30_000L, s.agentUpdateDelayMs())
+
+                // Toggling LookAt privacy while stationary must not pin agentUpdateDelayMs() at 100ms
+                s.setLookAtPrivacyPolicy(LookAtPrivacyPolicy(dontSendLookAtToOthers = true, dontSendAnyLookAt = false))
+                assertFalse(s.agentUpdateCoordinator.hasPendingCameraPose())
+                assertEquals(30_000L, s.agentUpdateDelayMs())
+            } finally {
+                s.logout()
+                scope.cancel()
+                dispatcher.close()
+            }
+        }
     }
 }

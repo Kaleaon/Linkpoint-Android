@@ -468,7 +468,7 @@ class ForegroundAlertRouterTest {
             listOf(
                 SoundCall(UiSoundEffect.IM_RECEIVED, senderId, true),
                 SoundCall(UiSoundEffect.IM_RECEIVED, senderId, true),
-                SoundCall(UiSoundEffect.PAYMENT, senderId, true),
+                SoundCall(UiSoundEffect.MONEY_INCREASE, senderId, true),
             ),
             fixture.played,
         )

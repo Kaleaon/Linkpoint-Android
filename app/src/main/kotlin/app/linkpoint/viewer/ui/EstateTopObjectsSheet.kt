@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,8 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -22,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,10 +49,11 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
-import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
-import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -187,6 +188,7 @@ fun EstateTopObjectsSheet(
         },
         modifier = Modifier.testTag("estate_top_objects_sheet"),
         scrollableBody = false,
+        compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP + 260.dp,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         EstateTopObjectsContent(
@@ -315,10 +317,10 @@ internal fun EstateTopObjectsContent(
     } else {
         EstateTopObjectsState.TAB_TOP_COLLIDERS
     }
-    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
-    val defaultLocale = Locale.getDefault()
-    val visibleEntries = remember(reportState.entries, filterText, sortOrder, activeLocaleTags, defaultLocale) {
-        EstateTopObjectsState.filterAndSort(reportState.entries, filterText, sortOrder, locale = defaultLocale)
+    val activeLocale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
+    val visibleEntries = remember(reportState.entries, filterText, sortOrder, activeLocale) {
+        EstateTopObjectsState.filterAndSort(reportState.entries, filterText, sortOrder, locale = activeLocale)
     }
     val msTemplate = stringResource(R.string.settings_estate_top_objects_score_ms)
 
@@ -392,8 +394,8 @@ internal fun EstateTopObjectsContent(
                 text = stringResource(R.string.settings_estate_top_objects_caption, countText, sortDescription),
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                // The current sort is meaningful status, not expendable overflow.
+                // Let it wrap under Large Type rather than hiding the active sort.
                 modifier = Modifier
                     .weight(1f)
                     .testTag("estate_top_objects_caption"),
@@ -407,7 +409,7 @@ internal fun EstateTopObjectsContent(
                     .testTag("estate_top_objects_sort_btn"),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Sort,
+                    imageVector = LinkpointIcons.Action.Sort,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
@@ -426,14 +428,17 @@ internal fun EstateTopObjectsContent(
 
         when {
             reportState.isLoading && visibleEntries.isEmpty() -> {
-                LinkpointLoadingState(
-                    layout = LinkpointLoadingLayout.Inline,
-                    label = stringResource(R.string.settings_estate_top_objects_loading),
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding)
                         .testTag("estate_top_objects_loading"),
-                )
+                ) {
+                    SkeletonCardList(
+                        contentDescription = stringResource(R.string.settings_estate_top_objects_loading),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
 
             visibleEntries.isEmpty() -> {
@@ -455,26 +460,50 @@ internal fun EstateTopObjectsContent(
             }
 
             else -> {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .testTag("estate_top_objects_list"),
-                ) {
-                    items(
-                        items = visibleEntries,
-                        key = { "${it.taskId}_${it.taskLocalId}_${it.taskName}" },
-                    ) { entry ->
-                        EstateTopObjectCard(
-                            entry = entry,
-                            scoreText = EstateTopObjectsState.formatScore(entry.score, msTemplate),
-                            isBeaconActive = EstateTopObjectsState.matchesBeacon(entry, activeBeacon),
-                            isConnected = isConnected,
-                            onToggleBeacon = { onToggleBeacon(entry) },
-                            onTeleport = { onTeleport(entry) },
-                            onReturn = { onRequestReturn(entry) },
-                        )
+                val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+                if (unifiedScroll) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("estate_top_objects_list"),
+                    ) {
+                        for (entry in visibleEntries) {
+                            key("${entry.taskId}_${entry.taskLocalId}_${entry.taskName}") {
+                                EstateTopObjectCard(
+                                    entry = entry,
+                                    scoreText = EstateTopObjectsState.formatScore(entry.score, msTemplate, locale = activeLocale),
+                                    isBeaconActive = EstateTopObjectsState.matchesBeacon(entry, activeBeacon),
+                                    isConnected = isConnected,
+                                    onToggleBeacon = { onToggleBeacon(entry) },
+                                    onTeleport = { onTeleport(entry) },
+                                    onReturn = { onRequestReturn(entry) },
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .testTag("estate_top_objects_list"),
+                    ) {
+                        items(
+                            items = visibleEntries,
+                            key = { "${it.taskId}_${it.taskLocalId}_${it.taskName}" },
+                        ) { entry ->
+                            EstateTopObjectCard(
+                                entry = entry,
+                                scoreText = EstateTopObjectsState.formatScore(entry.score, msTemplate, locale = activeLocale),
+                                isBeaconActive = EstateTopObjectsState.matchesBeacon(entry, activeBeacon),
+                                isConnected = isConnected,
+                                onToggleBeacon = { onToggleBeacon(entry) },
+                                onTeleport = { onTeleport(entry) },
+                                onReturn = { onRequestReturn(entry) },
+                            )
+                        }
                     }
                 }
             }

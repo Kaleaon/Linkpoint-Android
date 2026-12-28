@@ -1,10 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.mcp.BuiltInRoutines
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Contract tests guarding curated on-device Quick Routines integration across:
@@ -15,16 +15,11 @@ import java.io.File
  */
 class QuickRoutinesContractTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun quickPrefsDrawerRendersQuickRoutinesAtTopWithSubtitle() {
-        val drawer = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt")
+        val drawer = loadPackage("app", "app.linkpoint.viewer.ui")
 
         val routinesIdx = drawer.indexOf("QuickRoutinesSection(host = host)")
         val presenceIdx = drawer.indexOf("ThemedSectionTitle(stringResource(R.string.automation_step_presence))")
@@ -38,7 +33,7 @@ class QuickRoutinesContractTest {
 
     @Test
     fun quickRoutinesSectionPreserves48DpTouchTargetsAndPoliteStatus() {
-        val section = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/QuickRoutinesSection.kt")
+        val section = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "Routine cards must expose quick_routine_card_ testTag",
@@ -57,7 +52,7 @@ class QuickRoutinesContractTest {
 
     @Test
     fun mcpControlCenterIncludesQuickRoutinesCard() {
-        val center = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/McpControlCenterScreen.kt")
+        val center = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "McpControlCenterScreen must include mcp_quick_routines_card",
@@ -68,23 +63,21 @@ class QuickRoutinesContractTest {
 
     @Test
     fun worldScreenToolsMenuIncludesQuickRoutinesShortcut() {
-        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-
-        val toolsMenu = world
-            .substringAfter("ActiveWorldTool.TOOLS_MENU -> {")
-            .substringBefore("ActiveWorldTool.QUICK_PREFS -> QuickPrefsDrawer(")
+        // Tools menu extracted from WorldScreen.kt into WorldToolsMenuSheet.kt;
+        // the chip now routes via onSelectTool instead of assigning activeTool.
+        val toolsMenu = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "Tools Menu must expose world_quick_routines_chip routing to ActiveWorldTool.QUICK_PREFS",
             toolsMenu.contains("testTag(\"world_quick_routines_chip\")") &&
-                toolsMenu.contains("activeTool = ActiveWorldTool.QUICK_PREFS"),
+                toolsMenu.contains("onSelectTool(ActiveWorldTool.QUICK_PREFS)"),
         )
     }
 
     @Test
     fun viewerHostExposesLocalExecutionAndWiresKillSwitchToRoutineRunner() {
-        val host = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt") +
-            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHostMcpController.kt")
-        val mcpController = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHostMcpController.kt")
+        val host = loadPackage("viewer-host", "app.linkpoint.viewer") +
+            "\n" + loadPackage("viewer-host", "app.linkpoint.viewer")
+        val mcpController = loadPackage("viewer-host", "app.linkpoint.viewer")
 
         assertTrue(
             "ViewerHost must expose executeLocalMcpTool delegating to mcpPolicy.authorizeAndExecuteTool",
