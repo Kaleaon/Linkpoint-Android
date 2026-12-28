@@ -982,6 +982,44 @@
     <string name="settings_chat_translation_title">기기 내 채팅 번역</string>
     <string name="settings_chat_translation_wifi_only_summary">모바일 데이터나 종량제 연결에서 오프라인 번역 모델(~30MB)을 다운로드하기 전에 확인합니다</string>
     <string name="settings_chat_translation_wifi_only_title">Wi-Fi에서만 언어 팩 다운로드</string>
+    <string name="settings_clear_history_button">기록 지우기</string>
+    <string name="settings_clear_history_cancel">취소</string>
+    <string name="settings_clear_history_cat_chat_logs">채팅 및 IM 로그</string>
+    <string name="settings_clear_history_cat_linden_tx">린든 거래 내역</string>
+    <string name="settings_clear_history_cat_saved_passwords">저장된 비밀번호</string>
+    <string name="settings_clear_history_cat_search_index">시스템 검색 색인</string>
+    <string name="settings_clear_history_cat_teleports">텔레포트 기록</string>
+    <string name="settings_clear_history_cat_web_cookies">웹 및 미디어 쿠키</string>
+    <string name="settings_clear_history_clearing">지우는 중…</string>
+    <string name="settings_clear_history_close_cd">기록 지우기 닫기</string>
+    <plurals name="settings_clear_history_confirm_categories">
+        <item quantity="other">%1$d개 항목 지우기</item>
+    </plurals>
+    <string name="settings_clear_history_confirm_none">선택 항목 지우기</string>
+    <plurals name="settings_clear_history_count_accounts">
+        <item quantity="other">%1$,d개 계정</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_entries">
+        <item quantity="other">%1$,d건</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_items">
+        <item quantity="other">%1$,d개 항목</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_locations">
+        <item quantity="other">%1$,d개 위치</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_messages">
+        <item quantity="other">%1$,d개 메시지</item>
+    </plurals>
+    <string name="settings_clear_history_scope_active">활성 그리드 (%1$s)</string>
+    <string name="settings_clear_history_scope_all">모든 그리드</string>
+    <string name="settings_clear_history_sheet_subtitle">3D 텍스처와 메시 캐시는 그대로 유지됩니다.</string>
+    <string name="settings_clear_history_sub_active_account">활성 계정</string>
+    <string name="settings_clear_history_sub_saved_passwords">모든 그리드 · 기본 선택 해제</string>
+    <string name="settings_clear_history_sub_web_cookies">브라우저 및 구획 미디어</string>
+    <string name="settings_clear_history_summary">3D 캐시를 삭제하지 않고 텔레포트 기록, 검색 색인, 채팅 로그, 쿠키 또는 저장된 비밀번호를 선택적으로 지웁니다.</string>
+    <string name="settings_clear_history_summary_done">%1$s 지움 (%2$s).</string>
+    <string name="settings_clear_history_title">기록 지우기</string>
     <string name="settings_compact_density_summary_off">레이아웃 기본 간격 — 켜면 모든 레이아웃에서 여백과 목록 간격이 더 좁아집니다</string>
     <string name="settings_compact_density_summary_on">사용 중 — 48dp 터치 영역을 유지하면서 모든 레이아웃의 여백과 목록 간격을 좁힙니다</string>
     <string name="settings_compact_density_title">컴팩트 밀도 모드</string>
@@ -2673,7 +2711,7 @@
     <string name="settings_search_keywords_maturity">성인 등급 일반 보통 성인 계정 텔레포트 연령</string>
     <string name="settings_search_keywords_navigation_layout">탐색 내비게이션 탭 바 순서 변경 위치 바꾸기 숨기기 레이아웃 프리셋 컴팩트 레일</string>
     <string name="settings_search_keywords_notifications">알림 메시지 그룹 음성 말풍선 소리 레이더 채널</string>
-    <string name="settings_search_keywords_security">보안 생체인증 지문 결제 잠금 해제 계정</string>
+    <string name="settings_search_keywords_security">보안 생체인증 지문 결제 잠금 해제 계정 개인정보 기록삭제 쿠키 대화기록</string>
     <string name="settings_search_placeholder">설정 검색(예: 등급, 알림, RLVa)</string>
     <string name="settings_search_reset_action">검색 재설정</string>
     <string name="settings_security_biometric_account_summary_off">끔 — 생체 인식 확인 없이 저장된 계정이 자동 입력되고 전환됩니다</string>

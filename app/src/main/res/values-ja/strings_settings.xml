@@ -982,6 +982,44 @@
     <string name="settings_chat_translation_title">端末内チャット翻訳</string>
     <string name="settings_chat_translation_wifi_only_summary">モバイル回線や従量制接続でオフライン翻訳モデル（約30 MB）をダウンロードする前に確認します</string>
     <string name="settings_chat_translation_wifi_only_title">Wi-Fiのみで言語パックをダウンロード</string>
+    <string name="settings_clear_history_button">履歴を消去</string>
+    <string name="settings_clear_history_cancel">キャンセル</string>
+    <string name="settings_clear_history_cat_chat_logs">チャットと IM ログ</string>
+    <string name="settings_clear_history_cat_linden_tx">Linden 取引履歴</string>
+    <string name="settings_clear_history_cat_saved_passwords">保存済みパスワード</string>
+    <string name="settings_clear_history_cat_search_index">システム検索インデックス</string>
+    <string name="settings_clear_history_cat_teleports">テレポート履歴</string>
+    <string name="settings_clear_history_cat_web_cookies">Web とメディアの Cookie</string>
+    <string name="settings_clear_history_clearing">消去中…</string>
+    <string name="settings_clear_history_close_cd">履歴を消去を閉じる</string>
+    <plurals name="settings_clear_history_confirm_categories">
+        <item quantity="other">%1$d 件のカテゴリを消去</item>
+    </plurals>
+    <string name="settings_clear_history_confirm_none">選択項目を消去</string>
+    <plurals name="settings_clear_history_count_accounts">
+        <item quantity="other">%1$,d アカウント</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_entries">
+        <item quantity="other">%1$,d 件の履歴</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_items">
+        <item quantity="other">%1$,d 件</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_locations">
+        <item quantity="other">%1$,d か所</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_messages">
+        <item quantity="other">%1$,d 件のメッセージ</item>
+    </plurals>
+    <string name="settings_clear_history_scope_active">アクティブグリッド (%1$s)</string>
+    <string name="settings_clear_history_scope_all">すべてのグリッド</string>
+    <string name="settings_clear_history_sheet_subtitle">3D テクスチャとメッシュキャッシュは保持されます。</string>
+    <string name="settings_clear_history_sub_active_account">アクティブアカウント</string>
+    <string name="settings_clear_history_sub_saved_passwords">全グリッド · デフォルトで未選択</string>
+    <string name="settings_clear_history_sub_web_cookies">ブラウザと区画メディア</string>
+    <string name="settings_clear_history_summary">3D キャッシュを残したまま、テレポート履歴、検索インデックス、チャットログ、Cookie、保存済みパスワードを選択して消去します。</string>
+    <string name="settings_clear_history_summary_done">%1$s を消去しました (%2$s)。</string>
+    <string name="settings_clear_history_title">履歴を消去</string>
     <string name="settings_compact_density_summary_off">レイアウト標準の余白 — オンにするとすべてのレイアウトで余白とリスト間隔を狭めます</string>
     <string name="settings_compact_density_summary_on">有効 — 48dpのタップ領域を維持したまま、すべてのレイアウトで余白とリスト間隔を狭めます</string>
     <string name="settings_compact_density_title">コンパクト密度モード</string>
@@ -2673,7 +2711,7 @@
     <string name="settings_search_keywords_maturity">レーティング 一般 モデレート アダルト アカウント テレポート 年齢</string>
     <string name="settings_search_keywords_navigation_layout">ナビゲーション タブ バー 並べ替え 入れ替え 非表示 レイアウト プリセット コンパクト レール</string>
     <string name="settings_search_keywords_notifications">通知 アラート メッセージ グループ 音声 バブル サウンド レーダー チャンネル</string>
-    <string name="settings_search_keywords_security">セキュリティ 生体認証 指紋 支払い ロック解除 アカウント</string>
+    <string name="settings_search_keywords_security">セキュリティ 生体認証 指紋 支払い ロック解除 アカウント プライバシー 履歴消去 クッキー ログ</string>
     <string name="settings_search_placeholder">設定を検索（例: レーティング、通知、RLVa）</string>
     <string name="settings_search_reset_action">検索をリセット</string>
     <string name="settings_security_biometric_account_summary_off">オフ — 保存済みアカウントは生体認証なしで自動入力・切替されます</string>

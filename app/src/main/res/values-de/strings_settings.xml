@@ -1009,6 +1009,50 @@
     <string name="settings_chat_translation_title">Chat-Übersetzung auf dem Gerät</string>
     <string name="settings_chat_translation_wifi_only_summary">Vor dem Herunterladen von Offline-Übersetzungsmodellen (~30 MB) über mobile Verbindungen nachfragen</string>
     <string name="settings_chat_translation_wifi_only_title">Sprachpakete nur über WLAN laden</string>
+    <string name="settings_clear_history_button">Verlauf löschen</string>
+    <string name="settings_clear_history_cancel">Abbrechen</string>
+    <string name="settings_clear_history_cat_chat_logs">Chat- &amp; IM-Protokolle</string>
+    <string name="settings_clear_history_cat_linden_tx">Linden-Transaktionsverlauf</string>
+    <string name="settings_clear_history_cat_saved_passwords">Gespeicherte Passwörter</string>
+    <string name="settings_clear_history_cat_search_index">System-Suchindex</string>
+    <string name="settings_clear_history_cat_teleports">Teleport-Verlauf</string>
+    <string name="settings_clear_history_cat_web_cookies">Web- &amp; Medien-Cookies</string>
+    <string name="settings_clear_history_clearing">Wird gelöscht…</string>
+    <string name="settings_clear_history_close_cd">Verlauf löschen schließen</string>
+    <plurals name="settings_clear_history_confirm_categories">
+        <item quantity="one">%1$d Kategorie löschen</item>
+        <item quantity="other">%1$d Kategorien löschen</item>
+    </plurals>
+    <string name="settings_clear_history_confirm_none">Auswahl löschen</string>
+    <plurals name="settings_clear_history_count_accounts">
+        <item quantity="one">%1$,d Konto</item>
+        <item quantity="other">%1$,d Konten</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_entries">
+        <item quantity="one">%1$,d Eintrag</item>
+        <item quantity="other">%1$,d Einträge</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_items">
+        <item quantity="one">%1$,d Element</item>
+        <item quantity="other">%1$,d Elemente</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_locations">
+        <item quantity="one">%1$,d Ort</item>
+        <item quantity="other">%1$,d Orte</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_messages">
+        <item quantity="one">%1$,d Nachricht</item>
+        <item quantity="other">%1$,d Nachrichten</item>
+    </plurals>
+    <string name="settings_clear_history_scope_active">Aktives Grid (%1$s)</string>
+    <string name="settings_clear_history_scope_all">Alle Grids</string>
+    <string name="settings_clear_history_sheet_subtitle">3D-Textur- und Mesh-Caches bleiben erhalten.</string>
+    <string name="settings_clear_history_sub_active_account">Aktives Konto</string>
+    <string name="settings_clear_history_sub_saved_passwords">Alle Grids · standardmäßig deaktiviert</string>
+    <string name="settings_clear_history_sub_web_cookies">Browser &amp; Parzellenmedien</string>
+    <string name="settings_clear_history_summary">Teleports, Suchindex, Chat-Protokolle, Cookies oder gespeicherte Passwörter gezielt entfernen, ohne 3D-Caches zu löschen.</string>
+    <string name="settings_clear_history_summary_done">Gelöscht: %1$s (%2$s).</string>
+    <string name="settings_clear_history_title">Verlauf löschen</string>
     <string name="settings_compact_density_summary_off">Standardabstände des Layouts — aktivieren für kompaktere Ränder und Listenabstände in allen Layouts</string>
     <string name="settings_compact_density_summary_on">Aktiviert — kompaktere Ränder und Listenabstände in allen Layouts bei 48dp-Mindesttippflächen</string>
     <string name="settings_compact_density_title">Kompakte Dichte</string>
@@ -2739,7 +2783,7 @@
     <string name="settings_search_keywords_maturity">altersfreigabe bewertung allgemein moderat erwachsene konto teleport alter</string>
     <string name="settings_search_keywords_navigation_layout">navigation nav tabs leiste sortieren tauschen ausblenden layout voreinstellung kompakt seitenleiste</string>
     <string name="settings_search_keywords_notifications">benachrichtigungen hinweise nachrichten gruppe sprache blasen ton radar kanäle</string>
-    <string name="settings_search_keywords_security">sicherheit biometrie fingerabdruck zahlung entsperren konto</string>
+    <string name="settings_search_keywords_security">sicherheit biometrie fingerabdruck zahlung entsperren konto datenschutz verlauf löschen cookies protokolle</string>
     <string name="settings_search_placeholder">Einstellungen suchen (z. B. Altersstufe, Benachrichtigungen, RLVa)</string>
     <string name="settings_search_reset_action">Suche zurücksetzen</string>
     <string name="settings_security_biometric_account_summary_off">Aus — gespeicherte Konten werden ohne biometrische Bestätigung ausgefüllt und gewechselt</string>
