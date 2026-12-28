@@ -98,6 +98,12 @@ class SharedEffectsBudgetResolverTest {
                 assertTrue(balancedBudget.maxWorldLabelDistanceMeters >= conserveBudget.maxWorldLabelDistanceMeters)
                 assertTrue(fullBudget.worldLabelPositionThresholdPx <= balancedBudget.worldLabelPositionThresholdPx)
                 assertTrue(balancedBudget.worldLabelPositionThresholdPx <= conserveBudget.worldLabelPositionThresholdPx)
+                assertTrue(fullBudget.flexiStepDivisor <= balancedBudget.flexiStepDivisor)
+                assertTrue(balancedBudget.flexiStepDivisor <= conserveBudget.flexiStepDivisor)
+                assertTrue(fullBudget.maxFlexiDistanceMeters >= balancedBudget.maxFlexiDistanceMeters)
+                assertTrue(balancedBudget.maxFlexiDistanceMeters >= conserveBudget.maxFlexiDistanceMeters)
+                assertTrue(fullBudget.maxFlexiUpdatesPerFrame >= balancedBudget.maxFlexiUpdatesPerFrame)
+                assertTrue(balancedBudget.maxFlexiUpdatesPerFrame >= conserveBudget.maxFlexiUpdatesPerFrame)
 
                 // Light range is always clamped to drawDistanceMeters and LIGHT_FAR_CLIP (256m).
                 assertTrue(fullBudget.maxLightRangeMeters <= preset.drawDistanceMeters)
@@ -178,6 +184,12 @@ class SharedEffectsBudgetResolverTest {
                     WorldLabelProjector.POSITION_CHANGE_THRESHOLD_PX,
                     resolved.worldLabelPositionThresholdPx,
                     0.001f,
+                )
+                assertEquals(SharedFlexiblePrimPolicy.FULL_STEP_DIVISOR, resolved.flexiStepDivisor)
+                assertEquals(SharedFlexiblePrimPolicy.MAX_FLEXI_DISTANCE_METERS, resolved.maxFlexiDistanceMeters, 0.001f)
+                assertEquals(
+                    SharedFlexiblePrimPolicy.UNRESTRICTED_MAX_UPDATES_PER_FRAME,
+                    resolved.maxFlexiUpdatesPerFrame,
                 )
             }
         }
@@ -405,5 +417,119 @@ class SharedEffectsBudgetResolverTest {
             constrainedConserve.maxWorldLabelDistanceMeters >=
                 SharedEffectsBudgetResolver.MIN_WORLD_LABEL_DISTANCE_METERS,
         )
+    }
+
+    @Test
+    fun `flexi budgets step down monotonically for constrained tier governor battery saver thermal throttling and draw distance`() {
+        val fullGov = governorSnapshotFor(AdaptiveFrameGovernor.BudgetTier.FULL)
+        val balancedGov = governorSnapshotFor(AdaptiveFrameGovernor.BudgetTier.BALANCED)
+        val conserveGov = governorSnapshotFor(AdaptiveFrameGovernor.BudgetTier.CONSERVE)
+
+        val standardFull = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.HIGH,
+            deviceTier = DeviceTier.STANDARD,
+            drawDistanceMeters = GraphicsPreset.HIGH.drawDistanceMeters,
+            governorBudget = fullGov,
+        )
+        val standardBalanced = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.HIGH,
+            deviceTier = DeviceTier.STANDARD,
+            drawDistanceMeters = GraphicsPreset.HIGH.drawDistanceMeters,
+            governorBudget = balancedGov,
+        )
+        val standardConserve = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.HIGH,
+            deviceTier = DeviceTier.STANDARD,
+            drawDistanceMeters = GraphicsPreset.HIGH.drawDistanceMeters,
+            governorBudget = conserveGov,
+        )
+        val standardBatterySaver = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.ULTRA,
+            deviceTier = DeviceTier.HIGH_END,
+            drawDistanceMeters = GraphicsPreset.ULTRA.drawDistanceMeters,
+            governorBudget = fullGov,
+            batterySaverEnabled = true,
+        )
+        val standardThrottling = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.ULTRA,
+            deviceTier = DeviceTier.HIGH_END,
+            drawDistanceMeters = GraphicsPreset.ULTRA.drawDistanceMeters,
+            governorBudget = fullGov,
+            thermalPressure = ThermalPressure.THROTTLING,
+        )
+        val constrainedFull = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.HIGH,
+            deviceTier = DeviceTier.CONSTRAINED,
+            drawDistanceMeters = GraphicsPreset.HIGH.drawDistanceMeters,
+            governorBudget = fullGov,
+        )
+        val constrainedBalanced = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.HIGH,
+            deviceTier = DeviceTier.CONSTRAINED,
+            drawDistanceMeters = GraphicsPreset.HIGH.drawDistanceMeters,
+            governorBudget = balancedGov,
+        )
+        val constrainedConserve = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.HIGH,
+            deviceTier = DeviceTier.CONSTRAINED,
+            drawDistanceMeters = GraphicsPreset.HIGH.drawDistanceMeters,
+            governorBudget = conserveGov,
+        )
+        val constrainedHardThrottle = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.LOW,
+            deviceTier = DeviceTier.CONSTRAINED,
+            drawDistanceMeters = GraphicsPreset.LOW.drawDistanceMeters,
+            governorBudget = conserveGov,
+            batterySaverEnabled = true,
+            thermalPressure = ThermalPressure.THROTTLING,
+        )
+
+        // Unconstrained FULL retains full 48m range, divisor 1, and unrestricted count cap.
+        assertEquals(1, standardFull.flexiStepDivisor)
+        assertEquals(48f, standardFull.maxFlexiDistanceMeters, 0.001f)
+        assertEquals(SharedFlexiblePrimPolicy.UNRESTRICTED_MAX_UPDATES_PER_FRAME, standardFull.maxFlexiUpdatesPerFrame)
+
+        // Standard/High-End monotonic step-down across FULL -> BALANCED -> CONSERVE -> hardThrottle.
+        assertEquals(2, standardBalanced.flexiStepDivisor)
+        assertEquals(36f, standardBalanced.maxFlexiDistanceMeters, 0.001f)
+        assertEquals(SharedEffectsBudgetResolver.STANDARD_BALANCED_MAX_FLEXI_UPDATES, standardBalanced.maxFlexiUpdatesPerFrame)
+
+        assertEquals(3, standardConserve.flexiStepDivisor)
+        assertEquals(24f, standardConserve.maxFlexiDistanceMeters, 0.001f)
+        assertEquals(SharedEffectsBudgetResolver.STANDARD_CONSERVE_MAX_FLEXI_UPDATES, standardConserve.maxFlexiUpdatesPerFrame)
+
+        assertEquals(4, standardBatterySaver.flexiStepDivisor)
+        assertEquals(24f, standardBatterySaver.maxFlexiDistanceMeters, 0.001f)
+        assertEquals(SharedEffectsBudgetResolver.STANDARD_HARD_THROTTLE_MAX_FLEXI_UPDATES, standardBatterySaver.maxFlexiUpdatesPerFrame)
+
+        assertEquals(3, standardThrottling.flexiStepDivisor)
+        assertEquals(24f, standardThrottling.maxFlexiDistanceMeters, 0.001f)
+        assertEquals(SharedEffectsBudgetResolver.STANDARD_HARD_THROTTLE_MAX_FLEXI_UPDATES, standardThrottling.maxFlexiUpdatesPerFrame)
+
+        // CONSTRAINED applies stricter floors from frame 1 and steps down monotonically.
+        assertEquals(2, constrainedFull.flexiStepDivisor)
+        assertEquals(32f, constrainedFull.maxFlexiDistanceMeters, 0.001f)
+        assertEquals(SharedEffectsBudgetResolver.CONSTRAINED_FULL_MAX_FLEXI_UPDATES, constrainedFull.maxFlexiUpdatesPerFrame)
+
+        assertEquals(3, constrainedBalanced.flexiStepDivisor)
+        assertEquals(24f, constrainedBalanced.maxFlexiDistanceMeters, 0.001f)
+        assertEquals(SharedEffectsBudgetResolver.CONSTRAINED_BALANCED_MAX_FLEXI_UPDATES, constrainedBalanced.maxFlexiUpdatesPerFrame)
+
+        assertEquals(4, constrainedConserve.flexiStepDivisor)
+        assertEquals(16f, constrainedConserve.maxFlexiDistanceMeters, 0.001f)
+        assertEquals(SharedEffectsBudgetResolver.CONSTRAINED_CONSERVE_MAX_FLEXI_UPDATES, constrainedConserve.maxFlexiUpdatesPerFrame)
+
+        assertEquals(4, constrainedHardThrottle.flexiStepDivisor)
+        assertEquals(16f, constrainedHardThrottle.maxFlexiDistanceMeters, 0.001f)
+        assertEquals(SharedEffectsBudgetResolver.CONSTRAINED_HARD_THROTTLE_MAX_FLEXI_UPDATES, constrainedHardThrottle.maxFlexiUpdatesPerFrame)
+
+        // Flexi distance clamps to effectiveDrawDistance when draw distance is lower than the flexi range.
+        val shortDraw = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.HIGH,
+            deviceTier = DeviceTier.STANDARD,
+            drawDistanceMeters = 32f,
+            governorBudget = fullGov,
+        )
+        assertEquals(32f, shortDraw.maxFlexiDistanceMeters, 0.001f)
     }
 }

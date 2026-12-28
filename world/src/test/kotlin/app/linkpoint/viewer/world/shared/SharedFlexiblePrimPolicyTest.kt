@@ -863,4 +863,320 @@ class SharedFlexiblePrimPolicyTest {
         assertTrue("GLES fallback rotated prim must bend laterally in local +X, got $glesFallbackTipX", glesFallbackTipX > 0.1f)
         assertEquals("GLES fallback horizontal prim must not compress local Z", 0.5f, glesFallbackTipZ, 1e-5f)
     }
+
+    @Test
+    fun `resolveStepDivisor enforces CONSTRAINED cadence floors while preserving STANDARD and HIGH_END`() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            assertEquals(
+                1,
+                SharedFlexiblePrimPolicy.resolveStepDivisor(
+                    tier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                    deviceTier = tier,
+                ),
+            )
+            assertEquals(
+                2,
+                SharedFlexiblePrimPolicy.resolveStepDivisor(
+                    tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                    deviceTier = tier,
+                ),
+            )
+            assertEquals(
+                3,
+                SharedFlexiblePrimPolicy.resolveStepDivisor(
+                    tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                    deviceTier = tier,
+                ),
+            )
+            assertEquals(
+                3,
+                SharedFlexiblePrimPolicy.resolveStepDivisor(
+                    tier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                    thermalPressure = ThermalPressure.THROTTLING,
+                    deviceTier = tier,
+                ),
+            )
+            assertEquals(
+                4,
+                SharedFlexiblePrimPolicy.resolveStepDivisor(
+                    tier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                    batterySaverEnabled = true,
+                    deviceTier = tier,
+                ),
+            )
+        }
+
+        // DeviceTier.CONSTRAINED applies stricter cadence floors across every state.
+        assertEquals(
+            2,
+            SharedFlexiblePrimPolicy.resolveStepDivisor(
+                tier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertEquals(
+            3,
+            SharedFlexiblePrimPolicy.resolveStepDivisor(
+                tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertEquals(
+            4,
+            SharedFlexiblePrimPolicy.resolveStepDivisor(
+                tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertEquals(
+            4,
+            SharedFlexiblePrimPolicy.resolveStepDivisor(
+                tier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                thermalPressure = ThermalPressure.THROTTLING,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertEquals(
+            4,
+            SharedFlexiblePrimPolicy.resolveStepDivisor(
+                tier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                batterySaverEnabled = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+    }
+
+    @Test
+    fun `nearest-first selector orders closest prims with deterministic tie-breaking and zero steady-state allocations`() {
+        val scratch = FlexiScratchBuffers()
+        val cap = 4
+        SharedFlexiblePrimPolicy.beginNearestSelection(scratch, cap)
+        SharedFlexiblePrimPolicy.offerNearestCandidate(scratch, cap, localId = 50L, distSq = 400f)
+        SharedFlexiblePrimPolicy.offerNearestCandidate(scratch, cap, localId = 20L, distSq = 25f)
+        SharedFlexiblePrimPolicy.offerNearestCandidate(scratch, cap, localId = 10L, distSq = 25f)
+        SharedFlexiblePrimPolicy.offerNearestCandidate(scratch, cap, localId = 99L, distSq = 900f, priority = true)
+        SharedFlexiblePrimPolicy.offerNearestCandidate(scratch, cap, localId = 30L, distSq = 4f)
+        SharedFlexiblePrimPolicy.offerNearestCandidate(scratch, cap, localId = 40L, distSq = 100f)
+        val count = SharedFlexiblePrimPolicy.finishNearestSelection(scratch)
+
+        assertEquals(cap, count)
+        assertEquals(
+            listOf(99L, 30L, 10L, 20L),
+            (0 until count).map { scratch.candidateIds[it] },
+        )
+
+        // Verify zero allocations on repeated selection passes after scratch arrays are sized.
+        val bean = (ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean)
+            ?.takeIf { it.isThreadAllocatedMemorySupported }
+        if (bean != null) {
+            val tid = Thread.currentThread().threadId()
+            // Warm up JIT.
+            var sink = 0L
+            for (r in 0 until 20) {
+                SharedFlexiblePrimPolicy.beginNearestSelection(scratch, cap)
+                for (i in 0 until 200) {
+                    val distSq = ((i * 37) % 100).toFloat()
+                    SharedFlexiblePrimPolicy.offerNearestCandidate(scratch, cap, i.toLong(), distSq)
+                }
+                val selected = SharedFlexiblePrimPolicy.finishNearestSelection(scratch)
+                sink = sink xor scratch.candidateIds[selected - 1]
+            }
+            val probeA = bean.getThreadAllocatedBytes(tid)
+            val probeB = bean.getThreadAllocatedBytes(tid)
+            val overhead = (probeB - probeA).coerceAtLeast(0L)
+
+            val before = bean.getThreadAllocatedBytes(tid)
+            for (r in 0 until 50) {
+                SharedFlexiblePrimPolicy.beginNearestSelection(scratch, cap)
+                for (i in 0 until 200) {
+                    val distSq = ((i * 37) % 100).toFloat()
+                    SharedFlexiblePrimPolicy.offerNearestCandidate(scratch, cap, i.toLong(), distSq)
+                }
+                val selected = SharedFlexiblePrimPolicy.finishNearestSelection(scratch)
+                sink = sink xor scratch.candidateIds[selected - 1]
+            }
+            val allocated = (bean.getThreadAllocatedBytes(tid) - before - overhead).coerceAtLeast(0L)
+            assertEquals("Steady-state nearest-first selector must allocate 0 bytes (sink=$sink)", 0L, allocated)
+        }
+    }
+
+    @Test
+    fun `FilamentFlexiStepper and GlesDynamicGeometryStepper enforce nearest-first cap and skip when cap is zero`() {
+        val baseFaces = PrimVolume.build(PrimParams()).faces
+        val scene = SceneStore()
+        val camPos = floatArrayOf(0f, 0f, 0f)
+        val culler = forwardLookingFrustum()
+
+        // Five visible prims in front of camera at unsorted distances: 35m, 12m, 6m, 25m, 18m.
+        val pFar = makeFlexPrim(localId = 1L, pos = Vec3(35f, 0f, 0f))
+        val pMidNear = makeFlexPrim(localId = 2L, pos = Vec3(12f, 0f, 0f))
+        val pNearest = makeFlexPrim(localId = 3L, pos = Vec3(6f, 0f, 0f))
+        val pMidFar = makeFlexPrim(localId = 4L, pos = Vec3(25f, 0f, 0f))
+        val pMid = makeFlexPrim(localId = 5L, pos = Vec3(18f, 0f, 0f))
+        val allPrims = listOf(pFar, pMidNear, pNearest, pMidFar, pMid)
+        allPrims.forEach { scene.putForTest(it) }
+
+        // 1. FilamentFlexiStepper: cap = 2 selects only 6m (id=3) and 12m (id=2) in nearest-first order.
+        val filamentDrawn = allPrims.associateBy { it.localId }
+        val filamentScratch = FlexiScratchBuffers()
+        val filamentUpdatedOrder = ArrayList<Long>()
+        var filamentFaceUploads = 0
+        val unitHalf = Vec3(0.5f, 0.5f, 0.5f)
+
+        val updatedCap2 = FilamentFlexiStepper.step(
+            flexDrawnIds = filamentDrawn.keys,
+            drawn = filamentDrawn,
+            scene = scene,
+            elapsedSeconds = 1.0f,
+            camPos = camPos,
+            frustumCuller = culler,
+            frameIndex = 0L,
+            stepDivisor = 1,
+            scratch = filamentScratch,
+            maxDistanceMeters = 48f,
+            maxUpdatesPerFrame = 2,
+            baseFlexMeshOf = { baseFaces },
+            facesOf = { baseFaces.indices.toList() },
+            worldCenterPosOf = { it.position },
+            worldHalfExtentsOf = { unitHalf },
+            scaleOf = { it.scale },
+            updateFaceVertices = { _, _, _, _, _, _, bounds ->
+                filamentFaceUploads++
+                bounds[0] = -0.5f
+                bounds[1] = -0.5f
+                bounds[2] = -0.5f
+                bounds[3] = 0.5f
+                bounds[4] = 0.5f
+                bounds[5] = 0.5f
+                true
+            },
+            onObjectBoundsUpdated = { d, _, _, _, _, _, _ ->
+                filamentUpdatedOrder += d.localId
+            },
+        )
+        assertEquals(2, updatedCap2)
+        assertEquals(listOf(3L, 2L), filamentUpdatedOrder)
+        assertEquals(2 * baseFaces.size, filamentFaceUploads)
+
+        // FilamentFlexiStepper: cap <= 0 skips all deformation and uploads.
+        filamentUpdatedOrder.clear()
+        filamentFaceUploads = 0
+        val updatedCap0 = FilamentFlexiStepper.step(
+            flexDrawnIds = filamentDrawn.keys,
+            drawn = filamentDrawn,
+            scene = scene,
+            elapsedSeconds = 1.0f,
+            camPos = camPos,
+            frustumCuller = culler,
+            frameIndex = 0L,
+            stepDivisor = 1,
+            scratch = filamentScratch,
+            maxDistanceMeters = 48f,
+            maxUpdatesPerFrame = 0,
+            baseFlexMeshOf = { baseFaces },
+            facesOf = { baseFaces.indices.toList() },
+            worldCenterPosOf = { it.position },
+            worldHalfExtentsOf = { unitHalf },
+            scaleOf = { it.scale },
+            updateFaceVertices = { _, _, _, _, _, _, _ ->
+                filamentFaceUploads++
+                true
+            },
+            onObjectBoundsUpdated = { d, _, _, _, _, _, _ ->
+                filamentUpdatedOrder += d.localId
+            },
+        )
+        assertEquals(0, updatedCap0)
+        assertTrue(filamentUpdatedOrder.isEmpty())
+        assertEquals(0, filamentFaceUploads)
+
+        // 2. GlesDynamicGeometryStepper: cap = 2 selects only 6m (id=3) and 12m (id=2).
+        val glesDrawn = allPrims.associate { o -> o.localId to makeGlesFlexDrawn(o, baseFaces) }
+        val bufferToObjectId = HashMap<GlesMeshBuffer, Long>()
+        glesDrawn.forEach { (id, d) -> d.faces.forEach { buf -> bufferToObjectId[buf] = id } }
+        val glesUploadedIds = LinkedHashSet<Long>()
+        val glesScratch = FlexiScratchBuffers()
+        val tracker = SharedAvatarPoseCoordinator(animFetcher = null)
+
+        val _ = GlesWorldRenderer.GlesDynamicGeometryStepper.step(
+            drawn = glesDrawn,
+            animatedDrawnIds = emptySet(),
+            flexDrawnIds = glesDrawn.keys,
+            scene = scene,
+            avatarTracker = tracker,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            elapsedSeconds = 1.0f,
+            updateObjectTransform = { _, _, _, _, _, _ -> },
+            updateRiggedPose = { _, _, _, _ -> false },
+            updateStaticVertices = { _, _ -> },
+            camPos = camPos,
+            frustumCuller = culler,
+            frameIndex = 0L,
+            flexiStepDivisor = 1,
+            maxFlexiDistance = 48f,
+            maxFlexiUpdatesPerFrame = 2,
+            flexiScratch = glesScratch,
+            updateStaticVerticesRaw = { buf, _, _, _, _, _ ->
+                glesUploadedIds += bufferToObjectId.getValue(buf)
+            },
+        )
+        assertEquals(listOf(3L, 2L), glesUploadedIds.toList())
+
+        // GLES needsFlexiResync receives priority within the active cap and clears its flag once updated.
+        glesDrawn[1L]!!.needsFlexiResync = true
+        glesUploadedIds.clear()
+        val _ = GlesWorldRenderer.GlesDynamicGeometryStepper.step(
+            drawn = glesDrawn,
+            animatedDrawnIds = emptySet(),
+            flexDrawnIds = glesDrawn.keys,
+            scene = scene,
+            avatarTracker = tracker,
+            dt = 0.016f,
+            nowNanos = 1_016_000_000L,
+            elapsedSeconds = 1.016f,
+            updateObjectTransform = { _, _, _, _, _, _ -> },
+            updateRiggedPose = { _, _, _, _ -> false },
+            updateStaticVertices = { _, _ -> },
+            camPos = camPos,
+            frustumCuller = culler,
+            frameIndex = 0L,
+            flexiStepDivisor = 1,
+            maxFlexiDistance = 48f,
+            maxFlexiUpdatesPerFrame = 2,
+            flexiScratch = glesScratch,
+            updateStaticVerticesRaw = { buf, _, _, _, _, _ ->
+                glesUploadedIds += bufferToObjectId.getValue(buf)
+            },
+        )
+        assertEquals(listOf(1L, 3L), glesUploadedIds.toList())
+        assertFalse("Updated resynced prim must clear needsFlexiResync", glesDrawn[1L]!!.needsFlexiResync)
+
+        // GlesDynamicGeometryStepper: cap <= 0 skips all flexi deformation and uploads.
+        glesUploadedIds.clear()
+        val _ = GlesWorldRenderer.GlesDynamicGeometryStepper.step(
+            drawn = glesDrawn,
+            animatedDrawnIds = emptySet(),
+            flexDrawnIds = glesDrawn.keys,
+            scene = scene,
+            avatarTracker = tracker,
+            dt = 0.016f,
+            nowNanos = 1_032_000_000L,
+            elapsedSeconds = 1.032f,
+            updateObjectTransform = { _, _, _, _, _, _ -> },
+            updateRiggedPose = { _, _, _, _ -> false },
+            updateStaticVertices = { _, _ -> },
+            camPos = camPos,
+            frustumCuller = culler,
+            frameIndex = 0L,
+            flexiStepDivisor = 1,
+            maxFlexiDistance = 48f,
+            maxFlexiUpdatesPerFrame = 0,
+            flexiScratch = glesScratch,
+            updateStaticVerticesRaw = { buf, _, _, _, _, _ ->
+                glesUploadedIds += bufferToObjectId.getValue(buf)
+            },
+        )
+        assertTrue("GLES stepper must skip all flexi uploads when cap <= 0", glesUploadedIds.isEmpty())
+    }
 }

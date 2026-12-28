@@ -109,6 +109,7 @@ internal object GlesAvatarSyncCoordinator {
         frameIndex: Long = 0L,
         flexiStepDivisor: Int = SharedFlexiblePrimPolicy.FULL_STEP_DIVISOR,
         maxFlexiDistance: Float = SharedFlexiblePrimPolicy.MAX_FLEXI_DISTANCE_METERS,
+        maxFlexiUpdatesPerFrame: Int = SharedFlexiblePrimPolicy.UNRESTRICTED_MAX_UPDATES_PER_FRAME,
         flexiScratch: FlexiScratchBuffers? = null,
         updateStaticVerticesRaw: GlesWorldRenderer.GlesDynamicGeometryStepper.FlexiVertexUploader? = null,
         ownerTransformCache: SharedAvatarPoseCoordinator.OwnerTransformCache? = null,
@@ -375,43 +376,17 @@ internal object GlesAvatarSyncCoordinator {
             }
         }
 
-        if (dt > 0f && flexDrawnIds.isNotEmpty()) {
+        if (dt > 0f && flexDrawnIds.isNotEmpty() && maxFlexiUpdatesPerFrame > 0) {
             val hasCam = camPos != null && camPos.size >= 3
             val camX = if (hasCam) camPos[0] else 0f
             val camY = if (hasCam) camPos[1] else 0f
             val camZ = if (hasCam) camPos[2] else 0f
-            for (localId in flexDrawnIds) {
-                val d = drawn[localId] ?: continue
-                if (d.hiddenByOcclusion) continue
-                val baseFlex = d.baseFlexMesh ?: continue
-                val o = scene.get(localId) ?: continue
-                val flex = o.flexible ?: continue
-                val effectiveStepDivisor =
-                    if (d.needsFlexiResync) {
-                        SharedFlexiblePrimPolicy.FULL_STEP_DIVISOR
-                    } else {
-                        flexiStepDivisor
-                    }
-                val shouldUpdate = if (hasCam) {
-                    SharedFlexiblePrimPolicy.shouldUpdateFlexiPrim(
-                        localId = localId,
-                        worldCenterPos = d.worldCenterPos,
-                        worldHalfExtents = d.worldHalfExtents,
-                        scale = d.appliedScale,
-                        flex = flex,
-                        camX = camX,
-                        camY = camY,
-                        camZ = camZ,
-                        frustumCuller = frustumCuller,
-                        frameIndex = frameIndex,
-                        stepDivisor = effectiveStepDivisor,
-                        maxDistanceMeters = maxFlexiDistance,
-                    )
-                } else {
-                    SharedFlexiblePrimPolicy.shouldStepOnFrame(localId, frameIndex, effectiveStepDivisor)
-                }
-                d.needsFlexiResync = false
-                if (!shouldUpdate) continue
+
+            fun deformAndUploadFlexi(
+                d: GlesDrawnObject,
+                baseFlex: List<MeshFace>,
+                flex: FlexibleParams,
+            ) {
                 onDynamicShadowMotion?.invoke()
                 for (i in d.faces.indices) {
                     if (i < baseFlex.size) {
@@ -447,6 +422,101 @@ internal object GlesAvatarSyncCoordinator {
                             updateStaticVertices(d.faces[i], deformed)
                         }
                     }
+                }
+            }
+
+            if (maxFlexiUpdatesPerFrame == SharedFlexiblePrimPolicy.UNRESTRICTED_MAX_UPDATES_PER_FRAME) {
+                for (localId in flexDrawnIds) {
+                    val d = drawn[localId] ?: continue
+                    if (d.hiddenByOcclusion) continue
+                    val baseFlex = d.baseFlexMesh ?: continue
+                    val o = scene.get(localId) ?: continue
+                    val flex = o.flexible ?: continue
+                    val effectiveStepDivisor =
+                        if (d.needsFlexiResync) {
+                            SharedFlexiblePrimPolicy.FULL_STEP_DIVISOR
+                        } else {
+                            flexiStepDivisor
+                        }
+                    val shouldUpdate = if (hasCam) {
+                        SharedFlexiblePrimPolicy.shouldUpdateFlexiPrim(
+                            localId = localId,
+                            worldCenterPos = d.worldCenterPos,
+                            worldHalfExtents = d.worldHalfExtents,
+                            scale = d.appliedScale,
+                            flex = flex,
+                            camX = camX,
+                            camY = camY,
+                            camZ = camZ,
+                            frustumCuller = frustumCuller,
+                            frameIndex = frameIndex,
+                            stepDivisor = effectiveStepDivisor,
+                            maxDistanceMeters = maxFlexiDistance,
+                        )
+                    } else {
+                        SharedFlexiblePrimPolicy.shouldStepOnFrame(localId, frameIndex, effectiveStepDivisor)
+                    }
+                    d.needsFlexiResync = false
+                    if (!shouldUpdate) continue
+                    deformAndUploadFlexi(d, baseFlex, flex)
+                }
+            } else {
+                val selectorScratch = flexiScratch ?: FlexiScratchBuffers()
+                SharedFlexiblePrimPolicy.beginNearestSelection(selectorScratch, maxFlexiUpdatesPerFrame)
+                for (localId in flexDrawnIds) {
+                    val d = drawn[localId] ?: continue
+                    if (d.hiddenByOcclusion) continue
+                    val baseFlex = d.baseFlexMesh ?: continue
+                    val o = scene.get(localId) ?: continue
+                    val flex = o.flexible ?: continue
+                    val needsResync = d.needsFlexiResync
+                    val effectiveStepDivisor =
+                        if (needsResync) {
+                            SharedFlexiblePrimPolicy.FULL_STEP_DIVISOR
+                        } else {
+                            flexiStepDivisor
+                        }
+                    val distSq = if (hasCam) {
+                        SharedFlexiblePrimPolicy.evaluateUpdateDistanceSq(
+                            localId = localId,
+                            worldCenterPos = d.worldCenterPos,
+                            worldHalfExtents = d.worldHalfExtents,
+                            scale = d.appliedScale,
+                            flex = flex,
+                            camX = camX,
+                            camY = camY,
+                            camZ = camZ,
+                            frustumCuller = frustumCuller,
+                            frameIndex = frameIndex,
+                            stepDivisor = effectiveStepDivisor,
+                            maxDistanceMeters = maxFlexiDistance,
+                        )
+                    } else if (SharedFlexiblePrimPolicy.shouldStepOnFrame(localId, frameIndex, effectiveStepDivisor)) {
+                        0f
+                    } else {
+                        SharedFlexiblePrimPolicy.INELIGIBLE_DISTANCE_SQ
+                    }
+                    if (distSq < 0f) {
+                        d.needsFlexiResync = false
+                        continue
+                    }
+                    SharedFlexiblePrimPolicy.offerNearestCandidate(
+                        scratch = selectorScratch,
+                        maxUpdates = maxFlexiUpdatesPerFrame,
+                        localId = localId,
+                        distSq = distSq,
+                        priority = needsResync,
+                    )
+                }
+                val selectedCount = SharedFlexiblePrimPolicy.finishNearestSelection(selectorScratch)
+                val selectedIds = selectorScratch.candidateIds
+                for (idx in 0 until selectedCount) {
+                    val localId = selectedIds[idx]
+                    val d = drawn[localId] ?: continue
+                    val baseFlex = d.baseFlexMesh ?: continue
+                    val flex = scene.get(localId)?.flexible ?: continue
+                    d.needsFlexiResync = false
+                    deformAndUploadFlexi(d, baseFlex, flex)
                 }
             }
         }

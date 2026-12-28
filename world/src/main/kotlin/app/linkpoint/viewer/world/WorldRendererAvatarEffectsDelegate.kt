@@ -794,6 +794,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                     stepDivisor = effectsBudget.flexiStepDivisor,
                     scratch = flexiScratch,
                     maxDistanceMeters = effectsBudget.maxFlexiDistanceMeters,
+                    maxUpdatesPerFrame = effectsBudget.maxFlexiUpdatesPerFrame,
                     windDir = SharedFlexiblePrimPolicy.resolveWorldWindDir(latestWeatherFrame),
                     baseFlexMeshOf = { it.baseFlexMesh },
                     facesOf = { it.faces },
