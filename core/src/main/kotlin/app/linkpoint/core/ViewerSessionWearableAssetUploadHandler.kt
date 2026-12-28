@@ -324,6 +324,9 @@ private suspend fun ViewerSession.createWearableInventoryItemViaUdp(
     everyoneMask: Long? = null,
 ): InventoryItem {
     val c = circuit ?: throw java.io.IOException("Not connected to simulator.")
+    if (_capabilities.value.isEmpty()) {
+        awaitCapabilitiesIfPending()
+    }
     val assetType = if (isBodyPart) 13 else 5
     val cleanName = name.trim().take(63)
     val cleanDesc = description.trim().take(127)
@@ -913,25 +916,6 @@ private fun ViewerSession.checkRlvaShapePermission(): String? {
         }
     }
     return null
-}
-
-/**
- * Fetch and parse the currently worn `WearableType.SHAPE` asset via [assetDiskCache], the
- * region's `ViewerAsset` capability (`?bodypart_id=<assetId>`), or UDP `TransferRequest`
- * fallback, returning null when unavailable or unparseable.
- */
-internal suspend fun ViewerSession.fetchWornShapeAssetImpl(): LLWearable? {
-    val worn = wornWearables.value[WearableType.SHAPE]?.lastOrNull() ?: return null
-    val assetId = worn.assetId.takeUnless { it == Messages.NULL_UUID }
-        ?: wornShapeItem()?.assetId?.takeUnless { it == Messages.NULL_UUID }
-        ?: return null
-    return try {
-        fetchWearableAsset(assetId, WearableType.SHAPE)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        null
-    }
 }
 
 /**

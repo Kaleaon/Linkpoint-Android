@@ -31,6 +31,12 @@ import sys
 import unicodedata
 import xml.etree.ElementTree as ET
 
+_TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_CI_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_CI_DIR)
+
+from kotlin_lexing_helpers import strip_kotlin_comments as _strip_kotlin_comments  # noqa: E402
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_ALLOWLIST_REL_PATH = Path("app/src/test/resources/localization/english_passthrough_allowlist.txt")
 DEFAULT_RES_REL_PATH = Path("app/src/main/res")
@@ -130,12 +136,8 @@ NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE = re.compile(
     r"\b(?:white\s+balance|to\s+balance\b|dynamically\s+balances\b|balances?\s+(?:sharpness|frame\s+latency))",
     re.IGNORECASE,
 )
-_KOTLIN_TOKEN_RE = re.compile(
-    r'"""[\s\S]*?"""'
-    r'|"(?:\\.|[^"\\])*"'
-    r"|//[^\n]*"
-    r"|/\*[\s\S]*?\*/"
-)
+PARCEL_BASE_RE = re.compile(r"\bparcels?\b", re.IGNORECASE)
+PARCEL_PACKAGE_BASE_EXCLUDE_RE = re.compile(r"\b(?:packets?|packages?)\b", re.IGNORECASE)
 DIRECT_OPEN_CALL_RE = re.compile(
     r"(?:\b(?:File|Paths\.get|Path\.of|resolveAppFile|readAppFile|readAppSource|readResFile|readResXml|read)\s*\(|\.\s*resolve\s*\()"
 )
@@ -398,6 +400,56 @@ GLOSSARY_RULES: tuple[GlossaryRule, ...] = (
         base_pattern=FINANCIAL_BALANCE_BASE_RE,
         banned_pattern=re.compile(r"توازن"),
         base_exclude_pattern=NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE,
+    ),
+    # Postal-package mistranslations for Second Life land parcels across Tier-1 locales
+    GlossaryRule(
+        locale_dir_name="values-de",
+        category="glossary_parcel_mistranslation",
+        base_pattern=PARCEL_BASE_RE,
+        banned_pattern=re.compile(r"paket|päckchen", re.IGNORECASE),
+        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ko",
+        category="glossary_parcel_mistranslation",
+        base_pattern=PARCEL_BASE_RE,
+        banned_pattern=re.compile(r"소포|택배|꾸러미"),
+        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ja",
+        category="glossary_parcel_mistranslation",
+        base_pattern=PARCEL_BASE_RE,
+        banned_pattern=re.compile(r"小包|宅配"),
+        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_parcel_mistranslation",
+        base_pattern=PARCEL_BASE_RE,
+        banned_pattern=re.compile(r"包裹|邮包"),
+        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-fr",
+        category="glossary_parcel_mistranslation",
+        base_pattern=PARCEL_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:colis|paquets?)\b", re.IGNORECASE),
+        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-es",
+        category="glossary_parcel_mistranslation",
+        base_pattern=PARCEL_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:paquetes?|encomiendas?)\b", re.IGNORECASE),
+        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-pt-rBR",
+        category="glossary_parcel_mistranslation",
+        base_pattern=PARCEL_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:encomendas?|pacotes?)\b", re.IGNORECASE),
+        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
     ),
 )
 
@@ -1000,17 +1052,6 @@ def check_xml_localization(
         )
         for v in violations
     ]
-
-
-def _strip_kotlin_comments(source: str) -> str:
-    """Strip // and /* ... */ comments while preserving string literals and line numbers."""
-    def _replace(match: re.Match[str]) -> str:
-        token = match.group(0)
-        if token.startswith('"'):
-            return token
-        return "\n" * token.count("\n")
-
-    return _KOTLIN_TOKEN_RE.sub(_replace, source)
 
 
 def _find_matching_paren(source: str, open_args_start: int) -> int | None:

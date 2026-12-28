@@ -42,6 +42,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
@@ -56,6 +57,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import java.util.Locale
@@ -294,7 +296,9 @@ internal fun WorldGesturesSheetContent(
                 Text(
                     text = stringResource(R.string.world_gestures_disabled_banner),
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(
+                    modifier = Modifier
+                        .linkpointPoliteStatus(mergeDescendants = true)
+                        .padding(
                         horizontal = LocalLinkpointDensity.current.screenPadding,
                         vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
                     ),
@@ -356,6 +360,7 @@ internal fun WorldGesturesSheetContent(
             )
         }
 
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         if (viewMode == WorldGesturesViewMode.SOUNDBOARD) {
             WorldGesturesSoundboardView(
                 activeGestures = activeGestures,
@@ -369,7 +374,7 @@ internal fun WorldGesturesSheetContent(
                 onSetTileStyle = onSetTileStyle,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false),
+                    .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false)),
             )
         } else {
             if (activeGestures.isNotEmpty() || inventoryGestures.isNotEmpty() || searchQuery.isNotEmpty()) {
@@ -411,7 +416,17 @@ internal fun WorldGesturesSheetContent(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false),
+                    .then(
+                        if (unifiedScroll) {
+                            Modifier.adaptiveSheetListHeight(
+                                columnScope = this,
+                                phoneMaxHeight = 240.dp,
+                                useWeightOnBottomSheet = true,
+                            )
+                        } else {
+                            Modifier.weight(1f, fill = false)
+                        },
+                    ),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 item(key = "sec_active") {

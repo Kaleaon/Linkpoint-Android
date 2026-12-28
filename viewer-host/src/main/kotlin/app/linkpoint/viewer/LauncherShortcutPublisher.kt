@@ -8,10 +8,13 @@ import androidx.core.graphics.drawable.IconCompat
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.tools.PairingPayloadCodec
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.loadSavedAccounts
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostDrawableKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.ui.LocalizedQuickRoutines
 import java.util.UUID
 
 /** Custom intent actions and non-sensitive extras used by static and dynamic launcher shortcuts. */
@@ -376,10 +379,11 @@ object LauncherShortcutPlanner {
     fun planPinnedRoutineShortcut(
         routine: QuickRoutine,
         formatLongLabel: (routineName: String) -> String = { name -> "Run routine: $name" },
+        displayNameOverride: String? = null,
     ): DynamicShortcutSpec? {
         val cleanId = routine.id.trim()
         if (!PairingPayloadCodec.isValidRoutineId(cleanId)) return null
-        val displayName = routine.name.trim().ifBlank { cleanId }
+        val displayName = displayNameOverride?.trim().orEmpty().ifBlank { routine.name.trim() }.ifBlank { cleanId }
         return DynamicShortcutSpec(
             id = pinnedRoutineShortcutId(cleanId),
             shortLabel = truncateLabel(displayName, MAX_SHORT_LABEL_CHARS),
@@ -392,6 +396,123 @@ object LauncherShortcutPlanner {
             ),
             iconKind = ShortcutIconKind.ROUTINE,
         )
+    }
+
+    /**
+     * Rebuilds localized labels for an existing managed dynamic shortcut
+     * ([LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT],
+     * [LauncherShortcutActions.ID_DYNAMIC_FAVORITE_LANDMARK]) or pinned routine shortcut
+     * ([LauncherShortcutActions.ID_PINNED_ROUTINE_PREFIX]) from its stored intent extras.
+     *
+     * Returns `null` for unmanaged shortcuts (such as conversation shortcuts) or malformed extras.
+     */
+    fun planRefreshedLocalizedShortcut(
+        shortcutId: String,
+        action: String?,
+        extras: Map<String, String>,
+        rank: Int = 0,
+        savedAccounts: List<SavedAccountProfile> = emptyList(),
+        formatSwitchAccountLongLabel: (resident: String, gridLabel: String) -> String =
+            { resident, gridLabel -> "Switch to $resident ($gridLabel)" },
+        formatTeleportLandmarkLongLabel: (landmarkName: String) -> String =
+            { landmarkName -> "Teleport to $landmarkName" },
+        resolveRoutineDisplayName: (routineId: String, fallbackName: String) -> String =
+            { _, fallbackName -> fallbackName },
+        formatRunRoutineLongLabel: (routineName: String) -> String =
+            { routineName -> "Run routine: $routineName" },
+    ): DynamicShortcutSpec? = when {
+        shortcutId == LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT -> {
+            if (action != LauncherShortcutActions.ACTION_SWITCH_ACCOUNT) {
+                null
+            } else {
+                val gridKey = extras[LauncherShortcutActions.EXTRA_GRID_KEY]?.trim().orEmpty()
+                val resident = extras[LauncherShortcutActions.EXTRA_RESIDENT_NAME]?.trim().orEmpty()
+                if (gridKey.isEmpty() || resident.isEmpty()) {
+                    null
+                } else {
+                    val targetIdentity = SavedAccountProfile(gridKey, gridKey, resident).normalizedIdentity()
+                    val matchedGridLabel = savedAccounts
+                        .firstOrNull { it.normalizedIdentity() == targetIdentity }
+                        ?.gridLabel
+                        ?.trim()
+                        .orEmpty()
+                    val gridLabel = matchedGridLabel.ifBlank { gridKey }
+                    DynamicShortcutSpec(
+                        id = LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT,
+                        shortLabel = truncateLabel(resident, MAX_SHORT_LABEL_CHARS),
+                        longLabel = truncateLabel(formatSwitchAccountLongLabel(resident, gridLabel), MAX_LONG_LABEL_CHARS),
+                        action = LauncherShortcutActions.ACTION_SWITCH_ACCOUNT,
+                        rank = rank,
+                        extras = mapOf(
+                            LauncherShortcutActions.EXTRA_GRID_KEY to gridKey,
+                            LauncherShortcutActions.EXTRA_RESIDENT_NAME to resident,
+                        ),
+                        iconKind = ShortcutIconKind.ACCOUNT,
+                    )
+                }
+            }
+        }
+
+        shortcutId == LauncherShortcutActions.ID_DYNAMIC_FAVORITE_LANDMARK -> {
+            if (action != LauncherShortcutActions.ACTION_TELEPORT_LANDMARK) {
+                null
+            } else {
+                val assetId = parseIdentityUuid(extras[LauncherShortcutActions.EXTRA_LANDMARK_ASSET_ID])
+                val landmarkName = extras[LauncherShortcutActions.EXTRA_LANDMARK_NAME]?.trim().orEmpty()
+                if (assetId == null || landmarkName.isEmpty()) {
+                    null
+                } else {
+                    DynamicShortcutSpec(
+                        id = LauncherShortcutActions.ID_DYNAMIC_FAVORITE_LANDMARK,
+                        shortLabel = truncateLabel(landmarkName, MAX_SHORT_LABEL_CHARS),
+                        longLabel = truncateLabel(formatTeleportLandmarkLongLabel(landmarkName), MAX_LONG_LABEL_CHARS),
+                        action = LauncherShortcutActions.ACTION_TELEPORT_LANDMARK,
+                        rank = rank,
+                        extras = mapOf(
+                            LauncherShortcutActions.EXTRA_LANDMARK_ASSET_ID to assetId.toString(),
+                            LauncherShortcutActions.EXTRA_LANDMARK_NAME to landmarkName,
+                        ),
+                        iconKind = ShortcutIconKind.LANDMARK,
+                    )
+                }
+            }
+        }
+
+        shortcutId.startsWith(LauncherShortcutActions.ID_PINNED_ROUTINE_PREFIX) -> {
+            if (action != LauncherShortcutActions.ACTION_RUN_ROUTINE) {
+                null
+            } else {
+                val routineId = extras[LauncherShortcutActions.EXTRA_ROUTINE_ID]
+                    ?.trim()
+                    .orEmpty()
+                    .ifBlank { shortcutId.removePrefix(LauncherShortcutActions.ID_PINNED_ROUTINE_PREFIX).trim() }
+                if (!PairingPayloadCodec.isValidRoutineId(routineId) || pinnedRoutineShortcutId(routineId) != shortcutId) {
+                    null
+                } else {
+                    val fallbackName = extras[LauncherShortcutActions.EXTRA_ROUTINE_NAME]
+                        ?.trim()
+                        .orEmpty()
+                        .ifBlank { routineId }
+                    val displayName = resolveRoutineDisplayName(routineId, fallbackName)
+                        .trim()
+                        .ifBlank { fallbackName }
+                    DynamicShortcutSpec(
+                        id = shortcutId,
+                        shortLabel = truncateLabel(displayName, MAX_SHORT_LABEL_CHARS),
+                        longLabel = truncateLabel(formatRunRoutineLongLabel(displayName), MAX_LONG_LABEL_CHARS),
+                        action = LauncherShortcutActions.ACTION_RUN_ROUTINE,
+                        rank = rank,
+                        extras = mapOf(
+                            LauncherShortcutActions.EXTRA_ROUTINE_ID to routineId,
+                            LauncherShortcutActions.EXTRA_ROUTINE_NAME to displayName,
+                        ),
+                        iconKind = ShortcutIconKind.ROUTINE,
+                    )
+                }
+            }
+        }
+
+        else -> null
     }
 
     fun buildRunRoutineIntent(
@@ -507,27 +628,7 @@ object LauncherShortcutPublisher {
                 localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_TELEPORT_LANDMARK_LONG), landmarkName)
             },
         )
-        val shortcuts = specs.map { spec ->
-            val launchIntent = ViewerHostBridge.launcherShortcutActivityIntent(context).apply {
-                action = spec.action
-                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                for ((key, value) in spec.extras) {
-                    putExtra(key, value)
-                }
-            }
-            val iconRes = when (spec.iconKind) {
-                ShortcutIconKind.ACCOUNT -> ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_SHORTCUT_ACCOUNT)
-                ShortcutIconKind.LANDMARK -> ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_SHORTCUT_LANDMARK)
-                ShortcutIconKind.ROUTINE -> ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_SHORTCUT_ROUTINE)
-            }
-            ShortcutInfoCompat.Builder(context, spec.id)
-                .setShortLabel(spec.shortLabel)
-                .setLongLabel(spec.longLabel)
-                .setRank(spec.rank)
-                .setIcon(IconCompat.createWithResource(context, iconRes))
-                .setIntent(launchIntent)
-                .build()
-        }
+        val shortcuts = specs.map { spec -> buildShortcutInfo(context, spec) }
         val _ = runCatching {
             applyManagedDynamicShortcutUpdate(
                 desiredIds = specs.mapTo(LinkedHashSet()) { it.id },
@@ -537,6 +638,121 @@ object LauncherShortcutPublisher {
                     val _ = ShortcutManagerCompat.addDynamicShortcuts(context, items)
                 },
             )
+        }
+    }
+
+    /**
+     * Re-localizes existing managed dynamic shortcuts and/or pinned routine shortcuts from
+     * [ShortcutManagerCompat] without requiring `ViewerHost` to be initialized.
+     */
+    fun refreshLocalizedLabels(
+        context: Context,
+        includeDynamic: Boolean = true,
+        includePinned: Boolean = true,
+    ) {
+        var matchFlags = 0
+        if (includeDynamic) matchFlags = matchFlags or ShortcutManagerCompat.FLAG_MATCH_DYNAMIC
+        if (includePinned) matchFlags = matchFlags or ShortcutManagerCompat.FLAG_MATCH_PINNED
+        if (matchFlags == 0) return
+
+        val existing = runCatching {
+            ShortcutManagerCompat.getShortcuts(context, matchFlags)
+        }.getOrNull().orEmpty()
+        if (existing.isEmpty()) return
+
+        val candidates = existing
+            .distinctBy { it.id }
+            .filter { shortcut ->
+                val isManagedDynamic = shortcut.id in MANAGED_DYNAMIC_SHORTCUT_IDS
+                val isPinnedRoutine = shortcut.id.startsWith(LauncherShortcutActions.ID_PINNED_ROUTINE_PREFIX)
+                (includeDynamic && isManagedDynamic) || (includePinned && isPinnedRoutine)
+            }
+        if (candidates.isEmpty()) return
+
+        val appContext = context.applicationContext ?: context
+        val savedAccounts = if (candidates.any { it.id == LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT }) {
+            runCatching { Prefs(appContext).loadSavedAccounts() }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+        val localized = LocalizedContextProvider.wrap(context)
+        val updated = candidates.mapNotNull { shortcut ->
+            val intent = shortcut.intents.lastOrNull() ?: return@mapNotNull null
+            val extras = extractManagedShortcutExtras(intent)
+            val spec = LauncherShortcutPlanner.planRefreshedLocalizedShortcut(
+                shortcutId = shortcut.id,
+                action = intent.action,
+                extras = extras,
+                rank = shortcut.rank,
+                savedAccounts = savedAccounts,
+                formatSwitchAccountLongLabel = { resident, gridLabel ->
+                    localized.getString(
+                        ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_SWITCH_ACCOUNT_LONG),
+                        resident,
+                        gridLabel,
+                    )
+                },
+                formatTeleportLandmarkLongLabel = { landmarkName ->
+                    localized.getString(
+                        ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_TELEPORT_LANDMARK_LONG),
+                        landmarkName,
+                    )
+                },
+                resolveRoutineDisplayName = { routineId, fallbackName ->
+                    LocalizedQuickRoutines.localizedName(localized, routineId, fallbackName)
+                },
+                formatRunRoutineLongLabel = { routineName ->
+                    localized.getString(
+                        ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_RUN_ROUTINE_LONG),
+                        routineName,
+                    )
+                },
+            ) ?: return@mapNotNull null
+            buildShortcutInfo(context, spec)
+        }
+        if (updated.isEmpty()) return
+
+        val _ = runCatching {
+            val _ = ShortcutManagerCompat.updateShortcuts(context, updated)
+        }
+    }
+
+    private fun buildShortcutInfo(
+        context: Context,
+        spec: DynamicShortcutSpec,
+    ): ShortcutInfoCompat {
+        val launchIntent = ViewerHostBridge.launcherShortcutActivityIntent(context).apply {
+            action = spec.action
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            for ((key, value) in spec.extras) {
+                putExtra(key, value)
+            }
+        }
+        val iconRes = when (spec.iconKind) {
+            ShortcutIconKind.ACCOUNT -> ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_SHORTCUT_ACCOUNT)
+            ShortcutIconKind.LANDMARK -> ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_SHORTCUT_LANDMARK)
+            ShortcutIconKind.ROUTINE -> ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_SHORTCUT_ROUTINE)
+        }
+        return ShortcutInfoCompat.Builder(context, spec.id)
+            .setShortLabel(spec.shortLabel)
+            .setLongLabel(spec.longLabel)
+            .setRank(spec.rank)
+            .setIcon(IconCompat.createWithResource(context, iconRes))
+            .setIntent(launchIntent)
+            .build()
+    }
+
+    private fun extractManagedShortcutExtras(intent: Intent): Map<String, String> = buildMap {
+        val keys = listOf(
+            LauncherShortcutActions.EXTRA_GRID_KEY,
+            LauncherShortcutActions.EXTRA_RESIDENT_NAME,
+            LauncherShortcutActions.EXTRA_LANDMARK_ASSET_ID,
+            LauncherShortcutActions.EXTRA_LANDMARK_NAME,
+            LauncherShortcutActions.EXTRA_ROUTINE_ID,
+            LauncherShortcutActions.EXTRA_ROUTINE_NAME,
+        )
+        for (key in keys) {
+            intent.getStringExtra(key)?.let { value -> put(key, value) }
         }
     }
 
@@ -550,8 +766,10 @@ object LauncherShortcutPublisher {
     ): Boolean {
         if (!isPinShortcutSupported(context)) return false
         val localized = LocalizedContextProvider.wrap(context)
+        val localizedRoutineName = LocalizedQuickRoutines.localizedName(localized, routine)
         val spec = LauncherShortcutPlanner.planPinnedRoutineShortcut(
             routine = routine,
+            displayNameOverride = localizedRoutineName,
             formatLongLabel = { routineName ->
                 localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHORTCUT_RUN_ROUTINE_LONG), routineName)
             },
@@ -559,7 +777,7 @@ object LauncherShortcutPublisher {
         val launchIntent = LauncherShortcutPlanner.buildRunRoutineIntent(
             context = context,
             routineId = routine.id,
-            routineName = routine.name,
+            routineName = localizedRoutineName,
         )
         val shortcutInfo = ShortcutInfoCompat.Builder(context, spec.id)
             .setShortLabel(spec.shortLabel)

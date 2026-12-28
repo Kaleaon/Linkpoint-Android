@@ -27,6 +27,10 @@ _TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
 if _TOOLS_CI_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_CI_DIR)
 
+from kotlin_lexing_helpers import (
+    strip_kotlin_comments,
+    strip_kotlin_comments_and_strings,
+)
 from kotlin_source_roots import discover_unit_test_module_dirs
 
 TEST_CONFIG_HELPERS_REL = (
@@ -57,130 +61,6 @@ VAL_VAR_PREFIX_RE = re.compile(r"\b(?:val|var)\s+[A-Za-z_][A-Za-z0-9_]*\s*(?::[^
 FUN_EXPR_PREFIX_RE = re.compile(r"\bfun\s+[A-Za-z_][A-Za-z0-9_]*\s*\([^)]*\)\s*(?::[^=]+)?=\s*$")
 IMMEDIATE_LAUNCH_AFTER_PAREN_RE = re.compile(r"^\s*\.\s*(?:launch|async)\b")
 ALSO_AFTER_PAREN_RE = re.compile(r"^\s*\.\s*also\b")
-
-
-def strip_kotlin_comments_and_strings(source: str) -> str:
-    """Replace comments and string/char literals with spaces while preserving newlines."""
-    out: list[str] = []
-    i = 0
-    n = len(source)
-    while i < n:
-        ch = source[i]
-        if source.startswith('"""', i):
-            out.append("   ")
-            i += 3
-            while i < n:
-                if source.startswith('"""', i):
-                    while i + 3 < n and source[i + 3] == '"':
-                        out.append(" ")
-                        i += 1
-                    out.append("   ")
-                    i += 3
-                    break
-                out.append("\n" if source[i] == "\n" else " ")
-                i += 1
-            continue
-        if ch in ('"', "'"):
-            quote = ch
-            out.append(" ")
-            i += 1
-            while i < n:
-                c = source[i]
-                if c == "\\" and i + 1 < n:
-                    out.append(" ")
-                    out.append("\n" if source[i + 1] == "\n" else " ")
-                    i += 2
-                    continue
-                out.append("\n" if c == "\n" else " ")
-                i += 1
-                if c == quote:
-                    break
-            continue
-        if ch == "/" and i + 1 < n and source[i + 1] == "/":
-            i += 2
-            while i < n and source[i] != "\n":
-                i += 1
-            continue
-        if ch == "/" and i + 1 < n and source[i + 1] == "*":
-            depth = 1
-            i += 2
-            out.append(" ")
-            while i < n and depth > 0:
-                if source[i] == "/" and i + 1 < n and source[i + 1] == "*":
-                    depth += 1
-                    i += 2
-                elif source[i] == "*" and i + 1 < n and source[i + 1] == "/":
-                    depth -= 1
-                    i += 2
-                else:
-                    if source[i] == "\n":
-                        out.append("\n")
-                    i += 1
-            continue
-        out.append(ch)
-        i += 1
-    return "".join(out)
-
-
-def strip_kotlin_comments(source: str) -> str:
-    """Strip // and nested /* ... */ comments while preserving string/char literals."""
-    out: list[str] = []
-    i = 0
-    n = len(source)
-    while i < n:
-        ch = source[i]
-        if source.startswith('"""', i):
-            out.append('"""')
-            i += 3
-            while i < n:
-                if source.startswith('"""', i):
-                    while i + 3 < n and source[i + 3] == '"':
-                        out.append(source[i])
-                        i += 1
-                    out.append('"""')
-                    i += 3
-                    break
-                out.append(source[i])
-                i += 1
-            continue
-        if ch in ('"', "'"):
-            quote = ch
-            out.append(ch)
-            i += 1
-            while i < n:
-                c = source[i]
-                out.append(c)
-                i += 1
-                if c == "\\" and i < n:
-                    out.append(source[i])
-                    i += 1
-                elif c == quote:
-                    break
-            continue
-        if ch == "/" and i + 1 < n and source[i + 1] == "/":
-            i += 2
-            while i < n and source[i] != "\n":
-                i += 1
-            continue
-        if ch == "/" and i + 1 < n and source[i + 1] == "*":
-            depth = 1
-            i += 2
-            out.append(" ")
-            while i < n and depth > 0:
-                if source[i] == "/" and i + 1 < n and source[i + 1] == "*":
-                    depth += 1
-                    i += 2
-                elif source[i] == "*" and i + 1 < n and source[i + 1] == "/":
-                    depth -= 1
-                    i += 2
-                else:
-                    if source[i] == "\n":
-                        out.append("\n")
-                    i += 1
-            continue
-        out.append(ch)
-        i += 1
-    return "".join(out)
 
 
 def _find_matching_paren(text: str, open_paren_idx: int) -> int:

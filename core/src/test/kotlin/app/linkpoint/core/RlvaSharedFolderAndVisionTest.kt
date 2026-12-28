@@ -3020,6 +3020,7 @@ class RlvaSharedFolderAndVisionTest {
                 )
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
+                val _ = session.agentPosition.awaitStateValue(timeoutMs = 5_000L, what = "agent position") { it }
                 grid.sendAgentWearablesUpdate(
                     listOf(WornWearable(WearableType.SHAPE, shapeId, shapeAssetId, "Base Shape")),
                 )

@@ -662,7 +662,11 @@ class PersistentConnectionTest {
                     shouldContinue = { true },
                     attemptReconnect = { attempt ->
                         clockMs.set(200_000L + attempt * 10_000L)
-                        if (attempt < 3) ReconnectAttemptResult.RETRY else ReconnectAttemptResult.CONNECTED
+                        if (attempt < 3) {
+                            ReconnectAttemptResult.RETRY
+                        } else {
+                            ReconnectAttemptResult.CONNECTED
+                        }
                     },
                 ),
             )

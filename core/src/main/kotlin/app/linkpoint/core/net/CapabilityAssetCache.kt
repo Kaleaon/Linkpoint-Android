@@ -912,7 +912,7 @@ internal class CapabilityAssetCache<T>(
         job.invokeOnCompletion { cause ->
             if (cause != null) {
                 val _ = cache.remove(id, job)
-            } else if (generation.get() == reqGen && job.isCompletedSuccess()) {
+            } else if (generation.get() == reqGen) {
                 bumpCompletionVersion()
             }
         }
