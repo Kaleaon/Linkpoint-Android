@@ -3126,7 +3126,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             // Inline balance pill is folded into overflow menu at 320dp.
             composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
-            val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
+            val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
             val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
             assertTrue("$chrome mute button width ${muteBounds.width} >= 48.dp", muteBounds.width >= 47.5.dp)
             assertTrue("$chrome mute button height ${muteBounds.height} >= 48.dp", muteBounds.height >= 47.5.dp)
@@ -3187,7 +3187,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
-        val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
+        val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
         val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
         val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
         assertTrue("Mute button must keep >= 48dp width", muteBounds.width >= 47.5.dp)
@@ -4448,7 +4448,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
         // 1.0x font scale: balance pill stays inline alongside mute and overflow buttons.
         val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
-        val _ = composeRule.onNodeWithTag("topbar_master_mute_button").assertExists()
+        val _ = composeRule.onNodeWithTag("topbar_sound_button").assertExists()
         val _ = composeRule.onNodeWithTag("topbar_more_actions_button").assertExists()
 
         // 1.5x and 2.0x font scale: balance pill folds into ThemedOverflowActionMenu as topbar_balance_menu_item.
@@ -4459,7 +4459,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             composeRule.waitForIdle()
 
             composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
-            val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
+            val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
             val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
             assertTrue("Mute button width ${muteBounds.width} >= 48.dp at ${scale}x", muteBounds.width >= 47.5.dp)
             assertTrue("Mute button height ${muteBounds.height} >= 48.dp at ${scale}x", muteBounds.height >= 47.5.dp)
@@ -4522,7 +4522,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             composeRule.waitForIdle()
 
             composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
-            val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
+            val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
             val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
             val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
             assertTrue(

@@ -90,9 +90,9 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.HeaderSoundState
 import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
-import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -109,9 +109,11 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.UnifiedSoundSheetDialog
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
+import app.linkpoint.viewer.ui.components.resolveHeaderSoundIndicator
 import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -234,7 +236,7 @@ internal fun HeaderActionIcons(
     var showAltSwitcher by rememberSaveable { mutableStateOf(false) }
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
-    var showVoiceControls by rememberSaveable { mutableStateOf(false) }
+    var showSoundSheet by rememberSaveable { mutableStateOf(false) }
     val companionAlts =
         if (host != null) {
             host.companionAlts.collectAsStateWithLifecycle().value
@@ -252,18 +254,134 @@ internal fun HeaderActionIcons(
     val effectiveOnOpenSettings = onOpenSettings ?: host?.let { activeHost -> { activeHost.openSettingsRequested.value = true } }
 
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides actionMinSize) {
-        // Anchor 0: Global Master Audio Mute toggle (first header action across all NavChrome shells)
+        // Anchor 0: Unified Sound header button across all viewport widths and NavChrome shells
         if (host != null) {
             val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
-            MasterAudioMuteButton(
-                muted = audioSettings.masterMuted,
-                onToggle = host::toggleMasterMute,
-                minSize = actionMinSize,
-                modifier =
-                Modifier
-                    .padding(end = 2.dp)
-                    .testTag("topbar_master_mute_button"),
+            val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
+            val voice = host.session.voice
+            val voiceState by voice.state.collectAsStateWithLifecycle()
+            val voiceParticipants by voice.participants.collectAsStateWithLifecycle()
+            val voiceMicMuted by voice.microphoneMuted.collectAsStateWithLifecycle()
+            val voiceListenOnly by voice.listenOnly.collectAsStateWithLifecycle()
+            val voiceModeratorMuted by voice.moderatorMuted.collectAsStateWithLifecycle()
+            val voicePttEnabled by voice.pttEnabled.collectAsStateWithLifecycle()
+            val voicePttActive by voice.pttActive.collectAsStateWithLifecycle()
+            val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsStateWithLifecycle()
+            val activeSpeakers = voiceParticipants.values.count { it.speaking }
+
+            val soundIndicator = resolveHeaderSoundIndicator(
+                audioSettings = audioSettings,
+                parcelAudioState = parcelAudioState,
+                voiceState = voiceState,
+                voiceMicMuted = voiceMicMuted,
+                voiceListenOnly = voiceListenOnly,
+                voiceModeratorMuted = voiceModeratorMuted,
+                voicePttEnabled = voicePttEnabled,
+                voicePttActive = voicePttActive,
+                activeCallLabel = activeCallLabel,
             )
+            val soundStateLabel = when (soundIndicator.state) {
+                HeaderSoundState.ERROR -> stringResource(R.string.social_voice_pill_error)
+
+                HeaderSoundState.MASTER_MUTED -> stringResource(R.string.world_sound_world_audio_muted)
+
+                HeaderSoundState.VOICE_LIVE -> when {
+                    voiceState == VoiceSessionState.CONNECTING -> stringResource(R.string.social_voice_pill_joining)
+                    !activeCallLabel.isNullOrBlank() -> activeCallLabel.orEmpty()
+                    voiceModeratorMuted -> stringResource(R.string.social_voice_pill_mod_muted)
+                    voiceListenOnly -> stringResource(R.string.social_voice_pill_listen_only)
+                    voicePttEnabled && !voicePttActive -> stringResource(R.string.social_voice_pill_ptt)
+                    activeSpeakers > 0 -> stringResource(R.string.social_voice_pill_live_count, activeSpeakers)
+                    voiceMicMuted -> stringResource(R.string.social_voice_pill_muted)
+                    else -> stringResource(R.string.social_voice_pill_live)
+                }
+
+                HeaderSoundState.MUSIC_ACTIVE -> stringResource(R.string.parcel_audio_bar_badge_live)
+
+                HeaderSoundState.IDLE -> stringResource(R.string.social_voice_pill_idle)
+            }
+            val soundCd = stringResource(R.string.shell_login_sound)
+            val soundContainerColor = when (soundIndicator.state) {
+                HeaderSoundState.ERROR -> cs.errorContainer
+                HeaderSoundState.MASTER_MUTED -> cs.errorContainer
+                HeaderSoundState.VOICE_LIVE, HeaderSoundState.MUSIC_ACTIVE -> cs.primaryContainer
+                HeaderSoundState.IDLE -> cs.surface
+            }
+            val soundBorderColor = when (soundIndicator.state) {
+                HeaderSoundState.ERROR, HeaderSoundState.MASTER_MUTED -> cs.error
+                HeaderSoundState.VOICE_LIVE, HeaderSoundState.MUSIC_ACTIVE -> cs.primary
+                HeaderSoundState.IDLE -> cs.outlineVariant
+            }
+            val soundIconTint = when (soundIndicator.state) {
+                HeaderSoundState.ERROR, HeaderSoundState.MASTER_MUTED -> cs.onErrorContainer
+                HeaderSoundState.VOICE_LIVE, HeaderSoundState.MUSIC_ACTIVE -> cs.onPrimaryContainer
+                HeaderSoundState.IDLE -> cs.onSurfaceVariant
+            }
+            val look = LocalLinkpointLook.current
+            val layout = LocalLinkpointLayout.current
+            val soundShape = look.buttonShape
+            val soundInteractionSource = remember { MutableInteractionSource() }
+            val isRetroBevel = look.usesRetroBevelChrome()
+            val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
+            val soundBevelPolarity = rememberRetroBevelPolarity(
+                look = look,
+                interactionSource = soundInteractionSource,
+                selectedOrChecked = soundIndicator.isActiveSunken,
+            )
+            val isSkeuomorphPressed = if (isSkeuomorphBevel) {
+                soundInteractionSource.collectIsPressedAsState().value
+            } else {
+                false
+            }
+            CompositionLocalProvider(LocalFocusRingShape provides soundShape) {
+                Box(
+                    modifier =
+                    Modifier
+                        .padding(end = 2.dp)
+                        .defaultMinSize(minWidth = actionMinSize, minHeight = actionMinSize)
+                        .minimumInteractiveComponentSize()
+                        .clip(soundShape)
+                        .background(soundContainerColor, soundShape)
+                        .then(
+                            when {
+                                isRetroBevel -> Modifier.retroBevelChrome(
+                                    look = look,
+                                    polarity = soundBevelPolarity,
+                                )
+
+                                isSkeuomorphBevel -> Modifier.roundedTactileBevel(
+                                    cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                                    raised = !(soundIndicator.isActiveSunken || isSkeuomorphPressed),
+                                    drawRim = true,
+                                    rimColor = soundBorderColor,
+                                )
+
+                                else -> Modifier.themedBorder(
+                                    border = look.borderStroke(soundBorderColor),
+                                    shape = soundShape,
+                                )
+                            },
+                        )
+                        .audioClickable(
+                            interactionSource = soundInteractionSource,
+                            indication = LocalIndication.current,
+                            role = Role.Button,
+                            sound = null,
+                            onClick = { showSoundSheet = true },
+                        ).semantics(mergeDescendants = true) {
+                            contentDescription = soundCd
+                            stateDescription = soundStateLabel
+                        }.testTag("topbar_sound_button"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = soundIndicator.icon,
+                        contentDescription = null,
+                        tint = soundIconTint,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
             val pocketModeEnabled by host.pocketModeEnabled.collectAsStateWithLifecycle()
             if (pocketModeEnabled) {
                 PocketModeHeaderPill(
@@ -299,146 +417,6 @@ internal fun HeaderActionIcons(
                     },
                     modifier = Modifier.padding(end = 2.dp),
                 )
-            }
-        }
-
-        var voiceStatusLabel: String? = null
-        var voiceIcon = LinkpointIcons.Comms.VoiceSpeaking
-        if (host != null) {
-            val voice = host.session.voice
-            val voiceState by voice.state.collectAsStateWithLifecycle()
-            val voiceParticipants by voice.participants.collectAsStateWithLifecycle()
-            val voiceMicMuted by voice.microphoneMuted.collectAsStateWithLifecycle()
-            val voiceListenOnly by voice.listenOnly.collectAsStateWithLifecycle()
-            val voiceModeratorMuted by voice.moderatorMuted.collectAsStateWithLifecycle()
-            val voicePttEnabled by voice.pttEnabled.collectAsStateWithLifecycle()
-            val voicePttActive by voice.pttActive.collectAsStateWithLifecycle()
-            val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsStateWithLifecycle()
-            val activeSpeakers = voiceParticipants.values.count { it.speaking }
-            val resolvedLabel = when (voiceState) {
-                VoiceSessionState.IDLE, VoiceSessionState.CLOSED ->
-                    stringResource(R.string.social_voice_pill_idle)
-
-                VoiceSessionState.CONNECTING ->
-                    stringResource(R.string.social_voice_pill_joining)
-
-                VoiceSessionState.CLOSING ->
-                    stringResource(R.string.social_voice_pill_leaving)
-
-                VoiceSessionState.FAILED ->
-                    stringResource(R.string.social_voice_pill_error)
-
-                VoiceSessionState.CONNECTED -> when {
-                    !activeCallLabel.isNullOrBlank() -> activeCallLabel.orEmpty()
-                    voiceModeratorMuted -> stringResource(R.string.social_voice_pill_mod_muted)
-                    voiceListenOnly -> stringResource(R.string.social_voice_pill_listen_only)
-                    voicePttEnabled && !voicePttActive -> stringResource(R.string.social_voice_pill_ptt)
-                    activeSpeakers > 0 -> stringResource(R.string.social_voice_pill_live_count, activeSpeakers)
-                    voiceMicMuted -> stringResource(R.string.social_voice_pill_muted)
-                    else -> stringResource(R.string.social_voice_pill_live)
-                }
-            }
-            voiceStatusLabel = resolvedLabel
-            voiceIcon = when (voiceState) {
-                VoiceSessionState.CONNECTED -> when {
-                    !activeCallLabel.isNullOrBlank() -> LinkpointIcons.Comms.VoiceCall
-
-                    voiceMicMuted || voiceListenOnly || voiceModeratorMuted ||
-                        (voicePttEnabled && !voicePttActive) -> LinkpointIcons.Media.VoiceMicOff
-
-                    else -> LinkpointIcons.Media.VoiceMic
-                }
-
-                VoiceSessionState.CONNECTING -> LinkpointIcons.Media.AudioEqualizer
-
-                else -> LinkpointIcons.Comms.VoiceSpeaking
-            }
-            if (!collapseSecondary) {
-                val voiceIsLive = voiceState == VoiceSessionState.CONNECTED &&
-                    !voiceMicMuted && !voiceListenOnly && !voiceModeratorMuted &&
-                    (!voicePttEnabled || voicePttActive)
-                val voiceIsFailed = voiceState == VoiceSessionState.FAILED
-                val voiceCd = stringResource(R.string.shell_root_voice_status_cd)
-                val voiceContainerColor = when {
-                    voiceIsLive -> cs.primaryContainer
-                    voiceIsFailed -> cs.errorContainer
-                    else -> cs.surface
-                }
-                val voiceBorderColor = when {
-                    voiceIsLive -> cs.primary
-                    voiceIsFailed -> cs.error
-                    else -> cs.outlineVariant
-                }
-                val voiceIconTint = when {
-                    voiceIsLive -> cs.onPrimaryContainer
-                    voiceIsFailed -> cs.onErrorContainer
-                    else -> cs.onSurfaceVariant
-                }
-                val look = LocalLinkpointLook.current
-                val layout = LocalLinkpointLayout.current
-                val voiceShape = look.buttonShape
-                val voiceInteractionSource = remember { MutableInteractionSource() }
-                val isRetroBevel = look.usesRetroBevelChrome()
-                val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
-                val voiceBevelPolarity = rememberRetroBevelPolarity(
-                    look = look,
-                    interactionSource = voiceInteractionSource,
-                    selectedOrChecked = voiceIsLive,
-                )
-                val isSkeuomorphPressed = if (isSkeuomorphBevel) {
-                    voiceInteractionSource.collectIsPressedAsState().value
-                } else {
-                    false
-                }
-                CompositionLocalProvider(LocalFocusRingShape provides voiceShape) {
-                    Box(
-                        modifier =
-                        Modifier
-                            .padding(end = 2.dp)
-                            .defaultMinSize(minWidth = actionMinSize, minHeight = actionMinSize)
-                            .minimumInteractiveComponentSize()
-                            .clip(voiceShape)
-                            .background(voiceContainerColor, voiceShape)
-                            .then(
-                                when {
-                                    isRetroBevel -> Modifier.retroBevelChrome(
-                                        look = look,
-                                        polarity = voiceBevelPolarity,
-                                    )
-
-                                    isSkeuomorphBevel -> Modifier.roundedTactileBevel(
-                                        cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
-                                        raised = !(voiceIsLive || isSkeuomorphPressed),
-                                        drawRim = true,
-                                        rimColor = voiceBorderColor,
-                                    )
-
-                                    else -> Modifier.themedBorder(
-                                        border = look.borderStroke(voiceBorderColor),
-                                        shape = voiceShape,
-                                    )
-                                },
-                            )
-                            .audioClickable(
-                                interactionSource = voiceInteractionSource,
-                                indication = LocalIndication.current,
-                                role = Role.Button,
-                                sound = null,
-                                onClick = { showVoiceControls = true },
-                            ).semantics(mergeDescendants = true) {
-                                contentDescription = voiceCd
-                                stateDescription = resolvedLabel
-                            }.testTag("topbar_voice_status_button"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = voiceIcon,
-                            contentDescription = null,
-                            tint = voiceIconTint,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
             }
         }
 
@@ -501,8 +479,6 @@ internal fun HeaderActionIcons(
                     ?.teleportHistory
                     ?.collectAsStateWithLifecycle()
                     ?.value
-            val voiceMenuLabel =
-                voiceStatusLabel?.let { stringResource(R.string.shell_root_voice_menu_item, it) }
             val overflowActions =
                 buildList {
                     if (showBalance && foldBalanceIntoOverflow) {
@@ -512,17 +488,6 @@ internal fun HeaderActionIcons(
                                 icon = LinkpointIcons.System.Wallet,
                                 onClick = onOpenBalance,
                                 testTag = "topbar_balance_menu_item",
-                                playInteractionSound = false,
-                            ),
-                        )
-                    }
-                    if (host != null && voiceMenuLabel != null) {
-                        add(
-                            OverflowMenuAction(
-                                label = voiceMenuLabel,
-                                icon = voiceIcon,
-                                onClick = { showVoiceControls = true },
-                                testTag = "topbar_voice_status_menu_item",
                                 playInteractionSound = false,
                             ),
                         )
@@ -1095,30 +1060,11 @@ internal fun HeaderActionIcons(
             onDismiss = { showPresenceDialog = false },
         )
     }
-    if (host != null && showVoiceControls) {
-        val voiceSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ThemedBottomSheet(
-            onDismissRequest = { showVoiceControls = false },
-            paneTitleText = stringResource(R.string.social_voice_title),
-            sheetState = voiceSheetState,
-            delegateHeaderFocus = true,
-            compactHeightScrollAdaptive = false,
-            modifier = Modifier.testTag("topbar_voice_controls_sheet"),
-            archetype = AdaptiveSheetArchetype.CONTENT_READER,
-        ) {
-            Box(
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
-                    .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
-            ) {
-                VoiceControlsSheet(
-                    host = host,
-                    onClose = { showVoiceControls = false },
-                )
-            }
-        }
+    if (host != null && showSoundSheet) {
+        UnifiedSoundSheetDialog(
+            host = host,
+            onDismiss = { showSoundSheet = false },
+        )
     }
 }
 
