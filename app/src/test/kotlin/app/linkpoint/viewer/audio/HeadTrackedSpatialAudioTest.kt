@@ -345,12 +345,18 @@ class HeadTrackedSpatialAudioTest {
 
     @Test
     fun `SoundScreen exposes Head-Tracked Spatial Audio toggle with live earbud status`() {
-        val screenFile =
+        val uiDir =
             listOf(
                 File("src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt"),
                 File("app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt"),
-            ).first { it.exists() }
-        val src = screenFile.readText()
+            ).first { it.exists() }.parentFile
+        val src = listOf(
+            "SoundScreen.kt",
+            "SoundParcelStreamSection.kt",
+            "SoundParcelVideoDialog.kt",
+            "SoundSpatialAndExplorerSections.kt",
+            "SoundUiSoundsTab.kt",
+        ).joinToString("\n") { name -> File(uiDir, name).readText() }
         assertTrue(src.contains("sound_head_tracked_spatial_switch"))
         assertTrue(src.contains("world_sound_head_tracked_spatial_audio"))
         assertTrue(src.contains("host.soundController.spatializerStatus.collectAsStateWithLifecycle()"))
