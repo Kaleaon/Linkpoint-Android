@@ -1193,4 +1193,55 @@ class LcarsPrimitivesComposeRobolectricTest {
             )
         }
     }
+
+    @Test
+    fun lcarsElbowHeaderClampsSpineToConstrainedPaneWidthInsteadOfFullWindowWidth() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.LCARS
+        val constrainedPaneWidth = 240.dp
+        val maxAllowedSpineWidth = constrainedPaneWidth * LCARS_ELBOW_MAX_SPINE_WIDTH_FRACTION
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = LocalDensity.current.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(palette = palette, layout = lcarsLayout) {
+                    val lcars = LocalLinkpointLook.current.lcars
+                    Box(modifier = Modifier.width(constrainedPaneWidth)) {
+                        LcarsElbowHeader(
+                            spineWidth = lcars.compactSpineWidth,
+                            barHeight = lcars.compactSweepBarHeight,
+                            outerRadius = lcars.compactElbowOuterRadius,
+                            innerRadius = lcars.compactElbowInnerRadius,
+                            gap = lcars.dragHandleGap,
+                            elbowLabel = "LCARS-47-EXTENDED-LABEL",
+                            elbowLabelTestTag = "constrained_elbow_label",
+                            modifier = Modifier.testTag("constrained_elbow_header"),
+                        ) {
+                            Text(
+                                text = "MAIN BRIDGE",
+                                modifier = Modifier.testTag("constrained_elbow_content"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val headerBounds = composeRule.onNodeWithTag("constrained_elbow_header", useUnmergedTree = true)
+            .getBoundsInRoot()
+        val labelBounds = composeRule.onNodeWithTag("constrained_elbow_label", useUnmergedTree = true)
+            .getBoundsInRoot()
+        assertEquals(
+            "Constrained LcarsElbowHeader should fill the constrained pane width",
+            constrainedPaneWidth.value,
+            headerBounds.width.value,
+            1.0f,
+        )
+        assertTrue(
+            "Elbow label spine width (${labelBounds.width}) must stay clamped within 32% of constrained pane ($maxAllowedSpineWidth)",
+            labelBounds.width <= maxAllowedSpineWidth + 1.dp,
+        )
+    }
 }

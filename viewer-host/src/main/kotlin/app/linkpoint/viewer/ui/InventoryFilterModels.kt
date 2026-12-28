@@ -1,5 +1,20 @@
 package app.linkpoint.viewer.ui
 
+enum class EmptyFolderVisibility(val prefValue: String) {
+    HIDE_EMPTY("hide_empty"),
+    SHOW_EMPTY_SYSTEM("show_empty_system"),
+    ALWAYS_SHOW("always_show"),
+    ;
+
+    companion object {
+        val DEFAULT: EmptyFolderVisibility = SHOW_EMPTY_SYSTEM
+
+        fun fromPrefValue(raw: String?): EmptyFolderVisibility = entries.firstOrNull {
+            it.prefValue == raw || it.name.equals(raw, ignoreCase = true)
+        } ?: DEFAULT
+    }
+}
+
 enum class InventoryDateDirection {
     NEWER_THAN,
     OLDER_THAN,

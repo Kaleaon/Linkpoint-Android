@@ -1866,4 +1866,71 @@ class ViewportTouchControllerTest {
         assertFalse(controller.isPointerGestureActive)
         assertEquals(0, secondaryClicks)
     }
+
+    @Test
+    fun mouselookSuppressesDoubleTapDeferralAndRapidDoubleTapAndRestoresOnExit() {
+        val rig = CameraRig().apply {
+            selectMode(CameraMode.MOUSELOOK)
+            distance = CameraRig.MIN_DISTANCE
+        }
+        var fallbackTapCount = 0
+        val doubleTaps = ArrayList<Pair<Float, Float>>()
+        val scheduled = ArrayList<Pair<Long, Runnable>>()
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            tapMaxDurationMs = 300L,
+            doubleTapTimeoutMs = 300L,
+            doubleTapSlopPx = 80f,
+            isDoubleTapEnabled = { true },
+            onFallbackTap = { _, _, _ -> fallbackTapCount++ },
+            onFallbackDoubleTap = { _, x, y -> doubleTaps += x to y },
+            postDelayedAction = { _, delayMs, runnable -> scheduled += delayMs to runnable },
+            cancelDelayedAction = { _, runnable -> scheduled.removeAll { it.second === runnable } },
+        )
+        val view = RecordingView()
+
+        // 1. Single tap in Mouselook fires immediately with zero delay.
+        controller.dispatchDown(view, pointerId = 0, x = 320f, y = 240f, eventTimeMs = 1_000L)
+        controller.dispatchUp(view, pointerId = 0, x = 322f, y = 241f, eventTimeMs = 1_050L)
+        assertTrue("Single tap in Mouselook must not post delayed runnable", scheduled.isEmpty())
+        assertEquals(1, view.performClickCount)
+        assertEquals(1, fallbackTapCount)
+        assertTrue(doubleTaps.isEmpty())
+
+        // 2. Rapid second tap within double-tap window fires a second single tap instead of double-tap.
+        controller.dispatchDown(view, pointerId = 0, x = 324f, y = 242f, eventTimeMs = 1_120L)
+        controller.dispatchUp(view, pointerId = 0, x = 324f, y = 242f, eventTimeMs = 1_160L)
+        assertTrue("Rapid second tap in Mouselook must not post delayed runnable", scheduled.isEmpty())
+        assertEquals(2, view.performClickCount)
+        assertEquals(2, fallbackTapCount)
+        assertTrue("Rapid taps in Mouselook must never fire double-tap", doubleTaps.isEmpty())
+
+        // 3. Exiting Mouselook to Orbit resumes double-tap without pairing against Mouselook tap history.
+        rig.selectMode(CameraMode.ORBIT)
+        controller.dispatchDown(view, pointerId = 0, x = 324f, y = 242f, eventTimeMs = 1_220L)
+        controller.dispatchUp(view, pointerId = 0, x = 324f, y = 242f, eventTimeMs = 1_260L)
+        assertEquals("First Orbit tap after Mouselook must be deferred as a fresh single tap", 1, scheduled.size)
+        assertEquals(2, view.performClickCount)
+        assertTrue(doubleTaps.isEmpty())
+
+        controller.dispatchDown(view, pointerId = 0, x = 326f, y = 244f, eventTimeMs = 1_360L)
+        controller.dispatchUp(view, pointerId = 0, x = 326f, y = 244f, eventTimeMs = 1_400L)
+        assertTrue(scheduled.isEmpty())
+        assertEquals(2, view.performClickCount)
+        assertEquals(1, doubleTaps.size)
+
+        // 4. Entering Mouselook while an Orbit single tap is pending cancels it and fires immediately.
+        controller.dispatchDown(view, pointerId = 0, x = 400f, y = 300f, eventTimeMs = 2_000L)
+        controller.dispatchUp(view, pointerId = 0, x = 400f, y = 300f, eventTimeMs = 2_040L)
+        assertEquals(1, scheduled.size)
+
+        rig.selectMode(CameraMode.MOUSELOOK)
+        controller.dispatchDown(view, pointerId = 0, x = 402f, y = 301f, eventTimeMs = 2_120L)
+        controller.dispatchUp(view, pointerId = 0, x = 402f, y = 301f, eventTimeMs = 2_160L)
+        assertTrue("Entering Mouselook must cancel any pending single-tap runnable", scheduled.isEmpty())
+        assertEquals(3, view.performClickCount)
+        assertEquals(3, fallbackTapCount)
+        assertEquals(1, doubleTaps.size)
+    }
 }
