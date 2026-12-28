@@ -4543,7 +4543,21 @@ class DesktopChromeComposeRobolectricTest {
         assertFalse(host.miniMapState.value.visible)
         assertNull(host.pendingTabNavigation.value)
 
-        // OpenVoice routes to VOICE_MIXER; OpenAbout routes to HELP_GRID_STATUS (distinct from SETTINGS).
+        // OpenVoice routes to VOICE_MIXER outside desktop floaters mode, and toggles the "voice" floater in desktop floaters mode.
+        host.pendingWorldToolNavigation.value = null
+        val toggledFloaters = mutableListOf<String>()
+        executeDesktopMenuAction(
+            action = DesktopMenuAction.OpenVoice,
+            host = host,
+            session = session,
+            onOpenAppearance = {},
+            onSelectDestination = {},
+            onToggleFloater = { toggledFloaters += it },
+            isDesktopFloatersMode = false,
+        )
+        assertEquals("VOICE_MIXER", host.pendingWorldToolNavigation.value?.second)
+        assertTrue(toggledFloaters.isEmpty())
+
         host.pendingWorldToolNavigation.value = null
         executeDesktopMenuAction(
             action = DesktopMenuAction.OpenVoice,
@@ -4551,7 +4565,18 @@ class DesktopChromeComposeRobolectricTest {
             session = session,
             onOpenAppearance = {},
             onSelectDestination = {},
-            onToggleFloater = {},
+            onToggleFloater = { toggledFloaters += it },
+            isDesktopFloatersMode = true,
+        )
+        assertEquals(listOf("voice"), toggledFloaters)
+        assertNull(host.pendingWorldToolNavigation.value)
+
+        // Non-floaters fallback for "voice" in navigateForDesktopFloater opens voice call UI.
+        host.pendingWorldToolNavigation.value = null
+        navigateForDesktopFloater(
+            floaterId = "voice",
+            host = host,
+            onSelectDestination = {},
         )
         assertEquals("VOICE_MIXER", host.pendingWorldToolNavigation.value?.second)
 

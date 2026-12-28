@@ -1619,7 +1619,20 @@
     <string name="shell_dest_local_grid_running">Работает (%1$s)</string>
     <string name="shell_dest_local_grid_starting">Запуск</string>
     <string name="shell_dest_local_grid_stopped">Остановлено</string>
+    <plurals name="shell_dest_oar_export_cycle_warning">
+        <item quantity="one">разорван %1$d цикл родителей</item>
+        <item quantity="few">разорвано %1$d цикла родителей</item>
+        <item quantity="many">разорвано %1$d циклов родителей</item>
+        <item quantity="other">разорвано %1$d цикла родителей</item>
+    </plurals>
     <string name="shell_dest_oar_export_failed">Ошибка экспорта OAR: %1$s</string>
+    <plurals name="shell_dest_oar_export_flattened_warning">
+        <item quantity="one">выровнен %1$d вложенный прим</item>
+        <item quantity="few">выровнено %1$d вложенных прима</item>
+        <item quantity="many">выровнено %1$d вложенных примов</item>
+        <item quantity="other">выровнено %1$d вложенного прима</item>
+    </plurals>
+    <string name="shell_dest_oar_export_normalized_suffix">Связанные объекты нормализованы: %1$s.</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="one">Экспортирован %1$d прим (%2$s).</item>
         <item quantity="few">Экспортировано %1$d прима (%2$s).</item>
