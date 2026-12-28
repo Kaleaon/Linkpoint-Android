@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -458,15 +457,12 @@ internal fun ResidentPickerDialog(
                     key = { it.id },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(
-                            if (unifiedScroll) {
-                                Modifier
-                            } else {
-                                Modifier
-                                    .weight(1f, fill = false)
-                                    .heightIn(max = if (selectedTab == 2) 190.dp else 260.dp)
-                            },
-                        ),
+                        .adaptiveDialogListHeight(
+                            columnScope = this,
+                            unifiedScrollMaxHeight = if (selectedTab == 2) 190.dp else 260.dp,
+                            boundHeightInUnifiedScroll = false,
+                        )
+                        .testTag("inventory_share_recipient_list"),
                 ) { option ->
                     val recipientAllowed = canSelectRecipient?.invoke(option.id) != false
                     val rowEnabled = canConfirmRecipient && recipientAllowed

@@ -6711,7 +6711,16 @@ class ViewerHost(
     private fun clearSessionTransientState(
         userInitiated: Boolean,
         clearTransientUserStores: Boolean = userInitiated,
-        clearOutboundChat: Boolean = true,
+    ) = clearSessionTransientState(
+        userInitiated = userInitiated,
+        clearTransientUserStores = clearTransientUserStores,
+        clearOutboundChat = true,
+    )
+
+    private fun clearSessionTransientState(
+        userInitiated: Boolean,
+        clearTransientUserStores: Boolean,
+        clearOutboundChat: Boolean,
     ) = clearSessionTransientStateImpl(
         userInitiated = userInitiated,
         clearTransientUserStores = clearTransientUserStores,

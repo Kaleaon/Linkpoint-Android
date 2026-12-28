@@ -254,7 +254,6 @@ class CanonicalLoopbackEngine(
         val dynamicTargets = ArrayList<CanonicalDynamicMotionTarget>()
         val fallbackDynamicTargets = ArrayList<CanonicalDynamicMotionTarget>()
 
-        val cols = 6
         var remainingParticles = tierSpec.particleEmitterCount
         var remainingLinksetMeshChildren = tierSpec.linksetMeshChildCount
         var objectUpdateCount = 0
@@ -298,11 +297,7 @@ class CanonicalLoopbackEngine(
             val rootLocalId = allocLocalId()
             val rootFullId = CanonicalLoopbackCodec.regionUuid(0x12340010L, region.index, lsIdx + 1)
             val texId = region.primTextureIds[lsIdx % region.primTextureIds.size]
-            val col = lsIdx % cols
-            val row = lsIdx / cols
-            val rootX = 125f + col * 3.6f
-            val rootY = 124f + row * 3.6f
-            val rootZ = 25f + (lsIdx % 3) * 0.9f
+            val rootPos = linksetRootPosition(lsIdx)
             val rootPbrMatId = if (tierSpec.usesPbrMaterials) {
                 region.pbrMaterialIds[lsIdx % region.pbrMaterialIds.size]
             } else {
@@ -320,7 +315,7 @@ class CanonicalLoopbackEngine(
                         localId = rootLocalId,
                         fullId = rootFullId,
                         pcode = PCode.PRIM,
-                        position = Vec3(rootX, rootY, rootZ),
+                        position = rootPos,
                         scale = Vec3(2.0f, 2.0f, 2.0f),
                         textureEntry = CanonicalLoopbackCodec.encodeSingleTextureEntry(texId, rootLegacyMatId),
                         meshAssetId = null,
@@ -364,7 +359,7 @@ class CanonicalLoopbackEngine(
                             localId = childLocalId,
                             fullId = CanonicalLoopbackCodec.regionUuid(0x12340011L, region.index, lsIdx * 8 + childIdx + 1),
                             pcode = PCode.PRIM,
-                            position = Vec3(0.9f * (childIdx + 1), 0f, 0.45f * (childIdx + 1)),
+                            position = linksetChildOffset(childIdx),
                             scale = Vec3(1.25f, 1.25f, 1.25f),
                             textureEntry = CanonicalLoopbackCodec.encodeSingleTextureEntry(childTexId, childLegacyMatId),
                             meshAssetId = childMeshId,
@@ -382,11 +377,7 @@ class CanonicalLoopbackEngine(
         // 2. Standalone root prims.
         for (idx in 0 until tierSpec.standaloneRootPrimCount) {
             val texId = region.primTextureIds[idx % region.primTextureIds.size]
-            val col = idx % cols
-            val row = idx / cols
-            val x = 125f + col * 3.2f
-            val y = 142f + row * 3.2f
-            val z = 25f + (idx % 3) * 1.1f
+            val primPos = standalonePrimPosition(idx)
             val useLegacyOnThisPrim = tierSpec.usesPbrMaterials && (idx % 4 == 3)
             val pbrMaterialId = if (tierSpec.usesPbrMaterials && !useLegacyOnThisPrim) {
                 region.pbrMaterialIds[idx % region.pbrMaterialIds.size]
@@ -406,7 +397,7 @@ class CanonicalLoopbackEngine(
                         localId = primLocalId,
                         fullId = CanonicalLoopbackCodec.regionUuid(0x12340000L, region.index, idx + 1),
                         pcode = PCode.PRIM,
-                        position = Vec3(x, y, z),
+                        position = primPos,
                         scale = Vec3(2.0f, 2.0f, 2.0f + (idx % 3) * 0.5f),
                         textureEntry = CanonicalLoopbackCodec.encodeSingleTextureEntry(texId, legacyMaterialId),
                         meshAssetId = null,
@@ -417,18 +408,14 @@ class CanonicalLoopbackEngine(
                 ),
             )
             objectUpdateCount += 1
-            recordFallback(primLocalId, Vec3(x, y, z), idx)
+            recordFallback(primLocalId, primPos, idx)
         }
 
         // 3. Standalone root sculpts.
         val sculptTexId = region.sculptTextureId
         for (idx in 0 until tierSpec.sculptCount) {
             val texId = region.primTextureIds[idx % region.primTextureIds.size]
-            val col = idx % cols
-            val row = idx / cols
-            val x = 104f + col * 3.2f
-            val y = 124f + row * 3.2f
-            val z = 25.5f + (idx % 3) * 0.8f
+            val sculptPos = sculptPosition(idx)
             val pbrMaterialId = if (tierSpec.usesPbrMaterials) {
                 region.pbrMaterialIds[idx % region.pbrMaterialIds.size]
             } else {
@@ -447,7 +434,7 @@ class CanonicalLoopbackEngine(
                         localId = sculptLocalId,
                         fullId = CanonicalLoopbackCodec.regionUuid(0x12340004L, region.index, idx + 1),
                         pcode = PCode.PRIM,
-                        position = Vec3(x, y, z),
+                        position = sculptPos,
                         scale = Vec3(1.8f, 1.8f, 1.8f),
                         textureEntry = CanonicalLoopbackCodec.encodeSingleTextureEntry(texId, legacyMaterialId),
                         meshAssetId = null,
@@ -465,9 +452,7 @@ class CanonicalLoopbackEngine(
         // 4. Standalone root meshes (first `animeshCount` are rigged Animesh with ObjectAnimation).
         for (idx in 0 until tierSpec.rootMeshCount) {
             val texId = region.primTextureIds[idx % region.primTextureIds.size]
-            val angle = (idx.toDouble() / tierSpec.rootMeshCount.coerceAtLeast(1)) * (2.0 * Math.PI)
-            val x = 132f + (cos(angle) * 8.0).toFloat()
-            val y = 130f + (sin(angle) * 8.0).toFloat()
+            val meshPos = rootMeshPosition(idx, tierSpec.rootMeshCount)
             val isAnimesh = idx < tierSpec.animeshCount
             val localId = allocLocalId()
             val fullId = CanonicalLoopbackCodec.regionUuid(0x12340001L, region.index, idx + 1)
@@ -495,7 +480,7 @@ class CanonicalLoopbackEngine(
                         localId = localId,
                         fullId = fullId,
                         pcode = PCode.PRIM,
-                        position = Vec3(x, y, 26f),
+                        position = meshPos,
                         scale = Vec3(2.8f, 2.8f, 2.8f),
                         textureEntry = CanonicalLoopbackCodec.encodeSingleTextureEntry(texId, legacyMaterialId),
                         meshAssetId = meshAssetId,
@@ -524,22 +509,19 @@ class CanonicalLoopbackEngine(
                 val _ = dynamicTargets.add(
                     CanonicalDynamicMotionTarget(
                         localId = localId,
-                        basePosition = Vec3(x, y, 26f),
+                        basePosition = meshPos,
                         isAvatar = false,
                         phaseOffset = idx.toDouble() * 0.7,
                     ),
                 )
             } else {
-                recordFallback(localId, Vec3(x, y, 26f), idx)
+                recordFallback(localId, meshPos, idx)
             }
         }
 
         // 5. Remote avatars (canonical `remoteAvatarCount`).
         for (idx in 0 until tierSpec.remoteAvatarCount) {
-            val ring = 1 + (idx / 8)
-            val angle = ((idx % 8).toDouble() / 8.0) * (2.0 * Math.PI)
-            val x = 128f + (cos(angle) * (4.0 * ring)).toFloat()
-            val y = 128f + (sin(angle) * (4.0 * ring)).toFloat()
+            val avatarPos = remoteAvatarPosition(idx)
             val avatarLocalId = allocLocalId()
             val attachmentLocalId = allocLocalId()
             val avatarFullId = CanonicalLoopbackCodec.regionUuid(0x12340002L, region.index, idx + 1)
@@ -566,7 +548,7 @@ class CanonicalLoopbackEngine(
                         localId = avatarLocalId,
                         fullId = avatarFullId,
                         pcode = PCode.AVATAR,
-                        position = Vec3(x, y, 26f),
+                        position = avatarPos,
                         scale = Vec3(0.45f, 0.6f, 1.85f),
                         textureEntry = avatarTextureEntry,
                         meshAssetId = avatarMeshId,
@@ -624,7 +606,7 @@ class CanonicalLoopbackEngine(
             val _ = dynamicTargets.add(
                 CanonicalDynamicMotionTarget(
                     localId = avatarLocalId,
-                    basePosition = Vec3(x, y, 26f),
+                    basePosition = avatarPos,
                     isAvatar = true,
                     phaseOffset = idx.toDouble() * 0.45,
                 ),
@@ -743,6 +725,78 @@ class CanonicalLoopbackEngine(
         const val MAX_FALLBACK_TERSE_TARGETS: Int = 8
 
         val DEFAULT_AGENT_ID: UUID = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        private const val GRID_COLS: Int = 6
+
+        fun linksetRootPosition(index: Int): Vec3 = Vec3(
+            125f + (index % GRID_COLS) * 3.6f,
+            124f + (index / GRID_COLS) * 3.6f,
+            25f + (index % 3) * 0.9f,
+        )
+
+        fun linksetChildOffset(childIndex: Int): Vec3 = Vec3(
+            0.9f * (childIndex + 1),
+            0f,
+            0.45f * (childIndex + 1),
+        )
+
+        fun standalonePrimPosition(index: Int): Vec3 = Vec3(
+            125f + (index % GRID_COLS) * 3.2f,
+            142f + (index / GRID_COLS) * 3.2f,
+            25f + (index % 3) * 1.1f,
+        )
+
+        fun sculptPosition(index: Int): Vec3 = Vec3(
+            104f + (index % GRID_COLS) * 3.2f,
+            124f + (index / GRID_COLS) * 3.2f,
+            25.5f + (index % 3) * 0.8f,
+        )
+
+        fun rootMeshPosition(index: Int, rootMeshCount: Int): Vec3 {
+            val angle = (index.toDouble() / rootMeshCount.coerceAtLeast(1)) * (2.0 * Math.PI)
+            return Vec3(
+                132f + (cos(angle) * 8.0).toFloat(),
+                130f + (sin(angle) * 8.0).toFloat(),
+                26f,
+            )
+        }
+
+        fun remoteAvatarPosition(index: Int): Vec3 {
+            val ring = 1 + (index / 8)
+            val angle = ((index % 8).toDouble() / 8.0) * (2.0 * Math.PI)
+            return Vec3(
+                128f + (cos(angle) * (4.0 * ring)).toFloat(),
+                128f + (sin(angle) * (4.0 * ring)).toFloat(),
+                26f,
+            )
+        }
+
+        /**
+         * Returns the exact world positions of all non-local-agent objects emitted by
+         * [buildRegionScene] for [tier], so soak tests can frame real scene geometry.
+         */
+        fun fixtureObjectPositions(tier: CanonicalWorkloadTier): List<Vec3> = buildList {
+            val childCount = (tier.primsPerLinkset - 1).coerceAtLeast(0)
+            for (lsIdx in 0 until tier.linksetCount) {
+                val rootPos = linksetRootPosition(lsIdx)
+                this += rootPos
+                for (childIdx in 0 until childCount) {
+                    val offset = linksetChildOffset(childIdx)
+                    this += Vec3(rootPos.x + offset.x, rootPos.y + offset.y, rootPos.z + offset.z)
+                }
+            }
+            for (idx in 0 until tier.standaloneRootPrimCount) {
+                this += standalonePrimPosition(idx)
+            }
+            for (idx in 0 until tier.sculptCount) {
+                this += sculptPosition(idx)
+            }
+            for (idx in 0 until tier.rootMeshCount) {
+                this += rootMeshPosition(idx, tier.rootMeshCount)
+            }
+            for (idx in 0 until tier.remoteAvatarCount) {
+                this += remoteAvatarPosition(idx)
+            }
+        }
 
         fun expectedRegionObjectCount(tier: CanonicalWorkloadTier): Int = tier.totalPrimCount + tier.remoteAvatarCount * 2 + 1
 

@@ -50,9 +50,7 @@ core/src/main/kotlin/app/linkpoint/core/cache/DiskByteCache.kt 2496
 core/src/main/kotlin/app/linkpoint/core/diagnostics/SceneDiagnostics.kt 2473
 core/src/main/kotlin/app/linkpoint/core/image/TextureData.kt 3013
 core/src/main/kotlin/app/linkpoint/core/scene/CameraRig.kt 2695
-core/src/main/kotlin/app/linkpoint/core/scene/FilamentRenderPolicy.kt 2875
 core/src/main/kotlin/app/linkpoint/core/scene/PrimToColladaExporter.kt 2477
-core/src/main/kotlin/app/linkpoint/core/scene/SceneStore.kt 2941
 media-audio/src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt 2667
 media-audio/src/main/kotlin/app/linkpoint/viewer/audio/AppAudioFocusCoordinator.kt 2317
 media-audio/src/main/kotlin/app/linkpoint/viewer/audio/LocalUiSounds.kt 2760
@@ -63,5 +61,3 @@ world/src/main/kotlin/app/linkpoint/viewer/world/ArSpatialInspectorRenderer.kt 2
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderOptimization.kt 2494
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererFrameLoopDelegate.kt 2493
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesDrawList.kt 2733
-world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesPostBloomPass.kt 2561
-world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesTextureCache.kt 2530

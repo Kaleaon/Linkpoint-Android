@@ -14,6 +14,7 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.Vec3
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -118,6 +119,8 @@ internal class AndroidLoopbackMultiRegionGrid(
         get() = regions[activeRegionIndex.coerceIn(0, regions.lastIndex)]
 
     fun textureDimensionFor(id: UUID): Int? = engine.textureDimensionFor(id)
+
+    fun fixtureObjectPositions(): List<Vec3> = fixtureObjectPositions(workloadTier)
 
     fun start(): AndroidLoopbackMultiRegionGrid {
         httpServer = ServerSocket()
@@ -623,17 +626,10 @@ internal class AndroidLoopbackMultiRegionGrid(
 
     companion object {
         const val DEFAULT_TEXTURE_SIZE_PX: Int = 256
-
-        internal fun primPosition(index: Int): Vec3 = Vec3(
-            126f + (index % 4) * 2.5f,
-            119f + (index / 4) * 2.5f,
-            25f + (index % 2) * 1.2f,
-        )
-
-        internal fun meshPosition(index: Int): Vec3 = Vec3(127f + index * 2.2f, 120f + index * 1.5f, 27.5f)
-        private const val ATTACHMENT_POINT_CHEST: Int = 1
         private const val J2K_SEED_BANDS: Int = 2
         private const val MAX_CAPTURED_REQUEST_BYTES: Int = 256 * 1024
+
+        internal fun fixtureObjectPositions(tier: CanonicalWorkloadTier): List<Vec3> = CanonicalLoopbackEngine.fixtureObjectPositions(tier)
 
         private fun queryParam(query: String, key: String): String? {
             if (query.isEmpty()) return null

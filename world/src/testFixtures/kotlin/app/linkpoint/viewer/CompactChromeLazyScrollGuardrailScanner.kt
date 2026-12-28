@@ -36,7 +36,7 @@ object CompactChromeLazyScrollGuardrailScanner {
     private val ADAPTIVE_DISABLED_RE = Regex("""\bcompactHeightScrollAdaptive\s*=\s*false\b""")
     private val SCROLLABLE_BODY_DISABLED_RE = Regex("""\bscrollableBody\s*=\s*false\b""")
     private val GUARDED_LAZY_ARGS_RE = Regex(
-        """\b(?:adaptiveSheetListHeight|viewportBoundedHeightIn|heightIn)\s*\(|\.\s*height\s*\(""",
+        """\b(?:adaptiveSheetListHeight|adaptiveDialogListHeight|viewportBoundedHeightIn|heightIn)\s*\(|\.\s*height\s*\(""",
     )
     private val UNIFIED_SCROLL_ELSE_BRANCH_RE = Regex(
         """\bLocalCompactChromeUnifiedScroll\b""",

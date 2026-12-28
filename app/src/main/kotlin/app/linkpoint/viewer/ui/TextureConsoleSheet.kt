@@ -606,9 +606,11 @@ fun TextureConsoleSheet(
                     .fillMaxWidth()
                     .then(
                         if (!isUnifiedScroll) {
-                            Modifier
-                                .weight(1f, fill = false)
-                                .heightIn(max = 460.dp)
+                            Modifier.adaptiveSheetListHeight(
+                                columnScope = this,
+                                phoneMaxHeight = 460.dp,
+                                useWeightOnBottomSheet = true,
+                            )
                         } else {
                             Modifier
                         },

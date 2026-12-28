@@ -192,15 +192,13 @@ class ViewerHostTeardownAndCacheClearTest {
             "clearSessionTransientState",
             Boolean::class.javaPrimitiveType,
             Boolean::class.javaPrimitiveType,
-            Boolean::class.javaPrimitiveType,
         )
         fullReset.isAccessible = true
-        val _ = fullReset.invoke(host, false, false, true)
+        val _ = fullReset.invoke(host, false, false)
         assertTrue(host.outboundChatQueue.pendingMessages.value.isEmpty())
         assertAllSixTransientUiFlowsCleared(host)
         assertEquals(notice, host.lastDisconnectNotice.value)
     }
-
 
     @Test
     fun clearedLastCapturedSnapshotFallsBackSafelyToNullForBugReportAndOutfitCapture() = runBlocking(liveIoTestDispatcher()) {
