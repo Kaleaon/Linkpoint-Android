@@ -12,8 +12,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.world.ArCoreFallbackReason
 import app.linkpoint.viewer.world.CameraPassthroughUnavailableReason
+import app.linkpoint.viewer.world.PixelCopyCapturePolicy
 import app.linkpoint.viewer.world.RenderEngineBackend
-import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 
@@ -315,11 +315,11 @@ internal fun resolveSnapshotCaptureMaxLongEdgePx(
     deviceTier: DeviceTier,
     batterySaver: Boolean,
     thermalProtectionActive: Boolean,
-): Int = if (deviceTier == DeviceTier.CONSTRAINED || batterySaver || thermalProtectionActive) {
-    SnapshotCapture.MAX_CUSTOM_DIMENSION_CONSTRAINED_PX
-} else {
-    0
-}
+): Int = PixelCopyCapturePolicy.TierAwareViewport(
+    deviceTier = deviceTier,
+    batterySaverEnabled = batterySaver,
+    thermalProtectionActive = thermalProtectionActive,
+).resolveMaxLongEdgePx(srcWidth = 0, srcHeight = 0)
 
 internal fun shouldCaptureSnapshotBeforeFrame(
     colorGradingActive: Boolean,

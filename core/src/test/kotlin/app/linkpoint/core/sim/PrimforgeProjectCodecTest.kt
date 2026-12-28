@@ -4,6 +4,8 @@ import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.BuildCoordinateFrame
+import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
@@ -404,10 +406,10 @@ class PrimforgeProjectCodecTest {
             PrimforgeProjectCodec.SCENE_ENTRY to sceneJson.toByteArray(Charsets.UTF_8),
         )
 
-        // 1. Version 1 fixture automatically migrates to v3 via DEFAULT_MIGRATIONS with unknown optional fields ignored.
+        // 1. Version 1 fixture automatically migrates to v4 via DEFAULT_MIGRATIONS with unknown optional fields ignored.
         val defaultMigrated = PrimforgeProjectCodec.read(ByteArrayInputStream(zipBytes))
-        assertEquals(listOf(2, 3), defaultMigrated.appliedMigrations)
-        assertEquals(3, defaultMigrated.project.manifest.schemaVersion)
+        assertEquals(listOf(2, 3, 4), defaultMigrated.appliedMigrations)
+        assertEquals(4, defaultMigrated.project.manifest.schemaVersion)
         assertEquals("Legacy Build", defaultMigrated.project.manifest.projectName)
         assertEquals(1, defaultMigrated.project.prims.size)
         assertEquals("Legacy Pillar", defaultMigrated.project.prims[0].name)
@@ -416,6 +418,7 @@ class PrimforgeProjectCodecTest {
         assertTrue(defaultMigrated.project.prims[0].taskInventory.isEmpty())
         assertTrue(defaultMigrated.project.prims[0].faceMaterialOverrides.isEmpty())
         assertTrue(defaultMigrated.project.prims[0].faceLegacyMaterials.isEmpty())
+        assertEquals(null, defaultMigrated.project.workspaceSettings)
 
         // 2. Registered custom forward migration v1 -> v2 runs in order.
         val v1ToV2 = object : PfsSchemaMigration {
@@ -799,7 +802,7 @@ class PrimforgeProjectCodecTest {
         assertTrue(primJson.indexOf("\"0\"") < primJson.indexOf("\"2\""))
         assertEquals(prim, PrimforgeProjectCodec.decodePrimJson(primJson))
 
-        // 5. Schema v2 archive migrates cleanly to v3 with empty faceLegacyMaterials.
+        // 5. Schema v2 archive migrates cleanly to v4 with empty faceLegacyMaterials and null workspaceSettings.
         val v2Manifest = """
             {
               "schemaVersion": 2,
@@ -829,9 +832,121 @@ class PrimforgeProjectCodecTest {
             PrimforgeProjectCodec.SCENE_ENTRY to v2Scene.toByteArray(Charsets.UTF_8),
         )
         val v2Migrated = PrimforgeProjectCodec.read(ByteArrayInputStream(v2Zip))
-        assertEquals(listOf(3), v2Migrated.appliedMigrations)
-        assertEquals(3, v2Migrated.project.manifest.schemaVersion)
+        assertEquals(listOf(3, 4), v2Migrated.appliedMigrations)
+        assertEquals(4, v2Migrated.project.manifest.schemaVersion)
         assertTrue(v2Migrated.project.prims.single().faceLegacyMaterials.isEmpty())
+        assertEquals(null, v2Migrated.project.workspaceSettings)
+    }
+
+    @Test
+    fun roundTripSchemaV4WorkspaceSettingsMigratesV3AndSanitizesOutOfRangeValues() {
+        val workspace = PfsWorkspaceSettings(
+            gridSettings = BuildGridSettings(
+                frame = BuildCoordinateFrame.LOCAL,
+                snapEnabled = true,
+                gridUnitMeters = 0.25f,
+                snapToSubUnits = true,
+                rotationStepDegrees = 22.5f,
+                decimalPrecision = 4,
+                stretchBothSides = false,
+                stretchTextures = true,
+                selectOwnedOnly = true,
+                selectMovableOnly = true,
+                limitSelectDistance = false,
+                maxSelectDistanceMeters = 96.0f,
+            ),
+            targetParcelBudget = 1250,
+            copySelectionKeepTool = true,
+            copySelectionCenterCopy = false,
+            copySelectionRotateCopy = false,
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "v4-workspace", projectName = "V4 Workspace"),
+            regionName = "V4 Workspace",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1001L,
+                    name = "Bench",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                ),
+            ),
+            workspaceSettings = workspace,
+        )
+        val out = ByteArrayOutputStream()
+        val _ = PrimforgeProjectCodec.write(project, out)
+        val imported = PrimforgeProjectCodec.read(ByteArrayInputStream(out.toByteArray()))
+        assertEquals(4, imported.project.manifest.schemaVersion)
+        assertTrue(imported.appliedMigrations.isEmpty())
+        assertEquals(workspace, imported.project.workspaceSettings)
+
+        // Schema v3 archive migrates cleanly to v4 with null workspaceSettings.
+        val v3Manifest = """
+            {
+              "schemaVersion": 3,
+              "projectId": "v3-to-v4",
+              "projectName": "V3 Legacy",
+              "assetIndex": {}
+            }
+        """.trimIndent()
+        val v3Scene = """{"regionName":"V3 Legacy","prims":[]}"""
+        val v3Zip = buildZip(
+            PrimforgeProjectCodec.MANIFEST_ENTRY to v3Manifest.toByteArray(Charsets.UTF_8),
+            PrimforgeProjectCodec.SCENE_ENTRY to v3Scene.toByteArray(Charsets.UTF_8),
+        )
+        val v3Migrated = PrimforgeProjectCodec.read(ByteArrayInputStream(v3Zip))
+        assertEquals(listOf(4), v3Migrated.appliedMigrations)
+        assertEquals(4, v3Migrated.project.manifest.schemaVersion)
+        assertEquals(null, v3Migrated.project.workspaceSettings)
+
+        // Untrusted schema v4 archive with out-of-range grid settings, unknown frame, and non-positive parcel budget is sanitized.
+        val v4Manifest = """
+            {
+              "schemaVersion": 4,
+              "projectId": "v4-sanitize",
+              "projectName": "V4 Sanitize",
+              "assetIndex": {}
+            }
+        """.trimIndent()
+        val untrustedScene = """
+            {
+              "regionName": "V4 Sanitize",
+              "prims": [],
+              "workspaceSettings": {
+                "gridSettings": {
+                  "frame": "UNKNOWN_FRAME",
+                  "snapEnabled": true,
+                  "gridUnitMeters": 99.0,
+                  "snapToSubUnits": true,
+                  "rotationStepDegrees": -15.0,
+                  "decimalPrecision": 42,
+                  "maxSelectDistanceMeters": 0.1
+                },
+                "targetParcelBudget": -50,
+                "copySelectionKeepTool": true,
+                "copySelectionCenterCopy": false,
+                "copySelectionRotateCopy": true
+              }
+            }
+        """.trimIndent()
+        val untrustedZip = buildZip(
+            PrimforgeProjectCodec.MANIFEST_ENTRY to v4Manifest.toByteArray(Charsets.UTF_8),
+            PrimforgeProjectCodec.SCENE_ENTRY to untrustedScene.toByteArray(Charsets.UTF_8),
+        )
+        val sanitized = PrimforgeProjectCodec.read(ByteArrayInputStream(untrustedZip)).project.workspaceSettings!!
+        assertEquals(BuildCoordinateFrame.WORLD, sanitized.gridSettings.frame)
+        assertEquals(BuildGridSettings.MAX_GRID_UNIT_METERS, sanitized.gridSettings.gridUnitMeters, 1e-6f)
+        assertEquals(BuildGridSettings.MIN_ROTATION_STEP_DEGREES, sanitized.gridSettings.rotationStepDegrees, 1e-6f)
+        assertEquals(BuildGridSettings.MAX_DECIMAL_PRECISION, sanitized.gridSettings.decimalPrecision)
+        assertEquals(BuildGridSettings.MIN_MAX_SELECT_DISTANCE_METERS, sanitized.gridSettings.maxSelectDistanceMeters, 1e-6f)
+        assertEquals(null, sanitized.targetParcelBudget)
+        assertTrue(sanitized.copySelectionKeepTool)
+        assertFalse(sanitized.copySelectionCenterCopy)
+        assertTrue(sanitized.copySelectionRotateCopy)
     }
 
     @Test

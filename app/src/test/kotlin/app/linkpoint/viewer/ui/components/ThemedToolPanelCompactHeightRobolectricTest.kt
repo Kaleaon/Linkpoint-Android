@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -25,6 +26,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -535,5 +538,83 @@ class ThemedToolPanelCompactHeightRobolectricTest {
             "Expected ThemedToolPanel with compactBodyHeaderReserve=0.dp to stay pinned at ~156dp body height",
             unreservedUnifiedScroll,
         )
+    }
+
+    @Test
+    fun themedToolPanelEmbeddedInFloaterSuppressesHeaderAndRendersInlineStatusRow() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 400.dp, height = 320.dp)) {
+                    ThemedToolPanel(
+                        title = "Suppressed Floater Title",
+                        subtitle = "Live floater status",
+                        subtitleTestTag = "embedded_floater_subtitle",
+                        onClose = {},
+                        closeTestTag = "embedded_floater_close",
+                        headerActions = {
+                            Text(
+                                text = "PG",
+                                modifier = Modifier.testTag("embedded_floater_action_badge"),
+                            )
+                        },
+                        embeddedInFloater = true,
+                        fillHeight = true,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("embedded_floater_panel"),
+                    ) {
+                        Text(
+                            text = "Embedded floater body",
+                            modifier = Modifier.testTag("embedded_floater_body"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Suppressed Floater Title").assertDoesNotExist()
+        composeRule.onNodeWithTag("embedded_floater_close").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("tool_panel_embedded_status_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("embedded_floater_subtitle").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("embedded_floater_action_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("embedded_floater_body").assertIsDisplayed()
+    }
+
+    @Test
+    fun themedToolPanelEmbeddedInFloaterEmptyHeaderMeasuresBodyInNonFillHeightLayout() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 400.dp, height = 320.dp)) {
+                    ThemedToolPanel(
+                        title = "Suppressed Empty Header Title",
+                        subtitle = null,
+                        headerActions = null,
+                        embeddedInFloater = true,
+                        fillHeight = false,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("embedded_empty_header_panel"),
+                    ) {
+                        Text(
+                            text = "Measured body content",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(64.dp)
+                                .testTag("embedded_empty_header_body"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Suppressed Empty Header Title").assertDoesNotExist()
+        composeRule.onNodeWithTag("tool_panel_embedded_status_row").assertDoesNotExist()
+        val bodyNode = composeRule.onNodeWithTag("embedded_empty_header_body")
+        val _ = bodyNode.assertIsDisplayed()
+        val bounds = bodyNode.getUnclippedBoundsInRoot()
+        assertTrue("Expected body width > 0dp, got ${bounds.width}", bounds.width > 0.dp)
+        assertTrue("Expected body height >= 64dp, got ${bounds.height}", bounds.height >= 64.dp)
     }
 }
