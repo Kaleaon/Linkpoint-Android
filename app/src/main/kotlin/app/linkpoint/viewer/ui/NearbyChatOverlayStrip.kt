@@ -393,9 +393,9 @@ internal fun NearbyChatOverlayStrip(
                         Modifier.cyberpunkCornerTicks(
                             color = resolveWorldChatBarCyberpunkTickColor(
                                 colorScheme = cs,
-                                surfaceBackground = look.panelSurface,
+                                surfaceBackground = pillContainerColor,
                                 inputFocused = false,
-                                highContrast = look.highContrast,
+                                highContrast = highContrast || look.highContrast,
                             ),
                             cutSize = 5.dp,
                             armLength = 6.dp,

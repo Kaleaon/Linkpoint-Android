@@ -894,6 +894,19 @@ class RlvaEngine(
             !store.hasRestrictionKey("showhovertextall") &&
             !store.hasRestrictionKey("showhovertext")
     }
+
+    /**
+     * True if `llSetText` hovertext for [objectId] may be displayed.
+     * Checks the global world or HUD gate first, then rejects per-object
+     * `@showhovertext:<uuid>=n` locks.
+     */
+    fun canShowHoverTextForObject(objectId: UUID?, isHud: Boolean = false): Boolean {
+        if (!enabled || store.isRestrictionsEmpty()) return true
+        val globalAllowed = if (isHud) canShowHoverTextHud() else canShowHoverTextWorld()
+        if (!globalAllowed) return false
+        if (objectId == null) return true
+        return !isRestricted("showhovertext", objectId.toString())
+    }
     fun canSetEnvironment(): Boolean = !isRestricted("setenv")
     fun canUnlockCamera(): Boolean = !isRestricted("camunlock") && !isRestricted("setcam_unlock") && !isRestricted("setcam")
     fun isSetCamRestricted(): Boolean = isRestricted("setcam")
@@ -1046,49 +1059,62 @@ class RlvaEngine(
             )
         )
 
-    /**
-     * Target classification scope for RLVa object edit checks (`@editworld` vs `@editattach`).
-     */
+    /** Target classification for scoped RLVa edit evaluation (`@editworld` vs `@editattach`). */
     enum class EditScope(internal val behaviour: String) {
         WORLD("editworld"),
         ATTACHMENT("editattach"),
     }
 
     /** True if global object editing is permitted (`@edit=n`, `@edit_sec=n`, and `@interact=n` inactive). */
-    fun canEdit(): Boolean = canEditScoped(emptyList(), scopeBehaviour = null)
+    fun canEdit(): Boolean = canEditScoped(scopeBehaviour = null, targetIds = emptyList())
 
     /**
      * True if the user may edit an in-world (non-attachment) object identified by [objectId].
      * Enforces `@interact=n`, `@editobj:<uuid>=n`, `@edit` / `@edit_sec`, and `@editworld`,
      * honoring explicit `@edit:<uuid>=add` and `@editworld:<uuid>=add` exceptions.
      */
-    fun canEditWorld(objectId: UUID? = null): Boolean = canEditScoped(objectId?.let(::listOf).orEmpty(), EditScope.WORLD.behaviour)
+    fun canEditWorld(objectId: UUID? = null): Boolean = canEditTarget(
+        scope = EditScope.WORLD,
+        targetIds = objectId?.let(::listOf) ?: emptyList(),
+    )
 
     /**
      * True if the user may edit a worn attachment identified by [objectId].
      * Enforces `@interact=n`, `@editobj:<uuid>=n`, `@edit` / `@edit_sec`, and `@editattach`,
      * honoring explicit `@edit:<uuid>=add` and `@editattach:<uuid>=add` exceptions.
      */
-    fun canEditAttach(objectId: UUID? = null): Boolean = canEditScoped(objectId?.let(::listOf).orEmpty(), EditScope.ATTACHMENT.behaviour)
+    fun canEditAttach(objectId: UUID? = null): Boolean = canEditTarget(
+        scope = EditScope.ATTACHMENT,
+        targetIds = objectId?.let(::listOf) ?: emptyList(),
+    )
 
     /**
-     * True if the user may edit a target identified by one or more candidate UUIDs ([targetIds],
-     * such as explicit object UUID, child prim UUID, and linkset/attachment root UUID) within
-     * [scope].
+     * True if the user may edit a target identified by one or more candidate UUIDs in [targetIds]
+     * (such as an explicit object UUID, child prim UUID, and linkset/attachment root UUID) under
+     * the given [scope].
      *
      * Enforces `@interact=n`, per-object `@editobj:<uuid>=n` across every candidate UUID,
-     * `@edit` / `@edit_sec` (with `@edit:<uuid>=add` exceptions and `@permissive=n` per-object
-     * ownership), and the scoped `@editworld` / `@editattach` restriction (with matching
-     * `<scope>:<uuid>=add` exceptions).
+     * `@edit` / `@edit_sec`, and the scoped behaviour (`@editworld` or `@editattach`), honoring
+     * `@permissive=n` per-object exception ownership across all candidate UUIDs in one pass.
      */
     fun canEditTarget(
         scope: EditScope,
         targetIds: Collection<UUID>,
-    ): Boolean = canEditScoped(targetIds, scope.behaviour)
+    ): Boolean = canEditScoped(scopeBehaviour = scope.behaviour, targetIds = targetIds)
+
+    /**
+     * True if the user may edit the object identified by [objectId].
+     * Enforces `@interact=n`, per-object `@editobj:<uuid>=n`, and `@edit` / `@edit_sec`, honoring
+     * explicit `@edit:<uuid>=add` exceptions.
+     */
+    fun canEditObject(objectId: UUID? = null): Boolean = canEditScoped(
+        scopeBehaviour = null,
+        targetIds = objectId?.let(::listOf) ?: emptyList(),
+    )
 
     private fun canEditScoped(
-        targetIds: Collection<UUID>,
         scopeBehaviour: String?,
+        targetIds: Collection<UUID>,
     ): Boolean {
         if (!enabled) return true
         if (!canInteract()) return false
@@ -1111,13 +1137,6 @@ class RlvaEngine(
         if (scopeBehaviour != null && !store.canPerformExceptable(scopeBehaviour, targetKeys)) return false
         return true
     }
-
-    /**
-     * True if the user may edit the object identified by [objectId].
-     * Enforces `@interact=n`, per-object `@editobj:<uuid>=n`, and `@edit` / `@edit_sec`, honoring
-     * explicit `@edit:<uuid>=add` exceptions.
-     */
-    fun canEditObject(objectId: UUID? = null): Boolean = canEditScoped(objectId?.let(::listOf).orEmpty(), scopeBehaviour = null)
 
     /** True if [objectId] holds a bare `@detach=n` self-lock while RLVa is enabled. */
     fun isObjectDetachLocked(objectId: UUID): Boolean = enabled && store.hasRestrictionKeyForObject(objectId, "detach")

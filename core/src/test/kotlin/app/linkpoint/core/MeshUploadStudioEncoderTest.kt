@@ -806,6 +806,65 @@ class MeshUploadStudioEncoderTest {
         assertEquals(-1, (face1["image"] as Number).toInt())
     }
 
+    @Test
+    fun parseGltfFlipsTopLeftTexcoord0ToSecondLifeBottomLeftUvs() {
+        val binBuf = ByteBuffer.allocate(36 + 24 + 8).order(ByteOrder.LITTLE_ENDIAN)
+        // 3 positions (36 bytes)
+        binBuf.putFloat(0f)
+        binBuf.putFloat(0f)
+        binBuf.putFloat(0f)
+        binBuf.putFloat(1f)
+        binBuf.putFloat(0f)
+        binBuf.putFloat(0f)
+        binBuf.putFloat(0f)
+        binBuf.putFloat(1f)
+        binBuf.putFloat(0f)
+        // 3 top-left glTF UVs (24 bytes): (0.25, 0.2), (0.75, 0.6), (0.5, 0.9)
+        binBuf.putFloat(0.25f)
+        binBuf.putFloat(0.2f)
+        binBuf.putFloat(0.75f)
+        binBuf.putFloat(0.6f)
+        binBuf.putFloat(0.5f)
+        binBuf.putFloat(0.9f)
+        // 3 U16 indices (6 bytes) + 2 bytes padding
+        binBuf.putShort(0)
+        binBuf.putShort(1)
+        binBuf.putShort(2)
+        binBuf.putShort(0)
+        val binBytes = binBuf.array()
+        val dataUri = "data:application/octet-stream;base64,${Base64.Default.encode(binBytes)}"
+        val gltfJson = """{
+          "asset": {"version": "2.0"},
+          "buffers": [{"uri": "$dataUri", "byteLength": ${binBytes.size}}],
+          "bufferViews": [
+            {"buffer": 0, "byteOffset": 0, "byteLength": 36},
+            {"buffer": 0, "byteOffset": 36, "byteLength": 24},
+            {"buffer": 0, "byteOffset": 60, "byteLength": 6}
+          ],
+          "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
+            {"bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC2"},
+            {"bufferView": 2, "componentType": 5123, "count": 3, "type": "SCALAR"}
+          ],
+          "meshes": [{
+            "name": "UvQuad",
+            "primitives": [{"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "indices": 2}]
+          }],
+          "nodes": [{"mesh": 0}],
+          "scenes": [{"nodes": [0]}],
+          "scene": 0
+        }""".toByteArray(Charsets.UTF_8)
+
+        val parsed = MeshUploadEncoder.parseModel(gltfJson, "uv_quad.gltf")
+        val uvs = parsed.submeshes[0].uvs
+        assertEquals(0.25f, uvs[0], 1e-5f)
+        assertEquals(0.8f, uvs[1], 1e-5f)
+        assertEquals(0.75f, uvs[2], 1e-5f)
+        assertEquals(0.4f, uvs[3], 1e-5f)
+        assertEquals(0.5f, uvs[4], 1e-5f)
+        assertEquals(0.1f, uvs[5], 1e-5f)
+    }
+
     /** Real JPEG 2000 codestream texture; buildAssetResources rejects non-.j2c bytes. */
     private fun j2cTexture(seed: Byte): ByteArray = J2kEncoder.encode(
         width = 4,

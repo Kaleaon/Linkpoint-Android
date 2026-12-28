@@ -251,6 +251,34 @@ class RlvaSecurityEvaluatorTest {
         assertTrue(rlva.canShowNearby())
         assertTrue(rlva.canAcceptTeleportRequest(target))
         assertFalse(rlva.shouldAutoAcceptTeleportRequest(target))
+        assertTrue(rlva.canEditTarget(RlvaEngine.EditScope.WORLD, listOf(target)))
+        assertTrue(rlva.canEditTarget(RlvaEngine.EditScope.ATTACHMENT, listOf(target)))
+    }
+
+    @Test
+    fun canEditTargetEnforcesEditSecPermissiveSplitTargetsAndEditObj() {
+        val rlva = enabledEngine()
+        val controllerA = UUID.randomUUID()
+        val controllerB = UUID.randomUUID()
+        val rootId = UUID.randomUUID()
+        val childId = UUID.randomUUID()
+
+        val _ = rlva.processCommand(controllerA, "CollarA", "@edit_sec=n,edit:$rootId=add")
+        val _ = rlva.processCommand(controllerB, "CollarB", "@edit_sec=n,edit:$childId=add")
+
+        assertFalse(rlva.canEditTarget(RlvaEngine.EditScope.WORLD, listOf(rootId)))
+        assertFalse(rlva.canEditTarget(RlvaEngine.EditScope.WORLD, listOf(childId)))
+        assertTrue(rlva.canEditTarget(RlvaEngine.EditScope.WORLD, listOf(childId, rootId)))
+        assertTrue(rlva.canEditTarget(RlvaEngine.EditScope.ATTACHMENT, listOf(childId, rootId)))
+
+        // @editattach=n restricts ATTACHMENT scope while leaving WORLD scope open.
+        val _ = rlva.processCommand(controllerA, "CollarA", "@editattach=n")
+        assertTrue(rlva.canEditTarget(RlvaEngine.EditScope.WORLD, listOf(childId, rootId)))
+        assertFalse(rlva.canEditTarget(RlvaEngine.EditScope.ATTACHMENT, listOf(childId, rootId)))
+
+        // @editobj:<uuid>=n overrides any matching candidate UUID.
+        val _ = rlva.processCommand(controllerB, "CollarB", "@editobj:$rootId=n")
+        assertFalse(rlva.canEditTarget(RlvaEngine.EditScope.WORLD, listOf(childId, rootId)))
     }
 
     @Test

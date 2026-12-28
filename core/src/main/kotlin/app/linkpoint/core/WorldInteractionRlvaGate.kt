@@ -204,7 +204,11 @@ internal class WorldInteractionRlvaGate(
                 }
             }
         }
-        return if (rlva.canEditTarget(editScope, candidateIds)) Decision.Allowed else BLOCKED_EDIT_DECISION
+        return if (rlva.canEditTarget(editScope, candidateIds)) {
+            Decision.Allowed
+        } else {
+            BLOCKED_EDIT_DECISION
+        }
     }
 
     /**
