@@ -3,7 +3,7 @@
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 6,
   "sourceCommit": "fa4bf860a6d52a8bf7333f650afa2c3e781cad33",
-  "contentHash": "sha256:68bd3d1f4a51819db128f7e3fb4d02053d9dbc0890a68839c3db1e5eea0e2302",
+  "contentHash": "sha256:2750743d1476beb15648b71854e5edcf7d551e86261c80c2832fe98abe9e5c04",
   "desktopAdaptation": {
     "windowChrome": {
       "titleBarHeightDp": 26,
@@ -8591,11 +8591,11 @@
       },
       "desktopAdaptation": {
         "windowChrome": {
-          "titleBarHeightDp": 28,
-          "headerStyle": "STANDARD",
+          "titleBarHeightDp": 26,
+          "headerStyle": "GLASS",
           "cornerStyle": "ROUNDED",
-          "panelRadiusDp": 10,
-          "controlRadiusDp": 8,
+          "panelRadiusDp": 16,
+          "controlRadiusDp": 12,
           "borderWidthDp": 1,
           "shadow": {
             "enabled": true,
@@ -8609,8 +8609,8 @@
           "heightDp": 28,
           "fontSizeSp": 11,
           "letterSpacingEm": 0.06,
-          "textTransform": "UPPERCASE",
-          "dropdownRadiusDp": 10,
+          "textTransform": "NONE",
+          "dropdownRadiusDp": 12,
           "dropdownShadow": {
             "enabled": true,
             "offsetXDp": 0,
@@ -8621,13 +8621,13 @@
         },
         "taskbar": {
           "heightDp": 40,
-          "buttonRadiusDp": 8,
+          "buttonRadiusDp": 12,
           "dockAlignment": "LEFT",
-          "quickChatBorderRadiusDp": 8
+          "quickChatBorderRadiusDp": 12
         },
         "cameraHud": {
-          "panelRadiusDp": 10,
-          "buttonRadiusDp": 8,
+          "panelRadiusDp": 16,
+          "buttonRadiusDp": 10,
           "shadow": {
             "enabled": true,
             "offsetXDp": 0,
