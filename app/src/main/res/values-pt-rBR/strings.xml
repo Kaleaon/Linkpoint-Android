@@ -167,6 +167,7 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">Trocar</string>
     <string name="contact_sheet_swap_pick_prompt">Toque em outro quadro para trocar com %1$s</string>
+    <string name="contact_sheet_swap_source_state">Selecionado para trocar</string>
     <string name="contact_sheet_switch_angle_labels">Rótulos de ângulo</string>
     <string name="contact_sheet_switch_postcard_footer">Rodapé de cartão-postal</string>
     <string name="contact_sheet_switch_transparent_cutout">Recorte transparente</string>

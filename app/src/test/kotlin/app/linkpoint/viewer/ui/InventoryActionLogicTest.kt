@@ -4349,6 +4349,226 @@ class InventoryActionLogicTest {
     }
 
     @Test
+    fun resolveRevealTargetByIdSupportsDirectFolderAndDirectBrokenLinkReveals() {
+        val rootId = UUID.randomUUID()
+        val libraryRootId = UUID.randomUUID()
+        val libraryClothingId = UUID.randomUUID()
+        val clothingId = UUID.randomUUID()
+        val bloatFolderId = UUID.randomUUID()
+        val outfitFolderId = UUID.randomUUID()
+        val unloadedFolderId = UUID.randomUUID()
+        val missingFolderId = UUID.randomUUID()
+        val missingAssetId = UUID.randomUUID()
+
+        val folders = mapOf(
+            rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            libraryRootId to InventoryFolder(libraryRootId, null, "Library", 8, 1),
+            libraryClothingId to InventoryFolder(libraryClothingId, libraryRootId, "Library Clothing", 5, 1),
+            clothingId to InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+            bloatFolderId to InventoryFolder(bloatFolderId, clothingId, "Bloated Props", -1, 1),
+            outfitFolderId to InventoryFolder(outfitFolderId, rootId, "Broken Outfit", 47, 1),
+            unloadedFolderId to InventoryFolder(unloadedFolderId, rootId, "Unloaded", -1, 1),
+        )
+        val brokenItemLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = outfitFolderId,
+            name = "Broken Jacket Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = missingAssetId,
+        )
+        val brokenFolderLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = outfitFolderId,
+            name = "Broken Folder Link",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 0,
+            description = "",
+            assetId = missingFolderId,
+        )
+
+        val partialState = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = mapOf(outfitFolderId to listOf(brokenItemLink, brokenFolderLink)),
+            loaded = folders.keys - unloadedFolderId,
+        )
+        val fullyLoadedState = partialState.copy(loaded = folders.keys)
+
+        // Direct folder reveal navigates to the folder's parent so InventoryScreen scrolls to & highlights the folder.
+        assertEquals(
+            FindOriginalResolution.Resolved(
+                targetId = bloatFolderId,
+                isFolder = true,
+                isLibrary = false,
+                navigationPath = listOf(clothingId),
+            ),
+            InventoryActionLogic.resolveRevealTargetById(
+                state = fullyLoadedState,
+                itemId = bloatFolderId,
+                isFolder = true,
+                followLinks = false,
+            ),
+        )
+        // Library folder reveal sets isLibrary = true.
+        assertEquals(
+            FindOriginalResolution.Resolved(
+                targetId = libraryClothingId,
+                isFolder = true,
+                isLibrary = true,
+                navigationPath = emptyList(),
+            ),
+            InventoryActionLogic.resolveRevealTargetById(
+                state = fullyLoadedState,
+                itemId = libraryClothingId,
+                isFolder = true,
+                followLinks = false,
+            ),
+        )
+        // Missing folder returns NotYetLoaded before crawl completion and Broken after crawl completion.
+        assertEquals(
+            FindOriginalResolution.NotYetLoaded(targetId = missingFolderId, isFolder = true),
+            InventoryActionLogic.resolveRevealTargetById(
+                state = partialState,
+                itemId = missingFolderId,
+                isFolder = true,
+                followLinks = false,
+            ),
+        )
+        assertEquals(
+            FindOriginalResolution.Broken(targetId = missingFolderId, isFolder = true),
+            InventoryActionLogic.resolveRevealTargetById(
+                state = fullyLoadedState,
+                itemId = missingFolderId,
+                isFolder = true,
+                followLinks = false,
+            ),
+        )
+        // ZERO_UUID folder returns Broken with isFolder = true.
+        assertEquals(
+            FindOriginalResolution.Broken(targetId = UUID(0L, 0L), isFolder = true),
+            InventoryActionLogic.resolveRevealTargetById(
+                state = fullyLoadedState,
+                itemId = UUID(0L, 0L),
+                isFolder = true,
+                followLinks = false,
+            ),
+        )
+
+        // Direct item reveal (followLinks = false) highlights broken links in their parent folder instead of reporting Broken.
+        assertEquals(
+            FindOriginalResolution.Resolved(
+                targetId = brokenItemLink.id,
+                isFolder = false,
+                isLibrary = false,
+                navigationPath = listOf(outfitFolderId),
+            ),
+            InventoryActionLogic.resolveRevealTargetById(
+                state = fullyLoadedState,
+                itemId = brokenItemLink.id,
+                isFolder = false,
+                followLinks = false,
+            ),
+        )
+        assertEquals(
+            FindOriginalResolution.Resolved(
+                targetId = brokenFolderLink.id,
+                isFolder = false,
+                isLibrary = false,
+                navigationPath = listOf(outfitFolderId),
+            ),
+            InventoryActionLogic.resolveRevealTargetById(
+                state = fullyLoadedState,
+                itemId = brokenFolderLink.id,
+                isFolder = false,
+                followLinks = false,
+            ),
+        )
+        // Default followLinks = true preserves link-following behavior and reports Broken for broken links.
+        assertEquals(
+            FindOriginalResolution.Broken(targetId = missingAssetId, isFolder = false),
+            InventoryActionLogic.resolveRevealTargetById(
+                state = fullyLoadedState,
+                itemId = brokenItemLink.id,
+            ),
+        )
+    }
+
+    @Test
+    fun buildHygieneTrashedEntrySnapshotsAndUndoCommandFilterFailures() {
+        val rootId = UUID.randomUUID()
+        val folderAId = UUID.randomUUID()
+        val folderBId = UUID.randomUUID()
+        val itemA = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderAId,
+            name = "Dup Shirt",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 5,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val itemB = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderAId,
+            name = "Failed Shirt",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 5,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                folderAId to InventoryFolder(folderAId, rootId, "Folder A", -1, 1),
+                folderBId to InventoryFolder(folderBId, rootId, "Empty B", -1, 1),
+            ),
+            items = mapOf(folderAId to listOf(itemA, itemB)),
+            loaded = setOf(rootId, folderAId, folderBId),
+        )
+
+        val snapshots = buildHygieneTrashedEntrySnapshots(
+            state = state,
+            folderIds = listOf(rootId, folderBId, UUID.randomUUID()),
+            itemIds = listOf(itemA.id, itemB.id, UUID.randomUUID()),
+        )
+        assertEquals(
+            listOf(
+                InventoryUndoCommand.TrashedEntry(folderBId, isFolder = true, name = "Empty B", previousParentId = rootId),
+                InventoryUndoCommand.TrashedEntry(itemA.id, isFolder = false, name = "Dup Shirt", previousParentId = folderAId),
+                InventoryUndoCommand.TrashedEntry(itemB.id, isFolder = false, name = "Failed Shirt", previousParentId = folderAId),
+            ),
+            snapshots,
+        )
+
+        val partialResult = app.linkpoint.core.model.BulkInventoryResult(
+            succeeded = 2,
+            failed = 1,
+            failedIds = setOf(itemB.id),
+        )
+        val partialUndo = buildHygieneTrashUndoCommand(snapshots, partialResult)
+        assertEquals(
+            InventoryUndoCommand.Trash(
+                listOf(
+                    InventoryUndoCommand.TrashedEntry(folderBId, isFolder = true, name = "Empty B", previousParentId = rootId),
+                    InventoryUndoCommand.TrashedEntry(itemA.id, isFolder = false, name = "Dup Shirt", previousParentId = folderAId),
+                ),
+            ),
+            partialUndo,
+        )
+
+        val allFailedResult = app.linkpoint.core.model.BulkInventoryResult(
+            succeeded = 0,
+            failed = 3,
+            failedIds = setOf(folderBId, itemA.id, itemB.id),
+        )
+        assertEquals(null, buildHygieneTrashUndoCommand(snapshots, allFailedResult))
+    }
+
+    @Test
     fun chipFilterSelectionActiveFilterCountTracksCategoryExtraTypesPermissionsAndTrash() {
         val empty = InventoryChipFilterSelection()
         assertEquals(0, empty.activeFilterCount)

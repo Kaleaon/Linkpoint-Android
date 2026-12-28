@@ -159,6 +159,7 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">交换</string>
     <string name="contact_sheet_swap_pick_prompt">点击另一格以与 %1$s 交换位置</string>
+    <string name="contact_sheet_swap_source_state">已选择用于交换</string>
     <string name="contact_sheet_switch_angle_labels">角度标签</string>
     <string name="contact_sheet_switch_postcard_footer">明信片页脚</string>
     <string name="contact_sheet_switch_transparent_cutout">透明抠图</string>

@@ -139,7 +139,11 @@ internal fun WorldRenderer.cpuFacesForPick(o: SimObject, distance: Float): List<
 
 internal fun WorldRenderer.update(dt: Float, now: Long) = sceneSyncDelegate.update(dt, now)
 
-internal fun WorldRenderer.syncObjects(now: Long, dt: Float = 0f) = sceneSyncDelegate.syncObjects(now, dt)
+internal fun WorldRenderer.syncObjects(
+    now: Long,
+    dt: Float = 0f,
+    preUploadedTextures: Set<UUID> = emptySet(),
+) = sceneSyncDelegate.syncObjects(now, dt, preUploadedTextures)
 
 internal fun WorldRenderer.syncWaterPrims(nowMs: Long) = sceneSyncDelegate.syncWaterPrims(nowMs)
 
