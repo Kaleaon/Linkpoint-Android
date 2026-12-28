@@ -4,11 +4,23 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Pure, JVM-testable visibility guard for [WorldSideToolbarDockRails].
+ * Resolved height, width, and edge padding bounds for [WorldHudSideToolbarDockRail] inside a
+ * hinge-safe [WorldHudToolbarDockSlot].
+ */
+data class WorldSideToolbarDockRailBounds(
+    val maxRailHeightDp: Dp,
+    val maxRailWidthDp: Dp,
+    val bottomPaddingDp: Dp,
+    val rightEndPaddingDp: Dp,
+)
+
+/**
+ * Pure, JVM-testable visibility guard for `WorldSideToolbarDockRails`.
  *
- * Suppresses side dock rails during zen mode, active world-pick inspection, one-handed HUD mode,
- * 2D HUD layout editing, AR camera passthrough, modal/sheet overlays, or active docked viewport
- * tool hosts so rails never float above or intercept drags over active overlays.
+ * Suppresses side toolbar dock rails whenever Zen mode, an active object pick, one-handed HUD
+ * mode, 2D HUD layout editing, AR camera passthrough, any modal/blocking overlay, or a docked
+ * viewport tool/camera host is active so scrollable side rails never cover overlays or intercept
+ * edge drags.
  */
 fun shouldShowWorldSideToolbarDockRails(
     zenMode: Boolean,
@@ -27,15 +39,16 @@ fun shouldShowWorldSideToolbarDockRails(
     !dockedViewportHostActive
 
 /**
- * Resolved height, width, and edge padding bounds for [WorldHudSideToolbarDockRail] inside a
- * hinge-safe [WorldHudToolbarDockSlot].
+ * Pure, JVM-testable resolver combining standard HUD bottom clearance, extra HUD bottom inset, and
+ * any unconsumed IME bottom inset so side toolbar rails stay above the soft keyboard on flat and
+ * book postures.
  */
-data class WorldSideToolbarDockRailBounds(
-    val maxRailHeightDp: Dp,
-    val maxRailWidthDp: Dp,
-    val bottomPaddingDp: Dp,
-    val rightEndPaddingDp: Dp,
-)
+fun computeWorldSideToolbarDockRailBottomClearanceDp(
+    hudBottomClearanceDp: Dp,
+    extraHudPadBottomDp: Dp,
+    unconsumedHudImeBottomInsetDp: Dp,
+): Dp = maxOf(hudBottomClearanceDp.coerceAtLeast(0.dp), extraHudPadBottomDp.coerceAtLeast(0.dp)) +
+    unconsumedHudImeBottomInsetDp.coerceAtLeast(0.dp)
 
 /**
  * Pure, JVM-testable resolver computing side toolbar rail bounds from active pane metrics across

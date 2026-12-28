@@ -879,7 +879,7 @@ internal fun BalanceAndPaymentsDialogContent(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
+                .adaptiveSheetListHeight(columnScope = this, phoneMaxHeight = 320.dp)
                 .testTag("balance_dialog_notices_list"),
             verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
         ) {

@@ -191,7 +191,7 @@ class WorldHudPaneFramingLayoutTest {
     }
 
     @Test
-    fun shouldShowWorldSideToolbarDockRailsSuppressesOnOverlaysArPassthroughAndDockedHost() {
+    fun shouldShowWorldSideToolbarDockRailsSuppressesOnOverlaysArAndModes() {
         assertTrue(
             "Side toolbar rails must remain visible when no suppression state is active",
             shouldShowWorldSideToolbarDockRails(
@@ -291,12 +291,22 @@ class WorldHudPaneFramingLayoutTest {
     }
 
     @Test
-    fun sideToolbarDockRailBoundsReserveImeClearanceOn640x360Landscape() {
-        val baseBottomClearance = 84.dp
-        val moderateImeClearance = 96.dp
-        val heavyImeClearance = 220.dp
+    fun sideToolbarDockRailBoundsReserveImeClearanceAndClampFloorOn640x360Landscape() {
+        val baseBottomClearance = computeWorldSideToolbarDockRailBottomClearanceDp(
+            hudBottomClearanceDp = 88.dp,
+            extraHudPadBottomDp = 12.dp,
+            unconsumedHudImeBottomInsetDp = 0.dp,
+        )
+        assertEquals(88.dp, baseBottomClearance)
 
-        val withoutIme = computeWorldSideToolbarDockRailBounds(
+        val imeBottomClearance = computeWorldSideToolbarDockRailBottomClearanceDp(
+            hudBottomClearanceDp = 88.dp,
+            extraHudPadBottomDp = 12.dp,
+            unconsumedHudImeBottomInsetDp = 140.dp,
+        )
+        assertEquals(228.dp, imeBottomClearance)
+
+        val baselineBounds = computeWorldSideToolbarDockRailBounds(
             viewportWidthDp = 640.dp,
             viewportHeightDp = 360.dp,
             paneWidthDp = 640.dp,
@@ -308,7 +318,10 @@ class WorldHudPaneFramingLayoutTest {
             edgePaddingDp = 12.dp,
             trailingDrawerClearanceDp = 0.dp,
         )
-        val withModerateIme = computeWorldSideToolbarDockRailBounds(
+        assertEquals(208.dp, baselineBounds.maxRailHeightDp)
+        assertEquals(88.dp, baselineBounds.bottomPaddingDp)
+
+        val imeBounds = computeWorldSideToolbarDockRailBounds(
             viewportWidthDp = 640.dp,
             viewportHeightDp = 360.dp,
             paneWidthDp = 640.dp,
@@ -316,34 +329,52 @@ class WorldHudPaneFramingLayoutTest {
             isConstrained = false,
             postureKind = DevicePostureKind.FLAT,
             topClearanceDp = 64.dp,
-            bottomClearanceDp = baseBottomClearance + moderateImeClearance,
+            bottomClearanceDp = imeBottomClearance,
             edgePaddingDp = 12.dp,
             trailingDrawerClearanceDp = 0.dp,
         )
-        val withHeavyIme = computeWorldSideToolbarDockRailBounds(
-            viewportWidthDp = 640.dp,
-            viewportHeightDp = 360.dp,
-            paneWidthDp = 640.dp,
-            paneHeightDp = 360.dp,
-            isConstrained = false,
-            postureKind = DevicePostureKind.FLAT,
-            topClearanceDp = 64.dp,
-            bottomClearanceDp = baseBottomClearance + heavyImeClearance,
-            edgePaddingDp = 12.dp,
-            trailingDrawerClearanceDp = 0.dp,
-        )
-
-        assertEquals(212.dp, withoutIme.maxRailHeightDp)
-        assertEquals(baseBottomClearance, withoutIme.bottomPaddingDp)
-
-        assertEquals(116.dp, withModerateIme.maxRailHeightDp)
-        assertEquals(baseBottomClearance + moderateImeClearance, withModerateIme.bottomPaddingDp)
+        assertEquals(68.dp, imeBounds.maxRailHeightDp)
+        assertEquals(228.dp, imeBounds.bottomPaddingDp)
         assertTrue(
-            "Moderate IME clearance must shrink rail height below non-IME height",
-            withModerateIme.maxRailHeightDp < withoutIme.maxRailHeightDp,
+            "IME clearance must shrink maxRailHeightDp (${imeBounds.maxRailHeightDp}) below baseline (${baselineBounds.maxRailHeightDp})",
+            imeBounds.maxRailHeightDp < baselineBounds.maxRailHeightDp,
         )
 
-        assertEquals(HUD_MIN_TOUCH_TARGET, withHeavyIme.maxRailHeightDp)
-        assertEquals(baseBottomClearance + heavyImeClearance, withHeavyIme.bottomPaddingDp)
+        // When top + bottom + IME clearance reaches or exceeds 312.dp on 360.dp landscape, height clamps to 48.dp.
+        val crampedImeClearance = computeWorldSideToolbarDockRailBottomClearanceDp(
+            hudBottomClearanceDp = 88.dp,
+            extraHudPadBottomDp = 0.dp,
+            unconsumedHudImeBottomInsetDp = 180.dp,
+        )
+        val clampedBounds = computeWorldSideToolbarDockRailBounds(
+            viewportWidthDp = 640.dp,
+            viewportHeightDp = 360.dp,
+            paneWidthDp = 640.dp,
+            paneHeightDp = 360.dp,
+            isConstrained = false,
+            postureKind = DevicePostureKind.FLAT,
+            topClearanceDp = 64.dp,
+            bottomClearanceDp = crampedImeClearance,
+            edgePaddingDp = 12.dp,
+            trailingDrawerClearanceDp = 0.dp,
+        )
+        assertEquals(HUD_MIN_TOUCH_TARGET, clampedBounds.maxRailHeightDp)
+        assertEquals(268.dp, clampedBounds.bottomPaddingDp)
+
+        // TABLETOP upper-pane rails still ignore lower-pane IME bottomClearanceDp.
+        val tabletopBounds = computeWorldSideToolbarDockRailBounds(
+            viewportWidthDp = 720.dp,
+            viewportHeightDp = 900.dp,
+            paneWidthDp = 720.dp,
+            paneHeightDp = 440.dp,
+            isConstrained = true,
+            postureKind = DevicePostureKind.TABLETOP,
+            topClearanceDp = 64.dp,
+            bottomClearanceDp = crampedImeClearance,
+            edgePaddingDp = 12.dp,
+            trailingDrawerClearanceDp = 0.dp,
+        )
+        assertEquals(HUD_SLOT_VERTICAL_GUTTER, tabletopBounds.bottomPaddingDp)
+        assertEquals(440.dp - 64.dp - HUD_SLOT_VERTICAL_GUTTER, tabletopBounds.maxRailHeightDp)
     }
 }

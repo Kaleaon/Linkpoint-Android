@@ -308,10 +308,11 @@ private fun WorldScreenState.WorldSideToolbarDockRails(
     }
     val edgePadding = LocalLinkpointDensity.current.screenPadding + base.extraHudPadH
     val topClearance = hudTopClearance + base.extraHudPadTop
-    val bottomClearance = maxOf(
-        base.hudBottomClearance,
-        base.extraHudPadBottom,
-    ) + base.unconsumedHudImeBottomInsetDp.coerceAtLeast(0.dp)
+    val bottomClearance = computeWorldSideToolbarDockRailBottomClearanceDp(
+        hudBottomClearanceDp = base.hudBottomClearance,
+        extraHudPadBottomDp = base.extraHudPadBottom,
+        unconsumedHudImeBottomInsetDp = base.unconsumedHudImeBottomInsetDp,
+    )
 
     if (leftButtons.isNotEmpty()) {
         WorldHudToolbarDockSlot(

@@ -511,6 +511,40 @@ class PostUnpackTriageLogicTest {
     }
 
     @Test
+    fun bulkFailureDetailsAreRedactedAndOnlySuccessfulTrashIsUndoable() = runTest {
+        val moved = item("Store LM", 3)
+        val failed = item("Private note", 7)
+        val inv = sampleInventory(unpackedItems = listOf(moved, failed))
+        val executor = object : StatefulUndoExecutor(inv) {
+            override suspend fun trashBulk(folderIds: List<UUID>, itemIds: List<UUID>): BulkInventoryResult {
+                trashItem(moved.id)
+                return BulkInventoryResult(
+                    succeeded = 1,
+                    failed = 1,
+                    failedIds = setOf(failed.id),
+                    errors = listOf("private-path-identifier"),
+                )
+            }
+        }
+        val coordinator = InventoryUndoCoordinator()
+        val result = PostUnpackTriageLogic.executePostUnpackTriageBatch(
+            inv = inv,
+            folderId = unpackedFolderId,
+            destinationFolderId = null,
+            trashItemIds = listOf(moved.id, failed.id),
+            executor = executor,
+            undoCoordinator = coordinator,
+        )
+        assertTrue(result.failureDetails.isEmpty())
+        assertEquals(1, result.trashedCount)
+        assertEquals(1, result.failedCount)
+        val command = result.recordedUndoCommand as InventoryUndoCommand.Trash
+        assertEquals(listOf(moved.id), command.entries.map { it.id })
+        assertEquals(trashId, executor.currentInventory().findItem(moved.id)?.parentId)
+        assertEquals(unpackedFolderId, executor.currentInventory().findItem(failed.id)?.parentId)
+    }
+
+    @Test
     fun executePostUnpackTriageBatchCatchesSingleItemTrashErrorAndStillMovesFolder() = runTest {
         val landmark = item("Store LM", 3, canCopy = true)
         val inv = sampleInventory(unpackedItems = listOf(landmark))
