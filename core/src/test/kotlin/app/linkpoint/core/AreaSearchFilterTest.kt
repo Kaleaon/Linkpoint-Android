@@ -717,4 +717,73 @@ class AreaSearchFilterTest {
         assertEquals(0f, avatarItem.bearingDegrees, 0.5f)
         assertEquals(-2f, avatarItem.altitudeDeltaMeters, 0.01f)
     }
+
+    @Test
+    fun searchRedactsBlockedHoverTextFromFilterFallbackNameHaystackAndResults() {
+        val scene = SceneStore()
+        val blockedId = UUID(40L, 1L)
+        val allowedId = UUID(40L, 2L)
+
+        scene.putForTest(
+            SimObject(
+                localId = 201L,
+                fullId = blockedId,
+                pcode = PCode.PRIM,
+                position = Vec3(130f, 128f, 30f),
+                text = "Secret Riddle Hint",
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 202L,
+                fullId = allowedId,
+                pcode = PCode.PRIM,
+                position = Vec3(132f, 128f, 30f),
+                text = "Public Welcome Sign",
+            ),
+        )
+
+        val canShow: (UUID?) -> Boolean = { id -> id != blockedId }
+
+        // Default query returns both objects, but blocked object has redacted hoverText and fallback name.
+        val allItems = AreaSearchEngine.search(
+            scene = scene,
+            referencePos = refPos,
+            query = AreaSearchQuery(),
+            canShowHoverText = canShow,
+        )
+        val blockedItem = allItems.first { it.localId == 201L }
+        val allowedItem = allItems.first { it.localId == 202L }
+        assertEquals(null, blockedItem.hoverText)
+        assertEquals("Object #201", blockedItem.name)
+        assertEquals("Public Welcome Sign", allowedItem.hoverText)
+        assertEquals("Public Welcome Sign", allowedItem.name)
+
+        // onlyWithHoverText excludes blocked object.
+        val hoverOnly = AreaSearchEngine.search(
+            scene = scene,
+            referencePos = refPos,
+            query = AreaSearchQuery(onlyWithHoverText = true),
+            canShowHoverText = canShow,
+        )
+        assertEquals(listOf(202L), hoverOnly.map { it.localId })
+
+        // Searching by blocked hovertext does not match blocked object.
+        val secretSearch = AreaSearchEngine.search(
+            scene = scene,
+            referencePos = refPos,
+            query = AreaSearchQuery(text = "Riddle"),
+            canShowHoverText = canShow,
+        )
+        assertTrue(secretSearch.isEmpty())
+
+        // Searching by unblocked hovertext still matches allowed object.
+        val publicSearch = AreaSearchEngine.search(
+            scene = scene,
+            referencePos = refPos,
+            query = AreaSearchQuery(text = "Welcome"),
+            canShowHoverText = canShow,
+        )
+        assertEquals(listOf(202L), publicSearch.map { it.localId })
+    }
 }

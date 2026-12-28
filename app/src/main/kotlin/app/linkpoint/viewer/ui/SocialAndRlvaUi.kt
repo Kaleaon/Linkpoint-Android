@@ -153,6 +153,10 @@ private fun rlvaRestrictionDescription(behaviour: String): String = when (behavi
     "recvim" -> stringResource(R.string.social_rlva_desc_recvim)
     "shownames" -> stringResource(R.string.social_rlva_desc_shownames)
     "shownametags" -> stringResource(R.string.social_rlva_desc_shownametags)
+    "showhovertext" -> stringResource(R.string.social_rlva_desc_showhovertext)
+    "showhovertextall" -> stringResource(R.string.social_rlva_desc_showhovertextall)
+    "showhovertextworld" -> stringResource(R.string.social_rlva_desc_showhovertextworld)
+    "showhovertexthud" -> stringResource(R.string.social_rlva_desc_showhovertexthud)
     "camunlock" -> stringResource(R.string.social_rlva_desc_camunlock)
     "camdistmin", "camdistmax", "camzoommin", "camzoommax" -> stringResource(R.string.social_rlva_desc_camdist)
     "setsphere" -> stringResource(R.string.social_rlva_desc_setsphere)
@@ -384,6 +388,17 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                 if (!rlva.canShowLocation()) add(stringResource(R.string.social_rlva_flag_location_hidden))
                 if (!rlva.canShowHud()) add(stringResource(R.string.social_rlva_flag_huds_hidden))
                 if (!rlva.canTouchHud()) add(stringResource(R.string.social_rlva_flag_hud_touch_locked))
+                val worldHoverBlocked = !rlva.canShowHoverTextWorld()
+                val hudHoverBlocked = !rlva.canShowHoverTextHud()
+                val objectHoverBlocked = restrictions.any {
+                    !it.isException && it.behaviour.equals("showhovertext", ignoreCase = true) && it.option.isNotBlank()
+                }
+                when {
+                    worldHoverBlocked && hudHoverBlocked -> add(stringResource(R.string.social_rlva_flag_hovertext_hidden))
+                    worldHoverBlocked -> add(stringResource(R.string.social_rlva_flag_world_hovertext_hidden))
+                    hudHoverBlocked -> add(stringResource(R.string.social_rlva_flag_hud_hovertext_hidden))
+                    objectHoverBlocked -> add(stringResource(R.string.social_rlva_flag_hovertext_hidden))
+                }
                 if (!rlva.canAcceptTeleportLure()) add(stringResource(R.string.social_rlva_flag_tp_lures_blocked))
                 if (!rlva.canSetEnvironment()) add(stringResource(R.string.social_rlva_flag_env_locked))
                 if (!rlva.canSetGroup()) add(stringResource(R.string.social_rlva_flag_setgroup_locked))
