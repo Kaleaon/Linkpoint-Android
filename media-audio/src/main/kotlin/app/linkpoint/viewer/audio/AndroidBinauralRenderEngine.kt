@@ -23,7 +23,7 @@ internal fun AndroidSoundBackend.ensureBinauralEngineStarted() {
     }
 }
 
-internal fun AndroidSoundBackend.startBinauralEngine() {
+private fun AndroidSoundBackend.startBinauralEngine() {
     val sinkFactory = audioSinkFactory ?: return
     val activeMixer = mixer ?: return
     val sink = runCatching { sinkFactory() }.getOrElse { e ->
@@ -80,7 +80,7 @@ internal fun AndroidSoundBackend.startBinauralEngine() {
     }
 }
 
-internal fun AndroidSoundBackend.runBinauralRenderLoop(activeMixer: BinauralHrtfMixer, sink: AndroidSoundBackend.StereoAudioSink) {
+private fun AndroidSoundBackend.runBinauralRenderLoop(activeMixer: BinauralHrtfMixer, sink: AndroidSoundBackend.StereoAudioSink) {
     val _ = runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
     val pcm16Scratch = ShortArray(BinauralHrtfMixer.BLOCK_FRAMES * 2)
     var playing = false
@@ -155,19 +155,6 @@ internal fun AndroidSoundBackend.runBinauralRenderLoop(activeMixer: BinauralHrtf
         renderThreadParked.set(false)
         renderThreadIdleParked.set(false)
         val _ = runCatching { sink.stopAndRelease() }
-    }
-}
-
-/**
- * Attach a non-blocking PCM tap sink receiving each mixed 44.1 kHz stereo block from
- * [runBinauralRenderLoop]. Closing the returned handle detaches this sink without affecting
- * any newer tap that may have replaced it.
- */
-internal fun AndroidSoundBackend.attachPcmTapInternal(sink: AndroidSoundBackend.PcmTapSink): AutoCloseable {
-    pcmTapSink.set(sink)
-    ensureBinauralEngineStarted()
-    return AutoCloseable {
-        val _ = pcmTapSink.compareAndSet(sink, null)
     }
 }
 
@@ -352,7 +339,7 @@ internal fun AndroidSoundBackend.schedulePcmDecode(req: AndroidSoundBackend.PcmD
     }
 }
 
-internal fun AndroidSoundBackend.putPcmLocked(soundId: UUID, pcm: FloatArray) {
+private fun AndroidSoundBackend.putPcmLocked(soundId: UUID, pcm: FloatArray) {
     pcmCache.remove(soundId)?.let { old ->
         pcmCacheBytes = (pcmCacheBytes - old.size * 4L).coerceAtLeast(0L)
     }

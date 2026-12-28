@@ -47,8 +47,8 @@ import java.util.concurrent.locks.ReentrantLock
 class AndroidSoundBackend private constructor(
     @Volatile internal var dir: File,
     internal val sounds: SoundFetcher,
-    internal val poolFactory: (() -> PoolHandle)?,
-    internal val playerFactory: (() -> PlayerHandle)?,
+    private val poolFactory: (() -> PoolHandle)?,
+    private val playerFactory: (() -> PlayerHandle)?,
     internal val pcmDecoder: PcmDecoder?,
     internal val audioSinkFactory: (() -> StereoAudioSink)?,
     internal val headTrackerFactory: (((Float, Float, Float, Float) -> Unit) -> HeadTrackerHandle)?,
@@ -447,19 +447,25 @@ class AndroidSoundBackend private constructor(
     @Volatile var onFinished: (Int) -> Unit = {}
 
     init {
-        spatialAudioEngine.setOnVoiceFinished { ch -> onSpatialVoiceFinished(ch) }
-        spatializerMonitor.setOnActiveChanged { active -> onSpatializerActiveChanged(active) }
+        spatialAudioEngine.setOnVoiceFinished { onSpatialVoiceFinished(it) }
+        spatializerMonitor.setOnActiveChanged { onSpatializerActiveChanged(it) }
         if (binauralEnabled && mixer != null) {
-            mixer.onChannelFinished = { ch -> onBinauralChannelFinished(ch) }
+            mixer.onChannelFinished = { onBinauralChannelFinished(it) }
         }
     }
 
     /**
      * Attach a non-blocking PCM tap sink receiving each mixed 44.1 kHz stereo block from
-     * [runBinauralRenderLoop]. Closing the returned handle detaches this sink without affecting
+     * the binaural render loop. Closing the returned handle detaches this sink without affecting
      * any newer tap that may have replaced it.
      */
-    fun attachPcmTap(sink: PcmTapSink): AutoCloseable = attachPcmTapInternal(sink)
+    fun attachPcmTap(sink: PcmTapSink): AutoCloseable {
+        pcmTapSink.set(sink)
+        ensureBinauralEngineStarted()
+        return AutoCloseable {
+            val _ = pcmTapSink.compareAndSet(sink, null)
+        }
+    }
 
     override fun suspend() = suspendInternal()
 
@@ -755,17 +761,30 @@ class AndroidSoundBackend private constructor(
         newDir: File? = null,
         clearOldDir: Boolean = false,
         awaitClear: Boolean = false,
-    ) = resetForGridSwitchInternal(newDir = newDir, clearOldDir = clearOldDir, awaitClear = awaitClear)
+    ) = resetForGridSwitchInternal(
+        newDir = newDir,
+        clearOldDir = clearOldDir,
+        awaitClear = awaitClear,
+    )
 
-    fun clearStagedSounds(awaitCompletion: Boolean = true) = clearStagedSoundsInternal(awaitCompletion = awaitCompletion)
+    fun clearStagedSounds(awaitCompletion: Boolean = true) = resetForGridSwitch(newDir = null, clearOldDir = true, awaitClear = awaitCompletion)
 
-    fun stagedBytesUsed(): Long = stagedBytesUsedInternal()
+    /** Total bytes currently occupied by staged `.ogg` files on disk. */
+    fun stagedBytesUsed(): Long {
+        val currentDir = dir
+        if (!currentDir.isDirectory) return 0L
+        return currentDir.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L
+    }
 
-    internal fun currentCacheDir(): File = currentCacheDirInternal()
+    internal fun currentCacheDir(): File = dir
 
+    /**
+     * Reclaim oldest inactive staged `.ogg` files in the active staging directory until at least
+     * [bytesToFree] bytes have been freed (or no inactive staged files remain).
+     */
     fun reclaimStagedBytes(bytesToFree: Long): PurgeResult = reclaimStagedBytesInternal(bytesToFree)
 
-    fun purgeStagedOlderThan(cutoffEpochMs: Long): PurgeResult = purgeStagedOlderThanInternal(cutoffEpochMs = cutoffEpochMs)
+    fun purgeStagedOlderThan(cutoffEpochMs: Long): PurgeResult = purgeStagedOlderThanInternal(cutoffEpochMs)
 
     /** Stops everything and gives all native audio memory back; the backend cannot be used afterwards. */
     fun release() {
@@ -834,7 +853,7 @@ class AndroidSoundBackend private constructor(
         }
     }
 
-    private fun Chan.isAwaitingPoolLocked(): Boolean = stream == 0 && !longReserved && mediaPlayer == null && !spatialReserved && !spatialActive && !binauralActive
+    internal fun Chan.isAwaitingPoolLocked(): Boolean = stream == 0 && !longReserved && mediaPlayer == null && !spatialReserved && !spatialActive && !binauralActive
 
     internal fun stopChannelLocked(channel: Int, c: Chan, detached: DetachedResources) {
         if (c.binauralActive) {
@@ -1329,7 +1348,7 @@ class AndroidSoundBackend private constructor(
         }
     }
 
-    private fun releasePlayersAsync(players: List<PlayerHandle>) {
+    internal fun releasePlayersAsync(players: List<PlayerHandle>) {
         val snapshot = players.toList()
         submitIo(
             task = {
@@ -1381,7 +1400,7 @@ class AndroidSoundBackend private constructor(
         const val DEFAULT_MAX_PCM_CACHE_BYTES: Long = app.linkpoint.viewer.MemoryBudgetProfile.DEFAULT_SOUND_PCM_CACHE_BYTES
         const val MAX_PCM_CACHE_BYTES: Long = DEFAULT_MAX_PCM_CACHE_BYTES
         const val DEFAULT_MAX_STAGED_BYTES: Long = 32L * 1024 * 1024
-        private const val MIN_PCM_CACHE_BYTES: Long = 1024L
+        internal const val MIN_PCM_CACHE_BYTES: Long = 1024L
         const val TAG = "SoundBackend"
         const val MAX_STREAMS = 16
         const val MAX_SAMPLES = 48

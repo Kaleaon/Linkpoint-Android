@@ -25,9 +25,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt 2546
 app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt 2401
 app/src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt 2228
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt 2079
-core/src/main/kotlin/app/linkpoint/core/cache/DiskByteCache.kt 2486
-core/src/main/kotlin/app/linkpoint/core/diagnostics/SceneDiagnostics.kt 2459
-core/src/main/kotlin/app/linkpoint/core/image/TextureData.kt 2492
 core/src/main/kotlin/app/linkpoint/core/scene/CameraRig.kt 2100
 core/src/main/kotlin/app/linkpoint/core/scene/PrimToColladaExporter.kt 2341
 viewer-data/src/main/kotlin/app/linkpoint/viewer/data/OfflineOutboxStore.kt 2064

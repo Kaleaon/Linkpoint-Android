@@ -47,12 +47,12 @@ class LocalUiSounds constructor(
     internal val settings: StateFlow<AudioSettings>,
     internal val cacheDir: File = File(System.getProperty("java.io.tmpdir"), "linkpoint_ui_sounds"),
     internal val policyCoordinator: UiAudioPolicyCoordinator? = null,
-    internal val poolFactory: () -> UiSoundPoolHandle = ::createAndroidUiSoundPool,
+    private val poolFactory: () -> UiSoundPoolHandle = ::createAndroidUiSoundPool,
     internal val clockMs: () -> Long = SystemClock::elapsedRealtime,
     internal val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     internal val synthesizer: (UiSoundEffect) -> ShortArray = ::synthesize,
     private val interactionSink: ((ShortArray, Float) -> Unit)? = null,
-    internal val eventSink: ((UiSoundEffect, Float) -> Unit)? = null,
+    private val eventSink: ((UiSoundEffect, Float) -> Unit)? = null,
     private val notificationToneProvider: (BackgroundNotificationChannel) -> String? = { null },
     internal val customTonePlayerFactory: (() -> UiCustomTonePlayer)? = null,
     private val soundAssetPlayer: UiSoundAssetPlayer? = null,
@@ -108,7 +108,7 @@ class LocalUiSounds constructor(
         var active: Boolean = true,
     )
 
-    private sealed interface AlertSlotReservation {
+    internal sealed interface AlertSlotReservation {
         data object Denied : AlertSlotReservation
         data class Reserved(val evictedStreamId: Int? = null) : AlertSlotReservation
     }
@@ -224,7 +224,7 @@ class LocalUiSounds constructor(
 
     // Reserved for eviction but still playing natively until the serialized worker stops them.
     internal val pendingInteractionStops = LinkedHashSet<Int>()
-    private val inFlightTokens = ArrayList<InFlightToken>(MAX_UI_STREAMS)
+    internal val inFlightTokens = ArrayList<InFlightToken>(MAX_UI_STREAMS)
     internal val focusReleaseJobs = HashSet<FocusReleaseEntry>()
     internal val cueCache = ConcurrentHashMap<CueCacheKey, ShortArray>()
     private val rateLimiter = UiInteractionRateLimiter()
@@ -553,26 +553,6 @@ class LocalUiSounds constructor(
         if (shouldStage) {
             stageAndLoadInteractionAsync(key)
         }
-    }
-
-    private fun evictInactiveInteractionProfileLocked(newProfile: UiAudioProfile): List<Int> {
-        val toUnload = ArrayList<Int>()
-        val iterator = interactionSampleIds.entries.iterator()
-        while (iterator.hasNext()) {
-            val (key, sampleId) = iterator.next()
-            if (key.profile != newProfile) {
-                iterator.remove()
-                val _ = sampleToInteraction.remove(sampleId)
-                val _ = pendingInteractions.remove(key)
-                if (readySamples.remove(sampleId)) {
-                    val _ = toUnload.add(sampleId)
-                } else {
-                    val _ = pendingUnloadSamples.add(sampleId)
-                }
-            }
-        }
-        val _ = pendingInteractions.keys.removeAll { it.profile != newProfile }
-        return toUnload
     }
 
     fun getOrSynthesizeInteractionPcm(
@@ -1020,6 +1000,41 @@ class LocalUiSounds constructor(
         volume > MIN_AUDIBLE_VOLUME
     }
 
+    internal fun ensurePool(): UiSoundPoolHandle? {
+        synchronized(lock) {
+            if (released) return null
+            pool?.let { return it }
+        }
+
+        val created = poolFactory()
+        created.setOnLoadCompleteListener { sampleId, status -> onLoadComplete(sampleId, status) }
+
+        var duplicateToRelease: UiSoundPoolHandle? = null
+        val chosen: UiSoundPoolHandle?
+        synchronized(lock) {
+            when {
+                released -> {
+                    duplicateToRelease = created
+                    chosen = null
+                }
+
+                pool != null -> {
+                    duplicateToRelease = created
+                    chosen = pool
+                }
+
+                else -> {
+                    pool = created
+                    chosen = created
+                }
+            }
+        }
+        duplicateToRelease?.takeIf { it !== chosen }?.let { unused ->
+            val _ = runCatching { unused.release() }
+        }
+        return chosen
+    }
+
     fun synthesize(effect: UiSoundEffect, volume: Float): ShortArray {
         val gain = (volume * UNIT_BASE_GAIN).coerceIn(0f, 0.7f)
         return LocalUiSoundSynthesizer.synthesizeWithGain(effect, gain)
@@ -1396,6 +1411,28 @@ class LocalUiSounds constructor(
         val _ = activeStreams.removeAll { it.endTimeMs <= nowMs }
     }
 
+    private class AndroidUiSoundPoolHandle(
+        private val delegate: SoundPool,
+    ) : UiSoundPoolHandle {
+        override fun setOnLoadCompleteListener(listener: (sampleId: Int, status: Int) -> Unit) {
+            delegate.setOnLoadCompleteListener { _, sampleId, status -> listener(sampleId, status) }
+        }
+
+        override fun load(path: String): Int = delegate.load(path, 1)
+
+        override fun unload(sampleId: Int): Boolean = delegate.unload(sampleId)
+
+        override fun play(sampleId: Int, leftVolume: Float, rightVolume: Float): Int = delegate.play(sampleId, leftVolume, rightVolume, 1, 0, 1f)
+
+        override fun stop(streamId: Int) {
+            delegate.stop(streamId)
+        }
+
+        override fun release() {
+            delegate.release()
+        }
+    }
+
     companion object {
         const val TAG = "LocalUiSounds"
         const val SAMPLE_RATE = 44_100
@@ -1416,30 +1453,7 @@ class LocalUiSounds constructor(
          * Maps notification-backed [UiSoundEffect]s to their default [BackgroundNotificationChannel].
          * Non-notification effects return `null` and always play procedural chimes via [SoundPool].
          */
-        fun notificationChannelFor(effect: UiSoundEffect): BackgroundNotificationChannel? = when (effect) {
-            UiSoundEffect.IM_RECEIVED -> BackgroundNotificationChannel.PRIVATE_IM
-
-            UiSoundEffect.GROUP_NOTICE -> BackgroundNotificationChannel.GROUP_CHAT
-
-            UiSoundEffect.CHAT_MESSAGE -> BackgroundNotificationChannel.LOCAL_CHAT
-
-            UiSoundEffect.OFFER_RECEIVED -> BackgroundNotificationChannel.INVENTORY_OFFERS
-
-            UiSoundEffect.FRIEND_ONLINE,
-            UiSoundEffect.FRIEND_OFFLINE,
-            UiSoundEffect.ALERT,
-            -> BackgroundNotificationChannel.WORLD_ALERTS
-
-            UiSoundEffect.KEYWORD_ALERT -> BackgroundNotificationChannel.KEYWORD_ALERTS
-
-            UiSoundEffect.MONEY_INCREASE,
-            UiSoundEffect.MONEY_DECREASE,
-            UiSoundEffect.INVENTORY_UNPACKED,
-            UiSoundEffect.TELEPORT,
-            UiSoundEffect.SNAPSHOT_SHUTTER,
-            UiSoundEffect.HEALTH_REDUCTION,
-            -> null
-        }
+        fun notificationChannelFor(effect: UiSoundEffect): BackgroundNotificationChannel? = LocalUiSoundSynthesizer.notificationChannelFor(effect)
 
         private fun createAndroidUiSoundPool(): UiSoundPoolHandle {
             val attrs = AudioAttributes.Builder()

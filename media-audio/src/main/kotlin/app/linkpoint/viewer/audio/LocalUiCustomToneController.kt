@@ -89,7 +89,7 @@ internal fun LocalUiSounds.dispatchCustomTone(
     return !cancelImmediately
 }
 
-internal fun LocalUiSounds.isCustomToneCurrentLocked(
+private fun LocalUiSounds.isCustomToneCurrentLocked(
     toneId: Long,
     expectedBgGen: Long,
     bypassDnd: Boolean,
@@ -99,7 +99,7 @@ internal fun LocalUiSounds.isCustomToneCurrentLocked(
     backgroundGeneration == expectedBgGen &&
     (bypassDnd || nonBypassGeneration == expectedNonBypassGen)
 
-internal fun LocalUiSounds.isCustomToneCurrent(
+private fun LocalUiSounds.isCustomToneCurrent(
     toneId: Long,
     expectedBgGen: Long,
     bypassDnd: Boolean,
@@ -108,7 +108,7 @@ internal fun LocalUiSounds.isCustomToneCurrent(
     isCustomToneCurrentLocked(toneId, expectedBgGen, bypassDnd, expectedNonBypassGen)
 }
 
-internal fun LocalUiSounds.playCustomToneAsync(
+private fun LocalUiSounds.playCustomToneAsync(
     toneId: Long,
     uri: String,
     effect: UiSoundEffect,
@@ -320,7 +320,7 @@ internal fun LocalUiSounds.playCustomToneAsync(
     }
 }
 
-internal fun LocalUiSounds.fallbackToProceduralAfterCustomFailure(
+private fun LocalUiSounds.fallbackToProceduralAfterCustomFailure(
     toneId: Long,
     effect: UiSoundEffect,
     cooldownBucket: UiSoundCooldownBucket,
@@ -351,7 +351,7 @@ internal fun LocalUiSounds.fallbackToProceduralAfterCustomFailure(
     )
 }
 
-internal fun LocalUiSounds.detachActiveCustomTone(expectedId: Long? = null): LocalUiSounds.ActiveCustomTone? = synchronized(lock) {
+private fun LocalUiSounds.detachActiveCustomTone(expectedId: Long? = null): LocalUiSounds.ActiveCustomTone? = synchronized(lock) {
     val active = activeCustomTone
     if (active == null || (expectedId != null && active.id != expectedId)) {
         null

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.audio
 
 import android.media.SoundPool
+import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.ui.components.UiAudioProfile
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import java.io.File
@@ -12,6 +13,31 @@ import kotlin.math.exp
 import kotlin.math.sin
 
 internal object LocalUiSoundSynthesizer {
+    fun notificationChannelFor(effect: UiSoundEffect): BackgroundNotificationChannel? = when (effect) {
+        UiSoundEffect.IM_RECEIVED -> BackgroundNotificationChannel.PRIVATE_IM
+
+        UiSoundEffect.GROUP_NOTICE -> BackgroundNotificationChannel.GROUP_CHAT
+
+        UiSoundEffect.CHAT_MESSAGE -> BackgroundNotificationChannel.LOCAL_CHAT
+
+        UiSoundEffect.OFFER_RECEIVED -> BackgroundNotificationChannel.INVENTORY_OFFERS
+
+        UiSoundEffect.FRIEND_ONLINE,
+        UiSoundEffect.FRIEND_OFFLINE,
+        UiSoundEffect.ALERT,
+        -> BackgroundNotificationChannel.WORLD_ALERTS
+
+        UiSoundEffect.KEYWORD_ALERT -> BackgroundNotificationChannel.KEYWORD_ALERTS
+
+        UiSoundEffect.MONEY_INCREASE,
+        UiSoundEffect.MONEY_DECREASE,
+        UiSoundEffect.INVENTORY_UNPACKED,
+        UiSoundEffect.TELEPORT,
+        UiSoundEffect.SNAPSHOT_SHUTTER,
+        UiSoundEffect.HEALTH_REDUCTION,
+        -> null
+    }
+
     fun cooldownMsFor(effect: UiSoundEffect): Long = when (effect) {
         UiSoundEffect.CHAT_MESSAGE -> 150L
         UiSoundEffect.SNAPSHOT_SHUTTER -> 150L

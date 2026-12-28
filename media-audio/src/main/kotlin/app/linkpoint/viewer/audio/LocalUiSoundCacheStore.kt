@@ -3,12 +3,33 @@ package app.linkpoint.viewer.audio
 import android.media.SoundPool
 import android.util.Log
 import app.linkpoint.core.cache.PurgeResult
+import app.linkpoint.viewer.ui.components.UiAudioProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
+
+internal fun LocalUiSounds.evictInactiveInteractionProfileLocked(newProfile: UiAudioProfile): List<Int> {
+    val toUnload = ArrayList<Int>()
+    val iterator = interactionSampleIds.entries.iterator()
+    while (iterator.hasNext()) {
+        val (key, sampleId) = iterator.next()
+        if (key.profile != newProfile) {
+            iterator.remove()
+            val _ = sampleToInteraction.remove(sampleId)
+            val _ = pendingInteractions.remove(key)
+            if (readySamples.remove(sampleId)) {
+                val _ = toUnload.add(sampleId)
+            } else {
+                val _ = pendingUnloadSamples.add(sampleId)
+            }
+        }
+    }
+    val _ = pendingInteractions.keys.removeAll { it.profile != newProfile }
+    return toUnload
+}
 
 /** Returns the total bytes currently occupied by cached WAV files in [cacheDir]. */
 internal fun LocalUiSounds.cachedWavBytesUsedInternal(): Long = synchronized(cacheIoLock) {
@@ -225,41 +246,6 @@ internal fun LocalUiSounds.stageAndLoadAsync(effect: UiSoundEffect) {
     }
 }
 
-internal fun LocalUiSounds.ensurePool(): UiSoundPoolHandle? {
-    synchronized(lock) {
-        if (released) return null
-        pool?.let { return it }
-    }
-
-    val created = poolFactory()
-    created.setOnLoadCompleteListener { id, status -> onLoadComplete(id, status) }
-
-    var duplicateToRelease: UiSoundPoolHandle? = null
-    val chosen: UiSoundPoolHandle?
-    synchronized(lock) {
-        when {
-            released -> {
-                duplicateToRelease = created
-                chosen = null
-            }
-
-            pool != null -> {
-                duplicateToRelease = created
-                chosen = pool
-            }
-
-            else -> {
-                pool = created
-                chosen = created
-            }
-        }
-    }
-    duplicateToRelease?.takeIf { it !== chosen }?.let { unused ->
-        val _ = runCatching { unused.release() }
-    }
-    return chosen
-}
-
 internal fun LocalUiSounds.stageAndLoadInteractionAsync(key: LocalUiSounds.CueCacheKey) {
     val _ = scope.launch(ioDispatcher) {
         try {
@@ -412,7 +398,7 @@ internal fun LocalUiSounds.onLoadComplete(sampleId: Int, status: Int) {
     val pendingPlay = playDispatch
     val pendingInteraction = interactionDispatch
     if (pendingPlay != null || pendingInteraction != null) {
-        pendingPlay?.let(::enqueueEvictionCleanup)
+        pendingPlay?.let { enqueueEvictionCleanup(it) }
         audioWorkQueue.enqueue {
             val _ = pendingPlay?.let { executePlayUnlocked(it) }
             pendingInteraction?.let { executeInteractionPlayUnlocked(it) }
@@ -420,7 +406,7 @@ internal fun LocalUiSounds.onLoadComplete(sampleId: Int, status: Int) {
     }
 }
 
-internal fun LocalUiSounds.pruneCacheOnce() {
+private fun LocalUiSounds.pruneCacheOnce() {
     if (cachePruned) return
     synchronized(cacheIoLock) {
         if (cachePruned) return
@@ -443,7 +429,7 @@ internal fun LocalUiSounds.pruneCacheOnce() {
     }
 }
 
-internal fun LocalUiSounds.writeCueWav(effect: UiSoundEffect): File {
+private fun LocalUiSounds.writeCueWav(effect: UiSoundEffect): File {
     pruneCacheOnce()
     val fileName = "${effect.name.lowercase(Locale.US)}_v${LocalUiSounds.SYNTH_CACHE_VERSION}.wav"
     val existing = File(cacheDir, fileName)
@@ -460,7 +446,7 @@ internal fun LocalUiSounds.writeCueWav(effect: UiSoundEffect): File {
     }
 }
 
-internal fun LocalUiSounds.writeInteractionWav(key: LocalUiSounds.CueCacheKey): File {
+private fun LocalUiSounds.writeInteractionWav(key: LocalUiSounds.CueCacheKey): File {
     pruneCacheOnce()
     val fileName = "interaction_${key.profile.name.lowercase(Locale.US)}_${key.sound.name.lowercase(Locale.US)}_v${LocalUiSounds.SYNTH_CACHE_VERSION}.wav"
     val existing = File(cacheDir, fileName)
@@ -477,7 +463,7 @@ internal fun LocalUiSounds.writeInteractionWav(key: LocalUiSounds.CueCacheKey): 
     }
 }
 
-internal fun LocalUiSounds.writeWavFile(fileName: String, pcm: ShortArray): File {
+private fun LocalUiSounds.writeWavFile(fileName: String, pcm: ShortArray): File {
     if (!cacheDir.exists() && !cacheDir.mkdirs() && !cacheDir.isDirectory) {
         error("Unable to create UI sounds cache directory: ${cacheDir.absolutePath}")
     }
@@ -497,27 +483,5 @@ internal fun LocalUiSounds.writeWavFile(fileName: String, pcm: ShortArray): File
     } catch (err: Exception) {
         val _ = tmp.delete()
         throw err
-    }
-}
-
-internal class AndroidUiSoundPoolHandle(
-    private val delegate: SoundPool,
-) : UiSoundPoolHandle {
-    override fun setOnLoadCompleteListener(listener: (sampleId: Int, status: Int) -> Unit) {
-        delegate.setOnLoadCompleteListener { _, sampleId, status -> listener(sampleId, status) }
-    }
-
-    override fun load(path: String): Int = delegate.load(path, 1)
-
-    override fun unload(sampleId: Int): Boolean = delegate.unload(sampleId)
-
-    override fun play(sampleId: Int, leftVolume: Float, rightVolume: Float): Int = delegate.play(sampleId, leftVolume, rightVolume, 1, 0, 1f)
-
-    override fun stop(streamId: Int) {
-        delegate.stop(streamId)
-    }
-
-    override fun release() {
-        delegate.release()
     }
 }

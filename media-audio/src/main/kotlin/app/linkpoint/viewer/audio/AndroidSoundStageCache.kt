@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.audio
 
-import android.media.SoundPool
 import android.util.Log
-import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.PurgeResult
 import java.io.File
 import java.util.UUID
@@ -11,10 +9,6 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * Stop all active channels, unload cached PCM/SoundPool samples, recenter head tracking, and
- * optionally switch the Ogg staging directory (for per-grid isolation) or wipe staged `.ogg` files.
- */
 internal fun AndroidSoundBackend.resetForGridSwitchInternal(
     newDir: File? = null,
     clearOldDir: Boolean = false,
@@ -109,7 +103,7 @@ internal fun AndroidSoundBackend.resetForGridSwitchInternal(
     }
 }
 
-internal fun AndroidSoundBackend.clearPendingGenerationIfMatches(preserveInUse: Boolean, expectedGeneration: Long) {
+private fun AndroidSoundBackend.clearPendingGenerationIfMatches(preserveInUse: Boolean, expectedGeneration: Long) {
     if (!preserveInUse) return
     synchronized(lock) {
         if (pendingClearGeneration == expectedGeneration) {
@@ -118,7 +112,7 @@ internal fun AndroidSoundBackend.clearPendingGenerationIfMatches(preserveInUse: 
     }
 }
 
-internal fun AndroidSoundBackend.clearDirectoryContentsGuarded(
+private fun AndroidSoundBackend.clearDirectoryContentsGuarded(
     targetDir: File,
     expectedGeneration: Long,
     preserveInUse: Boolean,
@@ -164,7 +158,7 @@ internal fun AndroidSoundBackend.clearDirectoryContentsGuarded(
     }
 }
 
-internal fun AndroidSoundBackend.parseStagedSoundId(fileName: String): UUID? {
+private fun AndroidSoundBackend.parseStagedSoundId(fileName: String): UUID? {
     val uuidPart = when {
         fileName.endsWith(".ogg") -> fileName.removeSuffix(".ogg")
         fileName.endsWith(".tmp") -> fileName.substringBefore('.')
@@ -173,27 +167,13 @@ internal fun AndroidSoundBackend.parseStagedSoundId(fileName: String): UUID? {
     return runCatching { UUID.fromString(uuidPart) }.getOrNull()
 }
 
-internal fun AndroidSoundBackend.isSoundTrackedOrBusyLocked(soundId: UUID): Boolean = soundId in stagedFiles ||
+private fun AndroidSoundBackend.isSoundTrackedOrBusyLocked(soundId: UUID): Boolean = soundId in stagedFiles ||
     soundId in stagingSamples ||
     soundId in decodingPcm ||
     channels.values.any { it.soundId == soundId }
 
 /** Stop playback, unload cached samples, and delete staged `.ogg` files in the active directory. */
-internal fun AndroidSoundBackend.clearStagedSoundsInternal(awaitCompletion: Boolean = true) = resetForGridSwitchInternal(newDir = null, clearOldDir = true, awaitClear = awaitCompletion)
 
-/** Total bytes currently occupied by staged `.ogg` files on disk. */
-internal fun AndroidSoundBackend.stagedBytesUsedInternal(): Long {
-    val currentDir = dir
-    if (!currentDir.isDirectory) return 0L
-    return currentDir.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L
-}
-
-internal fun AndroidSoundBackend.currentCacheDirInternal(): File = dir
-
-/**
- * Reclaim oldest inactive staged `.ogg` files in the active staging directory until at least
- * [bytesToFree] bytes have been freed (or no inactive staged files remain).
- */
 internal fun AndroidSoundBackend.reclaimStagedBytesInternal(bytesToFree: Long): PurgeResult {
     if (bytesToFree <= 0L) return PurgeResult()
     val (currentDir, expectedGeneration) = synchronized(lock) {
@@ -399,9 +379,10 @@ internal fun AndroidSoundBackend.purgeStagedOlderThanInternal(cutoffEpochMs: Lon
 
 /**
  * Ensures [soundId].ogg exists on disk using atomic `.tmp` -> `.ogg` rename.
- * If [bytes] is null (e.g. after [SoundFetcher.trimMemory]), reuses an existing non-empty `.ogg` file.
+ * If [bytes] is null (e.g. after [app.linkpoint.core.audio.SoundFetcher.trimMemory]), reuses an
+ * existing non-empty `.ogg` file.
  * Tracks staged `.ogg` files across spatial, SoundPool, and MediaPlayer paths and evicts LRU
- * inactive files when the total exceeds [maxStagedBytes].
+ * inactive files when the total exceeds [AndroidSoundBackend.maxStagedBytes].
  */
 internal fun AndroidSoundBackend.ensureDiskFile(
     soundId: UUID,
@@ -458,7 +439,7 @@ internal fun AndroidSoundBackend.ensureDiskFile(
     }
 }
 
-internal fun AndroidSoundBackend.seedStagedFilesFromDiskIfNeeded(currentDir: File, expectedGeneration: Long) {
+private fun AndroidSoundBackend.seedStagedFilesFromDiskIfNeeded(currentDir: File, expectedGeneration: Long) {
     val alreadyScanned = synchronized(lock) {
         released ||
             gridGeneration != expectedGeneration ||
@@ -494,7 +475,7 @@ internal fun AndroidSoundBackend.seedStagedFilesFromDiskIfNeeded(currentDir: Fil
     }
 }
 
-internal fun AndroidSoundBackend.trackStagedFileAndEvict(
+private fun AndroidSoundBackend.trackStagedFileAndEvict(
     currentDir: File,
     soundId: UUID,
     sizeBytes: Long,

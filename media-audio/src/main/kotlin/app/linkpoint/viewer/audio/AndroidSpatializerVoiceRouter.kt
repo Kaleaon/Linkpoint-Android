@@ -74,7 +74,7 @@ internal fun AndroidSoundBackend.scheduleSpatialStage(req: AndroidSoundBackend.S
     }
 }
 
-internal fun AndroidSoundBackend.fallbackToStereoAfterSpatialFailure(
+private fun AndroidSoundBackend.fallbackToStereoAfterSpatialFailure(
     channel: Int,
     c: AndroidSoundBackend.Chan,
 ) {
