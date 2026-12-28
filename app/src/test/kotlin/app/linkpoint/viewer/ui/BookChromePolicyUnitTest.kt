@@ -2,8 +2,12 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.SegStyle
+import app.linkpoint.viewer.ui.components.shouldScrollSegmentedSubViewBar
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -150,6 +154,80 @@ class BookChromePolicyUnitTest {
                 useStartRail = true,
                 startRailWidthDp = 84.dp,
                 horizontalPadding = 16.dp,
+            ),
+        )
+    }
+
+    @Test
+    fun orbitalWideCanopyMaxWidth_bookPostureCollapsedOrOpen_clampsToLeadingPane() {
+        assertEquals(
+            316.dp,
+            resolveOrbitalWideCanopyMaxWidth(
+                splitMode = SplitCockpitMode.NONE,
+                viewportWidthDp = 840.dp,
+                startInset = 80.dp,
+                horizontalPadding = 16.dp,
+                isSplitCockpitOpen = false,
+                bookLeadingPaneWidthDp = 412.dp,
+            ),
+        )
+        assertEquals(
+            316.dp,
+            resolveOrbitalWideCanopyMaxWidth(
+                splitMode = SplitCockpitMode.BOOK,
+                viewportWidthDp = 840.dp,
+                startInset = 80.dp,
+                horizontalPadding = 16.dp,
+                isSplitCockpitOpen = true,
+                bookLeadingPaneWidthDp = 412.dp,
+            ),
+        )
+        assertEquals(
+            ORBITAL_WIDE_CANOPY_MAX_WIDTH,
+            resolveOrbitalWideCanopyMaxWidth(
+                splitMode = SplitCockpitMode.NONE,
+                viewportWidthDp = 1200.dp,
+                startInset = 80.dp,
+                horizontalPadding = 16.dp,
+                isSplitCockpitOpen = false,
+                bookLeadingPaneWidthDp = 580.dp,
+            ),
+        )
+        assertEquals(
+            ORBITAL_WIDE_CANOPY_MAX_WIDTH,
+            resolveOrbitalWideCanopyMaxWidth(
+                splitMode = SplitCockpitMode.NONE,
+                viewportWidthDp = 840.dp,
+                startInset = 80.dp,
+                horizontalPadding = 16.dp,
+                isSplitCockpitOpen = false,
+                bookLeadingPaneWidthDp = null,
+            ),
+        )
+    }
+
+    @Test
+    fun segmentedSubViewBar_clampedBookWidthExceedingBudget_enablesHorizontalScroll() {
+        assertTrue(
+            shouldScrollSegmentedSubViewBar(
+                entryCount = 3,
+                explicitScrollable = false,
+                segStyle = SegStyle.FILL,
+                windowWidthDp = 380.dp,
+                fontScale = 1.0f,
+                panelWidthDp = 380.dp,
+                contentWidthBudgetDp = 420.dp,
+            ),
+        )
+        assertFalse(
+            shouldScrollSegmentedSubViewBar(
+                entryCount = 3,
+                explicitScrollable = false,
+                segStyle = SegStyle.FILL,
+                windowWidthDp = 380.dp,
+                fontScale = 1.0f,
+                panelWidthDp = 380.dp,
+                contentWidthBudgetDp = 300.dp,
             ),
         )
     }
