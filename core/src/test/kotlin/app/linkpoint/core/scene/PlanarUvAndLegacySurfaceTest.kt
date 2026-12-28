@@ -416,4 +416,34 @@ class PlanarUvAndLegacySurfaceTest {
         assertTrue(LegacySurfaceMaterial.isLuminanceBump(LegacySurfaceMaterial.BUMP_BRIGHTNESS))
         assertTrue(LegacySurfaceMaterial.isLuminanceBump(LegacySurfaceMaterial.BUMP_DARKNESS))
     }
+
+    @Test
+    fun projectPointUvMatchesProjectFaceOnBoxVerticesAndHandlesNonFiniteInput() {
+        val scale = Vec3(4.0f, 2.0f, 1.5f)
+        val boxFaces = PrimVolume.build(PrimParams()).faces
+        for (face in boxFaces) {
+            val projected = PlanarUvProjector.projectFace(face, scale)
+            for (i in 0 until face.vertexCount) {
+                val localPoint = Vec3(
+                    face.positions[i * 3] * scale.x,
+                    face.positions[i * 3 + 1] * scale.y,
+                    face.positions[i * 3 + 2] * scale.z,
+                )
+                val localNormal = Vec3(
+                    face.normals[i * 3],
+                    face.normals[i * 3 + 1],
+                    face.normals[i * 3 + 2],
+                )
+                val uv = PlanarUvProjector.projectPointUv(localPoint, localNormal)
+                assertEquals("face ${face.faceIndex} v$i u", projected.uvs[i * 2], uv.x, 1e-5f)
+                assertEquals("face ${face.faceIndex} v$i v", projected.uvs[i * 2 + 1], uv.y, 1e-5f)
+                assertEquals(0f, uv.z, 1e-6f)
+            }
+        }
+
+        val fallback = PlanarUvProjector.projectPointUv(Vec3(Float.NaN, 0f, 0f), Vec3(0f, 0f, 1f))
+        assertEquals(0.5f, fallback.x, 1e-6f)
+        assertEquals(0.5f, fallback.y, 1e-6f)
+        assertEquals(0f, fallback.z, 1e-6f)
+    }
 }

@@ -27,12 +27,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DoNotDisturbOn
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,7 +37,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -85,6 +79,27 @@ import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.autoAcceptFriendTp
+import app.linkpoint.viewer.data.autoAwayOnBackground
+import app.linkpoint.viewer.data.autoAwayTimeoutSeconds
+import app.linkpoint.viewer.data.autoResponseEnabled
+import app.linkpoint.viewer.data.autoResponseMessage
+import app.linkpoint.viewer.data.autoResponseMutedEnabled
+import app.linkpoint.viewer.data.autoResponseMutedMessage
+import app.linkpoint.viewer.data.autoResponseNonFriendsEnabled
+import app.linkpoint.viewer.data.autoResponseNonFriendsMessage
+import app.linkpoint.viewer.data.awayMessage
+import app.linkpoint.viewer.data.biometricSavedAccountUnlockEnabled
+import app.linkpoint.viewer.data.busyAutoDeclineInventory
+import app.linkpoint.viewer.data.busyAutoDeclineTp
+import app.linkpoint.viewer.data.busyExemptFriendsFromTpDecline
+import app.linkpoint.viewer.data.busyMessage
+import app.linkpoint.viewer.data.chatLogsEnabled
+import app.linkpoint.viewer.data.hasSavedPassword
+import app.linkpoint.viewer.data.removeSavedAccount
+import app.linkpoint.viewer.data.serverDmHistorySyncEnabled
+import app.linkpoint.viewer.data.syncAndroidDndToBusy
+import app.linkpoint.viewer.data.vipFriendsSkipAutoReply
 import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
@@ -93,10 +108,10 @@ import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -108,6 +123,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -115,7 +131,6 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -147,7 +162,7 @@ private val chatLogTimeFmt: DateTimeFormatter =
 
 /** Returns the Material icon representing [PresenceStatus]. */
 internal fun PresenceStatus.icon(): ImageVector = when (this) {
-    PresenceStatus.ONLINE -> Icons.Filled.CheckCircle
+    PresenceStatus.ONLINE -> LinkpointIcons.Status.CheckCircle
     PresenceStatus.AWAY -> LinkpointIcons.Status.PresenceAway
     PresenceStatus.BUSY -> Icons.Filled.DoNotDisturbOn
 }
@@ -165,7 +180,6 @@ fun PresenceStatusChip(
     val onlineAutoResponseActive =
         presence.status == PresenceStatus.ONLINE && presence.hasActiveOnlineAutoResponse()
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
     val shape = MaterialTheme.shapes.small
     val (container, content, border) = when (presence.status) {
         PresenceStatus.ONLINE -> Triple(
@@ -196,7 +210,7 @@ fun PresenceStatusChip(
     ThemedSurface(
         shape = shape,
         containerColor = container,
-        border = LocalLinkpointLook.current.borderStroke(color = border, width = layout.borderWidth),
+        border = LocalLinkpointLook.current.borderStroke(color = border),
         useDefaultBorder = false,
         modifier =
         modifier
@@ -214,7 +228,10 @@ fun PresenceStatusChip(
             ).testTag("presence_status_chip"),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointDensity.current.screenPadding,
+                vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
@@ -458,15 +475,12 @@ fun PresenceSettingsDialog(
         }
     }
 
-    DisposableEffect(host.worldInput) {
-        onDispose { host.worldInput.textInputFocused = false }
-    }
-
     ThemedDialog(
         title = stringResource(R.string.social_presence_and_logs_presence_auto_response),
         onDismissRequest = onDismiss,
         canDismiss = !isDirty,
         onDismissBlocked = { showDiscardConfirm = true },
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         modifier = Modifier.testTag("presence_settings_dialog"),
         scrollableBody = false,
         confirmButton = {
@@ -554,7 +568,10 @@ fun PresenceSettingsDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                        .padding(
+                            horizontal = LocalLinkpointDensity.current.screenPadding,
+                            vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -577,9 +594,9 @@ fun PresenceSettingsDialog(
                     }
                     Icon(
                         imageVector = if (awayBusyMessagesExpanded) {
-                            Icons.Filled.ExpandLess
+                            LinkpointIcons.Nav.ExpandLess
                         } else {
-                            Icons.Filled.ExpandMore
+                            LinkpointIcons.Nav.ExpandMore
                         },
                         contentDescription = null,
                         tint = cs.onSurfaceVariant,
@@ -654,7 +671,7 @@ fun PresenceSettingsDialog(
                     } else {
                         stringResource(R.string.social_presence_auto_away_minutes, seconds / 60)
                     }
-                    ThemedHudChip(
+                    ThemedChip(
                         label = label,
                         icon = LinkpointIcons.Status.PresenceAway,
                         selected = autoAwayTimeoutSeconds == seconds,
@@ -932,447 +949,457 @@ fun ChatLogHistorySheet(
             }
         }
 
-    DisposableEffect(host.worldInput) {
-        onDispose { host.worldInput.textInputFocused = false }
-    }
-
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.social_presence_and_logs_chat_im_logs),
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("chat_log_history_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
-        Column(
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 320.dp, max = 620.dp)
-                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
-                .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Icon(LinkpointIcons.Nav.History, contentDescription = null, tint = cs.primary)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.social_presence_and_logs_chat_im_logs),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text =
-                        stringResource(
-                            R.string.social_presence_and_logs_stored_lines,
-                            openedAccount.accountLabel,
-                            window.totalStoredCount,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedIconButton(
-                    onClick = {
-                        val request = captureExportRequest()
-                        if (request.account != host.captureChatLogAccountScope()) {
-                            onDismiss()
-                            return@ThemedIconButton
-                        }
-                        pendingExport = request
-                        val safeName =
-                            request.account.accountLabel
-                                .replace(Regex("[^A-Za-z0-9._-]"), "_")
-                                .ifBlank { "linkpoint" }
-                        val _ = exportLauncher.safeLaunch("linkpoint_chat_$safeName.txt") {
-                            pendingExport = null
-                            statusMessage = context.getString(R.string.picker_file_unavailable)
-                        }
+        ViewportBoundedSheetBody(
+            modifier = Modifier.padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
+            maxHeight = 620.dp,
+            horizontalPadding = LocalLinkpointDensity.current.sectionSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            header = {
+                AdaptiveCompactEntityHeader(
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                    leading = {
+                        Icon(LinkpointIcons.Nav.History, contentDescription = null, tint = cs.primary)
                     },
-                    enabled = window.totalMatchingCount > 0,
-                    modifier =
-                    Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("chat_logs_save_button"),
-                ) {
-                    Icon(LinkpointIcons.Action.Download, contentDescription = stringResource(R.string.social_logs_save_text_cd))
-                }
-                ThemedIconButton(
-                    onClick = {
-                        val request = captureExportRequest()
-                        if (request.account != host.captureChatLogAccountScope()) {
-                            onDismiss()
-                            return@ThemedIconButton
-                        }
-                        scope.launch {
-                            val safeName =
-                                request.account.accountLabel
-                                    .replace(Regex("[^A-Za-z0-9._-]"), "_")
-                                    .ifBlank { "linkpoint" }
-                            val shareResult =
-                                withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        val sharedDir = prepareSharedChatExportDir(context.cacheDir)
-                                        // Never overwrite an already granted URI with a later account/filter export.
-                                        val shareFile = File.createTempFile("linkpoint_chat_${safeName.take(64)}_", ".txt", sharedDir)
-                                        val exportedCount =
-                                            FileOutputStream(shareFile).use { out ->
-                                                host.exportChatLogsToStream(output = out, request = request)
-                                            }
-                                        val uri =
-                                            FileProvider.getUriForFile(
-                                                context,
-                                                "${context.packageName}.files",
-                                                shareFile,
-                                            )
-                                        uri to exportedCount
-                                    }
-                                }
-                            shareResult.fold(
-                                onSuccess = { (uri, _) ->
-                                    if (request.account != host.captureChatLogAccountScope()) return@fold
-                                    val chooser =
-                                        buildChatLogShareIntent(
-                                            context = context,
-                                            uri = uri,
-                                            subject = context.getString(
-                                                R.string.social_logs_share_subject,
-                                                openedAccount.accountLabel,
-                                            ),
-                                        )
-                                    val _ =
-                                        runCatching {
-                                            context.startActivity(chooser)
-                                        }.onFailure { error ->
-                                            if (error is CancellationException) throw error
-                                            statusMessage = context.getString(R.string.shell_logs_share_unavailable)
-                                        }
-                                },
-                                onFailure = {
-                                    val errDetail = it.message?.takeIf { m -> m.isNotBlank() }
-                                        ?: context.getString(R.string.shell_dest_unknown_error)
-                                    statusMessage = context.getString(R.string.shell_logs_share_failed, errDetail)
-                                },
-                            )
-                        }
-                    },
-                    enabled = window.totalMatchingCount > 0,
-                    modifier =
-                    Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("chat_logs_share_button"),
-                ) {
-                    Icon(LinkpointIcons.Action.Share, contentDescription = stringResource(R.string.offline_hub_chat_export_share_cd))
-                }
-                ThemedIconButton(
-                    onClick = { confirmClear = true },
-                    enabled = window.totalStoredCount > 0,
-                    modifier =
-                    Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("chat_logs_clear_button"),
-                ) {
-                    Icon(Icons.Filled.DeleteOutline, contentDescription = stringResource(R.string.social_logs_clear_cd), tint = cs.error)
-                }
-            }
-
-            ThemedSwitchRow(
-                title = stringResource(R.string.social_logs_record_title),
-                summary = stringResource(R.string.social_logs_record_summary),
-                checked = logsEnabled,
-                onCheckedChange = { host.setChatLogsEnabled(it) },
-                modifier = Modifier.testTag("chat_logs_enable_switch"),
-            )
-
-            ThemedSwitchRow(
-                title = stringResource(R.string.social_logs_sync_dm_title),
-                summary = stringResource(R.string.social_logs_sync_dm_summary),
-                checked = serverDmSyncEnabled,
-                onCheckedChange = { host.setServerDmHistorySyncEnabled(it) },
-                modifier = Modifier.testTag("server_dm_history_sync_switch"),
-            )
-
-            ThemedSwitchRow(
-                title = stringResource(R.string.social_logs_ic_only_title),
-                summary = stringResource(R.string.social_logs_ic_only_summary),
-                checked = icOnly,
-                onCheckedChange = {
-                    icOnly = it
-                    displayLimit = initialDisplayLimit
-                },
-                modifier = Modifier.testTag("chat_logs_ic_only_switch"),
-            )
-
-            ThemedFlowActionRow(horizontalSpacing = 6.dp) {
-                for (option in ChatLogTimeWindow.entries) {
-                    val labelRes = when (option) {
-                        ChatLogTimeWindow.ALL -> R.string.social_logs_range_all
-                        ChatLogTimeWindow.LAST_HOUR -> R.string.social_logs_range_1h
-                        ChatLogTimeWindow.LAST_3_HOURS -> R.string.social_logs_range_3h
-                        ChatLogTimeWindow.LAST_24_HOURS -> R.string.social_logs_range_24h
-                    }
-                    ThemedHudChip(
-                        label = stringResource(labelRes),
-                        selected = timeWindow == option,
-                        onClick = {
-                            timeWindow = option
-                            displayLimit = initialDisplayLimit
-                        },
-                        modifier = Modifier.testTag("chat_logs_range_${option.name.lowercase()}"),
-                    )
-                }
-            }
-
-            ThemedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                label = { Text(stringResource(R.string.social_presence_and_logs_search_transcripts)) },
-                placeholder = { Text(stringResource(R.string.social_presence_and_logs_filter_by_resident_channel_or)) },
-                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        ThemedIconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.social_logs_clear_search_cd))
-                        }
-                    }
-                },
-                singleLine = true,
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("chat_logs_search_input"),
-            )
-
-            if (channels.size > 1) {
-                val partitionedChannels = partitionChatLogChannelIndices(
-                    channels = channels,
-                    selectedChannel = selectedChannel,
-                )
-                ThemedFlowActionRow(
-                    modifier = Modifier.selectableGroup(),
-                    horizontalSpacing = 6.dp,
-                ) {
-                    for (channelIndex in partitionedChannels.inline) {
-                        val (key, label) = channels[channelIndex]
-                        val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) allChannelChipLabel else label
-                        ThemedHudChip(
-                            label = chipLabel,
-                            selected = selectedChannel == key,
-                            role = Role.Tab,
-                            onClick = {
-                                selectedChannel = key
-                                displayLimit = initialDisplayLimit
-                            },
-                            modifier = Modifier.testTag("chat_logs_filter_$key"),
+                    title = {
+                        Text(
+                            text = stringResource(R.string.social_presence_and_logs_chat_im_logs),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
                         )
-                    }
-                    if (partitionedChannels.overflow.isNotEmpty()) {
-                        val overflowActions = partitionedChannels.overflow.map { channelIndex ->
-                            val (key, label) = channels[channelIndex]
-                            val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) allChannelChipLabel else label
-                            OverflowMenuAction(
-                                label = chipLabel,
-                                testTag = "chat_logs_filter_overflow_$key",
-                                onClick = {
-                                    selectedChannel = key
-                                    displayLimit = initialDisplayLimit
-                                },
-                            )
-                        }
-                        ThemedOverflowActionMenu(
-                            actions = overflowActions,
-                            contentDescription = stringResource(
-                                R.string.chat_logs_channels_more_cd,
-                                overflowActions.size,
-                            ),
-                            triggerTestTag = "chat_logs_channels_overflow_button",
-                            menuTestTag = "chat_logs_channels_overflow_menu",
-                        )
-                    }
-                }
-            }
-
-            statusMessage?.let { msg ->
-                Text(
-                    text = msg,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
-                    modifier = Modifier.linkpointPoliteStatus(),
-                )
-            }
-
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-
-            when {
-                loading -> {
-                    Box(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        LinkpointLoadingState(
-                            layout = LinkpointLoadingLayout.Block,
-                            label = stringResource(R.string.social_chat_logs_loading),
-                        )
-                    }
-                }
-
-                filtered.isEmpty() -> {
-                    Box(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center,
-                    ) {
                         Text(
                             text =
-                            if (window.totalStoredCount == 0) {
-                                stringResource(R.string.social_logs_no_saved_transcripts)
-                            } else {
-                                stringResource(R.string.social_logs_no_matching_entries)
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
+                            stringResource(
+                                R.string.social_presence_and_logs_stored_lines,
+                                openedAccount.accountLabel,
+                                window.totalStoredCount,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                    }
-                }
-
-                else -> {
-                    ResponsiveLazyColumn(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: parent ThemedBottomSheet already applies sheet padding
-                    ) {
-                        items(
-                            items = filtered,
-                            key = { "${it.timestampMs}_${it.channelKey}_${it.senderName}_${it.message.hashCode()}" },
-                        ) { entry ->
-                            val navTarget =
-                                remember(entry, selfId, knownNames, friends, groups) {
-                                    ChatHistoryHydrator.resolveNavigationTarget(
-                                        record = entry,
-                                        selfId = selfId,
-                                        knownNames = knownNames,
-                                        friends = friends,
-                                        groups = groups,
+                    },
+                    trailing = {
+                        ThemedIconButton(
+                            onClick = {
+                                val request = captureExportRequest()
+                                if (request.account != host.captureChatLogAccountScope()) {
+                                    onDismiss()
+                                    return@ThemedIconButton
+                                }
+                                pendingExport = request
+                                val safeName =
+                                    request.account.accountLabel
+                                        .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                        .ifBlank { "linkpoint" }
+                                val _ = exportLauncher.safeLaunch("linkpoint_chat_$safeName.txt") {
+                                    pendingExport = null
+                                    statusMessage = context.getString(R.string.picker_file_unavailable)
+                                }
+                            },
+                            enabled = window.totalMatchingCount > 0,
+                            modifier =
+                            Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("chat_logs_save_button"),
+                        ) {
+                            Icon(LinkpointIcons.Action.Download, contentDescription = stringResource(R.string.social_logs_save_text_cd))
+                        }
+                        ThemedIconButton(
+                            onClick = {
+                                val request = captureExportRequest()
+                                if (request.account != host.captureChatLogAccountScope()) {
+                                    onDismiss()
+                                    return@ThemedIconButton
+                                }
+                                scope.launch {
+                                    val safeName =
+                                        request.account.accountLabel
+                                            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                            .ifBlank { "linkpoint" }
+                                    val shareResult =
+                                        withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                val sharedDir = prepareSharedChatExportDir(context.cacheDir)
+                                                // Never overwrite an already granted URI with a later account/filter export.
+                                                val shareFile = File.createTempFile("linkpoint_chat_${safeName.take(64)}_", ".txt", sharedDir)
+                                                val exportedCount =
+                                                    FileOutputStream(shareFile).use { out ->
+                                                        host.exportChatLogsToStream(output = out, request = request)
+                                                    }
+                                                val uri =
+                                                    FileProvider.getUriForFile(
+                                                        context,
+                                                        "${context.packageName}.files",
+                                                        shareFile,
+                                                    )
+                                                uri to exportedCount
+                                            }
+                                        }
+                                    shareResult.fold(
+                                        onSuccess = { (uri, _) ->
+                                            if (request.account != host.captureChatLogAccountScope()) return@fold
+                                            val chooser =
+                                                buildChatLogShareIntent(
+                                                    context = context,
+                                                    uri = uri,
+                                                    subject = context.getString(
+                                                        R.string.social_logs_share_subject,
+                                                        openedAccount.accountLabel,
+                                                    ),
+                                                )
+                                            val _ =
+                                                runCatching {
+                                                    context.startActivity(chooser)
+                                                }.onFailure { error ->
+                                                    if (error is CancellationException) throw error
+                                                    statusMessage = context.getString(R.string.shell_logs_share_unavailable)
+                                                }
+                                        },
+                                        onFailure = {
+                                            val errDetail = it.message?.takeIf { m -> m.isNotBlank() }
+                                                ?: context.getString(R.string.shell_dest_unknown_error)
+                                            statusMessage = context.getString(R.string.shell_logs_share_failed, errDetail)
+                                        },
                                     )
                                 }
-                            val canNavigate =
-                                when (navTarget) {
-                                    is ChatLogNavigationTarget.Local -> onOpenLocal != null
-                                    is ChatLogNavigationTarget.Im -> onOpenIm != null
-                                    is ChatLogNavigationTarget.Group -> onOpenGroup != null
-                                    null -> false
+                            },
+                            enabled = window.totalMatchingCount > 0,
+                            modifier =
+                            Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("chat_logs_share_button"),
+                        ) {
+                            Icon(LinkpointIcons.Action.Share, contentDescription = stringResource(R.string.offline_hub_chat_export_share_cd))
+                        }
+                        ThemedIconButton(
+                            onClick = { confirmClear = true },
+                            enabled = window.totalStoredCount > 0,
+                            modifier =
+                            Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("chat_logs_clear_button"),
+                        ) {
+                            Icon(LinkpointIcons.Action.DeleteOutline, contentDescription = stringResource(R.string.social_logs_clear_cd), tint = cs.error)
+                        }
+                    },
+                )
+            },
+            body = { listModifier ->
+                val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
+                ResponsiveLazyColumn(
+                    modifier = listModifier.testTag("chat_logs_body_list"),
+                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: parent ThemedBottomSheet already applies sheet padding
+                ) {
+                    item(key = "chat_logs_controls") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = headerExtraBottomSpace),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        ) {
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.social_logs_record_title),
+                                summary = stringResource(R.string.social_logs_record_summary),
+                                checked = logsEnabled,
+                                onCheckedChange = { host.setChatLogsEnabled(it) },
+                                modifier = Modifier.testTag("chat_logs_enable_switch"),
+                            )
+
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.social_logs_sync_dm_title),
+                                summary = stringResource(R.string.social_logs_sync_dm_summary),
+                                checked = serverDmSyncEnabled,
+                                onCheckedChange = { host.setServerDmHistorySyncEnabled(it) },
+                                modifier = Modifier.testTag("server_dm_history_sync_switch"),
+                            )
+
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.social_logs_ic_only_title),
+                                summary = stringResource(R.string.social_logs_ic_only_summary),
+                                checked = icOnly,
+                                onCheckedChange = {
+                                    icOnly = it
+                                    displayLimit = initialDisplayLimit
+                                },
+                                modifier = Modifier.testTag("chat_logs_ic_only_switch"),
+                            )
+
+                            ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+                                for (option in ChatLogTimeWindow.entries) {
+                                    val labelRes = when (option) {
+                                        ChatLogTimeWindow.ALL -> R.string.social_logs_range_all
+                                        ChatLogTimeWindow.LAST_HOUR -> R.string.social_logs_range_1h
+                                        ChatLogTimeWindow.LAST_3_HOURS -> R.string.social_logs_range_3h
+                                        ChatLogTimeWindow.LAST_24_HOURS -> R.string.social_logs_range_24h
+                                    }
+                                    ThemedChip(
+                                        label = stringResource(labelRes),
+                                        selected = timeWindow == option,
+                                        onClick = {
+                                            timeWindow = option
+                                            displayLimit = initialDisplayLimit
+                                        },
+                                        modifier = Modifier.testTag("chat_logs_range_${option.name.lowercase()}"),
+                                    )
                                 }
-                            val openLabel = stringResource(R.string.social_presence_and_logs_open_conversation)
-                            ThemedCard(
-                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                            }
+
+                            ThemedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                label = { Text(stringResource(R.string.social_presence_and_logs_search_transcripts)) },
+                                placeholder = { Text(stringResource(R.string.social_presence_and_logs_filter_by_resident_channel_or)) },
+                                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
+                                trailingIcon = {
+                                    if (searchQuery.isNotEmpty()) {
+                                        ThemedIconButton(onClick = { searchQuery = "" }) {
+                                            Icon(LinkpointIcons.Action.ClearInput, contentDescription = stringResource(R.string.social_logs_clear_search_cd))
+                                        }
+                                    }
+                                },
+                                singleLine = true,
                                 modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .themedEnabledState(canNavigate)
-                                    .clip(look.cardShape)
-                                    .audioClickable(
-                                        enabled = canNavigate,
-                                        role = Role.Button,
-                                        onClickLabel = openLabel,
-                                        onClick = {
-                                            when (val target = navTarget) {
-                                                is ChatLogNavigationTarget.Local -> onOpenLocal?.invoke()
-                                                is ChatLogNavigationTarget.Im -> onOpenIm?.invoke(target.peerId, target.peerName)
-                                                is ChatLogNavigationTarget.Group -> onOpenGroup?.invoke(target.groupId, target.groupName)
-                                                null -> Unit
-                                            }
-                                        },
-                                    )
-                                    .testTag("chat_log_card_${entry.channelKey}"),
-                            ) {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                                    .worldTextInputFocus(host.worldInput)
+                                    .testTag("chat_logs_search_input"),
+                            )
+
+                            if (channels.size > 1) {
+                                val partitionedChannels = partitionChatLogChannelIndices(
+                                    channels = channels,
+                                    selectedChannel = selectedChannel,
+                                )
+                                ThemedFlowActionRow(
+                                    modifier = Modifier.selectableGroup(),
+                                    horizontalSpacing = 6.dp,
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                                    ) {
-                                        val authorshipPrefix = if (entry.outgoing) authorYouLabel else authorIncomingLabel
-                                        Text(
-                                            text = "$authorshipPrefix · ${entry.senderName}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (entry.outgoing) cs.primary else cs.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier =
-                                            Modifier
-                                                .weight(1f)
-                                                .semantics(
-                                                    properties =
-                                                    AccessibleControlsDefaults.buildStatusSemantics(
-                                                        label = entry.senderName,
-                                                        state = if (entry.outgoing) authorOutgoingLabel else authorIncomingLabel,
-                                                    ),
-                                                ),
-                                        )
-                                        val entryTime =
-                                            Instant.ofEpochMilli(entry.timestampMs)
-                                                .atZone(ZoneId.systemDefault())
-                                                .format(chatLogTimeFmt.withLocale(Locale.getDefault()))
-                                        Text(
-                                            text = "${entry.channelLabel} · $entryTime",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            softWrap = false,
+                                    for (channelIndex in partitionedChannels.inline) {
+                                        val (key, label) = channels[channelIndex]
+                                        val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) allChannelChipLabel else label
+                                        ThemedChip(
+                                            label = chipLabel,
+                                            selected = selectedChannel == key,
+                                            role = Role.Tab,
+                                            onClick = {
+                                                selectedChannel = key
+                                                displayLimit = initialDisplayLimit
+                                            },
+                                            modifier = Modifier.testTag("chat_logs_filter_$key"),
                                         )
                                     }
-                                    Text(
-                                        text = entry.message,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurface,
+                                    if (partitionedChannels.overflow.isNotEmpty()) {
+                                        val overflowActions = partitionedChannels.overflow.map { channelIndex ->
+                                            val (key, label) = channels[channelIndex]
+                                            val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) allChannelChipLabel else label
+                                            OverflowMenuAction(
+                                                label = chipLabel,
+                                                testTag = "chat_logs_filter_overflow_$key",
+                                                onClick = {
+                                                    selectedChannel = key
+                                                    displayLimit = initialDisplayLimit
+                                                },
+                                            )
+                                        }
+                                        ThemedOverflowActionMenu(
+                                            actions = overflowActions,
+                                            contentDescription = stringResource(
+                                                R.string.chat_logs_channels_more_cd,
+                                                overflowActions.size,
+                                            ),
+                                            triggerTestTag = "chat_logs_channels_overflow_button",
+                                            menuTestTag = "chat_logs_channels_overflow_menu",
+                                        )
+                                    }
+                                }
+                            }
+
+                            statusMessage?.let { msg ->
+                                Text(
+                                    text = msg,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cs.primary,
+                                    modifier = Modifier.linkpointPoliteStatus(),
+                                )
+                            }
+
+                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                        }
+                    }
+
+                    when {
+                        loading -> {
+                            item(key = "chat_logs_loading") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    LinkpointLoadingState(
+                                        layout = LinkpointLoadingLayout.Block,
+                                        label = stringResource(R.string.social_chat_logs_loading),
                                     )
                                 }
                             }
                         }
-                        if (window.hasMore) {
-                            item(key = "chat_logs_load_more") {
+
+                        filtered.isEmpty() -> {
+                            item(key = "chat_logs_empty") {
                                 Box(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                        ),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    ThemedButton(
-                                        onClick = { displayLimit += initialDisplayLimit },
-                                        variant = ThemedButtonVariant.TEXT,
-                                        modifier = Modifier.testTag("chat_logs_load_more_button"),
-                                    ) {
-                                        Text(
-                                            pluralStringResource(
-                                                R.plurals.social_logs_load_older_entries,
-                                                window.totalMatchingCount - filtered.size,
-                                                window.totalMatchingCount - filtered.size,
-                                            ),
+                                    Text(
+                                        text =
+                                        if (window.totalStoredCount == 0) {
+                                            stringResource(R.string.social_logs_no_saved_transcripts)
+                                        } else {
+                                            stringResource(R.string.social_logs_no_matching_entries)
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+
+                        else -> {
+                            items(
+                                items = filtered,
+                                key = { "${it.timestampMs}_${it.channelKey}_${it.senderName}_${it.message.hashCode()}" },
+                            ) { entry ->
+                                val navTarget =
+                                    remember(entry, selfId, knownNames, friends, groups) {
+                                        ChatHistoryHydrator.resolveNavigationTarget(
+                                            record = entry,
+                                            selfId = selfId,
+                                            knownNames = knownNames,
+                                            friends = friends,
+                                            groups = groups,
                                         )
+                                    }
+                                val canNavigate =
+                                    when (navTarget) {
+                                        is ChatLogNavigationTarget.Local -> onOpenLocal != null
+                                        is ChatLogNavigationTarget.Im -> onOpenIm != null
+                                        is ChatLogNavigationTarget.Group -> onOpenGroup != null
+                                        null -> false
+                                    }
+                                val openLabel = stringResource(R.string.social_presence_and_logs_open_conversation)
+                                ThemedCard(
+                                    modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .themedEnabledState(canNavigate)
+                                        .clip(look.cardShape)
+                                        .audioClickable(
+                                            enabled = canNavigate,
+                                            role = Role.Button,
+                                            onClickLabel = openLabel,
+                                            onClick = {
+                                                when (val target = navTarget) {
+                                                    is ChatLogNavigationTarget.Local -> onOpenLocal?.invoke()
+                                                    is ChatLogNavigationTarget.Im -> onOpenIm?.invoke(target.peerId, target.peerName)
+                                                    is ChatLogNavigationTarget.Group -> onOpenGroup?.invoke(target.groupId, target.groupName)
+                                                    null -> Unit
+                                                }
+                                            },
+                                        )
+                                        .testTag("chat_log_card_${entry.channelKey}"),
+                                ) {
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                                        ) {
+                                            val authorshipPrefix = if (entry.outgoing) authorYouLabel else authorIncomingLabel
+                                            Text(
+                                                text = "$authorshipPrefix · ${entry.senderName}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (entry.outgoing) cs.primary else cs.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier =
+                                                Modifier
+                                                    .weight(1f)
+                                                    .semantics(
+                                                        properties =
+                                                        AccessibleControlsDefaults.buildStatusSemantics(
+                                                            label = entry.senderName,
+                                                            state = if (entry.outgoing) authorOutgoingLabel else authorIncomingLabel,
+                                                        ),
+                                                    ),
+                                            )
+                                            val entryTime =
+                                                Instant.ofEpochMilli(entry.timestampMs)
+                                                    .atZone(ZoneId.systemDefault())
+                                                    .format(chatLogTimeFmt.withLocale(Locale.getDefault()))
+                                            Text(
+                                                text = "${entry.channelLabel} · $entryTime",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = cs.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                softWrap = false,
+                                            )
+                                        }
+                                        Text(
+                                            text = entry.message,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onSurface,
+                                        )
+                                    }
+                                }
+                            }
+                            if (window.hasMore) {
+                                item(key = "chat_logs_load_more") {
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        ThemedButton(
+                                            onClick = { displayLimit += initialDisplayLimit },
+                                            variant = ThemedButtonVariant.TEXT,
+                                            modifier = Modifier.testTag("chat_logs_load_more_button"),
+                                        ) {
+                                            Text(
+                                                pluralStringResource(
+                                                    R.plurals.social_logs_load_older_entries,
+                                                    window.totalMatchingCount - filtered.size,
+                                                    window.totalMatchingCount - filtered.size,
+                                                ),
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
-        }
+            },
+        )
     }
 
     if (confirmClear) {
@@ -1448,7 +1475,6 @@ fun AltAccountSwitcherDialog(
     val activeGrid = host.prefs.gridKey
     val activeName = host.activeAccountLabel()
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
     var pendingRemoveProfile by remember { mutableStateOf<Pair<SavedAccountProfile, String>?>(null) }
     var biometricSwitchError by remember { mutableStateOf<String?>(null) }
 
@@ -1555,7 +1581,7 @@ fun AltAccountSwitcherDialog(
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     PresenceStatus.entries.forEach { st ->
-                        ThemedHudChip(
+                        ThemedChip(
                             label = st.localizedLabel(),
                             icon = st.icon(),
                             selected = presence.status == st,
@@ -1623,7 +1649,6 @@ fun AltAccountSwitcherDialog(
                         monitorDisabled = monitorDisabled,
                         hasSavedPassword = hasSavedPwd,
                         cardShape = MaterialTheme.shapes.medium,
-                        borderWidth = layout.borderWidth,
                         onMonitor = {
                             if (isMonitored) {
                                 onDismiss()
@@ -1704,7 +1729,6 @@ private fun SavedAccountRow(
     monitorDisabled: Boolean,
     hasSavedPassword: Boolean,
     cardShape: androidx.compose.ui.graphics.Shape,
-    borderWidth: androidx.compose.ui.unit.Dp,
     onMonitor: () -> Unit,
     onSwitch: () -> Unit,
     onRemove: () -> Unit,
@@ -1713,8 +1737,8 @@ private fun SavedAccountRow(
     ThemedSurface(
         shape = cardShape,
         containerColor = when {
-            isActive -> cs.subtleContainerTint(ContainerTone.PRIMARY)
-            isMonitored -> cs.subtleContainerTint(ContainerTone.SECONDARY)
+            isActive -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+            isMonitored -> cs.themedSubtleContainerTint(ContainerTone.SECONDARY)
             else -> null
         },
         border = LocalLinkpointLook.current.borderStroke(
@@ -1723,7 +1747,6 @@ private fun SavedAccountRow(
                 isMonitored -> cs.secondary
                 else -> cs.outlineVariant
             },
-            width = borderWidth,
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {

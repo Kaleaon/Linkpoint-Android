@@ -1537,4 +1537,111 @@ class MeshAndSceneTest {
         emitter.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
         assertEquals(12, emitter.count)
     }
+
+    @Test
+    fun particleWireConstantsMatchOfficialAssignments() {
+        // PSBlock sizes (llpartdata): legacy header, legacy block, extended.
+        assertEquals(68, ParticleParams.SYS_SIZE)
+        assertEquals(86, ParticleParams.LEGACY_SIZE)
+        assertEquals(98, ParticleParams.MAX_SIZE)
+        // PSYS_SRC_PATTERN_* values.
+        assertEquals(0x01, ParticleParams.PATTERN_DROP)
+        assertEquals(0x02, ParticleParams.PATTERN_EXPLODE)
+        assertEquals(0x04, ParticleParams.PATTERN_ANGLE)
+        assertEquals(0x08, ParticleParams.PATTERN_ANGLE_CONE)
+        assertEquals(0x10, ParticleParams.PATTERN_ANGLE_CONE_EMPTY)
+        // PSYS_PART_* data flags; 0x200 carries no named flag.
+        assertEquals(0x001L, ParticleParams.FLAG_INTERP_COLOR)
+        assertEquals(0x002L, ParticleParams.FLAG_INTERP_SCALE)
+        assertEquals(0x004L, ParticleParams.FLAG_BOUNCE)
+        assertEquals(0x008L, ParticleParams.FLAG_WIND)
+        assertEquals(0x010L, ParticleParams.FLAG_FOLLOW_SRC)
+        assertEquals(0x020L, ParticleParams.FLAG_FOLLOW_VELOCITY)
+        assertEquals(0x040L, ParticleParams.FLAG_TARGET_POS)
+        assertEquals(0x080L, ParticleParams.FLAG_TARGET_LINEAR)
+        assertEquals(0x100L, ParticleParams.FLAG_EMISSIVE)
+        assertEquals(0x400L, ParticleParams.FLAG_RIBBON)
+        assertEquals(0x10000L, ParticleParams.FLAG_GLOW_EXT)
+        assertEquals(0x20000L, ParticleParams.FLAG_BLEND_EXT)
+        val partFlags = listOf(
+            ParticleParams.FLAG_INTERP_COLOR,
+            ParticleParams.FLAG_INTERP_SCALE,
+            ParticleParams.FLAG_BOUNCE,
+            ParticleParams.FLAG_WIND,
+            ParticleParams.FLAG_FOLLOW_SRC,
+            ParticleParams.FLAG_FOLLOW_VELOCITY,
+            ParticleParams.FLAG_TARGET_POS,
+            ParticleParams.FLAG_TARGET_LINEAR,
+            ParticleParams.FLAG_EMISSIVE,
+            ParticleParams.FLAG_RIBBON,
+            ParticleParams.FLAG_GLOW_EXT,
+            ParticleParams.FLAG_BLEND_EXT,
+        )
+        assertEquals(partFlags.size, partFlags.toSet().size)
+        assertTrue(partFlags.all { it.countOneBits() == 1 })
+        assertEquals(0L, partFlags.fold(0L) { acc, bit -> acc or bit } and 0x200L)
+        // PSYS_PART_BF_* blend factors; 6 and 8 are not valid factors.
+        assertEquals(0, ParticleParams.BF_ONE)
+        assertEquals(1, ParticleParams.BF_ZERO)
+        assertEquals(2, ParticleParams.BF_DEST_COLOR)
+        assertEquals(3, ParticleParams.BF_SOURCE_COLOR)
+        assertEquals(4, ParticleParams.BF_ONE_MINUS_DEST_COLOR)
+        assertEquals(5, ParticleParams.BF_ONE_MINUS_SOURCE_COLOR)
+        assertEquals(7, ParticleParams.BF_SOURCE_ALPHA)
+        assertEquals(9, ParticleParams.BF_ONE_MINUS_SOURCE_ALPHA)
+        assertFalse(ParticleParams.isValidBlendFunc(6))
+        assertFalse(ParticleParams.isValidBlendFunc(8))
+    }
+
+    @Test
+    fun particleEmitterMaxLiveDistanceFromTracksLiveExtent() {
+        val params = ParticleParams(
+            partFlags = 0L,
+            pattern = ParticleParams.PATTERN_DROP,
+            maxAge = 0f,
+            startAge = 0f,
+            innerAngle = 0f,
+            outerAngle = 0f,
+            burstRate = 0.25f,
+            burstRadius = 0f,
+            burstSpeedMin = 0f,
+            burstSpeedMax = 0f,
+            burstPartCount = 1,
+            angularVelocity = Vec3.ZERO,
+            partAcceleration = Vec3(0f, 0f, 4f),
+            textureId = UUID(1L, 2L),
+            targetId = UUID(0L, 0L),
+            dataFlags = 0L,
+            partMaxAge = 5f,
+            startColor = floatArrayOf(1f, 1f, 1f, 1f),
+            endColor = floatArrayOf(1f, 1f, 1f, 1f),
+            startScaleX = 0.5f,
+            startScaleY = 0.5f,
+            endScaleX = 0.5f,
+            endScaleY = 0.5f,
+        )
+        val emitter = ParticleEmitter(params, seed = 7L)
+        val origin = Vec3(10f, 20f, 30f)
+
+        // Empty emitter reports zero live extent.
+        assertEquals(0f, emitter.maxLiveDistanceFrom(origin.x, origin.y, origin.z), 1e-5f)
+
+        // Step twice so older particle travels farther along +Z than newer particle.
+        emitter.step(0.5f, origin, Quat.IDENTITY)
+        emitter.step(0.5f, origin, Quat.IDENTITY)
+        assertTrue(emitter.count > 0)
+
+        val expectedMax = emitter.sprites().maxOf { sprite ->
+            val dx = sprite.x - origin.x
+            val dy = sprite.y - origin.y
+            val dz = sprite.z - origin.z
+            kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+        }
+        assertTrue(expectedMax > 1f)
+        assertEquals(expectedMax, emitter.maxLiveDistanceFrom(origin.x, origin.y, origin.z), 1e-4f)
+
+        // Non-finite origin coordinates return 0f safely.
+        assertEquals(0f, emitter.maxLiveDistanceFrom(Float.NaN, origin.y, origin.z), 1e-5f)
+        assertEquals(0f, emitter.maxLiveDistanceFrom(origin.x, Float.POSITIVE_INFINITY, origin.z), 1e-5f)
+    }
 }

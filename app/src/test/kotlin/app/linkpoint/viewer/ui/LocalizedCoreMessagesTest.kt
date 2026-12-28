@@ -5,6 +5,9 @@ import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.AvatarHealthActionResult
 import app.linkpoint.core.AvatarHealthOutcome
+import app.linkpoint.core.MaterialAuthoringError
+import app.linkpoint.core.MaterialAuthoringIoException
+import app.linkpoint.core.MaterialAuthoringValidationException
 import app.linkpoint.core.chat.AutoReplaceImportFailureReason
 import app.linkpoint.core.inventory.DirectDeliveryClient
 import app.linkpoint.core.inventory.DirectDeliveryError
@@ -14,6 +17,7 @@ import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.LinkBulkFailureKind
 import app.linkpoint.core.inventory.LinkBulkOperationError
 import app.linkpoint.core.login.LoginFailureReason
+import app.linkpoint.core.model.AccountMaturityError
 import app.linkpoint.core.model.AppearanceBakeStage
 import app.linkpoint.core.model.AppearanceSyncFailureReason
 import app.linkpoint.core.model.AppearanceSyncState
@@ -31,7 +35,13 @@ import app.linkpoint.core.model.InvalidObjectSaleReason
 import app.linkpoint.core.model.InventoryCreationKind
 import app.linkpoint.core.model.InventoryMutationOp
 import app.linkpoint.core.model.LibraryItemAction
+import app.linkpoint.core.model.MaturityRating
 import app.linkpoint.core.model.OutfitFolderAction
+import app.linkpoint.core.model.PathfindingError
+import app.linkpoint.core.model.PathfindingException
+import app.linkpoint.core.model.RegionDebugConsoleEntry
+import app.linkpoint.core.model.RegionDebugConsoleEntryKind
+import app.linkpoint.core.model.RegionDebugConsoleError
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TrashBlockedAction
@@ -39,6 +49,11 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WorldObjectAction
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.GridPlatform
+import app.linkpoint.core.net.ProxyConfig
+import app.linkpoint.core.net.ProxyTestFailureKind
+import app.linkpoint.core.net.ProxyTestResult
+import app.linkpoint.core.net.ProxyValidationError
+import app.linkpoint.core.net.ProxyValidationResult
 import app.linkpoint.core.net.RecoveryErrorCode
 import app.linkpoint.core.net.TerrainRawXferException
 import app.linkpoint.core.net.TerrainRawXferFailure
@@ -47,8 +62,10 @@ import app.linkpoint.core.scene.StudioPlanParseFailure
 import app.linkpoint.core.scene.StudioPlanRezFailureReason
 import app.linkpoint.core.scene.StudioPlanRezInterruptionReason
 import app.linkpoint.core.scene.StudioPlanRezOutcome
+import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.core.tools.LinkResult
 import app.linkpoint.core.tools.LinkValidationError
+import app.linkpoint.core.tools.LovenseError
 import app.linkpoint.viewer.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -62,6 +79,7 @@ import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.time.ZoneOffset
 import java.util.Locale
 import java.util.UUID
 
@@ -204,6 +222,8 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.NotConnected)
             add(SessionNoticeReason.RlvaEnvironmentRestricted)
             add(SessionNoticeReason.RlvaPublicChatRestricted)
+            add(SessionNoticeReason.RlvaImRestricted)
+            add(SessionNoticeReason.RlvaGestureRestricted)
             add(SessionNoticeReason.RlvaTeleportLocationRestricted)
             add(SessionNoticeReason.RlvaTeleportHomeRestricted)
             add(SessionNoticeReason.RlvaTeleportLandmarkRestricted)
@@ -217,6 +237,9 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.RlvaOutfitRestricted)
             add(SessionNoticeReason.RlvaShapeRestricted)
             add(SessionNoticeReason.RlvaTouchDistanceExceeded(1.5f))
+            add(SessionNoticeReason.RlvaTouchRestricted)
+            add(SessionNoticeReason.RlvaEditRestricted)
+            add(SessionNoticeReason.RlvaInventoryRestricted)
             add(SessionNoticeReason.RlvaSitDistanceExceeded(2.0f))
             add(SessionNoticeReason.RlvaRemoveWearableRestricted(WearableType.SHIRT))
             add(SessionNoticeReason.RlvaReorderWearableRestricted(WearableType.JACKET))
@@ -311,6 +334,7 @@ class LocalizedCoreMessagesTest {
             TrashBlockedAction.entries.forEach { add(SessionNoticeReason.ItemInTrashBeforeAction("Item", it)) }
             add(SessionNoticeReason.CannotCopyInventoryLink("My Link"))
             add(SessionNoticeReason.NoCopyPermission("Rare Coat"))
+            add(SessionNoticeReason.NoTransferPermissionForObjectDrop("Personal HUD"))
             InventoryMutationOp.entries.forEach { add(SessionNoticeReason.InventoryMutationFailed(it)) }
             add(SessionNoticeReason.PersonalInventoryNotReady)
             add(SessionNoticeReason.InventoryRootUnavailable)
@@ -596,6 +620,149 @@ class LocalizedCoreMessagesTest {
     }
 
     @Test
+    fun proxyValidationErrorsLocalizeAllCodesInEnglishAndGerman() {
+        val enContext = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply { setLocale(Locale.ENGLISH) },
+        )
+        val deContext = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply { setLocale(Locale.GERMAN) },
+        )
+
+        for (error in ProxyValidationError.entries) {
+            val invalid = ProxyValidationResult.Invalid(
+                error = error,
+                message = "Hardcoded English fallback",
+                invalidHost = "bad host/1",
+            )
+            val enMsg = invalid.toLocalizedMessage(enContext)
+            val deMsg = invalid.toLocalizedMessage(deContext)
+            assertTrue("Expected non-blank English message for $error", enMsg.isNotBlank())
+            assertTrue("Expected non-blank German message for $error", deMsg.isNotBlank())
+            assertFalse("Unformatted placeholder in English $error: $enMsg", enMsg.contains("%1$"))
+            assertFalse("Unformatted placeholder in German $error: $deMsg", deMsg.contains("%1$"))
+            assertNotEquals("Expected localized German message for $error", enMsg, deMsg)
+            assertFalse("Should not leak raw core message for $error", deMsg.contains("Hardcoded English fallback"))
+            if (error == ProxyValidationError.HTTP_HOST_INVALID || error == ProxyValidationError.SOCKS5_HOST_INVALID) {
+                assertTrue("Expected invalid host in English $error: $enMsg", enMsg.contains("bad host/1"))
+                assertTrue("Expected invalid host in German $error: $deMsg", deMsg.contains("bad host/1"))
+            }
+            if (error == ProxyValidationError.HTTP_PORT_INVALID || error == ProxyValidationError.SOCKS5_PORT_INVALID) {
+                assertTrue(enMsg.contains(ProxyConfig.MIN_PORT.toString()))
+                assertTrue(enMsg.contains(ProxyConfig.MAX_PORT.toString()))
+                assertTrue(deMsg.contains(ProxyConfig.MAX_PORT.toString()))
+            }
+            if (error == ProxyValidationError.SOCKS5_CREDENTIALS_TOO_LONG) {
+                assertTrue(enMsg.contains(ProxyConfig.MAX_SOCKS5_CREDENTIAL_BYTES.toString()))
+                assertTrue(deMsg.contains(ProxyConfig.MAX_SOCKS5_CREDENTIAL_BYTES.toString()))
+            }
+        }
+    }
+
+    @Test
+    fun proxyTestResultsLocalizeOutcomesAndSanitizeExceptions() {
+        val enContext = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply { setLocale(Locale.ENGLISH) },
+        )
+        val deContext = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply { setLocale(Locale.GERMAN) },
+        )
+
+        val direct = ProxyTestResult.Success(
+            summary = "Direct connection active (no proxy enabled)",
+            latencyMs = 0L,
+            directConnection = true,
+        )
+        val enDirect = direct.toLocalizedMessage(enContext)
+        val deDirect = direct.toLocalizedMessage(deContext)
+        assertEquals(enContext.getString(R.string.settings_proxy_test_direct_active), enDirect)
+        assertEquals(deContext.getString(R.string.settings_proxy_test_direct_active), deDirect)
+        assertNotEquals(enDirect, deDirect)
+
+        val combined = ProxyTestResult.Success(
+            summary = "SOCKS5 handshake verified · HTTP proxy reachable",
+            latencyMs = 42L,
+            socks5Verified = true,
+            httpReachable = true,
+        )
+        val enCombined = combined.toLocalizedMessage(enContext)
+        val deCombined = combined.toLocalizedMessage(deContext)
+        assertTrue(enCombined.contains(enContext.getString(R.string.settings_proxy_test_socks5_verified)))
+        assertTrue(enCombined.contains(enContext.getString(R.string.settings_proxy_test_http_reachable)))
+        assertTrue(enCombined.contains("42"))
+        assertTrue(deCombined.contains(deContext.getString(R.string.settings_proxy_test_socks5_verified)))
+        assertTrue(deCombined.contains(deContext.getString(R.string.settings_proxy_test_http_reachable)))
+        assertTrue(deCombined.contains("42"))
+        assertNotEquals(enCombined, deCombined)
+
+        val invalidConfig = ProxyTestResult.Failure(
+            message = "Enter a SOCKS5 proxy host.",
+            kind = ProxyTestFailureKind.INVALID_CONFIG,
+            validationError = ProxyValidationResult.Invalid(
+                error = ProxyValidationError.SOCKS5_HOST_EMPTY,
+                message = "Enter a SOCKS5 proxy host.",
+            ),
+        )
+        assertEquals(
+            deContext.getString(R.string.settings_proxy_error_socks5_host_empty),
+            invalidConfig.toLocalizedMessage(deContext),
+        )
+
+        val socks5Timeout = ProxyTestResult.Failure(
+            message = "SOCKS5 proxy (127.0.0.1:1080) failed: SocketTimeoutException",
+            kind = ProxyTestFailureKind.SOCKS5_FAILED,
+            host = "127.0.0.1",
+            port = 1080,
+            cause = SocketTimeoutException("connect timed out internal-detail-xyz"),
+        )
+        val enSocksTimeout = socks5Timeout.toLocalizedMessage(enContext)
+        val deSocksTimeout = socks5Timeout.toLocalizedMessage(deContext)
+        assertTrue(enSocksTimeout.contains("127.0.0.1:1080"))
+        assertTrue(enSocksTimeout.contains(enContext.getString(R.string.core_error_timeout)))
+        assertFalse(enSocksTimeout.contains("SocketTimeoutException"))
+        assertFalse(enSocksTimeout.contains("internal-detail-xyz"))
+        assertTrue(deSocksTimeout.contains(deContext.getString(R.string.core_error_timeout)))
+        assertNotEquals(enSocksTimeout, deSocksTimeout)
+
+        val socks5Unclassified = ProxyTestResult.Failure(
+            message = "SOCKS5 proxy (proxy.campus.edu:1080) failed: auth status=0x01",
+            kind = ProxyTestFailureKind.SOCKS5_FAILED,
+            host = "proxy.campus.edu",
+            port = 1080,
+            cause = IOException("SOCKS5 RFC1929 auth rejected status=0x01"),
+        )
+        val deSocksGeneric = socks5Unclassified.toLocalizedMessage(deContext)
+        assertTrue(deSocksGeneric.contains("proxy.campus.edu:1080"))
+        assertTrue(deSocksGeneric.contains(deContext.getString(R.string.settings_proxy_test_failed_generic)))
+        assertFalse(deSocksGeneric.contains("RFC1929"))
+        assertFalse(deSocksGeneric.contains("0x01"))
+        assertFalse(deSocksGeneric.contains("IOException"))
+
+        val httpUnreachable = ProxyTestResult.Failure(
+            message = "HTTP proxy (proxy.example.net:8080) unreachable: ConnectException",
+            kind = ProxyTestFailureKind.HTTP_UNREACHABLE,
+            host = "proxy.example.net",
+            port = 8080,
+            cause = ConnectException("Failed to connect to /10.0.0.99:8080"),
+        )
+        val deHttpUnreachable = httpUnreachable.toLocalizedMessage(deContext)
+        assertTrue(deHttpUnreachable.contains("proxy.example.net:8080"))
+        assertTrue(deHttpUnreachable.contains(deContext.getString(R.string.core_error_offline)))
+        assertFalse(deHttpUnreachable.contains("ConnectException"))
+        assertFalse(deHttpUnreachable.contains("10.0.0.99"))
+
+        val httpNullCause = ProxyTestResult.Failure(
+            message = "Raw internal message",
+            kind = ProxyTestFailureKind.HTTP_UNREACHABLE,
+            host = null,
+            port = null,
+            cause = null,
+        )
+        val deHttpNullCause = httpNullCause.toLocalizedMessage(deContext)
+        assertTrue(deHttpNullCause.contains(deContext.getString(R.string.settings_proxy_test_failed_generic)))
+        assertFalse(deHttpNullCause.contains("Raw internal message"))
+    }
+
+    @Test
     fun allAppearanceSyncStatesFormatLocalizedWithoutMissingPlaceholders() {
         val states = listOf(
             AppearanceSyncState.Uploading(AppearanceUploadStage.UploadingShape),
@@ -789,6 +956,7 @@ class LocalizedCoreMessagesTest {
             StudioPlanParseFailure.RootIndexOutOfRange(rootIndex = 4, primCount = 1),
             StudioPlanParseFailure.RootIndexOutOfRange(rootIndex = 4, primCount = 3),
             StudioPlanParseFailure.InvalidLocalTextureId,
+            StudioPlanParseFailure.PrimLimitExceeded(primCount = 300, maxPrims = 256),
         )
         for (failure in parseFailures) {
             val en = StudioPlanParseException(failure).formatLocalized(context)
@@ -1060,5 +1228,348 @@ class LocalizedCoreMessagesTest {
                 assertNotEquals("Expected $tag metadata to differ from EN for resId=$resId", enValue, translated)
             }
         }
+    }
+
+    @Test
+    fun accountMaturityVideoBlockAndLovenseErrorsLocalizeAcrossAllTenLocales() {
+        val enContext = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply { setLocale(Locale.ENGLISH) },
+        )
+        val nonEnglishLocales = listOf(
+            Locale.forLanguageTag("ar"),
+            Locale.forLanguageTag("de"),
+            Locale.forLanguageTag("es"),
+            Locale.forLanguageTag("fr"),
+            Locale.forLanguageTag("it"),
+            Locale.forLanguageTag("ja"),
+            Locale.forLanguageTag("ko"),
+            Locale.forLanguageTag("pt-BR"),
+            Locale.forLanguageTag("ru"),
+            Locale.forLanguageTag("zh-CN"),
+        )
+        val localizedContexts = nonEnglishLocales.map { locale ->
+            locale to context.createConfigurationContext(
+                Configuration(context.resources.configuration).apply { setLocale(locale) },
+            )
+        }
+
+        val maturityErrors = listOf(
+            AccountMaturityError.Disconnected,
+            AccountMaturityError.MissingGridLimit,
+            AccountMaturityError.ExceedsEligibility(
+                requested = MaturityRating.ADULT,
+                maxAllowed = MaturityRating.MODERATE,
+            ),
+            AccountMaturityError.UnsupportedCapabilities,
+            AccountMaturityError.HttpRejected(503),
+            AccountMaturityError.UpdateFailed(),
+            AccountMaturityError.UpdateFailed("Timeout"),
+        )
+        val lovenseErrors = listOf(
+            LovenseError.Disabled,
+            LovenseError.CompanionUnreachable(),
+            LovenseError.CompanionUnreachable("ECONNREFUSED"),
+            LovenseError.HttpStatus(502),
+            LovenseError.ApiError(402),
+            LovenseError.ApiError(402, "Toy not found"),
+            LovenseError.TestPulseFailed(),
+            LovenseError.TestPulseFailed("Timed out"),
+            LovenseError.CommandFailed(),
+            LovenseError.CommandFailed("Socket closed"),
+        )
+
+        val enMaturity = maturityErrors.associateWith { it.formatLocalized(enContext) }
+        val enLovense = lovenseErrors.associateWith { it.formatLocalized(enContext) }
+        val enVideoBlocks = VideoPolicyBlockReason.entries.associateWith { enContext.getString(it.labelRes()) }
+        val enLovensePrefix = enContext.getString(R.string.settings_lovense_error_status, "detail")
+
+        // Verify English rendering includes expected dynamic arguments and no raw placeholders.
+        for ((err, rendered) in enMaturity) {
+            assertTrue("Expected non-blank EN maturity error for $err", rendered.isNotBlank())
+            assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%1$"))
+            assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%2$"))
+        }
+        assertTrue(enMaturity.getValue(AccountMaturityError.HttpRejected(503)).contains("503"))
+        assertTrue(enMaturity.getValue(AccountMaturityError.UpdateFailed("Timeout")).contains("Timeout"))
+
+        for ((err, rendered) in enLovense) {
+            assertTrue("Expected non-blank EN lovense error for $err", rendered.isNotBlank())
+            assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%1$"))
+            assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%2$"))
+        }
+        assertTrue(enLovense.getValue(LovenseError.HttpStatus(502)).contains("502"))
+        assertTrue(enLovense.getValue(LovenseError.ApiError(402, "Toy not found")).contains("402"))
+        assertTrue(enLovense.getValue(LovenseError.ApiError(402, "Toy not found")).contains("Toy not found"))
+
+        for ((locale, locCtx) in localizedContexts) {
+            val tag = locale.toLanguageTag()
+
+            // AccountMaturityError across all 10 locales
+            val localizedAdult = locCtx.getString(MaturityRating.ADULT.labelRes())
+            val localizedModerate = locCtx.getString(MaturityRating.MODERATE.labelRes())
+            for ((err, enText) in enMaturity) {
+                val localized = err.formatLocalized(locCtx)
+                assertTrue("Expected non-blank $tag maturity error for $err", localized.isNotBlank())
+                assertFalse("Unformatted placeholder in $tag for $err -> $localized", localized.contains("%1$"))
+                assertFalse("Unformatted placeholder in $tag for $err -> $localized", localized.contains("%2$"))
+                assertNotEquals("Expected $tag maturity error to differ from EN for $err", enText, localized)
+                if (err is AccountMaturityError.ExceedsEligibility) {
+                    assertTrue(
+                        "Expected $tag ExceedsEligibility to contain localized Adult ($localizedAdult): $localized",
+                        localized.contains(localizedAdult),
+                    )
+                    assertTrue(
+                        "Expected $tag ExceedsEligibility to contain localized Moderate ($localizedModerate): $localized",
+                        localized.contains(localizedModerate),
+                    )
+                }
+            }
+
+            // VideoPolicyBlockReason across all 10 locales
+            for ((reason, enText) in enVideoBlocks) {
+                val localized = locCtx.getString(reason.labelRes())
+                assertTrue("Expected non-blank $tag video block for $reason", localized.isNotBlank())
+                assertNotEquals("Expected $tag video block to differ from EN for $reason", enText, localized)
+            }
+
+            // LovenseError across all 10 locales
+            for ((err, enText) in enLovense) {
+                val localized = err.formatLocalized(locCtx)
+                assertTrue("Expected non-blank $tag lovense error for $err", localized.isNotBlank())
+                assertFalse("Unformatted placeholder in $tag for $err -> $localized", localized.contains("%1$"))
+                assertFalse("Unformatted placeholder in $tag for $err -> $localized", localized.contains("%2$"))
+                assertNotEquals("Expected $tag lovense error to differ from EN for $err", enText, localized)
+            }
+
+            // Localized "Error: %1$s" prefix
+            val localizedPrefix = locCtx.getString(R.string.settings_lovense_error_status, "detail")
+            assertTrue("Expected non-blank $tag lovense error status", localizedPrefix.isNotBlank())
+            assertTrue("Expected detail in $tag lovense error status: $localizedPrefix", localizedPrefix.contains("detail"))
+            assertNotEquals("Expected $tag lovense error prefix to differ from EN", enLovensePrefix, localizedPrefix)
+        }
+    }
+
+    @Test
+    fun materialPathfindingAndRegionDebugConsoleErrorsLocalizeAcrossAllTenLocales() {
+        val enContext = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply { setLocale(Locale.ENGLISH) },
+        )
+        val nonEnglishLocales = listOf(
+            Locale.forLanguageTag("ar"),
+            Locale.forLanguageTag("de"),
+            Locale.forLanguageTag("es"),
+            Locale.forLanguageTag("fr"),
+            Locale.forLanguageTag("it"),
+            Locale.forLanguageTag("ja"),
+            Locale.forLanguageTag("ko"),
+            Locale.forLanguageTag("pt-BR"),
+            Locale.forLanguageTag("ru"),
+            Locale.forLanguageTag("zh-CN"),
+        )
+        val localizedContexts = nonEnglishLocales.map { locale ->
+            locale to context.createConfigurationContext(
+                Configuration(context.resources.configuration).apply { setLocale(locale) },
+            )
+        }
+
+        // 1. Every MaterialAuthoringError enum value (both unnamed/plain and with arguments)
+        val enMaterialPlain = MaterialAuthoringError.entries.associateWith { it.formatLocalized(enContext) }
+        val enMaterialRich = MaterialAuthoringError.entries.associateWith {
+            it.formatLocalized(
+                context = enContext,
+                itemName = "Brushed Brass",
+                httpStatus = 503,
+                detail = "Quota exceeded",
+            )
+        }
+        for ((err, rendered) in enMaterialPlain) {
+            assertTrue("Expected non-blank EN material error for $err", rendered.isNotBlank())
+            assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%1$"))
+        }
+        for ((err, rendered) in enMaterialRich) {
+            assertTrue("Expected non-blank EN rich material error for $err", rendered.isNotBlank())
+            assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%1$"))
+        }
+        assertTrue(enMaterialRich.getValue(MaterialAuthoringError.NOT_A_MATERIAL).contains("Brushed Brass"))
+        assertTrue(enMaterialRich.getValue(MaterialAuthoringError.NO_MODIFY_PERMISSION).contains("Brushed Brass"))
+        assertTrue(enMaterialRich.getValue(MaterialAuthoringError.CREATE_TIMEOUT).contains("Brushed Brass"))
+        assertTrue(enMaterialRich.getValue(MaterialAuthoringError.UPDATE_REQUEST_HTTP_ERROR).contains("503"))
+        assertTrue(enMaterialRich.getValue(MaterialAuthoringError.UPLOAD_HTTP_ERROR).contains("503"))
+        assertTrue(enMaterialRich.getValue(MaterialAuthoringError.UPLOAD_DENIED_BY_REGION).contains("Quota exceeded"))
+        assertTrue(enMaterialRich.getValue(MaterialAuthoringError.SAVE_FAILED_STATE).contains("Quota exceeded"))
+
+        val validationEx = MaterialAuthoringValidationException(
+            error = MaterialAuthoringError.NO_MODIFY_PERMISSION,
+            itemName = "Brushed Brass",
+            message = "Raw English validation message",
+        )
+        assertEquals(
+            enMaterialRich.getValue(MaterialAuthoringError.NO_MODIFY_PERMISSION),
+            validationEx.formatLocalizedMaterialError(enContext),
+        )
+        val ioEx = MaterialAuthoringIoException(
+            error = MaterialAuthoringError.UPLOAD_HTTP_ERROR,
+            httpStatus = 503,
+            message = "Raw English IO message",
+        )
+        assertEquals(
+            enMaterialRich.getValue(MaterialAuthoringError.UPLOAD_HTTP_ERROR),
+            ioEx.formatLocalizedMaterialError(enContext),
+        )
+        val genericMaterialFallback = IllegalStateException("internal pcode=99")
+            .formatLocalizedMaterialError(enContext, R.string.material_editor_save_failed)
+        assertEquals(enContext.getString(R.string.material_editor_save_failed), genericMaterialFallback)
+        assertFalse(genericMaterialFallback.contains("pcode=99"))
+
+        // 2. Every PathfindingError subtype (12)
+        val pathfindingErrors = listOf(
+            PathfindingError.UnavailableInRegion,
+            PathfindingError.PermissionDeniedNavMesh,
+            PathfindingError.PermissionDeniedTerrain,
+            PathfindingError.CapabilityUnavailable("NavMeshGenerationStatus"),
+            PathfindingError.InvalidLinksetUseType,
+            PathfindingError.HttpError("ObjectNavMeshProperties", 502),
+            PathfindingError.AgentStateLoadFailed,
+            PathfindingError.NavMeshStatusLoadFailed,
+            PathfindingError.RefreshFailed,
+            PathfindingError.RebakeFailed,
+            PathfindingError.LinksetUpdateFailed,
+            PathfindingError.TerrainWalkabilityUpdateFailed,
+        )
+        val enPathfinding = pathfindingErrors.associateWith { it.formatLocalized(enContext) }
+        for ((err, rendered) in enPathfinding) {
+            assertTrue("Expected non-blank EN pathfinding error for $err", rendered.isNotBlank())
+            assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%1$"))
+            assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%2$"))
+        }
+        assertTrue(
+            enPathfinding.getValue(PathfindingError.CapabilityUnavailable("NavMeshGenerationStatus"))
+                .contains("NavMeshGenerationStatus"),
+        )
+        val httpPathfindingEn = enPathfinding.getValue(PathfindingError.HttpError("ObjectNavMeshProperties", 502))
+        assertTrue(httpPathfindingEn.contains("ObjectNavMeshProperties"))
+        assertTrue(httpPathfindingEn.contains("502"))
+
+        val pathfindingEx = PathfindingException(
+            error = PathfindingError.PermissionDeniedNavMesh,
+            message = "Raw English pathfinding error",
+        )
+        assertEquals(
+            enPathfinding.getValue(PathfindingError.PermissionDeniedNavMesh),
+            pathfindingEx.formatLocalizedPathfindingError(enContext, R.string.settings_estate_pathfinding_refresh_failed),
+        )
+        val genericPathfindingFallback = IllegalStateException("internal navmesh detail")
+            .formatLocalizedPathfindingError(enContext, R.string.settings_estate_pathfinding_refresh_failed)
+        assertEquals(
+            enContext.getString(R.string.settings_estate_pathfinding_refresh_failed),
+            genericPathfindingFallback,
+        )
+        assertFalse(genericPathfindingFallback.contains("navmesh detail"))
+
+        // 3. Every RegionDebugConsoleError subtype (6, including with/without detail)
+        val consoleErrors = listOf(
+            RegionDebugConsoleError.NotConnected,
+            RegionDebugConsoleError.PermissionDenied,
+            RegionDebugConsoleError.CapabilityUnavailable,
+            RegionDebugConsoleError.HttpError("SimConsoleAsync", 500),
+            RegionDebugConsoleError.RequestFailed(),
+            RegionDebugConsoleError.RequestFailed("Connection reset"),
+            RegionDebugConsoleError.Unknown,
+        )
+        val enConsole = consoleErrors.associateWith { it.formatLocalized(enContext) }
+        for ((err, rendered) in enConsole) {
+            assertTrue("Expected non-blank EN console error for $err", rendered.isNotBlank())
+            assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%1$"))
+            assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%2$"))
+        }
+        val httpConsoleEn = enConsole.getValue(RegionDebugConsoleError.HttpError("SimConsoleAsync", 500))
+        assertTrue(httpConsoleEn.contains("SimConsoleAsync"))
+        assertTrue(httpConsoleEn.contains("500"))
+        assertTrue(enConsole.getValue(RegionDebugConsoleError.RequestFailed("Connection reset")).contains("Connection reset"))
+
+        // 4. Verify all 10 non-English locales differ from English for every error variant
+        for ((locale, locCtx) in localizedContexts) {
+            val tag = locale.toLanguageTag()
+            for ((err, enText) in enMaterialPlain) {
+                val localized = err.formatLocalized(locCtx)
+                assertTrue("Expected non-blank $tag material error for $err", localized.isNotBlank())
+                assertFalse("Unformatted placeholder in $tag for $err -> $localized", localized.contains("%1$"))
+                assertNotEquals("Expected $tag material error to differ from EN for $err", enText, localized)
+            }
+            for ((err, enText) in enMaterialRich) {
+                val localized = err.formatLocalized(
+                    context = locCtx,
+                    itemName = "Brushed Brass",
+                    httpStatus = 503,
+                    detail = "Quota exceeded",
+                )
+                assertTrue("Expected non-blank $tag rich material error for $err", localized.isNotBlank())
+                assertFalse("Unformatted placeholder in $tag for $err -> $localized", localized.contains("%1$"))
+                assertNotEquals("Expected $tag rich material error to differ from EN for $err", enText, localized)
+            }
+            for ((err, enText) in enPathfinding) {
+                val localized = err.formatLocalized(locCtx)
+                assertTrue("Expected non-blank $tag pathfinding error for $err", localized.isNotBlank())
+                assertFalse("Unformatted placeholder in $tag for $err -> $localized", localized.contains("%1$"))
+                assertFalse("Unformatted placeholder in $tag for $err -> $localized", localized.contains("%2$"))
+                assertNotEquals("Expected $tag pathfinding error to differ from EN for $err", enText, localized)
+            }
+            for ((err, enText) in enConsole) {
+                val localized = err.formatLocalized(locCtx)
+                assertTrue("Expected non-blank $tag console error for $err", localized.isNotBlank())
+                assertFalse("Unformatted placeholder in $tag for $err -> $localized", localized.contains("%1$"))
+                assertFalse("Unformatted placeholder in $tag for $err -> $localized", localized.contains("%2$"))
+                assertNotEquals("Expected $tag console error to differ from EN for $err", enText, localized)
+            }
+        }
+
+        // 5. Verify formatRegionDebugConsoleCopyPayload localizes ERROR and REGION_DIVIDER while preserving RESPONSE verbatim
+        val deContext = localizedContexts.first { it.first == Locale.GERMAN }.second
+        val entries = listOf(
+            RegionDebugConsoleEntry(
+                id = 1L,
+                timestampMs = 0L,
+                kind = RegionDebugConsoleEntryKind.REGION_DIVIDER,
+                text = "Ahern",
+                regionName = "Ahern",
+            ),
+            RegionDebugConsoleEntry(
+                id = 2L,
+                timestampMs = 1_000L,
+                kind = RegionDebugConsoleEntryKind.COMMAND,
+                text = "get version",
+            ),
+            RegionDebugConsoleEntry(
+                id = 3L,
+                timestampMs = 2_000L,
+                kind = RegionDebugConsoleEntryKind.RESPONSE,
+                text = "Second Life Server 2026.04.01.12345",
+            ),
+            RegionDebugConsoleEntry(
+                id = 4L,
+                timestampMs = 3_000L,
+                kind = RegionDebugConsoleEntryKind.ERROR,
+                text = "Region Debug Console requires Estate Manager or God permission.",
+                errorReason = RegionDebugConsoleError.PermissionDenied,
+            ),
+        )
+        val enPayload = formatRegionDebugConsoleCopyPayload(
+            context = enContext,
+            entries = entries,
+            zoneId = ZoneOffset.UTC,
+            locale = Locale.ENGLISH,
+        )
+        val dePayload = formatRegionDebugConsoleCopyPayload(
+            context = deContext,
+            entries = entries,
+            zoneId = ZoneOffset.UTC,
+            locale = Locale.GERMAN,
+        )
+        assertTrue(dePayload.contains("Second Life Server 2026.04.01.12345"))
+        assertTrue(dePayload.contains("Ahern"))
+        assertFalse("German payload must not contain raw English error prose", dePayload.contains("requires Estate Manager or God permission"))
+        assertFalse("German payload must not contain English ERROR prefix", dePayload.contains("] ERROR:"))
+        assertFalse("German payload must not contain English divider", dePayload.contains("--- Entered Ahern ---"))
+        assertNotEquals(enPayload, dePayload)
     }
 }

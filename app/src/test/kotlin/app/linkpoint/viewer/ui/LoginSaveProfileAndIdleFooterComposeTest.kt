@@ -9,12 +9,13 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginFailureReason
 import app.linkpoint.core.model.TeleportHistoryEntry
-import app.linkpoint.viewer.LoginFailureReason
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.upsertSavedAccount
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -117,6 +118,7 @@ class LoginSaveProfileAndIdleFooterComposeTest {
             listOf(
                 TeleportHistoryEntry(
                     regionName = "Da Boom",
+                    regionHandle = 0L,
                     x = 128f,
                     y = 128f,
                     z = 25f,

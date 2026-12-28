@@ -31,6 +31,7 @@ import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.OfflineBuildStudioSession
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.RenderMemoryTrimmable
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
@@ -91,6 +92,12 @@ class OfflineBuildStudioViewportRobolectricTest {
         override fun trimMemory(tier: MemoryTrimTier) {
             val _ = trimmedTiers.add(tier)
         }
+
+        override fun invalidateGpuCaches(
+            flushTextures: Boolean,
+            flushGeometry: Boolean,
+            flushMedia: Boolean,
+        ) = Unit
 
         override fun applyDeviceTier(tier: DeviceTier) {
             val _ = appliedTiers.add(tier)
@@ -371,5 +378,295 @@ class OfflineBuildStudioViewportRobolectricTest {
         assertEquals(1, createdRenderers[1].second.destroyCount)
         composeRule.onNodeWithTag("offline_build_studio_fallback").assertIsDisplayed()
         composeRule.onNodeWithTag("offline_build_studio_3d_surface").assertDoesNotExist()
+    }
+
+    @Test
+    fun buildStudioViewportDispatchesNormalPreLaunchTrimBeforeEngineConstructionOnStandardProfile() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("build_studio_pre_trim_standard_test", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp, deviceTierDefaults = DeviceTierDefaults.STANDARD)
+        val host = ViewerHost(app, prefs)
+
+        val events = ArrayList<String>()
+        val parkedRenderer = object : RenderMemoryTrimmable {
+            override fun trimMemory(tier: MemoryTrimTier) {
+                val _ = events.add("host_trim:$tier")
+            }
+        }
+        host.registerActiveRenderEngine(parkedRenderer)
+        events.clear()
+
+        val session = OfflineBuildStudioSession()
+        val standardProfile = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * 1024L * 1024L,
+            totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
+            isLowRamDevice = false,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val createdRenderers = ArrayList<FakeBuildStudioRenderer>()
+
+        val preFlightEvaluator: (Context, RenderEngineBackend, FilamentGraphicsApi) -> BuildStudioPreFlightDecision =
+            { _, backend, _ ->
+                BuildStudioPreFlightDecision(
+                    activeBackend = backend,
+                    activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                    fallbackReason = null,
+                )
+            }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineBuildStudioViewport(
+                        session = session,
+                        deviceTier = DeviceTier.STANDARD,
+                        memoryBudgetProfile = standardProfile,
+                        cameraState = BuildStudioCameraState.reset(),
+                        onCameraChange = {},
+                        gizmoConfig = ViewportGizmoConfig(),
+                        gizmoCallbacks = ViewportGizmoCallbacks(),
+                        onGizmoModeChange = {},
+                        onGizmoCoordFrameToggle = {},
+                        onGizmoSnapToggle = {},
+                        onPickHit = {},
+                        viewportContentDescription = "Build Studio 3D viewport",
+                        trimEventFlow = host.buildStudioTrimEvent,
+                        registerAsActiveEngine = host::registerActiveRenderEngine,
+                        unregisterAsActiveEngine = host::unregisterActiveRenderEngine,
+                        prepareHostEnginesForLaunch = { tier, profile ->
+                            val _ = host.prepareForOverlayRenderEngine(deviceTier = tier, profile = profile)
+                        },
+                        preFlightEvaluator = preFlightEvaluator,
+                        rendererFactory = { _, _ ->
+                            val _ = events.add("build_studio_engine_construct")
+                            FakeBuildStudioRenderer().also { val _ = createdRenderers.add(it) }
+                        },
+                        fallbackContent = { Text("2D fallback", modifier = Modifier.testTag("fallback_marker")) },
+                    )
+                }
+            }
+
+            composeRule.waitForIdle()
+            val constructIndex = events.indexOf("build_studio_engine_construct")
+            assertTrue("Build Studio renderer factory must run: $events", constructIndex > 0)
+            val preConstructEvents = events.subList(0, constructIndex)
+            assertTrue(
+                "Parked host renderer must receive NORMAL pre-launch trim before Build Studio construction: $events",
+                preConstructEvents.contains("host_trim:${MemoryTrimTier.NORMAL}"),
+            )
+            val renderer = createdRenderers.single()
+            assertTrue(
+                "Newly constructed Build Studio renderer must not be trimmed during launch",
+                renderer.trimmedTiers.isEmpty(),
+            )
+            assertEquals(0, renderer.destroyCount)
+        } finally {
+            host.unregisterActiveRenderEngine(parkedRenderer)
+        }
+    }
+
+    @Test
+    fun buildStudioViewportDispatchesAggressivePreLaunchTrimBeforeEngineConstructionOnConstrainedProfile() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("build_studio_pre_trim_constrained_test", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp, deviceTierDefaults = DeviceTierDefaults.CONSTRAINED)
+        val host = ViewerHost(app, prefs)
+
+        val events = ArrayList<String>()
+        val parkedRenderer = object : RenderMemoryTrimmable {
+            override fun trimMemory(tier: MemoryTrimTier) {
+                val _ = events.add("host_trim:$tier")
+            }
+        }
+        host.registerActiveRenderEngine(parkedRenderer)
+        events.clear()
+
+        val session = OfflineBuildStudioSession()
+        val constrainedProfile = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 256L * 1024L * 1024L,
+            totalDeviceRamBytes = 3L * 1024L * 1024L * 1024L,
+            isLowRamDevice = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        val createdRenderers = ArrayList<FakeBuildStudioRenderer>()
+
+        val preFlightEvaluator: (Context, RenderEngineBackend, FilamentGraphicsApi) -> BuildStudioPreFlightDecision =
+            { _, backend, _ ->
+                BuildStudioPreFlightDecision(
+                    activeBackend = backend,
+                    activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                    fallbackReason = null,
+                )
+            }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineBuildStudioViewport(
+                        session = session,
+                        deviceTier = DeviceTier.CONSTRAINED,
+                        memoryBudgetProfile = constrainedProfile,
+                        cameraState = BuildStudioCameraState.reset(),
+                        onCameraChange = {},
+                        gizmoConfig = ViewportGizmoConfig(),
+                        gizmoCallbacks = ViewportGizmoCallbacks(),
+                        onGizmoModeChange = {},
+                        onGizmoCoordFrameToggle = {},
+                        onGizmoSnapToggle = {},
+                        onPickHit = {},
+                        viewportContentDescription = "Build Studio 3D viewport",
+                        trimEventFlow = host.buildStudioTrimEvent,
+                        registerAsActiveEngine = host::registerActiveRenderEngine,
+                        unregisterAsActiveEngine = host::unregisterActiveRenderEngine,
+                        prepareHostEnginesForLaunch = { tier, profile ->
+                            val _ = host.prepareForOverlayRenderEngine(deviceTier = tier, profile = profile)
+                        },
+                        preFlightEvaluator = preFlightEvaluator,
+                        rendererFactory = { _, _ ->
+                            val _ = events.add("build_studio_engine_construct")
+                            FakeBuildStudioRenderer().also { val _ = createdRenderers.add(it) }
+                        },
+                        fallbackContent = { Text("2D fallback", modifier = Modifier.testTag("fallback_marker")) },
+                    )
+                }
+            }
+
+            composeRule.waitForIdle()
+            val constructIndex = events.indexOf("build_studio_engine_construct")
+            assertTrue("Build Studio renderer factory must run: $events", constructIndex > 0)
+            val preConstructEvents = events.subList(0, constructIndex)
+            assertTrue(
+                "Constrained profile must dispatch AGGRESSIVE pre-launch trim before Build Studio construction: $events",
+                preConstructEvents.contains("host_trim:${MemoryTrimTier.AGGRESSIVE}"),
+            )
+            assertTrue(
+                "Newly constructed Build Studio renderer must not be trimmed during constrained launch",
+                createdRenderers.single().trimmedTiers.isEmpty(),
+            )
+        } finally {
+            host.unregisterActiveRenderEngine(parkedRenderer)
+        }
+    }
+
+    @Test
+    fun buildStudioViewportSkipsPreLaunchTrimWhenFallbackForcedOrFilamentUnsupported() {
+        val session = OfflineBuildStudioSession()
+        val standardProfile = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * 1024L * 1024L,
+            totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
+            isLowRamDevice = false,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        var prepareCalls = 0
+        var factoryCalls = 0
+        var forceFallback by mutableStateOf(true)
+        var requestedBackend by mutableStateOf(RenderEngineBackend.FILAMENT)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OfflineBuildStudioViewport(
+                    session = session,
+                    deviceTier = DeviceTier.STANDARD,
+                    memoryBudgetProfile = standardProfile,
+                    cameraState = BuildStudioCameraState.reset(),
+                    onCameraChange = {},
+                    gizmoConfig = ViewportGizmoConfig(),
+                    gizmoCallbacks = ViewportGizmoCallbacks(),
+                    onGizmoModeChange = {},
+                    onGizmoCoordFrameToggle = {},
+                    onGizmoSnapToggle = {},
+                    onPickHit = {},
+                    viewportContentDescription = "Build Studio 3D viewport",
+                    forceFallback = forceFallback,
+                    requestedBackend = requestedBackend,
+                    prepareHostEnginesForLaunch = { _, _ -> prepareCalls++ },
+                    preFlightEvaluator = { _, backend, _ ->
+                        BuildStudioPreFlightDecision(
+                            activeBackend = backend,
+                            activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                            fallbackReason = null,
+                        )
+                    },
+                    rendererFactory = { _, _ ->
+                        factoryCalls++
+                        FakeBuildStudioRenderer()
+                    },
+                    fallbackContent = { Text("2D fallback", modifier = Modifier.testTag("fallback_marker")) },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals("Pre-launch trim must be skipped when forceFallback is true", 0, prepareCalls)
+        assertEquals("Renderer factory must be skipped when forceFallback is true", 0, factoryCalls)
+
+        composeRule.runOnUiThread {
+            forceFallback = false
+            requestedBackend = RenderEngineBackend.OPENGL_ES
+        }
+        composeRule.waitForIdle()
+
+        assertEquals("Pre-launch trim must be skipped when Filament is unsupported", 0, prepareCalls)
+        assertEquals("Renderer factory must be skipped when Filament is unsupported", 0, factoryCalls)
+    }
+
+    @Test
+    fun offlineBuildStudioScreenWiresPrepareHostEnginesForLaunchToViewerHost() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("build_studio_screen_pre_trim_test", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp, deviceTierDefaults = DeviceTierDefaults.STANDARD)
+        val host = ViewerHost(app, prefs)
+        host.renderEngineBackend.value = RenderEngineBackend.FILAMENT
+
+        val events = ArrayList<String>()
+        val parkedRenderer = object : RenderMemoryTrimmable {
+            override fun trimMemory(tier: MemoryTrimTier) {
+                val _ = events.add("host_trim:$tier")
+            }
+        }
+        val createdRenderers = ArrayList<FakeBuildStudioRenderer>()
+        host.registerActiveRenderEngine(parkedRenderer)
+        events.clear()
+        val state = OfflineBuildStudioState()
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineBuildStudioScreen(
+                        state = state,
+                        host = host,
+                        preFlightEvaluator = { _, backend, _ ->
+                            BuildStudioPreFlightDecision(
+                                activeBackend = backend,
+                                activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                                fallbackReason = null,
+                            )
+                        },
+                        rendererFactory = { _, _ ->
+                            val _ = events.add("screen_build_studio_engine_construct")
+                            FakeBuildStudioRenderer().also { val _ = createdRenderers.add(it) }
+                        },
+                    )
+                }
+            }
+
+            composeRule.waitForIdle()
+            val constructIndex = events.indexOf("screen_build_studio_engine_construct")
+            assertTrue("OfflineBuildStudioScreen renderer factory must run: $events", constructIndex > 0)
+            val preConstructEvents = events.subList(0, constructIndex)
+            assertTrue(
+                "OfflineBuildStudioScreen must wire host.prepareForOverlayRenderEngine before viewport renderer construction: $events",
+                preConstructEvents.contains("host_trim:${MemoryTrimTier.NORMAL}"),
+            )
+            assertTrue(
+                "Newly constructed Build Studio renderer must not be trimmed during screen launch",
+                createdRenderers.single().trimmedTiers.isEmpty(),
+            )
+        } finally {
+            host.unregisterActiveRenderEngine(parkedRenderer)
+        }
     }
 }

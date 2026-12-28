@@ -6,7 +6,12 @@ import android.app.NotificationManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.voice.IncomingVoiceCall
+import app.linkpoint.viewer.NotificationPrivacyPolicy
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerService
 import org.junit.After
@@ -387,5 +392,238 @@ class VoiceTelecomNotificationRobolectricTest {
         }
         nm.createNotificationChannel(blockedVipIncoming)
         assertFalse(VoiceCallNotifications.canVipIncomingCallChannelAlertUnderDnd(context, revision = 7))
+    }
+
+    @Test
+    fun `incoming fallback and missed call notifications redact caller and group names and enforce private visibility`() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val directCall = IncomingVoiceCall(
+            callId = "privacy-direct-1",
+            sessionId = UUID.randomUUID(),
+            callerId = UUID.randomUUID(),
+            callerName = "Alice Resident",
+            sessionName = "Alice Resident",
+            isGroupCall = false,
+        )
+        val groupCall = IncomingVoiceCall(
+            callId = "privacy-group-1",
+            sessionId = UUID.randomUUID(),
+            callerId = UUID.randomUUID(),
+            callerName = "Bob Resident",
+            sessionName = "Secret Builders Guild",
+            isGroupCall = true,
+        )
+
+        val directIncoming = VoiceCallNotifications.buildIncomingCallNotification(
+            context = context,
+            call = directCall,
+            hideNames = true,
+        )
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, directIncoming.visibility)
+        assertFalse(directIncoming.extras.getCharSequence(Notification.EXTRA_TITLE).toString().contains("Alice"))
+        assertFalse(directIncoming.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Alice"))
+
+        val groupIncoming = VoiceCallNotifications.buildIncomingCallNotification(
+            context = context,
+            call = groupCall,
+            hideNames = true,
+        )
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, groupIncoming.visibility)
+        assertFalse(groupIncoming.extras.getCharSequence(Notification.EXTRA_TITLE).toString().contains("Builders"))
+        assertFalse(groupIncoming.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Bob"))
+
+        val directFallback = VoiceCallNotifications.buildIncomingCallFallbackNotification(
+            context = context,
+            call = directCall,
+            hideNames = true,
+        )
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, directFallback.visibility)
+        assertEquals(
+            context.getString(R.string.voice_incoming_call_title),
+            directFallback.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
+        )
+        assertFalse(directFallback.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Alice"))
+
+        val groupMissed = VoiceCallNotifications.buildMissedCallNotification(
+            context = context,
+            call = groupCall,
+            hideNames = true,
+        )
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, groupMissed.visibility)
+        assertEquals(
+            context.getString(R.string.voice_missed_group_call_title),
+            groupMissed.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
+        )
+        assertFalse(groupMissed.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Builders"))
+        assertFalse(groupMissed.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Bob"))
+    }
+
+    @Test
+    fun `refreshActiveNotifications silently redacts active calls and preserves one-way redaction on missed calls`() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nm = context.getSystemService(NotificationManager::class.java)
+        assertNotNull(nm)
+        org.robolectric.Shadows.shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+
+        val call = IncomingVoiceCall(
+            callId = "privacy-refresh-1",
+            sessionId = UUID.randomUUID(),
+            callerId = UUID.randomUUID(),
+            callerName = "Alice Resident",
+            sessionName = "Alice Resident",
+            isGroupCall = false,
+        )
+
+        assertTrue(
+            VoiceCallNotifications.showIncomingCall(
+                context = context,
+                call = call,
+                hideNames = false,
+            ),
+        )
+        assertTrue(
+            VoiceCallNotifications.showMissedCall(
+                context = context,
+                call = call,
+                hideNames = false,
+            ),
+        )
+
+        // Turning Privacy Shield on silently refreshes both notifications with redacted text and VISIBILITY_PRIVATE.
+        VoiceCallNotifications.refreshActiveNotifications(context, hideNames = true)
+
+        val shadowNm = org.robolectric.Shadows.shadowOf(nm)
+        val redactedIncoming = shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL)
+        assertNotNull(redactedIncoming)
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, redactedIncoming.visibility)
+        assertTrue(
+            "Expected FLAG_ONLY_ALERT_ONCE on refreshed incoming notification",
+            (redactedIncoming.flags and Notification.FLAG_ONLY_ALERT_ONCE) != 0,
+        )
+        assertEquals(
+            "Refreshed incoming notification must not re-assert FLAG_INSISTENT",
+            0,
+            redactedIncoming.flags and Notification.FLAG_INSISTENT,
+        )
+        assertFalse(redactedIncoming.extras.getCharSequence(Notification.EXTRA_TITLE).toString().contains("Alice"))
+        assertFalse(redactedIncoming.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Alice"))
+
+        val missedId = VoiceCallNotifications.missedCallNotificationId(call.sessionId.toString())
+        val redactedMissed = shadowNm.getNotification(missedId)
+        assertNotNull(redactedMissed)
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, redactedMissed.visibility)
+        assertTrue(
+            "Expected FLAG_ONLY_ALERT_ONCE on refreshed missed notification",
+            (redactedMissed.flags and Notification.FLAG_ONLY_ALERT_ONCE) != 0,
+        )
+        assertFalse(redactedMissed.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Alice"))
+
+        // Turning Privacy Shield off restores the live ringing call, while already-redacted missed call stays redacted (one-way).
+        VoiceCallNotifications.refreshActiveNotifications(context, hideNames = false)
+
+        val restoredIncoming = shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL)
+        assertNotNull(restoredIncoming)
+        assertTrue(
+            "Expected restored incoming notification to include caller name",
+            restoredIncoming.extras.getCharSequence(Notification.EXTRA_TITLE).toString().contains("Alice") ||
+                restoredIncoming.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Alice"),
+        )
+
+        val stillRedactedMissed = shadowNm.getNotification(missedId)
+        assertNotNull(stillRedactedMissed)
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, stillRedactedMissed.visibility)
+        assertFalse(stillRedactedMissed.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Alice"))
+    }
+
+    @Test
+    fun `ViewerService session and active voice notifications redact labels and enforce private visibility`() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        val redactedVoice = ViewerService.createSessionNotification(
+            context = context,
+            statusText = "Region: Secret Skybox",
+            voiceActive = true,
+            mediaActive = false,
+            nowPlaying = null,
+            voiceConnecting = false,
+            voiceMuted = false,
+            voiceSpeakerOn = false,
+            voiceCallLabel = "Alice Resident",
+            hasRecordAudioPermission = true,
+            sdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+            canPostPromoted = false,
+            regionName = "Secret Skybox",
+            privacyPolicy = NotificationPrivacyPolicy(hideNames = true, hideLocation = false),
+        )
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, redactedVoice.visibility)
+        assertFalse(redactedVoice.extras.getCharSequence(Notification.EXTRA_TITLE).toString().contains("Alice"))
+        assertFalse(redactedVoice.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Alice"))
+
+        val redactedSession = ViewerService.createSessionNotification(
+            context = context,
+            statusText = "Region: Secret Skybox",
+            voiceActive = false,
+            mediaActive = false,
+            nowPlaying = null,
+            hasRecordAudioPermission = false,
+            sdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+            canPostPromoted = false,
+            connectionState = ConnectionState.CONNECTED,
+            regionName = "Secret Skybox",
+            gridName = "Second Life",
+            privacyPolicy = NotificationPrivacyPolicy(hideNames = false, hideLocation = true),
+        )
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, redactedSession.visibility)
+        assertFalse(redactedSession.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Secret Skybox"))
+        assertEquals(
+            context.getString(R.string.service_status_connected),
+            redactedSession.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+        )
+    }
+
+    @Test
+    fun `ViewerService publishPresenceSnapshot redacts regionName when location hiding is active`() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val previousRunning = ViewerService.isRunning
+        ViewerService.isRunning = true
+        try {
+            assertTrue(
+                ViewerService.publishPresenceSnapshot(
+                    context = context,
+                    connectionState = ConnectionState.CONNECTED,
+                    regionName = "Secret Skybox",
+                    onlineFriendsCount = 3,
+                    unreadImCount = 1,
+                    voiceActive = false,
+                    voiceMuted = false,
+                    presenceStatus = PresenceStatus.ONLINE,
+                    forceImmediate = true,
+                    privacyPolicy = NotificationPrivacyPolicy(hideNames = false, hideLocation = true),
+                ),
+            )
+            val redactedSnapshot = SessionPresenceStore.read(context)
+            assertTrue(redactedSnapshot.connected)
+            assertEquals(null, redactedSnapshot.regionName)
+
+            assertTrue(
+                ViewerService.publishPresenceSnapshot(
+                    context = context,
+                    connectionState = ConnectionState.CONNECTED,
+                    regionName = "Secret Skybox",
+                    onlineFriendsCount = 3,
+                    unreadImCount = 1,
+                    voiceActive = false,
+                    voiceMuted = false,
+                    presenceStatus = PresenceStatus.ONLINE,
+                    forceImmediate = true,
+                    privacyPolicy = NotificationPrivacyPolicy.UNRESTRICTED,
+                ),
+            )
+            val visibleSnapshot = SessionPresenceStore.read(context)
+            assertTrue(visibleSnapshot.connected)
+            assertEquals("Secret Skybox", visibleSnapshot.regionName)
+        } finally {
+            ViewerService.isRunning = previousRunning
+        }
     }
 }
