@@ -153,31 +153,47 @@ class RlvaImEnforcementTest {
         val bob = UUID.randomUUID()
         val hudId = UUID.randomUUID()
 
-        // Targeted =n blocks only that target and NEVER matches hasException.
+        // Parameterized =n on exception-capable behaviors registers an exception (canonical RLVa alias for =add).
         val _ = rlva.processCommand(collarId, "Collar", "@sendim:$alice=n,recvim:$alice=n,share:$alice=n,tplure:$alice=n,touchhud:$hudId=n")
-        assertFalse(rlva.canSendIm(alice))
+        assertTrue(rlva.hasException("sendim", alice.toString()))
+        assertTrue(rlva.hasException("recvim", alice.toString()))
+        assertTrue(rlva.hasException("share", alice.toString()))
+        assertTrue(rlva.hasException("tplure", alice.toString()))
+        assertTrue(rlva.hasException("touchhud", hudId.toString()))
+        assertTrue(rlva.canSendIm(alice))
         assertTrue(rlva.canSendIm(bob))
         assertTrue(rlva.canSendIm())
-        assertFalse(rlva.hasException("sendim", alice.toString()))
-
-        assertFalse(rlva.canReceiveIm(alice))
+        assertTrue(rlva.canReceiveIm(alice))
         assertTrue(rlva.canReceiveIm(bob))
         assertTrue(rlva.canReceiveIm())
-        assertFalse(rlva.hasException("recvim", alice.toString()))
-
-        assertFalse(rlva.canShare(alice))
+        assertTrue(rlva.canShare(alice))
         assertTrue(rlva.canShare(bob))
-        assertFalse(rlva.canAcceptTeleportLure(alice))
+        assertTrue(rlva.canAcceptTeleportLure(alice))
         assertTrue(rlva.canAcceptTeleportLure(bob))
-        assertFalse(rlva.canTouchHud(hudId))
+        assertTrue(rlva.canTouchHud(hudId))
 
-        // Adding bare @sendim=n / @recvim=n / @share=n must NOT turn targeted =n into an exception!
-        val _ = rlva.processCommand(collarId, "Collar", "@sendim=n,recvim=n,share=n")
-        assertFalse(rlva.canSendIm(alice))
+        // Under global =n locks, Alice's parameterized =n exceptions allow Alice while Bob is blocked.
+        val _ = rlva.processCommand(collarId, "Collar", "@sendim=n,recvim=n,share=n,tplure=n,touchhud=n")
+        assertTrue(rlva.canSendIm(alice))
         assertFalse(rlva.canSendIm(bob))
-        assertFalse(rlva.canReceiveIm(alice))
+        assertTrue(rlva.canReceiveIm(alice))
         assertFalse(rlva.canReceiveIm(bob))
-        assertFalse("Targeted @share:<uuid>=n must not unlock canShareWithAnyResident()", rlva.canShareWithAnyResident())
+        assertTrue(rlva.canShare(alice))
+        assertFalse(rlva.canShare(bob))
+        assertTrue(rlva.canAcceptTeleportLure(alice))
+        assertFalse(rlva.canAcceptTeleportLure(bob))
+        assertTrue(rlva.canTouchHud(hudId))
+        assertTrue("Parameterized @share:<uuid>=n exception must unlock canShareWithAnyResident()", rlva.canShareWithAnyResident())
+
+        // Cross-alias release (=rem clears =n exceptions) revokes Alice's exceptions.
+        val _ = rlva.processCommand(collarId, "Collar", "@sendim:$alice=rem,recvim:$alice=rem,share:$alice=rem,tplure:$alice=rem,touchhud:$hudId=rem")
+        assertFalse(rlva.hasException("sendim", alice.toString()))
+        assertFalse(rlva.canSendIm(alice))
+        assertFalse(rlva.canReceiveIm(alice))
+        assertFalse(rlva.canShare(alice))
+        assertFalse(rlva.canShareWithAnyResident())
+        assertFalse(rlva.canAcceptTeleportLure(alice))
+        assertFalse(rlva.canTouchHud(hudId))
 
         // Adding =add exception for Bob allows Bob while Alice stays blocked.
         val _ = rlva.processCommand(cuffId, "Cuff", "@sendim:$bob=add,recvim:$bob=add,share:$bob=add")
@@ -420,17 +436,23 @@ class RlvaImEnforcementTest {
             )
             assertTrue(session.offers.value.any { it is PendingOffer.Friend && it.fromAgentId == blockedSender })
 
-            // 10. Targeted @recvim:<uuid>=n blocks only that sender.
+            // 10. Parameterized @recvim:<uuid>=n registers an exception under @recvim=n and clears with =rem.
             session.rlva.clearAll()
-            val _ = session.rlva.processCommand(collarId, "Collar", "@recvim:$blockedSender=n")
+            val _ = session.rlva.processCommand(collarId, "Collar", "@recvim=n,recvim:$exemptSender=n")
             session.onInstantMessage(
-                im(from = blockedSender, fromName = "Blocked Resident", dialog = ImDialog.MESSAGE_FROM_AGENT, message = "targeted blocked", to = selfId),
+                im(from = blockedSender, fromName = "Blocked Resident", dialog = ImDialog.MESSAGE_FROM_AGENT, message = "n-alias blocked", to = selfId),
             )
             session.onInstantMessage(
-                im(from = exemptSender, fromName = "Other Resident", dialog = ImDialog.MESSAGE_FROM_AGENT, message = "targeted allowed", to = selfId),
+                im(from = exemptSender, fromName = "Exempt Resident", dialog = ImDialog.MESSAGE_FROM_AGENT, message = "n-alias allowed", to = selfId),
             )
-            assertTrue(session.chat.value.none { it.text == "targeted blocked" })
-            assertTrue(session.chat.value.any { it.text == "targeted allowed" })
+            assertTrue(session.chat.value.none { it.text == "n-alias blocked" })
+            assertTrue(session.chat.value.any { it.text == "n-alias allowed" })
+
+            val _ = session.rlva.processCommand(collarId, "Collar", "@recvim:$exemptSender=rem")
+            session.onInstantMessage(
+                im(from = exemptSender, fromName = "Exempt Resident", dialog = ImDialog.MESSAGE_FROM_AGENT, message = "after rem blocked", to = selfId),
+            )
+            assertTrue(session.chat.value.none { it.text == "after rem blocked" })
         } finally {
             session.logout()
         }
