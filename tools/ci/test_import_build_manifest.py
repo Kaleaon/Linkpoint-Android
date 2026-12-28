@@ -66,6 +66,8 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
                 "viewer-data/src/main/",
                 "media-audio/src/main/",
                 "viewer-host/src/main/",
+                "viewer-theme/src/main/",
+                "viewer-ui-state/src/main/",
                 "gradle/",
                 "materials/",
             ),
@@ -85,11 +87,14 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
         self.assertIn("LICENSE", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn(".gitignore", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("wear-contract/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
+        self.assertIn("app/google-services.json", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("viewer-contracts/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("world/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("viewer-data/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("media-audio/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("viewer-host/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
+        self.assertIn("viewer-theme/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
+        self.assertIn("viewer-ui-state/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("compose_stability.conf", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("tools/compile_materials.sh", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("tools/ci/filament_matc.sha256", manifest.IMPORT_BUILD_EXACT_FILES)
@@ -130,6 +135,7 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
             ".gitignore",
             "LICENSE",
             "app/build.gradle.kts",
+            "app/google-services.json",
             "build.gradle.kts",
             "compose_stability.conf",
             "core/build.gradle.kts",
@@ -144,6 +150,9 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
             r"app\src\main\res\values\strings.xml",
         ]
         excluded = [
+            ".env",
+            "app/service-account.json",
+            "service-account.json",
             "app/src/main/design-tokens/canonical-tokens.json",
             "app/src/main/design-tokens/skin-contracts.v1.json",
             "build-logic/src/test/kotlin/app/linkpoint/buildlogic/TestShardPartitionTest.kt",

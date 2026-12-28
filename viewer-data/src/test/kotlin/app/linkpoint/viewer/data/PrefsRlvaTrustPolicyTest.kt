@@ -102,4 +102,37 @@ class PrefsRlvaTrustPolicyTest {
         assertTrue(loadedOsgrid.allowedCategories.isEmpty())
         assertFalse(loadedOsgrid.allowNonOwnerSafeCategories)
     }
+
+    @Test
+    fun decodesPersistedNonFurnitureSafePoliciesWithNonOwnerFlagFailClosed() {
+        val store = InMemoryRlvaPrefsStore()
+        val prefs = Prefs(store)
+
+        prefs.saveRlvaTrustPolicy(RlvaTrustPolicy.forPreset(RlvaTrustPreset.FURNITURE_SAFE), gridScope = "agni")
+        val agniKey = store.data.keys.single { it.startsWith(Prefs.KEY_RLVA_TRUST_POLICY_V1_PREFIX) }
+
+        store.data[agniKey] = "CUSTOM|1|MOVEMENT_AND_SIT,OUTFIT_AND_INVENTORY"
+        val loadedCustom = prefs.loadRlvaTrustPolicy("agni")
+        assertEquals(RlvaTrustPreset.CUSTOM, loadedCustom.preset)
+        assertFalse(loadedCustom.allowNonOwnerSafeCategories)
+        assertEquals(
+            setOf(RlvaCommandCategory.MOVEMENT_AND_SIT, RlvaCommandCategory.OUTFIT_AND_INVENTORY),
+            loadedCustom.allowedCategories,
+        )
+
+        store.data[agniKey] = "ROLEPLAY_RELAY|true|MOVEMENT_AND_SIT,TELEPORT_AND_MAP"
+        val loadedRelay = prefs.loadRlvaTrustPolicy("agni")
+        assertEquals(RlvaTrustPreset.ROLEPLAY_RELAY, loadedRelay.preset)
+        assertFalse(loadedRelay.allowNonOwnerSafeCategories)
+        assertEquals(
+            setOf(RlvaCommandCategory.MOVEMENT_AND_SIT, RlvaCommandCategory.TELEPORT_AND_MAP),
+            loadedRelay.allowedCategories,
+        )
+
+        store.data[agniKey] = "FURNITURE_SAFE|1|MOVEMENT_AND_SIT"
+        val loadedFurniture = prefs.loadRlvaTrustPolicy("agni")
+        assertEquals(RlvaTrustPreset.FURNITURE_SAFE, loadedFurniture.preset)
+        assertTrue(loadedFurniture.allowNonOwnerSafeCategories)
+        assertEquals(setOf(RlvaCommandCategory.MOVEMENT_AND_SIT), loadedFurniture.allowedCategories)
+    }
 }

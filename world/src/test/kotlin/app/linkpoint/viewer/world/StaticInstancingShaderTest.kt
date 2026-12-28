@@ -21,6 +21,12 @@ class StaticInstancingShaderTest {
         "prim_blend_2pass.mat",
         "prim_lit_low.mat",
         "prim_lit_mask_low.mat",
+        "prim_lit_ext.mat",
+        "prim_lit_ext_mask.mat",
+        "prim_lit_ext_probe.mat",
+        "prim_lit_ext_probe_mask.mat",
+        "prim_lit_ext_proj.mat",
+        "prim_lit_ext_proj_mask.mat",
     )
 
     private val instancedTintPrimMats = listOf(
@@ -34,6 +40,12 @@ class StaticInstancingShaderTest {
         "prim_blend_2pass_instanced.mat",
         "prim_lit_low_instanced.mat",
         "prim_lit_mask_low_instanced.mat",
+        "prim_lit_ext_instanced.mat",
+        "prim_lit_ext_mask_instanced.mat",
+        "prim_lit_ext_probe_instanced.mat",
+        "prim_lit_ext_probe_mask_instanced.mat",
+        "prim_lit_ext_proj_instanced.mat",
+        "prim_lit_ext_proj_mask_instanced.mat",
     )
 
     private fun locateMaterialsDir(): File = listOf(File("materials"), File("../materials")).firstOrNull { it.isDirectory }
@@ -116,6 +128,38 @@ class StaticInstancingShaderTest {
             assertTrue(
                 "$fileName must stay within FL1 9-sampler budget (found $samplerCount)",
                 samplerCount <= 9,
+            )
+        }
+    }
+
+    @Test
+    fun `StaticInstancingPolicy supportsPerInstanceTint enables opaque and masked extended PBR while excluding blended paths`() {
+        val supportedExtPaths = listOf(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
+        )
+        for (path in supportedExtPaths) {
+            assertTrue("$path must support per-instance tint", StaticInstancingPolicy.supportsPerInstanceTint(path))
+            assertTrue(
+                "$path must remain eligible for static instancing",
+                StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf(path)),
+            )
+        }
+
+        val blendedExtPaths = listOf(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND,
+        )
+        for (path in blendedExtPaths) {
+            assertFalse("$path must not support per-instance tint", StaticInstancingPolicy.supportsPerInstanceTint(path))
+            assertFalse(
+                "$path must stay excluded from static instancing",
+                StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf(path)),
             )
         }
     }

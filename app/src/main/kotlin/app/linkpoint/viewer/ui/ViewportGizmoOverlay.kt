@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.RotateRight
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -279,7 +278,7 @@ internal fun ViewportGizmoOverlay(
             val targetX = state.pivotScreenX
             val targetY = (state.pivotScreenY - badgeOffsetYPx).coerceAtLeast(safeTopPx + marginPx)
             ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 modifier = Modifier
                     .clampedFloatingBadgeLayout(
                         targetX = targetX,
@@ -320,7 +319,7 @@ internal fun ViewportGizmoOverlay(
                     deltaZLabel,
                 )
                 ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                     modifier = Modifier
                         .clampedFloatingBadgeLayout(
                             targetX = ruler.midpointScreenX,
@@ -359,7 +358,7 @@ internal fun ViewportGizmoOverlay(
             } else if (ruler != null && !ruler.hasSegment && ruler.pointA != null && deltaText == null) {
                 val pinA = ruler.pointA!!
                 ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                     modifier = Modifier
                         .clampedFloatingBadgeLayout(
                             targetX = pinA.screenX,
@@ -401,7 +400,7 @@ internal fun ViewportGizmoOverlay(
                         gapFormatted,
                     )
                     ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
+                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                         modifier = Modifier
                             .clampedFloatingBadgeLayout(
                                 targetX = span.midpointScreenX,
@@ -443,7 +442,7 @@ internal fun ViewportGizmoOverlay(
                         targetHeightFormatted
                     }
                     ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
+                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                         modifier = Modifier
                             .clampedFloatingBadgeLayout(
                                 targetX = silhouette.headScreenX,
@@ -504,7 +503,7 @@ internal fun ViewportGizmoOverlay(
                 else -> cs.primary
             }
             ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 modifier = Modifier
                     .clampedFloatingBadgeLayout(
                         targetX = terrainBrush.centerScreenX,
@@ -556,6 +555,7 @@ internal fun ViewportGizmoOverlay(
                         icon = LinkpointIcons.Action.MoveObject,
                         selected = state.mode == GizmoMode.TRANSLATE,
                         role = Role.RadioButton,
+                        allowHairlineTab = false,
                         onClick = { onModeChange(GizmoMode.TRANSLATE) },
                         modifier = Modifier.testTag("gizmo_mode_translate"),
                     )
@@ -564,6 +564,7 @@ internal fun ViewportGizmoOverlay(
                         icon = Icons.AutoMirrored.Filled.RotateRight,
                         selected = state.mode == GizmoMode.ROTATE,
                         role = Role.RadioButton,
+                        allowHairlineTab = false,
                         onClick = { onModeChange(GizmoMode.ROTATE) },
                         modifier = Modifier.testTag("gizmo_mode_rotate"),
                     )
@@ -572,6 +573,7 @@ internal fun ViewportGizmoOverlay(
                         icon = Icons.Filled.Straighten,
                         selected = state.mode == GizmoMode.SCALE,
                         role = Role.RadioButton,
+                        allowHairlineTab = false,
                         onClick = { onModeChange(GizmoMode.SCALE) },
                         modifier = Modifier.testTag("gizmo_mode_scale"),
                     )
@@ -580,6 +582,7 @@ internal fun ViewportGizmoOverlay(
                         icon = LinkpointIcons.Action.Pin,
                         selected = state.mode == GizmoMode.MEASURE,
                         role = Role.RadioButton,
+                        allowHairlineTab = false,
                         onClick = { onModeChange(GizmoMode.MEASURE) },
                         modifier = Modifier.testTag("gizmo_mode_measure"),
                     )
@@ -593,7 +596,7 @@ internal fun ViewportGizmoOverlay(
                 )
                 ThemedHudChip(
                     label = frameLabel,
-                    icon = Icons.Filled.Public,
+                    icon = LinkpointIcons.World.PublicGlobe,
                     active = state.coordFrame == GizmoCoordFrame.LOCAL,
                     role = Role.Button,
                     contentDescription = stringResource(R.string.world_build_studio_grid_frame_cd),

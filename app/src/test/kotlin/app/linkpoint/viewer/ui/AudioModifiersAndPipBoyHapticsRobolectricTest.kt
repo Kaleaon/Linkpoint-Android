@@ -20,6 +20,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -53,6 +56,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
@@ -1199,6 +1203,94 @@ class AudioModifiersAndPipBoyHapticsRobolectricTest {
                 UiInteractionSound.TAB_SWITCH,
             ),
             sounds,
+        )
+    }
+
+    @Test
+    fun audioCustomAccessibilityAction_dispatchesLocalAudioAndOptionalHaptics() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val recordingView = RecordingHapticView(app)
+        val sounds = mutableListOf<UiInteractionSound>()
+        var hapticsEnabled by mutableStateOf(true)
+        var invoked = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalView provides recordingView,
+                LocalHapticsEnabled provides hapticsEnabled,
+                LocalUiAudioFeedback provides { sounds += it },
+            ) {
+                val defaultAction = audioCustomAccessibilityAction(label = "Default action") {
+                    invoked++
+                    true
+                }
+                val hapticAction = audioCustomAccessibilityAction(
+                    label = "Haptic action",
+                    sound = UiInteractionSound.SELECTION_TICK,
+                    hapticEffect = HapticEffect.CHIP_TAP,
+                ) {
+                    invoked++
+                    true
+                }
+                val quietAction = audioCustomAccessibilityAction(
+                    label = "Quiet action",
+                    sound = null,
+                ) {
+                    invoked++
+                    true
+                }
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .semantics {
+                            customActions = listOf(defaultAction, hapticAction, quietAction)
+                        }
+                        .testTag("custom_actions_host"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val actions = composeRule.onNodeWithTag("custom_actions_host")
+            .fetchSemanticsNode()
+            .config[SemanticsActions.CustomActions]
+        assertEquals(listOf("Default action", "Haptic action", "Quiet action"), actions.map { it.label })
+
+        composeRule.runOnIdle {
+            val _ = actions[0].action()
+            val _ = actions[1].action()
+            val _ = actions[2].action()
+        }
+        assertEquals(3, invoked)
+        assertEquals(
+            listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.SELECTION_TICK),
+            sounds,
+        )
+        assertEquals(
+            listOf(LinkpointHaptics.resolveConstant(HapticEffect.CHIP_TAP)),
+            recordingView.performedConstants,
+        )
+
+        composeRule.runOnUiThread { hapticsEnabled = false }
+        composeRule.waitForIdle()
+        val updatedActions = composeRule.onNodeWithTag("custom_actions_host")
+            .fetchSemanticsNode()
+            .config[SemanticsActions.CustomActions]
+        composeRule.runOnIdle {
+            val _ = updatedActions[1].action()
+        }
+        assertEquals(4, invoked)
+        assertEquals(
+            listOf(
+                UiInteractionSound.BUTTON_TAP,
+                UiInteractionSound.SELECTION_TICK,
+                UiInteractionSound.SELECTION_TICK,
+            ),
+            sounds,
+        )
+        assertEquals(
+            listOf(LinkpointHaptics.resolveConstant(HapticEffect.CHIP_TAP)),
+            recordingView.performedConstants,
         )
     }
 }

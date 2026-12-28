@@ -1,0 +1,1035 @@
+package app.linkpoint.viewer.world
+
+import app.linkpoint.core.diagnostics.*
+import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
+import app.linkpoint.core.scene.*
+import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_SKIN_PBR
+import app.linkpoint.viewer.world.WorldRenderer.Companion.INVISIBLE_APPEARANCE
+import app.linkpoint.viewer.world.WorldRenderer.Companion.WHITE_APPEARANCE
+import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.TextureColorSpace
+import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
+import com.google.android.filament.*
+import java.util.UUID
+
+internal fun WorldRendererSceneSyncDelegate.isLitBlendAllowedImpl(): Boolean = with(host) {
+    WorldRenderOptimization.isLitBlendAllowed(
+        batterySaverActive = effectiveBatterySaver,
+        budgetTier = currentBudget.tier,
+        tierPolicy = RenderTierPolicy.forTier(deviceTier),
+        primLitBlendReady = materials.isPrimLitBlendReady,
+    )
+}
+
+internal fun WorldRendererSceneSyncDelegate.isLitRefractionAllowedImpl(): Boolean = with(host) {
+    WorldRenderOptimization.isLitRefractionAllowed(
+        postProcessingSupported = postProcessingSupported,
+        batterySaverActive = effectiveBatterySaver,
+        budgetTier = currentBudget.tier,
+        tierPolicy = RenderTierPolicy.forTier(deviceTier),
+        primLitRefractReady = materials.primLitRefract != null,
+        thermalThrottling = currentPowerLoadPolicy().thermalThrottling,
+    )
+}
+
+internal fun WorldRendererSceneSyncDelegate.isAvatarSkinSubsurfaceAllowedImpl(masked: Boolean = false): Boolean = with(host) {
+    WorldRenderOptimization.isAvatarSkinSubsurfaceAllowed(
+        tierPolicy = RenderTierPolicy.forTier(deviceTier),
+        materialReady = if (masked) materials.isAvatarSkinSssMaskReady else materials.isAvatarSkinSssReady,
+    )
+}
+
+internal fun WorldRendererSceneSyncDelegate.isTwoPassBlendAllowedImpl(litBlendAllowed: Boolean = host.isLitBlendAllowed()): Boolean = with(host) {
+    WorldRenderOptimization.isTwoPassBlendAllowed(
+        batterySaverActive = effectiveBatterySaver,
+        budgetTier = currentBudget.tier,
+        tierPolicy = RenderTierPolicy.forTier(deviceTier),
+        thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+        primBlend2PassReady = materials.isPrimBlend2PassReady,
+        primLitBlend2PassReady = materials.isPrimLitBlend2PassReady,
+        litBlendAllowed = litBlendAllowed,
+    )
+}
+
+internal fun WorldRendererSceneSyncDelegate.materialInstanceForFaceImpl(d: Drawn, faceIndex: Int): MaterialInstance? {
+    with(host) {
+        for (p in d.primaryFaceIndices.indices) {
+            if (d.primaryFaceIndices[p] == faceIndex) {
+                val inst = rm.getInstance(d.entity)
+                return if (inst != 0) rm.getMaterialInstanceAt(inst, p) else null
+            }
+        }
+        if (d.blendEntity != 0) {
+            for (p in d.blendFaceIndices.indices) {
+                if (d.blendFaceIndices[p] == faceIndex) {
+                    val inst = rm.getInstance(d.blendEntity)
+                    return if (inst != 0) rm.getMaterialInstanceAt(inst, p) else null
+                }
+            }
+        }
+        return null
+    }
+}
+
+internal fun WorldRendererSceneSyncDelegate.applyFaceMaterialInPlaceImpl(d: Drawn, faceIndex: Int, mi: MaterialInstance) {
+    with(host) {
+        for (p in d.primaryFaceIndices.indices) {
+            if (d.primaryFaceIndices[p] == faceIndex) {
+                val inst = rm.getInstance(d.entity)
+                if (inst != 0) {
+                    rm.setMaterialInstanceAt(inst, p, mi)
+                    d.invalidateTexAnimUv(faceIndex)
+                }
+                return
+            }
+        }
+        if (d.blendEntity != 0) {
+            for (p in d.blendFaceIndices.indices) {
+                if (d.blendFaceIndices[p] == faceIndex) {
+                    val inst = rm.getInstance(d.blendEntity)
+                    if (inst != 0) {
+                        rm.setMaterialInstanceAt(inst, p, mi)
+                        d.invalidateTexAnimUv(faceIndex)
+                    }
+                    return
+                }
+            }
+        }
+    }
+}
+
+internal fun WorldRendererSceneSyncDelegate.buildDrawnRenderableComponent(
+    entity: Int,
+    d: Drawn,
+    faceIndices: IntArray,
+    priority: Int,
+    waterLayerMaskValues: Int?,
+    isMirror: Boolean,
+    hud: Boolean,
+    castShadows: Boolean,
+    addToScene: Boolean,
+) {
+    with(host) {
+        d.owner.remove(entity)
+        if (rm.hasComponent(entity)) {
+            rm.destroy(entity)
+        }
+        val b = RenderableManager.Builder(faceIndices.size)
+        if (d.isGpuSkinned && d.boneCount > 0) {
+            val sb = d.skinningBuffer
+            if (sb != null) {
+                b.skinning(sb, d.boneCount, d.skinningBufferOffset)
+            } else {
+                b.skinning(d.boneCount)
+            }
+        }
+        val mtb = d.morphTargetBuffer
+        val morphFaceOffsets = if (mtb != null) {
+            b.morphing(mtb)
+            AvatarBodyMesh.MORPH_TARGETS.faceVertexOffsets
+        } else {
+            null
+        }
+        val wireframe = !hud && renderDebugFilter.showWireframe
+        for ((primIdx, faceIdx) in faceIndices.withIndex()) {
+            val f = d.faces[faceIdx]
+            val mi = d.faceMaterials[faceIdx] ?: hiddenFaceMaterial()
+            bindFaceGeometry(b, primIdx, f, wireframe)
+            b.material(primIdx, mi)
+            if (morphFaceOffsets != null) {
+                b.morphing(0, primIdx, resolveAvatarMorphVertexOffset(f.faceIndex, f.sharedBufferHandle != null, morphFaceOffsets))
+            }
+        }
+        b.boundingBox(d.localBoundingBox)
+            .priority(priority)
+            .culling(true)
+            .castShadows(castShadows)
+            .receiveShadows(!hud && shadowsSupported)
+        if (!hud && isMirror && waterLayerMaskValues == null) {
+            b.layerMask(WaterRenderLayers.MIRROR_LAYER_SELECT, WaterRenderLayers.MIRROR_LAYER_VALUES)
+        } else if (waterLayerMaskValues != null) {
+            b.layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, waterLayerMaskValues)
+        }
+        b.build(engine, entity)
+        if (mtb != null) {
+            avatarRenderer.applyMorphWeightsToEntity(entity, d.appliedVertexMorphs, rm)
+        }
+        if (addToScene) {
+            if (d.owner === scene) sceneAddBatch.removeIfPresent(entity)
+            d.owner.addEntity(entity)
+        }
+    }
+}
+
+/**
+ * Synchronize Filament renderables, priorities, and water-reflection caster layer masks from
+ * the entity's current per-face shader paths, partitioning mixed-face world objects into an
+ * opaque/masked primary entity (`PRIORITY_OPAQUE_WORLD`) and a companion blended entity
+ * (`PRIORITY_TRANSPARENT_AND_PARTICLES`). No-op for HUD entities.
+ */
+internal fun WorldRendererSceneSyncDelegate.syncDrawnSplitRenderablesImpl(d: Drawn, o: SimObject, hud: Boolean) {
+    with(host) {
+        if (hud) return
+        val isMirror = o.reflectionProbe?.isMirror == true
+        val allFacesPbrBlend = d.appliedPbrAlpha.isNotEmpty() && d.appliedPbrAlpha.all { it == AlphaMode.BLEND.name }
+        val primaryCastShadows = WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
+            isCompanionBlendEntity = false,
+            objectCastShadows = d.appliedCastShadows,
+            allFacesPbrBlend = allFacesPbrBlend,
+        )
+        if (d.appliedCastShadows != primaryCastShadows) {
+            d.appliedCastShadows = primaryCastShadows
+            setDrawnCastShadows(d, primaryCastShadows)
+        }
+        val plan = WorldRenderOptimization.resolveSplitRenderablePlan(
+            shaderPaths = d.appliedShaderPath,
+            isMirror = isMirror,
+            hud = false,
+        )
+        val result = WorldRenderOptimization.SplitRenderableLifecycle.syncDrawnSplit(
+            primaryEntity = d.entity,
+            currentBlendEntity = d.blendEntity,
+            currentPrimaryFaceIndices = d.primaryFaceIndices,
+            currentBlendFaceIndices = d.blendFaceIndices,
+            plan = plan,
+            hiddenInScene = d.isHiddenInScene,
+            createCompanionEntity = {
+                EntityManager.get().create().also { ent ->
+                    tm.create(ent)
+                }
+            },
+            destroyCompanionEntity = { ent ->
+                if (d.owner === scene) sceneAddBatch.removeIfPresent(ent)
+                d.owner.remove(ent)
+                if (rm.hasComponent(ent)) rm.destroy(ent)
+                engine.destroyEntity(ent)
+                EntityManager.get().destroy(ent)
+            },
+            rebuildRenderable = { entity, faceIndices, priority, waterLayerMaskValues, addToScene ->
+                val isCompanionBlend = entity != d.entity
+                buildDrawnRenderableComponent(
+                    entity = entity,
+                    d = d,
+                    faceIndices = faceIndices,
+                    priority = priority,
+                    waterLayerMaskValues = waterLayerMaskValues,
+                    isMirror = isMirror,
+                    hud = false,
+                    castShadows = WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
+                        isCompanionBlendEntity = isCompanionBlend,
+                        objectCastShadows = primaryCastShadows,
+                    ),
+                    addToScene = addToScene,
+                )
+            },
+            updatePriorityAndLayer = { entity, priority, waterLayerMaskValues ->
+                val inst = rm.getInstance(entity)
+                if (inst != 0) {
+                    rm.setPriority(inst, priority)
+                    if (waterLayerMaskValues != null) {
+                        rm.setLayerMask(inst, WaterRenderLayers.NON_CASTER_LAYER_SELECT, waterLayerMaskValues)
+                    }
+                }
+            },
+            applyCompanionTransform = { ent ->
+                tm.setTransform(tm.getInstance(ent), d.tx)
+            },
+            syncSkinningBones = { ent ->
+                if (d.isGpuSkinned && d.boneCount > 0 && (d.skinningBuffer == null || ent == d.entity)) {
+                    val fallbackScaleZ = if (o.isAvatar) {
+                        o.scale.z
+                    } else {
+                        d.ownerAvatarLocalId?.let { session.scene.get(it)?.scale?.z } ?: AvatarRig.REST_HEIGHT
+                    }
+                    avatarRenderer.uploadBonesToEntity(
+                        entity = ent,
+                        drawn = d,
+                        isSystemAvatar = o.isAvatar,
+                        objectLocalId = o.localId,
+                        fallbackScaleZ = fallbackScaleZ,
+                        rm = rm,
+                    )
+                }
+            },
+        )
+        d.blendEntity = result.blendEntity
+        d.primaryFaceIndices = result.primaryFaceIndices
+        d.blendFaceIndices = result.blendFaceIndices
+    }
+}
+
+internal fun WorldRendererSceneSyncDelegate.hiddenFaceMaterialImpl(pbr: ResolvedPbr? = null): MaterialInstance = with(host) {
+    if (litMaterialSupported) {
+        materials.faceLitMasked(INVISIBLE_APPEARANCE, null, pbr, cutoff = 1.0f)
+    } else {
+        materials.face(
+            app = INVISIBLE_APPEARANCE,
+            texture = null,
+            blend = false,
+            light = lighting,
+            outputLinear = postProcessingSupported,
+            masked = true,
+            cutoff = 1.0f,
+        )
+    }
+}
+
+internal inline fun WorldRendererSceneSyncDelegate.resolveExtendedPbrPlan(
+    pbr: ResolvedPbr?,
+    mediaId: UUID?,
+    allowSecondaryMaps: Boolean,
+    resolveSecondaryId: (UUID?) -> UUID?,
+): ExtendedPbrPlan = with(host) {
+    if (pbr == null || !allowSecondaryMaps || !pbr.hasExtendedPbrTextures || pbr.legacySpecular != null) {
+        return ExtendedPbrPlan()
+    }
+    val ccId = resolveSecondaryId(effectiveSlotTexture(pbr, TextureSlot.CLEARCOAT, mediaId))
+    val ccRoughId = resolveSecondaryId(effectiveSlotTexture(pbr, TextureSlot.CLEARCOAT_ROUGHNESS, mediaId))
+    val ccKhr = pbr.transforms[TextureSlot.CLEARCOAT] ?: TextureTransform()
+    val ccRoughKhr = pbr.transforms[TextureSlot.CLEARCOAT_ROUGHNESS] ?: TextureTransform()
+    val clearcoatId: UUID?
+    val clearcoatKhr: TextureTransform?
+    val clearcoatChannelMask: Float
+    when {
+        ccId != null && ccId == ccRoughId && ccKhr == ccRoughKhr -> {
+            clearcoatId = ccId
+            clearcoatKhr = ccKhr
+            clearcoatChannelMask = 3f
+        }
+
+        ccId != null -> {
+            clearcoatId = ccId
+            clearcoatKhr = ccKhr
+            clearcoatChannelMask = 1f
+        }
+
+        ccRoughId != null -> {
+            clearcoatId = ccRoughId
+            clearcoatKhr = ccRoughKhr
+            clearcoatChannelMask = 2f
+        }
+
+        else -> {
+            clearcoatId = null
+            clearcoatKhr = null
+            clearcoatChannelMask = 0f
+        }
+    }
+    val ccNormalId = resolveSecondaryId(effectiveSlotTexture(pbr, TextureSlot.CLEARCOAT_NORMAL, mediaId))
+    val ccNormalKhr = if (ccNormalId != null) pbr.transforms[TextureSlot.CLEARCOAT_NORMAL] else null
+    val shColorId = resolveSecondaryId(effectiveSlotTexture(pbr, TextureSlot.SHEEN_COLOR, mediaId))
+    val shRoughId = resolveSecondaryId(effectiveSlotTexture(pbr, TextureSlot.SHEEN_ROUGHNESS, mediaId))
+    val shColorKhr = pbr.transforms[TextureSlot.SHEEN_COLOR] ?: TextureTransform()
+    val shRoughKhr = pbr.transforms[TextureSlot.SHEEN_ROUGHNESS] ?: TextureTransform()
+    val sheenId: UUID?
+    val sheenKhr: TextureTransform?
+    val sheenChannelMask: Float
+    val sheenUsesSrgb: Boolean
+    when {
+        shColorId != null && shColorId == shRoughId && shColorKhr == shRoughKhr -> {
+            sheenId = shColorId
+            sheenKhr = shColorKhr
+            sheenChannelMask = 3f
+            sheenUsesSrgb = true
+        }
+
+        shColorId != null -> {
+            sheenId = shColorId
+            sheenKhr = shColorKhr
+            sheenChannelMask = 1f
+            sheenUsesSrgb = true
+        }
+
+        shRoughId != null -> {
+            sheenId = shRoughId
+            sheenKhr = shRoughKhr
+            sheenChannelMask = 2f
+            sheenUsesSrgb = false
+        }
+
+        else -> {
+            sheenId = null
+            sheenKhr = null
+            sheenChannelMask = 0f
+            sheenUsesSrgb = false
+        }
+    }
+    val anisoId = resolveSecondaryId(effectiveSlotTexture(pbr, TextureSlot.ANISOTROPY, mediaId))
+    val anisoKhr = if (anisoId != null) pbr.transforms[TextureSlot.ANISOTROPY] else null
+    ExtendedPbrPlan(
+        clearcoatId = clearcoatId,
+        clearcoatKhr = clearcoatKhr,
+        clearcoatChannelMask = clearcoatChannelMask,
+        clearcoatNormalId = ccNormalId,
+        clearcoatNormalKhr = ccNormalKhr,
+        sheenId = sheenId,
+        sheenKhr = sheenKhr,
+        sheenChannelMask = sheenChannelMask,
+        sheenUsesSrgb = sheenUsesSrgb,
+        anisotropyId = anisoId,
+        anisotropyKhr = anisoKhr,
+    )
+}
+
+internal fun WorldRendererSceneSyncDelegate.fetchExtendedPbrTexturesImpl(
+    plan: ExtendedPbrPlan,
+    prioritize: Boolean,
+    prioTier: Int,
+    distMeters: Float,
+    targetDim: Int,
+): ResolvedExtendedPbrTextures = with(host) {
+    if (!plan.hasAnyId) return ResolvedExtendedPbrTextures()
+    val clearcoatTex = fetchLinearSecondaryTexture(
+        id = plan.clearcoatId,
+        prioritize = prioritize,
+        prioTier = prioTier,
+        distMeters = distMeters,
+        targetDim = targetDim,
+    )
+    val clearcoatNormalTex = fetchLinearSecondaryTexture(
+        id = plan.clearcoatNormalId,
+        prioritize = prioritize,
+        prioTier = prioTier,
+        distMeters = distMeters,
+        targetDim = targetDim,
+        usage = TextureUsage.TANGENT_NORMAL,
+    )
+    val sheenTex = if (plan.sheenUsesSrgb) {
+        fetchSpecularSecondaryTexture(
+            id = plan.sheenId,
+            prioritize = prioritize,
+            prioTier = prioTier,
+            distMeters = distMeters,
+            targetDim = targetDim,
+        )
+    } else {
+        fetchLinearSecondaryTexture(
+            id = plan.sheenId,
+            prioritize = prioritize,
+            prioTier = prioTier,
+            distMeters = distMeters,
+            targetDim = targetDim,
+        )
+    }
+    val anisotropyTex = fetchLinearSecondaryTexture(
+        id = plan.anisotropyId,
+        prioritize = prioritize,
+        prioTier = prioTier,
+        distMeters = distMeters,
+        targetDim = targetDim,
+    )
+    ResolvedExtendedPbrTextures(
+        clearcoatTex = clearcoatTex,
+        clearcoatKhr = plan.clearcoatKhr,
+        clearcoatChannelMask = plan.clearcoatChannelMask,
+        clearcoatNormalTex = clearcoatNormalTex,
+        clearcoatNormalKhr = plan.clearcoatNormalKhr,
+        sheenTex = sheenTex,
+        sheenKhr = plan.sheenKhr,
+        sheenChannelMask = plan.sheenChannelMask,
+        sheenUsesSrgb = plan.sheenUsesSrgb,
+        anisotropyTex = anisotropyTex,
+        anisotropyKhr = plan.anisotropyKhr,
+    )
+}
+
+internal fun WorldRendererSceneSyncDelegate.peekResidentExtendedPbrTexturesImpl(plan: ExtendedPbrPlan): ResolvedExtendedPbrTextures = with(host) {
+    if (!plan.hasAnyId) return ResolvedExtendedPbrTextures()
+    val clearcoatTex = plan.clearcoatId?.let {
+        gpuTextures.peekResident(it, TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+    }
+    val clearcoatNormalTex = plan.clearcoatNormalId?.let {
+        gpuTextures.peekResident(it, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL, allowCompactRgb565 = false)
+    }
+    val sheenTex = plan.sheenId?.let {
+        val cs = if (plan.sheenUsesSrgb) TextureColorSpace.SRGB else TextureColorSpace.LINEAR
+        gpuTextures.peekResident(it, cs, allowCompactRgb565 = false)
+    }
+    val anisotropyTex = plan.anisotropyId?.let {
+        gpuTextures.peekResident(it, TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+    }
+    ResolvedExtendedPbrTextures(
+        clearcoatTex = clearcoatTex,
+        clearcoatKhr = plan.clearcoatKhr,
+        clearcoatChannelMask = plan.clearcoatChannelMask,
+        clearcoatNormalTex = clearcoatNormalTex,
+        clearcoatNormalKhr = plan.clearcoatNormalKhr,
+        sheenTex = sheenTex,
+        sheenKhr = plan.sheenKhr,
+        sheenChannelMask = plan.sheenChannelMask,
+        sheenUsesSrgb = plan.sheenUsesSrgb,
+        anisotropyTex = anisotropyTex,
+        anisotropyKhr = plan.anisotropyKhr,
+    )
+}
+
+internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
+    o: SimObject,
+    f: GpuFace,
+    tex: GpuTexture?,
+    pbr: ResolvedPbr? = null,
+    normalTex: GpuTexture? = null,
+    mrTex: GpuTexture? = null,
+    emissiveTex: GpuTexture? = null,
+    hud: Boolean = false,
+    isBom: Boolean = false,
+    legacyMaterial: LegacyMaterial? = null,
+    occlusionTex: GpuTexture? = null,
+    specularTex: GpuTexture? = null,
+    specularTextureOverride: Texture? = null,
+    specularRequiresSrgbOverride: Boolean? = null,
+    specularKhrOverride: TextureTransform? = null,
+    specularChannelMask: Float? = null,
+    extendedPbrTextures: ResolvedExtendedPbrTextures? = null,
+    transmissionThicknessTextureOverride: Texture? = null,
+    transmissionKhrOverride: TextureTransform? = null,
+    thicknessKhrOverride: TextureTransform? = null,
+    transmissionThicknessChannelMask: Float = TransmissionThicknessChannelMask.NONE,
+    fallbackLuminanceBumpTex: GpuTexture? = null,
+    priorityTier: Int = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+    distanceSq: Float = 0f,
+    allowSecondaryMaps: Boolean = true,
+    resolvedBase: ResolvedAvatarTexture? = null,
+    canonicalUntinted: Boolean = false,
+): Pair<MaterialInstance, String> {
+    with(host) {
+        if (o.isAvatar) {
+            val baseApp = if (tex != null) WHITE_APPEARANCE else avatarFallbackAppearance(f.faceIndex)
+            val baseNeedsSrgbDecode = tex?.requiresShaderSrgbDecode == true
+            if (!litMaterialSupported) {
+                val masked = tex != null && tex.hasAlpha
+                return materials.face(
+                    app = baseApp,
+                    texture = tex?.texture,
+                    blend = false,
+                    light = lighting,
+                    outputLinear = postProcessingSupported,
+                    masked = masked,
+                    cutoff = 0.5f,
+                    baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                ) to if (masked) "prim_mask" else "prim"
+            }
+            val isSkinFace = isClassicAvatarSkinFace(f.faceIndex)
+            return if (tex != null && tex.hasAlpha) {
+                if (isSkinFace && isAvatarSkinSubsurfaceAllowed(masked = true)) {
+                    materials.faceAvatarSkinSubsurfaceMasked(
+                        baseApp,
+                        tex.texture,
+                        AVATAR_SKIN_PBR,
+                        cutoff = 0.5f,
+                        baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                    ) to RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
+                } else {
+                    materials.faceLitMasked(
+                        baseApp,
+                        tex.texture,
+                        AVATAR_SKIN_PBR,
+                        cutoff = 0.5f,
+                        baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                    ) to "prim_lit_mask"
+                }
+            } else {
+                if (isSkinFace && isAvatarSkinSubsurfaceAllowed(masked = false)) {
+                    materials.faceAvatarSkinSubsurface(
+                        baseApp,
+                        tex?.texture,
+                        AVATAR_SKIN_PBR,
+                        baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                    ) to RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS
+                } else {
+                    materials.faceLit(
+                        baseApp,
+                        tex?.texture,
+                        AVATAR_SKIN_PBR,
+                        baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                    ) to "prim_lit"
+                }
+            }
+        }
+        val app = faceApp(o, f) ?: WHITE_APPEARANCE
+        val resolved = pbr ?: resolvePbr(o, f)
+        val legacyMat = legacyMaterial ?: resolveLegacyMaterial(o, f.faceIndex, app)
+        val mediaIdForFace = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        val effectiveRawTexId = effectiveBaseColorTexture(
+            resolved,
+            if (app.hasTexture) app.textureId else null,
+            mediaIdForFace,
+        )
+        val effectiveResolvedBase = resolveInstanceBaseTexture(resolvedBase, effectiveRawTexId)
+        val isInvisibleTex = effectiveResolvedBase.isInvisible
+        val effectiveAlpha = if (resolved != null) {
+            (app.color[3] * resolved.baseColor.getOrElse(3) { 1f }).coerceIn(0f, 1f)
+        } else {
+            app.color[3]
+        }
+        if (hud && isInvisibleTex && resolved?.alphaMode != AlphaMode.OPAQUE) {
+            return materials.face(INVISIBLE_APPEARANCE, null, blend = true, lighting, outputLinear = false, hud = true) to "prim_blend"
+        }
+        val isFoliageCard = FoliageMeshGenerator.isFoliageCardFace(o.pcode, f.faceIndex)
+        val effectivePbrAlphaMode = resolved?.alphaMode ?: if (isFoliageCard && legacyMat?.diffuseAlphaMode == null) AlphaMode.MASK else null
+        val effectivePbrAlphaCutoff = if (resolved?.alphaMode != null) resolved.alphaCutoff else FoliageMeshGenerator.FOLIAGE_ALPHA_CUTOFF
+        val resolvedAlpha = AlphaResolver.resolve(
+            hud = hud,
+            isInvisibleTexture = isInvisibleTex,
+            faceAlpha = effectiveAlpha,
+            isBom = isBom,
+            textureHasAlpha = tex?.hasAlpha == true,
+            textureFullyTransparent = tex?.isFullyTransparent == true,
+            pbrAlphaMode = effectivePbrAlphaMode,
+            pbrAlphaCutoff = effectivePbrAlphaCutoff,
+            legacyAlphaMode = legacyMat?.diffuseAlphaMode,
+            legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
+        )
+        val allowLitBlend = isLitBlendAllowed()
+        val allowLitRefraction = isLitRefractionAllowed()
+        val shader = WorldRenderOptimization.selectFilamentFaceShader(
+            resolvedAlpha = resolvedAlpha,
+            fullbright = app.fullbright,
+            glow = app.glow,
+            hud = hud,
+            allowLitBlend = allowLitBlend,
+            allowLit = litMaterialSupported,
+            isUnlit = resolved?.unlit == true,
+            transmissionFactor = resolved?.transmissionFactor ?: 0f,
+            allowLitRefraction = allowLitRefraction,
+        )
+        // Non-PBR faces convert legacy RenderMaterials into dielectric PBR (metallic = 0),
+        // or fall back to FaceAppearance legacy shininess / matte AVATAR_SKIN_PBR / LEGACY_PRIM_PBR
+        // — never glTF sDefault (metallic = 1.0).
+        val effectivePbr = resolveEffectiveFacePbr(
+            pbr = resolved,
+            legacyMaterial = legacyMat,
+            isBom = isBom,
+            isGpuSkinned = f.isGpuSkinned,
+            hud = hud,
+            shininess = app.shininess,
+        )
+        val emissiveMask = resolveDiffuseAlphaEmissiveMask(
+            pbr = resolved,
+            legacyMaterial = legacyMat,
+            hud = hud,
+        )
+        val legacyBumpiness = resolveEffectiveLegacyBumpiness(
+            pbr = resolved,
+            legacyMaterial = legacyMat,
+            bumpiness = app.bumpiness,
+            hud = hud,
+            allowSecondaryMaps = allowSecondaryMaps,
+        )
+        val fallbackLegacyBump = if (normalTex == null && legacyBumpiness != 0) {
+            if (fallbackLuminanceBumpTex != null && LegacySurfaceMaterial.isLuminanceBump(legacyBumpiness)) {
+                FilamentLegacyBumpCache.Entry(
+                    texture = fallbackLuminanceBumpTex.texture,
+                    isRg8 = fallbackLuminanceBumpTex.pixelFormat == TexturePixelFormat.RG8,
+                )
+            } else {
+                val resolvedDiffuseId = effectiveResolvedBase.textureId
+                val isMediaBase = isSyntheticMediaTextureId(resolvedDiffuseId, mediaIdForFace)
+                legacyBumpCache.getOrCreate(
+                    bumpiness = legacyBumpiness,
+                    diffuseTextureId = if (isMediaBase) null else resolvedDiffuseId,
+                    priorityTier = priorityTier,
+                    distanceSq = distanceSq,
+                )
+            }
+        } else {
+            null
+        }
+        val effectiveNormalTexture = normalTex?.texture ?: fallbackLegacyBump?.texture
+        val legacyNormalUv = normalTex != null && resolveLegacyNormalUv(
+            pbr = resolved,
+            legacyMaterial = legacyMat,
+            hud = hud,
+        )
+        val isolationKey = materialIsolationKeyForFace(o, f.faceIndex, hud)
+        val khr = resolved?.textures?.get(TextureSlot.BASE_COLOR)
+            ?.let { resolved.transforms[TextureSlot.BASE_COLOR] }
+        val normalKhr = normalTex?.let { effectivePbr.transforms[TextureSlot.NORMAL] }
+        val mrKhr = mrTex?.let {
+            if (resolved != null) {
+                resolved.transforms[TextureSlot.METALLIC_ROUGHNESS]
+            } else {
+                effectivePbr.legacySpecular?.specTransform
+            }
+        }
+        val occlusionKhr = occlusionTex?.let { resolved?.transforms?.get(TextureSlot.OCCLUSION) }
+        val emissiveKhr = emissiveTex?.let { resolved?.transforms?.get(TextureSlot.EMISSIVE) }
+        val effectiveSpecularTexture = specularTextureOverride ?: specularTex?.texture
+        val specularKhr = when {
+            specularKhrOverride != null -> specularKhrOverride
+            effectiveSpecularTexture != null -> resolved?.transforms?.get(TextureSlot.SPECULAR)
+            else -> null
+        }
+        val effectiveSpecularChannelMask = when {
+            effectiveSpecularTexture == null -> SpecularChannelMode.MASK_NONE
+            specularChannelMask != null -> specularChannelMask
+            else -> resolved?.specularChannelMode?.shaderMask ?: SpecularChannelMode.MASK_RGBA
+        }
+        val normalMapIsRg8 = (normalTex?.pixelFormat == TexturePixelFormat.RG8) ||
+            (normalTex == null && fallbackLegacyBump?.isRg8 == true)
+        val baseTextureRequiresShaderSrgbDecode = tex?.requiresShaderSrgbDecode == true
+        val emissiveTextureRequiresShaderSrgbDecode = emissiveTex?.requiresShaderSrgbDecode == true
+        val specularTextureRequiresShaderSrgbDecode =
+            specularRequiresSrgbOverride ?: (specularTex?.requiresShaderSrgbDecode == true)
+        val doubleSided = resolveFaceDoubleSided(hud, effectivePbr.doubleSided)
+        val extPbr = if (effectivePbr.legacySpecular == null) extendedPbrTextures else null
+        val hasExtPbrTextures = extPbr?.hasAnyTexture == true
+        val extClearcoatTex = extPbr?.clearcoatTex?.texture
+        val extClearcoatKhr = extPbr?.clearcoatKhr
+        val extClearcoatMask = extPbr?.clearcoatChannelMask ?: 0f
+        val extClearcoatNormalTex = extPbr?.clearcoatNormalTex?.texture
+        val extClearcoatNormalKhr = extPbr?.clearcoatNormalKhr
+        val extClearcoatNormalIsRg8 = extPbr?.clearcoatNormalTex?.pixelFormat == TexturePixelFormat.RG8
+        val extSheenTex = extPbr?.sheenTex?.texture
+        val extSheenKhr = extPbr?.sheenKhr
+        val extSheenMask = extPbr?.sheenChannelMask ?: 0f
+        val extSheenNeedsSrgb = extPbr?.sheenUsesSrgb == true && extPbr.sheenTex?.requiresShaderSrgbDecode == true
+        val extAnisotropyTex = extPbr?.anisotropyTex?.texture
+        val extAnisotropyKhr = extPbr?.anisotropyKhr
+        val localProbeId = resolveObjectLocalProbeId(o, hud)
+        val useBomSkinSubsurface = isNonPbrBomSkinFace(
+            isBom = isBom,
+            bomSlot = effectiveResolvedBase.bomSlot,
+            pbr = resolved,
+            legacyMaterial = legacyMat,
+            hud = hud,
+            fullbright = app.fullbright,
+            shininess = app.shininess,
+        )
+        return when (shader) {
+            WorldRenderOptimization.FilamentFaceShader.HIDDEN ->
+                hiddenFaceMaterial() to "hidden"
+
+            WorldRenderOptimization.FilamentFaceShader.MASKED_LIT ->
+                if (useBomSkinSubsurface && isAvatarSkinSubsurfaceAllowed(masked = true)) {
+                    materials.faceAvatarSkinSubsurfaceMasked(
+                        app, tex?.texture, effectivePbr, khr,
+                        effectiveNormalTexture, normalKhr,
+                        mrTex?.texture, mrKhr,
+                        emissiveTex?.texture, emissiveKhr,
+                        cutoff = resolvedAlpha.alphaCutoff,
+                        emissiveMask = emissiveMask,
+                        legacyNormalUv = legacyNormalUv,
+                        normalMapIsRg8 = normalMapIsRg8,
+                        baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                        emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                        isolationKey = isolationKey,
+                        occlusionTexture = occlusionTex?.texture,
+                        occlusionKhr = occlusionKhr,
+                        specularTexture = effectiveSpecularTexture,
+                        specularKhr = specularKhr,
+                        specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+                        specularChannelMask = effectiveSpecularChannelMask,
+                        localProbeId = localProbeId,
+                    ) to RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
+                } else {
+                    materials.faceLitMasked(
+                        app, tex?.texture, effectivePbr, khr,
+                        effectiveNormalTexture, normalKhr,
+                        mrTex?.texture, mrKhr,
+                        emissiveTex?.texture, emissiveKhr,
+                        cutoff = resolvedAlpha.alphaCutoff,
+                        emissiveMask = emissiveMask,
+                        legacyNormalUv = legacyNormalUv,
+                        normalMapIsRg8 = normalMapIsRg8,
+                        baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                        emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                        isolationKey = isolationKey,
+                        occlusionTexture = occlusionTex?.texture,
+                        occlusionKhr = occlusionKhr,
+                        specularTexture = effectiveSpecularTexture,
+                        specularKhr = specularKhr,
+                        specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+                        specularChannelMask = effectiveSpecularChannelMask,
+                        clearcoatTexture = extClearcoatTex,
+                        clearcoatKhr = extClearcoatKhr,
+                        clearcoatChannelMask = extClearcoatMask,
+                        clearcoatNormalTexture = extClearcoatNormalTex,
+                        clearcoatNormalKhr = extClearcoatNormalKhr,
+                        clearcoatNormalMapIsRg8 = extClearcoatNormalIsRg8,
+                        sheenTexture = extSheenTex,
+                        sheenKhr = extSheenKhr,
+                        sheenChannelMask = extSheenMask,
+                        sheenTextureRequiresShaderSrgbDecode = extSheenNeedsSrgb,
+                        anisotropyTexture = extAnisotropyTex,
+                        anisotropyKhr = extAnisotropyKhr,
+                        stripTint = canonicalUntinted,
+                        localProbeId = localProbeId,
+                    ) to materials.selectExtShaderPath("prim_lit_mask", hasExtPbrTextures, extAnisotropyTex != null)
+                }
+
+            WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT ->
+                if (!hud && o.reflectionProbe?.isMirror == true &&
+                    Materials.shouldUsePlanarMirror(deviceTier, materials.primMirror != null)
+                ) {
+                    materials.faceMirror(
+                        app = app,
+                        mirrorLocalId = o.localId,
+                        texture = tex?.texture,
+                        pbr = effectivePbr,
+                        khr = khr,
+                        normalTexture = effectiveNormalTexture,
+                        normalKhr = normalKhr,
+                        mrTexture = mrTex?.texture,
+                        mrKhr = mrKhr,
+                        legacyNormalUv = legacyNormalUv,
+                        normalMapIsRg8 = normalMapIsRg8,
+                        baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                        isolationKey = isolationKey,
+                    ) to RenderTierPolicy.MATERIAL_PRIM_MIRROR
+                } else if (useBomSkinSubsurface && isAvatarSkinSubsurfaceAllowed(masked = false)) {
+                    materials.faceAvatarSkinSubsurface(
+                        app, tex?.texture, effectivePbr, khr,
+                        effectiveNormalTexture, normalKhr,
+                        mrTex?.texture, mrKhr,
+                        emissiveTex?.texture, emissiveKhr,
+                        emissiveMask = emissiveMask,
+                        legacyNormalUv = legacyNormalUv,
+                        normalMapIsRg8 = normalMapIsRg8,
+                        baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                        emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                        isolationKey = isolationKey,
+                        occlusionTexture = occlusionTex?.texture,
+                        occlusionKhr = occlusionKhr,
+                        specularTexture = effectiveSpecularTexture,
+                        specularKhr = specularKhr,
+                        specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+                        specularChannelMask = effectiveSpecularChannelMask,
+                        localProbeId = localProbeId,
+                    ) to RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS
+                } else {
+                    materials.faceLit(
+                        app, tex?.texture, effectivePbr, khr,
+                        effectiveNormalTexture, normalKhr,
+                        mrTex?.texture, mrKhr,
+                        emissiveTex?.texture, emissiveKhr,
+                        emissiveMask = emissiveMask,
+                        legacyNormalUv = legacyNormalUv,
+                        normalMapIsRg8 = normalMapIsRg8,
+                        baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                        emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                        isolationKey = isolationKey,
+                        occlusionTexture = occlusionTex?.texture,
+                        occlusionKhr = occlusionKhr,
+                        specularTexture = effectiveSpecularTexture,
+                        specularKhr = specularKhr,
+                        specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+                        specularChannelMask = effectiveSpecularChannelMask,
+                        clearcoatTexture = extClearcoatTex,
+                        clearcoatKhr = extClearcoatKhr,
+                        clearcoatChannelMask = extClearcoatMask,
+                        clearcoatNormalTexture = extClearcoatNormalTex,
+                        clearcoatNormalKhr = extClearcoatNormalKhr,
+                        clearcoatNormalMapIsRg8 = extClearcoatNormalIsRg8,
+                        sheenTexture = extSheenTex,
+                        sheenKhr = extSheenKhr,
+                        sheenChannelMask = extSheenMask,
+                        sheenTextureRequiresShaderSrgbDecode = extSheenNeedsSrgb,
+                        anisotropyTexture = extAnisotropyTex,
+                        anisotropyKhr = extAnisotropyKhr,
+                        stripTint = canonicalUntinted,
+                        localProbeId = localProbeId,
+                    ) to materials.selectExtShaderPath("prim_lit", hasExtPbrTextures, extAnisotropyTex != null)
+                }
+
+            WorldRenderOptimization.FilamentFaceShader.BLEND_LIT -> {
+                val allowTwoPassBlend = !hud && isTwoPassBlendAllowed(allowLitBlend)
+                val baseBlendLabel = Materials.selectLitBlendMaterialName(
+                    doubleSided = effectivePbr.doubleSided,
+                    allowTwoPassBlend = allowTwoPassBlend,
+                )
+                materials.faceLitBlend(
+                    app, tex?.texture, effectivePbr, khr,
+                    effectiveNormalTexture, normalKhr,
+                    mrTex?.texture, mrKhr,
+                    emissiveTex?.texture, emissiveKhr,
+                    emissiveMask = emissiveMask,
+                    legacyNormalUv = legacyNormalUv,
+                    normalMapIsRg8 = normalMapIsRg8,
+                    baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                    emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                    isolationKey = isolationKey,
+                    occlusionTexture = occlusionTex?.texture,
+                    occlusionKhr = occlusionKhr,
+                    allowTwoPassBlend = allowTwoPassBlend,
+                    specularTexture = effectiveSpecularTexture,
+                    specularKhr = specularKhr,
+                    specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+                    specularChannelMask = effectiveSpecularChannelMask,
+                    clearcoatTexture = extClearcoatTex,
+                    clearcoatKhr = extClearcoatKhr,
+                    clearcoatChannelMask = extClearcoatMask,
+                    clearcoatNormalTexture = extClearcoatNormalTex,
+                    clearcoatNormalKhr = extClearcoatNormalKhr,
+                    clearcoatNormalMapIsRg8 = extClearcoatNormalIsRg8,
+                    sheenTexture = extSheenTex,
+                    sheenKhr = extSheenKhr,
+                    sheenChannelMask = extSheenMask,
+                    sheenTextureRequiresShaderSrgbDecode = extSheenNeedsSrgb,
+                    anisotropyTexture = extAnisotropyTex,
+                    anisotropyKhr = extAnisotropyKhr,
+                    stripTint = canonicalUntinted,
+                    localProbeId = localProbeId,
+                ) to materials.selectExtShaderPath(baseBlendLabel, hasExtPbrTextures, extAnisotropyTex != null)
+            }
+
+            WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT ->
+                materials.faceLitRefract(
+                    app, tex?.texture, effectivePbr, khr,
+                    effectiveNormalTexture, normalKhr,
+                    mrTex?.texture, mrKhr,
+                    emissiveTex?.texture, emissiveKhr,
+                    emissiveMask = emissiveMask,
+                    legacyNormalUv = legacyNormalUv,
+                    normalMapIsRg8 = normalMapIsRg8,
+                    baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                    emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                    isolationKey = isolationKey,
+                    occlusionTexture = occlusionTex?.texture,
+                    occlusionKhr = occlusionKhr,
+                    specularTexture = effectiveSpecularTexture,
+                    specularKhr = specularKhr,
+                    specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+                    specularChannelMask = effectiveSpecularChannelMask,
+                    localProbeId = localProbeId,
+                    transmissionThicknessTexture = transmissionThicknessTextureOverride,
+                    transmissionKhr = transmissionKhrOverride,
+                    thicknessKhr = thicknessKhrOverride,
+                    transmissionThicknessChannelMask = transmissionThicknessChannelMask,
+                ) to RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT
+
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK ->
+                materials.face(
+                    app,
+                    tex?.texture,
+                    blend = false,
+                    lighting,
+                    doubleSided = doubleSided,
+                    isolationKey = isolationKey,
+                    outputLinear = !hud && postProcessingSupported,
+                    hud = hud,
+                    pbr = effectivePbr,
+                    khr = khr,
+                    masked = true,
+                    cutoff = resolvedAlpha.alphaCutoff,
+                    baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                    emissiveTexture = emissiveTex?.texture,
+                    emissiveKhr = emissiveKhr,
+                    emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                    stripTint = canonicalUntinted,
+                ) to "prim_mask"
+
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND -> {
+                val allowTwoPassBlend = !hud && isTwoPassBlendAllowed(allowLitBlend)
+                materials.face(
+                    app,
+                    tex?.texture,
+                    blend = true,
+                    lighting,
+                    doubleSided = doubleSided,
+                    isolationKey = isolationKey,
+                    outputLinear = !hud && postProcessingSupported,
+                    hud = hud,
+                    pbr = effectivePbr,
+                    khr = khr,
+                    baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                    allowTwoPassBlend = allowTwoPassBlend,
+                    emissiveTexture = emissiveTex?.texture,
+                    emissiveKhr = emissiveKhr,
+                    emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                    stripTint = canonicalUntinted,
+                ) to Materials.selectUnlitMaterialName(
+                    blend = true,
+                    masked = false,
+                    doubleSided = doubleSided,
+                    allowTwoPassBlend = allowTwoPassBlend,
+                    hud = hud,
+                )
+            }
+
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE ->
+                materials.face(
+                    app,
+                    tex?.texture,
+                    blend = false,
+                    lighting,
+                    doubleSided = doubleSided,
+                    isolationKey = isolationKey,
+                    outputLinear = !hud && postProcessingSupported,
+                    hud = hud,
+                    pbr = effectivePbr,
+                    khr = khr,
+                    baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                    emissiveTexture = emissiveTex?.texture,
+                    emissiveKhr = emissiveKhr,
+                    emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                    stripTint = canonicalUntinted,
+                ) to "prim"
+        }
+    }
+}
+
+internal fun WorldRendererSceneSyncDelegate.resolveLegacyMaterialImpl(o: SimObject, faceIndex: Int, app: FaceAppearance?): LegacyMaterial? {
+    with(host) {
+        session.scene.localLegacyMaterialsFor(o.localId)?.get(faceIndex)?.let { return it }
+        val id = app?.materialId?.takeUnless { it == FaceAppearance.NULL_ID } ?: return null
+        val fetcher = legacyMaterialFetcher ?: return null
+        fetcher.request(id)
+        return fetcher.peek(id)
+    }
+}
+
+internal fun WorldRendererSceneSyncDelegate.resolvePbrImpl(o: SimObject, faceIndex: Int): ResolvedPbr? {
+    with(host) {
+        if (!pbrMaterialsEnabled) return null
+        val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
+        if (id == null && override == null) return null
+        if (id != null) materialFetcher.request(id)
+        return ResolvedPbr.resolve(id?.let { materialFetcher.peek(it) }, override)
+    }
+}
+
+internal fun WorldRendererSceneSyncDelegate.resolvePbrNoFetchImpl(o: SimObject, faceIndex: Int): ResolvedPbr? {
+    with(host) {
+        if (!pbrMaterialsEnabled) return null
+        val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
+        if (id == null && override == null) return null
+        return ResolvedPbr.resolve(id?.let { materialFetcher.peek(it) }, override)
+    }
+}
+
+internal fun WorldRendererSceneSyncDelegate.resolvePbrAlphaModeNoFetch(o: SimObject, faceIndex: Int): AlphaMode? {
+    with(host) {
+        if (!pbrMaterialsEnabled) return null
+        val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
+        if (id == null && override == null) return null
+        if (override?.alphaMode != null) return override.alphaMode
+        if (id != null && materialFetcher.peek(id) == null) return null
+        return resolvePbrNoFetch(o, faceIndex)?.alphaMode
+    }
+}
+
+internal fun WorldRendererSceneSyncDelegate.resolveBaseColorNoFetchImpl(o: SimObject, faceIndex: Int): UUID? {
+    with(host) {
+        if (!pbrMaterialsEnabled) return null
+        val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
+        override?.textures?.getOrNull(TextureSlot.BASE_COLOR.ordinal)?.let { return it }
+        val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID } ?: return null
+        return materialFetcher.peek(id)?.textures?.get(TextureSlot.BASE_COLOR)
+    }
+}
+
+internal fun WorldRendererSceneSyncDelegate.isPbrFaceVisibleNoFetchImpl(o: SimObject, faceIndex: Int): Boolean {
+    with(host) {
+        if (!pbrMaterialsEnabled) return true
+        val matOverride = session.scene.overridesFor(o.localId)?.get(faceIndex)
+        val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        if (matOverride == null && id == null) return true
+        val base = id?.let { materialFetcher.peek(it) }
+        return AvatarAppearanceResolver.isPbrFaceVisible(base, matOverride)
+    }
+}

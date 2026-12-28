@@ -27,37 +27,66 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.parcel.BanLineMode
+import app.linkpoint.core.scene.AvatarGroupTitleMode
+import app.linkpoint.core.scene.AvatarNameplateMode
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundCategory
+import app.linkpoint.viewer.avatarGroupTitleMode
+import app.linkpoint.viewer.avatarNameplateMode
 import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.OneHandedHudMode
+import app.linkpoint.viewer.data.QuickPrefsLayoutSettings
+import app.linkpoint.viewer.data.QuickPrefsPinnedControl
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.data.alwaysShowFriends
+import app.linkpoint.viewer.data.autoResponseEnabled
+import app.linkpoint.viewer.data.batterySaverEnabled
+import app.linkpoint.viewer.data.disableCameraConstraints
+import app.linkpoint.viewer.data.drawDistanceMeters
+import app.linkpoint.viewer.data.handheldGyroEnabled
+import app.linkpoint.viewer.data.masterMuted
+import app.linkpoint.viewer.data.maxAvatarComplexity
+import app.linkpoint.viewer.data.rlvaEnabled
+import app.linkpoint.viewer.data.soundRadarMode
+import app.linkpoint.viewer.data.spokenReadoutEnabled
+import app.linkpoint.viewer.data.uiInteractionSoundsOn
+import app.linkpoint.viewer.data.uiSoundsOn
 import app.linkpoint.viewer.localizedShortLabel
+import app.linkpoint.viewer.resetQuickPrefsLayoutSettings
+import app.linkpoint.viewer.setAvatarGroupTitleMode
+import app.linkpoint.viewer.setAvatarNameplateMode
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
@@ -65,6 +94,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.updateQuickPrefsLayoutSettings
 import app.linkpoint.viewer.world.FrameRateCap
 import kotlin.math.roundToInt
 
@@ -95,13 +125,15 @@ fun QuickPrefsDrawer(
     val disableCameraConstraints by host.disableCameraConstraints.collectAsStateWithLifecycle()
     val drawDistance by host.drawDistanceMeters.collectAsStateWithLifecycle()
     val maxComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val renderFriendsOnly by host.renderFriendsOnly.collectAsStateWithLifecycle()
     val alwaysShowFriends by host.alwaysShowFriends.collectAsStateWithLifecycle()
     val avatarOverrides by host.avatarOverrides.collectAsStateWithLifecycle()
     val glowOn by host.glowOn.collectAsStateWithLifecycle()
     val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
     val showHoverText by host.showHoverText.collectAsStateWithLifecycle()
-    val showAvatarNameplates by host.showAvatarNameplates.collectAsStateWithLifecycle()
+    val avatarNameplateMode by host.avatarNameplateMode.collectAsStateWithLifecycle()
+    val avatarGroupTitleMode by host.avatarGroupTitleMode.collectAsStateWithLifecycle()
     val showPropertyLines by host.showPropertyLines.collectAsStateWithLifecycle()
     val showLandOwners by host.showLandOwners.collectAsStateWithLifecycle()
     val banLineMode by host.banLineMode.collectAsStateWithLifecycle()
@@ -119,6 +151,14 @@ fun QuickPrefsDrawer(
     }
     var showMyEnvironments by remember { mutableStateOf(false) }
     val audioCfg by host.audioSettings.collectAsStateWithLifecycle()
+    val quickPrefsLayout by host.quickPrefsLayoutSettings.collectAsStateWithLifecycle()
+    val normalizedLayout = remember(quickPrefsLayout) {
+        quickPrefsLayout.normalized(QuickPrefsCatalog.validPrefKeys)
+    }
+    var isEditMode by rememberSaveable { mutableStateOf(false) }
+    var showAddSettingSheet by remember { mutableStateOf(false) }
+    var editingPinnedControl by remember { mutableStateOf<QuickPrefsPinnedControl?>(null) }
+    var showResetConfirmDialog by remember { mutableStateOf(false) }
     var localCollapsed by rememberSaveable { mutableStateOf(false) }
     val collapsed = collapsedOverride ?: localCollapsed
     val toggleCollapsed: () -> Unit = {
@@ -131,528 +171,746 @@ fun QuickPrefsDrawer(
 
     ThemedToolPanel(
         title = stringResource(R.string.world_quick_prefs_panel_title),
-        subtitle = stringResource(R.string.world_quick_prefs_subtitle),
+        subtitle = if (isEditMode) {
+            pluralStringResource(R.plurals.world_quick_prefs_edit_subtitle, normalizedLayout.pinnedControls.size, normalizedLayout.pinnedControls.size)
+        } else {
+            stringResource(R.string.world_quick_prefs_subtitle)
+        },
         accentColor = cs.primary,
         onClose = onClose,
         showBody = !collapsed,
         headerActions = {
-            ThemedToolPanelCollapseButton(
-                collapsed = collapsed,
-                onToggle = toggleCollapsed,
-                testTag = "quick_prefs_collapse_toggle",
-            )
+            if (isEditMode) {
+                ThemedButton(
+                    onClick = { showResetConfirmDialog = true },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("quick_prefs_edit_reset_button"),
+                ) {
+                    Text(stringResource(R.string.world_quick_prefs_edit_reset))
+                }
+                Spacer(Modifier.width(4.dp))
+                ThemedButton(
+                    onClick = { isEditMode = false },
+                    variant = ThemedButtonVariant.PRIMARY,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("quick_prefs_edit_done_button"),
+                ) {
+                    Text(stringResource(R.string.world_quick_prefs_edit_done))
+                }
+            } else {
+                ThemedIconButton(
+                    onClick = {
+                        if (collapsed) {
+                            toggleCollapsed()
+                        }
+                        isEditMode = true
+                    },
+                    minSize = 48.dp,
+                    modifier = Modifier.testTag("quick_prefs_edit_mode_toggle"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Edit,
+                        contentDescription = stringResource(R.string.world_quick_prefs_edit_button_cd),
+                    )
+                }
+                ThemedToolPanelCollapseButton(
+                    collapsed = collapsed,
+                    onToggle = toggleCollapsed,
+                    testTag = "quick_prefs_collapse_toggle",
+                )
+            }
         },
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
         playCloseSound = false,
         modifier = modifier.testTag("world_quick_prefs_drawer"),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            // Curated on-device Quick Routines strip
-            QuickRoutinesSection(host = host)
-
-            ThemedHorizontalDivider()
-
-            // Built-in client-side Pose Stand
-            ThemedSectionTitle(stringResource(R.string.world_pose_stand_title))
-            PoseStandControlCard(
-                host = host,
-                tagPrefix = "quick_prefs",
-                showAutoStandToggle = false,
+        if (isEditMode) {
+            QuickPrefsEditModeContent(
+                layout = normalizedLayout,
+                onMovePinnedUp = { id -> host.updateQuickPrefsLayoutSettings { it.movePinnedUp(id) } },
+                onMovePinnedDown = { id -> host.updateQuickPrefsLayoutSettings { it.movePinnedDown(id) } },
+                onEditPinned = { pinned -> editingPinnedControl = pinned },
+                onRemovePinned = { id -> host.updateQuickPrefsLayoutSettings { it.unpinControl(id) } },
+                onOpenAddSetting = { showAddSettingSheet = true },
+                onMoveSectionUp = { sectionId -> host.updateQuickPrefsLayoutSettings { it.moveSectionUp(sectionId) } },
+                onMoveSectionDown = { sectionId -> host.updateQuickPrefsLayoutSettings { it.moveSectionDown(sectionId) } },
+                onToggleSectionHidden = { sectionId -> host.updateQuickPrefsLayoutSettings { it.toggleSectionHidden(sectionId) } },
             )
-
-            ThemedHorizontalDivider()
-
-            // Unified Privacy Shield one-tap toggle
-            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_privacy_section))
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_quick_prefs_privacy_shield_title),
-                summary = if (privacyShield.screenRecordingActive) {
-                    stringResource(R.string.world_quick_prefs_privacy_shield_recording_summary)
-                } else {
-                    stringResource(R.string.world_quick_prefs_privacy_shield_summary)
-                },
-                checked = privacyShield.isActive,
-                enabled = !privacyShield.screenRecordingActive,
-                onCheckedChange = host::setPrivacyShieldManualEnabled,
-                modifier = Modifier.testTag("quick_prefs_privacy_shield"),
-            )
-            QuickPrefsLookAtPrivacySection(host = host)
-
-            ThemedHorizontalDivider()
-
-            // Presence quick bar
-            ThemedSectionTitle(stringResource(R.string.automation_step_presence))
-            val presenceEntries = PresenceStatus.entries.map { status ->
-                SubViewEntry(
-                    id = status.name.lowercase(),
-                    label = status.localizedShortLabel(),
-                )
-            }
-            ThemedSegmentedSubViewBar(
-                entries = presenceEntries,
-                selectedId = presenceCfg.status.name.lowercase(),
-                onSelect = { id ->
-                    PresenceStatus.entries.firstOrNull { it.name.lowercase() == id }?.let(host::setPresenceStatus)
-                },
-                compact = true,
-                hideOnLcars = false,
-                testTagProvider = { entry -> "quick_prefs_presence_${entry.id}" },
-            )
-            ThemedChip(
-                selected = presenceCfg.autoResponseEnabled,
-                onClick = { host.setAutoResponseEnabled(!presenceCfg.autoResponseEnabled) },
-                label = { Text(stringResource(R.string.world_quick_prefs_presence_auto_response)) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("quick_prefs_presence_auto_response"),
-            )
-
-            ThemedHorizontalDivider()
-
-            // Audio & Chimes quick mute controls
-            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_audio_section))
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_quick_prefs_audio_master_mute),
-                checked = audioCfg.masterMuted,
-                onCheckedChange = { muted -> host.setAudio { it.copy(masterMuted = muted) } },
-                invertAudioCue = true,
-                modifier = Modifier.testTag("quick_prefs_audio_master_mute"),
-            )
-            SoundRadarModeSelector(
-                selectedMode = audioCfg.soundRadarMode,
-                onSelectMode = { mode -> host.setAudio { it.copy(soundRadarMode = mode) } },
-                tagPrefix = "quick_prefs_sound_radar",
-                showSummary = false,
-            )
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_quick_prefs_audio_ui_chimes),
-                checked = audioCfg.uiSoundsOn,
-                onCheckedChange = { enabled -> host.setAudio { it.copy(uiSoundsOn = enabled) } },
-                modifier = Modifier.testTag("quick_prefs_audio_ui_chimes"),
-            )
-            ThemedSwitchRow(
-                title = stringResource(R.string.sound_ui_interaction_cues_title),
-                summary = stringResource(R.string.sound_ui_interaction_cues_summary),
-                checked = audioCfg.uiInteractionSoundsOn,
-                enabled = audioCfg.effectiveUiOn,
-                onCheckedChange = { enabled -> host.setAudio { it.copy(uiInteractionSoundsOn = enabled) } },
-                modifier = Modifier.testTag("quick_prefs_audio_ui_interaction"),
-            )
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_quick_prefs_audio_spoken_readout),
-                summary = stringResource(R.string.world_quick_prefs_audio_spoken_readout_summary),
-                checked = audioCfg.spokenReadoutEnabled,
-                onCheckedChange = { enabled -> host.setAudio { it.copy(spokenReadoutEnabled = enabled) } },
-                modifier = Modifier.testTag("quick_prefs_audio_spoken_readout"),
-            )
-            ThemedFlowActionRow(
-                horizontalSpacing = 6.dp,
+        } else {
+            val visibleSections = normalizedLayout.visibleSectionOrder()
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                val quickAudioCategories = listOf(
-                    Triple(UiSoundCategory.CHAT, R.string.world_quick_prefs_audio_chat, "chat"),
-                    Triple(UiSoundCategory.IM_AND_GROUPS, R.string.world_quick_prefs_audio_im_groups, "im_groups"),
-                    Triple(UiSoundCategory.INVENTORY_AND_COMMERCE, R.string.world_quick_prefs_audio_offers, "inventory_commerce"),
-                    Triple(UiSoundCategory.WORLD_EVENTS, R.string.world_quick_prefs_audio_world, "world_events"),
-                    Triple(UiSoundCategory.CAMERA_AND_UI, R.string.world_quick_prefs_audio_camera, "camera_ui"),
-                )
-                for ((category, labelRes, tagSuffix) in quickAudioCategories) {
-                    val categoryEnabled = audioCfg.isCategoryEnabled(category)
-                    ThemedChip(
-                        selected = categoryEnabled && audioCfg.uiSoundsOn,
-                        enabled = audioCfg.uiSoundsOn,
-                        onClick = { host.setAudio { it.withCategoryEnabled(category, !categoryEnabled) } },
-                        label = { Text(stringResource(labelRes)) },
+                if (normalizedLayout.pinnedControls.isNotEmpty()) {
+                    PinnedQuickPrefsSection(
+                        host = host,
+                        pinnedControls = normalizedLayout.pinnedControls,
+                    )
+                    if (visibleSections.isNotEmpty()) {
+                        ThemedHorizontalDivider()
+                    }
+                }
+
+                if (normalizedLayout.pinnedControls.isEmpty() && visibleSections.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.world_quick_prefs_empty_hidden_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("quick_prefs_all_hidden_hint"),
+                    )
+                    ThemedButton(
+                        onClick = { isEditMode = true },
+                        variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
+                            .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("quick_prefs_audio_$tagSuffix"),
-                    )
+                            .testTag("quick_prefs_empty_enter_edit"),
+                    ) {
+                        Text(stringResource(R.string.world_quick_prefs_edit_button))
+                    }
                 }
-            }
 
-            ThemedHorizontalDivider()
+                visibleSections.forEachIndexed { index, sectionId ->
+                    if (index > 0) {
+                        ThemedHorizontalDivider()
+                    }
+                    when (sectionId) {
+                        QuickPrefsLayoutSettings.SECTION_QUICK_ROUTINES -> {
+                            // Curated on-device Quick Routines strip
+                            QuickRoutinesSection(host = host)
+                        }
 
-            // EEP Sky Quick Presets
-            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_sky_lighting))
-            if (envLockedByRlva) {
-                Text(
-                    text = stringResource(R.string.world_phototools_sky_env_locked_rlva),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.tertiary,
-                    modifier = Modifier.testTag("quick_prefs_rlva_env_locked"),
-                )
-            }
-            val quickSkyPresets = remember {
-                listOf("Region", "Midday", "Golden Hour", "Portrait", "Sunset", "Midnight")
-            }
-            val myEnvironmentsLabel = if (phototoolsSky.activeAssetId != null) {
-                phototoolsSky.activePreset
-            } else {
-                stringResource(R.string.phototools_action_my_environments)
-            }
-            val skyPresetEntries = buildList {
-                add(SubViewEntry(id = "my_environments", label = myEnvironmentsLabel))
-                for (preset in quickSkyPresets) {
-                    add(
-                        SubViewEntry(
-                            id = preset.lowercase().replace(' ', '_'),
-                            label = stringResource(skyPresetLabelRes(preset)),
-                        ),
-                    )
-                }
-            }
-            val selectedSkyId = if (phototoolsSky.activeAssetId != null) {
-                "my_environments"
-            } else {
-                phototoolsSky.activePreset.lowercase().replace(' ', '_')
-            }
-            ThemedSegmentedSubViewBar(
-                entries = skyPresetEntries,
-                selectedId = selectedSkyId,
-                onSelect = { id ->
-                    if (!envLockedByRlva) {
-                        if (id == "my_environments") {
-                            showMyEnvironments = true
-                        } else {
-                            quickSkyPresets.firstOrNull { it.lowercase().replace(' ', '_') == id }?.let { preset ->
-                                applyQuickSkyPreset(host, preset)
+                        QuickPrefsLayoutSettings.SECTION_POSE_STAND -> {
+                            // Built-in client-side Pose Stand
+                            ThemedSectionTitle(stringResource(R.string.world_pose_stand_title))
+                            PoseStandControlCard(
+                                host = host,
+                                tagPrefix = "quick_prefs",
+                                showAutoStandToggle = false,
+                            )
+                        }
+
+                        QuickPrefsLayoutSettings.SECTION_PRIVACY -> {
+                            // Unified Privacy Shield one-tap toggle
+                            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_privacy_section))
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.world_quick_prefs_privacy_shield_title),
+                                summary = if (privacyShield.screenRecordingActive) {
+                                    stringResource(R.string.world_quick_prefs_privacy_shield_recording_summary)
+                                } else {
+                                    stringResource(R.string.world_quick_prefs_privacy_shield_summary)
+                                },
+                                checked = privacyShield.isActive,
+                                enabled = !privacyShield.screenRecordingActive,
+                                onCheckedChange = host::setPrivacyShieldManualEnabled,
+                                modifier = Modifier.testTag("quick_prefs_privacy_shield"),
+                            )
+                            QuickPrefsLookAtPrivacySection(host = host)
+                        }
+
+                        QuickPrefsLayoutSettings.SECTION_PRESENCE -> {
+                            // Presence quick bar
+                            ThemedSectionTitle(stringResource(R.string.automation_step_presence))
+                            val presenceEntries = PresenceStatus.entries.map { status ->
+                                SubViewEntry(
+                                    id = status.name.lowercase(),
+                                    label = status.localizedShortLabel(),
+                                )
+                            }
+                            ThemedSegmentedSubViewBar(
+                                entries = presenceEntries,
+                                selectedId = presenceCfg.status.name.lowercase(),
+                                onSelect = { id ->
+                                    PresenceStatus.entries.firstOrNull { it.name.lowercase() == id }?.let(host::setPresenceStatus)
+                                },
+                                compact = true,
+                                hideOnLcars = false,
+                                testTagProvider = { entry -> "quick_prefs_presence_${entry.id}" },
+                            )
+                            ThemedChip(
+                                selected = presenceCfg.autoResponseEnabled,
+                                onClick = { host.setAutoResponseEnabled(!presenceCfg.autoResponseEnabled) },
+                                label = { Text(stringResource(R.string.world_quick_prefs_presence_auto_response)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("quick_prefs_presence_auto_response"),
+                            )
+                        }
+
+                        QuickPrefsLayoutSettings.SECTION_AUDIO -> {
+                            // Audio & Chimes quick mute controls
+                            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_audio_section))
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.world_quick_prefs_audio_master_mute),
+                                checked = audioCfg.masterMuted,
+                                onCheckedChange = { muted -> host.setAudio { it.copy(masterMuted = muted) } },
+                                invertAudioCue = true,
+                                modifier = Modifier.testTag("quick_prefs_audio_master_mute"),
+                            )
+                            SoundRadarModeSelector(
+                                selectedMode = audioCfg.soundRadarMode,
+                                onSelectMode = { mode -> host.setAudio { it.copy(soundRadarMode = mode) } },
+                                tagPrefix = "quick_prefs_sound_radar",
+                                showSummary = false,
+                            )
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.world_quick_prefs_audio_ui_chimes),
+                                checked = audioCfg.uiSoundsOn,
+                                onCheckedChange = { enabled -> host.setAudio { it.copy(uiSoundsOn = enabled) } },
+                                modifier = Modifier.testTag("quick_prefs_audio_ui_chimes"),
+                            )
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.sound_ui_interaction_cues_title),
+                                summary = stringResource(R.string.sound_ui_interaction_cues_summary),
+                                checked = audioCfg.uiInteractionSoundsOn,
+                                enabled = audioCfg.effectiveUiOn,
+                                onCheckedChange = { enabled -> host.setAudio { it.copy(uiInteractionSoundsOn = enabled) } },
+                                modifier = Modifier.testTag("quick_prefs_audio_ui_interaction"),
+                            )
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.world_quick_prefs_audio_spoken_readout),
+                                summary = stringResource(R.string.world_quick_prefs_audio_spoken_readout_summary),
+                                checked = audioCfg.spokenReadoutEnabled,
+                                onCheckedChange = { enabled -> host.setAudio { it.copy(spokenReadoutEnabled = enabled) } },
+                                modifier = Modifier.testTag("quick_prefs_audio_spoken_readout"),
+                            )
+                            ThemedFlowActionRow(
+                                horizontalSpacing = 6.dp,
+                            ) {
+                                val quickAudioCategories = listOf(
+                                    Triple(UiSoundCategory.CHAT, R.string.world_quick_prefs_audio_chat, "chat"),
+                                    Triple(UiSoundCategory.IM_AND_GROUPS, R.string.world_quick_prefs_audio_im_groups, "im_groups"),
+                                    Triple(UiSoundCategory.INVENTORY_AND_COMMERCE, R.string.world_quick_prefs_audio_offers, "inventory_commerce"),
+                                    Triple(UiSoundCategory.WORLD_EVENTS, R.string.world_quick_prefs_audio_world, "world_events"),
+                                    Triple(UiSoundCategory.CAMERA_AND_UI, R.string.world_quick_prefs_audio_camera, "camera_ui"),
+                                )
+                                for ((category, labelRes, tagSuffix) in quickAudioCategories) {
+                                    val categoryEnabled = audioCfg.isCategoryEnabled(category)
+                                    ThemedChip(
+                                        selected = categoryEnabled && audioCfg.uiSoundsOn,
+                                        enabled = audioCfg.uiSoundsOn,
+                                        onClick = { host.setAudio { it.withCategoryEnabled(category, !categoryEnabled) } },
+                                        label = { Text(stringResource(labelRes)) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("quick_prefs_audio_$tagSuffix"),
+                                    )
+                                }
                             }
                         }
+
+                        QuickPrefsLayoutSettings.SECTION_SKY_LIGHTING -> {
+                            // EEP Sky Quick Presets
+                            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_sky_lighting))
+                            if (envLockedByRlva) {
+                                Text(
+                                    text = stringResource(R.string.world_phototools_sky_env_locked_rlva),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.tertiary,
+                                    modifier = Modifier.testTag("quick_prefs_rlva_env_locked"),
+                                )
+                            }
+                            val quickSkyPresets = remember {
+                                listOf("Region", "Midday", "Golden Hour", "Portrait", "Sunset", "Midnight")
+                            }
+                            val myEnvironmentsLabel = if (phototoolsSky.activeAssetId != null) {
+                                phototoolsSky.activePreset
+                            } else {
+                                stringResource(R.string.phototools_action_my_environments)
+                            }
+                            val skyPresetEntries = buildList {
+                                add(SubViewEntry(id = "my_environments", label = myEnvironmentsLabel))
+                                for (preset in quickSkyPresets) {
+                                    add(
+                                        SubViewEntry(
+                                            id = preset.lowercase().replace(' ', '_'),
+                                            label = stringResource(skyPresetLabelRes(preset)),
+                                        ),
+                                    )
+                                }
+                            }
+                            val selectedSkyId = if (phototoolsSky.activeAssetId != null) {
+                                "my_environments"
+                            } else {
+                                phototoolsSky.activePreset.lowercase().replace(' ', '_')
+                            }
+                            ThemedSegmentedSubViewBar(
+                                entries = skyPresetEntries,
+                                selectedId = selectedSkyId,
+                                onSelect = { id ->
+                                    if (!envLockedByRlva) {
+                                        if (id == "my_environments") {
+                                            showMyEnvironments = true
+                                        } else {
+                                            quickSkyPresets.firstOrNull { it.lowercase().replace(' ', '_') == id }?.let { preset ->
+                                                applyQuickSkyPreset(host, preset)
+                                            }
+                                        }
+                                    }
+                                },
+                                compact = true,
+                                hideOnLcars = false,
+                                enabledProvider = { !envLockedByRlva },
+                                testTagProvider = { entry ->
+                                    if (entry.id == "my_environments") {
+                                        "quick_prefs_my_environments"
+                                    } else {
+                                        "quick_prefs_sky_${entry.id}"
+                                    }
+                                },
+                            )
+                            if (showMyEnvironments) {
+                                MyEnvironmentsPickerSheet(
+                                    host = host,
+                                    onDismiss = { showMyEnvironments = false },
+                                )
+                            }
+                        }
+
+                        QuickPrefsLayoutSettings.SECTION_GRAPHICS_PERF -> {
+                            // Graphics & Performance Sliders
+                            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_graphics_perf))
+                            ThemedLabeledSlider(
+                                label = stringResource(R.string.settings_graphics_draw_distance_label),
+                                value = drawDistance,
+                                onValueChange = { host.setDrawDistanceMeters(it) },
+                                valueRange = 64f..256f,
+                                unit = SliderValueUnit.METERS,
+                                valueFormatter = { "${it.roundToInt()} m" },
+                                sliderModifier = Modifier.testTag("quick_prefs_draw_distance"),
+                            )
+                            ThemedLabeledSlider(
+                                label = stringResource(R.string.world_quick_prefs_max_avatar_complexity_label),
+                                value = maxComplexity.toFloat(),
+                                onValueChange = { host.setMaxAvatarComplexity((it / 5_000f).roundToInt() * 5_000) },
+                                valueRange = 20_000f..350_000f,
+                                unit = SliderValueUnit.INTEGER,
+                                valueFormatter = { "${(it / 1_000f).roundToInt()}k ARC" },
+                                sliderModifier = Modifier.testTag("quick_prefs_max_complexity"),
+                            )
+                            ThemedCard(
+                                containerColor = cs.surfaceContainer,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                ThemedSwitchRow(
+                                    title = stringResource(R.string.avatar_render_settings_show_friends_only_title),
+                                    summary = stringResource(R.string.avatar_render_settings_show_friends_only_summary),
+                                    checked = renderFriendsOnly,
+                                    onCheckedChange = host::setRenderFriendsOnly,
+                                    modifier = Modifier
+                                        .padding(
+                                            horizontal = LocalLinkpointDensity.current.cardPadding,
+                                            vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                                        )
+                                        .testTag("quick_prefs_show_friends_only"),
+                                )
+                            }
+                            val friendsSummary = if (maxComplexity > 0) {
+                                val arcLabel = "${(maxComplexity / 1_000f).roundToInt()}k"
+                                stringResource(R.string.avatar_render_settings_always_show_friends_summary, arcLabel)
+                            } else {
+                                stringResource(R.string.avatar_render_settings_always_show_friends_summary_unlimited)
+                            }
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.avatar_render_settings_always_show_friends_title),
+                                summary = friendsSummary,
+                                checked = alwaysShowFriends,
+                                onCheckedChange = host::setAlwaysShowFriends,
+                                modifier = Modifier.testTag("quick_prefs_always_show_friends"),
+                            )
+                            ThemedButton(
+                                onClick = onOpenAvatarRenderSettings,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("quick_prefs_avatar_render_settings"),
+                            ) {
+                                Text(
+                                    if (avatarOverrides.isNotEmpty()) {
+                                        stringResource(
+                                            R.string.avatar_render_settings_open_button_with_count,
+                                            avatarOverrides.size,
+                                        )
+                                    } else {
+                                        stringResource(R.string.avatar_render_settings_open_button)
+                                    },
+                                )
+                            }
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.settings_graphics_glow_bloom),
+                                checked = glowOn,
+                                onCheckedChange = host::setGlowOn,
+                                modifier = Modifier.testTag("quick_prefs_glow"),
+                            )
+                            val pocketModeEnabled by host.pocketModeEnabled.collectAsStateWithLifecycle()
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.pocket_mode_quick_prefs_title),
+                                summary = stringResource(R.string.pocket_mode_quick_prefs_summary),
+                                checked = pocketModeEnabled,
+                                onCheckedChange = host::setPocketModeEnabled,
+                                modifier = Modifier.testTag("quick_prefs_pocket_mode"),
+                            )
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.world_quick_prefs_battery_saver_30fps),
+                                checked = batterySaver,
+                                onCheckedChange = host::setBatterySaverEnabled,
+                                modifier = Modifier.testTag("quick_prefs_battery_saver"),
+                            )
+                            ThemedSectionTitle(stringResource(R.string.frame_rate_cap_title))
+                            val frameRateCapEntries = FrameRateCap.entries.map { cap ->
+                                SubViewEntry(
+                                    id = cap.key,
+                                    label = stringResource(cap.labelRes()),
+                                )
+                            }
+                            ThemedSegmentedSubViewBar(
+                                entries = frameRateCapEntries,
+                                selectedId = frameRateCap.key,
+                                onSelect = { key ->
+                                    FrameRateCap.entries.firstOrNull { it.key == key }?.let(host::setFrameRateCap)
+                                },
+                                compact = true,
+                                hideOnLcars = false,
+                                testTagProvider = { entry -> "quick_prefs_frame_rate_cap_${entry.id}" },
+                            )
+                        }
+
+                        QuickPrefsLayoutSettings.SECTION_CAMERA_MOTION -> {
+                            // Camera Motion (Handheld Gyroscope Look + Recenter)
+                            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_camera_motion_section))
+                            val gyroSummary = when {
+                                !hasGyroSensor -> stringResource(R.string.world_quick_prefs_gyro_unavailable)
+                                stereoEnabled -> stringResource(R.string.world_quick_prefs_gyro_paused_stereo)
+                                else -> stringResource(R.string.world_quick_prefs_gyro_look_summary)
+                            }
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.world_quick_prefs_gyro_look_title),
+                                summary = gyroSummary,
+                                checked = handheldGyroEnabled && hasGyroSensor,
+                                enabled = hasGyroSensor,
+                                onCheckedChange = host::setHandheldGyroEnabled,
+                                modifier = Modifier.testTag("quick_prefs_gyro_look"),
+                            )
+                            if (hasGyroSensor) {
+                                ThemedChip(
+                                    onClick = onRecenterGyro,
+                                    enabled = handheldGyroEnabled && !stereoEnabled,
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = LinkpointIcons.World.TargetCrosshair,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                    label = { Text(stringResource(R.string.world_gyro_recenter_chip)) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("quick_prefs_gyro_recenter"),
+                                )
+                            }
+                            val constraintsShape = look.tileShape
+                            val constraintsRowModifier = if (disableCameraConstraints) {
+                                Modifier
+                                    .clip(constraintsShape)
+                                    .background(cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.14f), constraintsShape)
+                                    .themedBorder(color = cs.primary, shape = constraintsShape)
+                            } else {
+                                Modifier
+                            }.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 2.dp)
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.world_quick_prefs_disable_camera_constraints_title),
+                                summary = stringResource(R.string.world_quick_prefs_disable_camera_constraints_summary),
+                                checked = disableCameraConstraints,
+                                onCheckedChange = host::setDisableCameraConstraints,
+                                modifier = constraintsRowModifier.testTag("quick_prefs_disable_camera_constraints"),
+                            )
+                        }
+
+                        QuickPrefsLayoutSettings.SECTION_TOUCH_INPUT -> {
+                            // Touch Input: Thumbstick Placement, Joystick Horizontal Mode, Always Run, Double-Tap on Land
+                            QuickPrefsTouchInputSection(
+                                host = host,
+                                rlvaCanAlwaysRun = rlvaCanAlwaysRun,
+                            )
+                        }
+
+                        QuickPrefsLayoutSettings.SECTION_LABELS -> {
+                            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_labels_section))
+                            val labelsHiddenByPrivacyShield = privacyShield.isActive
+                            val labelsOverrideSummary = if (labelsHiddenByPrivacyShield) {
+                                stringResource(R.string.world_quick_prefs_labels_hidden_by_privacy_shield)
+                            } else {
+                                null
+                            }
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.world_quick_prefs_hover_text),
+                                summary = labelsOverrideSummary,
+                                checked = privacyShield.effectiveShowHoverText(showHoverText),
+                                enabled = !labelsHiddenByPrivacyShield,
+                                onCheckedChange = host::setShowHoverText,
+                                modifier = Modifier.testTag("quick_prefs_hover_text"),
+                            )
+                            val effectiveAvatarNameplateMode = privacyShield.effectiveAvatarNameplateMode(
+                                savedMode = avatarNameplateMode,
+                                rlvaAllowsNames = true,
+                            )
+                            val nameplateModeOptions = remember {
+                                listOf(
+                                    AvatarNameplateMode.OFF to R.string.world_quick_prefs_avatar_nameplate_mode_off,
+                                    AvatarNameplateMode.ON to R.string.world_quick_prefs_avatar_nameplate_mode_on,
+                                    AvatarNameplateMode.BRIEFLY to R.string.world_quick_prefs_avatar_nameplate_mode_briefly,
+                                )
+                            }
+                            val nameplateModeEntries = nameplateModeOptions.map { (mode, labelRes) ->
+                                SubViewEntry(
+                                    id = mode.key,
+                                    label = stringResource(labelRes),
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("quick_prefs_avatar_nameplates")
+                                    .semantics {
+                                        toggleableState = if (effectiveAvatarNameplateMode.isEnabled) {
+                                            ToggleableState.On
+                                        } else {
+                                            ToggleableState.Off
+                                        }
+                                        if (labelsHiddenByPrivacyShield) {
+                                            disabled()
+                                        }
+                                    },
+                                verticalArrangement = Arrangement.spacedBy(4.dp), // guardrail-allow-literal-spacing: compact nameplate mode header
+                            ) {
+                                ThemedSectionTitle(stringResource(R.string.world_quick_prefs_avatar_nameplates))
+                                if (labelsOverrideSummary != null) {
+                                    Text(
+                                        text = labelsOverrideSummary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                                ThemedSegmentedSubViewBar(
+                                    entries = nameplateModeEntries,
+                                    selectedId = effectiveAvatarNameplateMode.key,
+                                    onSelect = { key ->
+                                        if (!labelsHiddenByPrivacyShield) {
+                                            nameplateModeOptions.firstOrNull { it.first.key == key }?.let { (mode, _) ->
+                                                host.setAvatarNameplateMode(mode)
+                                            }
+                                        }
+                                    },
+                                    enabledProvider = { !labelsHiddenByPrivacyShield },
+                                    compact = true,
+                                    hideOnLcars = false,
+                                    testTagProvider = { entry -> "quick_prefs_avatar_nameplate_mode_${entry.id}" },
+                                )
+                            }
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.world_quick_prefs_avatar_group_titles),
+                                checked = !labelsHiddenByPrivacyShield && effectiveAvatarNameplateMode.isEnabled && avatarGroupTitleMode.isEnabled,
+                                enabled = !labelsHiddenByPrivacyShield && effectiveAvatarNameplateMode.isEnabled,
+                                onCheckedChange = { enabled ->
+                                    host.setAvatarGroupTitleMode(
+                                        if (enabled) AvatarGroupTitleMode.ALL else AvatarGroupTitleMode.OFF,
+                                    )
+                                },
+                                modifier = Modifier.testTag("quick_prefs_avatar_group_titles"),
+                            )
+                        }
+
+                        QuickPrefsLayoutSettings.SECTION_PARCEL -> {
+                            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_parcel_section))
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.world_quick_prefs_property_lines),
+                                checked = showPropertyLines,
+                                onCheckedChange = host::setShowPropertyLines,
+                                modifier = Modifier.testTag("quick_prefs_property_lines"),
+                            )
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.world_quick_prefs_land_owners),
+                                checked = showLandOwners,
+                                onCheckedChange = host::setShowLandOwners,
+                                modifier = Modifier.testTag("quick_prefs_land_owners"),
+                            )
+                            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_ban_lines_title))
+                            val banLineOptions = remember {
+                                listOf(
+                                    BanLineMode.HIDE to R.string.world_quick_prefs_ban_lines_hide,
+                                    BanLineMode.ON_COLLISION to R.string.world_quick_prefs_ban_lines_collision,
+                                    BanLineMode.ON_PROXIMITY to R.string.world_quick_prefs_ban_lines_proximity,
+                                )
+                            }
+                            val banLineEntries = banLineOptions.map { (mode, labelRes) ->
+                                SubViewEntry(
+                                    id = mode.key,
+                                    label = stringResource(labelRes),
+                                )
+                            }
+                            ThemedSegmentedSubViewBar(
+                                entries = banLineEntries,
+                                selectedId = banLineMode.key,
+                                onSelect = { key ->
+                                    banLineOptions.firstOrNull { it.first.key == key }?.let { (mode, _) ->
+                                        host.setBanLineMode(mode)
+                                    }
+                                },
+                                compact = true,
+                                hideOnLcars = false,
+                                testTagProvider = { entry -> "quick_prefs_ban_line_mode_${entry.id}" },
+                            )
+                        }
+
+                        QuickPrefsLayoutSettings.SECTION_BEACONS -> {
+                            ThemedSectionTitle(stringResource(R.string.world_beacons_highlights_section))
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.world_wireframe_mode_title),
+                                summary = stringResource(R.string.world_wireframe_mode_summary),
+                                checked = renderDebugFilter.showWireframe,
+                                onCheckedChange = host::setShowWireframe,
+                                modifier = Modifier.testTag("quick_prefs_wireframe_mode"),
+                            )
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.world_physics_shapes_title),
+                                summary = stringResource(R.string.world_physics_shapes_summary),
+                                checked = renderDebugFilter.showPhysicsShapes,
+                                onCheckedChange = host::setShowPhysicsShapes,
+                                modifier = Modifier.testTag("quick_prefs_physics_shapes"),
+                            )
+                            if (renderDebugFilter.showPhysicsShapes) {
+                                PhysicsShapesLegendRow(
+                                    modifier = Modifier.testTag("quick_prefs_physics_legend"),
+                                )
+                                ThemedLabeledSlider(
+                                    label = stringResource(R.string.world_physics_range_label),
+                                    value = renderDebugFilter.physicsOverlayRangeMeters,
+                                    onValueChange = host::setPhysicsOverlayRangeMeters,
+                                    valueRange = RenderDebugFilter.MIN_PHYSICS_OVERLAY_RANGE_METERS..RenderDebugFilter.MAX_PHYSICS_OVERLAY_RANGE_METERS,
+                                    unit = SliderValueUnit.METERS,
+                                    valueFormatter = { "${it.roundToInt()} m" },
+                                    sliderModifier = Modifier.testTag("quick_prefs_physics_range_slider"),
+                                )
+                            }
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.world_highlight_transparent_title),
+                                summary = stringResource(R.string.world_highlight_transparent_summary),
+                                checked = renderDebugFilter.highlightTransparent,
+                                onCheckedChange = host::setHighlightTransparent,
+                                modifier = Modifier.testTag("quick_prefs_highlight_transparent"),
+                            )
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                            ) {
+                                val beaconCategories = listOf(
+                                    BeaconCategory.SCRIPTED to R.string.world_beacon_scripted,
+                                    BeaconCategory.TOUCH_SCRIPTED to R.string.world_beacon_touch_scripted,
+                                    BeaconCategory.PHYSICAL to R.string.world_beacon_physical,
+                                    BeaconCategory.SOUND to R.string.world_beacon_sound,
+                                    BeaconCategory.PARTICLE to R.string.world_beacon_particle,
+                                    BeaconCategory.MEDIA to R.string.world_beacon_media,
+                                )
+                                for ((category, labelRes) in beaconCategories) {
+                                    val enabled = renderDebugFilter.isBeaconCategoryEnabled(category)
+                                    ThemedChip(
+                                        selected = enabled,
+                                        onClick = { host.setBeaconCategoryEnabled(category, !enabled) },
+                                        label = { Text(stringResource(labelRes)) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("quick_prefs_beacon_${category.name.lowercase()}"),
+                                    )
+                                }
+                            }
+                            if (renderDebugFilter.hasActiveDiagnosticOverlays) {
+                                ThemedChip(
+                                    selected = false,
+                                    onClick = { host.clearDiagnosticOverlays() },
+                                    label = { Text(stringResource(R.string.world_clear_overlays_chip)) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("quick_prefs_clear_overlays"),
+                                )
+                            }
+                        }
+
+                        QuickPrefsLayoutSettings.SECTION_HUD_LAYOUT -> {
+                            // Compact HUD Overlay Layout deep-link row + direct 2D editor launch
+                            QuickPrefsHudLayoutSection(
+                                hudOverlayLayout = hudOverlayLayout,
+                                onOneHandedModeChange = host::setHudOneHandedMode,
+                                onOpenSettings = {
+                                    onClose()
+                                    onOpenHudLayoutSettings()
+                                },
+                                onEdit2dLayout = {
+                                    onClose()
+                                    onEdit2dHudLayout()
+                                },
+                            )
+                        }
                     }
-                },
-                compact = true,
-                hideOnLcars = false,
-                enabledProvider = { !envLockedByRlva },
-                testTagProvider = { entry ->
-                    if (entry.id == "my_environments") {
-                        "quick_prefs_my_environments"
-                    } else {
-                        "quick_prefs_sky_${entry.id}"
-                    }
-                },
-            )
-            if (showMyEnvironments) {
-                MyEnvironmentsPickerSheet(
-                    host = host,
-                    onDismiss = { showMyEnvironments = false },
-                )
-            }
-
-            ThemedHorizontalDivider()
-
-            // Graphics & Performance Sliders
-            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_graphics_perf))
-            ThemedLabeledSlider(
-                label = stringResource(R.string.settings_graphics_draw_distance_label),
-                value = drawDistance,
-                onValueChange = { host.setDrawDistanceMeters(it) },
-                valueRange = 64f..256f,
-                unit = SliderValueUnit.METERS,
-                valueFormatter = { "${it.roundToInt()} m" },
-                sliderModifier = Modifier.testTag("quick_prefs_draw_distance"),
-            )
-            ThemedLabeledSlider(
-                label = stringResource(R.string.world_quick_prefs_max_avatar_complexity_label),
-                value = maxComplexity.toFloat(),
-                onValueChange = { host.setMaxAvatarComplexity((it / 5_000f).roundToInt() * 5_000) },
-                valueRange = 20_000f..350_000f,
-                unit = SliderValueUnit.INTEGER,
-                valueFormatter = { "${(it / 1_000f).roundToInt()}k ARC" },
-                sliderModifier = Modifier.testTag("quick_prefs_max_complexity"),
-            )
-            val friendsSummary = if (maxComplexity > 0) {
-                val arcLabel = "${(maxComplexity / 1_000f).roundToInt()}k"
-                stringResource(R.string.avatar_render_settings_always_show_friends_summary, arcLabel)
-            } else {
-                stringResource(R.string.avatar_render_settings_always_show_friends_summary_unlimited)
-            }
-            ThemedSwitchRow(
-                title = stringResource(R.string.avatar_render_settings_always_show_friends_title),
-                summary = friendsSummary,
-                checked = alwaysShowFriends,
-                onCheckedChange = host::setAlwaysShowFriends,
-                modifier = Modifier.testTag("quick_prefs_always_show_friends"),
-            )
-            ThemedButton(
-                onClick = onOpenAvatarRenderSettings,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("quick_prefs_avatar_render_settings"),
-            ) {
-                Text(
-                    if (avatarOverrides.isNotEmpty()) {
-                        stringResource(
-                            R.string.avatar_render_settings_open_button_with_count,
-                            avatarOverrides.size,
-                        )
-                    } else {
-                        stringResource(R.string.avatar_render_settings_open_button)
-                    },
-                )
-            }
-            ThemedSwitchRow(
-                title = stringResource(R.string.settings_graphics_glow_bloom),
-                checked = glowOn,
-                onCheckedChange = host::setGlowOn,
-                modifier = Modifier.testTag("quick_prefs_glow"),
-            )
-            val pocketModeEnabled by host.pocketModeEnabled.collectAsStateWithLifecycle()
-            ThemedSwitchRow(
-                title = stringResource(R.string.pocket_mode_quick_prefs_title),
-                summary = stringResource(R.string.pocket_mode_quick_prefs_summary),
-                checked = pocketModeEnabled,
-                onCheckedChange = host::setPocketModeEnabled,
-                modifier = Modifier.testTag("quick_prefs_pocket_mode"),
-            )
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_quick_prefs_battery_saver_30fps),
-                checked = batterySaver,
-                onCheckedChange = host::setBatterySaverEnabled,
-                modifier = Modifier.testTag("quick_prefs_battery_saver"),
-            )
-            ThemedSectionTitle(stringResource(R.string.frame_rate_cap_title))
-            val frameRateCapEntries = FrameRateCap.entries.map { cap ->
-                SubViewEntry(
-                    id = cap.key,
-                    label = stringResource(cap.labelRes()),
-                )
-            }
-            ThemedSegmentedSubViewBar(
-                entries = frameRateCapEntries,
-                selectedId = frameRateCap.key,
-                onSelect = { key ->
-                    FrameRateCap.entries.firstOrNull { it.key == key }?.let(host::setFrameRateCap)
-                },
-                compact = true,
-                hideOnLcars = false,
-                testTagProvider = { entry -> "quick_prefs_frame_rate_cap_${entry.id}" },
-            )
-
-            ThemedHorizontalDivider()
-
-            // Camera Motion (Handheld Gyroscope Look + Recenter)
-            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_camera_motion_section))
-            val gyroSummary = when {
-                !hasGyroSensor -> stringResource(R.string.world_quick_prefs_gyro_unavailable)
-                stereoEnabled -> stringResource(R.string.world_quick_prefs_gyro_paused_stereo)
-                else -> stringResource(R.string.world_quick_prefs_gyro_look_summary)
-            }
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_quick_prefs_gyro_look_title),
-                summary = gyroSummary,
-                checked = handheldGyroEnabled && hasGyroSensor,
-                enabled = hasGyroSensor,
-                onCheckedChange = host::setHandheldGyroEnabled,
-                modifier = Modifier.testTag("quick_prefs_gyro_look"),
-            )
-            if (hasGyroSensor) {
-                ThemedChip(
-                    onClick = onRecenterGyro,
-                    enabled = handheldGyroEnabled && !stereoEnabled,
-                    leadingIcon = {
-                        Icon(
-                            imageVector = LinkpointIcons.World.TargetCrosshair,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    label = { Text(stringResource(R.string.world_gyro_recenter_chip)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("quick_prefs_gyro_recenter"),
-                )
-            }
-            val constraintsShape = look.tileShape
-            val constraintsRowModifier = if (disableCameraConstraints) {
-                Modifier
-                    .clip(constraintsShape)
-                    .background(cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.14f), constraintsShape)
-                    .themedBorder(color = cs.primary, shape = constraintsShape)
-            } else {
-                Modifier
-            }.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 2.dp)
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_quick_prefs_disable_camera_constraints_title),
-                summary = stringResource(R.string.world_quick_prefs_disable_camera_constraints_summary),
-                checked = disableCameraConstraints,
-                onCheckedChange = host::setDisableCameraConstraints,
-                modifier = constraintsRowModifier.testTag("quick_prefs_disable_camera_constraints"),
-            )
-
-            ThemedHorizontalDivider()
-
-            // Touch Input: Thumbstick Placement, Joystick Horizontal Mode, Always Run, Double-Tap on Land
-            QuickPrefsTouchInputSection(
-                host = host,
-                rlvaCanAlwaysRun = rlvaCanAlwaysRun,
-            )
-
-            ThemedHorizontalDivider()
-
-            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_labels_section))
-            val labelsHiddenByPrivacyShield = privacyShield.isActive
-            val labelsOverrideSummary = if (labelsHiddenByPrivacyShield) {
-                stringResource(R.string.world_quick_prefs_labels_hidden_by_privacy_shield)
-            } else {
-                null
-            }
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_quick_prefs_hover_text),
-                summary = labelsOverrideSummary,
-                checked = privacyShield.effectiveShowHoverText(showHoverText),
-                enabled = !labelsHiddenByPrivacyShield,
-                onCheckedChange = host::setShowHoverText,
-                modifier = Modifier.testTag("quick_prefs_hover_text"),
-            )
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_quick_prefs_avatar_nameplates),
-                summary = labelsOverrideSummary,
-                checked = privacyShield.effectiveShowAvatarNameplates(
-                    savedShowAvatarNameplates = showAvatarNameplates,
-                    rlvaAllowsNames = true,
-                ),
-                enabled = !labelsHiddenByPrivacyShield,
-                onCheckedChange = host::setShowAvatarNameplates,
-                modifier = Modifier.testTag("quick_prefs_avatar_nameplates"),
-            )
-
-            ThemedHorizontalDivider()
-
-            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_parcel_section))
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_quick_prefs_property_lines),
-                checked = showPropertyLines,
-                onCheckedChange = host::setShowPropertyLines,
-                modifier = Modifier.testTag("quick_prefs_property_lines"),
-            )
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_quick_prefs_land_owners),
-                checked = showLandOwners,
-                onCheckedChange = host::setShowLandOwners,
-                modifier = Modifier.testTag("quick_prefs_land_owners"),
-            )
-            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_ban_lines_title))
-            val banLineOptions = remember {
-                listOf(
-                    BanLineMode.HIDE to R.string.world_quick_prefs_ban_lines_hide,
-                    BanLineMode.ON_COLLISION to R.string.world_quick_prefs_ban_lines_collision,
-                    BanLineMode.ON_PROXIMITY to R.string.world_quick_prefs_ban_lines_proximity,
-                )
-            }
-            val banLineEntries = banLineOptions.map { (mode, labelRes) ->
-                SubViewEntry(
-                    id = mode.key,
-                    label = stringResource(labelRes),
-                )
-            }
-            ThemedSegmentedSubViewBar(
-                entries = banLineEntries,
-                selectedId = banLineMode.key,
-                onSelect = { key ->
-                    banLineOptions.firstOrNull { it.first.key == key }?.let { (mode, _) ->
-                        host.setBanLineMode(mode)
-                    }
-                },
-                compact = true,
-                hideOnLcars = false,
-                testTagProvider = { entry -> "quick_prefs_ban_line_mode_${entry.id}" },
-            )
-
-            ThemedHorizontalDivider()
-
-            ThemedSectionTitle(stringResource(R.string.world_beacons_highlights_section))
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_wireframe_mode_title),
-                summary = stringResource(R.string.world_wireframe_mode_summary),
-                checked = renderDebugFilter.showWireframe,
-                onCheckedChange = host::setShowWireframe,
-                modifier = Modifier.testTag("quick_prefs_wireframe_mode"),
-            )
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_physics_shapes_title),
-                summary = stringResource(R.string.world_physics_shapes_summary),
-                checked = renderDebugFilter.showPhysicsShapes,
-                onCheckedChange = host::setShowPhysicsShapes,
-                modifier = Modifier.testTag("quick_prefs_physics_shapes"),
-            )
-            if (renderDebugFilter.showPhysicsShapes) {
-                PhysicsShapesLegendRow(
-                    modifier = Modifier.testTag("quick_prefs_physics_legend"),
-                )
-                ThemedLabeledSlider(
-                    label = stringResource(R.string.world_physics_range_label),
-                    value = renderDebugFilter.physicsOverlayRangeMeters,
-                    onValueChange = host::setPhysicsOverlayRangeMeters,
-                    valueRange = RenderDebugFilter.MIN_PHYSICS_OVERLAY_RANGE_METERS..RenderDebugFilter.MAX_PHYSICS_OVERLAY_RANGE_METERS,
-                    unit = SliderValueUnit.METERS,
-                    valueFormatter = { "${it.roundToInt()} m" },
-                    sliderModifier = Modifier.testTag("quick_prefs_physics_range_slider"),
-                )
-            }
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_highlight_transparent_title),
-                summary = stringResource(R.string.world_highlight_transparent_summary),
-                checked = renderDebugFilter.highlightTransparent,
-                onCheckedChange = host::setHighlightTransparent,
-                modifier = Modifier.testTag("quick_prefs_highlight_transparent"),
-            )
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-            ) {
-                val beaconCategories = listOf(
-                    BeaconCategory.SCRIPTED to R.string.world_beacon_scripted,
-                    BeaconCategory.TOUCH_SCRIPTED to R.string.world_beacon_touch_scripted,
-                    BeaconCategory.PHYSICAL to R.string.world_beacon_physical,
-                    BeaconCategory.SOUND to R.string.world_beacon_sound,
-                    BeaconCategory.PARTICLE to R.string.world_beacon_particle,
-                    BeaconCategory.MEDIA to R.string.world_beacon_media,
-                )
-                for ((category, labelRes) in beaconCategories) {
-                    val enabled = renderDebugFilter.isBeaconCategoryEnabled(category)
-                    ThemedChip(
-                        selected = enabled,
-                        onClick = { host.setBeaconCategoryEnabled(category, !enabled) },
-                        label = { Text(stringResource(labelRes)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("quick_prefs_beacon_${category.name.lowercase()}"),
-                    )
                 }
             }
-            if (renderDebugFilter.hasActiveDiagnosticOverlays) {
-                ThemedChip(
-                    selected = false,
-                    onClick = { host.clearDiagnosticOverlays() },
-                    label = { Text(stringResource(R.string.world_clear_overlays_chip)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("quick_prefs_clear_overlays"),
-                )
-            }
+        }
+    }
 
-            ThemedHorizontalDivider()
+    if (showAddSettingSheet) {
+        QuickPrefsAddSettingSheet(
+            pinnedPrefKeys = remember(normalizedLayout) {
+                normalizedLayout.pinnedControls.mapTo(LinkedHashSet()) { it.prefKey }
+            },
+            onPinSetting = { entry ->
+                host.updateQuickPrefsLayoutSettings { it.pinControl(entry.prefKey) }
+            },
+            onUnpinSetting = { prefKey ->
+                host.updateQuickPrefsLayoutSettings { it.unpinControl(prefKey) }
+            },
+            onDismiss = { showAddSettingSheet = false },
+        )
+    }
 
-            // Compact HUD Overlay Layout deep-link row + direct 2D editor launch
-            QuickPrefsHudLayoutSection(
-                hudOverlayLayout = hudOverlayLayout,
-                onOneHandedModeChange = host::setHudOneHandedMode,
-                onOpenSettings = {
-                    onClose()
-                    onOpenHudLayoutSettings()
-                },
-                onEdit2dLayout = {
-                    onClose()
-                    onEdit2dHudLayout()
+    editingPinnedControl?.let { pinned ->
+        val entry = QuickPrefsCatalog.findByPrefKey(pinned.prefKey)
+        if (entry != null) {
+            QuickPrefsEditPinnedDialog(
+                pinned = pinned,
+                entry = entry,
+                onDismiss = { editingPinnedControl = null },
+                onSave = { customLabel, customMin, customMax, customStep ->
+                    host.updateQuickPrefsLayoutSettings {
+                        it.updatePinnedControl(
+                            idOrPrefKey = pinned.id,
+                            customLabel = customLabel,
+                            customMin = customMin,
+                            customMax = customMax,
+                            customStep = customStep,
+                        )
+                    }
+                    editingPinnedControl = null
                 },
             )
+        } else {
+            editingPinnedControl = null
         }
+    }
+
+    if (showResetConfirmDialog) {
+        QuickPrefsResetLayoutDialog(
+            onDismiss = { showResetConfirmDialog = false },
+            onConfirmReset = {
+                host.resetQuickPrefsLayoutSettings()
+                showResetConfirmDialog = false
+            },
+        )
     }
 }
 
@@ -884,12 +1142,12 @@ private fun QuickPrefsLookAtPrivacySection(host: ViewerHost) {
 private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
     when (preset) {
         "Region" -> {
-            host.setPhototoolsSkyPreset("Region")
+            host.auroraWeather.setPhototoolsSkyPreset("Region")
             host.session.clearFixedEnvironment()
         }
 
         "Midday" -> {
-            host.setPhototoolsSkyPreset("Midday", azimuthDeg = 20f, elevationDeg = 76f)
+            host.auroraWeather.setPhototoolsSkyPreset("Midday", azimuthDeg = 20f, elevationDeg = 76f)
             host.session.setFixedEnvironment(
                 buildPhototoolsSky(
                     base = Env.DEFAULT_SKY,
@@ -907,7 +1165,7 @@ private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
         }
 
         "Golden Hour" -> {
-            host.setPhototoolsSkyPreset("Golden Hour", azimuthDeg = 245f, elevationDeg = 18f)
+            host.auroraWeather.setPhototoolsSkyPreset("Golden Hour", azimuthDeg = 245f, elevationDeg = 18f)
             host.session.setFixedEnvironment(
                 buildPhototoolsSky(
                     base = Env.DEFAULT_SKY,
@@ -925,7 +1183,7 @@ private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
         }
 
         "Portrait" -> {
-            host.setPhototoolsSkyPreset("Portrait", azimuthDeg = 42f, elevationDeg = 52f)
+            host.auroraWeather.setPhototoolsSkyPreset("Portrait", azimuthDeg = 42f, elevationDeg = 52f)
             host.session.setFixedEnvironment(
                 buildPortraitCalWlSky(),
                 Env.DEFAULT_WATER,
@@ -933,7 +1191,7 @@ private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
         }
 
         "Sunset" -> {
-            host.setPhototoolsSkyPreset("Sunset", azimuthDeg = 265f, elevationDeg = 6f)
+            host.auroraWeather.setPhototoolsSkyPreset("Sunset", azimuthDeg = 265f, elevationDeg = 6f)
             host.session.setFixedEnvironment(
                 buildPhototoolsSky(
                     base = Env.DEFAULT_SKY,
@@ -951,7 +1209,7 @@ private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
         }
 
         "Midnight" -> {
-            host.setPhototoolsSkyPreset("Midnight", azimuthDeg = 180f, elevationDeg = -28f)
+            host.auroraWeather.setPhototoolsSkyPreset("Midnight", azimuthDeg = 180f, elevationDeg = -28f)
             host.session.setFixedEnvironment(
                 buildPhototoolsSky(
                     base = Env.DEFAULT_SKY,
@@ -993,7 +1251,9 @@ private val PhysicsLegendNoneColor = Color(0xFFBDA2FF) // guardrail-allow-hardco
  */
 @Composable
 internal fun PhysicsShapesLegendRow(modifier: Modifier = Modifier) {
-    val swatchShape = LocalLinkpointLook.current.swatchShape
+    val look = LocalLinkpointLook.current
+    val swatchShape = look.swatchShape
+    val density = look.densityTokens
     val entries = listOf(
         Triple(PhysicsLegendPrimColor, R.string.world_physics_legend_prim, "prim"),
         Triple(PhysicsLegendConvexHullColor, R.string.world_physics_legend_convex_hull, "convex_hull"),
@@ -1003,13 +1263,13 @@ internal fun PhysicsShapesLegendRow(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
+        verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
     ) {
         for ((swatchColor, labelRes, tagSuffix) in entries) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 modifier = Modifier.testTag("physics_legend_$tagSuffix"),
             ) {
                 Box(

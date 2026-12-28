@@ -1,0 +1,211 @@
+package app.linkpoint.viewer.update
+
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.host.ViewerHostDrawableResourceProvider
+import app.linkpoint.viewer.host.ViewerHostMipmapResourceProvider
+import app.linkpoint.viewer.host.ViewerHostPluralResourceProvider
+import app.linkpoint.viewer.host.ViewerHostStringResourceProvider
+import app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge
+import app.linkpoint.viewer.mediaaudio.MediaAudioPluralsKey
+import app.linkpoint.viewer.mediaaudio.MediaAudioResourceProvider
+import app.linkpoint.viewer.mediaaudio.MediaAudioStringKey
+import app.linkpoint.viewer.net.CoilImageHttpGuard
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.runTest
+import okhttp3.ConnectionPool
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.net.InetSocketAddress
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
+class UpdateAndViewerHostTrimMemoryRobolectricTest {
+
+    private lateinit var app: Application
+
+    @Before
+    fun setUp() {
+        app = ApplicationProvider.getApplicationContext()
+        ViewerHostBridge.install(
+            stringProvider = ViewerHostStringResourceProvider { android.R.string.ok },
+            pluralProvider = ViewerHostPluralResourceProvider { 0 },
+            drawableProvider = ViewerHostDrawableResourceProvider { android.R.drawable.ic_dialog_info },
+            mipmapProvider = ViewerHostMipmapResourceProvider { android.R.drawable.ic_dialog_info },
+        )
+        MediaAudioHostBridge.install(
+            resourceProvider = object : MediaAudioResourceProvider {
+                override fun stringResId(key: MediaAudioStringKey): Int = android.R.string.ok
+                override fun pluralsResId(key: MediaAudioPluralsKey): Int = 0
+            },
+        )
+    }
+
+    private fun startReleaseServer(): Pair<HttpServer, String> {
+        val body = """
+            {
+              "tag_name": "v2.0.0.999",
+              "name": "Linkpoint 2.0.0.999",
+              "body": "Test release",
+              "html_url": "https://github.com/Kaleaon/Linkpoint-Android/releases/tag/v2.0.0.999",
+              "assets": []
+            }
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/latest") { exchange ->
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        return server to "http://127.0.0.1:${server.address.port}"
+    }
+
+    @Test
+    fun updateCheckerAndControllerTrimMemoryEvictIdleConnections() = runTest {
+        val (server, baseUrl) = startReleaseServer()
+        val pool = ConnectionPool(5, 5, TimeUnit.MINUTES)
+        val baseClient = OkHttpClient.Builder().connectionPool(pool).build()
+        val checker = UpdateChecker(
+            client = baseClient,
+            latestUrl = "$baseUrl/latest",
+            versionName = "2.0.0.1",
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            allowedApiHosts = setOf("127.0.0.1"),
+            requireHttps = false,
+        )
+        val sp = app.getSharedPreferences("update_trim_memory_test", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val controller = UpdateController(
+            app = app,
+            prefs = Prefs(sp),
+            scope = backgroundScope,
+            checker = checker,
+        )
+        try {
+            // Direct UpdateChecker.evictIdleConnections()
+            assertNotNull(checker.fetchLatest())
+            assertTrue("Expected idle connection after fetchLatest()", pool.idleConnectionCount() >= 1)
+            checker.evictIdleConnections()
+            assertEquals("evictIdleConnections() must evict idle sockets", 0, pool.idleConnectionCount())
+
+            // UpdateController.trimMemory(tier) across all tiers
+            for (tier in MemoryTrimTier.entries) {
+                assertNotNull(checker.fetchLatest())
+                assertTrue("Expected idle connection before trimMemory($tier)", pool.idleConnectionCount() >= 1)
+                controller.trimMemory(tier)
+                assertEquals(
+                    "UpdateController.trimMemory($tier) must evict idle sockets",
+                    0,
+                    pool.idleConnectionCount(),
+                )
+            }
+        } finally {
+            server.stop(0)
+            baseClient.dispatcher.executorService.shutdown()
+            pool.evictAll()
+        }
+    }
+
+    @Test
+    fun viewerHostTrimMemoryEvictsHttpAndStreamingPoolsWithoutInitializingUpdatesDelegate() {
+        val (server, baseUrl) = startReleaseServer()
+        val httpEvictCalls = AtomicInteger(0)
+        val spyHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, ByteArray(0))
+
+            override fun evictIdleConnections() {
+                val _ = httpEvictCalls.incrementAndGet()
+            }
+        }
+        val sp = app.getSharedPreferences("viewer_host_trim_http_test", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val host = ViewerHost(
+            app = app,
+            prefs = Prefs(sp),
+            httpOverride = spyHttp,
+        ).apply {
+            toneRotationDispatcher = Dispatchers.Unconfined
+        }
+        try {
+            assertFalse("updatesDelegate must start uninitialized", host.updatesDelegate.isInitialized())
+
+            val localPolicy = CoilImageHttpGuard.ImageHostPolicy.forMapServerUrl(
+                mapServerUrl = baseUrl,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            host.streamingCache.updateImageHostPolicy(localPolicy)
+            host.streamingCache.imageOkHttpClient
+                .newCall(Request.Builder().url("$baseUrl/latest").build())
+                .execute()
+                .use { response ->
+                    assertEquals(200, response.code)
+                    val _ = response.body.bytes()
+                }
+            assertTrue(
+                "Expected idle image connection before ViewerHost.trimMemory",
+                host.streamingCache.imageOkHttpClient.connectionPool.idleConnectionCount() >= 1,
+            )
+
+            host.trimMemory(MemoryTrimTier.NORMAL)
+
+            assertEquals(
+                "ViewerHost.trimMemory must invoke evictAllHttpIdleConnections()",
+                1,
+                httpEvictCalls.get(),
+            )
+            assertEquals(
+                "ViewerHost.trimMemory must evict idle streamingCache image connections",
+                0,
+                host.streamingCache.imageOkHttpClient.connectionPool.idleConnectionCount(),
+            )
+            assertFalse(
+                "ViewerHost.trimMemory must not prematurely initialize updatesDelegate",
+                host.updatesDelegate.isInitialized(),
+            )
+
+            // Once updatesDelegate is initialized, trimMemory trims it safely as well.
+            val _ = host.updates
+            assertTrue(host.updatesDelegate.isInitialized())
+            host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            assertEquals(2, httpEvictCalls.get())
+        } finally {
+            server.stop(0)
+            host.streamingCache.release()
+        }
+    }
+}

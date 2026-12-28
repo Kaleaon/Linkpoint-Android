@@ -177,25 +177,49 @@ class EnvironmentRenderer(
     private var skyVb: VertexBuffer? = null
     private var skyIb: IndexBuffer? = null
     private var skyIndexCount = 0
+    private var skyGeometryBytes = 0L
     private var waterEntity = 0
     private var cloudEntity = 0
     private var cloudVb: VertexBuffer? = null
     private var cloudIb: IndexBuffer? = null
     private var cloudIndexCount = 0
+    private var cloudGeometryBytes = 0L
     private var starEntity = 0
     private var starVb: VertexBuffer? = null
     private var starIb: IndexBuffer? = null
     private var starIndexCount = 0
+    private var starGeometryBytes = 0L
     private var auroraSkyEntity = 0
     private var auroraSkyVb: VertexBuffer? = null
     private var auroraSkyIb: IndexBuffer? = null
     private var auroraSkyIndexCount = 0
+    private var auroraSkyGeometryBytes = 0L
     private var auroraSkyInScene = false
     private var godRaysEntity = 0
     private var godRaysVb: VertexBuffer? = null
     private var godRaysIb: IndexBuffer? = null
     private var godRaysIndexCount = 0
+    private var godRaysGeometryBytes = 0L
     private var godRaysInScene = false
+    private var godRaysDepthBound = false
+    private var boundGodRaysDepthTexture: Texture? = null
+
+    @Volatile private var destroyed = false
+
+    /** Total GPU vertex + index buffer bytes across all active environment meshes (sky, clouds, stars, water, aurora, god rays). */
+    val estimatedGeometryBytes: Long
+        get() = if (destroyed) {
+            0L
+        } else {
+            (
+                skyGeometryBytes +
+                    cloudGeometryBytes +
+                    starGeometryBytes +
+                    (waterMeshState.buffers?.estimatedGpuBytes ?: 0L) +
+                    auroraSkyGeometryBytes +
+                    godRaysGeometryBytes
+                ).coerceAtLeast(0L)
+        }
     private var skyInScene = false
     private var waterInScene = false
     private var skyLayerVisible = true
@@ -220,6 +244,13 @@ class EnvironmentRenderer(
     val isAuroraSkyActive: Boolean get() = auroraSkyInScene
     val isGodRaysActive: Boolean get() = godRaysInScene
     val activeGodRaysStrength: Float get() = if (godRaysInScene) lastAppliedGodRaysStrength else 0f
+    val hasBoundGodRaysSceneDepth: Boolean get() = boundGodRaysDepthTexture != null
+
+    fun isGodRaysSceneDepthBoundTo(texture: Texture?): Boolean = texture != null && boundGodRaysDepthTexture === texture
+
+    /** Resident GPU texture bytes owned directly by [EnvironmentRenderer] (e.g. water ripple field). */
+    val estimatedGpuTextureBytes: Long
+        get() = rippleField.estimatedGpuTextureBytes
 
     /** Active sky, clouds, stars, aurora, god-rays, and region water draw calls currently in the scene. */
     val activeDrawCalls: Int
@@ -445,6 +476,7 @@ class EnvironmentRenderer(
         skyVb = vb
         skyIb = ib
         skyIndexCount = idx.size
+        skyGeometryBytes = verts.size.toLong() * 4L + idx.size.toLong() * 2L
     }
 
     /**
@@ -481,6 +513,7 @@ class EnvironmentRenderer(
         cloudVb = vb
         cloudIb = ib
         cloudIndexCount = idx.size
+        cloudGeometryBytes = verts.size.toLong() * 4L + idx.size.toLong() * 2L
     }
 
     /**
@@ -525,11 +558,17 @@ class EnvironmentRenderer(
         starVb = vb
         starIb = ib
         starIndexCount = quads.indices.size
+        starGeometryBytes =
+            quads.positions.size.toLong() * 4L +
+            quads.colors.size.toLong() * 4L +
+            quads.uvs.size.toLong() * 4L +
+            quads.indices.size.toLong() * 2L
     }
 
     private class WaterGpuBuffers(
         val vb: VertexBuffer,
         val ib: IndexBuffer,
+        val estimatedGpuBytes: Long,
     ) {
         fun destroy(engine: Engine) {
             engine.destroyVertexBuffer(vb)
@@ -561,7 +600,10 @@ class EnvironmentRenderer(
             for (i in mesh.indices) id.putShort(i)
             id.flip()
             indexBuffer.setBuffer(engine, id)
-            return WaterGpuBuffers(vb = vb, ib = indexBuffer)
+            val estimatedBytes = mesh.positions.size.toLong() * 4L +
+                mesh.vertexCount.toLong() * 8L +
+                mesh.indexCount.toLong() * 2L
+            return WaterGpuBuffers(vb = vb, ib = indexBuffer, estimatedGpuBytes = estimatedBytes)
         } catch (e: Throwable) {
             ib?.let { engine.destroyIndexBuffer(it) }
             engine.destroyVertexBuffer(vb)
@@ -619,6 +661,7 @@ class EnvironmentRenderer(
         auroraSkyVb = vb
         auroraSkyIb = ib
         auroraSkyIndexCount = idx.size
+        auroraSkyGeometryBytes = verts.size.toLong() * 4L + idx.size.toLong() * 2L
     }
 
     private fun buildGodRays() {
@@ -661,6 +704,44 @@ class EnvironmentRenderer(
         godRaysVb = vb
         godRaysIb = ib
         godRaysIndexCount = idx.size
+        godRaysGeometryBytes = verts.size.toLong() * 4L + uvs.size.toLong() * 4L + idx.size.toLong() * 2L
+        godRaysDepthBound = false
+        boundGodRaysDepthTexture = null
+        bindGodRaysSceneDepthMap(null, force = true)
+    }
+
+    /**
+     * Bind or unbind the shared mono half-resolution scene depth map on the god-rays material
+     * instance. Passing `null` binds the white placeholder with `uUseSceneDepth = 0` so no
+     * offscreen pass or target release encounters a depth read-write feedback hazard.
+     */
+    fun bindGodRaysSceneDepthMap(
+        depthTexture: Texture?,
+        near: Float = 0.1f,
+        far: Float = 1100f,
+        force: Boolean = false,
+    ) {
+        val mi = godRaysMi ?: run {
+            godRaysDepthBound = false
+            boundGodRaysDepthTexture = null
+            return
+        }
+        if (!force && godRaysDepthBound && boundGodRaysDepthTexture === depthTexture) {
+            return
+        }
+        if (depthTexture != null) {
+            val safeNear = near.coerceAtLeast(0.01f)
+            val safeFar = far.coerceAtLeast(safeNear + 1f)
+            mi.setParameter("uSceneDepthMap", depthTexture, materials.shadowMapSampler)
+            mi.setParameter("uUseSceneDepth", 1f)
+            mi.setParameter("uDepthNear", safeNear)
+            mi.setParameter("uDepthFar", safeFar)
+        } else {
+            mi.setParameter("uSceneDepthMap", materials.white, materials.shadowMapSampler)
+            mi.setParameter("uUseSceneDepth", 0f)
+        }
+        godRaysDepthBound = true
+        boundGodRaysDepthTexture = depthTexture
     }
 
     private fun ensureAuroraSkyReady(): MaterialInstance? {
@@ -1046,6 +1127,8 @@ class EnvironmentRenderer(
             auroraSkyIb?.let { engine.destroyIndexBuffer(it) }
             auroraSkyVb = null
             auroraSkyIb = null
+            auroraSkyIndexCount = 0
+            auroraSkyGeometryBytes = 0L
             auroraSkyMi?.let { mi ->
                 if (safeMaterialNativeObject(mi) != 0L) {
                     engine.destroyMaterialInstance(mi)
@@ -1061,11 +1144,15 @@ class EnvironmentRenderer(
                 godRaysEntity = 0
             }
             godRaysInScene = false
+            godRaysDepthBound = false
+            boundGodRaysDepthTexture = null
             lastAppliedGodRaysStrength = 0f
             godRaysVb?.let { engine.destroyVertexBuffer(it) }
             godRaysIb?.let { engine.destroyIndexBuffer(it) }
             godRaysVb = null
             godRaysIb = null
+            godRaysIndexCount = 0
+            godRaysGeometryBytes = 0L
             godRaysMi?.let { mi ->
                 if (safeMaterialNativeObject(mi) != 0L) {
                     engine.destroyMaterialInstance(mi)
@@ -1559,6 +1646,12 @@ class EnvironmentRenderer(
         starInScene = false
         auroraSkyInScene = false
         godRaysInScene = false
+        destroyed = true
+        skyGeometryBytes = 0L
+        cloudGeometryBytes = 0L
+        starGeometryBytes = 0L
+        auroraSkyGeometryBytes = 0L
+        godRaysGeometryBytes = 0L
         skyVb?.let { engine.destroyVertexBuffer(it) }
         skyIb?.let { engine.destroyIndexBuffer(it) }
         waterMeshState.buffers?.destroy(engine)
@@ -1577,6 +1670,8 @@ class EnvironmentRenderer(
         engine.destroyMaterialInstance(starsMi)
         auroraSkyMi?.let { engine.destroyMaterialInstance(it) }
         godRaysMi?.let { engine.destroyMaterialInstance(it) }
+        godRaysDepthBound = false
+        boundGodRaysDepthTexture = null
     }
 
     companion object {

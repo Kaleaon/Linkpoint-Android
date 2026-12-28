@@ -159,8 +159,8 @@ class NativeBuildCcacheConfigTest {
 
         assertTrue(
             "app/build.gradle.kts must support configuration-cache-safe ccache compiler launcher wiring",
-            Regex("""providers\.gradleProperty\("linkpoint\.ccachePath"\)""").find(appBuild) != null &&
-                Regex("""providers\.environmentVariable\("CCACHE_PATH"\)""").find(appBuild) != null &&
+            Regex("""(?:providers\s*)?\.gradleProperty\("linkpoint\.ccachePath"\)""").find(appBuild) != null &&
+                Regex("""(?:providers\s*)?\.environmentVariable\("CCACHE_PATH"\)""").find(appBuild) != null &&
                 appBuild.contains("-DCMAKE_C_COMPILER_LAUNCHER=\$ccachePath") &&
                 appBuild.contains("-DCMAKE_CXX_COMPILER_LAUNCHER=\$ccachePath"),
         )
@@ -197,15 +197,15 @@ class NativeBuildCcacheConfigTest {
         assertTrue(
             "app/build.gradle.kts must fail fast when skipNativeBuild is enabled for packaging/JNI/device-test tasks",
             skipGuardBlock != null &&
-                skipGuardBlock.contains("gradle.startParameter.taskNames") &&
+                skipGuardBlock.contains("tasks.configureEach") &&
+                skipGuardBlock.contains("blockedSkipNativeTaskPattern") &&
                 skipGuardBlock.contains("GradleException") &&
                 skipGuardBlock.contains("assemble") &&
                 skipGuardBlock.contains("bundle") &&
                 skipGuardBlock.contains("package") &&
                 skipGuardBlock.contains("connected") &&
                 skipGuardBlock.contains("externalNativeBuild") &&
-                skipGuardBlock.contains("JniLib") &&
-                skipGuardBlock.contains("\":app\""),
+                skipGuardBlock.contains("JniLib"),
         )
 
         assertTrue(

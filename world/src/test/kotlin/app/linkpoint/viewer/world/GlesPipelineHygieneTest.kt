@@ -6,6 +6,7 @@ import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
 import android.opengl.GLES20
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.Env
@@ -57,7 +58,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.File
 import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.AbstractExecutorService
@@ -72,13 +72,7 @@ import java.util.concurrent.TimeUnit
  * - Sky disc horizon gating on raw d.z > 0.0 and GL state restoration contracts
  */
 class GlesPipelineHygieneTest {
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file =
-            candidates.firstOrNull { it.exists() }
-                ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun baseDrawItem(
         fullbright: Boolean = false,
@@ -707,22 +701,22 @@ class GlesPipelineHygieneTest {
 
     @Test
     fun rendererContextRecoveryPerViewCameraAndStateHygieneContractsAreWired() {
-        val rendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val envSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt")
-        val postSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesPostBloomPass.kt")
-        val texSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesTextureCache.kt")
+        val rendererSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val envSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val postSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val texSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
 
         // Guardrail: camera clip planes must remain unchanged.
         assertTrue(rendererSrc.contains("const val CAMERA_NEAR = 0.1f"))
         assertTrue(rendererSrc.contains("const val CAMERA_FAR = 1000f"))
 
         // Context-loss recovery and per-view camera scratch buffer.
-        assertTrue(rendererSrc.contains("private fun handleContextLost()"))
+        assertTrue(rendererSrc.contains("internal fun handleContextLost()"))
         assertTrue(rendererSrc.contains("GlesEglStatus.CONTEXT_LOST"))
         assertTrue(rendererSrc.contains("glContext.attachWindowSurfaceStatus(holder.surface)"))
         assertTrue(rendererSrc.contains("handleContextLost(holder.surface)"))
         assertTrue(rendererSrc.contains("uniformBuffers.resetAfterContextLoss()"))
-        assertTrue(rendererSrc.contains("private val viewCamPos = FloatArray(3)"))
+        assertTrue(rendererSrc.contains("internal val viewCamPos = FloatArray(3)"))
         assertTrue(rendererSrc.contains("camPos = viewCamPos"))
         assertTrue(rendererSrc.contains("GlesDrawListPlanner.resolveProgramId(item)"))
 
@@ -738,7 +732,7 @@ class GlesPipelineHygieneTest {
     @Test
     fun godRaysUsesAdditiveOneBlendWithPremultipliedShaderAndRestoresState() {
         val postLines =
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesPostBloomPass.kt")
+            loadPackage("world", "app.linkpoint.viewer.world.gles")
                 .lines()
         val drawGodRaysLines =
             postLines

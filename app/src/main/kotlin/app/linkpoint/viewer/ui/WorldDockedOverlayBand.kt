@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +32,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
@@ -193,9 +192,10 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                             enabled = isStandUpButtonEnabled(
                                 isConnected = isConnected,
                                 rlvaCanUnsit = rlvaCanUnsit,
+                                inputEnabled = !anyOverlayOpen,
                             ),
                             onClick = {
-                                if (host.session.state.value == ConnectionState.CONNECTED && host.session.standUp()) {
+                                if (!anyOverlayOpen && host.session.state.value == ConnectionState.CONNECTED && host.session.standUp()) {
                                     performHaptic(HapticEffect.CONFIRM)
                                 }
                             },
@@ -203,7 +203,7 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                                 containerColor = standButtonColors.container,
                                 contentColor = standButtonColors.content,
                             ),
-                            border = if (look.look.card == CardStyle.TONAL) {
+                            border = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
                                 null
                             } else {
                                 look.borderStroke(
@@ -226,9 +226,9 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                             variant = ThemedButtonVariant.TONAL,
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.EventSeat,
+                                imageVector = LinkpointIcons.Avatar.SitTarget,
                                 contentDescription = null,
-                                modifier = Modifier.padding(end = 6.dp),
+                                modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
                             )
                             Text(stringResource(R.string.world_world_action_stand), style = MaterialTheme.typography.titleSmall)
                         }

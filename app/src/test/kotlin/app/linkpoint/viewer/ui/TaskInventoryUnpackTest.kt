@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
@@ -11,23 +12,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 class TaskInventoryUnpackTest {
 
-    private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/$relativePath"),
-            File("app/src/main/kotlin/$relativePath"),
-            File("../app/src/main/kotlin/$relativePath"),
-            File("../viewer-host/src/main/kotlin/$relativePath"),
-            File("viewer-host/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun selectRezzedBoxCandidateRejectsObjectsOwnedByOtherResidents() {
@@ -132,8 +121,8 @@ class TaskInventoryUnpackTest {
 
     @Test
     fun unpackBoxItemNeverCallsDeleteObjectAndSheetsExposeInWorldUnpackActions() {
-        val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
-        val coordinatorSrc = readAppSource("app/linkpoint/viewer/BoxUnpackCoordinator.kt")
+        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val coordinatorSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
         val unpackBody = hostSrc.substringAfter("fun unpackBoxItem(").substringBefore("fun unpackRezzedObject(")
         val unpackBoxBody = coordinatorSrc.substringAfter("private suspend fun runInventoryBoxUnpack(")
             .substringBefore("private suspend fun takeNoCopyBoxAndCaptureReturnedId(")
@@ -143,18 +132,18 @@ class TaskInventoryUnpackTest {
         assertFalse("BoxUnpackCoordinator must never call deleteObject directly", coordinatorSrc.contains("deleteObject"))
         val forbiddenRezzedTokens = listOf("discardTemporaryCopy", "deleteObject").filter { unpackRezzedBody.contains(it) }
         assertTrue("runRezzedObjectUnpack must never delete objects: $forbiddenRezzedTokens", forbiddenRezzedTokens.isEmpty())
-        val requiredCopyableGuardMarkers = listOf(
+        assertFalse("Automated box unpack must not expose or call destructive discard", coordinatorSrc.contains("discardTemporaryCopy"))
+        val requiredIdentityGuardMarkers = listOf(
             "selectRezzedBoxCandidate",
-            "canDiscardTemporaryCopy()",
-            "if (isNoCopySourceBox) return false",
-            "if (resolvedItem.assetType == AT_LINK) return false",
-            "if (!resolvedItem.canOwnerCopy) return false",
-            "resolvedItem.id in gateway.folderItemIds(resolvedItem.parentId)",
+            "gateway.sceneContext() != rezContext",
+            "current.fullId != fullId",
+            "owner != rezContext.agentId",
+            "gateway.takeObjectIfCurrent(target.localId, fullId, rezContext)",
         ).filterNot { unpackBoxBody.contains(it) }
-        assertTrue("runInventoryBoxUnpack missing copyable-only guard markers: $requiredCopyableGuardMarkers", requiredCopyableGuardMarkers.isEmpty())
+        assertTrue("runInventoryBoxUnpack missing identity guard markers: $requiredIdentityGuardMarkers", requiredIdentityGuardMarkers.isEmpty())
 
-        val buildSrc = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") + "\n" + readAppSource("app/linkpoint/viewer/ui/BuildStudioSections.kt") +
-            readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt")
+        val buildSrc = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui") +
+            loadPackage("app", "app.linkpoint.viewer.ui")
         val missingBuildMarkers = listOf(
             "world_build_studio_copy_all_to_inventory",
             "contents_copy_to_inventory",
@@ -165,7 +154,7 @@ class TaskInventoryUnpackTest {
         ).filterNot { buildSrc.contains(it) }
         assertTrue("BuildStudio missing markers: $missingBuildMarkers", missingBuildMarkers.isEmpty())
 
-        val worldActionSrc = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
+        val worldActionSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val missingWorldActionMarkers = listOf(
             "world_action_unpack",
             "host.unpackRezzedObject(",
@@ -237,7 +226,7 @@ class TaskInventoryUnpackTest {
 
     @Test
     fun unpackLoopsExitEarlyInspectNullOwnerOnceAndGuardUnconfirmedBoxDeletion() {
-        val coordinatorSrc = readAppSource("app/linkpoint/viewer/BoxUnpackCoordinator.kt")
+        val coordinatorSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
         val unpackBoxBody = coordinatorSrc.substringAfter("private suspend fun runInventoryBoxUnpack(")
             .substringBefore("private suspend fun runRezzedObjectUnpack(")
         val unpackRezzedBody = coordinatorSrc.substringAfter("private suspend fun runRezzedObjectUnpack(")
@@ -255,7 +244,7 @@ class TaskInventoryUnpackTest {
         val takeUnpackedBoxRef: (ViewerHost, Long) -> Unit = ViewerHost::takeUnpackedBox
         assertNotNull("ViewerHost must expose takeUnpackedBox", takeUnpackedBoxRef)
 
-        val shoppingUiSrc = readAppSource("app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt")
+        val shoppingUiSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(shoppingUiSrc.contains("inventory_unpack_banner_take_box"))
         assertTrue(shoppingUiSrc.contains("host.takeUnpackedBox("))
         assertTrue(shoppingUiSrc.contains("inventory_unpack_banner_delete_box"))
@@ -263,7 +252,7 @@ class TaskInventoryUnpackTest {
         assertTrue(shoppingUiSrc.contains("hasNoCopyContents"))
         assertTrue(shoppingUiSrc.contains("host.deleteUnpackedBox("))
 
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt") + readAppSource("app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt")
+        val infoSrc = loadPackage("app", "app.linkpoint.viewer.ui") + loadPackage("app", "app.linkpoint.viewer.ui")
         // Unpack row is disabled while an unpack is running AND when rez is not
         // permitted; pin the exact combined guard, not just the running half.
         val missingInfoMarkers = listOf(

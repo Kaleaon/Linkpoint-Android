@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -63,15 +61,18 @@ import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.scaledAvatarSize
 import kotlinx.coroutines.Dispatchers
@@ -365,7 +366,7 @@ internal fun WorldMapPhotoMemorySheet(
                                 locale = activeLocale,
                             )
                         }
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(
                                 R.string.world_map_photo_memory_item_label,
                                 idx + 1,
@@ -382,56 +383,37 @@ internal fun WorldMapPhotoMemorySheet(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                val slurl = activeEntry.slurl
+            val slurl = activeEntry.slurl
+            val photoMemoryActions = buildList {
                 if (!slurl.isNullOrBlank()) {
-                    ThemedButton(
-                        onClick = { onCopySlurl(slurl) },
-                        variant = ThemedButtonVariant.OUTLINED,
+                    add(
+                        AdaptiveCardButtonAction(
+                            label = stringResource(R.string.world_map_photo_memory_copy_slurl),
+                            onClick = { onCopySlurl(slurl) },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            icon = LinkpointIcons.Action.Copy,
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                            testTag = "world_map_photo_memory_copy_slurl",
+                        ),
+                    )
+                }
+                add(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.world_map_photo_memory_teleport),
+                        onClick = { onTeleport(activeEntry) },
+                        variant = ThemedButtonVariant.PRIMARY,
+                        icon = LinkpointIcons.World.TeleportZap,
                         contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("world_map_photo_memory_copy_slurl"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Copy,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.world_map_photo_memory_copy_slurl),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                ThemedButton(
-                    onClick = { onTeleport(activeEntry) },
-                    variant = ThemedButtonVariant.PRIMARY,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("world_map_photo_memory_teleport"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.World.TeleportZap,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.world_map_photo_memory_teleport),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                        testTag = "world_map_photo_memory_teleport",
+                    ),
+                )
             }
+            AdaptiveCardActionBar(
+                actions = photoMemoryActions,
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            )
 
             ThemedHorizontalDivider(
                 style = ThemedDividerStyle.SUBTLE,
@@ -448,7 +430,7 @@ internal fun WorldMapPhotoMemorySheet(
                     .testTag("world_map_photo_memory_remove"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.DeleteOutline,
+                    imageVector = LinkpointIcons.Action.DeleteOutline,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )

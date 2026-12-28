@@ -17,6 +17,7 @@ import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.tools.RlvaTrustPreset
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.rlvaOwnerVerificationMode
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -119,6 +120,44 @@ class RlvaSafetyHubComposeRobolectricTest {
         assertTrue(host.rlvaTrustPolicy.value.isCategoryAllowed(RlvaCommandCategory.MOVEMENT_AND_SIT))
         assertFalse(host.rlvaTrustPolicy.value.isCategoryAllowed(RlvaCommandCategory.OUTFIT_AND_INVENTORY))
         assertTrue(host.rlvaTrustPolicy.value.allowNonOwnerSafeCategories)
+    }
+
+    @Test
+    fun togglingCategoryAfterFurnitureSafeTransitionsToFailClosedCustomAndKeepsEmergencyFooter() {
+        val host = createHost("rlva_hub_furniture_to_custom_prefs")
+        host.setRlvaEnabled(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RlvaAuditSheet(
+                    host = host,
+                    onClose = {},
+                    embeddedInSheet = true,
+                    initialTab = RlvaHubTab.TRUST_POLICIES,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("rlva_preset_furniture_safe")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(RlvaTrustPreset.FURNITURE_SAFE, host.rlvaTrustPolicy.value.preset)
+        assertTrue(host.rlvaTrustPolicy.value.allowNonOwnerSafeCategories)
+
+        val _ = composeRule.onNodeWithTag("rlva_category_toggle_outfit_and_inventory")
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(RlvaTrustPreset.CUSTOM, host.rlvaTrustPolicy.value.preset)
+        assertFalse(host.rlvaTrustPolicy.value.allowNonOwnerSafeCategories)
+        assertTrue(host.rlvaTrustPolicy.value.isCategoryAllowed(RlvaCommandCategory.MOVEMENT_AND_SIT))
+        assertTrue(host.rlvaTrustPolicy.value.isCategoryAllowed(RlvaCommandCategory.OUTFIT_AND_INVENTORY))
+        val _ = composeRule.onNodeWithTag("rlva_emergency_clear").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("rlva_disable_button").assertIsDisplayed()
     }
 
     @Test

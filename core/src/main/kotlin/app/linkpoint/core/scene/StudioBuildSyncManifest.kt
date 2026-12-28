@@ -17,6 +17,7 @@ import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.time.Instant
 import java.util.Locale
 import java.util.UUID
@@ -39,6 +40,43 @@ data class StudioBuildSyncPrimRecord(
     fun gridFullUuidOrNull(): UUID? = runCatching { UUID.fromString(gridFullId.trim()) }.getOrNull()
 }
 
+/** Typed validation and parse failure reasons emitted by [StudioPlanCodec]. */
+sealed interface StudioPlanParseFailure {
+    data object EmptyFile : StudioPlanParseFailure
+    data object InvalidJson : StudioPlanParseFailure
+    data object InvalidArchive : StudioPlanParseFailure
+    data class UnsupportedSchemaVersion(val version: Int, val expectedVersion: Int) : StudioPlanParseFailure
+    data class RootIndexOutOfRange(val rootIndex: Int, val primCount: Int) : StudioPlanParseFailure
+    data class PrimLimitExceeded(val primCount: Int, val maxPrims: Int) : StudioPlanParseFailure
+    data object InvalidLocalTextureId : StudioPlanParseFailure
+}
+
+/**
+ * [IllegalArgumentException] carrying a typed [StudioPlanParseFailure] so UI layers can render
+ * localized parse diagnostics without relying on raw English exception messages.
+ */
+class StudioPlanParseException(
+    val failure: StudioPlanParseFailure,
+    cause: Throwable? = null,
+) : IllegalArgumentException(failure.toString(), cause)
+
+/**
+ * Provenance assertion presented by a caller when loading or reconciling against a persisted
+ * [StudioBuildSyncManifest]. Untrusted external imports never bind automatically to existing
+ * manifests; callers must either present a verified local [provenanceToken][StudioBuildSyncManifest.provenanceToken]
+ * or an explicit user confirmation.
+ */
+sealed interface StudioBuildManifestProvenance {
+    /** Untrusted external `.pfs` import: never automatically binds to an existing manifest. */
+    data object UntrustedExternal : StudioBuildManifestProvenance
+
+    /** Trusted local caller presenting a verified provenance token matching the manifest. */
+    data class VerifiedToken(val token: String) : StudioBuildManifestProvenance
+
+    /** User explicitly opted in to reconcile against a matching local manifest. */
+    data object UserConfirmedBinding : StudioBuildManifestProvenance
+}
+
 /**
  * Per-account, per-project, per-region sync manifest mapping local `.pfs` prim IDs to live grid
  * object UUIDs, last-synced property hashes, and promoted asset UUIDs.
@@ -56,7 +94,23 @@ data class StudioBuildSyncManifest(
     val promotedMaterials: Map<String, String> = emptyMap(),
     val prims: Map<Long, StudioBuildSyncPrimRecord> = emptyMap(),
     val updatedAtUtc: String = Instant.now().toString(),
+    val provenanceToken: String = "",
 ) {
+    fun matchesProvenance(provenance: StudioBuildManifestProvenance): Boolean = when (provenance) {
+        StudioBuildManifestProvenance.UntrustedExternal -> false
+
+        StudioBuildManifestProvenance.UserConfirmedBinding -> true
+
+        is StudioBuildManifestProvenance.VerifiedToken -> {
+            val expected = provenanceToken.trim()
+            val presented = provenance.token.trim()
+            expected.isNotEmpty() && presented.isNotEmpty() && MessageDigest.isEqual(
+                expected.toByteArray(Charsets.UTF_8),
+                presented.toByteArray(Charsets.UTF_8),
+            )
+        }
+    }
+
     fun anchorVec3OrNull(): Vec3? {
         val anchor = anchorPosition ?: return null
         if (anchor.size < 3) return null
@@ -69,6 +123,13 @@ data class StudioBuildSyncManifest(
 
     companion object {
         const val CURRENT_SCHEMA_VERSION: Int = 1
+        private val provenanceRandom = SecureRandom()
+
+        fun generateProvenanceToken(): String {
+            val bytes = ByteArray(32)
+            provenanceRandom.nextBytes(bytes)
+            return bytes.joinToString("") { "%02x".format(Locale.ROOT, it) }
+        }
 
         private fun parseUuidMap(raw: Map<String, String>): Map<UUID, UUID> {
             if (raw.isEmpty()) return emptyMap()
@@ -724,12 +785,13 @@ internal fun computeProjectPrimHash(
     promotedMaterials: Map<UUID, UUID> = emptyMap(),
 ): String {
     val sb = StringBuilder(768)
-    sb.append("v2|name=").append(prim.name.take(63))
+    sb.append("v3|name=").append(prim.name.take(63))
     sb.append("|desc=").append(prim.inspectInfo?.description?.take(127).orEmpty())
     sb.append("|pos=").append(formatVec3(targetPosition))
     sb.append("|rot=").append(formatQuat(targetRotation.normalized()))
     sb.append("|scale=").append(formatVec3(Vec3(prim.sx, prim.sy, prim.sz)))
     sb.append("|flags=").append(prim.updateFlags and WIRE_OBJECT_FLAGS_MASK)
+    sb.append("|mat=").append(prim.physicalMaterial and PhysicalMaterial.MASK)
     sb.append("|click=").append(prim.clickAction)
     sb.append("|animesh=").append(prim.isAnimesh)
     appendPrimParams(sb, prim.params)
@@ -755,6 +817,45 @@ internal fun computeProjectPrimHash(
  * identical before and after simulator `ObjectLink` parent-relative updates arrive.
  */
 internal fun computeLiveObjectHash(
+    obj: SimObject,
+    scene: SceneStore? = null,
+    objectProperties: ObjectPropertiesInfo? = null,
+): String {
+    val worldTransform = if (obj.parentId != 0L && scene != null) {
+        scene.worldTransform(obj)
+    } else {
+        null
+    }
+    val worldPos = worldTransform?.first ?: obj.position
+    val worldRot = (worldTransform?.second ?: obj.rotation).normalized()
+    val sb = StringBuilder(768)
+    sb.append("v3|desc=").append(objectProperties?.description?.take(127).orEmpty())
+    sb.append("|pos=").append(formatVec3(worldPos))
+    sb.append("|rot=").append(formatQuat(worldRot))
+    sb.append("|scale=").append(formatVec3(obj.scale))
+    sb.append("|flags=").append(obj.updateFlags and WIRE_OBJECT_FLAGS_MASK)
+    sb.append("|mat=").append(obj.physicalMaterial and PhysicalMaterial.MASK)
+    sb.append("|click=").append(obj.clickAction)
+    sb.append("|animesh=").append(obj.isAnimesh)
+    appendPrimParams(sb, obj.params)
+    appendLight(sb, obj.light)
+    appendLightImage(sb, obj.lightImage, emptyMap())
+    appendFlexible(sb, obj.flexible)
+    appendPhysics(sb, obj.physicsData)
+    appendReflectionProbe(sb, obj.reflectionProbe)
+    appendTextureEntry(sb, obj.textures, emptyMap())
+    appendMaterialIds(sb, obj.materialIds, emptyMap())
+    appendMaterialOverrides(sb, scene?.overridesFor(obj.localId).orEmpty(), emptyMap())
+    appendLegacyMaterials(sb, scene?.localLegacyMaterialsFor(obj.localId).orEmpty(), emptyMap())
+    appendMediaEntries(sb, obj.mediaEntries)
+    return sha256Hex(sb.toString().toByteArray(Charsets.UTF_8))
+}
+
+/**
+ * Legacy `v2|` live object hash retained solely so persisted `v2|` manifests on disk trigger a
+ * safe one-time in-place property reconciliation instead of false remote-drift conflicts.
+ */
+internal fun computeLiveObjectHashV2(
     obj: SimObject,
     scene: SceneStore? = null,
     objectProperties: ObjectPropertiesInfo? = null,
@@ -899,16 +1000,12 @@ private fun appendFlexible(sb: StringBuilder, f: FlexibleParams?) {
 
 private fun appendPhysics(sb: StringBuilder, p: ObjectPhysicsData?) {
     sb.append("|phys=")
-    if (p == null) {
-        sb.append("none")
-    } else {
-        val c = p.clamped()
-        sb.append(c.physicsShapeType).append(',')
-            .append(formatFloat(c.density)).append(',')
-            .append(formatFloat(c.friction)).append(',')
-            .append(formatFloat(c.restitution)).append(',')
-            .append(formatFloat(c.gravityMultiplier))
-    }
+    val c = (p ?: ObjectPhysicsData.DEFAULT).clamped()
+    sb.append(c.physicsShapeType).append(',')
+        .append(formatFloat(c.density)).append(',')
+        .append(formatFloat(c.friction)).append(',')
+        .append(formatFloat(c.restitution)).append(',')
+        .append(formatFloat(c.gravityMultiplier))
 }
 
 private fun appendReflectionProbe(sb: StringBuilder, r: ReflectionProbeParams?) {

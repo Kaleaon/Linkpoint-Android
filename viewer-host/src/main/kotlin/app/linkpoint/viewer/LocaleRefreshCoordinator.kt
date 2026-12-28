@@ -2,12 +2,24 @@ package app.linkpoint.viewer
 
 import android.app.NotificationManager
 import android.content.Context
+import app.linkpoint.viewer.calendar.EventCalendarIntents
+import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.RentLeaseRecord
+import app.linkpoint.viewer.data.RentLeaseStore
+import app.linkpoint.viewer.data.appUpdatesChannelRevision
+import app.linkpoint.viewer.data.appUpdatesToneUri
+import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
+import app.linkpoint.viewer.data.incomingVoiceCallRingtoneUri
+import app.linkpoint.viewer.data.missedVoiceCallChannelRevision
+import app.linkpoint.viewer.data.missedVoiceCallToneUri
+import app.linkpoint.viewer.data.setNotificationChannelRevision
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.wear.WearPresencePublisher
+import java.io.File
 
 /**
  * Coordinates refreshing all Android system surfaces outside the main Compose window whenever
@@ -23,7 +35,7 @@ object LocaleRefreshCoordinator {
      * [McpBridgeService], refreshes any active foreground, update-ready, and parcel audio media
      * notifications, restarts active on-device voice live caption sessions with the updated app
      * locale, pushes an update to [PresenceGlanceWidget], requests a refresh for Quick Settings
-     * tiles, and re-publishes dynamic launcher shortcuts.
+     * tiles, and refreshes dynamic and pinned launcher shortcuts.
      */
     fun refresh(context: Context) {
         refreshObserverForTest?.invoke(context)
@@ -107,7 +119,14 @@ object LocaleRefreshCoordinator {
             },
             refreshRentReminders = {
                 val host = activeHost
-                host?.refreshRentRemindersLocale(context)
+                if (host != null) {
+                    host.refreshRentRemindersLocale(context)
+                } else {
+                    refreshPersistedRentRemindersLocale(
+                        context = context,
+                        appContext = appContext,
+                    )
+                }
             },
             refreshLocalGridService = {
                 LocalGridService.ensureNotificationChannel(context)
@@ -131,6 +150,13 @@ object LocaleRefreshCoordinator {
                         savedAccounts = host.savedAccounts.value,
                         favoriteLandmarks = host.session.favoriteLandmarks.value,
                     )
+                    LauncherShortcutPublisher.refreshLocalizedLabels(
+                        context = context,
+                        includeDynamic = false,
+                        includePinned = true,
+                    )
+                } else {
+                    LauncherShortcutPublisher.refreshLocalizedLabels(context)
                 }
             },
             refreshPresenceConfig = {
@@ -181,5 +207,31 @@ object LocaleRefreshCoordinator {
         val _ = runCatching { refreshLauncherShortcuts() }
         val _ = runCatching { refreshPresenceConfig() }
         val _ = runCatching { refreshWearLocale() }
+    }
+
+    private fun refreshPersistedRentRemindersLocale(
+        context: Context,
+        appContext: Context,
+    ) {
+        val store = RentLeaseStore(File(appContext.filesDir, RentLeaseStore.DIRECTORY_NAME))
+        val persistedLeases = store.loadAllPersisted()
+        if (persistedLeases.isEmpty()) return
+        val leasesBySeries = LinkedHashMap<String, RentLeaseRecord>(persistedLeases.size)
+        for (lease in persistedLeases) {
+            val seriesId = EventCalendarIntents.rentLeaseSeriesId(lease.id, lease.gridScope)
+            if (seriesId !in leasesBySeries) {
+                leasesBySeries[seriesId] = lease
+            }
+        }
+        val nowMs = System.currentTimeMillis()
+        for ((seriesId, lease) in leasesBySeries) {
+            val draft = EventCalendarIntents.fromRentLease(lease, context = context)
+            val _ = EventReminderScheduler.updateReminderSeriesLocale(
+                context = context,
+                seriesId = seriesId,
+                draft = draft,
+                nowMs = nowMs,
+            )
+        }
     }
 }

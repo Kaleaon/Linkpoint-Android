@@ -154,6 +154,15 @@ object LpLayoutModel {
      *  overflowed panels do not land exactly on top of each other. */
     const val FLOAT_CASCADE_DP = 24
 
+    /** Minimum floating window width in dp (Desktop window-manager contract). */
+    const val MIN_FLOATER_WIDTH_DP = 216
+
+    /** Minimum floating window height in dp (Desktop window-manager contract). */
+    const val MIN_FLOATER_HEIGHT_DP = 96
+
+    /** Default shaded title bar height in dp (matches `DesktopAdaptation.DEFAULT`). */
+    const val DEFAULT_SHADED_HEADER_HEIGHT_DP = 26
+
     /** Primary inventory panel id in [REGISTRY]. */
     const val INVENTORY_PANEL_ID = "inventory"
 
@@ -185,11 +194,11 @@ object LpLayoutModel {
         return "$SECONDARY_INVENTORY_PANEL_PREFIX$instanceNumber"
     }
 
-    /** Open floating inventory panel ids in [state], ordered by instance number (`1..MAX_INVENTORY_FLOATERS`). */
+    /** Open visible inventory panel ids in [state], ordered by instance number (`1..MAX_INVENTORY_FLOATERS`). */
     fun openInventoryFloaterIds(state: LpLayoutState): List<String> = state.panels
         .asSequence()
         .filter { (id, panel) ->
-            isInventoryPanelId(id) && panel.open && panel.slot == LpDockSlot.FLOATING
+            isInventoryPanelId(id) && panel.open && panel.slot != LpDockSlot.HIDDEN
         }
         .map { it.key }
         .sortedBy { inventoryInstanceNumber(it) ?: Int.MAX_VALUE }
@@ -371,21 +380,24 @@ object LpLayoutModel {
     /** Fresh default state for a pack (O1 D-O1-8/D-O1-10: unknown pack key
      *  falls back to polished). Applies the narrow rule when the
      *  viewport is NARROW — on a phone this floats the RIGHT dock. */
-    fun defaultState(packKey: String, viewport: LpViewport): LpLayoutState {
+    fun defaultState(packKey: String, viewport: LpViewport): LpLayoutState = applyNarrowRule(defaultStateUnclamped(packKey, viewport))
+
+    /** Unclamped canonical default state for a pack, preserving desktop dock slots
+     *  (including `RIGHT`) and default sizes without running [applyNarrowRule]. */
+    fun defaultStateUnclamped(packKey: String, viewport: LpViewport): LpLayoutState {
         val key = resolvedPackKey(packKey)
         val geometry = geometryFor(key)
         val panels = REGISTRY.associate { panelDef ->
             val state = defaultPanelState(panelDef, geometry, viewport)
             panelDef.id to state
         }
-        val state = LpLayoutState(
+        return LpLayoutState(
             packKey = key,
             paletteKey = "ink",
             zen = false,
             panels = panels,
             viewport = viewport,
         )
-        return applyNarrowRule(state)
     }
 
     private fun defaultPanelState(
@@ -482,6 +494,69 @@ object LpLayoutModel {
             widthDp = w,
             heightDp = h,
         )
+    }
+
+    /** Enforces minimum floater dimensions ([MIN_FLOATER_WIDTH_DP] x [MIN_FLOATER_HEIGHT_DP],
+     *  capped by the live [viewport]) and clamps the resulting rectangle inside [viewport]
+     *  using [clampFloatRect]. When [shaded] is true, vertical clamping uses [headerHeightDp]
+     *  while preserving the unshaded `heightDp`. */
+    fun enforceFloaterRect(
+        rect: LpRect,
+        viewport: LpViewport,
+        shaded: Boolean = false,
+        headerHeightDp: Int = DEFAULT_SHADED_HEADER_HEIGHT_DP,
+    ): LpRect {
+        val minW = MIN_FLOATER_WIDTH_DP.coerceAtMost(viewport.width)
+        val minH = MIN_FLOATER_HEIGHT_DP.coerceAtMost(viewport.height)
+        val sized = rect.copy(
+            widthDp = rect.widthDp.coerceAtLeast(minW),
+            heightDp = rect.heightDp.coerceAtLeast(minH),
+        )
+        val effectiveHeightDp = if (shaded) headerHeightDp.coerceAtLeast(1) else sized.heightDp
+        return clampFloatRect(sized, viewport, effectiveHeightDp = effectiveHeightDp)
+    }
+
+    /** Pure viewport projection: derives a display [LpLayoutState] for [viewport] from an
+     *  unclamped [canonical] layout state and transient [shadedPanels] without mutating the
+     *  canonical geometry. Applies [applyNarrowRule] and clamps open floating rectangles via
+     *  [enforceFloaterRect]. */
+    fun projectToViewport(
+        canonical: LpLayoutState,
+        viewport: LpViewport,
+        shadedPanels: Set<String> = emptySet(),
+        headerHeightDp: Int = DEFAULT_SHADED_HEADER_HEIGHT_DP,
+    ): LpLayoutState {
+        val normalized = LpViewport(viewport.width, viewport.height)
+        val narrowed = applyNarrowRule(canonical.copy(viewport = normalized))
+        var changed = false
+        val projectedPanels = narrowed.panels.mapValues { (panelId, panelState) ->
+            val rect = panelState.floatRectDp
+            if (panelState.open && panelState.slot == LpDockSlot.FLOATING && rect != null) {
+                val clamped = enforceFloaterRect(
+                    rect = rect,
+                    viewport = normalized,
+                    shaded = panelId in shadedPanels,
+                    headerHeightDp = headerHeightDp,
+                )
+                if (
+                    clamped != rect ||
+                    panelState.widthDp != clamped.widthDp ||
+                    panelState.heightDp != clamped.heightDp
+                ) {
+                    changed = true
+                    panelState.copy(
+                        widthDp = clamped.widthDp,
+                        heightDp = clamped.heightDp,
+                        floatRectDp = clamped,
+                    )
+                } else {
+                    panelState
+                }
+            } else {
+                panelState
+            }
+        }
+        return if (changed) narrowed.copy(panels = projectedPanels) else narrowed
     }
 
     // ---- Panel operations (all return a new state) ----
@@ -1087,18 +1162,45 @@ object LpLayoutModel {
         defaultState(resolvedPackKey(packKey), viewport)
     }
 
+    /** Loads the named pack's canonical persisted state without viewport clamping,
+     *  viewport dimension capping, or [applyNarrowRule]. Callers should render via
+     *  [projectToViewport] while keeping the returned canonical state for persistence. */
+    fun fromPropertiesForPackUnclamped(
+        map: Map<String, String>,
+        packKey: String,
+        viewport: LpViewport,
+        currentPaletteKey: String = "ink",
+    ): LpLayoutState = try {
+        fromPropertiesOrDefaults(
+            map = map,
+            viewport = viewport,
+            currentPaletteKey = currentPaletteKey,
+            packKeyOverride = packKey,
+            clampToViewport = false,
+        )
+    } catch (_: Exception) {
+        defaultStateUnclamped(resolvedPackKey(packKey), viewport)
+    }
+
     private fun fromPropertiesOrDefaults(
         map: Map<String, String>,
         viewport: LpViewport,
         currentPaletteKey: String,
         packKeyOverride: String? = null,
+        clampToViewport: Boolean = true,
     ): LpLayoutState {
         val version = map["layout.schemaVersion"]?.toIntOrNull() ?: 1
         // O5: the forced pack resolves first, so the > 1 fallback is
         // that pack's defaults (not polished's) when a pack is named.
         val packKey = packKeyOverride?.let { resolvedPackKey(it) }
             ?: resolvedPackKey(map["layout.packKey"] ?: DEFAULT_PACK_KEY)
-        if (version > 1) return defaultState(packKey, viewport)
+        if (version > 1) {
+            return if (clampToViewport) {
+                defaultState(packKey, viewport)
+            } else {
+                defaultStateUnclamped(packKey, viewport)
+            }
+        }
         val paletteKey = resolvedPaletteKey(map["layout.paletteKey"], currentPaletteKey)
         val zen = map["layout.zen"]?.toBooleanStrictOrNull() ?: false
         val geometry = geometryFor(packKey)
@@ -1114,10 +1216,18 @@ object LpLayoutModel {
                 runCatching { LpDockSlot.valueOf(it) }.getOrNull()
             } ?: panelDef.defaultSlot
             val slotOk = if (slot in panelDef.allowedSlots) slot else panelDef.defaultSlot
-            val width = (map["$prefix.widthDp"]?.toIntOrNull() ?: default.widthDp)
-                .coerceIn(0, viewport.width.coerceAtLeast(1))
-            val height = (map["$prefix.heightDp"]?.toIntOrNull() ?: default.heightDp)
-                .coerceIn(0, viewport.height.coerceAtLeast(1))
+            val rawWidth = map["$prefix.widthDp"]?.toIntOrNull() ?: default.widthDp
+            val rawHeight = map["$prefix.heightDp"]?.toIntOrNull() ?: default.heightDp
+            val width = if (clampToViewport) {
+                rawWidth.coerceIn(0, viewport.width.coerceAtLeast(1))
+            } else {
+                rawWidth.coerceAtLeast(0)
+            }
+            val height = if (clampToViewport) {
+                rawHeight.coerceIn(0, viewport.height.coerceAtLeast(1))
+            } else {
+                rawHeight.coerceAtLeast(0)
+            }
             val stackIndex = (map["$prefix.stackIndex"]?.toIntOrNull() ?: 0)
                 .coerceAtLeast(0)
             val minimised = map["$prefix.minimised"]?.toBooleanStrictOrNull() ?: false
@@ -1132,12 +1242,25 @@ object LpLayoutModel {
                 val fw = map["$prefix.floatWidthDp"]?.toIntOrNull()
                 val fh = map["$prefix.floatHeightDp"]?.toIntOrNull()
                 if (fx != null && fy != null && fw != null && fh != null) {
-                    clampFloatRect(LpRect(fx, fy, fw, fh), viewport)
-                } else {
+                    if (clampToViewport) {
+                        clampFloatRect(LpRect(fx, fy, fw, fh), viewport)
+                    } else {
+                        LpRect(fx, fy, fw.coerceAtLeast(1), fh.coerceAtLeast(1))
+                    }
+                } else if (clampToViewport) {
                     centredFloatRect(
                         geometry.floatingDefaultWidthDp,
                         geometry.floatingDefaultHeightDp,
                         viewport,
+                    )
+                } else {
+                    val defaultW = geometry.floatingDefaultWidthDp.coerceAtLeast(1)
+                    val defaultH = geometry.floatingDefaultHeightDp.coerceAtLeast(1)
+                    LpRect(
+                        xDp = ((viewport.width - defaultW) / 2).coerceAtLeast(0),
+                        yDp = ((viewport.height - defaultH) / 2).coerceAtLeast(0),
+                        widthDp = defaultW,
+                        heightDp = defaultH,
                     )
                 }
             } else {
@@ -1172,6 +1295,6 @@ object LpLayoutModel {
             panels = panels,
             viewport = viewport,
         )
-        return applyNarrowRule(state)
+        return if (clampToViewport) applyNarrowRule(state) else state
     }
 }
