@@ -252,4 +252,38 @@ class RlvaSecurityEvaluatorTest {
         assertTrue(rlva.canAcceptTeleportRequest(target))
         assertFalse(rlva.shouldAutoAcceptTeleportRequest(target))
     }
+
+    @Test
+    fun canEditTargetEvaluatesScopeSecPermissiveSplitUuidsAndEditObj() {
+        val rlva = enabledEngine()
+        val controllerA = UUID.randomUUID()
+        val controllerB = UUID.randomUUID()
+        val rootId = UUID.randomUUID()
+        val childId = UUID.randomUUID()
+
+        val _ = rlva.processCommand(controllerA, "CollarA", "@edit_sec=n,edit:$rootId=add")
+        val _ = rlva.processCommand(controllerB, "CollarB", "@edit_sec=n,edit:$childId=add")
+
+        assertFalse(rlva.canEditTarget(RlvaEngine.EditScope.WORLD, listOf(rootId)))
+        assertFalse(rlva.canEditTarget(RlvaEngine.EditScope.WORLD, listOf(childId)))
+        assertTrue(rlva.canEditTarget(RlvaEngine.EditScope.WORLD, listOf(childId, rootId)))
+
+        // Scope isolation: @editworld blocks WORLD while leaving ATTACHMENT allowed.
+        val _ = rlva.processCommand(controllerA, "CollarA", "@editworld=n,permissive=n")
+        val _ = rlva.processCommand(controllerB, "CollarB", "@editworld:$childId=add")
+        assertFalse(rlva.canEditTarget(RlvaEngine.EditScope.WORLD, listOf(childId, rootId)))
+        assertTrue(rlva.canEditTarget(RlvaEngine.EditScope.ATTACHMENT, listOf(childId, rootId)))
+
+        val _ = rlva.processCommand(controllerA, "CollarA", "@editworld:$rootId=add")
+        assertTrue(rlva.canEditTarget(RlvaEngine.EditScope.WORLD, listOf(childId, rootId)))
+
+        // @editobj on any candidate UUID denies the target.
+        val _ = rlva.processCommand(controllerB, "CollarB", "@editobj:$rootId=n")
+        assertFalse(rlva.canEditTarget(RlvaEngine.EditScope.WORLD, listOf(childId, rootId)))
+        assertFalse(rlva.canEditTarget(RlvaEngine.EditScope.ATTACHMENT, listOf(childId, rootId)))
+
+        // Disabled engine opens canEditTarget immediately.
+        rlva.enabled = false
+        assertTrue(rlva.canEditTarget(RlvaEngine.EditScope.WORLD, listOf(childId, rootId)))
+    }
 }
