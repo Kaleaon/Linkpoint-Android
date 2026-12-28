@@ -24,8 +24,8 @@ enum class RlvaTouchBlockReason {
  * Unified RLVa world-interaction policy gate for [ViewerSession], covering in-world, attachment,
  * and HUD touches (`@touchall`, `@touchworld`, `@touchattach`, `@touchattachself`,
  * `@touchattachother`, `@touchthis`, `@touchme`, `@touchhud`, `@fartouch`, `@interact`), object
- * editing (`@edit`, `@editobj`, `@editworld`, `@editattach`, `@interact`), and commerce (`@pay`,
- * `@buy`, `@interact`).
+ * editing (`@edit`, `@edit_sec`, `@editobj`, `@editworld`, `@editattach`, `@permissive`,
+ * `@interact`), and commerce (`@pay`, `@buy`, `@interact`).
  *
  * Preserves the opt-in guarantee: when [RlvaEngine.enabled] is `false`, every gate returns
  * allowed immediately with zero scene traversal or allocations.
@@ -160,8 +160,9 @@ internal class WorldInteractionRlvaGate(
 
     /**
      * Evaluate whether editing the target object identified by [localId] and/or [objectId] is
-     * permitted by RLVa (`@interact=n`, `@edit=n`, `@edit:<uuid>=add`, `@editobj:<uuid>=n`,
-     * `@editworld=n`, `@editworld:<uuid>=add`, `@editattach=n`, and `@editattach:<uuid>=add`).
+     * permitted by RLVa (`@interact=n`, `@edit=n`, `@edit_sec=n`, `@edit:<uuid>=add`,
+     * `@editobj:<uuid>=n`, `@editworld=n`, `@editworld:<uuid>=add`, `@editattach=n`,
+     * `@editattach:<uuid>=add`, and `@permissive=n`).
      */
     fun canEditObject(
         localId: Long? = null,
@@ -180,24 +181,24 @@ internal class WorldInteractionRlvaGate(
         val childId = sceneObj?.fullId
         val rootId = (attachRoot ?: linksetRoot)?.fullId
 
-        if (isBlockedByEditObj(objectId, childId, rootId)) {
-            return BLOCKED_EDIT_DECISION
-        }
-        val scopeBehaviour = when (targetKind) {
-            TargetKind.WORLD_OBJECT -> "editworld"
+        val editScope = when (targetKind) {
+            TargetKind.WORLD_OBJECT -> RlvaEngine.EditScope.WORLD
 
             TargetKind.HUD,
             TargetKind.SELF_ATTACHMENT,
             TargetKind.OTHER_ATTACHMENT,
-            -> "editattach"
+            -> RlvaEngine.EditScope.ATTACHMENT
         }
-        val editRestricted = rlva.isRestricted("edit")
-        val scopeRestricted = rlva.isRestricted(scopeBehaviour)
-        if (!editRestricted && !scopeRestricted) return Decision.Allowed
-
-        val editAllowed = !editRestricted || hasAnyUuidException("edit", objectId, childId, rootId)
-        val scopeAllowed = !scopeRestricted || hasAnyUuidException(scopeBehaviour, objectId, childId, rootId)
-        return if (editAllowed && scopeAllowed) Decision.Allowed else BLOCKED_EDIT_DECISION
+        val candidateIds = buildList(3) {
+            objectId?.let { add(it) }
+            if (childId != null && childId != objectId) add(childId)
+            if (rootId != null && rootId != objectId && rootId != childId) add(rootId)
+        }
+        return if (rlva.canEditTarget(editScope, candidateIds)) {
+            Decision.Allowed
+        } else {
+            BLOCKED_EDIT_DECISION
+        }
     }
 
     /**
@@ -344,26 +345,6 @@ internal class WorldInteractionRlvaGate(
             TargetKind.WORLD_OBJECT ->
                 rlva.canTouchWorld(childId) || (hasDistinctRoot && rlva.canTouchWorld(rootId))
         }
-    }
-
-    private fun hasAnyUuidException(
-        behaviour: String,
-        objectId: UUID?,
-        childId: UUID?,
-        rootId: UUID?,
-    ): Boolean = (objectId != null && rlva.hasException(behaviour, objectId.toString())) ||
-        (childId != null && childId != objectId && rlva.hasException(behaviour, childId.toString())) ||
-        (rootId != null && rootId != objectId && rootId != childId && rlva.hasException(behaviour, rootId.toString()))
-
-    private fun isBlockedByEditObj(
-        objectId: UUID?,
-        childId: UUID?,
-        rootId: UUID?,
-    ): Boolean {
-        if (objectId != null && rlva.isRestricted("editobj", objectId.toString())) return true
-        if (childId != null && childId != objectId && rlva.isRestricted("editobj", childId.toString())) return true
-        if (rootId != null && rootId != objectId && rootId != childId && rlva.isRestricted("editobj", rootId.toString())) return true
-        return false
     }
 
     companion object {

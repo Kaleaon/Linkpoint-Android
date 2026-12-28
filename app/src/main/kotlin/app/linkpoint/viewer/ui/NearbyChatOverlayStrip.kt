@@ -314,7 +314,11 @@ internal fun NearbyChatOverlayStrip(
                 surfaceBackground = pillContainerColor,
             )
             val isMacAquaGel = look.worldChatChrome.toastChromeStyle == NearbyChatToastChromeStyle.MAC_AQUA_GEL
-            val pillElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) look.cardElevation else 0.dp
+            val pillElevation = if (pack.navChrome == NavChrome.SKEUOMORPH && !highContrast && !look.highContrast) {
+                look.cardElevation
+            } else {
+                0.dp
+            }
             val pillChromeModifier = if (nearbyChatToastChromeDelegatesToSurfaceTreatment(look.worldChatChrome.toastChromeStyle)) {
                 Modifier
             } else {
@@ -393,9 +397,9 @@ internal fun NearbyChatOverlayStrip(
                         Modifier.cyberpunkCornerTicks(
                             color = resolveWorldChatBarCyberpunkTickColor(
                                 colorScheme = cs,
-                                surfaceBackground = look.panelSurface,
+                                surfaceBackground = pillContainerColor,
                                 inputFocused = false,
-                                highContrast = look.highContrast,
+                                highContrast = highContrast || look.highContrast,
                             ),
                             cutSize = 5.dp,
                             armLength = 6.dp,
