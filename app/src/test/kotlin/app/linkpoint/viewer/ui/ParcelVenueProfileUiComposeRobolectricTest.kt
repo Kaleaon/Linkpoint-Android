@@ -165,6 +165,8 @@ class ParcelVenueProfileUiComposeRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("quick_prefs_accordion_parcel").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("quick_prefs_venue_profile_card").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("quick_prefs_venue_save_button").performScrollTo().performClick()
         composeRule.waitForIdle()

@@ -1,7 +1,6 @@
 package app.linkpoint.wear.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -10,7 +9,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.lazy.items
@@ -40,6 +38,7 @@ internal fun WearOutfitsScreen(
     val norm = outfitsSnapshot.normalized()
     val effectiveConnected = isConnected && norm.connected
     val canMutate = effectiveConnected && !isSending
+    val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
 
     TransformingLazyColumn(
@@ -47,8 +46,8 @@ internal fun WearOutfitsScreen(
             .fillMaxSize()
             .testTag(WearCompanionTestTags.OUTFITS_LIST),
         state = listState,
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
             ListHeader(
@@ -57,7 +56,7 @@ internal fun WearOutfitsScreen(
             ) {
                 Text(
                     text = stringResource(R.string.wear_outfits_title),
-                    color = WearStatusPalette.TextPrimary,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -77,7 +76,7 @@ internal fun WearOutfitsScreen(
             item {
                 Text(
                     text = stringResource(R.string.wear_status_disconnected_hint),
-                    color = WearStatusPalette.TextSecondary,
+                    color = palette.textSecondary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -93,10 +92,10 @@ internal fun WearOutfitsScreen(
                     onClick = {},
                     enabled = false,
                     colors = CardDefaults.cardColors(
-                        containerColor = WearStatusPalette.CardSurface,
-                        contentColor = WearStatusPalette.TextSecondary,
-                        titleColor = WearStatusPalette.TextPrimary,
-                        timeColor = WearStatusPalette.Online,
+                        containerColor = palette.cardSurface,
+                        contentColor = palette.textSecondary,
+                        titleColor = palette.textPrimary,
+                        timeColor = palette.online,
                     ),
                     transformation = SurfaceTransformation(transformationSpec),
                     title = {
@@ -109,7 +108,7 @@ internal fun WearOutfitsScreen(
                     time = {
                         Text(
                             text = stringResource(R.string.wear_outfits_active_badge),
-                            color = WearStatusPalette.Online,
+                            color = palette.online,
                             maxLines = 1,
                         )
                     },
@@ -132,7 +131,7 @@ internal fun WearOutfitsScreen(
                 item {
                     Text(
                         text = stringResource(R.string.wear_outfits_empty),
-                        color = WearStatusPalette.TextSecondary,
+                        color = palette.textSecondary,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -155,9 +154,9 @@ internal fun WearOutfitsScreen(
                     enabled = canMutate && !isActive,
                     colors = if (isActive) {
                         ButtonDefaults.buttonColors(
-                            containerColor = WearStatusPalette.VoiceLive,
-                            contentColor = WearStatusPalette.TextPrimary,
-                            secondaryContentColor = WearStatusPalette.TextPrimary,
+                            containerColor = palette.voiceLive,
+                            contentColor = palette.onVoiceLive,
+                            secondaryContentColor = palette.onVoiceLive,
                         )
                     } else {
                         ButtonDefaults.filledTonalButtonColors()

@@ -39,7 +39,10 @@ internal fun ViewerSession.startCaps(seed: String, preserveEnvironment: Boolean 
         // the old region cannot overwrite the new one. The REGION slot resets
         // to the fallback; a fixed (LOCAL) environment is untouched — the
         // viewer's fixed sky sticks across region changes.
+        regionEnvironmentJob?.cancel()
+        regionEnvironmentJob = null
         environmentJob?.cancel()
+        environmentJob = null
         environmentTracker.reset()
         environmentGeneration++
         regionEnvironment = RegionEnvironment.FALLBACK
