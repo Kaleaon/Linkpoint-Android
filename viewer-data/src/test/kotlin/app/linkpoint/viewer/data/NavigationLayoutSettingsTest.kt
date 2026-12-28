@@ -366,6 +366,188 @@ class NavigationLayoutSettingsTest {
         val _ = targetPrefs.resetSettingsCategories(setOf(SettingsCategory.APPEARANCE_UI))
         assertEquals(NavigationLayoutSettings.DEFAULT, targetPrefs.navigationLayoutSettings)
     }
+
+    @Test
+    fun backupWithoutHiddenTabsClearsStaleLocalHiddenTabsOnImport() {
+        val sourceSp = NavTestSharedPreferences()
+        val sourcePrefs = Prefs(sourceSp)
+        val noHiddenLayout = NavigationLayoutPreset.SOCIAL.toSettings().withCompactPrimarySlots(5)
+        sourcePrefs.navigationLayoutSettings = noHiddenLayout
+        assertFalse(
+            "Source store without hidden tabs should omit nav_layout_hidden_v1",
+            sourceSp.contains(KEY_NAV_LAYOUT_HIDDEN),
+        )
+        val backup = sourcePrefs.exportSettingsBackup(
+            appVersion = "2.5.0",
+            categories = setOf(SettingsCategory.APPEARANCE_UI),
+            now = Instant.parse("2026-12-28T12:00:00Z"),
+        )
+        assertFalse(
+            "Backup without hidden tabs should omit nav_layout_hidden_v1",
+            KEY_NAV_LAYOUT_HIDDEN in (backup.categories[SettingsCategory.APPEARANCE_UI] ?: emptyMap()),
+        )
+
+        val targetSp = NavTestSharedPreferences()
+        val targetPrefs = Prefs(targetSp)
+        targetPrefs.navigationLayoutSettings = NavigationLayoutPreset.BUILDER.toSettings()
+            .withHidden(NavigationLayoutSettings.KEY_OUTFITS, true)
+            .withHidden(NavigationLayoutSettings.KEY_PARCEL, true)
+        assertTrue(targetSp.contains(KEY_NAV_LAYOUT_HIDDEN))
+
+        val _ = targetPrefs.importSettingsBackup(backup, setOf(SettingsCategory.APPEARANCE_UI))
+
+        assertFalse(
+            "Stale nav_layout_hidden_v1 must be cleared on import",
+            targetSp.contains(KEY_NAV_LAYOUT_HIDDEN),
+        )
+        assertFalse(targetSp.contains(KEY_COMPACT_GROUPS_SLOT))
+        assertEquals(noHiddenLayout, targetPrefs.navigationLayoutSettings)
+        assertTrue(targetPrefs.navigationLayoutSettings.hiddenDestinationKeys.isEmpty())
+    }
+
+    @Test
+    fun legacyBackupContainingCompactGroupsSlotReplacesExistingNavLayoutOrderOnImport() {
+        val legacySourceSp = NavTestSharedPreferences()
+        legacySourceSp.edit().putString(KEY_COMPACT_GROUPS_SLOT, "MAP").apply()
+        val legacyBackup = Prefs(legacySourceSp).exportSettingsBackup(
+            appVersion = "2.5.0",
+            categories = setOf(SettingsCategory.APPEARANCE_UI),
+            now = Instant.parse("2026-12-28T12:00:00Z"),
+        )
+
+        val targetSp = NavTestSharedPreferences()
+        val targetPrefs = Prefs(targetSp)
+        targetPrefs.navigationLayoutSettings = NavigationLayoutPreset.EXPLORER.toSettings()
+            .withHidden(NavigationLayoutSettings.KEY_TRANSACTIONS, true)
+            .withCompactPrimarySlots(4)
+        assertTrue(targetSp.contains(KEY_NAV_LAYOUT_ORDER))
+        assertTrue(targetSp.contains(KEY_NAV_LAYOUT_HIDDEN))
+
+        val importResult = targetPrefs.importSettingsBackup(
+            legacyBackup,
+            setOf(SettingsCategory.APPEARANCE_UI),
+        )
+        assertTrue(importResult.appliedEntryCount >= 2)
+
+        val expectedMigrated = NavigationLayoutSettings.DEFAULT.swap(
+            NavigationLayoutSettings.KEY_MAP,
+            NavigationLayoutSettings.KEY_GROUPS,
+        )
+        assertFalse(
+            "Legacy compact_groups_slot must be cleared after atomic migration",
+            targetSp.contains(KEY_COMPACT_GROUPS_SLOT),
+        )
+        assertFalse(
+            "Stale nav_layout_hidden_v1 must be cleared when restoring legacy backup",
+            targetSp.contains(KEY_NAV_LAYOUT_HIDDEN),
+        )
+        assertEquals("", targetPrefs.compactGroupsSlot)
+        assertEquals(expectedMigrated, targetPrefs.navigationLayoutSettings)
+        assertEquals(
+            listOf("chat", "friends", "groups", "world", "inventory", "more"),
+            targetPrefs.navigationLayoutSettings.compactDestinationOrder(),
+        )
+    }
+
+    @Test
+    fun appearanceUiBackupWithoutNavKeysResetsToDefaultAndRollbackRestoresPriorLayout() {
+        val defaultSourceSp = NavTestSharedPreferences()
+        val defaultBackup = Prefs(defaultSourceSp).exportSettingsBackup(
+            appVersion = "2.5.0",
+            categories = setOf(SettingsCategory.APPEARANCE_UI),
+            now = Instant.parse("2026-12-28T12:00:00Z"),
+        )
+        assertTrue(
+            "Default Appearance & UI backup should contain no nav layout keys",
+            (defaultBackup.categories[SettingsCategory.APPEARANCE_UI] ?: emptyMap()).isEmpty(),
+        )
+
+        val targetSp = NavTestSharedPreferences()
+        val targetPrefs = Prefs(targetSp)
+        val customized = NavigationLayoutPreset.BUILDER.toSettings()
+            .withHidden(NavigationLayoutSettings.KEY_OUTFITS, true)
+            .withCompactPrimarySlots(5)
+        targetPrefs.navigationLayoutSettings = customized
+        // Also seed a stale legacy key to verify all four keys are cleared.
+        targetSp.edit().putString(KEY_COMPACT_GROUPS_SLOT, "CHAT").apply()
+
+        val importResult = targetPrefs.importSettingsBackup(
+            defaultBackup,
+            setOf(SettingsCategory.APPEARANCE_UI),
+        )
+
+        assertFalse(targetSp.contains(KEY_NAV_LAYOUT_ORDER))
+        assertFalse(targetSp.contains(KEY_NAV_LAYOUT_HIDDEN))
+        assertFalse(targetSp.contains(KEY_NAV_LAYOUT_COMPACT_SLOTS))
+        assertFalse(targetSp.contains(KEY_COMPACT_GROUPS_SLOT))
+        assertEquals(NavigationLayoutSettings.DEFAULT, targetPrefs.navigationLayoutSettings)
+
+        // Rollback must restore the exact prior customized layout.
+        targetPrefs.restoreSettingsRollback(importResult.rollbackSnapshot)
+        assertEquals(customized, targetPrefs.navigationLayoutSettings)
+    }
+
+    @Test
+    fun partialAndNonAppearanceUiImportsReconcileSafely() {
+        val targetSp = NavTestSharedPreferences()
+        val targetPrefs = Prefs(targetSp)
+        val customized = NavigationLayoutPreset.SOCIAL.toSettings()
+            .withHidden(NavigationLayoutSettings.KEY_PARCEL, true)
+            .withCompactPrimarySlots(4)
+        targetPrefs.navigationLayoutSettings = customized
+
+        // Importing a different category must leave navigation layout untouched.
+        val socialAoBackup = Prefs(NavTestSharedPreferences()).exportSettingsBackup(
+            appVersion = "2.5.0",
+            categories = setOf(SettingsCategory.SOCIAL_AO),
+            now = Instant.parse("2026-12-28T12:00:00Z"),
+        )
+        val _ = targetPrefs.importSettingsBackup(socialAoBackup, setOf(SettingsCategory.SOCIAL_AO))
+        assertEquals(customized, targetPrefs.navigationLayoutSettings)
+
+        // Importing a backup with an invalid legacy slot and no canonical keys resets to defaults.
+        val invalidLegacyBackup = SettingsBackupDocument(
+            schemaVersion = SettingsBackupCodec.CURRENT_SCHEMA_VERSION,
+            exportedAtUtc = "2026-12-28T12:00:00Z",
+            appVersion = "2.5.0",
+            categories = mapOf(
+                SettingsCategory.APPEARANCE_UI to mapOf(
+                    KEY_COMPACT_GROUPS_SLOT to TypedPrefValue.StringVal("WORLD"),
+                ),
+            ),
+        )
+        val _ = targetPrefs.importSettingsBackup(invalidLegacyBackup, setOf(SettingsCategory.APPEARANCE_UI))
+        assertFalse(targetSp.contains(KEY_NAV_LAYOUT_ORDER))
+        assertFalse(targetSp.contains(KEY_NAV_LAYOUT_HIDDEN))
+        assertFalse(targetSp.contains(KEY_NAV_LAYOUT_COMPACT_SLOTS))
+        assertFalse(targetSp.contains(KEY_COMPACT_GROUPS_SLOT))
+        assertEquals(NavigationLayoutSettings.DEFAULT, targetPrefs.navigationLayoutSettings)
+
+        // Importing a partial canonical backup with empty order + valid legacy slot + protected/corrupt hidden keys
+        // applies the legacy swap, strips protected keys, and clamps compact slots.
+        val hybridBackup = SettingsBackupDocument(
+            schemaVersion = SettingsBackupCodec.CURRENT_SCHEMA_VERSION,
+            exportedAtUtc = "2026-12-28T12:00:00Z",
+            appVersion = "2.5.0",
+            categories = mapOf(
+                SettingsCategory.APPEARANCE_UI to mapOf(
+                    KEY_NAV_LAYOUT_ORDER to TypedPrefValue.StringVal(""),
+                    KEY_NAV_LAYOUT_HIDDEN to TypedPrefValue.StringVal("world,more,unknown_tab"),
+                    KEY_NAV_LAYOUT_COMPACT_SLOTS to TypedPrefValue.IntVal(99),
+                    KEY_COMPACT_GROUPS_SLOT to TypedPrefValue.StringVal("INVENTORY"),
+                ),
+            ),
+        )
+        val _ = targetPrefs.importSettingsBackup(hybridBackup, setOf(SettingsCategory.APPEARANCE_UI))
+        assertFalse(targetSp.contains(KEY_NAV_LAYOUT_HIDDEN))
+        assertFalse(targetSp.contains(KEY_COMPACT_GROUPS_SLOT))
+        assertEquals(
+            NavigationLayoutSettings.DEFAULT
+                .swap(NavigationLayoutSettings.KEY_INVENTORY, NavigationLayoutSettings.KEY_GROUPS)
+                .withCompactPrimarySlots(NavigationLayoutSettings.MAX_COMPACT_PRIMARY_SLOTS),
+            targetPrefs.navigationLayoutSettings,
+        )
+    }
 }
 
 private class NavTestSharedPreferences : SharedPreferences {
