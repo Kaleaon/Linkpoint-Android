@@ -172,13 +172,13 @@ class ShellCompactHeightPolicyTest {
     }
 
     @Test
-    fun shouldCollectShellTelemetry_disablesPortraitAndNarrowCompactExceptWinamp() {
+    fun shouldCollectShellTelemetry_enablesCyberpunkAndWinampOnPortraitAndNarrowCompact() {
         val portraitPolicy = resolveShellCompactHeightPolicy(
             isWide = false,
             isCompactHeight = false,
             windowWidthDp = 360.dp,
         )
-        assertFalse(shouldCollectShellTelemetry(NavChrome.CYBERPUNK, portraitPolicy))
+        assertTrue(shouldCollectShellTelemetry(NavChrome.CYBERPUNK, portraitPolicy))
         assertFalse(shouldCollectShellTelemetry(NavChrome.BOTTOM_DOCK, portraitPolicy))
         assertFalse(shouldCollectShellTelemetry(NavChrome.M3_EXPRESSIVE, portraitPolicy))
         assertTrue(shouldCollectShellTelemetry(NavChrome.WINAMP_CLASSIC, portraitPolicy))
@@ -189,8 +189,8 @@ class ShellCompactHeightPolicyTest {
                 isCompactHeight = true,
                 windowWidthDp = width,
             )
-            assertFalse(
-                "Expected Cyberpunk telemetry disabled below 560dp for width=$width",
+            assertTrue(
+                "Expected Cyberpunk telemetry enabled below 560dp for width=$width",
                 shouldCollectShellTelemetry(NavChrome.CYBERPUNK, narrowCompactPolicy),
             )
             assertFalse(
@@ -260,8 +260,8 @@ class ShellCompactHeightPolicyTest {
                 ),
                 policy,
             )
-            assertFalse(
-                "Expected Cyberpunk telemetry disabled in compact narrow book posture at ${widthDp}dp",
+            assertTrue(
+                "Expected Cyberpunk telemetry enabled in compact narrow book posture at ${widthDp}dp",
                 shouldCollectShellTelemetry(NavChrome.CYBERPUNK, policy),
             )
             assertTrue(
@@ -369,7 +369,7 @@ class ShellCompactHeightPolicyTest {
                         policy.collapseHeaderToSingleLine,
                     )
                     for (chrome in NavChrome.entries) {
-                        val expectedTelemetry = chrome == NavChrome.WINAMP_CLASSIC
+                        val expectedTelemetry = chrome == NavChrome.WINAMP_CLASSIC || chrome == NavChrome.CYBERPUNK
                         assertEquals(
                             "Expected telemetry=$expectedTelemetry for $chrome in TABLETOP at ${widthDp}dp",
                             expectedTelemetry,
@@ -605,8 +605,8 @@ class ShellCompactHeightPolicyTest {
                         ),
                         policy,
                     )
-                    assertFalse(
-                        "Cyberpunk rail telemetry must stay off in wide tabletop ($occlusion)",
+                    assertTrue(
+                        "Cyberpunk telemetry must stay on in wide tabletop ($occlusion)",
                         shouldCollectShellTelemetry(NavChrome.CYBERPUNK, policy),
                     )
                 }
@@ -632,8 +632,8 @@ class ShellCompactHeightPolicyTest {
                         ),
                         policy,
                     )
-                    assertFalse(
-                        "Cyberpunk rail telemetry must stay off in compact tabletop ($occlusion)",
+                    assertTrue(
+                        "Cyberpunk telemetry must stay on in compact tabletop ($occlusion)",
                         shouldCollectShellTelemetry(NavChrome.CYBERPUNK, policy),
                     )
                     assertTrue(

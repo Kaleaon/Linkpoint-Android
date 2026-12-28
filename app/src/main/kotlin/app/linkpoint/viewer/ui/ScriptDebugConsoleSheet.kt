@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -1005,14 +1004,13 @@ fun ScriptDebugConsoleSheet(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
+                    ThemedFlowActionRow(
+                        horizontalSpacing = density.microSpacing,
+                        verticalSpacing = density.microSpacing,
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         channelPillButton()
                         chatTypeButton()
-                        Spacer(modifier = Modifier.weight(1f))
                         historyPrevButton()
                         historyNextButton()
                     }
