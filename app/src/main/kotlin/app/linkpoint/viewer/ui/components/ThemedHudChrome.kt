@@ -1673,10 +1673,10 @@ fun ThemedHudChip(
                         .size(6.dp)
                         .clip(resolvedLook.hudStatusIndicatorShape)
                         .background(
-                            if (isActive) {
-                                effectiveFg
-                            } else {
-                                cs.outlineVariant.copy(alpha = if (enabled) 0.55f else 0.25f)
+                            when {
+                                isActive -> effectiveFg
+                                enabled -> stateTokens.switchUncheckedLedIndicatorColor
+                                else -> stateTokens.hudDisabledBorderColor
                             },
                         ),
                 )

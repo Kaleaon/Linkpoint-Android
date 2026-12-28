@@ -7,14 +7,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,8 +26,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,13 +43,16 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
-import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -80,7 +84,9 @@ internal fun ContactSheetControlsPanel(
             text = stringResource(R.string.contact_sheet_swap_pick_prompt, swapLabel),
             style = MaterialTheme.typography.bodySmall,
             color = cs.primary,
-            modifier = Modifier.testTag("contact_sheet_swap_prompt"),
+            modifier = Modifier
+                .linkpointPoliteStatus()
+                .testTag("contact_sheet_swap_prompt"),
         )
     }
 
@@ -132,14 +138,15 @@ internal fun ContactSheetControlsPanel(
     }
 
     if (!inlineStatus.isNullOrBlank()) {
-        Text(
-            text = inlineStatus,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (inlineStatusIsError) cs.error else cs.primary,
-            modifier = Modifier
-                .fillMaxWidth()
-                .linkpointPoliteStatus()
-                .testTag("contact_sheet_inline_status"),
+        ThemedInlineStatusBanner(
+            message = inlineStatus,
+            tone = if (inlineStatusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.POSITIVE,
+            icon = if (inlineStatusIsError) {
+                LinkpointIcons.Status.BadgeAlert
+            } else {
+                LinkpointIcons.Status.CheckCircle
+            },
+            modifier = Modifier.testTag("contact_sheet_inline_status"),
         )
     }
 }
@@ -162,6 +169,7 @@ internal fun ContactSheetGridPreview(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val densityTokens = LocalLinkpointDensity.current
+    val swapSourceStateDesc = stringResource(R.string.contact_sheet_swap_source_state)
     val cols = preset.columns.coerceAtLeast(1)
     val rows = preset.rows.coerceAtLeast(1)
     val backdropColor = if (studioBackdrop.overridesWorldSky) {
@@ -172,7 +180,7 @@ internal fun ContactSheetGridPreview(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
     ) {
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
@@ -214,8 +222,19 @@ internal fun ContactSheetGridPreview(
                                         Modifier
                                     },
                                 )
-                                .clickable(enabled = tile != null && controlsEnabled) {
+                                .clickable(
+                                    enabled = tile != null && controlsEnabled,
+                                    role = Role.Button,
+                                ) {
                                     onTileTap(slotIndex)
+                                }
+                                .semantics {
+                                    if (tile != null) {
+                                        selected = isSelected
+                                        if (isSwapSource) {
+                                            stateDescription = swapSourceStateDesc
+                                        }
+                                    }
                                 }
                                 .testTag("contact_sheet_tile_$slotIndex")
 
@@ -275,6 +294,27 @@ internal fun ContactSheetGridPreview(
                                     }
                                 }
 
+                                if (isSwapSource && !isRetakingThis) {
+                                    ThemedSurface(
+                                        role = ThemedSurfaceRole.BADGE,
+                                        containerColor = cs.tertiaryContainer,
+                                        borderColor = cs.tertiary,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(densityTokens.microSpacing)
+                                            .testTag("contact_sheet_tile_swap_badge_$slotIndex"),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Action.MoveObject,
+                                            contentDescription = null,
+                                            tint = cs.onTertiaryContainer,
+                                            modifier = Modifier
+                                                .padding(densityTokens.microSpacing)
+                                                .size(14.dp),
+                                        )
+                                    }
+                                }
+
                                 if (isRetakingThis) {
                                     Box(
                                         modifier = Modifier
@@ -295,72 +335,81 @@ internal fun ContactSheetGridPreview(
             }
         }
 
-        val selectedTile = tiles.getOrNull(selectedTileIndex)
-        if (selectedTile != null && retakingTileIndex != selectedTileIndex) {
-            val isSelectedSwapSource = selectedTileIndex == swapSourceIndex
-            ThemedSelectionActionBar(
-                summary = {
-                    Text(
-                        text = selectedTile.label,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                actions = {
-                    ThemedButton(
-                        onClick = { if (controlsEnabled) onRetakeTile(selectedTileIndex) },
-                        enabled = controlsEnabled,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("contact_sheet_retake_tile_$selectedTileIndex"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(densityTokens.hudChipIconGap))
-                        Text(
-                            text = stringResource(R.string.contact_sheet_retake_angle),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (tiles.size > 1) {
-                        ThemedButton(
-                            onClick = { if (controlsEnabled) onToggleSwapTile(selectedTileIndex) },
-                            enabled = controlsEnabled,
-                            variant = if (isSelectedSwapSource) {
-                                ThemedButtonVariant.PRIMARY
-                            } else {
-                                ThemedButtonVariant.OUTLINED
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("contact_sheet_swap_tile_$selectedTileIndex"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.MoveObject,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(densityTokens.hudChipIconGap))
-                            Text(
-                                text = stringResource(R.string.contact_sheet_swap_angle),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                },
-                modifier = Modifier.testTag("contact_sheet_selected_tile_actions"),
+        ContactSheetSelectedTileActionBar(
+            tiles = tiles,
+            selectedTileIndex = selectedTileIndex,
+            swapSourceIndex = swapSourceIndex,
+            retakingTileIndex = retakingTileIndex,
+            controlsEnabled = controlsEnabled,
+            onRetakeTile = onRetakeTile,
+            onToggleSwapTile = onToggleSwapTile,
+        )
+    }
+}
+
+@Composable
+internal fun ContactSheetSelectedTileActionBar(
+    tiles: List<ContactSheetTile>,
+    selectedTileIndex: Int,
+    swapSourceIndex: Int?,
+    retakingTileIndex: Int?,
+    controlsEnabled: Boolean,
+    onRetakeTile: (Int) -> Unit,
+    onToggleSwapTile: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (tiles.isEmpty() || selectedTileIndex !in tiles.indices) return
+    val densityTokens = LocalLinkpointDensity.current
+    val isSwapSource = swapSourceIndex == selectedTileIndex
+    val isRetakingSelected = retakingTileIndex == selectedTileIndex
+    val swapSourceStateDesc = stringResource(R.string.contact_sheet_swap_source_state)
+    val retakeLabel = if (isRetakingSelected) {
+        stringResource(R.string.contact_sheet_retaking_angle)
+    } else {
+        stringResource(R.string.contact_sheet_retake_angle)
+    }
+    val swapLabel = stringResource(R.string.contact_sheet_swap_angle)
+
+    val actions = buildList {
+        add(
+            AdaptiveCardButtonAction(
+                label = retakeLabel,
+                onClick = { onRetakeTile(selectedTileIndex) },
+                icon = LinkpointIcons.Action.Refresh,
+                enabled = controlsEnabled,
+                variant = ThemedButtonVariant.TONAL,
+                testTag = "contact_sheet_retake_tile_$selectedTileIndex",
+            ),
+        )
+        if (tiles.size > 1) {
+            add(
+                AdaptiveCardButtonAction(
+                    label = swapLabel,
+                    onClick = { onToggleSwapTile(selectedTileIndex) },
+                    icon = LinkpointIcons.Action.MoveObject,
+                    enabled = controlsEnabled,
+                    variant = if (isSwapSource) {
+                        ThemedButtonVariant.PRIMARY
+                    } else {
+                        ThemedButtonVariant.OUTLINED
+                    },
+                    selected = isSwapSource,
+                    stateDescription = if (isSwapSource) swapSourceStateDesc else null,
+                    testTag = "contact_sheet_swap_tile_$selectedTileIndex",
+                ),
             )
         }
     }
+
+    AdaptiveCardActionBar(
+        actions = actions,
+        strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+        horizontalSpacing = densityTokens.compactSpacing,
+        verticalSpacing = densityTokens.compactSpacing,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("contact_sheet_selected_tile_actions"),
+    )
 }
 
 @Composable
@@ -372,7 +421,9 @@ internal fun ContactSheetGridSelectorRow(
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointDensity.current
     ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectableGroup(),
         horizontalSpacing = densityTokens.compactSpacing,
         verticalSpacing = densityTokens.compactSpacing,
     ) {
@@ -395,12 +446,15 @@ internal fun ContactSheetGridSelectorRow(
                 borderColor = if (isSelected) cs.primaryContainer else cs.outlineVariant,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { selected = isSelected }
+                    .semantics {
+                        this.role = Role.RadioButton
+                        selected = isSelected
+                    }
                     .testTag("contact_sheet_grid_${preset.name.lowercase()}"),
             ) {
                 Box(
                     modifier = Modifier.padding(
-                        horizontal = densityTokens.compactSpacing,
+                        horizontal = densityTokens.cardPadding,
                         vertical = densityTokens.rowVerticalPadding,
                     ),
                     contentAlignment = Alignment.Center,
@@ -411,8 +465,6 @@ internal fun ContactSheetGridSelectorRow(
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         ),
                         color = if (isSelected) cs.primary else cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

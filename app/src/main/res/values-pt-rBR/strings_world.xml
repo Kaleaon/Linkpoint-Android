@@ -3,12 +3,14 @@
     <string name="alpha_body_map_action_next_zone">Próxima zona corporal</string>
     <string name="alpha_body_map_action_previous_zone">Zona corporal anterior</string>
     <string name="alpha_body_map_action_toggle_zone">Alternar %1$s</string>
-    <string name="alpha_body_map_canvas_cd">Mapa 2D interativo de zonas corporais do avatar</string>
+    <string name="alpha_body_map_canvas_cd">Mapa 2D interativo de zonas corporais do avatar (vista %1$s, %2$s). Use a lista de zonas corporais abaixo para controles por teclado ou interruptor.</string>
     <string name="alpha_body_map_channel_eyes">Alfa olhos</string>
     <string name="alpha_body_map_channel_hair">Alfa cabelo</string>
     <string name="alpha_body_map_channel_head">Alfa cabeça</string>
     <string name="alpha_body_map_channel_lower">Alfa inferior</string>
     <string name="alpha_body_map_channel_upper">Alfa superior</string>
+    <string name="alpha_body_map_chip_state_hidden">Oculto</string>
+    <string name="alpha_body_map_chip_state_visible">Visível</string>
     <string name="alpha_body_map_close_cd">Fechar mapa corporal alfa</string>
     <string name="alpha_body_map_confirm_title">Salvar e vestir máscara alfa</string>
     <string name="alpha_body_map_confirm_upload_action">Enviar e vestir</string>
@@ -66,6 +68,12 @@
     <string name="alpha_body_map_zone_thigh_right">Coxa direita</string>
     <string name="alpha_body_map_zone_upper_arm_left">Braço superior esquerdo</string>
     <string name="alpha_body_map_zone_upper_arm_right">Braço superior direito</string>
+    <plurals name="alpha_body_map_zones_hidden_summary">
+        <item quantity="one">%1$d zona oculta</item>
+        <item quantity="many">%1$d zonas ocultas</item>
+        <item quantity="other">%1$d zonas ocultas</item>
+    </plurals>
+    <string name="alpha_body_map_zones_section_title">Zonas corporais</string>
     <string name="automation_add_step_button">Adicionar etapa à rotina</string>
     <string name="automation_add_step_section_title">Adicionar etapa</string>
     <string name="automation_back_cd">Voltar</string>

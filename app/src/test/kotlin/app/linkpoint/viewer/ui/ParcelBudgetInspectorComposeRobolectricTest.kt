@@ -45,8 +45,15 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
@@ -901,5 +908,119 @@ class ParcelBudgetInspectorComposeRobolectricTest {
             ioExecutor.shutdownNow()
             dir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun inspectorSheetSeverityBadgesMeetContrastFloorsAcrossAll64PalettesAndPacks() {
+        assertEquals(64, Palettes.ALL.size)
+        val modes = listOf(
+            Triple("default", LayoutPacks.DEFAULT, false),
+            Triple("oled_void", LayoutPacks.LCARS, false),
+            Triple("brutalist", LayoutPacks.BRUTALIST, false),
+            Triple("high_contrast", LayoutPacks.DEFAULT, true),
+        )
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, pack, highContrast) in modes) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                val cardSurfaces = listOf(
+                    "regular" to cs.surfaceContainerLow,
+                    "highlighted" to cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast),
+                )
+                for ((surfaceName, cardSurface) in cardSurfaces) {
+                    val opaqueCard = ColorContrast.compositeOver(cardSurface, cs.surface)
+                    for (severity in ParcelBudgetSeverity.entries) {
+                        val badgeColors = resolveParcelBudgetCardBadgeColors(
+                            severity = severity,
+                            colorScheme = cs,
+                            lpColors = extra,
+                            cardSurface = cardSurface,
+                            look = look,
+                        )
+                        val effectiveBadgeBg = ColorContrast.compositeOver(badgeColors.containerColor, opaqueCard)
+                        val tag = "${palette.key}/$modeName/$surfaceName/$severity"
+                        val textRatio = ColorContrast.contrastRatio(badgeColors.textColor, effectiveBadgeBg)
+                        if (textRatio + epsilon < look.textFloor) {
+                            failures += "$tag: text contrast $textRatio < ${look.textFloor}"
+                        }
+                        val borderOnCard = ColorContrast.contrastRatio(badgeColors.borderColor, opaqueCard)
+                        if (borderOnCard + epsilon < look.chromeFloor) {
+                            failures += "$tag: border vs card contrast $borderOnCard < ${look.chromeFloor}"
+                        }
+                        val borderOnBadge = ColorContrast.contrastRatio(badgeColors.borderColor, effectiveBadgeBg)
+                        if (borderOnBadge + epsilon < look.chromeFloor) {
+                            failures += "$tag: border vs badge contrast $borderOnBadge < ${look.chromeFloor}"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Inspector sheet severity badge contrast failures (${failures.size}):\n" +
+                failures.take(20).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun inspectorSheetRendersSeverityBadgesAcrossOledVoidBrutalistAndHighContrastThemes() {
+        val snapshot = sampleSnapshot()
+        var activePack by mutableStateOf(LayoutPacks.LCARS)
+        var activeHighContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("amber"),
+                layout = activePack,
+                highContrastOverride = activeHighContrast,
+            ) {
+                Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    ParcelBudgetInspectorContent(
+                        snapshot = snapshot,
+                        parcelName = "Builder Sandbox",
+                        parcelMaxPrims = 500,
+                        parcelTotalPrims = 51,
+                        activeMetric = ParcelBudgetMetric.LAND_IMPACT,
+                        onSelectMetric = {},
+                        xrayEnabled = false,
+                        onToggleXRay = {},
+                        isConnected = true,
+                        canManage = false,
+                        scanProgress = null,
+                        getObjectCostAvailable = true,
+                        landResourcesAvailable = true,
+                        activeBeacon = null,
+                        highlightedLocalId = 101L,
+                        onRefresh = {},
+                        onFocusObject = null,
+                        onToggleBeacon = {},
+                        onInspectObject = null,
+                        onRequestReturn = {},
+                    )
+                }
+            }
+        }
+
+        // OLED Void (LCARS)
+        composeRule.onNodeWithTag("parcel_budget_severity_101").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_budget_severity_202").performScrollTo().assertIsDisplayed()
+
+        // Brutalist
+        activePack = LayoutPacks.BRUTALIST
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_budget_severity_101").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_budget_severity_202").performScrollTo().assertIsDisplayed()
+
+        // High Contrast
+        activePack = LayoutPacks.DEFAULT
+        activeHighContrast = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_budget_severity_101").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_budget_severity_202").performScrollTo().assertIsDisplayed()
     }
 }

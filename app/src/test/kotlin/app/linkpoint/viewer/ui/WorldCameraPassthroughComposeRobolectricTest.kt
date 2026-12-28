@@ -33,6 +33,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.CameraPassthroughLens
+import app.linkpoint.viewer.world.PixelCopyCapturePolicy
 import app.linkpoint.viewer.world.SnapshotCapture
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
@@ -530,6 +531,7 @@ class WorldCameraPassthroughComposeRobolectricTest {
                 yield()
                 cameraFrame
             },
+            capturePolicy = PixelCopyCapturePolicy.NativeUnbounded,
         )
 
         assertNull(result)
