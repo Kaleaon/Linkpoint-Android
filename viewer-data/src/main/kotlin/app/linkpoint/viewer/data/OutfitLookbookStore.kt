@@ -392,17 +392,9 @@ class OutfitLookbookStore(
      * `<safeGrid>` and `<safeGrid>_<accountHash>` directories by canonical grid scope.
      */
     fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
-        if (!rootDir.isDirectory) return@synchronized emptyMap()
-        val accountDirs = rootDir.listFiles()?.filter { it.isDirectory }.orEmpty()
-        val byGrid = LinkedHashMap<String, Long>()
-        for (dir in accountDirs) {
-            val bytes = collectManagedFilesInAccountDirLocked(dir).sumOf { it.sizeBytes }
-            if (bytes > 0L) {
-                val gridKey = gridKeyForAccountDirName(dir.name)
-                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
-            }
+        AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir) { dir ->
+            collectManagedFilesInAccountDirLocked(dir).sumOf { it.sizeBytes }
         }
-        byGrid
     }
 
     /**
@@ -1075,8 +1067,7 @@ class OutfitLookbookStore(
             accountClearEpochs[key.accountKey] = (accountClearEpochs[key.accountKey] ?: 0L) + 1L
             prefs.clearPinnedOutfitIds(key.accountKey)
             prefs.clearCachedOutfitMetadata(key.accountKey)
-            val dir = File(rootDir, key.accountKey)
-            if (dir.exists()) dir.deleteRecursively() else false
+            AccountGridStorageHelper.clearAccountDir(rootDir, File(rootDir, key.accountKey))
         }
     }
 
@@ -1089,15 +1080,12 @@ class OutfitLookbookStore(
         val canonicalGrid = GridCacheKey.sanitize(gridScope)
         return synchronized(lock) {
             gridClearEpochs[canonicalGrid] = (gridClearEpochs[canonicalGrid] ?: 0L) + 1L
-            if (!rootDir.isDirectory) return@synchronized 0
-            var deleted = 0
-            rootDir.listFiles()?.forEach { child ->
-                if (!child.isDirectory) return@forEach
-                if (matchesGrid(child.name, gridScope) && child.deleteRecursively()) {
-                    deleted++
-                }
-            }
-            deleted
+            AccountGridStorageHelper.clearFlatGridDirs(
+                rootDir = rootDir,
+                gridKey = gridScope,
+                rejectBlank = true,
+                sanitizeScope = ::sanitizeScope,
+            )
         }
     }
 
@@ -1120,7 +1108,7 @@ class OutfitLookbookStore(
     private fun resolveScopeKey(accountScope: String): ScopeKey {
         val scope = sanitizeScope(accountScope)
         val gridKey = ChatLogStore.parseCanonicalAccountScope(accountScope.trim())?.first
-            ?: gridKeyForAccountDirName(scope)
+            ?: AccountGridStorageHelper.gridKeyForFlatAccountDir(scope)
         return ScopeKey(accountKey = scope, gridKey = gridKey)
     }
 
@@ -1135,9 +1123,6 @@ class OutfitLookbookStore(
         val currentAccountEpoch = accountClearEpochs[key.accountKey] ?: 0L
         return expectedEpoch.accountEpoch == currentAccountEpoch
     }
-
-    private fun gridKeyForAccountDirName(dirName: String): String = ChatLogStore.parseCanonicalAccountScope(dirName)?.first
-        ?: GridCacheKey.sanitize(dirName)
 
     private enum class ManagedFileKind {
         THUMBNAIL,
@@ -1312,16 +1297,11 @@ class OutfitLookbookStore(
         /** True when [accountScope] belongs to [gridCacheKey]. */
         fun matchesGrid(accountScope: String, gridCacheKey: String): Boolean {
             if (accountScope.isBlank() || gridCacheKey.isBlank()) return false
-            val scope = sanitizeScope(accountScope)
-            val safeGrid = sanitizeScope(gridCacheKey)
-            val canonicalGrid = GridCacheKey.sanitize(gridCacheKey)
             val parsedCanonical = ChatLogStore.parseCanonicalAccountScope(accountScope.trim())
-                ?: ChatLogStore.parseCanonicalAccountScope(scope)
-            return if (parsedCanonical != null) {
-                parsedCanonical.first == canonicalGrid
-            } else {
-                scope == safeGrid || scope.startsWith("${safeGrid}_") || GridCacheKey.sanitize(scope) == canonicalGrid
+            if (parsedCanonical != null) {
+                return parsedCanonical.first == GridCacheKey.sanitize(gridCacheKey)
             }
+            return AccountGridStorageHelper.matchesGridDirName(sanitizeScope(accountScope), gridCacheKey, ::sanitizeScope)
         }
 
         /**

@@ -56,6 +56,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -391,6 +392,7 @@ internal fun GesturesScreenContent(
                                         Text(
                                             text = stringResource(R.string.world_gestures_disabled_banner),
                                             style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.linkpointPoliteStatus(mergeDescendants = true),
                                         )
                                         ThemedButton(
                                             onClick = { onSetGesturesEnabled(true) },

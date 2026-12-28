@@ -25,6 +25,7 @@ _TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
 if _TOOLS_CI_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_CI_DIR)
 
+from kotlin_lexing_helpers import KOTLIN_TOKEN_RE, strip_kotlin_comments
 from kotlin_source_roots import (
     BENCHMARK_MAIN_ROOTS,
     TEST_AND_BENCHMARK_SOURCE_SETS,
@@ -75,25 +76,6 @@ ALLOWLIST_HEADER = """# Allowlist of legacy tests (any module/source set) that r
 """
 
 
-_KOTLIN_TOKEN_RE = re.compile(
-    r'"""[\s\S]*?"""'
-    r'|"(?:\\.|[^"\\])*"'
-    r"|//[^\n]*"
-    r"|/\*[\s\S]*?\*/"
-)
-
-
-def strip_kotlin_comments(source: str) -> str:
-    """Strip // and /* ... */ comments while preserving string literals."""
-    def _replace(match: re.Match[str]) -> str:
-        token = match.group(0)
-        if token.startswith('"'):
-            return token
-        return "\n" * token.count("\n")
-
-    return _KOTLIN_TOKEN_RE.sub(_replace, source)
-
-
 # Kotlin rewrites `needle in source` to `source.contains(needle)`. Count literal
 # membership checks inside Boolean assertions, but not loops, comments,
 # quoted examples, or unrelated non-literal enum/list membership.
@@ -110,7 +92,7 @@ _COLLECTION_DECL_RE = re.compile(
 def count_assert_literal_memberships(code: str) -> int:
     # Mask literal content, retaining a recognizable token. Comments have already
     # been stripped; nested parentheses in quoted source samples must not count.
-    masked = re.compile(_KOTLIN_TOKEN_RE.pattern + r"|'(?:\\.|[^'\\\n])'").sub(
+    masked = KOTLIN_TOKEN_RE.sub(
         lambda match: '""' if match.group(0).startswith('"') else "",
         code,
     )

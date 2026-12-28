@@ -31,6 +31,12 @@ import sys
 import unicodedata
 import xml.etree.ElementTree as ET
 
+_TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_CI_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_CI_DIR)
+
+from kotlin_lexing_helpers import strip_kotlin_comments as _strip_kotlin_comments  # noqa: E402
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_ALLOWLIST_REL_PATH = Path("app/src/test/resources/localization/english_passthrough_allowlist.txt")
 DEFAULT_RES_REL_PATH = Path("app/src/main/res")
@@ -132,12 +138,6 @@ NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE = re.compile(
 )
 PARCEL_BASE_RE = re.compile(r"\bparcels?\b", re.IGNORECASE)
 PARCEL_PACKAGE_BASE_EXCLUDE_RE = re.compile(r"\b(?:packets?|packages?)\b", re.IGNORECASE)
-_KOTLIN_TOKEN_RE = re.compile(
-    r'"""[\s\S]*?"""'
-    r'|"(?:\\.|[^"\\])*"'
-    r"|//[^\n]*"
-    r"|/\*[\s\S]*?\*/"
-)
 DIRECT_OPEN_CALL_RE = re.compile(
     r"(?:\b(?:File|Paths\.get|Path\.of|resolveAppFile|readAppFile|readAppSource|readResFile|readResXml|read)\s*\(|\.\s*resolve\s*\()"
 )
@@ -1052,17 +1052,6 @@ def check_xml_localization(
         )
         for v in violations
     ]
-
-
-def _strip_kotlin_comments(source: str) -> str:
-    """Strip // and /* ... */ comments while preserving string literals and line numbers."""
-    def _replace(match: re.Match[str]) -> str:
-        token = match.group(0)
-        if token.startswith('"'):
-            return token
-        return "\n" * token.count("\n")
-
-    return _KOTLIN_TOKEN_RE.sub(_replace, source)
 
 
 def _find_matching_paren(source: str, open_args_start: int) -> int | None:

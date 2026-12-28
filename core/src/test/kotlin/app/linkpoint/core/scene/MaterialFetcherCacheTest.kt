@@ -2,6 +2,7 @@ package app.linkpoint.core.scene
 
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CompletableDeferred
@@ -9,7 +10,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -146,7 +150,7 @@ class MaterialFetcherCacheTest {
                 maxResponseBytes: Int,
             ): HttpResponse = HttpResponse(405, ByteArray(0))
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = MaterialFetcher(
                 http = blockingHttp,
@@ -302,6 +306,76 @@ class MaterialFetcherCacheTest {
             assertTrue(fetcher.request(ordinary)!!.await().isSuccess)
             assertNotNull(fetcher.peek(ordinary))
             assertEquals(1, http.requestCount)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `materialFetcher completionRevision reacts to both successes and failures without polling`() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val startedCount = java.util.concurrent.atomic.AtomicInteger(0)
+        val allStarted = CompletableDeferred<Unit>()
+        val okId = UUID(0L, 101L)
+        val failId = UUID(0L, 102L)
+        val ids = listOf(okId, failId)
+
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (startedCount.incrementAndGet() == ids.size) {
+                    val _ = allStarted.complete(Unit)
+                }
+                gate.await()
+                val id = UUID.fromString(url.substringAfter("material_id=").substringBefore('&'))
+                return if (id == okId) {
+                    HttpResponse(200, materialEnvelope(metallic = 0.6f))
+                } else {
+                    HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(405, ByteArray(0))
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = MaterialFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example.test/cap/asset" },
+            )
+            for (id in ids) {
+                assertNotNull(fetcher.request(id))
+            }
+            allStarted.await()
+
+            val releaser = scope.launch {
+                val _ = gate.complete(Unit)
+            }
+            withTimeout(5_000) {
+                val _ = fetcher.completionRevision.first {
+                    ids.all { fetcher.peek(it) != null || fetcher.failure(it) != null }
+                }
+            }
+            releaser.join()
+
+            assertNotNull("Expected succeeding material to be cached", fetcher.peek(okId))
+            assertNull("Expected succeeding material not to record failure", fetcher.failure(okId))
+            assertNull("Expected 404 material not to be cached", fetcher.peek(failId))
+            assertNotNull("Expected 404 material to record failure", fetcher.failure(failId))
+            assertEquals(0, fetcher.pending)
         } finally {
             scope.cancel()
         }

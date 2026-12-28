@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -90,7 +89,7 @@ internal fun proxyRoutingStatusSummary(config: ProxyConfig): String = when {
  * proxy parity (SOCKS5 UDP Proxy with Keystore-encrypted auth, HTTP Proxy, Other HTTP Traffic
  * routing, live handshake test, and Save & Apply).
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ProxySettingsSheet(
     host: ViewerHost,
