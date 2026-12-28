@@ -100,6 +100,7 @@ class ViewerSession(
     internal val parcelMediaAutoPlayEnabled: () -> Boolean = { true },
     internal val tentativeAutoPlay: () -> Boolean = { true },
     internal val mirrorScriptDebugToLocalChat: () -> Boolean = { false },
+    internal val mirrorObjectChatToLocalChat: () -> Boolean = { true },
     internal val gesturesEnabled: () -> Boolean = { true },
     internal val defaultCreationPermissions: () -> DefaultCreationPermissions = { DefaultCreationPermissions.DEFAULT },
     internal val muteCacheStore: MuteCacheStore = InMemoryMuteCacheStore(),
@@ -1752,6 +1753,36 @@ class ViewerSession(
     ): Boolean = takeObjectIfCurrentImpl(localId, expectedFullId, expectedAgentId, expectedSessionId, expectedRegionHandle)
     fun takeCopyObject(localId: Long): Boolean = takeCopyObjectImpl(localId)
     fun returnObject(localId: Long): Boolean = returnObjectImpl(localId)
+
+    /** No guessed parcel membership: require a complete standard-region bitmap and current agent position. */
+    fun currentParcelBudgetScope(): ParcelBudgetScope? {
+        if (_state.value != ConnectionState.CONNECTED) return null
+        val resident = selfId ?: return null
+        val regionInfo = _region.value ?: return null
+        if (regionInfo.regionSizeX != 256f || regionInfo.regionSizeY != 256f) return null
+        val info = _parcel.value ?: return null
+        if (info.localId < 0) return null
+        val footprint = info.budgetFootprint ?: return null
+        val position = _agentPosition.value ?: return null
+        if (!footprint.contains(position)) return null
+        return ParcelBudgetScope(resident, regionInfo.handle, info.localId, _parcelPropertiesRevision.value, footprint)
+    }
+
+    /** Group/estate authority for individual return categories is not established by canManageParcel. */
+    fun canReturnParcelBudgetObjects(scope: ParcelBudgetScope): Boolean {
+        val info = _parcel.value ?: return false
+        return currentParcelBudgetScope() == scope && info.ownerId == scope.agentId &&
+            !info.isGroupOwned && !info.ownerIsGroup
+    }
+
+    /** Revalidate the immutable confirmation target; do not use the generic missing-object fallback. */
+    fun returnParcelBudgetObject(scope: ParcelBudgetScope, localId: Long, fullId: UUID): Boolean {
+        if (!canReturnParcelBudgetObjects(scope)) return false
+        val obj = scene.get(localId) ?: return false
+        if (obj.fullId != fullId || !scope.containsRoot(obj) || scene.attachmentRoot(obj) != null) return false
+        if (!canReturnParcelBudgetObjects(scope)) return false
+        return returnObjectCheckedImpl(localId, scope, fullId)
+    }
     fun trashObject(localId: Long): Boolean = trashObjectImpl(localId)
     fun editObjectTransform(localId: Long, position: Vec3? = null, rotationXyz: Vec3? = null, scale: Vec3? = null) = editObjectTransformImpl(localId, position, rotationXyz, scale)
     fun editObjectTransformsBatch(updates: List<Messages.ObjectTransformUpdate>) = editObjectTransformsBatchImpl(updates)
@@ -2052,9 +2083,9 @@ class ViewerSession(
 
     suspend fun joinGroup(groupId: UUID): Boolean = joinGroupImpl(groupId)
     fun requestGroupNotices(groupId: UUID) = requestGroupNoticesImpl(groupId)
+
     /** Opaque generation for UI cache publication; never exposes session credentials. */
-    fun groupNoticeDigestConnectionToken(): Long? =
-        groupNoticeDigestConnectionGeneration.get().takeIf { state.value == ConnectionState.CONNECTED && !isTearingDown && circuit != null }
+    fun groupNoticeDigestConnectionToken(): Long? = groupNoticeDigestConnectionGeneration.get().takeIf { state.value == ConnectionState.CONNECTED && !isTearingDown && circuit != null }
     fun refreshGroupNoticeDigest(throttleMs: Long = UDP_BULK_THROTTLE_MS): Boolean = refreshGroupNoticeDigestImpl(throttleMs)
     fun cancelGroupNoticeDigestRefresh() = cancelGroupNoticeDigestRefreshImpl()
     fun requestGroupNoticeBody(noticeId: UUID) = requestGroupNoticeBodyImpl(noticeId)
@@ -2228,21 +2259,20 @@ class ViewerSession(
     fun restoreInventoryItemToWorldResult(item: InventoryItem, allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld): OutfitActionResult = restoreInventoryItemToWorldResultImpl(item, allowNoCopyOverride)
     suspend fun restoreInventoryItemsToWorldResult(items: List<InventoryItem>, allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld, onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): BulkInventoryResult = restoreInventoryItemsToWorldResultImpl(items, allowNoCopyOverride, onProgress)
     suspend fun wearFolderOutfitItemsResult(folderId: UUID): OutfitActionResult = wearFolderOutfitItemsResultImpl(folderId)
+
     /** A short-lived, simulator- and resident-bound handle for a confirmed bulk task transfer. */
     interface TaskInventoryTransferFence {
         fun isCurrent(): Boolean
         fun copyToFolder(folderId: UUID, itemId: UUID): Boolean
     }
 
-    fun captureTaskInventoryTransferFence(localId: Long, objectId: UUID): TaskInventoryTransferFence? =
-        captureTaskInventoryTransferFenceImpl(localId, objectId)
+    fun captureTaskInventoryTransferFence(localId: Long, objectId: UUID): TaskInventoryTransferFence? = captureTaskInventoryTransferFenceImpl(localId, objectId)
 
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = copyTaskInventoryToFolderImpl(localId, folderId, itemId)
     fun sendAnimations(updates: List<Pair<UUID, Boolean>>) = sendAnimationsImpl(updates)
 
     /** Explicit viewer-owned gesture/Play in World animation; opt in to one-shot expiry. */
-    fun sendOneShotAnimation(animationId: UUID) =
-        sendAnimationsImpl(listOf(animationId to true), autoStopOneShots = true)
+    fun sendOneShotAnimation(animationId: UUID) = sendAnimationsImpl(listOf(animationId to true), autoStopOneShots = true)
     fun playSoundInWorld(soundId: UUID, gain: Float = 1.0f): Boolean = playSoundInWorldImpl(soundId, gain)
     fun setPresence(status: PresenceStatus) = setPresenceImpl(status)
     fun setPresenceFromOsDnd(status: PresenceStatus) = setPresenceFromOsDndImpl(status)

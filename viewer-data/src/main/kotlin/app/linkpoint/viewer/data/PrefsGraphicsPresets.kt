@@ -404,6 +404,66 @@ var Prefs.reduceMotionEnabled: Boolean
     get() = sp.getBoolean("reduce_motion_enabled", false)
     set(v) = editPrefs { putBoolean("reduce_motion_enabled", v) }
 
+/** Unified 3D visual comfort shield preset (`OFF`, `COMFORT`, `STRICT`). */
+var Prefs.visualComfortMode: app.linkpoint.core.scene.VisualComfortMode
+    get() = app.linkpoint.core.scene.VisualComfortMode.fromStorageName(
+        sp.getString("visual_comfort_mode", app.linkpoint.core.scene.VisualComfortMode.OFF.name),
+    )
+    set(v) = editPrefs { putString("visual_comfort_mode", v.name) }
+
+/** Whether discrete animated textures are rate-capped/frozen by the visual comfort shield. */
+var Prefs.visualComfortStrobeRateCap: Boolean
+    get() = sp.getBoolean(
+        "visual_comfort_strobe_cap",
+        visualComfortMode != app.linkpoint.core.scene.VisualComfortMode.OFF,
+    )
+    set(v) = editPrefs { putBoolean("visual_comfort_strobe_cap", v) }
+
+/** Whether HDR emissive output and bloom glare are capped by the visual comfort shield. */
+var Prefs.visualComfortGlareCeiling: Boolean
+    get() = sp.getBoolean(
+        "visual_comfort_glare_ceiling",
+        visualComfortMode != app.linkpoint.core.scene.VisualComfortMode.OFF,
+    )
+    set(v) = editPrefs { putBoolean("visual_comfort_glare_ceiling", v) }
+
+/** Whether directional sun jumps and storm lightning flashes are smoothed by the visual comfort shield. */
+var Prefs.visualComfortSmoothSkyLightning: Boolean
+    get() = sp.getBoolean(
+        "visual_comfort_smooth_sky",
+        visualComfortMode != app.linkpoint.core.scene.VisualComfortMode.OFF,
+    )
+    set(v) = editPrefs { putBoolean("visual_comfort_smooth_sky", v) }
+
+/** Whether objects flashing above 3 Hz are auto-quarantined by GriefGuardCoordinator. */
+var Prefs.visualComfortAutoQuarantineStrobes: Boolean
+    get() = sp.getBoolean(
+        "visual_comfort_auto_quarantine",
+        visualComfortMode != app.linkpoint.core.scene.VisualComfortMode.OFF,
+    )
+    set(v) = editPrefs { putBoolean("visual_comfort_auto_quarantine", v) }
+
+/** Aggregate visual comfort shield settings persisted in [Prefs]. */
+var Prefs.visualComfortSettings: app.linkpoint.core.scene.VisualComfortSettings
+    get() {
+        val mode = visualComfortMode
+        val defaultOn = mode != app.linkpoint.core.scene.VisualComfortMode.OFF
+        return app.linkpoint.core.scene.VisualComfortSettings(
+            mode = mode,
+            strobeRateCapEnabled = sp.getBoolean("visual_comfort_strobe_cap", defaultOn),
+            glareBloomCeilingEnabled = sp.getBoolean("visual_comfort_glare_ceiling", defaultOn),
+            smoothSkyLightningEnabled = sp.getBoolean("visual_comfort_smooth_sky", defaultOn),
+            autoQuarantineStrobesEnabled = sp.getBoolean("visual_comfort_auto_quarantine", defaultOn),
+        )
+    }
+    set(v) = editPrefs {
+        putString("visual_comfort_mode", v.mode.name)
+        putBoolean("visual_comfort_strobe_cap", v.strobeRateCapEnabled)
+        putBoolean("visual_comfort_glare_ceiling", v.glareBloomCeilingEnabled)
+        putBoolean("visual_comfort_smooth_sky", v.smoothSkyLightningEnabled)
+        putBoolean("visual_comfort_auto_quarantine", v.autoQuarantineStrobesEnabled)
+    }
+
 /** Developer Mode: reveals the floating 3D Scene Inspector & Self-Diagnostic Sweep on the World view. */
 var Prefs.developerModeEnabled: Boolean
     get() = sp.getBoolean("developer_mode_enabled", false)

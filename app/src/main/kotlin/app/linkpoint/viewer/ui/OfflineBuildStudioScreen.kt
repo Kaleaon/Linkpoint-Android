@@ -82,6 +82,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.ParcelBudgetPreset
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
@@ -2110,7 +2111,7 @@ internal fun OfflineBuildStudioScreen(
                 )
             }
 
-            // Local scene prim selector strip
+            // Local scene collapsible linkset outliner
             if (prims.isEmpty()) {
                 ThemedCard(
                     modifier = Modifier
@@ -2124,32 +2125,51 @@ internal fun OfflineBuildStudioScreen(
                     )
                 }
             } else {
-                ThemedFlowActionRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("offline_build_prim_list"),
-                    horizontalSpacing = 6.dp,
-                ) {
-                    for (prim in prims) {
-                        val isSelected = prim.localId in state.selectedLocalIds
-                        val presetLabel = stringResource(OfflinePrimShapePreset.fromParams(prim.params).labelRes)
-                        ThemedChip(
-                            selected = isSelected,
-                            onClick = { runGuardedAction { state.toggleSelectPrim(prim.localId) } },
-                            label = {
-                                Text(
-                                    text = "#${prim.localId} · $presetLabel",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                OfflineBuildStudioLinksetOutlinerSection(
+                    state = state,
+                    prims = prims,
+                    onSelectPart = { part ->
+                        runGuardedAction {
+                            val action = resolveOutlinerSelectionAction(
+                                part = part,
+                                editLinkedEnabled = state.editLinkedEnabled,
+                                multiSelectEnabled = state.multiSelectEnabled,
+                            )
+                            if (action.enableEditLinked) {
+                                state.toggleEditLinked(true)
+                            }
+                            if (action.toggleMultiSelect) {
+                                state.toggleSelectPrim(action.targetLocalId)
+                            } else {
+                                state.selectPrim(action.targetLocalId)
+                            }
+                        }
+                    },
+                    onFocusPart = { part ->
+                        val (focusCenter, focusRadius) = state.computeFocusTargetAndRadiusFor(part.localId)
+                        cameraState = cameraState.focusOn(focusCenter, focusRadius)
+                    },
+                    onDelinkPart = { part ->
+                        runGuardedAction {
+                            if (backend.delinkObjects(listOf(part.localId)) { err ->
+                                    statusBanner = BuildStudioStatus(err, isError = true)
+                                }
+                            ) {
+                                statusBanner = BuildStudioStatus(
+                                    message = resources.getString(R.string.world_build_studio_status_delink_requested),
+                                    isError = false,
                                 )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("offline_build_prim_chip_${prim.localId}"),
-                        )
-                    }
-                }
+                            }
+                        }
+                    },
+                )
             }
+
+            OfflineBuildStudioEditLinkedBarHost(
+                state = state,
+                selectedPrim = selectedPrim,
+                runGuardedAction = runGuardedAction,
+            )
 
             // Sub-tabs: all 8 BuildStudioTab tabs backed by OfflineSceneBuildBackend
             ThemedFlowActionRow(
@@ -2820,5 +2840,30 @@ internal fun OfflineBuildViewportControlBar(
                     .testTag("offline_build_viewport_inspect_ar"),
             )
         }
+    }
+}
+
+@Composable
+private fun OfflineBuildStudioEditLinkedBarHost(
+    state: OfflineBuildStudioState,
+    selectedPrim: SimObject?,
+    runGuardedAction: (() -> Unit) -> Unit,
+) {
+    if (selectedPrim == null) return
+    val linksetMembers = remember(selectedPrim.localId, state.revision) {
+        state.scene.linksetMembers(selectedPrim)
+    }
+    if (linksetMembers.size >= 2) {
+        BuildStudioEditLinkedBar(
+            liveSelectedObject = selectedPrim,
+            linksetMembers = linksetMembers,
+            editLinkedEnabled = state.editLinkedEnabled,
+            onToggleEditLinked = { enabled ->
+                runGuardedAction { state.toggleEditLinked(enabled) }
+            },
+            onSelectObject = { next ->
+                runGuardedAction { state.selectPrim(next.localId) }
+            },
+        )
     }
 }

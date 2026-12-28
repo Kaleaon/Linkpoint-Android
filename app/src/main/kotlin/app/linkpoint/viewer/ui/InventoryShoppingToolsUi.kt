@@ -1494,8 +1494,7 @@ fun NotecardEditorDialog(
                 }
                 if (attachments.isNotEmpty()) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         attachments.forEachIndexed { index, embedded ->

@@ -17,6 +17,10 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,6 +30,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -40,6 +46,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.borderStroke
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocalInsideHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
@@ -184,6 +191,10 @@ internal fun WorldCameraPassthroughOverlay(
         )
     }
 
+    val density = LocalDensity.current
+    var topControlsHeightPx by remember { mutableIntStateOf(0) }
+    var bottomControlsHeightPx by remember { mutableIntStateOf(0) }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -210,297 +221,347 @@ internal fun WorldCameraPassthroughOverlay(
             }
             .testTag("world_ar_passthrough_overlay"),
     ) {
-        // Full-bleed top scrim + safe-area-padded navigation / tracking status / reset anchor bar
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
-                shape = look.cardShape,
-                containerColor = if (isBrutalist) scrimColors.topScrimStrong else Color.Transparent,
-                border = if (isBrutalist) {
-                    look.borderStroke(scrimColors.glassPillBorder, look.hudOverlayBorderWidth)
-                } else {
-                    null
-                },
-                useDefaultBorder = false,
-                applySurfaceTreatment = false,
-                modifier = Modifier.fillMaxWidth(),
+        // Full-bleed top scrim spanning the viewport behind hinge-safe top controls
+        if (topControlsHeightPx > 0) {
+            val topScrimHeightDp = with(density) { topControlsHeightPx.toDp() }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .testTag("ar_passthrough_top_scrim"),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Column(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    shape = look.cardShape,
+                    containerColor = if (isBrutalist) scrimColors.topScrimStrong else Color.Transparent,
+                    border = if (isBrutalist) {
+                        look.borderStroke(scrimColors.glassPillBorder, look.hudOverlayBorderWidth)
+                    } else {
+                        null
+                    },
+                    useDefaultBorder = false,
+                    applySurfaceTreatment = false,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(topBarGradientModifier)
-                        .viewportOverlayTopSafeAreaPadding()
-                        .padding(
-                            horizontal = densityTokens.screenPadding,
-                            vertical = densityTokens.controlVerticalPadding,
-                        ),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                        .height(topScrimHeightDp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemedIconButton(
-                            onClick = onExitPassthrough,
-                            colors = IconButtonDefaults.iconButtonColors(
-                                contentColor = scrimColors.onScrimIcon,
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(topBarGradientModifier),
+                    )
+                }
+                if (!isBrutalist) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(16.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(scrimColors.topScrimControl, scrimColors.scrimFeather),
+                                ),
                             ),
-                            modifier = Modifier
-                                .size(densityTokens.minTouchTarget)
-                                .testTag("ar_passthrough_exit"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Nav.Back,
-                                contentDescription = stringResource(R.string.world_phototools_arcore_exit_cd),
-                                tint = scrimColors.onScrimIcon,
-                            )
-                        }
+                    )
+                }
+            }
+        }
 
+        // Full-bleed bottom scrim spanning the viewport behind hinge-safe bottom controls
+        if (bottomControlsHeightPx > 0) {
+            val bottomScrimHeightDp = with(density) { bottomControlsHeightPx.toDp() }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .testTag("ar_passthrough_bottom_scrim"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (!isBrutalist) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(16.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(scrimColors.scrimFeather, scrimColors.bottomScrimControl),
+                                ),
+                            ),
+                    )
+                }
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    shape = look.cardShape,
+                    containerColor = if (isBrutalist) scrimColors.bottomScrimStrong else Color.Transparent,
+                    border = if (isBrutalist) {
+                        look.borderStroke(scrimColors.glassPillBorder, look.hudOverlayBorderWidth)
+                    } else {
+                        null
+                    },
+                    useDefaultBorder = false,
+                    applySurfaceTreatment = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(bottomScrimHeightDp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(bottomBarGradientModifier),
+                    )
+                }
+            }
+        }
+
+        // Hinge-safe interactive top bar: navigation / tracking status / reset anchor / recording / notice
+        HingeSafeOverlayFrame(
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+            paneContentAlignment = Alignment.TopCenter,
+            paneTestTag = "world_ar_passthrough_top_hinge_pane",
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { size ->
+                        if (topControlsHeightPx != size.height) {
+                            topControlsHeightPx = size.height
+                        }
+                    }
+                    .viewportOverlayTopSafeAreaPadding()
+                    .padding(
+                        horizontal = densityTokens.screenPadding,
+                        vertical = densityTokens.controlVerticalPadding,
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThemedIconButton(
+                        onClick = onExitPassthrough,
+                        colors = IconButtonDefaults.iconButtonColors(
+                            contentColor = scrimColors.onScrimIcon,
+                        ),
+                        modifier = Modifier
+                            .size(densityTokens.minTouchTarget)
+                            .testTag("ar_passthrough_exit"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Nav.Back,
+                            contentDescription = stringResource(R.string.world_phototools_arcore_exit_cd),
+                            tint = scrimColors.onScrimIcon,
+                        )
+                    }
+
+                    Text(
+                        text = statusTitle,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = look.hudChipLabelFontFamily,
+                            letterSpacing = look.hudChipLabelLetterSpacing,
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                        color = scrimColors.onScrimText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = densityTokens.listSpacing)
+                            .linkpointPoliteStatus()
+                            .testTag("ar_passthrough_status_title"),
+                    )
+
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = densityTokens.minTouchTarget,
+                                minHeight = densityTokens.minTouchTarget,
+                            )
+                            .clip(look.buttonShape)
+                            .audioClickable(
+                                role = Role.Button,
+                                onClick = if (state.isArCoreActive) onResetAnchor else onRecenter,
+                            )
+                            .padding(horizontal = densityTokens.controlHorizontalPadding)
+                            .testTag("ar_passthrough_reset_anchor"),
+                    ) {
                         Text(
-                            text = statusTitle,
-                            style = MaterialTheme.typography.titleMedium.copy(
+                            text = resetActionLabel,
+                            style = MaterialTheme.typography.labelLarge.copy(
                                 fontFamily = look.hudChipLabelFontFamily,
                                 letterSpacing = look.hudChipLabelLetterSpacing,
                             ),
                             fontWeight = FontWeight.SemiBold,
-                            color = scrimColors.onScrimText,
+                            color = scrimColors.onScrimAccent,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = densityTokens.listSpacing)
-                                .linkpointPoliteStatus()
-                                .testTag("ar_passthrough_status_title"),
                         )
+                    }
+                }
 
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .defaultMinSize(
-                                    minWidth = densityTokens.minTouchTarget,
-                                    minHeight = densityTokens.minTouchTarget,
-                                )
-                                .clip(look.buttonShape)
-                                .audioClickable(
-                                    role = Role.Button,
-                                    onClick = if (state.isArCoreActive) onResetAnchor else onRecenter,
-                                )
-                                .padding(horizontal = densityTokens.controlHorizontalPadding)
-                                .testTag("ar_passthrough_reset_anchor"),
+                if (isVideoRecording) {
+                    Spacer(modifier = Modifier.height(densityTokens.listSpacing))
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.badgeShape,
+                        containerColor = scrimColors.glassPillContainer,
+                        contentColor = scrimColors.glassPillContent,
+                        borderColor = scrimColors.recordIndicatorColor,
+                        modifier = Modifier.testTag("ar_passthrough_recording_badge"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(
+                                horizontal = densityTokens.controlHorizontalPadding,
+                                vertical = densityTokens.controlVerticalPadding,
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                         ) {
-                            Text(
-                                text = resetActionLabel,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontFamily = look.hudChipLabelFontFamily,
-                                    letterSpacing = look.hudChipLabelLetterSpacing,
-                                ),
-                                fontWeight = FontWeight.SemiBold,
-                                color = scrimColors.onScrimAccent,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(look.hudStatusIndicatorShape)
+                                    .background(scrimColors.recordIndicatorColor),
                             )
-                        }
-                    }
-
-                    if (isVideoRecording) {
-                        Spacer(modifier = Modifier.height(densityTokens.listSpacing))
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
-                            shape = look.badgeShape,
-                            containerColor = scrimColors.glassPillContainer,
-                            contentColor = scrimColors.glassPillContent,
-                            borderColor = scrimColors.recordIndicatorColor,
-                            modifier = Modifier.testTag("ar_passthrough_recording_badge"),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(
-                                    horizontal = densityTokens.controlHorizontalPadding,
-                                    vertical = densityTokens.controlVerticalPadding,
-                                ),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(look.hudStatusIndicatorShape)
-                                        .background(scrimColors.recordIndicatorColor),
-                                )
-                                Text(
-                                    text = ViewportVideoMediaStore.formatDurationLabel(videoElapsedMs),
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontFamily = look.hudChipLabelFontFamily,
-                                        letterSpacing = look.hudChipLabelLetterSpacing,
-                                    ),
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = scrimColors.glassPillContent,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .linkpointPoliteStatus()
-                                        .testTag("ar_passthrough_recording_duration"),
-                                )
-                            }
-                        }
-                    }
-
-                    val topNotice = resolveArPassthroughTopNotice(
-                        captureStatus = captureStatus,
-                        fallbackNotice = notice,
-                    )
-                    if (topNotice != null) {
-                        Spacer(modifier = Modifier.height(densityTokens.listSpacing))
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
-                            shape = look.chipShape,
-                            containerColor = scrimColors.glassPillContainer,
-                            contentColor = scrimColors.glassPillContent,
-                            borderColor = scrimColors.glassPillBorder,
-                            modifier = Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("ar_passthrough_notice"),
-                        ) {
                             Text(
-                                text = topNotice,
+                                text = ViewportVideoMediaStore.formatDurationLabel(videoElapsedMs),
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontFamily = look.hudChipLabelFontFamily,
                                     letterSpacing = look.hudChipLabelLetterSpacing,
                                 ),
+                                fontWeight = FontWeight.SemiBold,
                                 color = scrimColors.glassPillContent,
-                                maxLines = 2,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(
-                                    horizontal = densityTokens.controlHorizontalPadding,
-                                    vertical = densityTokens.controlVerticalPadding,
-                                ),
+                                modifier = Modifier
+                                    .linkpointPoliteStatus()
+                                    .testTag("ar_passthrough_recording_duration"),
                             )
                         }
                     }
                 }
-            }
-            if (!isBrutalist) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(16.dp)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(scrimColors.topScrimControl, scrimColors.scrimFeather),
-                            ),
-                        ),
+
+                val topNotice = resolveArPassthroughTopNotice(
+                    captureStatus = captureStatus,
+                    fallbackNotice = notice,
                 )
+                if (topNotice != null) {
+                    Spacer(modifier = Modifier.height(densityTokens.listSpacing))
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.chipShape,
+                        containerColor = scrimColors.glassPillContainer,
+                        contentColor = scrimColors.glassPillContent,
+                        borderColor = scrimColors.glassPillBorder,
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("ar_passthrough_notice"),
+                    ) {
+                        Text(
+                            text = topNotice,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = look.hudChipLabelFontFamily,
+                                letterSpacing = look.hudChipLabelLetterSpacing,
+                            ),
+                            color = scrimColors.glassPillContent,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(
+                                horizontal = densityTokens.controlHorizontalPadding,
+                                vertical = densityTokens.controlVerticalPadding,
+                            ),
+                        )
+                    }
+                }
             }
         }
 
-        // Full-bleed bottom scrim + safe-area-padded viewfinder chips + Photo/Video switch + shutter
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        // Hinge-safe interactive bottom bar: viewfinder chips + Photo/Video switch + shutter
+        HingeSafeOverlayFrame(
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+            paneContentAlignment = Alignment.BottomCenter,
+            paneTestTag = "world_ar_passthrough_bottom_hinge_pane",
+            modifier = Modifier.fillMaxSize(),
         ) {
-            if (!isBrutalist) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(16.dp)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(scrimColors.scrimFeather, scrimColors.bottomScrimControl),
-                            ),
-                        ),
-                )
-            }
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
-                shape = look.cardShape,
-                containerColor = if (isBrutalist) scrimColors.bottomScrimStrong else Color.Transparent,
-                border = if (isBrutalist) {
-                    look.borderStroke(scrimColors.glassPillBorder, look.hudOverlayBorderWidth)
-                } else {
-                    null
-                },
-                useDefaultBorder = false,
-                applySurfaceTreatment = false,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(bottomBarGradientModifier)
-                        .viewportOverlayBottomSafeAreaPadding()
-                        .padding(
-                            horizontal = densityTokens.screenPadding,
-                            vertical = densityTokens.screenPadding,
-                        ),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
-                ) {
-                    LinkpointHorizontalScrollStrip(
-                        modifier = Modifier.testTag("ar_passthrough_chip_row"),
-                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (state.isArCoreActive) {
-                            ArViewfinderPillButton(
-                                label = stringResource(R.string.world_phototools_arcore_live_light_match),
-                                active = state.liveLightMatchEnabled,
-                                toggleable = true,
-                                showActiveDot = true,
-                                icon = null,
-                                scrimColors = scrimColors,
-                                look = look,
-                                onClick = onToggleLiveLightMatch,
-                                modifier = Modifier.testTag("ar_passthrough_live_light_match"),
-                            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { size ->
+                        if (bottomControlsHeightPx != size.height) {
+                            bottomControlsHeightPx = size.height
                         }
+                    }
+                    .viewportOverlayBottomSafeAreaPadding()
+                    .padding(
+                        horizontal = densityTokens.screenPadding,
+                        vertical = densityTokens.screenPadding,
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
+            ) {
+                LinkpointHorizontalScrollStrip(
+                    modifier = Modifier.testTag("ar_passthrough_chip_row"),
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (state.isArCoreActive) {
                         ArViewfinderPillButton(
-                            label = lensLabel,
-                            active = false,
-                            showActiveDot = false,
-                            icon = LinkpointIcons.Media.Camera,
+                            label = stringResource(R.string.world_phototools_arcore_live_light_match),
+                            active = state.liveLightMatchEnabled,
+                            toggleable = true,
+                            showActiveDot = true,
+                            icon = null,
                             scrimColors = scrimColors,
                             look = look,
-                            onClick = onToggleLens,
-                            modifier = Modifier.testTag("ar_passthrough_switch_camera"),
-                        )
-                        ArViewfinderPillButton(
-                            label = stringResource(R.string.world_phototools_arcore_phototools),
-                            active = false,
-                            showActiveDot = false,
-                            icon = LinkpointIcons.System.Sliders,
-                            scrimColors = scrimColors,
-                            look = look,
-                            onClick = onOpenPhototools,
-                            modifier = Modifier.testTag("ar_passthrough_phototools"),
+                            onClick = onToggleLiveLightMatch,
+                            modifier = Modifier.testTag("ar_passthrough_live_light_match"),
                         )
                     }
-
-                    if (videoRecordingSupported) {
-                        ArCaptureModeToggle(
-                            captureMode = captureMode,
-                            enabled = !isVideoRecording && !isVideoBusy,
-                            look = look,
-                            onSelectCaptureMode = onSelectCaptureMode,
-                        )
-                    }
-
-                    ArShutterButton(
-                        captureMode = if (videoRecordingSupported) captureMode else PhototoolsCaptureMode.PHOTO,
-                        isVideoRecording = isVideoRecording,
-                        isVideoBusy = isVideoBusy,
-                        isCapturingPhoto = isCapturingPhoto,
+                    ArViewfinderPillButton(
+                        label = lensLabel,
+                        active = false,
+                        showActiveDot = false,
+                        icon = LinkpointIcons.Media.Camera,
                         scrimColors = scrimColors,
                         look = look,
-                        onClick = onShutterClick,
+                        onClick = onToggleLens,
+                        modifier = Modifier.testTag("ar_passthrough_switch_camera"),
+                    )
+                    ArViewfinderPillButton(
+                        label = stringResource(R.string.world_phototools_arcore_phototools),
+                        active = false,
+                        showActiveDot = false,
+                        icon = LinkpointIcons.System.Sliders,
+                        scrimColors = scrimColors,
+                        look = look,
+                        onClick = onOpenPhototools,
+                        modifier = Modifier.testTag("ar_passthrough_phototools"),
                     )
                 }
+
+                if (videoRecordingSupported) {
+                    ArCaptureModeToggle(
+                        captureMode = captureMode,
+                        enabled = !isVideoRecording && !isVideoBusy,
+                        look = look,
+                        onSelectCaptureMode = onSelectCaptureMode,
+                    )
+                }
+
+                ArShutterButton(
+                    captureMode = if (videoRecordingSupported) captureMode else PhototoolsCaptureMode.PHOTO,
+                    isVideoRecording = isVideoRecording,
+                    isVideoBusy = isVideoBusy,
+                    isCapturingPhoto = isCapturingPhoto,
+                    scrimColors = scrimColors,
+                    look = look,
+                    onClick = onShutterClick,
+                )
             }
         }
     }

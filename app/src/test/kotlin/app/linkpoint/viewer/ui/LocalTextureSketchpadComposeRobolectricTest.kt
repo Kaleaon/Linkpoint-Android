@@ -1172,7 +1172,7 @@ class LocalTextureSketchpadComposeRobolectricTest {
             composeRule.waitUntil(timeoutMillis = 5_000L) { boundId.get() != null }
             composeRule.onNodeWithTag("sketchpad_canvas").performTouchInput {
                 down(Offset(width * 0.2f, height * 0.2f))
-                moveTo(Offset(width * 0.7f, height * 0.6f))
+                moveTo(Offset(width * 0.7f, height * 0.2f))
                 up()
             }
             composeRule.waitUntil(timeoutMillis = 5_000L) {

@@ -4,13 +4,14 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-private val WINAMP_RAIL_PLAYLIST_HEADER_HEIGHT: Dp = 20.dp
+private val WINAMP_RAIL_PLAYLIST_HEADER_VERTICAL_PADDING: Dp = 4.dp
+private val WINAMP_RAIL_PLAYLIST_HEADER_TEXT_HEIGHT: Dp = SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT
 
 /**
  * Fixed vertical chrome budget passed from [WinampClassicShell] to [ScrollableShellRail] so
- * [computeFitRailMetrics] accounts for the `PLAYLIST` header label and, when compact landscape
- * mode merges the top bar into the rail, the 48dp [ShellCompactRailHeaderSection], horizontal
- * divider, and two extra `Column` gaps.
+ * [computeFitRailMetrics] accounts for the font-scaled `PLAYLIST` header label (with 2.dp top and
+ * bottom vertical padding) and, when compact landscape mode merges the top bar into the rail, the
+ * 48dp [ShellCompactRailHeaderSection], horizontal divider, and two extra `Column` gaps.
  */
 @Immutable
 data class WinampRailChromeBudget(
@@ -23,21 +24,19 @@ fun resolveWinampRailChromeBudget(
     baseGap: Dp,
     mergeHeaderIntoRail: Boolean,
     dividerThickness: Dp,
+    fontScale: Float = 1f,
 ): WinampRailChromeBudget {
-    val safeGap = baseGap.coerceAtLeast(0.dp)
-    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
-    return if (mergeHeaderIntoRail) {
-        val mergedHeaderHeight = WINAMP_RAIL_PLAYLIST_HEADER_HEIGHT + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
-        WinampRailChromeBudget(
-            baseHeaderHeight = mergedHeaderHeight,
-            minHeaderHeight = mergedHeaderHeight,
-            extraFixedHeight = safeDivider + safeGap * 2,
-        )
-    } else {
-        WinampRailChromeBudget(
-            baseHeaderHeight = WINAMP_RAIL_PLAYLIST_HEADER_HEIGHT,
-            minHeaderHeight = WINAMP_RAIL_PLAYLIST_HEADER_HEIGHT,
-            extraFixedHeight = 0.dp,
-        )
-    }
+    val shared = resolveShellRailChromeBudget(
+        baseGap = baseGap,
+        mergeHeaderIntoRail = mergeHeaderIntoRail,
+        dividerThickness = dividerThickness,
+        customMinHeaderHeight = WINAMP_RAIL_PLAYLIST_HEADER_VERTICAL_PADDING,
+        customMinHeaderFontScaledHeight = WINAMP_RAIL_PLAYLIST_HEADER_TEXT_HEIGHT,
+        fontScale = fontScale,
+    )
+    return WinampRailChromeBudget(
+        baseHeaderHeight = shared.baseHeaderHeight,
+        minHeaderHeight = shared.minHeaderHeight,
+        extraFixedHeight = shared.extraFixedHeight,
+    )
 }

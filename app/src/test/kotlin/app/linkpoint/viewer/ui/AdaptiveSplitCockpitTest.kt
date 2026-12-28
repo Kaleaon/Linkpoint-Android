@@ -199,6 +199,102 @@ class AdaptiveSplitCockpitTest {
     }
 
     @Test
+    fun collapsedHorizontalSplitExpandEndClearanceAppliesOnlyWhenCollapsedInHorizontalModes() {
+        val horizontalPadding = 12.dp
+        val expectedFloor = SPLIT_COCKPIT_EXPAND_CHIP_MIN_SIZE + horizontalPadding + SPLIT_COCKPIT_EXPAND_HUD_GAP
+        val measuredChipWidth = 96.dp
+        val expectedMeasured = measuredChipWidth + horizontalPadding + SPLIT_COCKPIT_EXPAND_HUD_GAP
+
+        for (mode in listOf(SplitCockpitMode.WIDE_HORIZONTAL, SplitCockpitMode.BOOK)) {
+            assertEquals(
+                expectedFloor,
+                resolveCollapsedHorizontalSplitExpandHudEndClearanceDp(
+                    isZen = false,
+                    canSplit = true,
+                    splitCockpitEnabled = false,
+                    splitMode = mode,
+                    textButtonHorizontalPadding = horizontalPadding,
+                    measuredExpandChipWidth = 0.dp,
+                ),
+            )
+            assertEquals(
+                expectedFloor,
+                resolveCollapsedHorizontalSplitExpandHudEndClearanceDp(
+                    isZen = false,
+                    canSplit = true,
+                    splitCockpitEnabled = false,
+                    splitMode = mode,
+                    textButtonHorizontalPadding = horizontalPadding,
+                    measuredExpandChipWidth = 32.dp,
+                ),
+            )
+            assertEquals(
+                expectedMeasured,
+                resolveCollapsedHorizontalSplitExpandHudEndClearanceDp(
+                    isZen = false,
+                    canSplit = true,
+                    splitCockpitEnabled = false,
+                    splitMode = mode,
+                    textButtonHorizontalPadding = horizontalPadding,
+                    measuredExpandChipWidth = measuredChipWidth,
+                ),
+            )
+            assertEquals(
+                0.dp,
+                resolveCollapsedHorizontalSplitExpandHudEndClearanceDp(
+                    isZen = true,
+                    canSplit = true,
+                    splitCockpitEnabled = false,
+                    splitMode = mode,
+                    textButtonHorizontalPadding = horizontalPadding,
+                    measuredExpandChipWidth = measuredChipWidth,
+                ),
+            )
+            assertEquals(
+                0.dp,
+                resolveCollapsedHorizontalSplitExpandHudEndClearanceDp(
+                    isZen = false,
+                    canSplit = false,
+                    splitCockpitEnabled = false,
+                    splitMode = mode,
+                    textButtonHorizontalPadding = horizontalPadding,
+                    measuredExpandChipWidth = measuredChipWidth,
+                ),
+            )
+            assertEquals(
+                0.dp,
+                resolveCollapsedHorizontalSplitExpandHudEndClearanceDp(
+                    isZen = false,
+                    canSplit = true,
+                    splitCockpitEnabled = true,
+                    splitMode = mode,
+                    textButtonHorizontalPadding = horizontalPadding,
+                    measuredExpandChipWidth = measuredChipWidth,
+                ),
+            )
+        }
+
+        for (nonHorizontalMode in listOf(
+            SplitCockpitMode.TABLETOP,
+            SplitCockpitMode.PORTRAIT_STACKED,
+            SplitCockpitMode.DESKTOP_FLOATERS,
+            SplitCockpitMode.NONE,
+        )) {
+            assertEquals(
+                0.dp,
+                resolveCollapsedHorizontalSplitExpandHudEndClearanceDp(
+                    isZen = false,
+                    canSplit = true,
+                    splitCockpitEnabled = false,
+                    splitMode = nonHorizontalMode,
+                    textButtonHorizontalPadding = horizontalPadding,
+                    measuredExpandChipWidth = measuredChipWidth,
+                ),
+            )
+        }
+    }
+
+    @Test
     fun adaptiveSplitCockpitRendersAllCorePanesWithThemedToolPanelAndSubViewBarHost() {
         val src = loadPackage("app", "app.linkpoint.viewer.ui")
 

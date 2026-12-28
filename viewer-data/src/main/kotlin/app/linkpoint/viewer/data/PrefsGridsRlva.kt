@@ -132,7 +132,8 @@ private fun Prefs.matchesScopedGridPrefKey(storedKey: String, scopes: Set<String
                 storedKey == "${Prefs.KEY_GROUP_CHAT_MUTE_RULES_PREFIX}$scope" ||
                 storedKey == "${Prefs.KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope" ||
                 storedKey == "${Prefs.KEY_AUTOMATION_CUSTOM_ROUTINES_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_AUTOMATION_RULES_V2_PREFIX}$scope"
+                storedKey == "${Prefs.KEY_AUTOMATION_RULES_V2_PREFIX}$scope" ||
+                storedKey == "${Prefs.KEY_PARCEL_VENUE_PROFILES_V1_PREFIX}$scope"
         }
 }
 

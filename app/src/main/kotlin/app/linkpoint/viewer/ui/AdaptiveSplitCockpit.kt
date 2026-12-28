@@ -106,6 +106,38 @@ internal fun resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
     return chipHeight + menuItemVerticalPadding.coerceAtLeast(0.dp) + SPLIT_COCKPIT_EXPAND_HUD_GAP
 }
 
+/**
+ * Additional end-edge clearance requested by shell chrome anchored at the center-end of the
+ * World viewport (such as the collapsed horizontal `split_cockpit_expand` chip in
+ * `WIDE_HORIZONTAL` or `BOOK` modes) so right-docked World HUD side toolbar rails shift cleanly
+ * inward without overlapping the expand chip.
+ */
+internal val LocalWorldHudExtraEndClearance = compositionLocalOf { 0.dp }
+
+/**
+ * Computes the extra end-edge HUD clearance required to keep right-docked World HUD side toolbar
+ * rails clear of the collapsed horizontal `split_cockpit_expand` chip.
+ *
+ * Returns `0.dp` whenever Zen mode is active, split cockpit is unavailable or currently open, or
+ * the split posture is not horizontal (`TABLETOP`, `PORTRAIT_STACKED`, `DESKTOP_FLOATERS`, `NONE`).
+ */
+internal fun resolveCollapsedHorizontalSplitExpandHudEndClearanceDp(
+    isZen: Boolean,
+    canSplit: Boolean,
+    splitCockpitEnabled: Boolean,
+    splitMode: SplitCockpitMode,
+    textButtonHorizontalPadding: Dp,
+    measuredExpandChipWidth: Dp = 0.dp,
+): Dp {
+    val isHorizontalSplit = splitMode == SplitCockpitMode.WIDE_HORIZONTAL ||
+        splitMode == SplitCockpitMode.BOOK
+    if (isZen || !canSplit || splitCockpitEnabled || !isHorizontalSplit) {
+        return 0.dp
+    }
+    val chipWidth = maxOf(SPLIT_COCKPIT_EXPAND_CHIP_MIN_SIZE, measuredExpandChipWidth.coerceAtLeast(0.dp))
+    return chipWidth + textButtonHorizontalPadding.coerceAtLeast(0.dp) + SPLIT_COCKPIT_EXPAND_HUD_GAP
+}
+
 /** Cockpit-only tools that do not have dedicated primary entries on the persistent wide rail. */
 internal val COCKPIT_ONLY_TOOLS: List<SplitCockpitPane> = listOf(
     SplitCockpitPane.SEARCH,
