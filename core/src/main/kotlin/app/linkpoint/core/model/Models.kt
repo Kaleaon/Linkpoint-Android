@@ -501,6 +501,7 @@ sealed interface SessionNoticeReason {
     data object RlvaInteractRestricted : SessionNoticeReason
     data object RlvaViewNoteRestricted : SessionNoticeReason
     data object RlvaViewScriptRestricted : SessionNoticeReason
+    data object RlvaSetGroupRestricted : SessionNoticeReason
     data object TemporaryAttachmentCannotBeDropped : SessionNoticeReason
     data class AttachmentLimitReached(val currentCount: Int, val maxCount: Int) : SessionNoticeReason
     data object TeleportTimedOut : SessionNoticeReason

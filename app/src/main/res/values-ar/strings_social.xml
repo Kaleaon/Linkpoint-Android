@@ -2056,6 +2056,7 @@
     <string name="social_rlva_desc_sendgesture">حظر الإيماءات</string>
     <string name="social_rlva_desc_sendim">حظر الرسائل الصادرة</string>
     <string name="social_rlva_desc_setenv">قفل البيئة</string>
+    <string name="social_rlva_desc_setgroup">قفل المجموعة النشطة</string>
     <string name="social_rlva_desc_setsphere">كرة الرؤية نشطة</string>
     <string name="social_rlva_desc_share">حظر المشاركة</string>
     <string name="social_rlva_desc_showhud">إخفاء عناصر HUD</string>
@@ -2091,6 +2092,7 @@
     <string name="social_rlva_flag_location_hidden">الموقع مخفي</string>
     <string name="social_rlva_flag_minimap_hidden">الخريطة المصغرة مخفية</string>
     <string name="social_rlva_flag_names_hidden">الأسماء مخفية</string>
+    <string name="social_rlva_flag_setgroup_locked">المجموعة مقفلة</string>
     <string name="social_rlva_flag_sit_locked">الجلوس مقفل</string>
     <string name="social_rlva_flag_sprint_locked">العدو مقفل</string>
     <string name="social_rlva_flag_tp_lures_blocked">طُعم الانتقال محظور</string>
@@ -2099,12 +2101,14 @@
     <string name="social_rlva_flag_viewscript_locked">النصوص البرمجية مقفلة</string>
     <string name="social_rlva_flag_vision_sphere">كرة الرؤية</string>
     <string name="social_rlva_flag_world_map_locked">خريطة العالم مقفلة</string>
+    <string name="social_rlva_group_locked_notice">المجموعة النشطة واللقب مقفلان بواسطة RLVa</string>
     <string name="social_rlva_guard_cam_max">الكاميرا ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">الكاميرا ≥ %1$s</string>
     <string name="social_rlva_guard_sit_max">الجلوس ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">اللمس ≤ %1$s</string>
     <string name="social_rlva_hub_title">مركز أمان RLVa</string>
     <string name="social_rlva_last_blocked_preview">آخر محظور: %1$s من %2$s</string>
+    <string name="social_rlva_leave_active_group_locked">مغادرة مجموعتك النشطة مقفلة بواسطة RLVa</string>
     <string name="social_rlva_log_clear">مسح السجل</string>
     <string name="social_rlva_log_empty">لم يتم تسجيل أي أوامر RLVa في هذه الجلسة بعد.</string>
     <string name="social_rlva_log_owner_trusted">المالك موثوق</string>

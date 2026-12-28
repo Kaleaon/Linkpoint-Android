@@ -25,6 +25,7 @@ import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.NavigationLayoutPreset
 import app.linkpoint.viewer.data.NavigationLayoutSettings
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -70,6 +71,7 @@ class GroupsPrimaryNavDestinationComposeRobolectricTest {
         selected: NavDestination,
         onSelect: (NavDestination) -> Unit,
         compactItems: List<NavDestination> = NavDestination.COMPACT_ITEMS,
+        navLayout: NavigationLayoutProjection = NavigationLayoutProjection(compactItems = compactItems),
         badges: Map<NavDestination, Int> = emptyMap(),
     ): ShellChromeState = ShellChromeState(
         title = "Groups",
@@ -86,6 +88,7 @@ class GroupsPrimaryNavDestinationComposeRobolectricTest {
         selectedDestination = selected,
         onSelectDestination = onSelect,
         compactItems = compactItems,
+        navLayout = navLayout,
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
     )
@@ -120,7 +123,8 @@ class GroupsPrimaryNavDestinationComposeRobolectricTest {
                 activeWorldToolName = null,
             ),
         )
-        assertEquals(NavDestination.ALL_ITEMS.toSet(), LCARS_DESTINATION_CODES.keys)
+        assertEquals(NavDestination.entries.toSet(), LCARS_DESTINATION_CODES.keys)
+        assertTrue(LCARS_DESTINATION_CODES.keys.containsAll(NavDestination.ALL_ITEMS))
         assertTrue(LCARS_DESTINATION_CODES.getValue(NavDestination.GROUPS).isNotBlank())
     }
 
@@ -238,6 +242,7 @@ class GroupsPrimaryNavDestinationComposeRobolectricTest {
     fun stargateAndLcarsWideRailsRenderGroupsDestination() {
         var selected by mutableStateOf(NavDestination.GROUPS)
         val badges = mapOf(NavDestination.GROUPS to 3)
+        val socialLayout = NavigationLayoutPreset.SOCIAL.toSettings().toProjection()
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("stargate"), layout = LayoutPacks.byKey("stargate")) {
@@ -246,6 +251,7 @@ class GroupsPrimaryNavDestinationComposeRobolectricTest {
                         isWide = true,
                         selected = selected,
                         onSelect = { selected = it },
+                        navLayout = socialLayout,
                         badges = badges,
                     ),
                     content = { Text("groups_body", modifier = Modifier.testTag("stargate_groups_body")) },
@@ -261,6 +267,7 @@ class GroupsPrimaryNavDestinationComposeRobolectricTest {
     @Config(qualifiers = "w1280dp-h800dp-land")
     fun lcarsWideRailRendersGroupsCodeWithoutIndexErrors() {
         var selected by mutableStateOf(NavDestination.GROUPS)
+        val socialLayout = NavigationLayoutPreset.SOCIAL.toSettings().toProjection()
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("lcars"), layout = LayoutPacks.byKey("lcars")) {
@@ -270,6 +277,7 @@ class GroupsPrimaryNavDestinationComposeRobolectricTest {
                         isWide = true,
                         selected = selected,
                         onSelect = { selected = it },
+                        navLayout = socialLayout,
                         badges = mapOf(NavDestination.GROUPS to 2),
                     ),
                     content = { Text("lcars_groups_body", modifier = Modifier.testTag("lcars_groups_body")) },

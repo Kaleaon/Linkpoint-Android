@@ -454,6 +454,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">RLVa 제한으로 %1$s의 잠긴 부착물을 교체할 수 없습니다.</string>
     <string name="core_notice_rlva_replace_point_restricted">%1$s의 부착물 교체가 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_rez_restricted">오브젝트 레즈가 RLVa 제한으로 차단되었습니다.</string>
+    <string name="core_notice_rlva_setgroup_restricted">활성 그룹이나 칭호 변경이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_shape_restricted">체형 편집이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_share_restricted">인벤토리 공유가 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">앉기에 너무 멉니다 (RLVa 제한: %1$s).</string>
