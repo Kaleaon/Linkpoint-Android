@@ -46,6 +46,7 @@ import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -174,6 +175,7 @@ internal fun NotecardReaderBottomSheet(
     onPreviewTexture: ((NotecardEmbeddedItem) -> Unit)? = null,
     onPreviewSound: ((NotecardEmbeddedItem) -> Unit)? = null,
     onOpenNotecard: ((NotecardEmbeddedItem) -> Unit)? = null,
+    translationController: ChatTranslationController? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -385,13 +387,25 @@ internal fun NotecardReaderBottomSheet(
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
-                            SelectionContainer {
-                                Text(
-                                    text = displayBody.ifEmpty { stringResource(R.string.notecard_empty_body) },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (displayBody.isEmpty()) cs.onSurfaceVariant else cs.onSurface,
-                                    modifier = Modifier.testTag("notecard_reader_body_text"),
+                            if (displayBody.isNotEmpty() && translationController != null) {
+                                TranslatableTextBlock(
+                                    contentKey = "notecard:$notecardKey",
+                                    rawText = displayBody,
+                                    controller = translationController,
+                                    textStyle = MaterialTheme.typography.bodyMedium,
+                                    textColor = cs.onSurface,
+                                    textModifier = Modifier.testTag("notecard_reader_body_text"),
+                                    selectable = true,
                                 )
+                            } else {
+                                SelectionContainer {
+                                    Text(
+                                        text = displayBody.ifEmpty { stringResource(R.string.notecard_empty_body) },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (displayBody.isEmpty()) cs.onSurfaceVariant else cs.onSurface,
+                                        modifier = Modifier.testTag("notecard_reader_body_text"),
+                                    )
+                                }
                             }
 
                             if (embeddedItems.isNotEmpty()) {
