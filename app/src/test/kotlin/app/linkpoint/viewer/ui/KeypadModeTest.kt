@@ -247,24 +247,42 @@ class KeypadModeTest {
             disabled,
             softKeySlotColor(disabledAction, fg, disabled),
         )
+        val optOutAction = SoftKeyAction("Send", allowDuringTextInput = false) {}
+        assertEquals(
+            "Opt-out soft-key slot must use full foreground when text input is unfocused",
+            fg,
+            softKeySlotColor(optOutAction, fg, disabled, textInputFocused = false),
+        )
+        assertEquals(
+            "Opt-out soft-key slot must dim to disabled color while text input holds focus",
+            disabled,
+            softKeySlotColor(optOutAction, fg, disabled, textInputFocused = true),
+        )
+        assertEquals(
+            "Allowed soft-key slot must remain full foreground while text input holds focus",
+            fg,
+            softKeySlotColor(enabledAction, fg, disabled, textInputFocused = true),
+        )
     }
 
     @Test
-    fun shouldInterceptSoftKeyEventGuardsTextFieldsAndKeyRebindCapture() {
+    fun shouldInterceptSoftKeyEventGuardsImeRebindCaptureAndOptOut() {
         assertTrue(
             shouldInterceptSoftKeyEvent(
                 keyCode = KeyEvent.KEYCODE_SOFT_LEFT,
                 textInputFocused = false,
                 rebindCaptureActive = false,
                 isTextEditorFocused = false,
+                isImeVisible = false,
             ),
         )
         assertTrue(
             shouldInterceptSoftKeyEvent(
                 keyCode = KeyEvent.KEYCODE_SOFT_RIGHT,
-                textInputFocused = false,
+                textInputFocused = true,
                 rebindCaptureActive = false,
                 isTextEditorFocused = false,
+                isImeVisible = false,
             ),
         )
         assertTrue(
@@ -272,33 +290,63 @@ class KeypadModeTest {
                 keyCode = KeyEvent.KEYCODE_MENU,
                 textInputFocused = false,
                 rebindCaptureActive = false,
-                isTextEditorFocused = false,
+                isTextEditorFocused = true,
+                isImeVisible = false,
             ),
         )
-        // Non-soft-key codes are never intercepted
-        assertFalse(
-            shouldInterceptSoftKeyEvent(
-                keyCode = KeyEvent.KEYCODE_DPAD_CENTER,
-                textInputFocused = false,
-                rebindCaptureActive = false,
-                isTextEditorFocused = false,
-            ),
-        )
-        // Active text field, rebind capture, or Android text editor view block interception
-        assertFalse(
-            shouldInterceptSoftKeyEvent(
-                keyCode = KeyEvent.KEYCODE_SOFT_LEFT,
-                textInputFocused = true,
-                rebindCaptureActive = false,
-                isTextEditorFocused = false,
-            ),
-        )
+        // Non-soft-key codes (D-pad, printable, digits, Backspace, Enter) are never intercepted
+        listOf(
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_A,
+            KeyEvent.KEYCODE_5,
+            KeyEvent.KEYCODE_DEL,
+            KeyEvent.KEYCODE_ENTER,
+        ).forEach { nonSoftKey ->
+            assertFalse(
+                shouldInterceptSoftKeyEvent(
+                    keyCode = nonSoftKey,
+                    textInputFocused = false,
+                    rebindCaptureActive = false,
+                    isTextEditorFocused = false,
+                    isImeVisible = false,
+                ),
+            )
+        }
+        // Visible IME blocks all soft-key interception while a text field holds focus
+        listOf(
+            KeyEvent.KEYCODE_SOFT_LEFT,
+            KeyEvent.KEYCODE_SOFT_RIGHT,
+            KeyEvent.KEYCODE_MENU,
+        ).forEach { softKey ->
+            assertFalse(
+                shouldInterceptSoftKeyEvent(
+                    keyCode = softKey,
+                    textInputFocused = true,
+                    rebindCaptureActive = false,
+                    isTextEditorFocused = true,
+                    isImeVisible = true,
+                ),
+            )
+        }
+        // Key-rebind capture blocks interception unconditionally
         assertFalse(
             shouldInterceptSoftKeyEvent(
                 keyCode = KeyEvent.KEYCODE_SOFT_RIGHT,
                 textInputFocused = false,
                 rebindCaptureActive = true,
                 isTextEditorFocused = false,
+                isImeVisible = false,
+            ),
+        )
+        // Per-action opt-out blocks interception while text input or editor holds focus
+        assertFalse(
+            shouldInterceptSoftKeyEvent(
+                keyCode = KeyEvent.KEYCODE_SOFT_LEFT,
+                textInputFocused = true,
+                rebindCaptureActive = false,
+                isTextEditorFocused = false,
+                isImeVisible = false,
+                allowDuringTextInput = false,
             ),
         )
         assertFalse(
@@ -307,6 +355,8 @@ class KeypadModeTest {
                 textInputFocused = false,
                 rebindCaptureActive = false,
                 isTextEditorFocused = true,
+                isImeVisible = false,
+                allowDuringTextInput = false,
             ),
         )
     }
@@ -561,47 +611,89 @@ class KeypadModeTest {
     }
 
     @Test
-    fun softKeyHostBlocksDispatchWhileTextInputOrTextEditorFocused() {
+    fun softKeyHostDispatchesDuringTextFocusWithoutImeAndBlocksWhenImeVisibleOrOptedOut() {
         val host = SoftKeyHost()
+        var leftInvoked = 0
         var rightInvoked = 0
         host.pushOrUpdate(
             SoftKeyEntry(
                 id = "modal",
-                right = SoftKeyAction("Close") { rightInvoked++ },
+                left = SoftKeyAction("Options", allowDuringTextInput = true) { leftInvoked++ },
+                right = SoftKeyAction("Close", allowDuringTextInput = true) { rightInvoked++ },
             ),
         )
 
         host.acquireTextInputFocus()
-        assertTrue(host.isTextInputFocused)
-        assertFalse(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
-        assertEquals(0, rightInvoked)
+        assertTrue(host.isTextInputFocused.value)
 
-        // Nested focus handoff keeps blocking until all holders release.
-        host.acquireTextInputFocus()
-        host.releaseTextInputFocus()
-        assertTrue(host.isTextInputFocused)
-        assertFalse(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        // When IME is hidden and allowDuringTextInput is true, all hardware soft keys dispatch.
+        assertTrue(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertTrue(host.dispatchKeyEvent(KeyEvent.KEYCODE_MENU, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertTrue(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertEquals(2, leftInvoked)
+        assertEquals(1, rightInvoked)
 
-        host.releaseTextInputFocus()
-        assertFalse(host.isTextInputFocused)
-
-        // Focused-editor fallback blocks dispatch even without explicit text-input focus tracking.
-        assertFalse(
+        // Android text editor focus also dispatches when IME is hidden and allowDuringTextInput is true.
+        assertTrue(
             host.dispatchKeyEvent(
                 keyCode = KeyEvent.KEYCODE_SOFT_RIGHT,
                 action = KeyEvent.ACTION_DOWN,
                 isTextEditorFocused = true,
+                isImeVisible = false,
             ),
         )
-        assertEquals(0, rightInvoked)
+        assertEquals(2, rightInvoked)
 
-        // Once unfocused, dispatch succeeds normally.
-        assertTrue(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
-        assertEquals(1, rightInvoked)
+        // When software IME is visible, all soft-key codes are blocked.
+        assertFalse(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN, isImeVisible = true))
+        assertFalse(host.dispatchKeyEvent(KeyEvent.KEYCODE_MENU, KeyEvent.ACTION_DOWN, isImeVisible = true))
+        assertFalse(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN, isImeVisible = true))
+        assertEquals(2, leftInvoked)
+        assertEquals(2, rightInvoked)
+
+        // Updating allowDuringTextInput to false republishes visible state and blocks dispatch during text focus.
+        val beforeOptOut = host.activeEntry.value
+        host.pushOrUpdate(
+            SoftKeyEntry(
+                id = "modal",
+                left = SoftKeyAction("Options", allowDuringTextInput = false) { leftInvoked++ },
+                right = SoftKeyAction("Close", allowDuringTextInput = true) { rightInvoked++ },
+            ),
+        )
+        assertTrue(host.activeEntry.value !== beforeOptOut)
+        assertFalse(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertFalse(host.dispatchKeyEvent(KeyEvent.KEYCODE_MENU, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertTrue(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertEquals(2, leftInvoked)
+        assertEquals(3, rightInvoked)
+
+        // Nested focus handoff keeps isTextInputFocused true until all holders release.
+        host.acquireTextInputFocus()
+        host.releaseTextInputFocus()
+        assertTrue(host.isTextInputFocused.value)
+        assertFalse(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN, isImeVisible = false))
+
+        host.releaseTextInputFocus()
+        assertFalse(host.isTextInputFocused.value)
+
+        // Focused-editor fallback still blocks opted-out actions even without Compose focus tracking.
+        assertFalse(
+            host.dispatchKeyEvent(
+                keyCode = KeyEvent.KEYCODE_SOFT_LEFT,
+                action = KeyEvent.ACTION_DOWN,
+                isTextEditorFocused = true,
+                isImeVisible = false,
+            ),
+        )
+        assertEquals(2, leftInvoked)
+
+        // Once unfocused, opted-out action dispatches normally.
+        assertTrue(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertEquals(3, leftInvoked)
     }
 
     @Test
-    fun softKeyHostIgnoreTextInputLockBypassesTextInputLocksWhileRespectingRebindCaptureAndEditorFocus() {
+    fun softKeyHostIgnoreTextInputLockBypassesTextInputLocksWhileRespectingRebindCaptureImeAndEditorFocus() {
         var captureActive = false
         var externalTextFocused = false
         var rightInvoked = 0
@@ -612,14 +704,14 @@ class KeypadModeTest {
         host.pushOrUpdate(
             SoftKeyEntry(
                 id = "popup",
-                right = SoftKeyAction("Close") { rightInvoked++ },
+                right = SoftKeyAction("Close", allowDuringTextInput = false) { rightInvoked++ },
             ),
         )
 
         host.acquireTextInputFocus()
         externalTextFocused = true
 
-        // Default dispatch remains blocked by both host and external text-input locks.
+        // Opted-out action remains blocked by both host and external text-input locks by default.
         assertFalse(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
         assertEquals(0, rightInvoked)
 
@@ -633,7 +725,7 @@ class KeypadModeTest {
         )
         assertEquals(1, rightInvoked)
 
-        // Active text editor inside the popup window still blocks soft-key dispatch.
+        // Active text editor inside the popup window still blocks opted-out soft-key dispatch.
         assertFalse(
             host.dispatchKeyEvent(
                 keyCode = KeyEvent.KEYCODE_SOFT_RIGHT,
@@ -644,13 +736,31 @@ class KeypadModeTest {
         )
         assertEquals(1, rightInvoked)
 
-        // Key-rebind capture remains an unconditional block even with ignoreTextInputLock = true.
+        // Visible IME blocks dispatch even with ignoreTextInputLock = true and allowDuringTextInput = true.
+        host.pushOrUpdate(
+            SoftKeyEntry(
+                id = "popup",
+                right = SoftKeyAction("Close", allowDuringTextInput = true) { rightInvoked++ },
+            ),
+        )
+        assertFalse(
+            host.dispatchKeyEvent(
+                keyCode = KeyEvent.KEYCODE_SOFT_RIGHT,
+                action = KeyEvent.ACTION_DOWN,
+                ignoreTextInputLock = true,
+                isImeVisible = true,
+            ),
+        )
+        assertEquals(1, rightInvoked)
+
+        // Key-rebind capture remains an unconditional block regardless of ignoreTextInputLock, IME, or allowDuringTextInput.
         captureActive = true
         assertFalse(
             host.dispatchKeyEvent(
                 keyCode = KeyEvent.KEYCODE_SOFT_RIGHT,
                 action = KeyEvent.ACTION_DOWN,
                 ignoreTextInputLock = true,
+                isImeVisible = false,
             ),
         )
         assertEquals(1, rightInvoked)

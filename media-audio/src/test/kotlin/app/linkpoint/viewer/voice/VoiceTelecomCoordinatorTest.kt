@@ -278,7 +278,12 @@ class VoiceTelecomCoordinatorTest {
 
         assertEquals(1, bridge.requests.size)
         assertEquals(CallAttributesCompat.DIRECTION_INCOMING, bridge.requests.single().direction)
-        assertEquals("Alice Resident", bridge.requests.single().displayName)
+        assertEquals("Voice call", bridge.requests.single().displayName)
+        val externalAddress = bridge.requests.single().addressUri
+        assertFalse(externalAddress.contains(incoming.callId))
+        assertFalse(externalAddress.contains(incoming.sessionId.toString()))
+        assertTrue(externalAddress.matches(Regex("sip:[0-9a-f-]{36}@linkpoint[.]app")))
+        assertEquals("Alice Resident", coordinator.activeCallDisplayName.value)
         assertEquals(listOf(true), ownership)
 
         // Headset / Android Auto answers the incoming call.
@@ -335,19 +340,23 @@ class VoiceTelecomCoordinatorTest {
         )
         assertTrue(coordinator.registerAppOnStartup())
 
+        val groupId = UUID.randomUUID()
         val incoming = IncomingVoiceCall(
-            callId = "call-group-2",
-            sessionId = UUID.randomUUID(),
+            callId = groupId.toString(),
+            sessionId = groupId,
             sessionName = "Builders Guild",
             isGroupCall = true,
         )
         coordinator.registerIncomingCall(incoming)
         advanceUntilIdle()
 
+        // The OS must not learn the actual group UUID from its call address.
+        assertFalse(bridge.requests.single().addressUri.contains(groupId.toString()))
+        assertTrue(bridge.requests.single().addressUri.matches(Regex("sip:[0-9a-f-]{36}@linkpoint[.]app")))
         bridge.lastOnDisconnect?.invoke(DisconnectCause.REJECTED)
         advanceUntilIdle()
 
-        assertEquals(listOf("call-group-2"), rejected)
+        assertEquals(listOf(groupId.toString()), rejected)
         assertEquals(0, hangUps)
         assertFalse(coordinator.hasActiveTelecomCall.value)
     }
@@ -1559,7 +1568,7 @@ class VoiceTelecomCoordinatorTest {
         advanceUntilIdle()
 
         assertEquals(1, bridge.requests.size)
-        assertEquals("Voz espacial · Alpha Island", bridge.requests.single().displayName)
+        assertEquals("Voz espacial", bridge.requests.single().displayName)
         assertEquals("Voz espacial · Alpha Island", coordinator.activeCallDisplayName.value)
 
         currentStrings = VoiceTelecomStrings(
@@ -2095,6 +2104,7 @@ class VoiceTelecomCoordinatorTest {
         advanceUntilIdle()
         assertEquals(1, bridge.requests.size)
         assertEquals("Spatial Voice · Alpha Island", coordinator.activeCallDisplayName.value)
+        assertEquals("Spatial Voice", bridge.requests.single().displayName)
 
         // Toggling Privacy Shield ON mid-call must redact displayName without disconnecting or re-registering.
         policy = NotificationPrivacyPolicy(hideNames = true, hideLocation = true)
@@ -2105,6 +2115,7 @@ class VoiceTelecomCoordinatorTest {
         assertTrue(bridge.handles.single().disconnectCauses.isEmpty())
         assertTrue(coordinator.hasActiveTelecomCall.value)
         assertEquals("Spatial Voice", coordinator.activeCallDisplayName.value)
+        assertEquals("Spatial Voice", bridge.requests.single().displayName)
 
         // Toggling Privacy Shield OFF mid-call restores displayName without interrupting the active call.
         policy = NotificationPrivacyPolicy.UNRESTRICTED
@@ -2115,6 +2126,7 @@ class VoiceTelecomCoordinatorTest {
         assertTrue(bridge.handles.single().disconnectCauses.isEmpty())
         assertTrue(coordinator.hasActiveTelecomCall.value)
         assertEquals("Spatial Voice · Alpha Island", coordinator.activeCallDisplayName.value)
+        assertEquals("Spatial Voice", bridge.requests.single().displayName)
 
         coordinator.close()
         advanceUntilIdle()

@@ -1,6 +1,8 @@
 // Second Life prim, mesh, and GPU-skinned avatar faces, EXTENDED LIT MASKED
 // (Filament metallic-roughness with KHR_materials_clearcoat, KHR_materials_sheen,
 // and KHR_materials_anisotropy texture maps within the 9-sampler FL1 ceiling).
+//!define PBR_PROJECTOR_NO_GOBO_MAP
+//!define PBR_PROJECTOR_NO_SHADOW_MAP
 material {
     name : prim_lit_ext_mask,
     shadingModel : lit,
@@ -8,6 +10,7 @@ material {
     blending : masked,
     maskThreshold : 0.5,
     alphaToCoverage : true,
+    instanced : true,
     doubleSided : false,
     postLightingBlending : transparent,
     specularAntiAliasing : true,
@@ -25,6 +28,7 @@ material {
 fragment {
 //!include pbr_lit_helpers.glsl
 //!include pbr_water_fog_helpers.glsl
+//!include pbr_projector_helper.glsl
 
     void material(inout MaterialInputs material) {
 //!include pbr_lit_ext_base_sample.glsl
