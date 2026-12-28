@@ -324,15 +324,23 @@ internal fun ShellBodyWithOverlayInsets(
     val remainingNonWorldOverlayInsets = remember(nonWorldEndPadding, nonWorldBottomPadding) {
         PaddingValues(end = nonWorldEndPadding, bottom = nonWorldBottomPadding)
     }
+    var nonWorldLeadingOffsetDp by remember { mutableStateOf<Dp?>(null) }
+    val nonWorldBookMaxWidthDp = rememberSubViewBarBookMaxWidthDp(
+        useStartRail = LocalShellCompactHeightPolicy.current.useStartRail,
+        leadingOffsetDp = nonWorldLeadingOffsetDp,
+    )
     Column(
         Modifier
             .fillMaxSize()
-            .padding(start = nonWorldStartPadding, top = nonWorldTopPadding),
+            .padding(start = nonWorldStartPadding, top = nonWorldTopPadding)
+            .trackLeadingWindowOffset { if (nonWorldLeadingOffsetDp != it) nonWorldLeadingOffsetDp = it },
     ) {
         if (showParcelAudioBar) {
+            val audioBarModifier = (nonWorldBookMaxWidthDp?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                .fillMaxWidth()
             ParcelAudioBar(
                 host = host,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = audioBarModifier,
             )
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -403,9 +411,14 @@ internal fun RootDestinationBody(
                         splitMode == SplitCockpitMode.PORTRAIT_STACKED
                     val density = LocalDensity.current
                     val menuItemVerticalPadding = LocalLinkpointDensity.current.menuItemVerticalPadding
+                    val textButtonHorizontalPadding = LocalLinkpointDensity.current.textButtonHorizontalPadding
                     var measuredExpandChipHeightPx by remember { mutableIntStateOf(0) }
+                    var measuredExpandChipWidthPx by remember { mutableIntStateOf(0) }
                     if (!showCollapsedSplitExpand || !isVerticalSplit) {
                         measuredExpandChipHeightPx = 0
+                    }
+                    if (!showCollapsedSplitExpand || isVerticalSplit) {
+                        measuredExpandChipWidthPx = 0
                     }
                     val collapsedVerticalExpandClearance = resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
                         isZen = isZen,
@@ -415,9 +428,18 @@ internal fun RootDestinationBody(
                         menuItemVerticalPadding = menuItemVerticalPadding,
                         measuredExpandChipHeight = with(density) { measuredExpandChipHeightPx.toDp() },
                     )
+                    val collapsedHorizontalExpandClearance = resolveCollapsedHorizontalSplitExpandHudEndClearanceDp(
+                        isZen = isZen,
+                        canSplit = canSplit,
+                        splitCockpitEnabled = splitCockpitEnabled,
+                        splitMode = splitMode,
+                        textButtonHorizontalPadding = textButtonHorizontalPadding,
+                        measuredExpandChipWidth = with(density) { measuredExpandChipWidthPx.toDp() },
+                    )
                     if (mountWorldViewport) {
                         CompositionLocalProvider(
                             LocalWorldHudExtraBottomClearance provides collapsedVerticalExpandClearance,
+                            LocalWorldHudExtraEndClearance provides collapsedHorizontalExpandClearance,
                         ) {
                             worldViewport(true, isZen, toggleZen) { onSelectDestination(NavDestination.CHAT) }
                         }
@@ -473,6 +495,8 @@ internal fun RootDestinationBody(
                             .onSizeChanged { size ->
                                 if (isVerticalSplit && measuredExpandChipHeightPx != size.height) {
                                     measuredExpandChipHeightPx = size.height
+                                } else if (!isVerticalSplit && measuredExpandChipWidthPx != size.width) {
+                                    measuredExpandChipWidthPx = size.width
                                 }
                             }
                             .testTag("split_cockpit_expand")

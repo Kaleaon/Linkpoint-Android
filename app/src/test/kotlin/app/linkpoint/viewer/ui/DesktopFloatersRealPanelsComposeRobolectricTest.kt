@@ -511,6 +511,161 @@ class DesktopFloatersRealPanelsComposeRobolectricTest {
         }
     }
 
+    @Test
+    fun settingsFloaterDeepLinkResetsSingleLevelNestedAndMinimizedSubscreensAcrossChromePacks() {
+        val viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
+        var activePackKey by mutableStateOf(CHROME_PACK_KEYS.first())
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                key(activePackKey) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("ink"),
+                        layout = LayoutPacks.byKey(activePackKey),
+                    ) {
+                        DesktopFloatersHost(
+                            host = host,
+                            mountWorldViewport = true,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("real_panels_world_viewport"))
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        fun openSettingsFloater(packKey: String) {
+            val settingsState = requireNotNull(host.layoutState.value.panels["settings"])
+            val resolvedRect = resolveDesktopFloaterRect(
+                panelId = "settings",
+                panelState = settingsState.copy(floatRectDp = null),
+                viewport = viewport,
+                packKey = packKey,
+            )
+            composeRule.runOnIdle {
+                host.floatLayoutPanel("settings", resolvedRect)
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_floater_settings").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_screen_root").assertIsDisplayed()
+        }
+
+        fun clickSettingsButton(panelKey: String, buttonTag: String) {
+            composeRule.runOnIdle {
+                host.openSettingsTargetKey.value = panelKey
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_prefs_section", useUnmergedTree = true)
+                .performScrollToNode(hasTestTag(buttonTag))
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(buttonTag, useUnmergedTree = true)
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+        }
+
+        fun clickDeveloperButton(buttonTag: String) {
+            composeRule.onNode(
+                hasScrollAction() and hasAnyAncestor(hasTestTag("desktop_settings_subscreen_developer_settings")),
+                useUnmergedTree = true,
+            ).performScrollToNode(hasTestTag(buttonTag))
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(buttonTag, useUnmergedTree = true)
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+        }
+
+        for (packKey in CHROME_PACK_KEYS) {
+            if (activePackKey != packKey) {
+                composeRule.runOnIdle {
+                    activePackKey = packKey
+                }
+                composeRule.waitForIdle()
+            }
+
+            openSettingsFloater(packKey)
+
+            // Deep linking while on a single-level subscreen must reset to root, display the target section, and clear the key.
+            clickSettingsButton(SETTINGS_CONTROLS_PANEL_KEY, "settings_open_controls")
+            val _ = composeRule.onNodeWithTag("desktop_settings_subscreen_controls", useUnmergedTree = true).assertIsDisplayed()
+            composeRule.runOnIdle {
+                host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("settings_screen_root", useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onNodeWithTag("desktop_settings_subscreen_header", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_settings_subscreen_controls", useUnmergedTree = true).assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag(SETTINGS_MATURITY_PANEL_KEY, useUnmergedTree = true).assertIsDisplayed()
+            assertNull(
+                "[$packKey] Single-level subscreen deep link must clear host.openSettingsTargetKey after root SettingsScreen consumes it",
+                host.openSettingsTargetKey.value,
+            )
+
+            // Deep linking from a nested multi-level subscreen (DEVELOPER_SETTINGS -> DEBUG_SETTINGS) must pop the entire stack in one step.
+            clickSettingsButton(SETTINGS_DIAGNOSTICS_PANEL_KEY, "settings_open_developer_settings")
+            val _ = composeRule.onNodeWithTag("desktop_settings_subscreen_developer_settings", useUnmergedTree = true)
+                .assertIsDisplayed()
+            clickDeveloperButton("dev_settings_open_debug_settings_button")
+            val _ = composeRule.onNodeWithTag("desktop_settings_subscreen_debug_settings", useUnmergedTree = true)
+                .assertIsDisplayed()
+            composeRule.runOnIdle {
+                host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("settings_screen_root", useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onNodeWithTag("desktop_settings_subscreen_header", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_settings_subscreen_debug_settings", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_settings_subscreen_developer_settings", useUnmergedTree = true).assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag(SETTINGS_MATURITY_PANEL_KEY, useUnmergedTree = true).assertIsDisplayed()
+            assertNull(
+                "[$packKey] Nested subscreen deep link must clear host.openSettingsTargetKey after root SettingsScreen consumes it",
+                host.openSettingsTargetKey.value,
+            )
+
+            // Minimizing while on a subscreen preserves it when restored without a deep link, and resets to root when restored with a deep link.
+            clickSettingsButton(SETTINGS_DIAGNOSTICS_PANEL_KEY, "settings_open_developer_settings")
+            val _ = composeRule.onNodeWithTag("desktop_settings_subscreen_developer_settings", useUnmergedTree = true)
+                .assertIsDisplayed()
+            composeRule.runOnIdle {
+                host.minimiseLayoutPanel("settings")
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
+                host.unminimiseLayoutPanel("settings")
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_settings_subscreen_developer_settings", useUnmergedTree = true)
+                .assertIsDisplayed()
+
+            composeRule.runOnIdle {
+                host.minimiseLayoutPanel("settings")
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
+                host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
+                host.floatLayoutPanel("settings")
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("settings_screen_root", useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onNodeWithTag("desktop_settings_subscreen_header", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_settings_subscreen_developer_settings", useUnmergedTree = true).assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag(SETTINGS_MATURITY_PANEL_KEY, useUnmergedTree = true).assertIsDisplayed()
+            assertNull(
+                "[$packKey] Restoring a minimized settings floater with a deep link must clear host.openSettingsTargetKey",
+                host.openSettingsTargetKey.value,
+            )
+
+            composeRule.runOnIdle {
+                host.closeLayoutPanel("settings")
+            }
+            composeRule.waitForIdle()
+        }
+    }
+
     @Suppress("UNCHECKED_CAST")
     @Test
     fun mapFloaterMaturityRecoveryFloatsSettingsWithMaturityTargetAndClearsMoreRequest() {

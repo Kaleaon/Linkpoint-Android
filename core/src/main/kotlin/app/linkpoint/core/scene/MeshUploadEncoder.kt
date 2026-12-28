@@ -20,100 +20,6 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-/** Level-of-detail tier in a Second Life / OpenSim `LLMesh` package. */
-enum class MeshLodTier {
-    HIGH,
-    MEDIUM,
-    LOW,
-    LOWEST,
-}
-
-/** Source rule for generating or supplying geometry for a single [MeshLodTier]. */
-enum class MeshLodSourceMode {
-    AUTO_GENERATE,
-    USE_LOD_ABOVE,
-    LOAD_FROM_FILE,
-}
-
-/** Per-LOD configuration for [MeshUploadOptions]. */
-data class MeshLodLevelOption(
-    val mode: MeshLodSourceMode = MeshLodSourceMode.AUTO_GENERATE,
-    val triangleLimit: Int? = null,
-    val targetRatio: Float = 1.0f,
-    val customModel: MeshUploadEncoder.ParsedModel? = null,
-    val customFileName: String? = null,
-)
-
-/** Geometry source used to build the physics shape for an uploaded mesh. */
-enum class MeshPhysicsSource {
-    HIGH,
-    MEDIUM,
-    LOW,
-    LOWEST,
-    CUSTOM_FILE,
-}
-
-/** Physics representation encoded into the `LLMesh` archive and `asset_resources`. */
-enum class MeshPhysicsShapeMode {
-    CONVEX_HULL,
-    TRIANGLE_MESH,
-}
-
-/** Analyze/Simplify decomposition preset used when [MeshPhysicsShapeMode.CONVEX_HULL] is selected. */
-enum class MeshPhysicsDecompositionMode {
-    SINGLE_HULL,
-    BOUNDING_BOX,
-    MULTI_HULL,
-}
-
-/**
- * Creator-configurable LOD, physics, scale, texture, and rigging options for 3D mesh uploads.
- * Defaults preserve the legacy auto-decimation (`0.50` / `0.50` / `0.40`) and single convex hull
- * behavior so callers omitting [MeshUploadOptions] remain backward compatible.
- */
-data class MeshUploadOptions(
-    val highLod: MeshLodLevelOption = MeshLodLevelOption(
-        mode = MeshLodSourceMode.AUTO_GENERATE,
-        targetRatio = 1.0f,
-    ),
-    val mediumLod: MeshLodLevelOption = MeshLodLevelOption(
-        mode = MeshLodSourceMode.AUTO_GENERATE,
-        targetRatio = 0.50f,
-    ),
-    val lowLod: MeshLodLevelOption = MeshLodLevelOption(
-        mode = MeshLodSourceMode.AUTO_GENERATE,
-        targetRatio = 0.50f,
-    ),
-    val lowestLod: MeshLodLevelOption = MeshLodLevelOption(
-        mode = MeshLodSourceMode.AUTO_GENERATE,
-        targetRatio = 0.40f,
-    ),
-    val physicsSource: MeshPhysicsSource = MeshPhysicsSource.HIGH,
-    val physicsShapeMode: MeshPhysicsShapeMode = MeshPhysicsShapeMode.CONVEX_HULL,
-    val physicsDecompositionMode: MeshPhysicsDecompositionMode = MeshPhysicsDecompositionMode.SINGLE_HULL,
-    val customPhysicsModel: MeshUploadEncoder.ParsedModel? = null,
-    val customPhysicsFileName: String? = null,
-    val scaleMultiplier: Float = 1.0f,
-    val includeTextures: Boolean = false,
-    val includeSkinWeights: Boolean = false,
-    val includeJointPositions: Boolean = false,
-    val skin: LlMesh.MeshSkin? = null,
-) {
-    fun lodOption(tier: MeshLodTier): MeshLodLevelOption = when (tier) {
-        MeshLodTier.HIGH -> highLod
-        MeshLodTier.MEDIUM -> mediumLod
-        MeshLodTier.LOW -> lowLod
-        MeshLodTier.LOWEST -> lowestLod
-    }
-
-    fun withLodOption(tier: MeshLodTier, option: MeshLodLevelOption): MeshUploadOptions = when (tier) {
-        MeshLodTier.HIGH -> copy(highLod = option)
-        MeshLodTier.MEDIUM -> copy(mediumLod = option)
-        MeshLodTier.LOW -> copy(lowLod = option)
-        MeshLodTier.LOWEST -> copy(lowestLod = option)
-    }
-}
-
 /**
  * Parses Collada (`.dae`) and binary glTF 2.0 (`.glb`) 3D models into submeshes and encodes them
  * into the Second Life / OpenSim `LLMesh` binary format so they can be uploaded to inventory
@@ -149,6 +55,8 @@ object MeshUploadEncoder {
         val materialKey: String = "",
         val diffuseColor: FloatArray = floatArrayOf(1f, 1f, 1f, 1f),
         val textureIndex: Int = -1,
+        val skinJoints: IntArray? = null,
+        val skinWeights: FloatArray? = null,
     )
 
     /** Canonical material metadata for a single resolved `high_lod` face slot. */
@@ -593,9 +501,15 @@ object MeshUploadEncoder {
         val outNormals = FloatArray(totalVerts * 3)
         val outUvs = FloatArray(totalVerts * 2)
         val outIndices = IntArray(totalIndices)
-        val hasSkinning = group.any { it.skinJoints != null && it.skinWeights != null }
-        val outSkinJoints = if (hasSkinning) IntArray(totalVerts * 4) else null
-        val outSkinWeights = if (hasSkinning) FloatArray(totalVerts * 4) else null
+        // Canonical material grouping must retain the skin tuple for every merged vertex.
+        // Vertices with no valid source tuple use the encoder's existing joint-0 fallback.
+        val hasSkin = group.any {
+            val elements = it.positions.size / 3 * 4
+            it.skinJoints != null && it.skinWeights != null &&
+                it.skinJoints.size >= elements && it.skinWeights.size >= elements
+        }
+        val outSkinJoints = if (hasSkin) IntArray(totalVerts * 4) else null
+        val outSkinWeights = if (hasSkin) FloatArray(totalVerts * 4) else null
 
         var vertCursor = 0
         var idxCursor = 0
@@ -629,6 +543,15 @@ object MeshUploadEncoder {
                     }
                 }
             }
+            val srcJoints = sm.skinJoints
+            val srcWeights = sm.skinWeights
+            if (outSkinJoints != null && outSkinWeights != null &&
+                srcJoints != null && srcWeights != null &&
+                srcJoints.size >= vCount * 4 && srcWeights.size >= vCount * 4
+            ) {
+                srcJoints.copyInto(outSkinJoints, destinationOffset = vertCursor * 4, endIndex = vCount * 4)
+                srcWeights.copyInto(outSkinWeights, destinationOffset = vertCursor * 4, endIndex = vCount * 4)
+            }
             val alignedIdxCount = sm.indices.size - (sm.indices.size % 3)
             for (i in 0 until alignedIdxCount) {
                 outIndices[idxCursor++] = vertCursor + sm.indices[i].coerceIn(0, vCount - 1)
@@ -646,6 +569,8 @@ object MeshUploadEncoder {
             materialKey = matKey,
             diffuseColor = color,
             textureIndex = texIdx,
+            skinJoints = outSkinJoints,
+            skinWeights = outSkinWeights,
         )
     }
 
@@ -1384,6 +1309,21 @@ object MeshUploadEncoder {
             val materialKey = matInfo?.name ?: prim.materialSymbol
             val diffuseColor = matInfo?.baseColorFactor?.copyOf() ?: floatArrayOf(1f, 1f, 1f, 1f)
             val textureIndex = matInfo?.textureIndex ?: -1
+            val primSkin = prim.skin
+            if (parsedSkin == null && primSkin != null && primSkin.jointNames.isNotEmpty()) {
+                val mappedNames = primSkin.jointNames.map(::normalizeAvatarJointName)
+                parsedSkin = transformSkinToZUp(
+                    LlMesh.MeshSkin(
+                        jointNames = mappedNames,
+                        bindShape = primSkin.bindShapeMatrix,
+                        inverseBind = primSkin.inverseBindMatrices,
+                        altInverseBind = null,
+                        pelvisOffset = null,
+                    ),
+                    sourceUpAxis = upAxis,
+                    unitScale = unitScale,
+                )
+            }
             SubmeshInput(
                 name = prim.name,
                 positions = positions,

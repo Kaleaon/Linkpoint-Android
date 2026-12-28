@@ -1,6 +1,5 @@
 package app.linkpoint.buildlogic
 
-import java.io.File
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.testfixtures.ProjectBuilder
@@ -11,14 +10,73 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 
 class LintLimiterPluginTest {
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
     @Test
+    fun isLintTaskNameMatchesStandardAndVitalAnalysisAndReportTasks() {
+        val expectedMatches = listOf(
+            "lintAnalyze",
+            "lintAnalyzeDebug",
+            "lintAnalyzeRelease",
+            "lintReport",
+            "lintReportDebug",
+            "lintReportRelease",
+            "lintVitalAnalyze",
+            "lintVitalAnalyzeRelease",
+            "lintVitalReport",
+            "lintVitalReportRelease",
+        )
+        for (taskName in expectedMatches) {
+            assertTrue(
+                "Expected LintLimiterPlugin.isLintTaskName to match $taskName",
+                LintLimiterPlugin.isLintTaskName(taskName),
+            )
+        }
+    }
+
+    @Test
+    fun isLintTaskNameExcludesNonAnalysisAndLifecycleTasks() {
+        val expectedNonMatches = listOf(
+            "lint",
+            "lintDebug",
+            "lintRelease",
+            "lintVitalRelease",
+            "lintFixDebug",
+            "generateLintVitalReportModel",
+            "compileDebugKotlin",
+            "testDebugUnitTest",
+            "assembleRelease",
+        )
+        for (taskName in expectedNonMatches) {
+            assertFalse(
+                "Expected LintLimiterPlugin.isLintTaskName not to match $taskName",
+                LintLimiterPlugin.isLintTaskName(taskName),
+            )
+        }
+    }
+
+    @Test
+    fun pluginAppliesCleanlyToProject() {
+        val project = ProjectBuilder.builder().withName("lint-limiter-test").build()
+        project.plugins.apply(LintLimiterPlugin::class.java)
+        assertTrue(project.plugins.hasPlugin(LintLimiterPlugin::class.java))
+    }
+
+    @Test
     fun allConfiguredLibrarySlotsAreCoveredByApp() {
-        val libraryPaths = listOf(":viewer-contracts", ":world", ":viewer-data", ":media-audio", ":viewer-host")
+        val libraryPaths = listOf(
+            ":viewer-contracts",
+            ":world",
+            ":viewer-data",
+            ":media-audio",
+            ":viewer-host",
+            ":viewer-theme",
+            ":viewer-ui-state",
+        )
         assertEquals(0, LibraryLintSlots.forProject(":viewer-contracts", 2))
         assertEquals(1, LibraryLintSlots.forProject(":viewer-data", 2))
         for (configured in listOf(1, 2, 3, 32, Int.MAX_VALUE)) {
@@ -151,56 +209,6 @@ class LintLimiterPluginTest {
     ): Span {
         val times = File(fixture, "$module/build/$task.txt").readText().trim().split(" ").map(String::toLong)
         return Span(times[0], times[1])
-    }
-
-    @Test
-    fun isLintTaskNameMatchesStandardAndVitalAnalysisAndReportTasks() {
-        val expectedMatches = listOf(
-            "lintAnalyze",
-            "lintAnalyzeDebug",
-            "lintAnalyzeRelease",
-            "lintReport",
-            "lintReportDebug",
-            "lintReportRelease",
-            "lintVitalAnalyze",
-            "lintVitalAnalyzeRelease",
-            "lintVitalReport",
-            "lintVitalReportRelease",
-        )
-        for (taskName in expectedMatches) {
-            assertTrue(
-                "Expected LintLimiterPlugin.isLintTaskName to match $taskName",
-                LintLimiterPlugin.isLintTaskName(taskName),
-            )
-        }
-    }
-
-    @Test
-    fun isLintTaskNameExcludesNonAnalysisAndLifecycleTasks() {
-        val expectedNonMatches = listOf(
-            "lint",
-            "lintDebug",
-            "lintRelease",
-            "lintVitalRelease",
-            "lintFixDebug",
-            "generateLintVitalReportModel",
-            "compileDebugKotlin",
-            "testDebugUnitTest",
-            "assembleRelease",
-        )
-        for (taskName in expectedNonMatches) {
-            assertFalse(
-                "Expected LintLimiterPlugin.isLintTaskName not to match $taskName",
-                LintLimiterPlugin.isLintTaskName(taskName),
-            )
-        }
-    }
-
-    @Test
-    fun pluginAppliesCleanlyToProject() {
-        val project = ProjectBuilder.builder().withName("lint-limiter-test").build()
-        project.plugins.apply(LintLimiterPlugin::class.java)
-        assertTrue(project.plugins.hasPlugin(LintLimiterPlugin::class.java))
     }
 }
 

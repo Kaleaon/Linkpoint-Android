@@ -792,6 +792,8 @@ object WorldLabelProjector {
         if (includeObjectBudget) {
             for ((localId, badge) in objectBudgetBadges) {
                 val obj = scene.get(localId) ?: continue
+                val fullId = badge.fullId ?: continue
+                if (badge.localId != localId || obj.fullId != fullId || obj.parentId != 0L) continue
                 if (obj.isAvatar) continue
                 if (obj.localId == selfLocalId) continue
                 if (AssetBlacklistStore.isObjectDerendered(obj, scene, derenderedIds, selfAvatarId)) continue
@@ -848,7 +850,7 @@ object WorldLabelProjector {
                     screenX = projected.x,
                     screenY = projected.y,
                     distanceMeters = sqrt(distSq),
-                    objectFullId = badge.fullId ?: obj.fullId,
+                    objectFullId = fullId,
                     budgetSeverity = badge.severity,
                     budgetMetric = badge.metric,
                     budgetMetricLabel = badge.metricValueText,
@@ -1062,7 +1064,8 @@ object WorldLabelProjector {
 
         val candidates = ArrayList<ProjectedScriptErrorBadge>(groups.size.coerceAtMost(maxBadges))
         for (group in groups) {
-            if (group.entries.isEmpty()) continue
+            val errorCount = group.errorCount
+            if (errorCount <= 0) continue
             val obj = scene.findByFullId(group.objectId) ?: continue
             if (obj.isAvatar) continue
             if (obj.localId == selfLocalId) continue
@@ -1115,7 +1118,7 @@ object WorldLabelProjector {
             candidates += ProjectedScriptErrorBadge(
                 objectId = group.objectId,
                 objectName = group.objectName,
-                errorCount = group.entries.size,
+                errorCount = errorCount,
                 screenX = projected.x,
                 screenY = projected.y,
                 distanceMeters = sqrt(distSq),

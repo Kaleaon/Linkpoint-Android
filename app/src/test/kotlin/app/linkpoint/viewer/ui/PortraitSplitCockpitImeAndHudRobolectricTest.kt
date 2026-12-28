@@ -34,6 +34,10 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.addHudToolbarButton
+import app.linkpoint.viewer.data.HudToolbarActionIds
+import app.linkpoint.viewer.data.HudToolbarDockEdge
+import app.linkpoint.viewer.resetHudToolbarLayoutSettings
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
@@ -352,6 +356,88 @@ class PortraitSplitCockpitImeAndHudRobolectricTest {
             "world_chat_bar ($chatBarBounds) must sit cleanly above split_cockpit_expand ($expandBounds) in TABLETOP",
             chatBarBounds.bottom <= expandBounds.top,
         )
+    }
+
+    @Test
+    fun wideHorizontalCollapsedExpandChipAndRightHudToolbarRailDoNotOverlap() {
+        RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        lateinit var hostView: View
+
+        try {
+            host.resetHudToolbarLayoutSettings()
+            host.addHudToolbarButton(HudToolbarDockEdge.RIGHT, HudToolbarActionIds.TOOL_OUTFITS)
+            host.addHudToolbarButton(HudToolbarDockEdge.RIGHT, HudToolbarActionIds.TOOL_PLACES)
+
+            composeRule.setContent {
+                hostView = LocalView.current
+                CompositionLocalProvider(
+                    LocalWindowLayoutClass provides classifyWindowLayout(widthDp = 1280f, heightDp = 800f),
+                    LocalDecorativeMotionAllowed provides false,
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                        RootDestinationBody(
+                            host = host,
+                            currentDestination = NavDestination.WORLD,
+                            isZen = false,
+                            canSplit = true,
+                            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                            splitCockpitEnabled = false,
+                            mountWorldViewport = true,
+                            returnDestination = null,
+                            toggleZen = {},
+                            onExpandSplitCockpit = {},
+                            onSelectDestination = {},
+                            onReturnToDestination = {},
+                            worldViewport = { isActive, isZen, onToggleZen, onFocusChat ->
+                                val selection = remember {
+                                    FakeWorldRenderEngine() to RenderBackendStatus()
+                                }
+                                WorldScreenHudTestHost(
+                                    host = host,
+                                    selection = selection,
+                                    isActive = isActive,
+                                    zenMode = isZen,
+                                    onToggleZen = onToggleZen,
+                                    onFocusChat = onFocusChat,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+            composeRule.runOnUiThread {
+                dispatchInsets(view = hostView, statusTopDp = 24f, navBottomDp = 24f)
+            }
+            composeRule.waitForIdle()
+
+            val expandBounds = composeRule.onNodeWithTag("split_cockpit_expand")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val rightRailBounds = composeRule.onNodeWithTag("world_toolbar_rail_right")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "split_cockpit_expand must keep >= 48dp touch target ($expandBounds)",
+                expandBounds.width >= 48.dp && expandBounds.height >= 48.dp,
+            )
+            assertTrue(
+                "world_toolbar_rail_right must keep >= 48dp touch target ($rightRailBounds)",
+                rightRailBounds.width >= 48.dp && rightRailBounds.height >= 48.dp,
+            )
+            assertFalse(
+                "Collapsed WIDE_HORIZONTAL split_cockpit_expand ($expandBounds) must not intersect world_toolbar_rail_right ($rightRailBounds)",
+                intersects(expandBounds, rightRailBounds),
+            )
+            assertTrue(
+                "world_toolbar_rail_right ($rightRailBounds) must sit cleanly to the left of split_cockpit_expand ($expandBounds)",
+                rightRailBounds.right <= expandBounds.left,
+            )
+        } finally {
+            host.resetHudToolbarLayoutSettings()
+        }
     }
 
     private fun assertMapAndPeopleSingleColumnInSplitCockpit(
