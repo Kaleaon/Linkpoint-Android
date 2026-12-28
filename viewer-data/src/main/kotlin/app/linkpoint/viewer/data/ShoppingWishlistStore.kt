@@ -451,21 +451,21 @@ object ShoppingWishlistReducer {
  * account + grid key under `<storageDir>/<gridCacheKey>/<accountHash>/wishlist.json`,
  * matching [HopItineraryStore] lifecycle and cleanup guarantees.
  */
-class ShoppingWishlistStore(
+open class ShoppingWishlistStore(
     private val storageDir: File,
 ) {
     constructor(context: Context) : this(File(context.filesDir, DIRECTORY_NAME))
 
     private val lock = Any()
 
-    fun load(accountScope: String): ShoppingWishlistSnapshot = synchronized(lock) {
+    open fun load(accountScope: String): ShoppingWishlistSnapshot = synchronized(lock) {
         val target = fileForAccount(accountScope) ?: return ShoppingWishlistSnapshot()
         if (!target.isFile) return ShoppingWishlistSnapshot()
         val raw = runCatching { target.readText(Charsets.UTF_8) }.getOrNull() ?: return ShoppingWishlistSnapshot()
         return decode(raw) ?: ShoppingWishlistSnapshot()
     }
 
-    fun save(accountScope: String, snapshot: ShoppingWishlistSnapshot) {
+    open fun save(accountScope: String, snapshot: ShoppingWishlistSnapshot) {
         synchronized(lock) {
             val target = fileForAccount(accountScope) ?: return
             if (snapshot.items.isEmpty()) {
@@ -492,7 +492,7 @@ class ShoppingWishlistStore(
     }
 
     /** Deletes persisted wishlist data for [accountScope], pruning empty parent directories. */
-    fun clearAccount(accountScope: String) {
+    open fun clearAccount(accountScope: String) {
         val target = fileForAccount(accountScope) ?: return
         synchronized(lock) {
             val accountDir = target.parentFile
@@ -508,7 +508,7 @@ class ShoppingWishlistStore(
      * Deletes all wishlists stored under `<storageDir>/<safeGrid>/`.
      * Rejects blank grid keys so [GridCacheKey.DEFAULT] is never accidentally purged.
      */
-    fun clearGrid(gridCacheKey: String) {
+    open fun clearGrid(gridCacheKey: String) {
         if (gridCacheKey.isBlank()) return
         synchronized(lock) {
             val _ = AccountGridStorageHelper.clearCanonicalGridDir(storageDir, gridCacheKey, rejectBlank = true)

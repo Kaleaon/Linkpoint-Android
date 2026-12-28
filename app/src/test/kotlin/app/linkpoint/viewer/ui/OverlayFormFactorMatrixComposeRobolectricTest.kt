@@ -160,16 +160,22 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                     activeEntry = entry
                 }
                 advanceDeterministicFrames()
-                if (config.imeBottomDp > 0f) {
-                    val imeBottomPx = (config.imeBottomDp * composeRule.density.density).toInt()
-                    val imeInsets = WindowInsetsCompat.Builder()
-                        .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
-                        .build()
+                if (config.hasDispatchedWindowInsets) {
+                    val dialogInsets = CatalogScreenRegistry.buildWindowInsetsCompat(
+                        density = composeRule.density.density,
+                        statusBarTopDp = config.statusBarTopDp,
+                        navigationBarBottomDp = config.navigationBarBottomDp,
+                        displayCutoutTopDp = config.displayCutoutTopDp,
+                        displayCutoutStartDp = config.displayCutoutStartDp,
+                        displayCutoutEndDp = config.displayCutoutEndDp,
+                        imeBottomDp = config.imeBottomDp,
+                        layoutDirection = config.layoutDirection,
+                    )
                     composeRule.runOnUiThread {
                         for (dialog in ShadowDialog.getShownDialogs()) {
                             if (dialog.isShowing) {
                                 dialog.window?.decorView?.let { decor ->
-                                    val _ = ViewCompat.dispatchApplyWindowInsets(decor, imeInsets)
+                                    val _ = ViewCompat.dispatchApplyWindowInsets(decor, dialogInsets)
                                 }
                             }
                         }

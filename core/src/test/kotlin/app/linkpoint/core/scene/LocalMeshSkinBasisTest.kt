@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.Base64
+import kotlin.io.encoding.Base64
 
 /** Public synthetic DCC fixtures; no resident files or simulator access. */
 class LocalMeshSkinBasisTest {
@@ -139,7 +139,7 @@ class LocalMeshSkinBasisTest {
             )
             for (f in id) buf.putFloat(f)
         }
-        val b64 = Base64.getEncoder().encodeToString(buf.array())
+        val b64 = Base64.encode(buf.array())
         val json = """
             {
               "asset": { "version": "2.0" },

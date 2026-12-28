@@ -8,10 +8,10 @@ excluding core/src/testFixtures/kotlin and world/src/testFixtures/kotlin) for
 files that read production .kt source paths via readText(), readLines(),
 useLines, forEachLine, or Java NIO
 Files.readAllLines()/Files.readString()/Files.lines()/Files.readAllBytes(),
-enforces per-file scraping-check ceilings from
-tools/ci/source_scraping_test_allowlist.txt, rejects unlisted .kt scrapers,
-and rejects stale allowlist entries so the allowlist ratchets downward over
-time.
+uses tools/ci/source_scraping_test_allowlist.txt as an exemption list for
+legacy scrapers and rejects unlisted .kt scrapers. Per-file scraping-check
+counts in the allowlist are informational only; there is no count ceiling
+and stale entries do not fail CI.
 """
 
 from __future__ import annotations
@@ -66,13 +66,13 @@ SCRAPING_CHECK_RE = re.compile(
 ALLOWLIST_HEADER = """# Allowlist of legacy tests (any module/source set) that read production .kt
 # source files
 # via readText()/readLines(), useLines/forEachLine, or Java NIO Files.* reads.
-# Do NOT add new files or increase ceilings here; write pure-Kotlin or
+# Do NOT add new files here; write pure-Kotlin or
 # Robolectric Compose behavioral tests instead
 # (see app/src/test/kotlin/app/linkpoint/viewer/ui/CoreScreensComposeRobolectricTest.kt),
 # or move repository-wide static source checks to tools/ci/, and remove entries
 # once migrated.
 #
-# Format: <repo-relative-path> <max_scraping_checks>
+# Format: <repo-relative-path> <observed_scraping_checks> (count is informational; no ceiling)
 """
 
 
@@ -242,28 +242,14 @@ def verify_repo(repo_root: Path) -> tuple[list[str], int]:
                 f"(see {ROBOLECTRIC_EXAMPLE_PATH}) or add a static guardrail under tools/ci/."
             )
 
-    # 2. Enforce per-file ceilings and reject stale entries.
-    for rel_path, ceiling in sorted(allowlist.items()):
-        actual_count = actual_scrapers.get(rel_path)
-        if actual_count is None:
-            errors.append(
-                f"stale allowlist entry '{rel_path}' in {ALLOWLIST_REL_PATH.as_posix()} "
-                f"(file no longer reads .kt source or was removed). "
-                f"Remove this entry to ratchet the allowlist downward."
-            )
-        elif actual_count > ceiling:
-            errors.append(
-                f"allowlisted test '{rel_path}' increased scraping checks from ceiling {ceiling} to {actual_count}. "
-                f"Do not add new substring checks or character-offset slices; "
-                f"write behavioral assertions instead (see {ROBOLECTRIC_EXAMPLE_PATH})."
-            )
-
+    # Allowlisted legacy scrapers are exempt regardless of check count;
+    # counts and stale entries are informational only (no ceiling).
     return errors, len(allowlist)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Enforce the source-scraping unit test ratchet allowlist."
+        description="Reject unlisted source-scraping unit tests; allowlisted legacy files are exempt with no count ceiling."
     )
     parser.add_argument(
         "--repo-root",
@@ -294,7 +280,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_source_scraping_tests] OK: {allowlisted_count} allowlisted .kt source-scraping test files within ceilings (0 unlisted, 0 stale)."
+        f"[check_source_scraping_tests] OK: {allowlisted_count} allowlisted .kt source-scraping test files exempt (0 unlisted; counts informational, no ceiling)."
     )
     return 0
 

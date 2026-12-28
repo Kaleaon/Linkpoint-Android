@@ -38,6 +38,7 @@ import app.linkpoint.viewer.world.ArCoreTrackingStatus
 import app.linkpoint.viewer.world.CameraPassthroughPolicy
 import app.linkpoint.viewer.world.CameraPassthroughUnavailableReason
 import app.linkpoint.viewer.world.MobileMaterialCompiler
+import app.linkpoint.viewer.world.PixelCopyCapturePolicy
 import app.linkpoint.viewer.world.StagedMaterialPreloader
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
@@ -493,7 +494,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
                             renderer = renderer,
                             requestHdr = false,
                             batterySaver = batterySaver,
-                            maxLongEdgePx = loupeMaxLongEdgePx,
+                            capturePolicy = PixelCopyCapturePolicy.FixedMaxLongEdge(loupeMaxLongEdgePx),
                         )
                     }.getOrNull()
                     if (hudLoupeActive && bmp != null) {
@@ -782,6 +783,10 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
         renderer.allowAvatarNameplateLabels = allowAvatarNames && !privacyShield.isActive
     }
     val rlvaVisionSphere by host.session.rlvaVisionSphere.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, rlvaEnabled, rlvaVisionSphere) {
+        renderer.rlvaEnabled = rlvaEnabled
+        renderer.rlvaVisionSphere = rlvaVisionSphere
+    }
 
     this.privacyShield = privacyShield
     this.griefPanicShield = griefPanicShield

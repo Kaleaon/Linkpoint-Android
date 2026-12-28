@@ -263,10 +263,7 @@ internal fun resolveRoundedSliderTrackHeight(thumbStyle: SliderThumbStyle): Dp =
 
 internal fun resolveRoundedSliderTrackStrokeWidth(resolved: ResolvedLook): Dp = if (resolved.highContrast) resolved.controlBorderWidth else 1.dp
 
-internal data class LcarsCheckboxColors(
-    val boxFill: Color,
-    val checkTint: Color,
-)
+internal data class LcarsCheckboxColors(val boxFill: Color, val checkTint: Color, val border: Color = boxFill)
 
 internal fun resolveLcarsCheckboxColors(
     colorScheme: ColorScheme,
@@ -280,7 +277,191 @@ internal fun resolveLcarsCheckboxColors(
         colorScheme.onSurface,
         ColorContrast.textFloor(highContrast),
     ),
+    border = colorScheme.primary,
 )
+
+internal fun resolveLcarsCheckboxColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens,
+    checked: Boolean,
+    enabled: Boolean = true,
+): LcarsCheckboxColors {
+    val enabledColors = resolveLcarsCheckboxColors(
+        colorScheme = colorScheme,
+        checked = checked,
+        highContrast = look.highContrast,
+    )
+    if (enabled) {
+        return enabledColors
+    }
+    val parentEnvelope = lcarsParentSurfaceEnvelope(look, colorScheme)
+    val mutedFill = resolveLcarsDisabledFill(enabledColors.boxFill, parentEnvelope.first(), stateTokens.disabledAlpha)
+    return LcarsCheckboxColors(
+        boxFill = mutedFill,
+        checkTint = resolveLcarsDisabledForeground(
+            enabledForeground = enabledColors.checkTint,
+            mutedFill = mutedFill,
+            highContrast = look.highContrast,
+        ),
+        border = resolveLcarsDisabledBorder(
+            enabledBorder = enabledColors.border,
+            mutedFill = mutedFill,
+            parentSurfaceEnvelope = parentEnvelope,
+            disabledAlpha = stateTokens.disabledAlpha,
+            highContrast = look.highContrast,
+        ),
+    )
+}
+
+internal data class LcarsSwitchColors(
+    val trackFill: Color,
+    val border: Color,
+    val foreground: Color,
+)
+
+internal data class LcarsRadioColors(
+    val ringFill: Color,
+    val border: Color,
+    val indicatorFill: Color,
+)
+
+private fun lcarsOpaqueOverSurface(color: Color, surfaceOpaque: Color): Color = if (color.alpha < 1f) {
+    ColorContrast.blend(surfaceOpaque, color, color.alpha)
+} else {
+    color.copy(alpha = 1f)
+}
+
+private fun lcarsParentSurfaceEnvelope(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+): List<Color> {
+    val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
+    return listOf(
+        lcarsOpaqueOverSurface(look.cardSurface, surfaceOpaque),
+        surfaceOpaque,
+        lcarsOpaqueOverSurface(colorScheme.surfaceContainer, surfaceOpaque),
+        lcarsOpaqueOverSurface(colorScheme.surfaceContainerHigh, surfaceOpaque),
+    )
+}
+
+private fun resolveLcarsDisabledFill(
+    enabledFill: Color,
+    cardSurfaceOpaque: Color,
+    disabledAlpha: Float,
+): Color {
+    val enabledFillOpaque = lcarsOpaqueOverSurface(enabledFill, cardSurfaceOpaque)
+    return ColorContrast.blend(cardSurfaceOpaque, enabledFillOpaque, disabledAlpha)
+}
+
+private fun resolveLcarsDisabledForeground(
+    enabledForeground: Color,
+    mutedFill: Color,
+    highContrast: Boolean,
+): Color = ColorContrast.ensureMinContrast(
+    fg = ColorContrast.blend(enabledForeground, mutedFill, 0.32f),
+    bg = mutedFill,
+    minRatio = ColorContrast.chromeFloor(highContrast),
+)
+
+private fun resolveLcarsDisabledBorder(
+    enabledBorder: Color,
+    mutedFill: Color,
+    parentSurfaceEnvelope: List<Color>,
+    disabledAlpha: Float,
+    highContrast: Boolean,
+): Color {
+    val cardSurfaceOpaque = parentSurfaceEnvelope.first()
+    val enabledBorderOpaque = lcarsOpaqueOverSurface(enabledBorder, cardSurfaceOpaque)
+    val mutedBorderSeed = ColorContrast.blend(cardSurfaceOpaque, enabledBorderOpaque, disabledAlpha)
+    return ColorContrast.ensureMinContrastAgainstAll(
+        fg = mutedBorderSeed,
+        backgrounds = listOf(mutedFill) + parentSurfaceEnvelope,
+        minRatio = ColorContrast.chromeFloor(highContrast),
+    )
+}
+
+internal fun resolveLcarsSwitchColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens,
+    checked: Boolean,
+    enabled: Boolean = true,
+): LcarsSwitchColors {
+    val enabledFill = if (checked) colorScheme.primary else colorScheme.surfaceContainerHigh
+    val enabledBorder = if (checked) colorScheme.primary else colorScheme.outlineVariant
+    val enabledForeground = ColorContrast.bestOnColor(
+        enabledFill,
+        colorScheme.onPrimary,
+        colorScheme.onSurface,
+        ColorContrast.textFloor(look.highContrast),
+    )
+    if (enabled) {
+        return LcarsSwitchColors(
+            trackFill = enabledFill,
+            border = enabledBorder,
+            foreground = enabledForeground,
+        )
+    }
+    val parentEnvelope = lcarsParentSurfaceEnvelope(look, colorScheme)
+    val mutedFill = resolveLcarsDisabledFill(enabledFill, parentEnvelope.first(), stateTokens.disabledAlpha)
+    return LcarsSwitchColors(
+        trackFill = mutedFill,
+        border = resolveLcarsDisabledBorder(
+            enabledBorder = enabledBorder,
+            mutedFill = mutedFill,
+            parentSurfaceEnvelope = parentEnvelope,
+            disabledAlpha = stateTokens.disabledAlpha,
+            highContrast = look.highContrast,
+        ),
+        foreground = resolveLcarsDisabledForeground(
+            enabledForeground = enabledForeground,
+            mutedFill = mutedFill,
+            highContrast = look.highContrast,
+        ),
+    )
+}
+
+internal fun resolveLcarsRadioColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens,
+    selected: Boolean,
+    enabled: Boolean = true,
+): LcarsRadioColors {
+    val enabledFill = if (selected) colorScheme.primary else colorScheme.surfaceContainerHigh
+    val enabledBorder = colorScheme.primary
+    val enabledIndicator = ColorContrast.bestOnColor(
+        colorScheme.primary,
+        colorScheme.onPrimary,
+        colorScheme.onSurface,
+        ColorContrast.textFloor(look.highContrast),
+    )
+    if (enabled) {
+        return LcarsRadioColors(
+            ringFill = enabledFill,
+            border = enabledBorder,
+            indicatorFill = enabledIndicator,
+        )
+    }
+    val parentEnvelope = lcarsParentSurfaceEnvelope(look, colorScheme)
+    val mutedFill = resolveLcarsDisabledFill(enabledFill, parentEnvelope.first(), stateTokens.disabledAlpha)
+    return LcarsRadioColors(
+        ringFill = mutedFill,
+        border = resolveLcarsDisabledBorder(
+            enabledBorder = enabledBorder,
+            mutedFill = mutedFill,
+            parentSurfaceEnvelope = parentEnvelope,
+            disabledAlpha = stateTokens.disabledAlpha,
+            highContrast = look.highContrast,
+        ),
+        indicatorFill = resolveLcarsDisabledForeground(
+            enabledForeground = enabledIndicator,
+            mutedFill = mutedFill,
+            highContrast = look.highContrast,
+        ),
+    )
+}
 
 internal data class SegmentedPillSegmentLayout(
     val logicalIndex: Int,

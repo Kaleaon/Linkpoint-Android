@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.OndemandVideo
@@ -39,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AttachmentPickResolver
+import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraFocusTarget
@@ -59,6 +58,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -153,6 +153,13 @@ fun WorldActionSheet(
     val ownerId = props?.ownerId ?: obj.ownerId
     val creatorId = props?.creatorId
     val attachRoot = if (!hit.isAvatar) session.scene.attachmentRoot(obj) else null
+    val isHud = !hit.isAvatar && (
+        AttachmentPoint.isHud(obj.attachmentPoint) ||
+            (attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint))
+        )
+    val canShowHoverText = remember(rlvaEnabled, rlvaRestrictions, targetId, isHud) {
+        !rlvaEnabled || session.rlva.canShowHoverTextForObject(targetId, isHud = isHud)
+    }
     val particleOwnerId =
         if (!hit.isAvatar) {
             resolveParticleOwnerId(
@@ -238,7 +245,13 @@ fun WorldActionSheet(
                 targetId?.let { knownNames[it] }?.takeIf { it.isNotBlank() } ?: nearbyResidentLabel
             }
         } else {
-            resolveObjectDisplayName(obj, props, knownNames, fallbackLabel = unnamedObjectLabel)
+            resolveObjectDisplayName(
+                obj,
+                props,
+                knownNames,
+                fallbackLabel = unnamedObjectLabel,
+                allowHoverTextFallback = canShowHoverText,
+            )
         }
     val ownerName = resolveObjectOwnerName(obj, props, knownNames)
     val particleOwnerName =
@@ -310,17 +323,15 @@ fun WorldActionSheet(
             .testTag("world_action_sheet"),
     ) {
         Column(
-            modifier =
-            Modifier
+            modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState()),
+                .compactChromeAdaptiveVerticalScroll(columnScope = this),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "world_action_reconnecting_banner")
             }
-            if (!obj.text.isNullOrBlank()) {
+            if (canShowHoverText && !obj.text.isNullOrBlank()) {
                 Text(
                     text = obj.text.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,

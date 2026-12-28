@@ -92,6 +92,8 @@ import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.resolveHairlineSliderTrackColors
 import app.linkpoint.viewer.ui.components.resolveLcarsCheckboxColors
+import app.linkpoint.viewer.ui.components.resolveLcarsRadioColors
+import app.linkpoint.viewer.ui.components.resolveLcarsSwitchColors
 import app.linkpoint.viewer.ui.components.resolveMacAquaSliderOrbColors
 import app.linkpoint.viewer.ui.components.resolveSegmentedPillTrackGeometry
 import app.linkpoint.viewer.ui.components.resolveSkeuomorphHighlightColor
@@ -105,6 +107,7 @@ import app.linkpoint.viewer.ui.components.resolveStargateSliderThumbColors
 import app.linkpoint.viewer.ui.components.resolveStargateSwitchColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -165,6 +168,7 @@ class SkinControlProfileComposeRobolectricTest {
         }
         val _ = composeRule.onNodeWithTag("skin_slider_thumb_orbital", useUnmergedTree = true).assertExists()
         val _ = composeRule.onNodeWithTag("skin_slider_thumb_compact", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("skin_slider_thumb_polished", useUnmergedTree = true).assertExists()
 
         // MAC_AQUA uses AQUA_GEL indicators; FRUTIGER_AERO uses AERO_GLOSS; LIQUID_GLASS uses FROSTED_GLASS.
         val aquaGlassTags = listOf(
@@ -1709,6 +1713,186 @@ class SkinControlProfileComposeRobolectricTest {
     }
 
     @Test
+    fun lcarsPillControlsDisabledContrastClampedAcrossAll64Palettes() {
+        assertEquals("Expected canonical 64-palette sweep", 64, Palettes.ALL.size)
+
+        for (highContrast in listOf(false, true)) {
+            val textFloor = ColorContrast.textFloor(highContrast)
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+
+            for (palette in Palettes.ALL) {
+                val colorScheme = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.LCARS, highContrast = highContrast)
+                val resolved = LookResolver.resolve(LayoutPacks.LCARS, colorScheme, extra, highContrast = highContrast)
+                val stateTokens = ThemedControlStateTokens.resolve(
+                    resolved,
+                    colorScheme,
+                    extra.trackFill,
+                    highContrast = highContrast,
+                )
+                val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
+                val cardSurfaceOpaque = if (resolved.cardSurface.alpha < 1f) {
+                    ColorContrast.blend(surfaceOpaque, resolved.cardSurface, resolved.cardSurface.alpha)
+                } else {
+                    resolved.cardSurface.copy(alpha = 1f)
+                }
+                val surfaceContainerOpaque = if (colorScheme.surfaceContainer.alpha < 1f) {
+                    ColorContrast.blend(surfaceOpaque, colorScheme.surfaceContainer, colorScheme.surfaceContainer.alpha)
+                } else {
+                    colorScheme.surfaceContainer.copy(alpha = 1f)
+                }
+                val surfaceContainerHighOpaque = if (colorScheme.surfaceContainerHigh.alpha < 1f) {
+                    ColorContrast.blend(surfaceOpaque, colorScheme.surfaceContainerHigh, colorScheme.surfaceContainerHigh.alpha)
+                } else {
+                    colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+                }
+                val parentEnvelope = listOf(
+                    cardSurfaceOpaque,
+                    surfaceOpaque,
+                    surfaceContainerOpaque,
+                    surfaceContainerHighOpaque,
+                )
+
+                for (checked in listOf(false, true)) {
+                    val ctx = "${palette.key} highContrast=$highContrast checked=$checked"
+
+                    // Enabled colors remain identical to pre-existing LCARS styling.
+                    val enabledSwitch = resolveLcarsSwitchColors(resolved, colorScheme, stateTokens, checked = checked, enabled = true)
+                    val expectedSwitchFill = if (checked) colorScheme.primary else colorScheme.surfaceContainerHigh
+                    val expectedSwitchBorder = if (checked) colorScheme.primary else colorScheme.outlineVariant
+                    val expectedSwitchFg = ColorContrast.bestOnColor(
+                        expectedSwitchFill,
+                        colorScheme.onPrimary,
+                        colorScheme.onSurface,
+                        textFloor,
+                    )
+                    assertEquals("Enabled LCARS switch fill changed for $ctx", expectedSwitchFill, enabledSwitch.trackFill)
+                    assertEquals("Enabled LCARS switch border changed for $ctx", expectedSwitchBorder, enabledSwitch.border)
+                    assertEquals("Enabled LCARS switch foreground changed for $ctx", expectedSwitchFg, enabledSwitch.foreground)
+
+                    val enabledCheckbox = resolveLcarsCheckboxColors(resolved, colorScheme, stateTokens, checked = checked, enabled = true)
+                    val legacyCheckbox = resolveLcarsCheckboxColors(colorScheme, checked = checked, highContrast = highContrast)
+                    assertEquals("Enabled LCARS checkbox colors must match legacy resolver for $ctx", legacyCheckbox, enabledCheckbox)
+                    assertEquals("Enabled LCARS checkbox border must use primary for $ctx", colorScheme.primary, enabledCheckbox.border)
+
+                    val enabledRadio = resolveLcarsRadioColors(resolved, colorScheme, stateTokens, selected = checked, enabled = true)
+                    val expectedRadioFill = if (checked) colorScheme.primary else colorScheme.surfaceContainerHigh
+                    val expectedRadioIndicator = ColorContrast.bestOnColor(
+                        colorScheme.primary,
+                        colorScheme.onPrimary,
+                        colorScheme.onSurface,
+                        textFloor,
+                    )
+                    assertEquals("Enabled LCARS radio fill changed for $ctx", expectedRadioFill, enabledRadio.ringFill)
+                    assertEquals("Enabled LCARS radio border changed for $ctx", colorScheme.primary, enabledRadio.border)
+                    assertEquals("Enabled LCARS radio indicator changed for $ctx", expectedRadioIndicator, enabledRadio.indicatorFill)
+
+                    // Disabled colors are opaque, visually muted, and contrast-clamped.
+                    val disabledSwitch = resolveLcarsSwitchColors(resolved, colorScheme, stateTokens, checked = checked, enabled = false)
+                    val disabledCheckbox = resolveLcarsCheckboxColors(resolved, colorScheme, stateTokens, checked = checked, enabled = false)
+                    val disabledRadio = resolveLcarsRadioColors(resolved, colorScheme, stateTokens, selected = checked, enabled = false)
+
+                    assertEquals("Disabled LCARS switch fill must be opaque for $ctx", 1f, disabledSwitch.trackFill.alpha, 0.0001f)
+                    assertEquals("Disabled LCARS switch border must be opaque for $ctx", 1f, disabledSwitch.border.alpha, 0.0001f)
+                    assertEquals("Disabled LCARS switch foreground must be opaque for $ctx", 1f, disabledSwitch.foreground.alpha, 0.0001f)
+                    assertEquals("Disabled LCARS checkbox fill must be opaque for $ctx", 1f, disabledCheckbox.boxFill.alpha, 0.0001f)
+                    assertEquals("Disabled LCARS checkbox border must be opaque for $ctx", 1f, disabledCheckbox.border.alpha, 0.0001f)
+                    assertEquals("Disabled LCARS checkbox checkTint must be opaque for $ctx", 1f, disabledCheckbox.checkTint.alpha, 0.0001f)
+                    assertEquals("Disabled LCARS radio fill must be opaque for $ctx", 1f, disabledRadio.ringFill.alpha, 0.0001f)
+                    assertEquals("Disabled LCARS radio border must be opaque for $ctx", 1f, disabledRadio.border.alpha, 0.0001f)
+                    assertEquals("Disabled LCARS radio indicator must be opaque for $ctx", 1f, disabledRadio.indicatorFill.alpha, 0.0001f)
+
+                    if (enabledSwitch.trackFill.copy(alpha = 1f) != cardSurfaceOpaque) {
+                        assertNotEquals("Disabled LCARS switch fill must be muted vs enabled for $ctx", enabledSwitch.trackFill, disabledSwitch.trackFill)
+                    }
+                    if (enabledCheckbox.boxFill.copy(alpha = 1f) != cardSurfaceOpaque) {
+                        assertNotEquals("Disabled LCARS checkbox fill must be muted vs enabled for $ctx", enabledCheckbox.boxFill, disabledCheckbox.boxFill)
+                    }
+                    if (enabledRadio.ringFill.copy(alpha = 1f) != cardSurfaceOpaque) {
+                        assertNotEquals("Disabled LCARS radio fill must be muted vs enabled for $ctx", enabledRadio.ringFill, disabledRadio.ringFill)
+                    }
+
+                    val switchFgRatio = ColorContrast.contrastRatio(disabledSwitch.foreground, disabledSwitch.trackFill)
+                    assertTrue(
+                        "Disabled LCARS switch foreground contrast ($switchFgRatio) must be >= $chromeFloor for $ctx",
+                        switchFgRatio >= chromeFloor,
+                    )
+                    val checkboxFgRatio = ColorContrast.contrastRatio(disabledCheckbox.checkTint, disabledCheckbox.boxFill)
+                    assertTrue(
+                        "Disabled LCARS checkbox checkmark contrast ($checkboxFgRatio) must be >= $chromeFloor for $ctx",
+                        checkboxFgRatio >= chromeFloor,
+                    )
+                    val radioFgRatio = ColorContrast.contrastRatio(disabledRadio.indicatorFill, disabledRadio.ringFill)
+                    assertTrue(
+                        "Disabled LCARS radio indicator contrast ($radioFgRatio) must be >= $chromeFloor for $ctx",
+                        radioFgRatio >= chromeFloor,
+                    )
+
+                    if (!checked) {
+                        for (bg in listOf(disabledSwitch.trackFill) + parentEnvelope) {
+                            val borderRatio = ColorContrast.contrastRatio(disabledSwitch.border, bg)
+                            assertTrue(
+                                "Disabled unchecked LCARS switch border contrast ($borderRatio) must be >= $chromeFloor for $ctx",
+                                borderRatio >= chromeFloor,
+                            )
+                        }
+                        for (bg in listOf(disabledCheckbox.boxFill) + parentEnvelope) {
+                            val borderRatio = ColorContrast.contrastRatio(disabledCheckbox.border, bg)
+                            assertTrue(
+                                "Disabled unchecked LCARS checkbox border contrast ($borderRatio) must be >= $chromeFloor for $ctx",
+                                borderRatio >= chromeFloor,
+                            )
+                        }
+                        for (bg in listOf(disabledRadio.ringFill) + parentEnvelope) {
+                            val borderRatio = ColorContrast.contrastRatio(disabledRadio.border, bg)
+                            assertTrue(
+                                "Disabled unselected LCARS radio border contrast ($borderRatio) must be >= $chromeFloor for $ctx",
+                                borderRatio >= chromeFloor,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        var activeChecked by mutableStateOf(true)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LCARS) {
+                Column {
+                    SkinSwitchIndicator(checked = activeChecked, enabled = false)
+                    SkinCheckboxIndicator(checked = activeChecked, enabled = false)
+                    SkinRadioIndicator(selected = activeChecked, enabled = false)
+                }
+            }
+        }
+        for (checked in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                activeChecked = checked
+            }
+            composeRule.waitForIdle()
+            val expectedTags = if (checked) {
+                listOf(
+                    "skin_switch_lcars",
+                    "skin_checkbox_lcars",
+                    "skin_radio_lcars",
+                    "skin_radio_lcars_indicator",
+                )
+            } else {
+                listOf(
+                    "skin_switch_lcars",
+                    "skin_checkbox_lcars",
+                    "skin_radio_lcars",
+                )
+            }
+            for (tag in expectedTags) {
+                val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true).assertExists().getBoundsInRoot()
+                assertTrue("Expected positive width for disabled $tag (checked=$checked)", (bounds.right - bounds.left) > 0.dp)
+                assertTrue("Expected positive height for disabled $tag (checked=$checked)", (bounds.bottom - bounds.top) > 0.dp)
+            }
+        }
+    }
+
+    @Test
     fun pspXmbPanelHeaderUsesSingle8DpGapBetweenLeadingDotAndTitle() {
         val palette = Palettes.ALL.first()
         val panelTitle = "Cross Media Bar"
@@ -2032,6 +2216,110 @@ class SkinControlProfileComposeRobolectricTest {
             expectedRadio = 3.dp,
             expectedSliderThumb = 3.dp,
         )
+    }
+
+    @Test
+    fun polishedGlassControlsHonorHighContrastAndCustomBorderWidthsAcrossStates() {
+        val palette = Palettes.ALL.first()
+        var activePack by mutableStateOf(LayoutPacks.POLISHED)
+        var highContrast by mutableStateOf(false)
+        var checked by mutableStateOf(false)
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = activePack,
+                highContrastOverride = highContrast,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                Column {
+                    SkinSwitchIndicator(checked = checked, enabled = true)
+                    SkinCheckboxIndicator(checked = checked, enabled = true)
+                    SkinRadioIndicator(selected = checked, enabled = true)
+                    Box(modifier = Modifier.width(200.dp)) {
+                        SkinSlider(value = 0.5f, onValueChange = {})
+                    }
+                }
+            }
+        }
+
+        fun assertPolishedBorders(
+            label: String,
+            expectedSwitch: Dp,
+            expectedCheckbox: Dp,
+            expectedRadio: Dp,
+            expectedSliderThumb: Dp,
+        ) {
+            val controls = listOf(
+                Triple("skin_switch_polished", false, expectedSwitch),
+                Triple("skin_checkbox_polished", false, expectedCheckbox),
+                Triple("skin_radio_polished", false, expectedRadio),
+                Triple("skin_slider_thumb_polished", true, expectedSliderThumb),
+            )
+            for ((tag, useUnmerged, expectedWidth) in controls) {
+                val node = composeRule.onNodeWithTag(tag, useUnmergedTree = useUnmerged)
+                val bounds = node.assertExists().getBoundsInRoot()
+                assertTrue("$label $tag width must be > 0.dp", (bounds.right - bounds.left) > 0.dp)
+                assertTrue("$label $tag height must be > 0.dp", (bounds.bottom - bounds.top) > 0.dp)
+                val widths = extractSubtreeBorderWidthsDp(node.fetchSemanticsNode().layoutInfo)
+                assertEquals("$label $tag border width", expectedWidth, widths.firstOrNull())
+            }
+        }
+
+        // Default contrast (borderWidth = 1.dp): baseline stroke widths stay unchanged across states
+        for (state in listOf(false, true)) {
+            composeRule.runOnUiThread {
+                activePack = LayoutPacks.POLISHED
+                highContrast = false
+                checked = state
+            }
+            composeRule.waitForIdle()
+            assertEquals(1.dp, requireNotNull(capturedLook).controlBorderWidth)
+            assertPolishedBorders(
+                label = "default-contrast(checked=$state)",
+                expectedSwitch = 1.dp,
+                expectedCheckbox = 1.5.dp,
+                expectedRadio = if (state) 2.dp else 1.5.dp,
+                expectedSliderThumb = 1.5.dp,
+            )
+        }
+
+        // High contrast: all four Polished Glass controls elevate border width to 2.dp across states
+        for (state in listOf(false, true)) {
+            composeRule.runOnUiThread {
+                activePack = LayoutPacks.POLISHED
+                highContrast = true
+                checked = state
+            }
+            composeRule.waitForIdle()
+            assertEquals(2.dp, requireNotNull(capturedLook).controlBorderWidth)
+            assertPolishedBorders(
+                label = "high-contrast(checked=$state)",
+                expectedSwitch = 2.dp,
+                expectedCheckbox = 2.dp,
+                expectedRadio = 2.dp,
+                expectedSliderThumb = 2.dp,
+            )
+        }
+
+        // Custom Polished Glass pack with wider borderWidth (> 2.dp) scales cleanly through resolved.controlBorderWidth
+        for (state in listOf(false, true)) {
+            composeRule.runOnUiThread {
+                activePack = LayoutPacks.POLISHED.copy(borderWidth = 3.dp)
+                highContrast = false
+                checked = state
+            }
+            composeRule.waitForIdle()
+            assertEquals(3.dp, requireNotNull(capturedLook).controlBorderWidth)
+            assertPolishedBorders(
+                label = "custom-3dp(checked=$state)",
+                expectedSwitch = 3.dp,
+                expectedCheckbox = 3.dp,
+                expectedRadio = 3.dp,
+                expectedSliderThumb = 3.dp,
+            )
+        }
     }
 
     @Test

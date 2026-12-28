@@ -1731,7 +1731,24 @@
     <string name="shell_dest_local_grid_running">قيد التشغيل (%1$s)</string>
     <string name="shell_dest_local_grid_starting">جارٍ البدء</string>
     <string name="shell_dest_local_grid_stopped">متوقف</string>
+    <plurals name="shell_dest_oar_export_cycle_warning">
+        <item quantity="zero">تم كسر %1$d حلقة ارتباط</item>
+        <item quantity="one">تم كسر حلقة ارتباط واحدة (%1$d)</item>
+        <item quantity="two">تم كسر حلقتي ارتباط (%1$d)</item>
+        <item quantity="few">تم كسر %1$d حلقات ارتباط</item>
+        <item quantity="many">تم كسر %1$d حلقة ارتباط</item>
+        <item quantity="other">تم كسر %1$d حلقة ارتباط</item>
+    </plurals>
     <string name="shell_dest_oar_export_failed">فشل تصدير OAR: %1$s</string>
+    <plurals name="shell_dest_oar_export_flattened_warning">
+        <item quantity="zero">تم تسطيح %1$d مجسم متداخل</item>
+        <item quantity="one">تم تسطيح مجسم متداخل واحد (%1$d)</item>
+        <item quantity="two">تم تسطيح مجسمين متداخلين (%1$d)</item>
+        <item quantity="few">تم تسطيح %1$d مجسمات متداخلة</item>
+        <item quantity="many">تم تسطيح %1$d مجسمًا متداخلًا</item>
+        <item quantity="other">تم تسطيح %1$d مجسم متداخل</item>
+    </plurals>
+    <string name="shell_dest_oar_export_normalized_suffix">تمت تسوية المجموعات المرتبطة: %1$s.</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="zero">تم تصدير %1$d مجسم (%2$s).</item>
         <item quantity="one">تم تصدير مجسم واحد (%1$d) (%2$s).</item>

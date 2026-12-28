@@ -2373,6 +2373,7 @@
     <string name="settings_outfits_appearance_xml_import_close_cd">关闭导入预览</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">折叠 %1$s</string>
     <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
+    <string name="settings_outfits_appearance_xml_import_diff_cd">%1$s：%2$s 至 %3$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">关闭 XML 错误</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">所选 XML 文件为空。</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">所选 XML 文件不包含可识别的体型参数。</string>
@@ -2383,6 +2384,7 @@
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">当前穿戴的体型不可修改。请先应用以预览，然后使用“另存为新形状”。</string>
     <string name="settings_outfits_appearance_xml_import_preview_title">导入体型预览</string>
     <string name="settings_outfits_appearance_xml_import_read_error">无法读取体型 XML：%1$s</string>
+    <string name="settings_outfits_appearance_xml_import_select_cat_cd">包含 %1$s</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">此 XML 会将虚拟形象性别从男性更改为女性，并更新与性别相关的滑块。</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">此 XML 会将虚拟形象性别从女性更改为男性，并更新与性别相关的滑块。</string>
     <string name="settings_outfits_appearance_xml_import_too_large">所选 XML 文件超出了 512 KB 的安全限制。</string>
