@@ -3896,6 +3896,10 @@
     <string name="inventory_filter_date_hours">Hours</string>
     <string name="inventory_filter_date_newer_than">Newer than</string>
     <string name="inventory_filter_date_older_than">Older than</string>
+    <string name="inventory_filter_empty_folders_always_show">Always show</string>
+    <string name="inventory_filter_empty_folders_hide_empty">Hide empty</string>
+    <string name="inventory_filter_empty_folders_show_empty_system">Show empty system</string>
+    <string name="inventory_filter_empty_folders_summary">Choose how empty folders appear while browsing or filtering.</string>
     <string name="inventory_filter_landmarks">Landmarks</string>
     <string name="inventory_filter_links_hide">Hide Links</string>
     <string name="inventory_filter_links_only">Links Only</string>
@@ -3906,6 +3910,7 @@
     <string name="inventory_filter_objects">Objects</string>
     <string name="inventory_filter_section_category">Category (single select)</string>
     <string name="inventory_filter_section_date">Date</string>
+    <string name="inventory_filter_section_empty_folders">Empty folders</string>
     <string name="inventory_filter_section_folder_sorting">Folder sorting</string>
     <string name="inventory_filter_section_links">Links</string>
     <string name="inventory_filter_section_more_types">More types (multi-select)</string>
@@ -7000,7 +7005,13 @@
     <string name="settings_chat_behavior_subtitle_typing">Typing indicators</string>
     <string name="settings_chat_display_preview_label">Live preview</string>
     <string name="settings_chat_display_preview_message">Welcome to Linden Village! Meet by the fountain.</string>
+    <string name="settings_chat_display_preview_objects_message">Click the bench to sit and relax.</string>
+    <string name="settings_chat_display_preview_objects_sender" translatable="false">Fountain Greeter</string>
+    <string name="settings_chat_display_preview_owner_say_message">Radar scan complete: 14 residents nearby.</string>
+    <string name="settings_chat_display_preview_owner_say_sender" translatable="false">HUD Script</string>
     <string name="settings_chat_display_preview_sender" translatable="false">Aria Vance</string>
+    <string name="settings_chat_display_preview_system_message">You have entered Linden Village.</string>
+    <string name="settings_chat_display_preview_system_sender">System</string>
     <string name="settings_chat_display_section_title">Chat Display</string>
     <string name="settings_chat_font_size_huge">Huge</string>
     <string name="settings_chat_font_size_label">Chat font size</string>
@@ -7016,6 +7027,18 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">Off — do not broadcast typing status to nearby residents in local chat</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">Enabled — broadcast typing status to nearby residents in local chat</string>
     <string name="settings_chat_send_local_typing_indicators_title">Send local chat typing status</string>
+    <string name="settings_chat_text_colors_reset">Reset to Theme Defaults</string>
+    <string name="settings_chat_text_colors_source_friends">Friends</string>
+    <string name="settings_chat_text_colors_source_group">Group</string>
+    <string name="settings_chat_text_colors_source_im">IM</string>
+    <string name="settings_chat_text_colors_source_objects">Objects</string>
+    <string name="settings_chat_text_colors_source_others">Others</string>
+    <string name="settings_chat_text_colors_source_own">Own</string>
+    <string name="settings_chat_text_colors_source_owner_say">Owner Say</string>
+    <string name="settings_chat_text_colors_source_system">System</string>
+    <string name="settings_chat_text_colors_swatch_cd">Color preset %1$d</string>
+    <string name="settings_chat_text_colors_theme_default">Theme default</string>
+    <string name="settings_chat_text_colors_title">Chat Text Colors</string>
     <string name="settings_chat_translation_downloaded_packs_header">Downloaded offline packs</string>
     <string name="settings_chat_translation_follow_app_language_summary">Follow app language (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Automatically translate incoming foreign-language nearby chat messages inline on device</string>
@@ -7039,6 +7062,50 @@
     <string name="settings_chat_translation_title">On-Device Chat Translation</string>
     <string name="settings_chat_translation_wifi_only_summary">Prompt before downloading ~30 MB offline translation models over cellular or metered connections</string>
     <string name="settings_chat_translation_wifi_only_title">Wi-Fi-only Language Pack Downloads</string>
+    <string name="settings_clear_history_button">Clear History</string>
+    <string name="settings_clear_history_cancel">Cancel</string>
+    <string name="settings_clear_history_cat_chat_logs">Chat &amp; IM Logs</string>
+    <string name="settings_clear_history_cat_linden_tx">Linden Transaction History</string>
+    <string name="settings_clear_history_cat_saved_passwords">Saved Passwords</string>
+    <string name="settings_clear_history_cat_search_index">System Search Index</string>
+    <string name="settings_clear_history_cat_teleports">Teleport History</string>
+    <string name="settings_clear_history_cat_web_cookies">Web &amp; Media Cookies</string>
+    <string name="settings_clear_history_clearing">Clearing…</string>
+    <string name="settings_clear_history_close_cd">Close Clear History</string>
+    <plurals name="settings_clear_history_confirm_categories">
+        <item quantity="one">Clear %1$d Category</item>
+        <item quantity="other">Clear %1$d Categories</item>
+    </plurals>
+    <string name="settings_clear_history_confirm_none">Clear Selected</string>
+    <plurals name="settings_clear_history_count_accounts">
+        <item quantity="one">%1$,d account</item>
+        <item quantity="other">%1$,d accounts</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_entries">
+        <item quantity="one">%1$,d entry</item>
+        <item quantity="other">%1$,d entries</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_items">
+        <item quantity="one">%1$,d item</item>
+        <item quantity="other">%1$,d items</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_locations">
+        <item quantity="one">%1$,d location</item>
+        <item quantity="other">%1$,d locations</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_messages">
+        <item quantity="one">%1$,d message</item>
+        <item quantity="other">%1$,d messages</item>
+    </plurals>
+    <string name="settings_clear_history_scope_active">Active Grid (%1$s)</string>
+    <string name="settings_clear_history_scope_all">All Grids</string>
+    <string name="settings_clear_history_sheet_subtitle">3D texture and mesh caches stay intact.</string>
+    <string name="settings_clear_history_sub_active_account">Active account</string>
+    <string name="settings_clear_history_sub_saved_passwords">All grids · unchecked by default</string>
+    <string name="settings_clear_history_sub_web_cookies">Browser &amp; parcel media</string>
+    <string name="settings_clear_history_summary">Selectively wipe teleports, search index, chat logs, cookies, or saved passwords without clearing 3D caches.</string>
+    <string name="settings_clear_history_summary_done">Cleared %1$s (%2$s).</string>
+    <string name="settings_clear_history_title">Clear History</string>
     <string name="settings_compact_density_summary_off">Layout default spacing — turn on for tighter margins and list spacing across all layouts</string>
     <string name="settings_compact_density_summary_on">Enabled — tighter margins and list spacing across all layouts while keeping 48dp touch targets</string>
     <string name="settings_compact_density_title">Compact density mode</string>
@@ -8185,13 +8252,24 @@
     <string name="settings_music_beat_haptics_summary_off">Off — parcel music streams will not trigger rhythmic beat vibrations</string>
     <string name="settings_music_beat_haptics_summary_on">Enabled — live parcel music bass onsets pulse on your phone or gamepad while in the foreground</string>
     <string name="settings_music_beat_haptics_title">Beat-Reactive Music Haptics</string>
+    <plurals name="settings_nav_layout_announce_compact_slots">
+        <item quantity="one">Compact bar set to %1$d slot</item>
+        <item quantity="other">Compact bar set to %1$d slots</item>
+    </plurals>
     <string name="settings_nav_layout_announce_hidden">Hid %1$s from navigation</string>
     <string name="settings_nav_layout_announce_moved">Moved %1$s to position %2$d</string>
     <string name="settings_nav_layout_announce_preset">Applied %1$s navigation layout preset</string>
+    <string name="settings_nav_layout_announce_reset_restored">Restored previous navigation layout</string>
     <string name="settings_nav_layout_announce_shown">Showed %1$s in navigation</string>
     <string name="settings_nav_layout_announce_swap_cancelled">Cancelled swap for %1$s</string>
     <string name="settings_nav_layout_announce_swap_started">Select another destination to swap with %1$s</string>
     <string name="settings_nav_layout_announce_swapped">Swapped %1$s and %2$s</string>
+    <string name="settings_nav_layout_compact_preview_title">Compact Bar Preview</string>
+    <plurals name="settings_nav_layout_compact_slots_option">
+        <item quantity="one">%1$d slot</item>
+        <item quantity="other">%1$d slots</item>
+    </plurals>
+    <string name="settings_nav_layout_compact_slots_title">Compact Bar Slots</string>
     <string name="settings_nav_layout_description">Reorder, swap, or hide navigation destinations. 3D World and More (Settings) stay reachable for recovery.</string>
     <string name="settings_nav_layout_destinations_title">Destinations</string>
     <string name="settings_nav_layout_hide_cd">Hide %1$s</string>
@@ -8217,6 +8295,7 @@
     <string name="settings_nav_layout_status_hidden">Hidden</string>
     <string name="settings_nav_layout_status_protected">Required · always reachable</string>
     <string name="settings_nav_layout_status_rail_only">Wide rail &amp; overflow</string>
+    <string name="settings_nav_layout_status_swap_source">Selected to swap · choose another destination</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancel swap for %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Swap %1$s with %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Swap %1$s with another destination</string>
@@ -8814,7 +8893,7 @@
     <string name="settings_search_keywords_maturity">maturity rating general moderate adult account teleport age</string>
     <string name="settings_search_keywords_navigation_layout">navigation nav tabs bar reorder swap hide layout preset compact rail</string>
     <string name="settings_search_keywords_notifications">notifications alerts im group voice bubbles sound radar channels</string>
-    <string name="settings_search_keywords_security">security biometric fingerprint payment linden unlock account</string>
+    <string name="settings_search_keywords_security">security biometric fingerprint payment linden unlock account privacy clear history cookies transcripts</string>
     <string name="settings_search_placeholder">Search settings (e.g. Maturity, Notifications, RLVa)</string>
     <string name="settings_search_reset_action">Reset search</string>
     <string name="settings_security_biometric_account_summary_off">Off — saved accounts auto-fill and switch without biometric confirmation</string>
@@ -14986,6 +15065,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_gestures_create_unavailable_banner">New gestures cannot be created yet — your gestures folder is not available.</string>
     <string name="world_gestures_deactivate_cd">Deactivate %1$s</string>
     <string name="world_gestures_disabled_banner">Gestures are muted. Chat triggers and playback are paused while your active gestures stay saved.</string>
+    <string name="world_gestures_dismiss_error_cd">Dismiss error</string>
     <string name="world_gestures_done_selecting">Done</string>
     <string name="world_gestures_empty_active_title">No active gestures</string>
     <string name="world_gestures_empty_inventory_search_title">No inventory matches</string>

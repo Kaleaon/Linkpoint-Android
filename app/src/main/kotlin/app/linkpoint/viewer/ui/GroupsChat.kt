@@ -863,6 +863,7 @@ internal fun GroupsChat(
                             inSplitCockpitPane = inSplitCockpitPane,
                         )
                         val groupChatDisplay = rememberChatDisplayPrefs(host)
+                        val groupFriendIds = rememberFriendIds(host)
                         val transcriptPane: @Composable (Modifier) -> Unit = { mod ->
                             TranscriptList(
                                 messages = transcriptMessages,
@@ -873,6 +874,8 @@ internal fun GroupsChat(
                                 chatFontSize = groupChatDisplay.chatFontSize,
                                 showChatTimestamps = groupChatDisplay.showChatTimestamps,
                                 showChatTimestampSeconds = groupChatDisplay.showChatTimestampSeconds,
+                                chatTextColors = groupChatDisplay.chatTextColors,
+                                friendIds = groupFriendIds,
                                 conversationKey = gid,
                                 listState = groupListState,
                                 initialAtBottom = persistedGroupList.initialAtBottom,

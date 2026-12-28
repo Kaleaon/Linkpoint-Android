@@ -316,6 +316,7 @@ internal fun ChatImInboxSection(
                                     kind = if (blocked) RadarMarkerKind.BLOCKED else RadarMarkerKind.FRIEND,
                                     color = markerColor,
                                     outlineColor = if (blocked) cs.error else cs.onSurfaceVariant,
+                                    filled = friend?.online == true,
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
                                         .semantics { contentDescription = markerCd }

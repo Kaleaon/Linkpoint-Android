@@ -1108,7 +1108,7 @@
     <string name="commerce_buy_land_rejected">Achat de terrains bloqués : %1$s</string>
     <string name="commerce_buy_land_sale_price">Prix de vente</string>
     <string name="commerce_buy_land_select_group">Sélectionner le groupe admissible</string>
-    <string name="commerce_buy_land_sent">Demande d\'achat de colis envoyée pour L$ %1$s.</string>
+    <string name="commerce_buy_land_sent">Demande d\'achat de parcelle envoyée pour L$ %1$s.</string>
     <string name="commerce_buy_land_shortfall">Solde insuffisant : court par L$ %1$s</string>
     <string name="commerce_buy_land_subtitle">%1$s · %2$s m2</string>
     <string name="commerce_buy_land_title">Acheter un terrain</string>
@@ -3980,6 +3980,10 @@
     <string name="inventory_filter_date_hours">Heures</string>
     <string name="inventory_filter_date_newer_than">Plus récent que</string>
     <string name="inventory_filter_date_older_than">Plus ancien que</string>
+    <string name="inventory_filter_empty_folders_always_show">Toujours afficher</string>
+    <string name="inventory_filter_empty_folders_hide_empty">Masquer les vides</string>
+    <string name="inventory_filter_empty_folders_show_empty_system">Afficher les dossiers système vides</string>
+    <string name="inventory_filter_empty_folders_summary">Choisissez comment afficher les dossiers vides lors de la navigation ou du filtrage.</string>
     <string name="inventory_filter_landmarks">Points saillants</string>
     <string name="inventory_filter_links_hide">Masquer les liens</string>
     <string name="inventory_filter_links_only">Liens uniquement</string>
@@ -3990,6 +3994,7 @@
     <string name="inventory_filter_objects">Objets</string>
     <string name="inventory_filter_section_category">Catégorie (sélection unique)</string>
     <string name="inventory_filter_section_date">Date</string>
+    <string name="inventory_filter_section_empty_folders">Dossiers vides</string>
     <string name="inventory_filter_section_folder_sorting">Tri des dossiers</string>
     <string name="inventory_filter_section_links">Liens</string>
     <string name="inventory_filter_section_more_types">Autres types (sélection multiple)</string>
@@ -4804,7 +4809,7 @@
     <string name="more_settings_label">Configuration &amp; apparence</string>
     <string name="more_settings_subtitle">Thèmes, packs de mise en page &amp; graphiques</string>
     <string name="more_sound_label">Son, voix et médias</string>
-    <string name="more_sound_subtitle">Mix audio, flux de colis et WebRTC</string>
+    <string name="more_sound_subtitle">Mixage audio, flux de parcelle et WebRTC</string>
     <string name="more_teleport_label">Téléportation</string>
     <string name="more_teleport_subtitle">Marques, histoire récente &amp; SLurl</string>
     <string name="more_transactions_label">Opérations &amp; L$</string>
@@ -5775,7 +5780,7 @@
     <string name="parcel_audio_bar_play_cd">Lire la musique de parcelle</string>
     <string name="parcel_audio_bar_retry_cd">Réessayer le flux musical de parcelle</string>
     <string name="parcel_audio_bar_unmuted_state">Son activé</string>
-    <string name="parcel_audio_no_stream">Aucun flux de musique de colis configuré</string>
+    <string name="parcel_audio_no_stream">Aucun flux musical de parcelle configuré</string>
     <string name="parcel_audio_play">Jouer</string>
     <string name="parcel_audio_status_stopped">ARRÊTÉ</string>
     <string name="parcel_audio_status_streaming_live">EN DIRECT</string>
@@ -7143,6 +7148,10 @@
     <string name="settings_chat_behavior_subtitle_typing">Indicateurs de frappe</string>
     <string name="settings_chat_display_preview_label">Aperçu en direct</string>
     <string name="settings_chat_display_preview_message">Bienvenue à Linden Village ! Rendez-vous près de la fontaine.</string>
+    <string name="settings_chat_display_preview_objects_message">Cliquez sur le banc pour vous asseoir et vous détendre.</string>
+    <string name="settings_chat_display_preview_owner_say_message">Analyse radar terminée : 14 résidents à proximité.</string>
+    <string name="settings_chat_display_preview_system_message">Vous êtes entré dans Linden Village.</string>
+    <string name="settings_chat_display_preview_system_sender">Système</string>
     <string name="settings_chat_display_section_title">Affichage du chat</string>
     <string name="settings_chat_font_size_huge">Très grand</string>
     <string name="settings_chat_font_size_label">Taille de police du chat</string>
@@ -7158,6 +7167,18 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">Désactivé — ne pas diffuser l\'état de saisie aux résidents proches dans le chat local</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">Activé — diffuser l\'état de saisie aux résidents proches dans le chat local</string>
     <string name="settings_chat_send_local_typing_indicators_title">Envoyer l\'état de saisie du chat local</string>
+    <string name="settings_chat_text_colors_reset">Réinitialiser aux valeurs du thème</string>
+    <string name="settings_chat_text_colors_source_friends">Amis</string>
+    <string name="settings_chat_text_colors_source_group">Groupe</string>
+    <string name="settings_chat_text_colors_source_im">Messages privés</string>
+    <string name="settings_chat_text_colors_source_objects">Objets</string>
+    <string name="settings_chat_text_colors_source_others">Autres</string>
+    <string name="settings_chat_text_colors_source_own">Moi</string>
+    <string name="settings_chat_text_colors_source_owner_say">Message propriétaire</string>
+    <string name="settings_chat_text_colors_source_system">Système</string>
+    <string name="settings_chat_text_colors_swatch_cd">Couleur prédéfinie %1$d</string>
+    <string name="settings_chat_text_colors_theme_default">Défaut du thème</string>
+    <string name="settings_chat_text_colors_title">Couleurs du texte du chat</string>
     <string name="settings_chat_translation_downloaded_packs_header">Packs hors ligne téléchargés</string>
     <string name="settings_chat_translation_follow_app_language_summary">Suivre la langue de l\'application (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Traduit automatiquement en ligne sur l\'appareil les messages locaux reçus dans une autre langue</string>
@@ -7182,6 +7203,56 @@
     <string name="settings_chat_translation_title">Traduction du chat sur l\'appareil</string>
     <string name="settings_chat_translation_wifi_only_summary">Demander avant de télécharger les modèles hors ligne (~30 Mo) sur une connexion mobile ou limitée</string>
     <string name="settings_chat_translation_wifi_only_title">Téléchargement des packs en Wi-Fi uniquement</string>
+    <string name="settings_clear_history_button">Effacer l\'historique</string>
+    <string name="settings_clear_history_cancel">Annuler</string>
+    <string name="settings_clear_history_cat_chat_logs">Journaux de chat et MI</string>
+    <string name="settings_clear_history_cat_linden_tx">Historique des transactions Linden</string>
+    <string name="settings_clear_history_cat_saved_passwords">Mots de passe enregistrés</string>
+    <string name="settings_clear_history_cat_search_index">Index de recherche système</string>
+    <string name="settings_clear_history_cat_teleports">Historique de téléportation</string>
+    <string name="settings_clear_history_cat_web_cookies">Cookies Web et médias</string>
+    <string name="settings_clear_history_clearing">Suppression…</string>
+    <string name="settings_clear_history_close_cd">Fermer Effacer l\'historique</string>
+    <plurals name="settings_clear_history_confirm_categories">
+        <item quantity="one">Effacer %1$d catégorie</item>
+        <item quantity="many">Effacer %1$d catégories</item>
+        <item quantity="other">Effacer %1$d catégories</item>
+    </plurals>
+    <string name="settings_clear_history_confirm_none">Effacer la sélection</string>
+    <plurals name="settings_clear_history_count_accounts">
+        <item quantity="one">%1$,d compte</item>
+        <item quantity="many">%1$,d comptes</item>
+        <item quantity="other">%1$,d comptes</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_entries">
+        <item quantity="one">%1$,d entrée</item>
+        <item quantity="many">%1$,d entrées</item>
+        <item quantity="other">%1$,d entrées</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_items">
+        <item quantity="one">%1$,d élément</item>
+        <item quantity="many">%1$,d éléments</item>
+        <item quantity="other">%1$,d éléments</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_locations">
+        <item quantity="one">%1$,d lieu</item>
+        <item quantity="many">%1$,d lieux</item>
+        <item quantity="other">%1$,d lieux</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_messages">
+        <item quantity="one">%1$,d ligne</item>
+        <item quantity="many">%1$,d lignes</item>
+        <item quantity="other">%1$,d lignes</item>
+    </plurals>
+    <string name="settings_clear_history_scope_active">Grille active (%1$s)</string>
+    <string name="settings_clear_history_scope_all">Toutes les grilles</string>
+    <string name="settings_clear_history_sheet_subtitle">Les caches de textures et maillages 3D restent intacts.</string>
+    <string name="settings_clear_history_sub_active_account">Compte actif</string>
+    <string name="settings_clear_history_sub_saved_passwords">Toutes les grilles · décoché par défaut</string>
+    <string name="settings_clear_history_sub_web_cookies">Navigateur et médias de parcelle</string>
+    <string name="settings_clear_history_summary">Effacez sélectivement les téléportations, l\'index de recherche, les journaux de chat, les cookies ou les mots de passe enregistrés sans vider les caches 3D.</string>
+    <string name="settings_clear_history_summary_done">Effacé : %1$s (%2$s).</string>
+    <string name="settings_clear_history_title">Effacer l\'historique</string>
     <string name="settings_compact_density_summary_off">Espacement par défaut de la mise en page — activer pour des marges et listes plus compactes sur toutes les mises en page</string>
     <string name="settings_compact_density_summary_on">Activé — marges et espacements de listes plus compacts sur toutes les mises en page tout en gardant des cibles tactiles de 48dp</string>
     <string name="settings_compact_density_title">Mode densité compacte</string>
@@ -8337,13 +8408,26 @@
     <string name="settings_music_beat_haptics_summary_off">Désactivée — la musique de parcelle ne déclenche pas de vibrations rythmiques</string>
     <string name="settings_music_beat_haptics_summary_on">Activée — les basses du flux musical de parcelle vibrent au premier plan sur téléphone ou manette</string>
     <string name="settings_music_beat_haptics_title">Haptique musicale réactive au rythme</string>
+    <plurals name="settings_nav_layout_announce_compact_slots">
+        <item quantity="one">Barre compacte définie sur %1$d emplacement</item>
+        <item quantity="many">Barre compacte définie sur %1$d emplacements</item>
+        <item quantity="other">Barre compacte définie sur %1$d emplacements</item>
+    </plurals>
     <string name="settings_nav_layout_announce_hidden">%1$s masqué de la navigation</string>
     <string name="settings_nav_layout_announce_moved">%1$s déplacé à la position %2$d</string>
     <string name="settings_nav_layout_announce_preset">Préréglage de disposition de navigation %1$s appliqué</string>
+    <string name="settings_nav_layout_announce_reset_restored">Disposition de navigation précédente restaurée</string>
     <string name="settings_nav_layout_announce_shown">%1$s affiché dans la navigation</string>
     <string name="settings_nav_layout_announce_swap_cancelled">Échange annulé pour %1$s</string>
     <string name="settings_nav_layout_announce_swap_started">Sélectionnez une autre destination à échanger avec %1$s</string>
     <string name="settings_nav_layout_announce_swapped">%1$s et %2$s échangés</string>
+    <string name="settings_nav_layout_compact_preview_title">Aperçu de la barre compacte</string>
+    <plurals name="settings_nav_layout_compact_slots_option">
+        <item quantity="one">%1$d emplacement</item>
+        <item quantity="many">%1$d emplacements</item>
+        <item quantity="other">%1$d emplacements</item>
+    </plurals>
+    <string name="settings_nav_layout_compact_slots_title">Emplacements de la barre compacte</string>
     <string name="settings_nav_layout_description">Réorganisez, échangez ou masquez les destinations de navigation. Monde 3D et Plus (Paramètres) restent accessibles pour la récupération.</string>
     <string name="settings_nav_layout_destinations_title">Destinations</string>
     <string name="settings_nav_layout_hide_cd">Masquer %1$s</string>
@@ -8370,6 +8454,7 @@
     <string name="settings_nav_layout_status_hidden">Masqué</string>
     <string name="settings_nav_layout_status_protected">Requis · toujours accessible</string>
     <string name="settings_nav_layout_status_rail_only">Rail large et débordement</string>
+    <string name="settings_nav_layout_status_swap_source">Sélectionné pour échanger · choisissez une autre destination</string>
     <string name="settings_nav_layout_swap_cancel_cd">Annuler l\'échange pour %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Échanger %1$s avec %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Échanger %1$s avec une autre destination</string>
@@ -8759,7 +8844,7 @@
     <string name="settings_parcel_admin_media_width">Largeur (px)</string>
     <string name="settings_parcel_admin_no_object_owners">Aucun objet signalé sur cette parcelle pour le moment.</string>
     <string name="settings_parcel_admin_no_object_owners_title">Aucun objet sur la parcelle</string>
-    <string name="settings_parcel_admin_not_authorized">Vous n\'avez pas la permission de modifier ce colis.</string>
+    <string name="settings_parcel_admin_not_authorized">Vous n\'avez pas la permission de modifier cette parcelle.</string>
     <string name="settings_parcel_admin_object_owners_title">Propriétaires d\'objets</string>
     <string name="settings_parcel_admin_objects_section_title">Objets de parcelle et retour automatique</string>
     <string name="settings_parcel_admin_obscure_cap_unsupported">Cette région ne prend pas en charge le masquage des URL de flux musical ou multimédia.</string>
@@ -8782,8 +8867,8 @@
     <string name="settings_parcel_admin_pass_price_label">Prix du laissez-passer (L$)</string>
     <string name="settings_parcel_admin_pass_sell_summary">Autoriser les visiteurs à payer un droit d\'entrée pour un accès temporaire à cette parcelle.</string>
     <string name="settings_parcel_admin_pass_sell_switch">Vendre des laissez-passer</string>
-    <string name="settings_parcel_admin_permissions_confirmed">Autorisations de colis appliquées (confirmées par simulateur).</string>
-    <string name="settings_parcel_admin_readonly_notice">En lecture seule : seul le propriétaire du colis ou les agents de groupe autorisés peuvent modifier les paramètres du colis ou les objets de retour.</string>
+    <string name="settings_parcel_admin_permissions_confirmed">Autorisations de la parcelle appliquées (confirmées par le simulateur).</string>
+    <string name="settings_parcel_admin_readonly_notice">Lecture seule : seul le propriétaire de la parcelle ou les responsables de groupe autorisés peuvent modifier les paramètres de la parcelle ou renvoyer des objets.</string>
     <string name="settings_parcel_admin_refresh_owners">Actualiser</string>
     <string name="settings_parcel_admin_reload_server_values">Recharger les valeurs du serveur</string>
     <string name="settings_parcel_admin_remove_allowed">Retirer autorisé</string>
@@ -8797,7 +8882,7 @@
     <string name="settings_parcel_admin_return_selected_requested">Renvoi demandé pour les objets des propriétaires sélectionnés.</string>
     <string name="settings_parcel_admin_save_parcel_changes">Enregistrer les changements de parcelle</string>
     <string name="settings_parcel_admin_save_timeout">Mise à jour envoyée, mais aucune confirmation de simulateur n\'est arrivée.</string>
-    <string name="settings_parcel_admin_saved_confirmed">Propriétés enregistrées des colis (confirmées par simulateur).</string>
+    <string name="settings_parcel_admin_saved_confirmed">Propriétés de la parcelle enregistrées (confirmées par le simulateur).</string>
     <string name="settings_parcel_admin_saving_changes">Attendre la confirmation du simulateur…</string>
     <string name="settings_parcel_admin_search_category">Catégorie de recherche</string>
     <string name="settings_parcel_admin_search_listing_title">Fiche de recherche</string>
@@ -8818,7 +8903,7 @@
     <string name="settings_parcel_admin_undo_terrain_requested">Annulation de la dernière modification du terrain demandée.</string>
     <string name="settings_parcel_admin_voice_restrict_summary">Utilise un canal vocal privé pour la parcelle au lieu de la voix du domaine</string>
     <string name="settings_parcel_admin_voice_restrict_title">Restreindre la voix à cette parcelle</string>
-    <string name="settings_parcel_admin_waiting_for_parcel_data_from">En attendant les données de colis de la région…</string>
+    <string name="settings_parcel_admin_waiting_for_parcel_data_from">En attente des données de la parcelle depuis la région…</string>
     <string name="settings_parcel_bounds_area">Surface sélectionnée : %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">Surface sélectionnée : —</string>
     <string name="settings_parcel_bounds_confirm_join_message">Fusionner toutes les parcelles adjacentes du même propriétaire chevauchant la zone sélectionnée de %1$s m² (O %2$dm, S %3$dm, E %4$dm, N %5$dm) en une seule parcelle ?</string>
@@ -8977,7 +9062,7 @@
     <string name="settings_search_keywords_maturity">maturité classification général modéré adulte compte téléportation âge</string>
     <string name="settings_search_keywords_navigation_layout">navigation onglets barre réorganiser échanger masquer disposition préréglage compact rail</string>
     <string name="settings_search_keywords_notifications">notifications alertes messages groupe voix bulles son radar canaux</string>
-    <string name="settings_search_keywords_security">sécurité biométrie empreinte paiement déverrouiller compte</string>
+    <string name="settings_search_keywords_security">sécurité biométrie empreinte paiement déverrouiller compte confidentialité effacer historique cookies journaux</string>
     <string name="settings_search_placeholder">Rechercher des paramètres (ex. Maturité, Notifications, RLVa)</string>
     <string name="settings_search_reset_action">Réinitialiser la recherche</string>
     <string name="settings_security_biometric_account_summary_off">Désactivé — les comptes enregistrés se préremplissent et basculent sans confirmation biométrique</string>
@@ -11915,7 +12000,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">Appel de groupe connecté · %1$d actif</item>
         <item quantity="other">Appel de groupe connecté · %1$d actif</item>
     </plurals>
-    <string name="social_voice_status_ready_spatial">Voix prête (canal de colis)</string>
+    <string name="social_voice_status_ready_spatial">Voix prête (canal spatial de la parcelle)</string>
     <string name="social_voice_status_ready_webrtc">La région prend en charge WebRTC Voice</string>
     <plurals name="social_voice_status_spatial_connected">
         <item quantity="one">Voix spatiale connectée · %1$d active</item>
@@ -13159,7 +13244,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="uri_object_im_owner_label">Propriétaire</string>
     <string name="uri_object_im_teleport_cta">Téléporter</string>
     <string name="uri_object_im_view_owner">Profil</string>
-    <string name="uri_parcel_inspector_loading">Chargement des détails du colis…</string>
+    <string name="uri_parcel_inspector_loading">Chargement des détails de la parcelle…</string>
     <string name="uri_parcel_inspector_no_description">Pas de description.</string>
     <string name="uri_parcel_inspector_title">Informations sur les parcelles</string>
     <string name="uri_parcel_inspector_unavailable">Les détails de la parcelle n\'ont pas pu être chargés.</string>
@@ -15092,7 +15177,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_eep_editor_apply_to_region">S\'adresser à la Région</string>
     <string name="world_eep_editor_confirm_apply">Appliquer</string>
     <string name="world_eep_editor_confirm_cancel">Annuler</string>
-    <string name="world_eep_editor_confirm_parcel_body">Remplacer l\'environnement EEP pour le colis \"%1$s\"? D\'autres résidents de ce colis verront immédiatement ce changement.</string>
+    <string name="world_eep_editor_confirm_parcel_body">Remplacer l\'environnement EEP pour la parcelle \"%1$s\" ? Les autres résidents de cette parcelle verront immédiatement ce changement.</string>
     <string name="world_eep_editor_confirm_parcel_title">Faire une demande pour Parcelle?</string>
     <string name="world_eep_editor_confirm_region_body">Remplacer l\'environnement EEP de la région «%1$s»? Tous les résidents de cette région verront immédiatement ce changement.</string>
     <string name="world_eep_editor_confirm_region_title">Faire une demande pour la Région?</string>
@@ -17497,7 +17582,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_sound_stream_unsupported_url">URL de flux non prise en charge (doit être http:// ou https://)</string>
     <string name="world_sound_streaming_media">Médias de streaming: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(texture uniquement, sans URL)</string>
-    <string name="world_sound_this_parcel_has_no_media">Ce colis n\'a pas de flux médiatique.</string>
+    <string name="world_sound_this_parcel_has_no_media">Cette parcelle n\'a aucun flux multimédia.</string>
     <string name="world_sound_track_copy">Copier le titre</string>
     <string name="world_sound_track_copy_cd">Copier %1$s</string>
     <string name="world_sound_track_search">Rechercher le titre</string>
