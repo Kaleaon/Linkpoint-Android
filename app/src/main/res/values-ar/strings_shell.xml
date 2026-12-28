@@ -914,6 +914,7 @@
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">تتجاوز رسوم الرفع (⁦L$%1$d⁩) الحد المعتمد. عدّل العنصر للموافقة.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">تعذرت قراءة ملف البناء ‎.pfs المؤجل.</string>
     <string name="offline_outbox_sync_error_build_interrupted">توقفت مزامنة البناء. أعد المحاولة للاستئناف دون تكرار الكائنات.</string>
+    <string name="offline_outbox_sync_error_build_linkset_warnings">تم إنشاء البناء مع تحذيرات في مجموعات الربط. تعذر ربط أو فصل بعض العناصر بشكل سليم. راجعها داخل العالم أو أعد المحاولة.</string>
     <string name="offline_outbox_sync_error_build_parcel_mismatch">أنت لست في قطعة الأرض المستهدفة لهذا البناء المدرج في قائمة الانتظار.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">منعت أذونات القطعة أو حد العناصر أو RLVa هذا البناء.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">أنت لست في المنطقة المستهدفة لهذا البناء المؤجل.</string>
