@@ -113,7 +113,8 @@ fun resolveWorldChatBarSurfaceConfig(
         navChrome == NavChrome.ORBITAL_HUD ||
         navChrome == NavChrome.BOTTOM_DOCK ||
         navChrome == NavChrome.PSP_XMB
-    val isFrostedGlassBarActive = isFrostedGlassChrome && glassEnabled
+    val effectiveHighContrast = highContrast || look.highContrast
+    val isFrostedGlassBarActive = isFrostedGlassChrome && glassEnabled && !effectiveHighContrast
     val shape = when {
         worldChatBarUsesTopPivotChrome(navChrome) -> RectangleShape
         isFrostedGlassBarActive && navChrome != NavChrome.PSP_XMB -> CircleShape
@@ -130,6 +131,9 @@ fun resolveWorldChatBarSurfaceConfig(
                 look.surfaceTreatment == SurfaceTreatment.FROSTED ||
                 look.surfaceTreatment == SurfaceTreatment.GLOSS
             ) && !glassEnabled ->
+            look.panelSurface.copy(alpha = 1f)
+
+        isFrostedGlassChrome && effectiveHighContrast ->
             look.panelSurface.copy(alpha = 1f)
 
         else -> look.panelSurface
@@ -155,7 +159,7 @@ fun resolveWorldChatBarSurfaceConfig(
 
         navChrome == NavChrome.FRUTIGER_AERO && glassEnabled && !inputFocused -> null
 
-        navChrome == NavChrome.M3_EXPRESSIVE && !inputFocused -> null
+        navChrome == NavChrome.M3_EXPRESSIVE && !inputFocused && !highContrast && !look.highContrast -> null
 
         navChrome == NavChrome.SKEUOMORPH -> look.borderStroke(
             color = if (inputFocused) look.inputFocusedBorder else look.controlBorder,
@@ -247,8 +251,9 @@ fun worldChatBarSurfaceBorder(
     navChrome: NavChrome,
     glassEnabled: Boolean,
     border: BorderStroke,
+    highContrast: Boolean = false,
 ): BorderStroke? = if (
-    glassEnabled && (
+    glassEnabled && !highContrast && (
         navChrome == NavChrome.LIQUID_GLASS ||
             navChrome == NavChrome.ORBITAL_HUD ||
             navChrome == NavChrome.BOTTOM_DOCK ||
@@ -296,7 +301,7 @@ fun resolveNearbyChatToastSpacing(
 ): Dp = if (pack.navChrome == NavChrome.BRUTALIST) {
     look.densityTokens.listSpacing
 } else {
-    6.dp
+    look.densityTokens.compactSpacing
 }
 
 fun resolveNearbyChatToastSurfaceAlpha(
@@ -330,7 +335,11 @@ fun resolveNearbyChatToastBorder(
     borderAlpha: Float,
     surfaceBackground: Color = look.panelSurface.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA),
 ): BorderStroke? = when (LookResolver.worldChatChromeFor(pack.navChrome).toastBorderPolicy) {
-    NearbyChatToastBorderPolicy.NONE -> null
+    NearbyChatToastBorderPolicy.NONE -> if (pack.navChrome == NavChrome.M3_EXPRESSIVE && look.highContrast) {
+        look.panelBorder ?: look.borderStroke(color = look.inputUnfocusedBorder)
+    } else {
+        null
+    }
 
     NearbyChatToastBorderPolicy.BRUTALIST_HUD ->
         look.borderStroke(

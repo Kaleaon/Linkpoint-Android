@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,14 +59,18 @@ internal fun ColumnScope.PlacesHistoryTabContent(
 ) {
     val cs = MaterialTheme.colorScheme
     val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
+    val look = LocalLinkpointLook.current
+    val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
     LazyColumn(
         modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
             .fillMaxWidth()
             .testTag("places_history_list"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
     ) {
         item(key = "places_history_quick_header") {
-            headerContent()
+            Column(modifier = Modifier.fillMaxWidth().padding(bottom = headerExtraBottomSpace)) {
+                headerContent()
+            }
         }
         item(key = "places_history_search") {
             ThemedTextField(
@@ -73,6 +78,7 @@ internal fun ColumnScope.PlacesHistoryTabContent(
                 onValueChange = onHistorySearchQueryChange,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(bottom = headerExtraBottomSpace)
                     .worldTextInputFocus(host.worldInput)
                     .testTag("places_history_search"),
                 accessibilityLabel = stringResource(R.string.world_teleport_history_search_cd),

@@ -2045,6 +2045,13 @@ class SceneDiagnosticsTest {
                 scriptsTimeMs = 9.8f,
                 agentTimeMs = 2.5f,
                 imageTimeMs = 1.1f,
+                simObjects = 4321,
+                activeObjects = 87,
+                spareTimeMs = 3.25f,
+                sleepTimeMs = 0.65f,
+                scriptIps = 12450.5f,
+                inPps = 312.4f,
+                outPps = 489.75f,
             ),
             materialStatuses = emptyList(),
             objects = emptyList(),
@@ -2056,6 +2063,14 @@ class SceneDiagnosticsTest {
         assertEquals(41.5f, texJson["httpFetchAvgMs"]!!.jsonPrimitive.float, 0.01f)
         assertEquals(95.2f, texJson["httpFetchMaxMs"]!!.jsonPrimitive.float, 0.01f)
         assertEquals(28.4f, texJson["httpFetchLastMs"]!!.jsonPrimitive.float, 0.01f)
+        val simJson = root["simTelemetry"]!!.jsonObject
+        assertEquals(4321, simJson["simObjects"]!!.jsonPrimitive.int)
+        assertEquals(87, simJson["activeObjects"]!!.jsonPrimitive.int)
+        assertEquals(3.25f, simJson["spareTimeMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(0.65f, simJson["sleepTimeMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(12450.5f, simJson["scriptIps"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(312.4f, simJson["inPps"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(489.75f, simJson["outPps"]!!.jsonPrimitive.float, 0.01f)
 
         val md = SceneDiagnosticsFormatter.toMarkdown(snap)
         assertTrue(md.contains("tex=`avg 41.50 ms / max 95.20 ms / last 28.40 ms` (n=12)"))
@@ -2068,6 +2083,78 @@ class SceneDiagnosticsTest {
         assertTrue(md.contains("scripts=`9.80 ms`"))
         assertTrue(md.contains("agent=`2.50 ms`"))
         assertTrue(md.contains("image=`1.10 ms`"))
+        assertTrue(md.contains("spare=`3.25 ms`"))
+        assertTrue(md.contains("sleep=`0.65 ms`"))
+        assertTrue(md.contains("Simulator Load & Packets"))
+        assertTrue(md.contains("simObjects=`4321`"))
+        assertTrue(md.contains("activeObjects=`87`"))
+        assertTrue(md.contains("scriptIps=`12450.50`"))
+        assertTrue(md.contains("inPps=`312.40`"))
+        assertTrue(md.contains("outPps=`489.75`"))
+
+        val nullFieldsSnap = snap.copy(
+            simTelemetry = SimTelemetry(
+                timeDilation = 0.99f,
+                simFps = 45.0f,
+                updatedAtMs = 1_735_000_000_000L,
+            ),
+        )
+        val nullSimJson = Json.parseToJsonElement(
+            SceneDiagnosticsFormatter.toJson(nullFieldsSnap, prettyPrint = false),
+        ).jsonObject["simTelemetry"]!!.jsonObject
+        assertEquals(JsonNull, nullSimJson["simObjects"])
+        assertEquals(JsonNull, nullSimJson["activeObjects"])
+        assertEquals(JsonNull, nullSimJson["spareTimeMs"])
+        assertEquals(JsonNull, nullSimJson["sleepTimeMs"])
+        assertEquals(JsonNull, nullSimJson["scriptIps"])
+        assertEquals(JsonNull, nullSimJson["inPps"])
+        assertEquals(JsonNull, nullSimJson["outPps"])
+
+        val nullFieldsMd = SceneDiagnosticsFormatter.toMarkdown(nullFieldsSnap)
+        assertTrue(nullFieldsMd.contains("spare=`—`, sleep=`—`"))
+        assertTrue(
+            nullFieldsMd.contains(
+                "- **Simulator Load & Packets:** simObjects=`—`, activeObjects=`—`, " +
+                    "scriptIps=`—`, inPps=`—`, outPps=`—`",
+            ),
+        )
+
+        val nonFiniteSnap = snap.copy(
+            simTelemetry = SimTelemetry(
+                timeDilation = 0.99f,
+                simFps = 45.0f,
+                updatedAtMs = 1_735_000_000_000L,
+                simObjects = 100,
+                activeObjects = 10,
+                spareTimeMs = Float.NaN,
+                sleepTimeMs = Float.POSITIVE_INFINITY,
+                scriptIps = Float.NEGATIVE_INFINITY,
+                inPps = Float.NaN,
+                outPps = Float.POSITIVE_INFINITY,
+            ),
+        )
+        val nonFiniteJsonStr = SceneDiagnosticsFormatter.toJson(nonFiniteSnap, prettyPrint = false)
+        assertFalse(nonFiniteJsonStr.contains("NaN"))
+        assertFalse(nonFiniteJsonStr.contains("Infinity"))
+        val nonFiniteSimJson = Json.parseToJsonElement(nonFiniteJsonStr).jsonObject["simTelemetry"]!!.jsonObject
+        assertEquals(100, nonFiniteSimJson["simObjects"]!!.jsonPrimitive.int)
+        assertEquals(10, nonFiniteSimJson["activeObjects"]!!.jsonPrimitive.int)
+        assertEquals(JsonNull, nonFiniteSimJson["spareTimeMs"])
+        assertEquals(JsonNull, nonFiniteSimJson["sleepTimeMs"])
+        assertEquals(JsonNull, nonFiniteSimJson["scriptIps"])
+        assertEquals(JsonNull, nonFiniteSimJson["inPps"])
+        assertEquals(JsonNull, nonFiniteSimJson["outPps"])
+
+        val nonFiniteMd = SceneDiagnosticsFormatter.toMarkdown(nonFiniteSnap)
+        assertFalse(nonFiniteMd.contains("NaN"))
+        assertFalse(nonFiniteMd.contains("Infinity"))
+        assertTrue(nonFiniteMd.contains("spare=`—`, sleep=`—`"))
+        assertTrue(
+            nonFiniteMd.contains(
+                "- **Simulator Load & Packets:** simObjects=`100`, activeObjects=`10`, " +
+                    "scriptIps=`—`, inPps=`—`, outPps=`—`",
+            ),
+        )
     }
 
     @Test

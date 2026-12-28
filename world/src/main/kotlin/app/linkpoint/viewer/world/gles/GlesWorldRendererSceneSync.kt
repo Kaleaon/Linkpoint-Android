@@ -36,6 +36,7 @@ import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.effectiveWorldLodFactor
+import app.linkpoint.viewer.world.resolveGlesTerrainTriplanarEnabled
 import app.linkpoint.viewer.world.resolveTerrainPbrEnabled
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
@@ -433,11 +434,16 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             gpuOverloaded = framePacing.isGpuOverloaded,
         )
         val activePreset = currentGraphicsPreset()
-        val terrainTriplanar = es3Pipeline &&
-            softwareRendererCaps.allowOffscreenPostProcessing &&
-            !effectiveBatterySaver &&
-            currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.FULL &&
-            activePreset.level >= GraphicsPreset.HIGH.level
+        val terrainTriplanar = resolveGlesTerrainTriplanarEnabled(
+            es3Pipeline = es3Pipeline,
+            allowOffscreenPostProcessing = softwareRendererCaps.allowOffscreenPostProcessing,
+            batterySaverEnabled = effectiveBatterySaver,
+            budgetTier = currentBudget.tier,
+            preset = activePreset,
+            deviceTier = deviceTier,
+            thermalThrottling = terrainThermalThrottling,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+        )
         val triplanarFadeStart = if (terrainTriplanar) activePreset.terrainTriplanarFadeStartMeters else 0f
         val triplanarFadeEnd = if (terrainTriplanar) activePreset.terrainTriplanarFadeEndMeters else 0f
         envPasses?.updateTerrain(
@@ -546,15 +552,22 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         forceSync = true
         retainedDrawCache.invalidate()
     }
-    val shouldRunSceneSync =
-        forceSync ||
-            cubemapCapture.needsSceneSync(activeFrameCubemapToken) ||
-            structuralVer != lastStructuralVersion ||
-            nowNanos - lastSyncNanos > 200_000_000L
+    val jellyDollStateVer = avatarTracker.jellyDollStateVersion
+    val shouldRunSceneSync = shouldRunGlesSceneSync(
+        forceSync = forceSync,
+        cubemapNeedsSync = cubemapCapture.needsSceneSync(activeFrameCubemapToken),
+        structuralVersion = structuralVer,
+        lastStructuralVersion = lastStructuralVersion,
+        jellyDollStateVersion = jellyDollStateVer,
+        lastJellyDollStateVersion = lastJellyDollStateVersion,
+        nowNanos = nowNanos,
+        lastSyncNanos = lastSyncNanos,
+    )
     hudStreamPollAllowed = shouldRunSceneSync
     glesTraceSection("Linkpoint.SceneSync") {
         if (shouldRunSceneSync) {
             lastStructuralVersion = structuralVer
+            lastJellyDollStateVersion = jellyDollStateVer
             lastSyncNanos = nowNanos
             forceSync = false
             syncSceneObjects(selfAv?.localId, nowNanos)
@@ -643,7 +656,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             positionChangeThresholdPx = labelEffectsBudget.worldLabelPositionThresholdPx,
             mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
             avatarComplexityProvider = { avatarTracker.complexityReportForLocalId(it) },
-            maxAvatarComplexity = avatarTracker.maxAvatarComplexity,
+            maxAvatarComplexity = effectiveMaxAvatarComplexity(),
             isRiggedProvider = pickingSupport::isRiggedMeshObject,
             riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
         )
@@ -1706,3 +1719,21 @@ internal fun GlesWorldRenderer.stepParticles(dt: Float) {
     }
     stats = stats.copy(particles = result.totalSprites)
 }
+
+internal const val GLES_SCENE_SYNC_INTERVAL_NANOS: Long = 200_000_000L
+
+internal fun shouldRunGlesSceneSync(
+    forceSync: Boolean,
+    cubemapNeedsSync: Boolean,
+    structuralVersion: Long,
+    lastStructuralVersion: Long,
+    jellyDollStateVersion: Long,
+    lastJellyDollStateVersion: Long,
+    nowNanos: Long,
+    lastSyncNanos: Long,
+    syncIntervalNanos: Long = GLES_SCENE_SYNC_INTERVAL_NANOS,
+): Boolean = forceSync ||
+    cubemapNeedsSync ||
+    structuralVersion != lastStructuralVersion ||
+    jellyDollStateVersion != lastJellyDollStateVersion ||
+    nowNanos - lastSyncNanos > syncIntervalNanos

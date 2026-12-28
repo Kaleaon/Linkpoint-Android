@@ -135,42 +135,63 @@ class SharedCrowdBudgetPolicyTest {
             ).maxNonImpostorAvatars,
         )
 
-        // Under CONSERVE on STANDARD, ceilings clamp higher numeric caps and UNLIMITED, while lower caps win.
-        val conserveSnap = standardGov.recordFrameTimeNanos(
-            frameDurationNanos = 16_000_000L,
-            targetFps = 60f,
-            batterySaverEnabled = false,
-            thermalPressure = ThermalPressure.THROTTLING,
-        )
-        assertEquals(
-            RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS,
-            SharedCrowdBudgetPolicy.resolve(
-                standardPolicy,
-                conserveSnap,
-                userMaxNonImpostorAvatars = 40,
-            ).maxNonImpostorAvatars,
-        )
-        assertEquals(
-            RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS,
-            SharedCrowdBudgetPolicy.resolve(
-                standardPolicy,
-                conserveSnap,
-                userMaxNonImpostorAvatars = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED,
-            ).maxNonImpostorAvatars,
-        )
-        assertEquals(
-            5,
-            SharedCrowdBudgetPolicy.resolve(
-                standardPolicy,
-                conserveSnap,
-                userMaxNonImpostorAvatars = 5,
-            ).maxNonImpostorAvatars,
-        )
+        // Under CONSERVE on STANDARD and HIGH_END, AUTO and higher numeric caps clamp to the CONSERVE ceiling,
+        // lower numeric caps win, and UNLIMITED stays unrestricted.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val tierPolicy = RenderTierPolicy.forTier(tier)
+            val tierGov = AdaptiveFrameGovernor(deviceTier = tier)
+            val conserveSnap = tierGov.recordFrameTimeNanos(
+                frameDurationNanos = 16_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.THROTTLING,
+            )
+            assertEquals(
+                RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS,
+                SharedCrowdBudgetPolicy.resolve(
+                    tierPolicy,
+                    conserveSnap,
+                    userMaxNonImpostorAvatars = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO,
+                ).maxNonImpostorAvatars,
+            )
+            assertEquals(
+                RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS,
+                SharedCrowdBudgetPolicy.resolve(
+                    tierPolicy,
+                    conserveSnap,
+                    userMaxNonImpostorAvatars = 40,
+                ).maxNonImpostorAvatars,
+            )
+            assertEquals(
+                RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
+                SharedCrowdBudgetPolicy.resolve(
+                    tierPolicy,
+                    conserveSnap,
+                    userMaxNonImpostorAvatars = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED,
+                ).maxNonImpostorAvatars,
+            )
+            assertEquals(
+                5,
+                SharedCrowdBudgetPolicy.resolve(
+                    tierPolicy,
+                    conserveSnap,
+                    userMaxNonImpostorAvatars = 5,
+                ).maxNonImpostorAvatars,
+            )
+        }
 
-        // On CONSTRAINED, higher numeric caps and UNLIMITED stay clamped to BALANCED (6) and CONSERVE (4).
+        // On CONSTRAINED, AUTO, UNLIMITED, and higher numeric caps stay clamped to BALANCED (6) and CONSERVE (4).
         val constrainedPolicy = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
         val constrainedGov = AdaptiveFrameGovernor(deviceTier = DeviceTier.CONSTRAINED)
         val constrainedBalanced = constrainedGov.currentSnapshot
+        assertEquals(
+            6,
+            SharedCrowdBudgetPolicy.resolve(
+                constrainedPolicy,
+                constrainedBalanced,
+                userMaxNonImpostorAvatars = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO,
+            ).maxNonImpostorAvatars,
+        )
         assertEquals(
             6,
             SharedCrowdBudgetPolicy.resolve(
@@ -199,6 +220,22 @@ class SharedCrowdBudgetPolicyTest {
             frameDurationNanos = 16_000_000L,
             targetFps = 60f,
             batterySaverEnabled = true,
+        )
+        assertEquals(
+            4,
+            SharedCrowdBudgetPolicy.resolve(
+                constrainedPolicy,
+                constrainedConserve,
+                userMaxNonImpostorAvatars = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO,
+            ).maxNonImpostorAvatars,
+        )
+        assertEquals(
+            4,
+            SharedCrowdBudgetPolicy.resolve(
+                constrainedPolicy,
+                constrainedConserve,
+                userMaxNonImpostorAvatars = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED,
+            ).maxNonImpostorAvatars,
         )
         assertEquals(
             4,

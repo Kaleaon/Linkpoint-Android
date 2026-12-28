@@ -271,7 +271,11 @@ internal fun RenderFallbackModeBanner(
                 vertical = if (compactBanner) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.menuItemVerticalPadding,
             ),
             verticalArrangement = Arrangement.spacedBy(
-                if (compactBanner) 2.dp else LocalLinkpointLook.current.densityTokens.listSpacing,
+                if (compactBanner) {
+                    LocalLinkpointDensity.current.microSpacing
+                } else {
+                    LocalLinkpointLook.current.densityTokens.listSpacing
+                },
             ),
         ) {
             Row(
