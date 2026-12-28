@@ -163,8 +163,9 @@ fun LinkifiedMessageText(
         cs.surfaceContainerHigh,
         cs.onSurface,
         cs.onSurfaceVariant,
+        highContrast,
     ) {
-        cs.searchHighlightColors()
+        cs.searchHighlightColors(highContrast = highContrast)
     }
 
     val detectedLinks =

@@ -1794,6 +1794,92 @@ class ThemeAndLayoutTest {
     }
 
     @Test
+    fun searchHighlightColorsRespectHighContrastAcrossAll64PalettesInStandardAndOledVoidModes() {
+        assertEquals("Expected 64 canonical palettes", 64, Palettes.ALL.size)
+        val modes = listOf(
+            "standard" to LayoutPacks.M3_EXPRESSIVE,
+            "oledVoid" to LayoutPacks.LCARS,
+        )
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, layout) in modes) {
+                for (highContrast in listOf(false, true)) {
+                    val tag = "${palette.key}×$modeName(hc=$highContrast)"
+                    val expectedFloor = ColorContrast.textFloor(highContrast)
+                    val scheme = buildLinkpointColorScheme(palette, layout, highContrast = highContrast)
+                    if (!highContrast) {
+                        assertEquals(
+                            "$tag default searchHighlightColors() must match highContrast=false",
+                            scheme.searchHighlightColors(),
+                            scheme.searchHighlightColors(highContrast = false),
+                        )
+                    }
+
+                    val highlight = scheme.searchHighlightColors(highContrast = highContrast)
+                    assertEquals("$tag activeBackground must be opaque", 1f, highlight.activeBackground.alpha, 0.001f)
+                    assertEquals("$tag activeForeground must be opaque", 1f, highlight.activeForeground.alpha, 0.001f)
+                    assertContrast(
+                        "$tag searchHighlight active pair",
+                        highlight.activeForeground,
+                        highlight.activeBackground,
+                        expectedFloor,
+                    )
+
+                    val chatSurfaces = listOf(
+                        "surface" to scheme.surface,
+                        "surfaceContainerLow" to scheme.surfaceContainerLow,
+                        "surfaceContainer" to scheme.surfaceContainer,
+                        "surfaceContainerHigh" to scheme.surfaceContainerHigh,
+                    )
+                    for ((surfaceName, bg) in chatSurfaces) {
+                        val compositedInactiveBg = ColorContrast.compositeOver(highlight.inactiveBackground, bg)
+                        if (highlight.inactiveForeground == Color.Unspecified) {
+                            assertContrast(
+                                "$tag onSurface on inactive highlight over $surfaceName",
+                                scheme.onSurface,
+                                compositedInactiveBg,
+                                expectedFloor,
+                            )
+                            assertContrast(
+                                "$tag onSurfaceVariant on inactive highlight over $surfaceName",
+                                scheme.onSurfaceVariant,
+                                compositedInactiveBg,
+                                expectedFloor,
+                            )
+                        } else {
+                            assertEquals(
+                                "$tag fallback inactiveBackground must be opaque",
+                                1f,
+                                highlight.inactiveBackground.alpha,
+                                0.001f,
+                            )
+                            assertContrast(
+                                "$tag fallback inactiveForeground on inactiveBackground over $surfaceName",
+                                highlight.inactiveForeground,
+                                compositedInactiveBg,
+                                expectedFloor,
+                            )
+                        }
+                    }
+
+                    // Also exercise the opaque fallback path explicitly.
+                    val forcedFallback = scheme.searchHighlightColors(
+                        targetInactiveAlpha = 0f,
+                        highContrast = highContrast,
+                    )
+                    assertEquals("$tag forced fallback must be opaque", 1f, forcedFallback.inactiveBackground.alpha, 0.001f)
+                    assertContrast(
+                        "$tag forced fallback inactive pair",
+                        forcedFallback.inactiveForeground,
+                        forcedFallback.inactiveBackground,
+                        expectedFloor,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
     fun monoFontFamilyAndLayoutPackTileTypographyMatchEachCanonicalPack() {
         val palette = Palettes.byKey("ink")
         val jetBrainsMonoKeys = setOf("terminal", "cyberpunk", "winamp")

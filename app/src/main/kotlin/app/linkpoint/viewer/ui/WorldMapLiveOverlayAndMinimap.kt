@@ -128,7 +128,7 @@ internal fun WorldMapLiveOverlayContent(
     val look = LocalLinkpointLook.current
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
     val highContrast = LocalHighContrastEnabled.current
-    val mapPalette = remember(lp) { lp.mapCartographicPalette() }
+    val mapPalette = remember(lp, highContrast) { lp.mapCartographicPalette(highContrast = highContrast) }
     val pipBoyTokens = remember(cs, lp, highContrast) {
         resolvePipBoyRuntimeContrastTokens(
             colorScheme = cs,
@@ -462,7 +462,8 @@ internal fun MiniMapView(
     } else {
         cs.primary
     }
-    val mapPalette = remember(lp) { lp.mapCartographicPalette() }
+    val highContrast = LocalHighContrastEnabled.current
+    val mapPalette = remember(lp, highContrast) { lp.mapCartographicPalette(highContrast = highContrast) }
     val miniTileUrl = remember(region.gridX, region.gridY, mapServerUrl) {
         MapTiles.tileUrl(region.gridX, region.gridY, mapServerUrl)
     }

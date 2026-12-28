@@ -87,6 +87,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -331,7 +332,8 @@ fun WorldMinimapOverlay(
     perfProbe?.let { it.overlayCompositions++ }
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val mapPalette = remember(lp) { lp.mapCartographicPalette() }
+    val highContrast = LocalHighContrastEnabled.current
+    val mapPalette = remember(lp, highContrast) { lp.mapCartographicPalette(highContrast = highContrast) }
     val look = LocalLinkpointLook.current
     val headerFocusRequester = remember { FocusRequester() }
     NonModalPanelFocusEffect(
