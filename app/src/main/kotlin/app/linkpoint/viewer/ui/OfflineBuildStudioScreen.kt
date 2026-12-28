@@ -150,11 +150,45 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.util.UUID
 
-private data class OfflineAssetPickerRequest(
+internal data class OfflineAssetPickerRequest(
     val assetType: Int,
     val title: String,
     val onPicked: (UUID, String) -> Unit,
 )
+
+internal fun isOfflineAssetPickerSupported(assetType: Int): Boolean = assetType == InventoryActionLogic.ASSET_TEXTURE
+
+@Composable
+internal fun OfflineAssetPickerSheetHost(
+    request: OfflineAssetPickerRequest?,
+    textureStore: LocalTextureStore,
+    unsupportedAssetTypeMessage: String,
+    dependencies: LocalTexturePickerDependencies,
+    onSceneVersionChanged: () -> Unit,
+    onError: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    request?.let { pickerReq ->
+        if (isOfflineAssetPickerSupported(pickerReq.assetType)) {
+            LocalTexturePickerSheet(
+                textureStore = textureStore,
+                onApplyLocalTexture = { entry ->
+                    pickerReq.onPicked(entry.id, entry.displayName)
+                    onSceneVersionChanged()
+                    true
+                },
+                onPromoteToUpload = null,
+                onDismiss = onDismiss,
+                dependencies = dependencies,
+            )
+        } else {
+            LaunchedEffect(pickerReq) {
+                onDismiss()
+                onError(unsupportedAssetTypeMessage)
+            }
+        }
+    }
+}
 
 private enum class PendingPfsOverwriteAction {
     OPEN,
@@ -359,13 +393,8 @@ internal fun OfflineBuildStudioScreen(
         onClearLocalTextureOverride = { localId, faceIdx -> val _ = state.updateFaceAppearance(localId, faceIdx) { it.copy(textureId = FaceAppearance.BLANK_ID) } },
     )
     var activeAssetPicker by remember { mutableStateOf<OfflineAssetPickerRequest?>(null) }
-    val openOfflineAssetPicker: (Int, String, (UUID, String) -> Unit) -> Unit = { assetType, title, onPicked ->
-        activeAssetPicker = OfflineAssetPickerRequest(
-            assetType = assetType,
-            title = title,
-            onPicked = onPicked,
-        )
-    }
+    val unsupportedOfflineAssetPickerMsg =
+        stringResource(R.string.offline_build_asset_picker_textures_only)
     val registerAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = remember(host) {
         host?.let { h -> { engine -> h.registerActiveRenderEngine(engine) } }
     }
@@ -661,6 +690,18 @@ internal fun OfflineBuildStudioScreen(
     }
     val setStatus: (String, Boolean) -> Unit = { msg, isError ->
         statusBanner = BuildStudioStatus(message = msg, isError = isError)
+    }
+    val openOfflineAssetPicker: (Int, String, (UUID, String) -> Unit) -> Unit = { assetType, title, onPicked ->
+        if (isOfflineAssetPickerSupported(assetType)) {
+            activeAssetPicker = OfflineAssetPickerRequest(
+                assetType = assetType,
+                title = title,
+                onPicked = onPicked,
+            )
+        } else {
+            activeAssetPicker = null
+            setStatus(unsupportedOfflineAssetPickerMsg, true)
+        }
     }
 
     val prims = state.primsSnapshot()
@@ -2610,19 +2651,15 @@ internal fun OfflineBuildStudioScreen(
         }
     }
 
-    activeAssetPicker?.let { pickerReq ->
-        LocalTexturePickerSheet(
-            textureStore = effectiveLocalAssetStore,
-            onApplyLocalTexture = { entry ->
-                pickerReq.onPicked(entry.id, entry.displayName)
-                state.notifySceneVersionChanged()
-                true
-            },
-            onPromoteToUpload = null,
-            onDismiss = { activeAssetPicker = null },
-            dependencies = offlineMaterialEnv.localTexturePickerDependencies,
-        )
-    }
+    OfflineAssetPickerSheetHost(
+        request = activeAssetPicker,
+        textureStore = effectiveLocalAssetStore,
+        unsupportedAssetTypeMessage = unsupportedOfflineAssetPickerMsg,
+        dependencies = offlineMaterialEnv.localTexturePickerDependencies,
+        onSceneVersionChanged = { state.notifySceneVersionChanged() },
+        onError = { setStatus(it, true) },
+        onDismiss = { activeAssetPicker = null },
+    )
 }
 
 private class BuildStudioFocusCoordinator {
