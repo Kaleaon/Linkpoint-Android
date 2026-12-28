@@ -96,6 +96,12 @@ internal fun ViewerHost.syncActiveGridStateInMemoryImpl(
     if (sessionActive) {
         return effectiveGrid
     }
+    if (activeSessionGridKey.isNotBlank() &&
+        !activeSessionGridKey.trim().equals(effectiveGrid.key.trim(), ignoreCase = true)
+    ) {
+        activeSessionGridKey = ""
+        activeSessionResidentName = ""
+    }
     val targetKey = GridCacheKey.fromGrid(effectiveGrid)
     prefs.activeGridCacheKey = targetKey
     activeGridDisplayLabel.value = effectiveGrid.label
@@ -610,6 +616,8 @@ internal fun ViewerHost.logoutImpl() {
     prefs.setLastLogoffEpochSec(signedOutScope, logoffEpochSec)
     userWantsConnected = false
     retainedGrid = null
+    activeSessionGridKey = ""
+    activeSessionResidentName = ""
     retainedSecret = ""
     retainedRemember = false
     autoReconnectController.cancel()

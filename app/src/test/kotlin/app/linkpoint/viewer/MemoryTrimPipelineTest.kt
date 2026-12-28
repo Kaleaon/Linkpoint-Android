@@ -17,6 +17,7 @@ import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.PrimParams
@@ -48,10 +49,8 @@ import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
 import app.linkpoint.viewer.world.shared.SharedTextureEntry
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -332,7 +331,7 @@ class MemoryTrimPipelineTest {
 
     @Test
     fun stoppedRendererDispatchesDrainAndGpuTextureEvictionOnMainLooperWithoutRestartingOrThrowingAfterDestroy() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val pool = SharedRenderResourcePool()
         try {
             val fetcher = TextureFetcher(dummyHttp(), scope, { null })

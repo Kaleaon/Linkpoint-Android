@@ -2,7 +2,6 @@ package app.linkpoint.viewer
 
 import android.os.Build
 import app.linkpoint.core.OutboundChatQueue
-import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginFailureReason
 import app.linkpoint.core.model.ChatEntry
@@ -576,21 +575,6 @@ fun shouldClearSessionStateOnLogin(
     val prevName = previousResidentName?.trim().orEmpty()
     val nextName = targetResidentName?.trim().orEmpty()
     return prevName.isNotEmpty() && nextName.isNotEmpty() && !prevName.equals(nextName, ignoreCase = true)
-}
-
-/**
- * Resolves a human-readable display label for a per-grid cache directory key by matching built-in
- * grid presets (`AGNI`, `ADITI`, `OSGRID`, `KITELY`, `LOCAL`, etc.) and saved [customGrids] via
- * [GridCacheKey.fromGrid], falling back to the raw [gridKey] for orphaned or unknown directories.
- */
-fun resolveGridCacheDisplayLabel(
-    gridKey: String,
-    customGrids: Iterable<Grid>,
-): String {
-    val normalized = GridCacheKey.sanitize(gridKey)
-    Grid.ALL.firstOrNull { GridCacheKey.fromGrid(it) == normalized }?.let { return it.label }
-    customGrids.firstOrNull { GridCacheKey.fromGrid(it) == normalized }?.let { return it.label }
-    return gridKey
 }
 
 const val METERED_TRAFFIC_FOREGROUND_POLL_INTERVAL_MS =

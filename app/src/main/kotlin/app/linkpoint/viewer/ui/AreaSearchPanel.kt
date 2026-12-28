@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -845,11 +846,18 @@ fun AreaSearchPanel(
                 !filterDraft.onlyPhantom &&
                 !filterDraft.onlyTemporary
             val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = onClose == null)
+                    .then(
+                        if (unifiedScroll) {
+                            Modifier.heightIn(max = 360.dp)
+                        } else {
+                            Modifier.weight(1f, fill = onClose == null)
+                        },
+                    )
                     .onFocusChanged { focusState -> listHasFocus = focusState.hasFocus }
                     .testTag("area_search_results_list"),
                 contentPadding = if (hasShellOverlayBottom && selectedItems.isEmpty()) {

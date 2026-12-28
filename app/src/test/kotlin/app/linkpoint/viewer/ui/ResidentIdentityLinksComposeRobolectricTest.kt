@@ -1,14 +1,24 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.RecentInteractionSource
 import app.linkpoint.core.RecentPerson
@@ -17,7 +27,11 @@ import app.linkpoint.viewer.linkContactAlt
 import app.linkpoint.viewer.setContactNote
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalInsideModalWindow
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -168,5 +182,108 @@ class ResidentIdentityLinksComposeRobolectricTest {
         val resolved = app.host.resolveContactSet(mayaId)
         assertEquals("Met at Builders Brewery", resolved.privateNote)
         assertTrue(mayaAltId in resolved.linkedAlts)
+    }
+
+    @Test
+    fun unlinkAltAndClearNoteSupportUndoViaSnackbar() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.linkContactAlt(residentId = mayaId, altId = mayaAltId, label = "Maya Family")
+        app.host.setContactNote(residentId = mayaId, note = "Original private note")
+        val snackbarHostState = SnackbarHostState()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
+                    Box(Modifier.fillMaxSize()) {
+                        ResidentIdentityLinksAndNotesSection(
+                            host = app.host,
+                            residentId = mayaId,
+                            residentDisplayName = "Maya Sterling",
+                            onOpenAltProfile = { _, _ -> },
+                        )
+                        SnackbarHost(
+                            hostState = snackbarHostState,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Unlink 2-member alt group and tap Undo on snackbar -> restores exact group + label + primary.
+        val _ = composeRule.onNodeWithTag("identity_unlink_alt_$mayaId").performClick()
+        composeRule.waitForIdle()
+        assertFalse(app.host.resolveContactSet(mayaId).hasLinkedAlts)
+
+        val _ = composeRule.onNodeWithText("Undo").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        val restoredAlt = app.host.resolveContactSet(mayaId)
+        assertTrue(mayaAltId in restoredAlt.linkedAlts)
+        assertEquals("Maya Family", restoredAlt.altGroup?.label)
+        assertEquals(mayaId.toString(), restoredAlt.altGroup?.primaryResidentId)
+
+        // 2. Clear private note and tap Undo on snackbar -> restores both noteDraft and persisted note.
+        val _ = composeRule.onNodeWithTag("identity_private_note_clear_button").performClick()
+        composeRule.waitForIdle()
+        assertNull(app.host.resolveContactSet(mayaId).ownPrivateNote)
+
+        val _ = composeRule.onNodeWithText("Undo").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals("Original private note", app.host.resolveContactSet(mayaId).ownPrivateNote)
+        val _ = composeRule.onNodeWithTag("identity_private_note_input")
+            .assertTextContains("Original private note", substring = true)
+    }
+
+    @Test
+    fun unlinkAltAndClearNoteRenderInlineUndoBannerInsideModalDialogWindow() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.linkContactAlt(residentId = mayaId, altId = mayaAltId, label = "Studio Alts")
+        app.host.setContactNote(residentId = mayaId, note = "Texture collaborator")
+        val snackbarHostState = SnackbarHostState()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(
+                    LocalSnackbarHostState provides snackbarHostState,
+                    LocalInsideModalWindow provides true,
+                ) {
+                    ResidentIdentityLinksAndNotesSection(
+                        host = app.host,
+                        residentId = mayaId,
+                        residentDisplayName = "Maya Sterling",
+                        onOpenAltProfile = { _, _ -> },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Unlink renders inline undo banner inside modal window instead of losing snackbar behind dialog.
+        val _ = composeRule.onNodeWithTag("identity_unlink_alt_$mayaId").performClick()
+        composeRule.waitForIdle()
+        assertFalse(app.host.resolveContactSet(mayaId).hasLinkedAlts)
+        val _ = composeRule.onNodeWithTag("identity_undo_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("identity_undo_action")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertTrue(mayaAltId in app.host.resolveContactSet(mayaId).linkedAlts)
+        assertEquals("Studio Alts", app.host.resolveContactSet(mayaId).altGroup?.label)
+
+        // Clear note renders inline undo banner and restores both persisted note and noteDraft.
+        val _ = composeRule.onNodeWithTag("identity_private_note_clear_button").performClick()
+        composeRule.waitForIdle()
+        assertNull(app.host.resolveContactSet(mayaId).ownPrivateNote)
+        val _ = composeRule.onNodeWithTag("identity_undo_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("identity_undo_action")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals("Texture collaborator", app.host.resolveContactSet(mayaId).ownPrivateNote)
+        val _ = composeRule.onNodeWithTag("identity_private_note_input")
+            .assertTextContains("Texture collaborator", substring = true)
     }
 }

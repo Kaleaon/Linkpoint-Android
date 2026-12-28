@@ -367,6 +367,12 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
         val currentRetained = retainedGrid
         val retainedMatchesKey = currentRetained != null &&
             currentRetained.key.trim().lowercase(Locale.ROOT) == cleanKey
+        val currentSessionGridKey = activeSessionGridKey.trim().lowercase(Locale.US)
+        val sessionMatchesKey = currentSessionGridKey.isNotEmpty() && currentSessionGridKey == cleanKey
+        val sessionMatchesDeleted = currentSessionGridKey.isNotEmpty() && (
+            sessionMatchesKey ||
+                prefs.canonicalGridCacheKey(currentSessionGridKey, existingCustomGrids) == removedCacheKey
+            )
         val retainedMatchesDeleted = currentRetained != null && (
             retainedMatchesKey ||
                 GridCacheKey.fromGrid(currentRetained) == removedCacheKey
@@ -408,6 +414,10 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
         }
         if (retainedMatchesKey || (!removedCacheKeyInUse && retainedMatchesDeleted)) {
             retainedGrid = null
+        }
+        if (sessionMatchesKey || (!removedCacheKeyInUse && sessionMatchesDeleted)) {
+            activeSessionGridKey = ""
+            activeSessionResidentName = ""
         }
         cancelGridRemindersForDeletion(removedCacheKeyInUse, removedCacheKey, cleanKey)
         customGrids.value = updated

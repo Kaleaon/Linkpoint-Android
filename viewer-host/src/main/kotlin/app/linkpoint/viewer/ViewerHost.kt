@@ -1252,8 +1252,6 @@ class ViewerHost(
     val cacheTopologyEpoch = java.util.concurrent.atomic.AtomicLong(0L)
     val cacheOverviewLock = Any()
 
-    fun currentCacheTopologyEpoch(): Long = cacheTopologyEpoch.get()
-
     internal fun advanceCacheTopologyEpoch(): Long = synchronized(cacheOverviewLock) {
         cacheTopologyEpoch.incrementAndGet()
     }
@@ -2443,6 +2441,9 @@ class ViewerHost(
         val disconnectJob = abortInFlightLindenLoginAndConnection(markUserInitiatedLogout = true)
         val transitionEpoch = worldTransitionEpoch.incrementAndGet()
         retainedGrid = null
+        activeSessionGridKey = ""
+        activeSessionResidentName = ""
+        invalidateSessionPersistenceScope()
         outboundChatQueue.clear()
         clearSessionNotifications()
         session.clearRetainedChat()
@@ -2471,6 +2472,8 @@ class ViewerHost(
         worldSession.value?.leave()
         worldSession.value = null
         activeWorldGrid = null
+        activeSessionGridKey = ""
+        activeSessionResidentName = ""
         syncActiveGridSelection()
     }
     val savedAccounts = MutableStateFlow(prefs.loadSavedAccounts())
@@ -4105,14 +4108,6 @@ class ViewerHost(
                 current.copy(showWornHudsOnExternalDisplay = show)
             }
         }
-    }
-
-    fun toggleExternalDisplayShowWornHuds() {
-        setExternalDisplayShowWornHuds(!_externalPresentationState.value.showWornHudsOnExternalDisplay)
-    }
-
-    fun selectExternalPresentationDisplay(displayId: Int) {
-        setTheaterModeEnabled(enabled = true, displayId = displayId)
     }
 
     fun updateExternalPresentationSurfaceReady(
@@ -5991,20 +5986,12 @@ class ViewerHost(
     }
 
     internal fun resolveActiveAccountScopeOrNull(): String? {
-        val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey.trim() }
-        val residentName = activeSessionResidentName.trim()
-            .ifEmpty { session.selfName?.trim().orEmpty() }
-            .ifEmpty { prefs.rememberedName.trim() }
-        if (gridKey.isEmpty() || residentName.isEmpty()) return null
+        val (gridKey, residentName) = resolveEffectiveGridAndResidentOrNull() ?: return null
         return prefs.canonicalAccountScope(gridKey, residentName)
     }
 
     internal fun resolveActiveLookbookScopeOrNull(): Pair<String, String>? {
-        val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey.trim() }
-        val residentName = activeSessionResidentName.trim()
-            .ifEmpty { session.selfName?.trim().orEmpty() }
-            .ifEmpty { prefs.rememberedName.trim() }
-        if (gridKey.isEmpty() || residentName.isEmpty()) return null
+        val (gridKey, residentName) = resolveEffectiveGridAndResidentOrNull() ?: return null
         val customGrids = prefs.loadCustomGrids()
         val accountScope = prefs.canonicalAccountScope(gridKey, residentName, customGrids)
         val canonicalGridKey = prefs.canonicalGridCacheKey(gridKey, customGrids)
@@ -6402,6 +6389,7 @@ class ViewerHost(
         if (added) {
             _digestReadNoticeIds.update { it + noticeId }
         }
+        if (session.state.value != ConnectionState.CONNECTED) return
         val accountScope = resolveActiveAccountScopeOrNull() ?: return
         val _ = persistGroupNoticeDigestAsync(accountScope = accountScope)
     }
@@ -6409,6 +6397,7 @@ class ViewerHost(
     fun recordDigestAttachmentState(noticeId: UUID, state: NoticeAttachmentState) {
         if (state == NoticeAttachmentState.AVAILABLE) return
         _digestAttachmentStates.update { it + (noticeId to state) }
+        if (session.state.value != ConnectionState.CONNECTED) return
         val accountScope = resolveActiveAccountScopeOrNull() ?: return
         val _ = persistGroupNoticeDigestAsync(accountScope = accountScope)
     }
@@ -6436,10 +6425,10 @@ class ViewerHost(
         return trackGroupNoticeDigestWriteJob(normalizedScope, capturedEpoch) { epoch ->
             if (delayMs > 0L) {
                 delay(delayMs)
-                if (!currentCoroutineContext().isActive) return@trackGroupNoticeDigestWriteJob
-                if (session.state.value != ConnectionState.CONNECTED) return@trackGroupNoticeDigestWriteJob
-                if (resolveActiveAccountScopeOrNull()?.trim() != normalizedScope) return@trackGroupNoticeDigestWriteJob
             }
+            if (!currentCoroutineContext().isActive) return@trackGroupNoticeDigestWriteJob
+            if (session.state.value != ConnectionState.CONNECTED) return@trackGroupNoticeDigestWriteJob
+            if (resolveActiveAccountScopeOrNull()?.trim() != normalizedScope) return@trackGroupNoticeDigestWriteJob
             if (groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope) != epoch) {
                 return@trackGroupNoticeDigestWriteJob
             }
@@ -8430,10 +8419,6 @@ class ViewerHost(
 
     suspend fun restoreCrowdDietOutfit(): app.linkpoint.core.TryOnRevertResult = crowdDietController.restoreOutfit()
 
-    fun clearCrowdDietNotice() {
-        crowdDietController.clearNotice()
-    }
-
     fun confirmPreTeleportNormal() {
         preTeleportReadinessCoordinator.confirmNormalTeleport()
     }
@@ -8668,9 +8653,7 @@ class ViewerHost(
         val x = kotlin.math.round(pos?.x ?: 128f).toInt().coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
         val y = kotlin.math.round(pos?.y ?: 128f).toInt().coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
         val z = kotlin.math.round(pos?.z ?: 25f).toInt().coerceIn(SlurlParser.MIN_Z, SlurlParser.MAX_Z)
-        val gridKey = activeSessionGridKey.takeIf { it.isNotBlank() }
-            ?: retainedGrid?.key
-            ?: prefs.gridKey.takeIf { it.isNotBlank() }
+        val gridKey = resolveHandoffGridKey()
         val token = if (includeLocalRelease &&
             localHandoffReleaseEnabled.value &&
             session.state.value == ConnectionState.CONNECTED
@@ -9387,22 +9370,11 @@ class ViewerHost(
         miniMapState.update { it.copy(activeWaypoint = null) }
     }
 
-    fun activeSpatialPinGridKey(): String {
-        val current = activeGridCacheKey.value.trim()
-        return if (current.isNotEmpty()) current else prefs.canonicalGridCacheKey(prefs.gridKey, prefs.loadCustomGrids())
-    }
+    fun activeSpatialPinGridKey(): String = resolveActiveSpatialPinGridKey()
 
     fun activeScriptDialogAccountScope(): String = activeSpatialPinAccountScope()
 
-    fun activeSpatialPinAccountScope(): String {
-        resolveActiveAccountScopeOrNull()?.let { return it }
-        val gridKey = prefs.gridKey.trim().ifEmpty { Grid.AGNI.key }
-        val residentName = activeSessionResidentName.trim()
-            .ifEmpty { session.selfName?.trim().orEmpty() }
-            .ifEmpty { prefs.rememberedName.trim() }
-            .ifEmpty { "Resident" }
-        return prefs.canonicalAccountScope(gridKey, residentName, prefs.loadCustomGrids())
-    }
+    fun activeSpatialPinAccountScope(): String = resolveActiveSpatialPinAccountScope()
 
     fun updateMiniMapRegionPins(pins: List<SpatialPin>) {
         val mapped = pins.map { pin ->
@@ -10345,6 +10317,9 @@ class ViewerHost(
     /** Reverts a prior reset or import using [snapshot] and resyncs all live flows immediately. */
     fun restoreSettingsRollback(snapshot: SettingsRollbackSnapshot) = settingsBackupController.restoreSettingsRollback(snapshot)
 
+    /** Releases any unreferenced SAF tone read grants retained for [snapshot] once Undo closes. */
+    fun finalizeSettingsRollback(snapshot: SettingsRollbackSnapshot) = settingsBackupController.finalizeSettingsRollback(snapshot)
+
     fun saveContact(c: Contact) {
         val list = contacts.value.filterNot { it.id == c.id } + c
         contacts.value = list
@@ -11051,13 +11026,9 @@ class ViewerHost(
 
     fun startPerformanceSet() = performanceDeckController.startSet()
 
-    fun endPerformanceSet() = performanceDeckController.endSet()
-
     fun togglePerformanceSetActive() = performanceDeckController.toggleSetActive()
 
     fun resetPerformanceTipJar() = performanceDeckController.resetTipJar()
-
-    fun clearPerformanceDeckFeedback() = performanceDeckController.clearFeedback()
 
     fun setPerformanceAutoAnnounce(enabled: Boolean) = performanceDeckController.setAutoAnnounceEnabled(enabled)
 
@@ -11364,16 +11335,4 @@ class ViewerHost(
         obj: SimObject,
         item: TaskInventoryItem,
     ): TaskItemCopyResult = copyTaskItemToInventoryImpl(obj, item)
-
-    /**
-     * Record an accepted inventory offer in the shopping-tools banner.
-     * Delivery into inventory is not confirmed by the accept itself, so the
-     * summary says exactly that instead of claiming the item arrived.
-     */
-    fun recordInventoryDelivery(
-        itemName: String,
-        source: String,
-        itemCount: Int = 1,
-        confirmed: Boolean = true,
-    ) = recordInventoryDeliveryImpl(itemName, source, itemCount, confirmed)
 }
