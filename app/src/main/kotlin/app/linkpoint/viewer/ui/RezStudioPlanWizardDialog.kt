@@ -33,6 +33,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -46,6 +48,7 @@ import app.linkpoint.core.scene.OxpCodecException
 import app.linkpoint.core.scene.OxpParseFailure
 import app.linkpoint.core.scene.StudioBuildConflictResolution
 import app.linkpoint.core.scene.StudioBuildDeletionPolicy
+import app.linkpoint.core.scene.StudioBuildManifestProvenance
 import app.linkpoint.core.scene.StudioBuildSyncManifestStore
 import app.linkpoint.core.scene.StudioPlan
 import app.linkpoint.core.scene.StudioPlanCodec
@@ -60,16 +63,18 @@ import app.linkpoint.core.scene.StudioPlanRezSession
 import app.linkpoint.core.scene.StudioPlanTextureQuoteSummary
 import app.linkpoint.core.scene.ViewerSessionStudioPlanAdapter
 import app.linkpoint.core.scene.evaluateStudioProjectPreflight
-import app.linkpoint.core.scene.referencedUploadableMaterialIds
-import app.linkpoint.core.scene.referencedUploadableTextureIds
+import app.linkpoint.core.scene.planAssetUploads
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.OfflineOutboxItem
+import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -86,14 +91,18 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -115,7 +124,7 @@ fun RezStudioPlanWizardDialog(
     manifestStore: StudioBuildSyncManifestStore? = null,
     accountScope: String = "",
     outboxStore: OfflineOutboxStore? = null,
-    onQueueOfflineBuild: ((project: PrimforgeProject, pfsFilePath: String, uploadBundledAssets: Boolean, approvedUploadFeeLinden: Int?) -> Boolean)? = null,
+    onQueueOfflineBuild: ((project: PrimforgeProject, writeArchive: (FileOutputStream) -> Unit, uploadBundledAssets: Boolean, approvedUploadFeeLinden: Int?) -> OfflineOutboxResult<OfflineOutboxItem>)? = null,
     initialTargetParcelBudget: Int? = null,
     deviceTierDefaults: DeviceTierDefaults? = null,
     oxpBackupTrimEvent: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
@@ -173,7 +182,7 @@ internal fun RezStudioPlanWizardDialog(
     manifestStore: StudioBuildSyncManifestStore? = null,
     accountScope: String = "",
     outboxStore: OfflineOutboxStore? = null,
-    onQueueOfflineBuild: ((project: PrimforgeProject, pfsFilePath: String, uploadBundledAssets: Boolean, approvedUploadFeeLinden: Int?) -> Boolean)? = null,
+    onQueueOfflineBuild: ((project: PrimforgeProject, writeArchive: (FileOutputStream) -> Unit, uploadBundledAssets: Boolean, approvedUploadFeeLinden: Int?) -> OfflineOutboxResult<OfflineOutboxItem>)? = null,
     initialTargetParcelBudget: Int? = null,
     rezObjectTimeoutMs: Long = StudioPlanRezCoordinator.DEFAULT_REZ_OBJECT_TIMEOUT_MS,
     deviceTierDefaults: DeviceTierDefaults? = null,
@@ -212,11 +221,21 @@ internal fun RezStudioPlanWizardDialog(
     val sceneRevision by rezSession.scene.structuralRevision.collectAsStateWithLifecycle()
     val activeGroupId by rezSession.activeGroupId.collectAsStateWithLifecycle()
     val groups by rezSession.groups.collectAsStateWithLifecycle()
+    val capabilities by rezSession.capabilities.collectAsStateWithLifecycle()
 
     val resolvedInitialProject = remember(initialProject, initialPlan) {
         initialProject ?: initialPlan?.toPrimforgeProject()
     }
     var selectedProject by remember(resolvedInitialProject) { mutableStateOf(resolvedInitialProject) }
+    var importedFromExternalPicker by remember(resolvedInitialProject) { mutableStateOf(false) }
+    var rawPickedProject by remember(resolvedInitialProject) { mutableStateOf<PrimforgeProject?>(null) }
+    var isolatedPickedProjectId by remember(resolvedInitialProject) { mutableStateOf<String?>(null) }
+    var bindExternalToExistingManifest by remember(resolvedInitialProject) { mutableStateOf(false) }
+    var confirmInPlaceUpdates by remember(resolvedInitialProject) { mutableStateOf(false) }
+    val fileReadMutex = remember { Mutex() }
+    var fileLoadJob by remember { mutableStateOf<Job?>(null) }
+    var activeFileLoadToken by remember { mutableLongStateOf(0L) }
+    var isLoadingFile by remember { mutableStateOf(false) }
     val targetParcelBudget = remember(initialTargetParcelBudget) { initialTargetParcelBudget?.takeIf { it > 0 } }
     var loadError by remember { mutableStateOf<String?>(null) }
     var trimmedNotice by remember { mutableStateOf<String?>(null) }
@@ -230,37 +249,113 @@ internal fun RezStudioPlanWizardDialog(
 
     var activeJob by remember { mutableStateOf<Job?>(null) }
     var isRunning by remember { mutableStateOf(false) }
+    var isQueueing by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf<StudioPlanRezProgress?>(null) }
     var outcome by remember { mutableStateOf<StudioPlanRezOutcome?>(null) }
 
-    val reconcilePreview = remember(
+    val matchingExternalManifest = remember(
+        rawPickedProject,
+        importedFromExternalPicker,
+        region,
+        manifestStore,
+        accountScope,
+    ) {
+        if (importedFromExternalPicker) {
+            rawPickedProject?.let { coordinator.findMatchingManifest(it) }
+        } else {
+            null
+        }
+    }
+
+    val effectiveProject = remember(
         selectedProject,
+        importedFromExternalPicker,
+        rawPickedProject,
+        isolatedPickedProjectId,
+        bindExternalToExistingManifest,
+        matchingExternalManifest,
+    ) {
+        if (importedFromExternalPicker && rawPickedProject != null) {
+            if (bindExternalToExistingManifest && matchingExternalManifest != null) {
+                rawPickedProject
+            } else {
+                val isolatedId = isolatedPickedProjectId ?: UUID.randomUUID().toString()
+                rawPickedProject!!.copy(manifest = rawPickedProject!!.manifest.copy(projectId = isolatedId))
+            }
+        } else {
+            selectedProject
+        }
+    }
+
+    val effectiveManifestProvenance = remember(
+        effectiveProject,
+        importedFromExternalPicker,
+        bindExternalToExistingManifest,
+        matchingExternalManifest,
+        region,
+        manifestStore,
+        accountScope,
+    ) {
+        if (importedFromExternalPicker) {
+            if (bindExternalToExistingManifest && matchingExternalManifest != null) {
+                StudioBuildManifestProvenance.UserConfirmedBinding
+            } else {
+                StudioBuildManifestProvenance.UntrustedExternal
+            }
+        } else {
+            val localManifest = effectiveProject?.let { coordinator.findMatchingManifest(it) }
+            when {
+                localManifest == null -> StudioBuildManifestProvenance.UntrustedExternal
+
+                localManifest.provenanceToken.isNotBlank() ->
+                    StudioBuildManifestProvenance.VerifiedToken(localManifest.provenanceToken)
+
+                else -> StudioBuildManifestProvenance.UserConfirmedBinding
+            }
+        }
+    }
+
+    val reconcilePreview = remember(
+        effectiveProject,
+        effectiveManifestProvenance,
         region,
         manifestStore,
         accountScope,
         sceneRevision,
     ) {
-        selectedProject?.let { project ->
-            val manifest = coordinator.loadManifest(project)
+        effectiveProject?.let { project ->
+            val manifest = coordinator.loadManifest(project, provenance = effectiveManifestProvenance)
             if (manifest != null) {
-                coordinator.planReconciliation(project = project, manifest = manifest)
+                coordinator.planReconciliation(
+                    project = project,
+                    manifest = manifest,
+                    provenance = effectiveManifestProvenance,
+                )
             } else {
                 null
             }
         }
     }
 
+    val hasModifyMaterialParamsCapability = remember(capabilities) {
+        rezSession.hasModifyMaterialParamsCapability
+    }
+    val hasRenderMaterialsCapability = remember(capabilities) {
+        rezSession.hasRenderMaterialsCapability
+    }
     val preflight = remember(
-        selectedProject,
+        effectiveProject,
         reconcilePreview,
         connectionState,
         parcel,
+        region,
         activeGroupId,
         groups,
+        capabilities,
         rlvaAllowsRez,
         targetParcelBudget,
     ) {
-        selectedProject?.let { project ->
+        effectiveProject?.let { project ->
             evaluateStudioProjectPreflight(
                 connectionState = connectionState,
                 parcel = parcel,
@@ -271,6 +366,9 @@ internal fun RezStudioPlanWizardDialog(
                 project = project,
                 requiredNewPrims = reconcilePreview?.primsToRezCount ?: project.prims.size,
                 targetParcelBudget = targetParcelBudget,
+                hasModifyMaterialParamsCapability = rezSession.hasModifyMaterialParamsCapability,
+                hasRenderMaterialsCapability = rezSession.hasRenderMaterialsCapability,
+                hasObjectMediaCapability = rezSession.hasObjectMediaCapability,
             )
         }
     }
@@ -282,21 +380,45 @@ internal fun RezStudioPlanWizardDialog(
         isQuoting = false
     }
 
-    LaunchedEffect(selectedProject) {
+    LaunchedEffect(effectiveProject) {
         cancelQuoteJob()
         quoteSummary = null
         quoteError = null
         deleteRemovedPrims = false
+        confirmInPlaceUpdates = false
+    }
+
+    fun clearSelectedProjectState() {
+        selectedProject = null
+        rawPickedProject = null
+        isolatedPickedProjectId = null
+        importedFromExternalPicker = false
+        bindExternalToExistingManifest = false
+        confirmInPlaceUpdates = false
+    }
+
+    fun cancelFileLoad() {
+        activeFileLoadToken++
+        fileLoadJob?.cancel()
+        fileLoadJob = null
+        isLoadingFile = false
     }
 
     LaunchedEffect(trimMemoryEvent) {
         trimMemoryEvent?.drop(1)?.collect { event ->
-            if (event.tier.isAggressive && !isRunning && selectedProject != null) {
+            if (event.tier.isAggressive && !isRunning && !isQueueing) {
+                val hadPendingFileLoad = isLoadingFile
+                cancelFileLoad()
                 cancelQuoteJob()
-                selectedProject = null
                 quoteSummary = null
                 quoteError = null
-                trimmedNotice = resources.getString(R.string.world_build_rez_studio_plan_memory_trimmed_notice)
+                // Only SAF-loaded documents are reloadable. A caller-supplied plan/project
+                // may have no backing file and is still retained by its caller/remember key.
+                if (importedFromExternalPicker || (hadPendingFileLoad && effectiveProject == null)) {
+                    clearSelectedProjectState()
+                    outcome = null
+                    trimmedNotice = resources.getString(R.string.world_build_rez_studio_plan_memory_trimmed_notice)
+                }
             }
         }
     }
@@ -304,16 +426,23 @@ internal fun RezStudioPlanWizardDialog(
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+        if (uri == null || isRunning || isQueueing) return@rememberLauncherForActivityResult
+        cancelFileLoad()
+        cancelQuoteJob()
+        quoteSummary = null
+        quoteError = null
+        val requestToken = activeFileLoadToken
+        isLoadingFile = true
         loadError = null
         trimmedNotice = null
         outcome = null
-        scope.launch {
+        fileLoadJob = scope.launch {
             try {
                 val oxpMaxBytes = oxpReadLimits.maxTotalUncompressedBytes
                 val metadata = withContext(Dispatchers.IO) {
                     querySafDocumentMetadata(context, uri)
                 }
+                if (activeFileLoadToken != requestToken) return@launch
                 val displayName = metadata.displayName?.takeIf { it.isNotBlank() } ?: "studio-plan.pfs"
                 val isExplicitOxp = displayName.endsWith(".oxp", ignoreCase = true)
                 val isExplicitPfs = displayName.endsWith(".pfs", ignoreCase = true)
@@ -325,7 +454,7 @@ internal fun RezStudioPlanWizardDialog(
                 }
                 val reportedSize = metadata.reportedSize
                 if (reportedSize != null && reportedSize > maxReadBytes) {
-                    selectedProject = null
+                    clearSelectedProjectState()
                     val maxMb = (maxReadBytes / (1024L * 1024L)).coerceAtLeast(1L)
                     loadError = resources.getString(
                         R.string.world_build_rez_studio_plan_load_error,
@@ -335,65 +464,73 @@ internal fun RezStudioPlanWizardDialog(
                 }
 
                 val streamResult = withContext(Dispatchers.IO) {
-                    val raw = context.contentResolver.openInputStream(uri)
-                        ?: return@withContext null
-                    raw.use { input ->
-                        val buffered = BufferedInputStream(
-                            BoundedOxpInputStream(input, maxReadBytes),
-                            16 * 1024,
-                        )
-                        val header = peekZipMagicHeader(buffered)
-                        val isZip = OxpArchiveCodec.looksLikeZipArchive(header)
-                        val routeToOxp = isZip && onOpenOxpArchive != null && when {
-                            isExplicitOxp -> true
-                            isExplicitPfs -> false
-                            else -> !looksLikePfsZipStream(buffered)
-                        }
-                        if (isZip && onOpenOxpArchive != null && !isExplicitOxp && !isExplicitPfs) {
-                            // Entry-name probe consumed the stream; reopen to stream cleanly into the selected codec.
-                            val reopen = context.contentResolver.openInputStream(uri)
-                                ?: return@withContext null
-                            reopen.use { secondRaw ->
-                                if (routeToOxp) {
-                                    val oxpStream = BufferedInputStream(
-                                        BoundedOxpInputStream(secondRaw, oxpMaxBytes),
-                                        16 * 1024,
-                                    )
-                                    StudioPlanOrOxpRead.Oxp(
-                                        archive = OxpArchiveCodec.read(oxpStream, limits = oxpReadLimits),
-                                        displayName = displayName,
-                                    )
-                                } else {
-                                    val planStream = BufferedInputStream(
-                                        BoundedOxpInputStream(secondRaw, StudioPlanCodec.MAX_PLAN_BYTES),
-                                        16 * 1024,
-                                    )
-                                    StudioPlanOrOxpRead.Pfs(
-                                        StudioPlanCodec.readProject(planStream, limits = pfsReadLimits),
-                                    )
+                    // A canceled ContentProvider read may still be blocking. Serialize actual
+                    // decodes so a new pick does not allocate another archive until it returns.
+                    fileReadMutex.withLock {
+                        currentCoroutineContext().ensureActive()
+                        val raw = context.contentResolver.openInputStream(uri)
+                            ?: return@withLock null
+                        raw.use { input ->
+                            currentCoroutineContext().ensureActive()
+                            val buffered = BufferedInputStream(
+                                BoundedOxpInputStream(input, maxReadBytes),
+                                16 * 1024,
+                            )
+                            val header = peekZipMagicHeader(buffered)
+                            val isZip = OxpArchiveCodec.looksLikeZipArchive(header)
+                            val routeToOxp = isZip && onOpenOxpArchive != null && when {
+                                isExplicitOxp -> true
+                                isExplicitPfs -> false
+                                else -> !looksLikePfsZipStream(buffered)
+                            }
+                            if (isZip && onOpenOxpArchive != null && !isExplicitOxp && !isExplicitPfs) {
+                                // Entry-name probe consumed the stream; reopen to stream cleanly into the selected codec.
+                                val reopen = context.contentResolver.openInputStream(uri)
+                                    ?: return@withLock null
+                                reopen.use { secondRaw ->
+                                    currentCoroutineContext().ensureActive()
+                                    if (routeToOxp) {
+                                        val oxpStream = BufferedInputStream(
+                                            BoundedOxpInputStream(secondRaw, oxpMaxBytes),
+                                            16 * 1024,
+                                        )
+                                        StudioPlanOrOxpRead.Oxp(
+                                            archive = OxpArchiveCodec.read(oxpStream, limits = oxpReadLimits),
+                                            displayName = displayName,
+                                        )
+                                    } else {
+                                        val planStream = BufferedInputStream(
+                                            BoundedOxpInputStream(secondRaw, StudioPlanCodec.MAX_PLAN_BYTES),
+                                            16 * 1024,
+                                        )
+                                        StudioPlanOrOxpRead.Pfs(
+                                            StudioPlanCodec.readProject(planStream, limits = pfsReadLimits),
+                                        )
+                                    }
                                 }
-                            }
-                        } else if (routeToOxp) {
-                            StudioPlanOrOxpRead.Oxp(
-                                archive = OxpArchiveCodec.read(buffered, limits = oxpReadLimits),
-                                displayName = displayName,
-                            )
-                        } else {
-                            val planStream: InputStream = if (maxReadBytes > StudioPlanCodec.MAX_PLAN_BYTES) {
-                                BoundedOxpInputStream(buffered, StudioPlanCodec.MAX_PLAN_BYTES)
+                            } else if (routeToOxp) {
+                                StudioPlanOrOxpRead.Oxp(
+                                    archive = OxpArchiveCodec.read(buffered, limits = oxpReadLimits),
+                                    displayName = displayName,
+                                )
                             } else {
-                                buffered
+                                val planStream: InputStream = if (maxReadBytes > StudioPlanCodec.MAX_PLAN_BYTES) {
+                                    BoundedOxpInputStream(buffered, StudioPlanCodec.MAX_PLAN_BYTES)
+                                } else {
+                                    buffered
+                                }
+                                StudioPlanOrOxpRead.Pfs(
+                                    StudioPlanCodec.readProject(planStream, limits = pfsReadLimits),
+                                )
                             }
-                            StudioPlanOrOxpRead.Pfs(
-                                StudioPlanCodec.readProject(planStream, limits = pfsReadLimits),
-                            )
                         }
                     }
                 }
+                if (activeFileLoadToken != requestToken) return@launch
 
                 when (streamResult) {
                     null -> {
-                        selectedProject = null
+                        clearSelectedProjectState()
                         loadError = resources.getString(
                             R.string.world_build_rez_studio_plan_load_error,
                             resources.getString(R.string.world_build_rez_studio_plan_error_open_file),
@@ -408,13 +545,22 @@ internal fun RezStudioPlanWizardDialog(
                     }
 
                     is StudioPlanOrOxpRead.Pfs -> {
-                        selectedProject = streamResult.project
+                        val isolatedId = UUID.randomUUID().toString()
+                        rawPickedProject = streamResult.project
+                        isolatedPickedProjectId = isolatedId
+                        importedFromExternalPicker = true
+                        bindExternalToExistingManifest = false
+                        confirmInPlaceUpdates = false
+                        selectedProject = streamResult.project.copy(
+                            manifest = streamResult.project.manifest.copy(projectId = isolatedId),
+                        )
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: OxpCodecException) {
-                selectedProject = null
+                if (activeFileLoadToken != requestToken) return@launch
+                clearSelectedProjectState()
                 val detail = when (val f = e.failure) {
                     is OxpParseFailure.TotalSizeLimitExceeded -> {
                         val maxMb = (f.maxTotalBytes / (1024L * 1024L)).coerceAtLeast(1L)
@@ -428,26 +574,30 @@ internal fun RezStudioPlanWizardDialog(
                     detail,
                 )
             } catch (e: FileNotFoundException) {
-                selectedProject = null
+                if (activeFileLoadToken != requestToken) return@launch
+                clearSelectedProjectState()
                 loadError = resources.getString(
                     R.string.world_build_rez_studio_plan_load_error,
                     resources.getString(R.string.world_build_rez_studio_plan_error_open_file),
                 )
             } catch (e: SecurityException) {
-                selectedProject = null
+                if (activeFileLoadToken != requestToken) return@launch
+                clearSelectedProjectState()
                 loadError = resources.getString(
                     R.string.world_build_rez_studio_plan_load_error,
                     resources.getString(R.string.world_build_rez_studio_plan_error_open_file),
                 )
             } catch (e: IOException) {
-                selectedProject = null
+                if (activeFileLoadToken != requestToken) return@launch
+                clearSelectedProjectState()
                 val detail = e.toUserFacingError(context = context, logTag = "RezStudioPlanWizard")
                 loadError = resources.getString(
                     R.string.world_build_rez_studio_plan_load_error,
                     detail,
                 )
             } catch (e: Exception) {
-                selectedProject = null
+                if (activeFileLoadToken != requestToken) return@launch
+                clearSelectedProjectState()
                 val detail = when (e) {
                     is StudioPlanParseException -> e.formatLocalized(context)
                     else -> e.toUserFacingError(context = context, logTag = "RezStudioPlanWizard")
@@ -456,6 +606,11 @@ internal fun RezStudioPlanWizardDialog(
                     R.string.world_build_rez_studio_plan_load_error,
                     detail,
                 )
+            } finally {
+                if (activeFileLoadToken == requestToken) {
+                    fileLoadJob = null
+                    isLoadingFile = false
+                }
             }
         }
     }
@@ -465,8 +620,8 @@ internal fun RezStudioPlanWizardDialog(
     }
 
     val startRez: (StudioBuildConflictResolution) -> Unit = { conflictResolution ->
-        val project = selectedProject
-        if (project != null && !isRunning) {
+        val project = effectiveProject
+        if (project != null && !isRunning && !isLoadingFile && !isQueueing) {
             isRunning = true
             trimmedNotice = null
             outcome = null
@@ -493,6 +648,8 @@ internal fun RezStudioPlanWizardDialog(
                         prequotedMaterialUploads = quoteSummary?.materialQuotesByLocalId.orEmpty(),
                         conflictResolution = conflictResolution,
                         deletionPolicy = deletionPolicy,
+                        manifestProvenance = effectiveManifestProvenance,
+                        approveInPlaceUpdates = confirmInPlaceUpdates || conflictResolution == StudioBuildConflictResolution.OVERWRITE_REMOTE,
                         onProgress = { snapshot -> progress = snapshot },
                     )
                     outcome = result
@@ -553,77 +710,76 @@ internal fun RezStudioPlanWizardDialog(
     }
 
     val queueOffline: () -> Unit = {
-        val project = selectedProject
+        val project = effectiveProject
         val callback = onQueueOfflineBuild
-        if (project != null && callback != null && !isRunning) {
+        if (project != null && callback != null && !isRunning && !isLoadingFile && !isQueueing) {
+            val queuedUploadLocalTextures = uploadLocalTextures
+            val queuedQuoteTotal = quoteSummary?.totalUploadPrice
+            isQueueing = true
             scope.launch {
-                val stagedFile = try {
-                    withContext(Dispatchers.IO) {
-                        stageOfflineOutboxBuild(
-                            filesDir = context.filesDir,
-                            accountScope = accountScope,
-                            project = project,
-                            outboxStore = outboxStore,
-                            maxTotalBytes = resolvedTierDefaults.offlineOutboxStagedBuildsMaxBytes,
-                            minFreeSpaceBytes = resolvedTierDefaults.offlineOutboxBuildsMinFreeDiskBytes,
-                            freeSpaceProvider = { dir -> allocatableSpaceBytesForStaging(context, dir) },
+                try {
+                    val enqueueResult = try {
+                        withContext(Dispatchers.IO) {
+                            val writeArchive = prepareBoundedOfflineOutboxArchiveWriter(
+                                filesDir = context.filesDir,
+                                project = project,
+                                outboxStore = outboxStore,
+                                maxTotalBytes = resolvedTierDefaults.offlineOutboxStagedBuildsMaxBytes,
+                                minFreeSpaceBytes = resolvedTierDefaults.offlineOutboxBuildsMinFreeDiskBytes,
+                                freeSpaceProvider = { dir -> allocatableSpaceBytesForStaging(context, dir) },
+                            )
+                            callback(
+                                project,
+                                writeArchive,
+                                queuedUploadLocalTextures,
+                                queuedQuoteTotal,
+                            )
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (stagingFailure: OfflineOutboxBuildStagingException) {
+                        val errMsg = when (stagingFailure.reason) {
+                            OfflineOutboxBuildStagingFailureReason.INSUFFICIENT_FREE_SPACE ->
+                                resources.getString(R.string.world_build_rez_studio_plan_queue_insufficient_space)
+
+                            OfflineOutboxBuildStagingFailureReason.QUOTA_EXCEEDED ->
+                                resources.getString(R.string.world_build_rez_studio_plan_queue_quota_exceeded)
+
+                            OfflineOutboxBuildStagingFailureReason.IO_ERROR ->
+                                resources.getString(R.string.world_build_rez_studio_plan_queue_stage_failed)
+                        }
+                        onStatus(errMsg, true)
+                        return@launch
+                    } catch (_: Exception) {
+                        onStatus(
+                            resources.getString(R.string.world_build_rez_studio_plan_queue_stage_failed),
+                            true,
                         )
+                        return@launch
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (stagingFailure: OfflineOutboxBuildStagingException) {
-                    val errMsg = when (stagingFailure.reason) {
-                        OfflineOutboxBuildStagingFailureReason.INSUFFICIENT_FREE_SPACE ->
-                            resources.getString(R.string.world_build_rez_studio_plan_queue_insufficient_space)
+                    when (enqueueResult) {
+                        is OfflineOutboxResult.Ok -> {
+                            val label = project.manifest.projectName.ifBlank { project.regionName }
+                            onStatus(
+                                resources.getString(R.string.world_build_rez_studio_plan_queued_offline_status, label),
+                                false,
+                            )
+                            onDismiss()
+                        }
 
-                        OfflineOutboxBuildStagingFailureReason.QUOTA_EXCEEDED ->
-                            resources.getString(R.string.world_build_rez_studio_plan_queue_quota_exceeded)
-
-                        OfflineOutboxBuildStagingFailureReason.IO_ERROR ->
-                            resources.getString(R.string.world_build_rez_studio_plan_queue_stage_failed)
-                    }
-                    onStatus(errMsg, true)
-                    return@launch
-                } catch (_: Exception) {
-                    onStatus(
-                        resources.getString(R.string.world_build_rez_studio_plan_queue_stage_failed),
-                        true,
-                    )
-                    return@launch
-                }
-                val queued = try {
-                    callback(
-                        project,
-                        stagedFile.absolutePath,
-                        uploadLocalTextures,
-                        quoteSummary?.totalUploadPrice,
-                    )
-                } catch (e: CancellationException) {
-                    withContext(NonCancellable + Dispatchers.IO) {
-                        val _ = stagedFile.delete()
-                    }
-                    throw e
-                } catch (_: Exception) {
-                    withContext(Dispatchers.IO) {
-                        val _ = stagedFile.delete()
-                    }
-                    false
-                }
-                if (queued) {
-                    val label = project.manifest.projectName.ifBlank { project.regionName }
-                    onStatus(
-                        resources.getString(R.string.world_build_rez_studio_plan_queued_offline_status, label),
-                        false,
-                    )
-                    onDismiss()
-                } else {
-                    withContext(Dispatchers.IO) {
-                        val _ = stagedFile.delete()
-                        val parent = stagedFile.parentFile
-                        if (parent != null && parent.isDirectory && parent.listFiles()?.isEmpty() == true) {
-                            val _ = parent.delete()
+                        is OfflineOutboxResult.Error -> {
+                            onStatus(
+                                formatOfflineOutboxError(
+                                    context = context,
+                                    code = enqueueResult.code,
+                                    detail = enqueueResult.detail,
+                                ),
+                                true,
+                            )
                         }
                     }
+                } finally {
+                    isQueueing = false
                 }
             }
         }
@@ -633,12 +789,13 @@ internal fun RezStudioPlanWizardDialog(
         title = stringResource(R.string.world_build_rez_studio_plan_title),
         subtitle = stringResource(R.string.world_build_rez_studio_plan_subtitle),
         onDismissRequest = {
-            if (!isRunning) {
+            if (!isRunning && !isQueueing) {
+                cancelFileLoad()
                 onDismiss()
             }
         },
-        canDismiss = !isRunning,
-        showCloseButton = !isRunning,
+        canDismiss = !isRunning && !isQueueing,
+        showCloseButton = !isRunning && !isQueueing,
         closeTestTag = "rez_studio_plan_close_icon",
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         modifier = Modifier.testTag("rez_studio_plan_wizard_dialog"),
@@ -655,7 +812,11 @@ internal fun RezStudioPlanWizardDialog(
                 }
             } else {
                 ThemedButton(
-                    onClick = onDismiss,
+                    onClick = {
+                        cancelFileLoad()
+                        onDismiss()
+                    },
+                    enabled = !isQueueing,
                     variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -666,12 +827,12 @@ internal fun RezStudioPlanWizardDialog(
             }
         },
         confirmButton = if (!isRunning && outcome == null) {
-            if (connectionState != ConnectionState.CONNECTED && onQueueOfflineBuild != null && selectedProject != null) {
+            if (connectionState != ConnectionState.CONNECTED && onQueueOfflineBuild != null && effectiveProject != null) {
                 {
                     ThemedButton(
                         onClick = queueOffline,
                         variant = ThemedButtonVariant.PRIMARY,
-                        enabled = selectedProject?.prims?.isNotEmpty() == true,
+                        enabled = effectiveProject.prims.isNotEmpty() && !isLoadingFile && !isQueueing,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("rez_studio_plan_queue_offline_button"),
@@ -680,11 +841,18 @@ internal fun RezStudioPlanWizardDialog(
                     }
                 }
             } else {
+                val updateInPlaceCount = reconcilePreview?.updateCount ?: 0
+                val inPlaceUpdatesApproved = updateInPlaceCount == 0 || confirmInPlaceUpdates
                 {
                     ThemedButton(
                         onClick = { startRez(StudioBuildConflictResolution.PAUSE_ON_CONFLICT) },
                         variant = ThemedButtonVariant.PRIMARY,
-                        enabled = selectedProject != null && preflight?.canRez == true && !isQuoting,
+                        enabled = effectiveProject != null &&
+                            preflight?.canRez == true &&
+                            inPlaceUpdatesApproved &&
+                            !isQuoting &&
+                            !isLoadingFile &&
+                            !isQueueing,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("rez_studio_plan_rez_button"),
@@ -701,9 +869,9 @@ internal fun RezStudioPlanWizardDialog(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            if (!isRunning) {
+            if (!isRunning && !isQueueing) {
                 RezStudioPlanPickerSection(
-                    project = selectedProject,
+                    project = effectiveProject,
                     loadError = loadError,
                     trimmedNotice = trimmedNotice,
                     onPickPlan = {
@@ -721,9 +889,31 @@ internal fun RezStudioPlanWizardDialog(
                     outcome = outcome!!,
                     onResolveConflict = { resolution -> startRez(resolution) },
                 )
-            } else if (selectedProject != null && preflight != null) {
+            } else if (effectiveProject != null && preflight != null) {
+                if (importedFromExternalPicker && matchingExternalManifest != null) {
+                    ThemedHorizontalDivider()
+                    RezStudioPlanExternalImportSection(
+                        existingBuildName = matchingExternalManifest.projectName.ifBlank { matchingExternalManifest.projectId },
+                        bindToExistingEnabled = bindExternalToExistingManifest,
+                        onBindToExistingChange = { enabled ->
+                            bindExternalToExistingManifest = enabled
+                            confirmInPlaceUpdates = false
+                        },
+                    )
+                }
+
                 ThemedHorizontalDivider()
                 RezStudioPlanPreflightSection(preflight = preflight)
+
+                val updateInPlaceCount = reconcilePreview?.updateCount ?: 0
+                if (updateInPlaceCount > 0) {
+                    ThemedHorizontalDivider()
+                    RezStudioPlanUpdateInPlaceSection(
+                        updateCount = updateInPlaceCount,
+                        confirmed = confirmInPlaceUpdates,
+                        onConfirmedChange = { confirmInPlaceUpdates = it },
+                    )
+                }
 
                 val removedCount = reconcilePreview?.removedCount ?: 0
                 if (removedCount > 0) {
@@ -735,13 +925,17 @@ internal fun RezStudioPlanWizardDialog(
                     )
                 }
 
-                val referencedLocalIds = remember(selectedProject) {
-                    selectedProject?.referencedUploadableTextureIds().orEmpty()
+                val uploadPlan = remember(
+                    effectiveProject,
+                    hasModifyMaterialParamsCapability,
+                    hasRenderMaterialsCapability,
+                ) {
+                    effectiveProject.planAssetUploads(
+                        includePbrMaterials = hasModifyMaterialParamsCapability,
+                        includeLegacyMaterials = hasRenderMaterialsCapability,
+                    )
                 }
-                val referencedMaterialIds = remember(selectedProject) {
-                    selectedProject?.referencedUploadableMaterialIds().orEmpty()
-                }
-                val totalUploadableAssets = referencedLocalIds.size + referencedMaterialIds.size
+                val totalUploadableAssets = uploadPlan.textureIds.size + uploadPlan.materialIds.size
                 if (totalUploadableAssets > 0) {
                     ThemedHorizontalDivider()
                     RezStudioPlanTexturesSection(
@@ -751,24 +945,28 @@ internal fun RezStudioPlanWizardDialog(
                         isQuoting = isQuoting,
                         quoteSummary = quoteSummary,
                         quoteError = quoteError,
-                        canQuote = connectionState == ConnectionState.CONNECTED && !isQuoting,
+                        canQuote = connectionState == ConnectionState.CONNECTED && !isQuoting && !isLoadingFile && !isQueueing,
                         onRequestQuote = {
-                            val project = selectedProject ?: return@RezStudioPlanTexturesSection
+                            if (isLoadingFile || isQueueing) return@RezStudioPlanTexturesSection
+                            val project = effectiveProject
                             quoteJob?.cancel()
                             val requestToken = ++activeQuoteRequestToken
                             isQuoting = true
                             quoteError = null
                             quoteJob = scope.launch {
                                 try {
-                                    val fresh = coordinator.quoteAssetUploads(project)
-                                    if (activeQuoteRequestToken != requestToken || selectedProject != project) {
+                                    val fresh = coordinator.quoteAssetUploads(
+                                        project = project,
+                                        provenance = effectiveManifestProvenance,
+                                    )
+                                    if (activeQuoteRequestToken != requestToken || effectiveProject != project) {
                                         return@launch
                                     }
                                     quoteSummary = fresh
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
-                                    if (activeQuoteRequestToken != requestToken || selectedProject != project) {
+                                    if (activeQuoteRequestToken != requestToken || effectiveProject != project) {
                                         return@launch
                                     }
                                     quoteSummary = null
@@ -1020,6 +1218,9 @@ private fun preflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String
     StudioPlanPreflightBlocker.RlvaRezRestricted ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_rlva)
 
+    StudioPlanPreflightBlocker.RlvaEditRestricted ->
+        stringResource(R.string.world_drop_err_rlva_edit)
+
     StudioPlanPreflightBlocker.AnchorUnavailable ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_no_anchor)
 
@@ -1052,6 +1253,90 @@ private fun preflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String
             blocker.maxDistanceMeters,
             blocker.maxAllowedMeters,
         )
+
+    is StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired ->
+        pluralStringResource(
+            R.plurals.world_build_rez_studio_plan_blocker_in_place_update_approval,
+            blocker.updateCount,
+            blocker.updateCount,
+        )
+}
+
+@Composable
+private fun RezStudioPlanExternalImportSection(
+    existingBuildName: String,
+    bindToExistingEnabled: Boolean,
+    onBindToExistingChange: (Boolean) -> Unit,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    val cs = MaterialTheme.colorScheme
+    ThemedSectionTitle(stringResource(R.string.world_build_rez_studio_plan_section_external_import))
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("rez_studio_plan_external_manifest_card"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Text(
+                text = stringResource(R.string.world_build_rez_studio_plan_external_import_isolated_notice),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("rez_studio_plan_external_manifest_notice"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_build_rez_studio_plan_bind_external_manifest_toggle),
+                summary = stringResource(
+                    R.string.world_build_rez_studio_plan_bind_external_manifest_toggle_summary,
+                    existingBuildName,
+                ),
+                checked = bindToExistingEnabled,
+                onCheckedChange = onBindToExistingChange,
+                modifier = Modifier.testTag("rez_studio_plan_bind_external_manifest_toggle"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RezStudioPlanUpdateInPlaceSection(
+    updateCount: Int,
+    confirmed: Boolean,
+    onConfirmedChange: (Boolean) -> Unit,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    val cs = MaterialTheme.colorScheme
+    ThemedSectionTitle(stringResource(R.string.world_build_rez_studio_plan_section_update_in_place))
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("rez_studio_plan_update_in_place_card"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Text(
+                text = pluralStringResource(
+                    R.plurals.world_build_rez_studio_plan_update_in_place_count,
+                    updateCount,
+                    updateCount,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurface,
+                modifier = Modifier.testTag("rez_studio_plan_update_in_place_count"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_build_rez_studio_plan_confirm_update_in_place_toggle),
+                summary = stringResource(R.string.world_build_rez_studio_plan_confirm_update_in_place_toggle_summary),
+                checked = confirmed,
+                onCheckedChange = onConfirmedChange,
+                modifier = Modifier.testTag("rez_studio_plan_confirm_in_place_updates_toggle"),
+            )
+        }
+    }
 }
 
 @Composable
@@ -1180,7 +1465,7 @@ private fun RezStudioPlanTexturesSection(
 }
 
 @Composable
-private fun RezStudioPlanProgressSection(
+internal fun RezStudioPlanProgressSection(
     progress: StudioPlanRezProgress,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
@@ -1206,8 +1491,8 @@ private fun RezStudioPlanProgressSection(
         StudioPlanRezPhase.UPLOADING_MATERIALS ->
             stringResource(
                 R.string.world_build_rez_studio_plan_phase_uploading_materials,
-                (progress.uploadedTexturesCount + 1).coerceAtMost(progress.totalTexturesCount.coerceAtLeast(1)),
-                progress.totalTexturesCount.coerceAtLeast(1),
+                (progress.uploadedMaterialsCount + 1).coerceAtMost(progress.totalMaterialsCount.coerceAtLeast(1)),
+                progress.totalMaterialsCount.coerceAtLeast(1),
                 progress.activeLabel,
             )
 
@@ -1222,7 +1507,7 @@ private fun RezStudioPlanProgressSection(
         StudioPlanRezPhase.UPDATING_PRIMS ->
             stringResource(
                 R.string.world_build_rez_studio_plan_phase_updating,
-                (progress.rezzedPrimsCount + 1).coerceAtMost(progress.totalPrimsCount.coerceAtLeast(1)),
+                (progress.updatedPrimsCount + 1).coerceAtMost(progress.totalPrimsCount.coerceAtLeast(1)),
                 progress.totalPrimsCount.coerceAtLeast(1),
                 progress.activeLabel,
             )
@@ -1265,7 +1550,11 @@ private fun RezStudioPlanProgressSection(
                     .height(8.dp)
                     .clip(look.tileShape)
                     .background(cs.surfaceVariant)
-                    .semantics(mergeDescendants = true) {},
+                    .testTag("rez_studio_plan_progress_bar")
+                    .semantics(mergeDescendants = true) {
+                        progressBarRangeInfo =
+                            ProgressBarRangeInfo(current = fraction, range = 0f..1f)
+                    },
             ) {
                 Box(
                     modifier = Modifier
@@ -1283,6 +1572,7 @@ private fun RezStudioPlanProgressSection(
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("rez_studio_plan_progress_step_text"),
             )
         }
     }
@@ -1329,6 +1619,35 @@ private fun RezStudioPlanOutcomeSection(
                     tone = StatusBadgeTone.POSITIVE,
                     modifier = Modifier.testTag("rez_studio_plan_outcome_banner"),
                 )
+                if (outcome.hasLinksetWarnings) {
+                    val warningParts = ArrayList<String>(3)
+                    if (outcome.unconfirmedLinksetCount > 0) {
+                        warningParts += pluralStringResource(
+                            R.plurals.world_build_rez_studio_plan_warning_unconfirmed_linksets,
+                            outcome.unconfirmedLinksetCount,
+                            outcome.unconfirmedLinksetCount,
+                        )
+                    }
+                    if (outcome.skippedLinksetCount > 0) {
+                        warningParts += pluralStringResource(
+                            R.plurals.world_build_rez_studio_plan_warning_skipped_linksets,
+                            outcome.skippedLinksetCount,
+                            outcome.skippedLinksetCount,
+                        )
+                    }
+                    if (outcome.unconfirmedDelinkCount > 0) {
+                        warningParts += pluralStringResource(
+                            R.plurals.world_build_rez_studio_plan_warning_unconfirmed_delinks,
+                            outcome.unconfirmedDelinkCount,
+                            outcome.unconfirmedDelinkCount,
+                        )
+                    }
+                    ThemedInlineStatusBanner(
+                        message = warningParts.joinToString(" "),
+                        tone = StatusBadgeTone.WARNING,
+                        modifier = Modifier.testTag("rez_studio_plan_outcome_linkset_warning_banner"),
+                    )
+                }
                 if (outcome.deletedCount > 0) {
                     ThemedInlineStatusBanner(
                         message = pluralStringResource(
@@ -1374,15 +1693,14 @@ private fun RezStudioPlanOutcomeSection(
                     tone = StatusBadgeTone.WARNING,
                     modifier = Modifier.testTag("rez_studio_plan_outcome_banner"),
                 )
-                Row(
+                AdaptiveActionButtonGroup(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
+                    horizontalSpacing = density.listSpacing,
+                ) { itemModifier ->
                     ThemedButton(
                         onClick = { onResolveConflict(StudioBuildConflictResolution.SKIP_CONFLICTS) },
                         variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = itemModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("rez_studio_plan_conflict_skip_button"),
                     ) {
@@ -1391,8 +1709,7 @@ private fun RezStudioPlanOutcomeSection(
                     ThemedButton(
                         onClick = { onResolveConflict(StudioBuildConflictResolution.OVERWRITE_REMOTE) },
                         variant = ThemedButtonVariant.PRIMARY,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = itemModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("rez_studio_plan_conflict_overwrite_button"),
                     ) {
@@ -1558,16 +1875,14 @@ private class BoundedStagingOutputStream(
     }
 }
 
-internal fun stageOfflineOutboxBuild(
+internal fun prepareBoundedOfflineOutboxArchiveWriter(
     filesDir: File,
-    accountScope: String,
     project: PrimforgeProject,
-    enqueueId: String = UUID.randomUUID().toString(),
     outboxStore: OfflineOutboxStore? = null,
     maxTotalBytes: Long = DeviceTierDefaults.STANDARD_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
     minFreeSpaceBytes: Long = DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
     freeSpaceProvider: (File) -> Long = ::defaultStagingFreeSpaceBytes,
-): File {
+): (FileOutputStream) -> Unit {
     val outboxRoot = File(filesDir, "offline_outbox")
     val existingBytes = outboxStore?.totalStagedBuildBytesOnDisk() ?: directoryTotalBytes(outboxRoot)
     val availableBytes = freeSpaceProvider(outboxRoot).coerceAtLeast(0L)
@@ -1585,7 +1900,7 @@ internal fun stageOfflineOutboxBuild(
                 "(used=$existingBytes, limit=$maxTotalBytes)",
         )
     }
-    val writeBounded: (OutputStream) -> Unit = { out ->
+    return { out ->
         val bounded = BoundedStagingOutputStream(
             delegate = out,
             existingBytes = existingBytes,
@@ -1596,6 +1911,27 @@ internal fun stageOfflineOutboxBuild(
         val _ = PrimforgeProjectCodec.write(project, bounded)
         bounded.flush()
     }
+}
+
+internal fun stageOfflineOutboxBuild(
+    filesDir: File,
+    accountScope: String,
+    project: PrimforgeProject,
+    enqueueId: String = UUID.randomUUID().toString(),
+    outboxStore: OfflineOutboxStore? = null,
+    maxTotalBytes: Long = DeviceTierDefaults.STANDARD_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
+    minFreeSpaceBytes: Long = DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
+    freeSpaceProvider: (File) -> Long = ::defaultStagingFreeSpaceBytes,
+): File {
+    val outboxRoot = File(filesDir, "offline_outbox")
+    val writeBounded = prepareBoundedOfflineOutboxArchiveWriter(
+        filesDir = filesDir,
+        project = project,
+        outboxStore = outboxStore,
+        maxTotalBytes = maxTotalBytes,
+        minFreeSpaceBytes = minFreeSpaceBytes,
+        freeSpaceProvider = freeSpaceProvider,
+    )
     return if (outboxStore != null) {
         outboxStore.stageStudioBuild(
             accountScope = accountScope,

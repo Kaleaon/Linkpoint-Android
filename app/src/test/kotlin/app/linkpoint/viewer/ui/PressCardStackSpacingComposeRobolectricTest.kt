@@ -18,6 +18,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.AgentExperiencesState
+import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
@@ -684,23 +685,24 @@ class PressCardStackSpacingComposeRobolectricTest {
 
         val listBoundsPress = composeRule.onNodeWithTag("gestures_list").assertIsDisplayed().getUnclippedBoundsInRoot()
         val pressRowA = composeRule.onNodeWithTag("gesture_active_row_$gestureA").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val pressRowB = composeRule.onNodeWithTag("gesture_active_row_$gestureB").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("gesture_active_row_$gestureB").assertIsDisplayed()
         assertTrue(
             "Expected flush left edge for gesture row content on Press, listLeft=${listBoundsPress.left.value} rowLeft=${pressRowA.left.value}",
             abs(pressRowA.left.value - listBoundsPress.left.value) <= 1f,
         )
-        val pressInterRowDistance = pressRowB.top.value - pressRowA.bottom.value
+        val pressCardA = composeRule.onNodeWithTag("gesture_active_card_$gestureA", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val pressCardB = composeRule.onNodeWithTag("gesture_active_card_$gestureB", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val pressGap = pressCardB.top.value - pressCardA.bottom.value
+        assertTrue("Expected zero Press gesture card gap, actual=$pressGap dp", abs(pressGap) <= 1f)
 
-        composeRule.runOnIdle { activePack = LayoutPacks.ALL.first() }
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
         composeRule.waitForIdle()
 
-        val defaultRowA = composeRule.onNodeWithTag("gesture_active_row_$gestureA").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val defaultRowB = composeRule.onNodeWithTag("gesture_active_row_$gestureB").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val defaultInterRowDistance = defaultRowB.top.value - defaultRowA.bottom.value
-        assertTrue(
-            "Expected Press gesture stack to eliminate list gap compared to default pack (press=$pressInterRowDistance dp, default=$defaultInterRowDistance dp)",
-            defaultInterRowDistance - pressInterRowDistance >= 3f,
-        )
+        val defaultCardA = composeRule.onNodeWithTag("gesture_active_card_$gestureA", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val defaultCardB = composeRule.onNodeWithTag("gesture_active_card_$gestureB", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val defaultGap = defaultCardB.top.value - defaultCardA.bottom.value
+        val expected = LookResolver.densityTokensFor(LayoutPacks.DEFAULT).compactSpacing.value
+        assertTrue("Expected original compact gesture card gap of $expected dp, actual=$defaultGap dp", abs(defaultGap - expected) <= 1f)
     }
 
     @Test
@@ -764,5 +766,101 @@ class PressCardStackSpacingComposeRobolectricTest {
             gridCardB.top.value - gridCardA.bottom.value
         }
         assertTrue("Expected preserved grid spacing in Press grid mode, actual=$gridSpacing dp", gridSpacing >= 5f)
+    }
+
+    @Test
+    fun profileScreenStacksCardsFlushOnPressAndPreservesListSpacingOnDefault() {
+        val host = createHost("press_profile_spacing_test")
+        val selfId = UUID.fromString("00000000-0000-4000-8000-000000000601")
+        setSessionSelfId(host.session, selfId)
+        setSessionFlow(
+            host.session,
+            "_groups",
+            listOf(
+                GroupInfo(
+                    id = UUID.fromString("00000000-0000-4000-8000-000000000602"),
+                    name = "Press Editorial Guild",
+                    acceptNotices = true,
+                ),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "2nd_life")
+
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                ProfileScreen(
+                    host = host,
+                    selfIdOverride = selfId,
+                    loadProfile = {
+                        AvatarProfile(
+                            id = selfId,
+                            about = "Editorial reader profile.",
+                            bornOn = "04/12/2018",
+                            partnerId = null,
+                            profileUrl = "",
+                            flags = 0L,
+                        )
+                    },
+                    loadPicks = { emptyList() },
+                    onCopyToClipboard = { _, _, _ -> true },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressBioCard = composeRule.onNodeWithTag("profile_card_2nd_life").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressGroupsCard = composeRule.onNodeWithTag("profile_card_groups").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressRezzedCard = composeRule.onNodeWithTag("profile_card_rezzed").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressGap1 = pressGroupsCard.top.value - pressBioCard.bottom.value
+        val pressGap2 = pressRezzedCard.top.value - pressGroupsCard.bottom.value
+        assertTrue("Expected 0dp gap between profile bio and groups cards on Press, actual=$pressGap1 dp", abs(pressGap1) <= 1f)
+        assertTrue("Expected 0dp gap between profile groups and rezzed cards on Press, actual=$pressGap2 dp", abs(pressGap2) <= 1f)
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultBioCard = composeRule.onNodeWithTag("profile_card_2nd_life").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultGroupsCard = composeRule.onNodeWithTag("profile_card_groups").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultGap = defaultGroupsCard.top.value - defaultBioCard.bottom.value
+        val expectedDefaultSpacing = LookResolver.listSpacingFor(LayoutPacks.DEFAULT).value
+        assertTrue(
+            "Expected non-Press profile cards to retain ~$expectedDefaultSpacing dp spacing, actual=$defaultGap dp",
+            abs(defaultGap - expectedDefaultSpacing) <= 1.5f,
+        )
+    }
+
+    @Test
+    fun chatDetailInspectorStacksCardsFlushOnPressAndPreservesListSpacingOnDefault() {
+        val host = createHost("press_chat_inspector_spacing_test")
+        val selectionState = NonWorldSplitSelectionState()
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                ChatDetailInspector(
+                    host = host,
+                    selectionState = selectionState,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressSummary = composeRule.onNodeWithTag("detail_chat_summary_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressContext = composeRule.onNodeWithTag("detail_chat_context_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressGap = pressContext.top.value - pressSummary.bottom.value
+        assertTrue("Expected 0dp gap between chat inspector cards on Press, actual=$pressGap dp", abs(pressGap) <= 1f)
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultSummary = composeRule.onNodeWithTag("detail_chat_summary_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultContext = composeRule.onNodeWithTag("detail_chat_context_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultGap = defaultContext.top.value - defaultSummary.bottom.value
+        val expectedDefaultSpacing = LookResolver.listSpacingFor(LayoutPacks.DEFAULT).value
+        assertTrue(
+            "Expected non-Press chat inspector cards to retain ~$expectedDefaultSpacing dp spacing, actual=$defaultGap dp",
+            abs(defaultGap - expectedDefaultSpacing) <= 1.5f,
+        )
     }
 }

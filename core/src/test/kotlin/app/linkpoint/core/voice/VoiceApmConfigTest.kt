@@ -116,5 +116,49 @@ class VoiceApmConfigTest {
         assertTrue(plan.gainController2Enabled)
         assertTrue(plan.noiseSuppressionEnabled)
         assertEquals(VoiceApmConfig.NoiseSuppressionLevel.HIGH, plan.noiseSuppressionLevel)
+        assertFalse(plan.preAmplifierEnabled)
+        assertEquals(1.0f, plan.preAmplifierGainFactor, 0.001f)
+    }
+
+    @Test fun micGainRoundTripClampingAndMissingKeyFallback() {
+        val boosted = VoiceProcessingSettings(micGain = 1.35f)
+        val roundTripped = VoiceProcessingSettings.parse(boosted.serialize())
+        assertEquals(1.35f, roundTripped.micGain, 0.001f)
+
+        val highPlan = VoiceApmConfig.fromSettings(roundTripped)
+        assertTrue(highPlan.preAmplifierEnabled)
+        assertEquals(1.35f, highPlan.preAmplifierGainFactor, 0.001f)
+
+        // Missing mic_gain key defaults safely to 1.0f.
+        val legacyText = """
+            # linkpoint-voice-processing-settings v1
+            echo_cancellation=true
+            automatic_gain_control=false
+            noise_suppression_level=2
+        """.trimIndent()
+        val parsedLegacy = VoiceProcessingSettings.parse(legacyText)
+        assertEquals(VoiceProcessingSettings.DEFAULT_MIC_GAIN, parsedLegacy.micGain, 0.001f)
+
+        // Out-of-range and malformed values clamp or fall back safely.
+        assertEquals(
+            VoiceProcessingSettings.MAX_MIC_GAIN,
+            VoiceProcessingSettings.parse("mic_gain=4.5").micGain,
+            0.001f,
+        )
+        assertEquals(
+            VoiceProcessingSettings.MIN_MIC_GAIN,
+            VoiceProcessingSettings.parse("mic_gain=-0.8").micGain,
+            0.001f,
+        )
+        assertEquals(
+            VoiceProcessingSettings.DEFAULT_MIC_GAIN,
+            VoiceProcessingSettings.parse("mic_gain=not_a_number").micGain,
+            0.001f,
+        )
+        assertEquals(
+            VoiceProcessingSettings.DEFAULT_MIC_GAIN,
+            VoiceProcessingSettings.parse("mic_gain=NaN").micGain,
+            0.001f,
+        )
     }
 }

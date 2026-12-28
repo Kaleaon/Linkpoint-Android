@@ -3,12 +3,14 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.scene.FilamentDithering
+import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.MeshUploadEncoder
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
+import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -307,6 +309,54 @@ class ArSpatialInspectorModelsTest {
         assertFalse(noPostFx.shadowsEnabled)
         assertFalse(noPostFx.antiAliasingEnabled)
         assertEquals(FilamentDithering.NONE, noPostFx.dithering)
+        assertEquals(FilamentQualityLevel.LOW, noPostFx.hdrColorBufferQuality)
+    }
+
+    @Test
+    fun resolveArSpatialInspectorRenderProfileEnforcesSharedHdrBufferAndDitheringPolicy() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val normal = resolveArSpatialInspectorRenderProfile(
+                deviceTier = tier,
+                postProcessingSupported = true,
+            )
+            assertEquals(FilamentQualityLevel.HIGH, normal.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.TEMPORAL, normal.dithering)
+        }
+
+        val cappedProfiles = listOf(
+            resolveArSpatialInspectorRenderProfile(
+                deviceTier = DeviceTier.CONSTRAINED,
+                postProcessingSupported = true,
+            ),
+            resolveArSpatialInspectorRenderProfile(
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = true,
+                batterySaverEnabled = true,
+            ),
+            resolveArSpatialInspectorRenderProfile(
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = true,
+                gameMode = AndroidGameMode.BATTERY,
+            ),
+            resolveArSpatialInspectorRenderProfile(
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = true,
+                thermalTier = ThermalHeadroomTier.THROTTLED,
+            ),
+        )
+        for (profile in cappedProfiles) {
+            assertEquals(FilamentQualityLevel.MEDIUM, profile.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.NONE, profile.dithering)
+        }
+
+        for (tier in DeviceTier.entries) {
+            val noPostFx = resolveArSpatialInspectorRenderProfile(
+                deviceTier = tier,
+                postProcessingSupported = false,
+            )
+            assertEquals(FilamentQualityLevel.LOW, noPostFx.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.NONE, noPostFx.dithering)
+        }
     }
 
     @Test
@@ -416,6 +466,306 @@ class ArSpatialInspectorModelsTest {
         assertFalse(coordinator.shouldRenderFrame(t0 + 16_666_667L))
         // Following 60 Hz VSync (~33.3ms later) should render
         assertTrue(coordinator.shouldRenderFrame(t0 + 33_333_333L))
+    }
+
+    @Test
+    fun resolveArInspectorFrameRateCapAndProfileHonorUserCapsAndInAppBatterySaver() {
+        val normalPower = DevicePowerState(isCharging = true, batteryPercent = 90)
+        val inAppBatterySaverPower = DevicePowerState(
+            isCharging = false,
+            batteryPercent = 85,
+            osPowerSaveMode = false,
+            appBatterySaver = true,
+        )
+        assertTrue(inAppBatterySaverPower.effectiveBatterySaver)
+
+        val standardProfile = resolveArSpatialInspectorRenderProfile(
+            deviceTier = DeviceTier.STANDARD,
+            postProcessingSupported = true,
+        )
+        val constrainedProfile = resolveArSpatialInspectorRenderProfile(
+            deviceTier = DeviceTier.CONSTRAINED,
+            postProcessingSupported = true,
+        )
+        val inAppSaverProfile = resolveArSpatialInspectorRenderProfile(
+            deviceTier = DeviceTier.HIGH_END,
+            postProcessingSupported = true,
+            batterySaverEnabled = inAppBatterySaverPower.effectiveBatterySaver,
+            thermalTier = inAppBatterySaverPower.thermalTier,
+            gameMode = inAppBatterySaverPower.gameMode,
+        )
+        assertTrue(inAppSaverProfile.capTo30Fps)
+        assertFalse(inAppSaverProfile.shadowsEnabled)
+        assertFalse(inAppSaverProfile.ssaoEnabled)
+        assertFalse(inAppSaverProfile.antiAliasingEnabled)
+
+        // Explicit user caps apply in both ARCore and 3D orbit modes on standard tier under normal power.
+        for (cap in listOf(FrameRateCap.FPS_24, FrameRateCap.FPS_30, FrameRateCap.FPS_45, FrameRateCap.FPS_60)) {
+            assertEquals(
+                cap,
+                resolveArInspectorFrameRateCap(
+                    arModeActive = true,
+                    profile = standardProfile,
+                    powerState = normalPower,
+                    userFrameRateCap = cap,
+                ),
+            )
+            assertEquals(
+                cap,
+                resolveArInspectorFrameRateCap(
+                    arModeActive = false,
+                    profile = standardProfile,
+                    powerState = normalPower,
+                    userFrameRateCap = cap,
+                ),
+            )
+        }
+
+        // Constrained tier: ARCore preserves explicit caps above 30 FPS under normal power; 3D orbit clamps to 30 FPS.
+        assertEquals(
+            FrameRateCap.FPS_45,
+            resolveArInspectorFrameRateCap(
+                arModeActive = true,
+                profile = constrainedProfile,
+                powerState = normalPower,
+                userFrameRateCap = FrameRateCap.FPS_45,
+            ),
+        )
+        assertEquals(
+            FrameRateCap.FPS_30,
+            resolveArInspectorFrameRateCap(
+                arModeActive = false,
+                profile = constrainedProfile,
+                powerState = normalPower,
+                userFrameRateCap = FrameRateCap.FPS_45,
+            ),
+        )
+        assertEquals(
+            FrameRateCap.FPS_24,
+            resolveArInspectorFrameRateCap(
+                arModeActive = false,
+                profile = constrainedProfile,
+                powerState = normalPower,
+                userFrameRateCap = FrameRateCap.FPS_24,
+            ),
+        )
+
+        // In-app Battery Saver (without OS power save) enforces 30 FPS cap in both ARCore and 3D orbit,
+        // while preserving stricter 24 FPS user cap.
+        assertEquals(
+            FrameRateCap.FPS_30,
+            resolveArInspectorFrameRateCap(
+                arModeActive = true,
+                profile = inAppSaverProfile,
+                powerState = inAppBatterySaverPower,
+                userFrameRateCap = FrameRateCap.FPS_60,
+            ),
+        )
+        assertEquals(
+            FrameRateCap.FPS_30,
+            resolveArInspectorFrameRateCap(
+                arModeActive = false,
+                profile = inAppSaverProfile,
+                powerState = inAppBatterySaverPower,
+                userFrameRateCap = FrameRateCap.AUTO,
+            ),
+        )
+        assertEquals(
+            FrameRateCap.FPS_24,
+            resolveArInspectorFrameRateCap(
+                arModeActive = true,
+                profile = inAppSaverProfile,
+                powerState = inAppBatterySaverPower,
+                userFrameRateCap = FrameRateCap.FPS_24,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveArSpatialInspectorRenderProfileGatesScreenSpaceRefractionViaPolicy() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val profile = resolveArSpatialInspectorRenderProfile(
+                deviceTier = tier,
+                postProcessingSupported = true,
+            )
+            assertTrue("Expected screenSpaceRefractionEnabled=true for unthrottled $tier", profile.screenSpaceRefractionEnabled)
+        }
+
+        val disabledProfiles = listOf(
+            resolveArSpatialInspectorRenderProfile(
+                deviceTier = DeviceTier.CONSTRAINED,
+                postProcessingSupported = true,
+            ),
+            resolveArSpatialInspectorRenderProfile(
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = true,
+                batterySaverEnabled = true,
+            ),
+            resolveArSpatialInspectorRenderProfile(
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = true,
+                gameMode = AndroidGameMode.BATTERY,
+            ),
+            resolveArSpatialInspectorRenderProfile(
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = true,
+                thermalTier = ThermalHeadroomTier.THROTTLED,
+            ),
+            resolveArSpatialInspectorRenderProfile(
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = false,
+            ),
+        )
+        for (profile in disabledProfiles) {
+            assertFalse("Expected screenSpaceRefractionEnabled=false for $profile", profile.screenSpaceRefractionEnabled)
+        }
+    }
+
+    @Test
+    fun arInspectorAdpfAndVrrHintsTrackOrbitArPowerThermalWorkAndTeardown() {
+        val coordinator = SharedFramePacingCoordinator(deviceTier = DeviceTier.STANDARD)
+        val applier = SharedSurfaceFrameRateApplier()
+        val appliedRates = mutableListOf<Float>()
+        val targetDurations = mutableListOf<Long>()
+        val powerEfficiencyStates = mutableListOf<Boolean>()
+        val reportedWorkDurations = mutableListOf<Long>()
+        var sessionClosed = false
+
+        val fakeSession = object : PerformanceHintSessionAdapter {
+            override fun reportActualWorkDuration(actualDurationNanos: Long) {
+                val _ = reportedWorkDurations.add(actualDurationNanos)
+            }
+
+            override fun reportActualWorkDuration(
+                totalDurationNanos: Long,
+                cpuDurationNanos: Long,
+                gpuDurationNanos: Long,
+                workPeriodStartTimestampNanos: Long,
+            ) {
+                val _ = reportedWorkDurations.add(totalDurationNanos)
+            }
+
+            override fun updateTargetWorkDuration(targetDurationNanos: Long) {
+                val _ = targetDurations.add(targetDurationNanos)
+            }
+
+            override fun setPreferPowerEfficiency(enabled: Boolean) {
+                val _ = powerEfficiencyStates.add(enabled)
+            }
+
+            override fun close() {
+                sessionClosed = true
+            }
+        }
+        val hintController = RenderPerformanceHintController(
+            sdkInt = 35,
+            sessionFactory = { _, initialTarget ->
+                val _ = targetDurations.add(initialTarget)
+                fakeSession
+            },
+            tidProvider = { 42 },
+        )
+
+        fun sync(
+            telemetry: DisplayPowerTelemetry,
+            arModeActive: Boolean,
+            forceSync: Boolean = false,
+        ): SharedFramePacingCoordinator.TelemetrySyncResult {
+            val profile = resolveArSpatialInspectorRenderProfile(
+                deviceTier = coordinator.currentDeviceTier,
+                postProcessingSupported = true,
+                batterySaverEnabled = telemetry.powerState.effectiveBatterySaver,
+                thermalTier = telemetry.powerState.thermalTier,
+                gameMode = telemetry.powerState.gameMode,
+            )
+            val effectiveCap = resolveArInspectorFrameRateCap(
+                arModeActive = arModeActive,
+                profile = profile,
+                powerState = telemetry.powerState,
+            )
+            val syncResult = coordinator.syncDisplayTelemetry(
+                telemetry = telemetry,
+                vsyncMode = VSyncMode.ADAPTIVE,
+                frameRateCap = effectiveCap,
+                batterySaverEnabled = telemetry.powerState.effectiveBatterySaver,
+                forceSync = forceSync,
+            )
+            if (syncResult.vsyncDirty) {
+                applier.applyInternal(
+                    surfaceValid = true,
+                    sdkInt = 35,
+                    decision = syncResult.decision,
+                    onApi30 = { rate, _ -> val _ = appliedRates.add(rate) },
+                    onApi31 = { rate, _ -> val _ = appliedRates.add(rate) },
+                )
+                hintController.updateTargetFps(syncResult.decision.targetFps)
+            }
+            if (syncResult.preferPowerEfficiencyChanged || forceSync) {
+                hintController.setPreferPowerEfficiency(syncResult.preferPowerEfficiency)
+            }
+            return syncResult
+        }
+
+        val nominal120 = DisplayPowerTelemetry(
+            refreshRateHz = 120f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 90),
+        )
+        val initialSync = sync(nominal120, arModeActive = false, forceSync = true)
+        assertFalse(initialSync.preferPowerEfficiency)
+        assertTrue(powerEfficiencyStates.none { it })
+        assertEquals(initialSync.decision.surfaceFrameRateHint, appliedRates.last(), 0.01f)
+        assertTrue(targetDurations.isNotEmpty())
+
+        // 1. Downgrading to CONSTRAINED in 3D orbit caps VRR and ADPF target to 30 FPS.
+        val tierResult = coordinator.updateDeviceTier(DeviceTier.CONSTRAINED)
+        assertTrue(tierResult.tierChanged)
+        val constrainedSync = sync(nominal120, arModeActive = false, forceSync = true)
+        assertEquals(30f, constrainedSync.decision.targetFps, 0.01f)
+        assertEquals(30f, appliedRates.last(), 0.01f)
+        assertEquals(
+            RenderPerformanceHintController.targetWorkDurationNanosForFps(30f),
+            targetDurations.last(),
+        )
+
+        // 2. AR mode under OS Power Save Mode + thermal throttling caps to 30 FPS and enables preferPowerEfficiency.
+        val _ = coordinator.updateDeviceTier(DeviceTier.STANDARD)
+        val ecoTelemetry = DisplayPowerTelemetry(
+            refreshRateHz = 120f,
+            powerState = DevicePowerState(
+                osPowerSaveMode = true,
+                thermalHeadroom = 0.95f,
+                thermalThrottling = true,
+            ),
+        )
+        val ecoSync = sync(ecoTelemetry, arModeActive = true, forceSync = true)
+        assertEquals(30f, ecoSync.decision.targetFps, 0.01f)
+        assertTrue(ecoSync.preferPowerEfficiency)
+        assertTrue(powerEfficiencyStates.last())
+
+        // 3. Per-frame work duration reporting forwards measured workNanos to ADPF.
+        hintController.reportActualWorkDuration(
+            totalDurationNanos = 8_200_000L,
+            cpuDurationNanos = 8_200_000L,
+            gpuDurationNanos = 0L,
+            workPeriodStartTimestampNanos = 987_654_321L,
+            targetFps = coordinator.currentVSyncDecision.targetFps,
+        )
+        assertEquals(listOf(8_200_000L), reportedWorkDurations)
+
+        // 4. Resetting surface applier re-applies hints after surface recreation, and close() tears down ADPF.
+        val countBeforeReset = appliedRates.size
+        applier.reset()
+        applier.applyInternal(
+            surfaceValid = true,
+            sdkInt = 35,
+            decision = ecoSync.decision,
+            onApi30 = { rate, _ -> val _ = appliedRates.add(rate) },
+            onApi31 = { rate, _ -> val _ = appliedRates.add(rate) },
+        )
+        assertEquals(countBeforeReset + 1, appliedRates.size)
+
+        hintController.close()
+        assertTrue(sessionClosed)
     }
 
     @Test
@@ -687,5 +1037,254 @@ class ArSpatialInspectorModelsTest {
         assertEquals(listOf(subjectMaterial), destroyed)
         assertTrue("Live grid material must survive GPU cache flush", gridMaterial in retired)
         assertTrue("Live bounds box material must survive GPU cache flush", boundsMaterial in retired)
+    }
+
+    @Test
+    fun surfaceLeaseRejectsLateCallbacksAndDeferredCreationAfterReplacement() {
+        val old = Any()
+        val replacement = Any()
+        val lease = ArInspectorSurfaceLease<Any>()
+        lease.attach(old)
+        val oldGeneration = requireNotNull(lease.created(old))
+        assertTrue(lease.isCurrentReady(old, oldGeneration))
+
+        lease.attach(replacement)
+        assertFalse(lease.ready)
+        assertFalse(lease.isCurrentReady(old, oldGeneration))
+        assertNull(lease.created(old))
+        assertFalse(lease.destroyed(old))
+
+        val replacementGeneration = requireNotNull(lease.created(replacement))
+        assertTrue(lease.isCurrentReady(replacement, replacementGeneration))
+        assertFalse(lease.destroyed(old))
+        assertTrue(lease.isCurrentReady(replacement, replacementGeneration))
+
+        assertTrue(lease.destroyed(replacement))
+        assertFalse(lease.ready)
+        assertFalse(lease.isCurrentReady(replacement, replacementGeneration))
+
+        // A SurfaceHolder can be reused, but an old deferred create must never be replayed.
+        val newGeneration = requireNotNull(lease.created(replacement))
+        assertFalse(lease.isCurrentReady(replacement, replacementGeneration))
+        assertTrue(lease.isCurrentReady(replacement, newGeneration))
+        lease.clear()
+        assertFalse(lease.isCurrentReady(replacement, newGeneration))
+        assertNull(lease.currentGeneration(replacement))
+    }
+
+    @Test
+    fun rendererRestoresOnlySurfacesItConcealedEvenAfterReattachment() {
+        val old = Any()
+        val replacement = Any()
+        val lease = ArInspectorSurfaceVisibilityLease<Any>()
+
+        assertTrue(lease.conceal(old, wasVisible = true))
+        assertFalse(lease.conceal(replacement, wasVisible = false))
+        assertFalse(lease.restore(replacement, isInvisible = true))
+        assertTrue(lease.restore(old, isInvisible = true))
+        assertFalse(lease.restore(old, isInvisible = true))
+
+        assertTrue(lease.conceal(old, wasVisible = true))
+        assertFalse(lease.restore(old, isInvisible = false))
+        assertFalse(lease.restore(old, isInvisible = true))
+
+        assertTrue(lease.conceal(old, wasVisible = true))
+        lease.clear()
+        assertFalse(lease.restore(old, isInvisible = true))
+    }
+
+    @Test
+    fun stoppedArSessionRequiresNewFrameBeforeCameraCanRender() {
+        val staleSubmittedFlagAfterStop = resolveArInspectorFramePassPolicy(
+            arModeRequested = true,
+            arCoreSessionActive = false,
+            hasSubmittedCameraFrame = true,
+        )
+        assertTrue(staleSubmittedFlagAfterStop.clearSwapChain)
+        assertFalse(staleSubmittedFlagAfterStop.renderCameraBackground)
+
+        val reconnectedAwaitingFrame = resolveArInspectorFramePassPolicy(
+            arModeRequested = true,
+            arCoreSessionActive = true,
+            hasSubmittedCameraFrame = false,
+        )
+        assertTrue(reconnectedAwaitingFrame.clearSwapChain)
+        assertFalse(reconnectedAwaitingFrame.renderCameraBackground)
+    }
+
+    @Test
+    fun cameraTeardownRetiresConsumerBeforeProducerAndStopsCameraOnGpuStall() {
+        for ((backendDrained, streamFlushed) in listOf(true to true, true to false, false to false)) {
+            val calls = mutableListOf<String>()
+            var retired = false
+            teardownArCorePassthroughLifecycle(
+                hasActiveSession = true,
+                hasSceneLayer = true,
+                hasLightingOverride = true,
+                destroySceneLayer = {
+                    retired = tryRetireArInspectorCameraLayer(
+                        hideLayer = { calls += "hide" },
+                        backendDrained = {
+                            calls += "drain"
+                            backendDrained
+                        },
+                        destroyLayer = {
+                            calls += "destroy"
+                            streamFlushed
+                        },
+                    )
+                },
+                pauseAndCloseSession = { calls += "release bridge" },
+                resetTrackingStatus = { calls += "tracking" },
+                restoreLighting = { calls += "lighting" },
+            )
+
+            assertEquals(backendDrained && streamFlushed, retired)
+            assertEquals(
+                (if (backendDrained) listOf("drain", "hide", "destroy") else listOf("drain")) +
+                    listOf("release bridge", "tracking", "lighting"),
+                calls,
+            )
+        }
+    }
+
+    @Test
+    fun pauseTransfersPendingGpuFlushFromCancelledFrameToSingleStoppedDrain() {
+        val pending = PendingGpuCacheFlushSignal()
+        var activeFrame = true
+        var destroyed = false
+        val dispatch = ArInspectorStoppedGpuCacheFlushDispatch(pending, { activeFrame }, { destroyed })
+        val retries = ArInspectorStoppedGpuCacheFlushRetries()
+        val posted = mutableListOf<Long>()
+        val post: (Long) -> Boolean = { delay ->
+            posted += delay
+            true
+        }
+
+        pending.request(flushTextures = true, flushGeometry = false)
+        dispatch.schedule(0L, post)
+        assertTrue(pending.isPending)
+        assertTrue(posted.isEmpty())
+
+        // Pausing removes the only scheduled frame; transfer its work to the stopped Handler.
+        activeFrame = false
+        dispatch.onPause(wasPaused = false, post = post)
+        assertEquals("Pause alone must schedule the abandoned frame's work", listOf(0L), posted)
+        dispatch.onPause(wasPaused = true, post = post)
+        dispatch.schedule(0L, post)
+        assertEquals(listOf(0L), posted)
+        assertTrue(dispatch.beginDrain())
+        val request = requireNotNull(pending.consume())
+        assertTrue(request.flushTextures)
+
+        // Timeout rearms the original request; the ordinary bounded retry still applies.
+        pending.request(request.flushTextures, request.flushGeometry, request.flushMedia)
+        retries.scheduleAfterTimeout(true, false, destroyed) { dispatch.schedule(it, post) }
+        assertEquals(listOf(0L, 250L), posted)
+
+        // Resume before retry fires: callback yields to the active frame without consuming bits.
+        activeFrame = true
+        assertFalse(dispatch.beginDrain())
+        assertTrue(pending.isPending)
+        // Pause again before that frame runs: handoff must work even after the callback yielded.
+        activeFrame = false
+        dispatch.onPause(wasPaused = false, post = post)
+        dispatch.onPause(wasPaused = true, post = post)
+        assertEquals(listOf(0L, 250L, 0L), posted)
+        assertTrue(dispatch.beginDrain())
+        assertTrue(requireNotNull(pending.consume()).flushTextures)
+        assertFalse(pending.isPending)
+
+        destroyed = true
+        pending.request(flushTextures = false, flushGeometry = true)
+        dispatch.onPause(wasPaused = false, post = post)
+        dispatch.cancel()
+        assertFalse(dispatch.beginDrain())
+        assertEquals(3, posted.size)
+    }
+
+    @Test
+    fun stoppedGpuFlushDispatchAllowsRetryAfterHandlerRejectsPost() {
+        val pending = PendingGpuCacheFlushSignal()
+        val dispatch = ArInspectorStoppedGpuCacheFlushDispatch(pending, { false }, { false })
+        pending.request(flushTextures = true, flushGeometry = false)
+        var posted = 0
+        var rejected = 0
+        dispatch.onPause(wasPaused = false) {
+            rejected++
+            false
+        }
+        assertEquals(1, rejected)
+        dispatch.schedule(0L) {
+            posted++
+            true
+        }
+        assertEquals(1, posted)
+        assertTrue(dispatch.beginDrain())
+        assertTrue(requireNotNull(pending.consume()).flushTextures)
+    }
+
+    @Test
+    fun repeatedPausedUpdateDoesNotReviveExhaustedStoppedGpuFlush() {
+        val pending = PendingGpuCacheFlushSignal()
+        val dispatch = ArInspectorStoppedGpuCacheFlushDispatch(pending, { false }, { false })
+        val retries = ArInspectorStoppedGpuCacheFlushRetries()
+        val posted = mutableListOf<Long>()
+        val post: (Long) -> Boolean = { delay ->
+            posted += delay
+            true
+        }
+        pending.request(flushTextures = true, flushGeometry = false)
+        repeat(4) {
+            retries.scheduleAfterTimeout(true, false, false) { dispatch.schedule(it, post) }
+            assertTrue(dispatch.beginDrain())
+            val request = requireNotNull(pending.consume())
+            pending.request(request.flushTextures, request.flushGeometry, request.flushMedia)
+        }
+        retries.scheduleAfterTimeout(true, false, false) { dispatch.schedule(it, post) }
+        dispatch.onPause(wasPaused = true, post = post)
+        assertEquals(listOf(250L, 500L, 1_000L, 2_000L), posted)
+        assertTrue(pending.isPending)
+    }
+
+    @Test
+    fun stoppedGpuFlushTimeoutRearmsCoalescedWorkWithBoundedDelayedRetries() {
+        val signal = PendingGpuCacheFlushSignal()
+        val retries = ArInspectorStoppedGpuCacheFlushRetries()
+        val delays = mutableListOf<Long>()
+        signal.request(flushTextures = true, flushGeometry = false)
+        val initial = requireNotNull(signal.consume())
+        assertFalse(signal.isPending)
+
+        // A timed-out stopped flush keeps all request bits pending and schedules a retry.
+        repeat(6) {
+            signal.request(
+                flushTextures = initial.flushTextures,
+                flushGeometry = initial.flushGeometry,
+                flushMedia = initial.flushMedia,
+            )
+            retries.scheduleAfterTimeout(
+                fromStoppedHandler = true,
+                hasActiveFrame = false,
+                destroyed = false,
+                schedule = { delays += it },
+            )
+        }
+        assertEquals(listOf(250L, 500L, 1_000L, 2_000L), delays)
+        assertTrue(signal.isPending)
+
+        // A request from a new cache invalidation resets the retry budget; do not
+        // duplicate an active frame's drain or schedule after renderer destruction.
+        retries.reset()
+        signal.request(flushTextures = false, flushGeometry = true)
+        retries.scheduleAfterTimeout(false, false, false) { delays += it }
+        retries.scheduleAfterTimeout(true, true, false) { delays += it }
+        retries.scheduleAfterTimeout(true, false, true) { delays += it }
+        assertEquals(4, delays.size)
+        retries.scheduleAfterTimeout(true, false, false) { delays += it }
+        assertEquals(250L, delays.last())
+        val merged = requireNotNull(signal.consume())
+        assertTrue(merged.flushTextures)
+        assertTrue(merged.flushGeometry)
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -36,6 +37,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
@@ -48,6 +50,8 @@ class WorldToolsMenuRobolectricTest {
 
     @Test
     fun resolveWorldToolsGridColumnsFallsBackToTwoColumnsWhenNarrowOrLargeFont() {
+        assertEquals(1, resolveWorldToolsGridColumns(239.dp, 1.0f))
+        assertEquals(2, resolveWorldToolsGridColumns(240.dp, 1.0f))
         assertEquals(2, resolveWorldToolsGridColumns(328.dp, 1.0f))
         assertEquals(2, resolveWorldToolsGridColumns(359.dp, 1.0f))
         assertEquals(3, resolveWorldToolsGridColumns(360.dp, 1.0f))
@@ -55,6 +59,10 @@ class WorldToolsMenuRobolectricTest {
         assertEquals(3, resolveWorldToolsGridColumns(411.dp, 1.14f))
         assertEquals(2, resolveWorldToolsGridColumns(411.dp, 1.15f))
         assertEquals(2, resolveWorldToolsGridColumns(411.dp, 1.3f))
+        assertEquals(2, resolveWorldToolsGridColumns(411.dp, 1.5f))
+        assertEquals(2, resolveWorldToolsGridColumns(411.dp, 1.74f))
+        assertEquals(1, resolveWorldToolsGridColumns(411.dp, 1.75f))
+        assertEquals(1, resolveWorldToolsGridColumns(411.dp, 2.0f))
     }
 
     @Test
@@ -85,6 +93,7 @@ class WorldToolsMenuRobolectricTest {
             "world_outfits_chip",
             "world_body_shape_chip",
             "world_gestures_chip",
+            "world_avatar_health_chip",
         )) {
             assertInCategory("world_tools_category_avatar_appearance", tag)
         }
@@ -98,24 +107,27 @@ class WorldToolsMenuRobolectricTest {
             "world_quick_touch_chip",
             "world_tools_target_picker_chip",
             "world_tools_command_palette_chip",
+            "world_quick_routines_chip",
         )) {
             assertInCategory("world_tools_category_navigation_world", tag)
         }
-        assertNotInCategory("world_tools_category_navigation_world", "world_quick_routines_chip")
 
-        // Category 4: Diagnostics
+        // Category 4: Diagnostics (visible when developerMode = true)
         for (tag in listOf(
-            "world_quick_routines_chip",
+            "world_lag_meter_toggle_chip",
             "world_stats_toggle_chip",
             "world_cache_assets_chip",
-            "world_avatar_health_chip",
             "world_tools_complexity_xray_chip",
+            "world_tools_parcel_budget_chip",
+            "world_tools_object_budget_xray_chip",
             "world_animation_explorer_chip",
             "world_script_debug_tools_chip",
             "world_inspect_3d_button",
         )) {
             assertInCategory("world_tools_category_diagnostics", tag)
         }
+        val _ = composeRule.onNodeWithTag("world_mcp_agent_chip").assertExists()
+        val _ = composeRule.onNodeWithTag("world_diagnostics_more_chip").assertExists()
     }
 
     @Test
@@ -128,14 +140,30 @@ class WorldToolsMenuRobolectricTest {
             }
         }
 
-        composeRule.onNodeWithTag("world_animation_explorer_chip").assertDoesNotExist()
-        composeRule.onNodeWithTag("world_script_debug_tools_chip").assertDoesNotExist()
-        composeRule.onNodeWithTag("world_inspect_3d_button").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("world_stats_toggle_chip").assertExists()
-        val _ = composeRule.onNodeWithTag("world_cache_assets_chip").assertExists()
+        // Entire Diagnostics category, all 9 diagnostic chips, and diagnostic More pills stay hidden.
+        composeRule.onNodeWithTag("world_tools_category_diagnostics").assertDoesNotExist()
+        for (tag in listOf(
+            "world_lag_meter_toggle_chip",
+            "world_stats_toggle_chip",
+            "world_cache_assets_chip",
+            "world_tools_complexity_xray_chip",
+            "world_tools_parcel_budget_chip",
+            "world_tools_object_budget_xray_chip",
+            "world_animation_explorer_chip",
+            "world_script_debug_tools_chip",
+            "world_inspect_3d_button",
+            "world_mcp_agent_chip",
+            "world_diagnostics_more_chip",
+        )) {
+            composeRule.onNodeWithTag(tag).assertDoesNotExist()
+        }
+        // User-facing tools and More deep links remain visible when Developer Mode is off.
+        val _ = composeRule.onNodeWithTag("world_avatar_health_chip").assertExists()
+        val _ = composeRule.onNodeWithTag("world_quick_routines_chip").assertExists()
         val _ = composeRule.onNodeWithTag("world_tools_target_picker_chip").assertExists()
         val _ = composeRule.onNodeWithTag("world_tools_command_palette_chip").assertExists()
-        val _ = composeRule.onNodeWithTag("world_tools_complexity_xray_chip").assertExists()
+        val _ = composeRule.onNodeWithTag("world_area_search_chip").assertExists()
+        val _ = composeRule.onNodeWithTag("world_asset_blacklist_chip").assertExists()
     }
 
     @Test
@@ -147,7 +175,7 @@ class WorldToolsMenuRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
                     RenderDefaultToolsMenu(
-                        developerMode = false,
+                        developerMode = true,
                         onSelectTool = { selectedTools += it },
                         onToggleComplexityXRay = { xrayToggles++ },
                     )
@@ -194,6 +222,7 @@ class WorldToolsMenuRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
                     RenderDefaultToolsMenu(
+                        developerMode = true,
                         onSelectTool = { tool -> activeTool = tool },
                         onCaptureSnapshot = {
                             activeTool = ActiveWorldTool.NONE
@@ -465,6 +494,7 @@ class WorldToolsMenuRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
                     RenderDefaultToolsMenu(
+                        developerMode = true,
                         onSelectTool = { tool -> selectedTool = tool },
                         onToggleComplexityXRay = { complexityXRayToggles++ },
                     )
@@ -486,6 +516,21 @@ class WorldToolsMenuRobolectricTest {
             .performScrollTo()
             .performClick()
         assertEquals(1, complexityXRayToggles)
+    }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun dropPinChipExposesActionableAccessibilityLabel() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
+                    RenderDefaultToolsMenu()
+                }
+            }
+        }
+        composeRule.onNodeWithTag("world_tools_drop_pin_chip")
+            .performScrollTo()
+            .assertContentDescriptionContains("Drop spatial pin here")
     }
 
     @Composable

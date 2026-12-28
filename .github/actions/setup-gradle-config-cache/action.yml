@@ -1,28 +1,34 @@
 name: Set up Gradle configuration cache
 description: >-
   Computes a centralized Gradle configuration-cache key covering all Gradle
-  build scripts, build-logic sources, version catalog, wrapper, signing config,
-  and cache retention init script, restores the cache via actions/cache/restore,
-  and exposes cache-hit and cache-key outputs for downstream save steps.
+  build scripts, build-logic sources, version catalog, wrapper, verification
+  metadata, Compose stability config, Google Services config, and cache
+  retention init script, restores the cache via actions/cache/restore, and
+  exposes cache-hit and cache-key outputs for downstream save steps.
 
 inputs:
   scope:
     description: 'Unique workflow/job scope segment for the Gradle configuration cache key'
     required: true
   key-version:
-    description: 'Configuration cache key schema version (v2 or v3)'
+    description: 'Configuration cache key schema version (v2, v3, or v4)'
     required: false
-    default: 'v3'
+    default: 'v4'
   path:
-    description: 'Path(s) to the Gradle configuration cache and co-packaged dependencies-accessors directories to restore'
+    description: 'Path(s) to the Gradle configuration cache, build-logic outputs, and co-packaged dependencies-accessors directories to restore'
     required: false
     default: |
       .gradle/configuration-cache
+      build-logic/build
       ~/.gradle/caches/*/dependencies-accessors
   include-import-build-scripts:
     description: 'Whether to include tools/ci/export_sync_branches.py and tools/ci/import_build_manifest.py in the cache key digest'
     required: false
     default: 'false'
+  task-signature:
+    description: 'Canonical Gradle task list and -P flags hashed into CONFIG_HASH so workflow task/flag changes invalidate stale config caches'
+    required: false
+    default: ''
   key-suffix:
     description: 'Optional dynamic suffix appended to the primary key (enables prefix restore-keys)'
     required: false
@@ -53,7 +59,8 @@ runs:
         INPUT_KEY_SUFFIX: ${{ inputs.key-suffix }}
         INPUT_EXTRA_RESTORE_KEYS: ${{ inputs.extra-restore-keys }}
         INPUT_INCLUDE_IMPORT_BUILD_SCRIPTS: ${{ inputs.include-import-build-scripts }}
-        BASE_CONFIG_HASH: ${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/main/**', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'tools/ci/gradle-cache-retention.init.gradle.kts') }}
+        INPUT_TASK_SIGNATURE: ${{ inputs.task-signature }}
+        BASE_CONFIG_HASH: ${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/main/**', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'tools/ci/gradle-cache-retention.init.gradle.kts', 'gradle/verification-metadata.xml', 'gradle/verification-keyring.keys', 'compose_stability.conf', 'app/google-services.json') }}
         IMPORT_BUILD_SCRIPTS_HASH: ${{ inputs.include-import-build-scripts == 'true' && hashFiles('tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py') || '' }}
       run: |
         set -euo pipefail
@@ -62,9 +69,9 @@ runs:
           exit 1
         fi
         case "${INPUT_KEY_VERSION}" in
-          v2|v3) ;;
+          v2|v3|v4) ;;
           *)
-            echo "::error::Unsupported key-version '${INPUT_KEY_VERSION}' (expected 'v2' or 'v3')." >&2
+            echo "::error::Unsupported key-version '${INPUT_KEY_VERSION}' (expected 'v2', 'v3', or 'v4')." >&2
             exit 1
             ;;
         esac
@@ -74,7 +81,11 @@ runs:
         fi
         CONFIG_HASH="${BASE_CONFIG_HASH}"
         if [ "${INPUT_INCLUDE_IMPORT_BUILD_SCRIPTS}" = "true" ]; then
-          CONFIG_HASH="$(printf '%s\n%s\n' "${BASE_CONFIG_HASH}" "${IMPORT_BUILD_SCRIPTS_HASH}" | sha256sum | awk '{print $1}')"
+          CONFIG_HASH="$(printf '%s\n%s\n' "${CONFIG_HASH}" "${IMPORT_BUILD_SCRIPTS_HASH}" | sha256sum | awk '{print $1}')"
+        fi
+        if [ -n "${INPUT_TASK_SIGNATURE}" ]; then
+          TASK_SIGNATURE_HASH="$(printf '%s' "${INPUT_TASK_SIGNATURE}" | sha256sum | awk '{print $1}')"
+          CONFIG_HASH="$(printf '%s\n%s\n' "${CONFIG_HASH}" "${TASK_SIGNATURE_HASH}" | sha256sum | awk '{print $1}')"
         fi
         KEY_PREFIX="gradle-config-cache-${INPUT_KEY_VERSION}-${RUNNER_OS_VALUE}-${INPUT_SCOPE}-${CONFIG_HASH}"
         if [ -n "${INPUT_KEY_SUFFIX}" ]; then

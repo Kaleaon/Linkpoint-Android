@@ -15,6 +15,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -136,6 +137,8 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 WorldAction.INTERACT_RETICLE -> {
                     val executed = if (diagnosticPickMode) {
                         renderer.pickDiagnosticCenter()
+                    } else if (activeTool == ActiveWorldTool.TERRAIN_SCULPT && !terrainSculptCameraMode) {
+                        renderer.triggerTerrainReticleAction()
                     } else if (renderer.activateFocusedHudPrim()) {
                         true
                     } else {
@@ -317,6 +320,14 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
         }
     }
 
+    // Sync CameraRig mouselook transitions reactively to Client AO and ViewerSession even while overlays suppress world input.
+    LaunchedEffect(renderer, host) {
+        collectCameraMouselookMode(renderer.cameraRig.modeFlow) { isMouselook ->
+            host.setMouselookActive(isMouselook)
+            host.session.setMouselook(isMouselook)
+        }
+    }
+
     // Non-input 10 Hz stats/HUD state sync and simulator forced-yaw collection stay active while resumed even when overlays suppress world input.
     LaunchedEffect(isWorldResumed, renderer) {
         if (!isWorldResumed) return@LaunchedEffect
@@ -365,14 +376,22 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
         var lastTurn = 0
         var lastFly = host.session.isFlying.value
         var lastFast = false
-        var lastMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK
+        var lastMouselook = host.session.isMouselookActive
         var lastPrimaryFire = false
         lastDispatchedAvatarYaw = host.session.bodyYawRadians
         cameraTurnPulseActive = false
         decoupledYawState.reset(lastDispatchedAvatarYaw)
+        var lastTickNs: Long? = null
         while (true) {
             val stepMs = if (host.batterySaverEnabled.value || renderer.stats.targetFps <= 35) 33L else 16L
-            val dt = stepMs / 1000f
+            val tickStartNs = System.nanoTime()
+            val tickStep = measureWorldInputLoopStep(
+                previousTickNs = lastTickNs,
+                currentTickNs = tickStartNs,
+                nominalStepMs = stepMs,
+            )
+            lastTickNs = tickStartNs
+            val dt = tickStep.dtSeconds
             val curAxes = host.worldInput.axes.value
             val cfg = host.worldInput.config.value
 
@@ -516,9 +535,10 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 currentFly != lastFly ||
                 fastMove != lastFast ||
                 isMouselook != lastMouselook ||
+                isMouselook != host.session.isMouselookActive ||
                 primaryFireActive != lastPrimaryFire
 
-            moveRefreshAccumMs += stepMs
+            moveRefreshAccumMs += tickStep.elapsedMs
             val autoPilotIdle = host.session.autoPilot.value is AutoPilotState.Idle
             val step = CameraRig.resolveMovementStep(
                 mode = currentMode,
@@ -547,7 +567,6 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 lastDispatchedAvatarYaw = step.avatarYaw
                 cameraTurnPulseActive = explicitTurn == 0 && step.headingChangedFromCamera
                 val cameraHeadingOnly = !hasInput && !stateChanged
-                host.setMouselookActive(isMouselook)
                 host.session.setMovement(
                     forward = fwd,
                     strafe = strafe,
@@ -566,11 +585,64 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 lastFast = fastMove
                 lastMouselook = isMouselook
                 cameraTurnPulseActive = false
-                host.setMouselookActive(isMouselook)
             }
-            delay(stepMs)
+            delay(
+                computeWorldInputLoopDelayMs(
+                    targetStepMs = stepMs,
+                    tickStartNs = tickStartNs,
+                    tickEndNs = System.nanoTime(),
+                ),
+            )
         }
     }
+}
+
+internal const val MAX_WORLD_INPUT_STEP_MS: Long = 100L
+private const val WORLD_INPUT_NANOS_PER_MS: Long = 1_000_000L
+private const val WORLD_INPUT_NANOS_PER_SEC: Float = 1_000_000_000f
+
+internal data class WorldInputLoopStep(
+    val elapsedMs: Long,
+    val dtSeconds: Float,
+)
+
+/**
+ * Converts two monotonic nanosecond timestamps into clamped millisecond and second step deltas
+ * for the continuous world input loop. Seeds the initial tick (`previousTickNs == null`) with
+ * [nominalStepMs] so frame 1 neither integrates zero nor stale resume time, clamps negative
+ * deltas to 0, and caps long stalls at [MAX_WORLD_INPUT_STEP_MS] (0.1 s).
+ */
+internal fun measureWorldInputLoopStep(
+    previousTickNs: Long?,
+    currentTickNs: Long,
+    nominalStepMs: Long,
+): WorldInputLoopStep {
+    if (previousTickNs == null) {
+        val seededMs = nominalStepMs.coerceIn(0L, MAX_WORLD_INPUT_STEP_MS)
+        return WorldInputLoopStep(
+            elapsedMs = seededMs,
+            dtSeconds = seededMs / 1000f,
+        )
+    }
+    val rawElapsedNs = (currentTickNs - previousTickNs).coerceAtLeast(0L)
+    val clampedElapsedNs = rawElapsedNs.coerceAtMost(MAX_WORLD_INPUT_STEP_MS * WORLD_INPUT_NANOS_PER_MS)
+    return WorldInputLoopStep(
+        elapsedMs = clampedElapsedNs / WORLD_INPUT_NANOS_PER_MS,
+        dtSeconds = clampedElapsedNs / WORLD_INPUT_NANOS_PER_SEC,
+    )
+}
+
+/**
+ * Computes the work-compensated coroutine suspension delay for a world input loop iteration,
+ * preserving at least a 1 ms yield even when iteration work meets or exceeds [targetStepMs].
+ */
+internal fun computeWorldInputLoopDelayMs(
+    targetStepMs: Long,
+    tickStartNs: Long,
+    tickEndNs: Long,
+): Long {
+    val workMs = (tickEndNs - tickStartNs).coerceAtLeast(0L) / WORLD_INPUT_NANOS_PER_MS
+    return (targetStepMs - workMs).coerceAtLeast(1L)
 }
 
 /** A rejected focus request is an ordinary false result, not an exception. */
@@ -621,5 +693,19 @@ internal fun resolveDiscreteWorldActionSound(
         WorldAction.OPEN_QUICK_MENU -> null
 
         else -> null
+    }
+}
+
+/**
+ * Observes [modeFlow] and forwards whether the active camera mode is [CameraMode.MOUSELOOK]
+ * so Client AO stand suppression and [app.linkpoint.core.ViewerSession] stay synchronized
+ * across overlay-driven switches, forced-mouselook sits, and input pauses.
+ */
+internal suspend fun collectCameraMouselookMode(
+    modeFlow: StateFlow<CameraMode>,
+    onMouselookChanged: (Boolean) -> Unit,
+) {
+    modeFlow.collect { mode ->
+        onMouselookChanged(mode == CameraMode.MOUSELOOK)
     }
 }

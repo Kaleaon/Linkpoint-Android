@@ -15,12 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,6 +48,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.OutfitCategoryFolderNode
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -66,11 +61,14 @@ import app.linkpoint.viewer.data.WardrobeHygieneScanner
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveGrid
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveGridSection
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -84,9 +82,14 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+
+private const val HYGIENE_SCAN_DEBOUNCE_MS = 300L
 
 /**
  * Resolves the remote Second Life texture asset UUID for an outfit folder in Official Viewer
@@ -139,13 +142,20 @@ internal fun OutfitLookbookThumbnailBox(
     pinButtonTestTag: String,
     activeBadgeTestTag: String,
     modifier: Modifier = Modifier,
+    invSnapshot: InventoryState? = null,
     fetchRemoteTexture: suspend (UUID) -> TextureData? = { id -> host.textures.awaitTexture(id) },
 ) {
+    LocalOutfitsRecompositionObserver.current?.onLookbookThumbnailBoxComposed()
     val cs = MaterialTheme.colorScheme
-    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val effectiveInv = if (invSnapshot != null) {
+        invSnapshot
+    } else {
+        val outfitsSnapshot by host.session.outfitsInventorySnapshot.collectAsStateWithLifecycle()
+        remember(outfitsSnapshot) { host.session.inventory.value }
+    }
     val accountScope = host.activeAccountKey()
-    val remoteTextureId = remember(folder.id, folder.thumbnailId, inv.items) {
-        resolveOutfitRemoteTextureId(folder, inv)
+    val remoteTextureId = remember(folder.id, folder.thumbnailId, effectiveInv) {
+        resolveOutfitRemoteTextureId(folder, effectiveInv)
     }
     val thumbnailBitmap by produceState<Bitmap?>(
         initialValue = null,
@@ -264,6 +274,18 @@ internal fun extractSavedOutfitFolderId(result: SaveOutfitResult): UUID? = when 
     is SaveOutfitResult.Failed, SaveOutfitResult.NotConnected -> null
 }
 
+private sealed interface LookbookGridEntry {
+    val gridKey: Any
+
+    data class Category(val node: OutfitCategoryFolderNode) : LookbookGridEntry {
+        override val gridKey: Any get() = "lookbook_cat_${node.folder.id}"
+    }
+
+    data class Outfit(val folder: InventoryFolder) : LookbookGridEntry {
+        override val gridKey: Any get() = folder.id
+    }
+}
+
 /**
  * Dockable lookbook sheet rendered inside `world_docked_tool_host` on [WorldScreen] so residents
  * can browse visual outfit thumbnails, filter pinned favorites, save new outfits with a live
@@ -279,10 +301,23 @@ fun OutfitLookbookSheet(
     onToggleCollapsedOverride: (() -> Unit)? = null,
     onCaptureViewportBitmap: (suspend () -> Bitmap?)? = null,
 ) {
+    val recompositionObserver = LocalOutfitsRecompositionObserver.current
+    recompositionObserver?.onOutfitLookbookSheetComposed()
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val inventoryLocked = rememberRlvaInventoryLocked(host)
+    if (inventoryLocked) {
+        OutfitsRlvaLockedPlaceholder(
+            host = host,
+            title = stringResource(R.string.settings_outfits_appearance_outfits),
+            testTag = "outfit_lookbook_rlva_locked",
+            modifier = modifier,
+        )
+        return
+    }
+    val outfitsSnapshot by host.session.outfitsInventorySnapshot.collectAsStateWithLifecycle()
+    val invSnapshot = remember(outfitsSnapshot) { host.session.inventory.value }
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
     val connState by host.session.state.collectAsStateWithLifecycle()
@@ -308,6 +343,7 @@ fun OutfitLookbookSheet(
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var pinnedOnly by rememberSaveable { mutableStateOf(false) }
+    var currentCategoryIdRaw by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedTag by remember { mutableStateOf<OutfitTag?>(null) }
     var selectedColorArgb by rememberSaveable { mutableStateOf<Int?>(null) }
     var showColorMatcher by remember { mutableStateOf(false) }
@@ -318,7 +354,11 @@ fun OutfitLookbookSheet(
     val outfitTagsByFolder by host.outfitTagsByFolder.collectAsStateWithLifecycle()
     val outfitColorsByFolder by host.outfitColorsByFolder.collectAsStateWithLifecycle()
     val outfitWearHistoryByFolder by host.outfitWearHistoryByFolder.collectAsStateWithLifecycle()
-    val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
+    val isCrawling by remember(host.session) {
+        host.session.inventoryCrawlProgress
+            .map { it.isCrawling }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = host.session.inventoryCrawlProgress.value.isCrawling)
     var hygieneReport by remember { mutableStateOf(WardrobeHygieneReport()) }
     var status by remember { mutableStateOf<OutfitStatusMessage?>(null) }
     var showSaveOutfit by remember { mutableStateOf(false) }
@@ -326,36 +366,53 @@ fun OutfitLookbookSheet(
     var expandedOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var loadingOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var failedOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
+    var refreshing by remember { mutableStateOf(false) }
 
-    val cofId = host.session.currentOutfitFolderId()
-    val myOutfitsId = host.session.myOutfitsFolderId()
-    val activeBaseOutfitId = remember(inv, cofId) { host.session.activeBaseOutfitFolderId() }
-    val isCrawlComplete = !crawlProgress.isCrawling &&
-        inv.unloadedFolderCount == 0 &&
-        InventoryActionLogic.unloadedLibraryFolderCount(inv) == 0
+    val cofId = outfitsSnapshot.cofId
+    val myOutfitsId = outfitsSnapshot.myOutfitsId
+    val activeBaseOutfitId = outfitsSnapshot.activeBaseOutfitId
 
-    LaunchedEffect(inv, isCrawlComplete, outfitWearHistoryByFolder, activeBaseOutfitId, hygieneRefreshRevision) {
-        hygieneReport = withContext(Dispatchers.Default) {
+    LaunchedEffect(
+        outfitsSnapshot,
+        isCrawling,
+        outfitWearHistoryByFolder,
+        activeBaseOutfitId,
+        hygieneRefreshRevision,
+    ) {
+        if (!hygieneOpen) {
+            delay(HYGIENE_SCAN_DEBOUNCE_MS)
+        }
+        val currentInv = host.session.inventory.value
+        val isCrawlComplete = InventoryActionLogic.isFullCrawlComplete(
+            currentInv,
+            host.session.inventoryCrawlProgress.value,
+        )
+        val scanned = withContext(Dispatchers.Default) {
             WardrobeHygieneScanner.scan(
-                state = inv,
+                state = currentInv,
                 isCrawlComplete = isCrawlComplete,
                 wearHistoryByFolder = outfitWearHistoryByFolder,
                 activeBaseOutfitId = activeBaseOutfitId,
             )
         }
+        hygieneReport = scanned
+        recompositionObserver?.onWardrobeHygieneScanExecuted(scanned.totalIssueCount)
     }
 
     LaunchedEffect(
+        isConnected,
         cofId,
         myOutfitsId,
-        cofId != null && cofId in inv.loaded,
-        myOutfitsId != null && myOutfitsId in inv.loaded,
+        outfitsSnapshot.cofLoaded,
+        outfitsSnapshot.myOutfitsLoaded,
     ) {
+        if (!isConnected) return@LaunchedEffect
         val fetchError = fetchOutfitScreenFolders(
             cofId = cofId,
             myOutfitsId = myOutfitsId,
-            loadedFolders = inv.loaded,
-            fallbackError = "",
+            loadedFolders = outfitsSnapshot.loadedFolderIds,
+            fallbackError = ctx.getString(R.string.settings_outfits_error_load_outfit_folders),
+            context = ctx,
             fetchFolders = host.session::fetchInventoryFolders,
         )
         if (!fetchError.isNullOrBlank()) {
@@ -366,18 +423,22 @@ fun OutfitLookbookSheet(
     LaunchedEffect(isConnected) {
         if (isConnected) {
             failedOutfitIds = emptySet()
+            if (status?.isError == true) {
+                status = null
+            }
         }
     }
 
-    LaunchedEffect(isConnected, expandedOutfitIds, inv.loaded) {
-        val clearedFailed = failedOutfitIds.filter { it in inv.loaded || it !in expandedOutfitIds }
+    LaunchedEffect(isConnected, expandedOutfitIds, outfitsSnapshot.loadedOutfitFolderIds) {
+        val loadedOutfitFolders = outfitsSnapshot.loadedOutfitFolderIds
+        val clearedFailed = failedOutfitIds.filter { it in loadedOutfitFolders || it !in expandedOutfitIds }
         if (clearedFailed.isNotEmpty()) {
             failedOutfitIds = failedOutfitIds - clearedFailed.toSet()
         }
         if (!isConnected) return@LaunchedEffect
         val toReload = selectExpandedOutfitFoldersToReload(
             expandedOutfitIds = expandedOutfitIds,
-            loadedFolders = inv.loaded,
+            loadedFolders = loadedOutfitFolders,
             loadingOutfitIds = loadingOutfitIds,
             failedOutfitIds = failedOutfitIds,
         )
@@ -398,19 +459,41 @@ fun OutfitLookbookSheet(
         }
     }
 
-    val outfitFolders = myOutfitsId?.let { inv.children(it) }.orEmpty()
+    val outfitFolders = outfitsSnapshot.savedOutfitFolders
+    val currentCategoryId = remember(currentCategoryIdRaw, outfitsSnapshot.outfitCategoryFolders) {
+        resolveEffectiveOutfitCategoryId(currentCategoryIdRaw, outfitsSnapshot)
+    }
+    LaunchedEffect(isConnected, currentCategoryId, outfitsSnapshot.loadedOutfitCategoryFolderIds) {
+        val catId = currentCategoryId ?: return@LaunchedEffect
+        if (isConnected && catId !in outfitsSnapshot.loadedOutfitCategoryFolderIds) {
+            val err = executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
+                host.session.fetchInventoryFolders(listOf(catId))
+            }
+            if (err != null) {
+                status = OutfitStatusMessage(err, isError = true)
+            }
+        }
+    }
+    val breadcrumbTrail = remember(currentCategoryId, outfitsSnapshot.outfitCategoryFolders, myOutfitsId) {
+        outfitsSnapshot.breadcrumbTrail(currentCategoryId)
+    }
+    val visibleCategories = remember(currentCategoryId, outfitsSnapshot.outfitCategoryFolders, myOutfitsId) {
+        outfitsSnapshot.directChildCategories(currentCategoryId)
+    }
     val availableTags = remember(outfitFolders, outfitTagsByFolder) {
         collectDistinctOutfitTags(outfitFolders.map { outfitTagsByFolder[it.id].orEmpty() })
     }
     val effectiveSelectedTag = remember(selectedTag, availableTags) {
         selectedTag?.takeIf { sel -> availableTags.any { it.matchesTag(sel) } }
     }
+    val isSearchOrFilterActive = searchQuery.isNotBlank() || effectiveSelectedTag != null || selectedColorArgb != null || pinnedOnly
     val pinnedCount = remember(outfitFolders, pinnedIds) {
         outfitFolders.count { it.id in pinnedIds }
     }
     val visibleOutfits = remember(
-        outfitFolders,
-        inv,
+        outfitsSnapshot,
+        currentCategoryId,
+        isSearchOrFilterActive,
         searchQuery,
         pinnedIds,
         pinnedOnly,
@@ -419,14 +502,16 @@ fun OutfitLookbookSheet(
         outfitColorsByFolder,
         selectedColorArgb,
     ) {
+        val baseFolders = selectVisibleWearableOutfits(outfitsSnapshot, currentCategoryId, isSearchOrFilterActive)
         val searched = InventoryActionLogic.filterSavedOutfits(
-            folders = outfitFolders,
-            state = inv,
+            folders = baseFolders,
+            state = invSnapshot,
             query = searchQuery,
             tagsByFolderId = outfitTagsByFolder,
             selectedTag = effectiveSelectedTag,
             dominantColorsByFolderId = outfitColorsByFolder,
             targetColorArgb = selectedColorArgb,
+            relativePathsByFolderId = outfitsSnapshot.outfitFolderRelativePaths,
         )
         val ordered = if (selectedColorArgb != null) {
             searched
@@ -455,9 +540,9 @@ fun OutfitLookbookSheet(
         closeTestTag = "outfit_lookbook_close",
         closeContentDescription = stringResource(R.string.world_outfit_lookbook_close_cd),
         showBody = expanded,
-        scrollableBody = visibleOutfits.isEmpty(),
+        scrollableBody = visibleOutfits.isEmpty() && (isSearchOrFilterActive || visibleCategories.isEmpty()),
         headerActions = {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.outfits_save_as),
                 icon = LinkpointIcons.Media.Camera,
                 enabled = isConnected && !isOutfitMutationBusy,
@@ -491,7 +576,7 @@ fun OutfitLookbookSheet(
             } else {
                 stringResource(R.string.outfits_hygiene_button)
             }
-            ThemedHudChip(
+            ThemedChip(
                 label = hygieneChipLabel,
                 checked = hygieneOpen,
                 accessibilityLabel = stringResource(R.string.outfits_hygiene_button_cd),
@@ -500,6 +585,49 @@ fun OutfitLookbookSheet(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("outfit_lookbook_hygiene_toggle"),
             )
+            ThemedIconButton(
+                onClick = {
+                    if (!isConnected || refreshing) return@ThemedIconButton
+                    scope.launch {
+                        refreshing = true
+                        if (status?.isError == true) {
+                            status = null
+                        }
+                        val toRefreshExpanded = expandedOutfitIds.filter { it !in loadingOutfitIds }.toSet()
+                        val categoryFolderIds = breadcrumbTrail.map { it.folder.id }.ifEmpty { listOfNotNull(currentCategoryId) }
+                        failedOutfitIds = failedOutfitIds - toRefreshExpanded
+                        loadingOutfitIds = loadingOutfitIds + toRefreshExpanded
+                        try {
+                            val fetchError = fetchOutfitScreenFolders(
+                                cofId = cofId,
+                                myOutfitsId = myOutfitsId,
+                                loadedFolders = null,
+                                expandedOutfitIds = toRefreshExpanded,
+                                categoryFolderIds = categoryFolderIds,
+                                fallbackError = ctx.getString(R.string.settings_outfits_error_refresh_outfit_folders),
+                                context = ctx,
+                                fetchFolders = host.session::fetchInventoryFolders,
+                            )
+                            if (!fetchError.isNullOrBlank()) {
+                                failedOutfitIds = failedOutfitIds + toRefreshExpanded
+                                status = OutfitStatusMessage(fetchError, isError = true)
+                            }
+                        } finally {
+                            loadingOutfitIds = loadingOutfitIds - toRefreshExpanded
+                            refreshing = false
+                        }
+                    }
+                },
+                enabled = isConnected && !refreshing,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("outfit_lookbook_refresh"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Refresh,
+                    contentDescription = stringResource(R.string.world_outfits_refresh_cd),
+                )
+            }
             ThemedIconButton(
                 onClick = {
                     searchOpen = !searchOpen
@@ -530,6 +658,7 @@ fun OutfitLookbookSheet(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 singleLine = true,
+                accessibilityLabel = stringResource(R.string.world_outfit_lookbook_search_cd),
                 placeholder = { Text(stringResource(R.string.outfits_search_placeholder)) },
                 leadingIcon = {
                     Icon(
@@ -568,7 +697,7 @@ fun OutfitLookbookSheet(
             verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_outfit_lookbook_filter_all, outfitFolders.size),
                 checked = !pinnedOnly,
                 onClick = { pinnedOnly = false },
@@ -576,7 +705,7 @@ fun OutfitLookbookSheet(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("outfit_lookbook_filter_all"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_outfit_lookbook_filter_pinned, pinnedCount),
                 checked = pinnedOnly,
                 onClick = { pinnedOnly = true },
@@ -600,6 +729,18 @@ fun OutfitLookbookSheet(
             testTagPrefix = "outfit_lookbook",
         )
 
+        if (breadcrumbTrail.isNotEmpty()) {
+            OutfitsBreadcrumbBar(
+                breadcrumbTrail = breadcrumbTrail,
+                onNavigateRoot = { currentCategoryIdRaw = null },
+                onNavigateUp = {
+                    currentCategoryIdRaw = outfitsSnapshot.parentCategoryFolderId(currentCategoryId)?.toString()
+                },
+                onNavigateToCategory = { currentCategoryIdRaw = it.toString() },
+                testTagPrefix = "outfit_lookbook",
+            )
+        }
+
         status?.let { msg ->
             Text(
                 text = msg.text,
@@ -616,7 +757,7 @@ fun OutfitLookbookSheet(
             )
         }
 
-        if (visibleOutfits.isEmpty()) {
+        if (visibleOutfits.isEmpty() && (isSearchOrFilterActive || visibleCategories.isEmpty())) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -630,13 +771,14 @@ fun OutfitLookbookSheet(
                         when {
                             (searchQuery.isNotBlank() || effectiveSelectedTag != null || selectedColorArgb != null) && outfitFolders.isNotEmpty() -> R.string.outfits_no_matching_saved
                             pinnedOnly -> R.string.world_outfit_lookbook_empty_pinned
+                            currentCategoryId != null -> R.string.outfits_folder_tree_empty_folder
                             else -> R.string.world_outfit_lookbook_empty_all
                         },
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
-                if (outfitFolders.isEmpty() && !pinnedOnly) {
+                if (outfitFolders.isEmpty() && !pinnedOnly && currentCategoryId == null) {
                     ThemedButton(
                         onClick = {
                             host.subViews.select(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_OUTFITS, "starters")
@@ -652,85 +794,213 @@ fun OutfitLookbookSheet(
                 }
             }
         } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 156.dp),
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+            val gridSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+            val gridSections = remember(isSearchOrFilterActive, visibleCategories, visibleOutfits) {
+                buildList {
+                    if (!isSearchOrFilterActive && visibleCategories.isNotEmpty()) {
+                        add(
+                            CompactChromeAdaptiveGridSection<LookbookGridEntry>(
+                                id = "categories",
+                                items = visibleCategories.map { LookbookGridEntry.Category(it) },
+                                key = { it.gridKey },
+                            ),
+                        )
+                    }
+                    if (visibleOutfits.isNotEmpty()) {
+                        add(
+                            CompactChromeAdaptiveGridSection<LookbookGridEntry>(
+                                id = "outfits",
+                                items = visibleOutfits.map { LookbookGridEntry.Outfit(it) },
+                                key = { it.gridKey },
+                            ),
+                        )
+                    }
+                }
+            }
+            CompactChromeAdaptiveGrid(
+                sections = gridSections,
+                minCellSize = 156.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
+                    .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false))
                     .testTag("outfit_lookbook_grid"),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                horizontalSpacing = gridSpacing,
+                verticalSpacing = gridSpacing,
                 contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
-            ) {
-                items(visibleOutfits, key = { it.id }) { folder ->
-                    val isActive = folder.id == activeBaseOutfitId
-                    val isPinned = folder.id in pinnedIds
-                    val isThisOutfitBusy = activeOutfitOperationFolderId == folder.id
-                    val isFolderExpanded = folder.id in expandedOutfitIds
-                    val isFolderLoading = folder.id in loadingOutfitIds
-                    val isFolderFailed = folder.id in failedOutfitIds
-                    val itemCount = remember(inv, folder.id) {
-                        if (folder.id in inv.loaded) {
-                            inv.items[folder.id]
-                                .orEmpty()
-                                .count { it.assetType != InventoryActionLogic.ASSET_LINK_FOLDER }
-                        } else {
-                            null
-                        }
+            ) { entry ->
+                when (entry) {
+                    is LookbookGridEntry.Category -> {
+                        OutfitCategoryFolderCard(
+                            node = entry.node,
+                            onOpenFolder = { currentCategoryIdRaw = entry.node.folder.id.toString() },
+                            testTagPrefix = "outfit_lookbook",
+                        )
                     }
-                    val look = LocalLinkpointLook.current
-                    ThemedCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("lookbook_outfit_card_${folder.id}"),
-                        border = if (isActive) look.borderStroke(color = cs.primary, width = look.emphasisBorderWidth()) else null,
-                        accentBarColor = if (isActive) cs.primary else null,
-                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed thumbnail header at top of lookbook card
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+
+                    is LookbookGridEntry.Outfit -> {
+                        val folder = entry.folder
+                        val isActive = folder.id == activeBaseOutfitId
+                        val isPinned = folder.id in pinnedIds
+                        val isThisOutfitBusy = activeOutfitOperationFolderId == folder.id
+                        val isFolderExpanded = folder.id in expandedOutfitIds
+                        val isFolderLoading = folder.id in loadingOutfitIds
+                        val isFolderFailed = folder.id in failedOutfitIds
+                        val itemCount = remember(outfitsSnapshot, folder.id) {
+                            if (folder.id in outfitsSnapshot.loadedOutfitFolderIds) {
+                                outfitsSnapshot.outfitFolderItems[folder.id]
+                                    .orEmpty()
+                                    .count { it.assetType != InventoryActionLogic.ASSET_LINK_FOLDER }
+                            } else {
+                                null
+                            }
+                        }
+                        val look = LocalLinkpointLook.current
+                        ThemedCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("lookbook_outfit_card_${folder.id}"),
+                            border = if (isActive) look.borderStroke(color = cs.primary, width = look.emphasisBorderWidth()) else null,
+                            accentBarColor = if (isActive) cs.primary else null,
+                            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed thumbnail header at top of lookbook card
                         ) {
-                            OutfitLookbookThumbnailBox(
-                                host = host,
-                                folder = folder,
-                                isActive = isActive,
-                                isPinned = isPinned,
-                                thumbnailRevision = thumbnailRevision,
-                                itemCount = itemCount,
-                                onTogglePin = { val _ = host.togglePinnedOutfit(folder.id) },
-                                pinButtonTestTag = "lookbook_outfit_pin_${folder.id}",
-                                activeBadgeTestTag = "lookbook_outfit_active_${folder.id}",
-                            )
                             Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = LocalLinkpointDensity.current.listSpacing, end = LocalLinkpointDensity.current.listSpacing, bottom = LocalLinkpointDensity.current.rowVerticalPadding),
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
-                                val expandedStateLabel = stringResource(R.string.a11y_state_expanded)
-                                val collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)
-                                Row(
+                                OutfitLookbookThumbnailBox(
+                                    host = host,
+                                    folder = folder,
+                                    isActive = isActive,
+                                    isPinned = isPinned,
+                                    thumbnailRevision = thumbnailRevision,
+                                    itemCount = itemCount,
+                                    onTogglePin = { val _ = host.togglePinnedOutfit(folder.id) },
+                                    pinButtonTestTag = "lookbook_outfit_pin_${folder.id}",
+                                    activeBadgeTestTag = "lookbook_outfit_active_${folder.id}",
+                                    invSnapshot = invSnapshot,
+                                )
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .audioClickable(
-                                            role = Role.Button,
-                                            onClickLabel = stringResource(
-                                                if (isFolderExpanded) {
-                                                    R.string.outfits_collapse_contents_cd
+                                        .padding(start = LocalLinkpointDensity.current.listSpacing, end = LocalLinkpointDensity.current.listSpacing, bottom = LocalLinkpointDensity.current.rowVerticalPadding),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                ) {
+                                    val expandedStateLabel = stringResource(R.string.a11y_state_expanded)
+                                    val collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .audioClickable(
+                                                role = Role.Button,
+                                                onClickLabel = stringResource(
+                                                    if (isFolderExpanded) {
+                                                        R.string.outfits_collapse_contents_cd
+                                                    } else {
+                                                        R.string.outfits_expand_contents_cd
+                                                    },
+                                                ),
+                                            ) {
+                                                if (folder.id in expandedOutfitIds) {
+                                                    expandedOutfitIds = expandedOutfitIds - folder.id
+                                                    failedOutfitIds = failedOutfitIds - folder.id
                                                 } else {
-                                                    R.string.outfits_expand_contents_cd
-                                                },
-                                            ),
+                                                    expandedOutfitIds = expandedOutfitIds + folder.id
+                                                    failedOutfitIds = failedOutfitIds - folder.id
+                                                    if (isConnected && folder.id !in outfitsSnapshot.loadedOutfitFolderIds && folder.id !in loadingOutfitIds) {
+                                                        loadingOutfitIds = loadingOutfitIds + folder.id
+                                                        scope.launch {
+                                                            try {
+                                                                val err = executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
+                                                                    host.session.fetchInventoryFolders(listOf(folder.id))
+                                                                }
+                                                                if (err != null) {
+                                                                    failedOutfitIds = failedOutfitIds + folder.id
+                                                                    status = OutfitStatusMessage(err, isError = true)
+                                                                }
+                                                            } finally {
+                                                                loadingOutfitIds = loadingOutfitIds - folder.id
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            .linkpointExpandableState(
+                                                expanded = isFolderExpanded,
+                                                expandedStateLabel = expandedStateLabel,
+                                                collapsedStateLabel = collapsedStateLabel,
+                                            )
+                                            .testTag("lookbook_outfit_expand_${folder.id}"),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                         ) {
-                                            if (folder.id in expandedOutfitIds) {
-                                                expandedOutfitIds = expandedOutfitIds - folder.id
-                                                failedOutfitIds = failedOutfitIds - folder.id
+                                            Text(
+                                                text = folder.name,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            val folderPath = if (isSearchOrFilterActive) {
+                                                outfitsSnapshot.outfitFolderRelativePaths[folder.id]
                                             } else {
-                                                expandedOutfitIds = expandedOutfitIds + folder.id
-                                                failedOutfitIds = failedOutfitIds - folder.id
-                                                if (folder.id !in inv.loaded && folder.id !in loadingOutfitIds) {
+                                                null
+                                            }
+                                            if (!folderPath.isNullOrBlank()) {
+                                                Text(
+                                                    text = folderPath,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = cs.primary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.testTag("lookbook_outfit_folder_path_${folder.id}"),
+                                                )
+                                            }
+                                        }
+                                        if (isThisOutfitBusy) {
+                                            CrystalLoader(
+                                                modifier = Modifier
+                                                    .size(16.dp)
+                                                    .linkpointPoliteStatus(stringResource(R.string.outfits_updating_folder_status, folder.name))
+                                                    .testTag("lookbook_outfit_busy_${folder.id}"),
+                                                variant = CrystalLoaderVariant.Inline,
+                                                contentDescription = null,
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = if (isFolderExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
+                                            contentDescription = null,
+                                            tint = cs.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                    OutfitDominantPaletteRow(
+                                        dominantColors = outfitColorsByFolder[folder.id].orEmpty(),
+                                        targetColorArgb = selectedColorArgb,
+                                        modifier = Modifier.testTag("lookbook_outfit_palette_${folder.id}"),
+                                    )
+                                    OutfitTagBadgesRow(
+                                        tags = outfitTagsByFolder[folder.id].orEmpty(),
+                                        modifier = Modifier.testTag("lookbook_outfit_tags_${folder.id}"),
+                                    )
+                                    if (isFolderExpanded) {
+                                        SavedOutfitContentsList(
+                                            folderId = folder.id,
+                                            inv = invSnapshot,
+                                            wornWearables = wornWearables,
+                                            wornAttachmentIds = wornAttachmentIds,
+                                            isLoadingContents = isFolderLoading,
+                                            isConnected = isConnected,
+                                            isOutfitSwapBusy = isOutfitSwapBusy,
+                                            isFailedContents = isFolderFailed,
+                                            onRetryLoadContents = {
+                                                if (isConnected && folder.id !in loadingOutfitIds) {
+                                                    failedOutfitIds = failedOutfitIds - folder.id
                                                     loadingOutfitIds = loadingOutfitIds + folder.id
                                                     scope.launch {
                                                         try {
@@ -746,191 +1016,123 @@ fun OutfitLookbookSheet(
                                                         }
                                                     }
                                                 }
-                                            }
-                                        }
-                                        .linkpointExpandableState(
-                                            expanded = isFolderExpanded,
-                                            expandedStateLabel = expandedStateLabel,
-                                            collapsedStateLabel = collapsedStateLabel,
-                                        )
-                                        .testTag("lookbook_outfit_expand_${folder.id}"),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                                ) {
-                                    Text(
-                                        text = folder.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    if (isThisOutfitBusy) {
-                                        CrystalLoader(
-                                            modifier = Modifier
-                                                .size(16.dp)
-                                                .linkpointPoliteStatus(stringResource(R.string.outfits_updating_folder_status, folder.name))
-                                                .testTag("lookbook_outfit_busy_${folder.id}"),
-                                            variant = CrystalLoaderVariant.Inline,
-                                            contentDescription = null,
-                                        )
-                                    }
-                                    Icon(
-                                        imageVector = if (isFolderExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                        contentDescription = null,
-                                        tint = cs.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                                OutfitDominantPaletteRow(
-                                    dominantColors = outfitColorsByFolder[folder.id].orEmpty(),
-                                    targetColorArgb = selectedColorArgb,
-                                    modifier = Modifier.testTag("lookbook_outfit_palette_${folder.id}"),
-                                )
-                                OutfitTagBadgesRow(
-                                    tags = outfitTagsByFolder[folder.id].orEmpty(),
-                                    modifier = Modifier.testTag("lookbook_outfit_tags_${folder.id}"),
-                                )
-                                if (isFolderExpanded) {
-                                    SavedOutfitContentsList(
-                                        folderId = folder.id,
-                                        inv = inv,
-                                        wornWearables = wornWearables,
-                                        wornAttachmentIds = wornAttachmentIds,
-                                        isLoadingContents = isFolderLoading,
-                                        isConnected = isConnected,
-                                        isOutfitSwapBusy = isOutfitSwapBusy,
-                                        isFailedContents = isFolderFailed,
-                                        onRetryLoadContents = {
-                                            if (isConnected && folder.id !in loadingOutfitIds) {
-                                                failedOutfitIds = failedOutfitIds - folder.id
-                                                loadingOutfitIds = loadingOutfitIds + folder.id
-                                                scope.launch {
-                                                    try {
-                                                        val err = executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
-                                                            host.session.fetchInventoryFolders(listOf(folder.id))
-                                                        }
-                                                        if (err != null) {
-                                                            failedOutfitIds = failedOutfitIds + folder.id
-                                                            status = OutfitStatusMessage(err, isError = true)
-                                                        }
-                                                    } finally {
-                                                        loadingOutfitIds = loadingOutfitIds - folder.id
+                                            },
+                                            onWearItem = { contentItem: InventoryItem, replace: Boolean ->
+                                                if (!isOutfitSwapBusy && isConnected) {
+                                                    val currentInv = host.session.inventory.value
+                                                    val resolvedName = currentInv.resolveItem(contentItem).name.ifBlank { contentItem.name }
+                                                    status = executeOutfitItemWearAction(
+                                                        context = ctx,
+                                                        itemName = resolvedName,
+                                                        replace = replace,
+                                                    ) {
+                                                        host.session.wearItemResult(contentItem, replace = replace)
                                                     }
                                                 }
-                                            }
-                                        },
-                                        onWearItem = { contentItem: InventoryItem, replace: Boolean ->
-                                            if (!isOutfitSwapBusy && isConnected) {
-                                                val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
-                                                status = executeOutfitItemWearAction(
-                                                    context = ctx,
-                                                    itemName = resolvedName,
-                                                    replace = replace,
-                                                ) {
-                                                    host.session.wearItemResult(contentItem, replace = replace)
-                                                }
-                                            }
-                                        },
-                                        onTakeOffOrDetachItem = { contentItem: InventoryItem ->
-                                            if (!isOutfitSwapBusy && isConnected) {
-                                                val itemState = InventoryActionLogic.resolveSavedOutfitItemActions(
-                                                    state = inv,
-                                                    item = contentItem,
-                                                    wornWearables = wornWearables,
-                                                    wornAttachmentIds = wornAttachmentIds,
-                                                )
-                                                status = executeOutfitItemTakeOffOrDetachAction(
-                                                    context = ctx,
-                                                    itemName = itemState.resolvedName,
-                                                    isAttachment = itemState.isAttachment,
-                                                ) {
-                                                    host.session.takeOffOrDetachItemResult(contentItem)
-                                                }
-                                            }
-                                        },
-                                        onRemoveItemFromOutfit = { contentItem: InventoryItem ->
-                                            if (!isOutfitSwapBusy && isConnected) {
-                                                val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
-                                                scope.launch {
-                                                    status = executeOutfitItemRemoveFromOutfitAction(
-                                                        context = ctx,
-                                                        linkItem = contentItem,
-                                                        isConnected = isConnected,
-                                                        successMessage = ctx.getString(R.string.outfits_item_removed_from_outfit, resolvedName),
-                                                        failureMessage = ctx.getString(R.string.outfits_item_remove_from_outfit_failed, resolvedName),
-                                                        removeItem = { itemId ->
-                                                            host.session.removeOutfitItemLinkResult(itemId, folderId = folder.id)
-                                                        },
+                                            },
+                                            onTakeOffOrDetachItem = { contentItem: InventoryItem ->
+                                                if (!isOutfitSwapBusy && isConnected) {
+                                                    val currentInv = host.session.inventory.value
+                                                    val itemState = InventoryActionLogic.resolveSavedOutfitItemActions(
+                                                        state = currentInv,
+                                                        item = contentItem,
+                                                        wornWearables = wornWearables,
+                                                        wornAttachmentIds = wornAttachmentIds,
                                                     )
+                                                    status = executeOutfitItemTakeOffOrDetachAction(
+                                                        context = ctx,
+                                                        itemName = itemState.resolvedName,
+                                                        isAttachment = itemState.isAttachment,
+                                                    ) {
+                                                        host.session.takeOffOrDetachItemResult(contentItem)
+                                                    }
+                                                }
+                                            },
+                                            onRemoveItemFromOutfit = { contentItem: InventoryItem ->
+                                                if (!isOutfitSwapBusy && isConnected) {
+                                                    val currentInv = host.session.inventory.value
+                                                    val resolvedName = currentInv.resolveItem(contentItem).name.ifBlank { contentItem.name }
+                                                    scope.launch {
+                                                        status = executeOutfitItemRemoveFromOutfitAction(
+                                                            context = ctx,
+                                                            linkItem = contentItem,
+                                                            isConnected = isConnected,
+                                                            successMessage = ctx.getString(R.string.outfits_item_removed_from_outfit, resolvedName),
+                                                            failureMessage = ctx.getString(R.string.outfits_item_remove_from_outfit_failed, resolvedName),
+                                                            removeItem = { itemId ->
+                                                                host.session.removeOutfitItemLinkResult(itemId, folderId = folder.id)
+                                                            },
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                            testTagPrefix = "lookbook_outfit",
+                                            onFindOriginalItem = { contentItem ->
+                                                val currentInv = host.session.inventory.value
+                                                val resolvedName = currentInv.resolveItem(contentItem).name.ifBlank { contentItem.name }
+                                                host.requestInventoryReveal(contentItem.id, fallbackName = resolvedName)
+                                            },
+                                            onEditWearableItem = { worn ->
+                                                host.requestWearableEdit(worn.wearableType, worn.itemId)
+                                            },
+                                        )
+                                    }
+                                    val editTagsLabel = stringResource(R.string.outfits_action_edit_tags)
+                                    OutfitFolderActionBar(
+                                        entityName = folder.name,
+                                        enabled = isConnected && !isOutfitSwapBusy,
+                                        layout = OutfitFolderActionBarLayout.INLINE_CHIPS,
+                                        isActiveOutfit = isActive,
+                                        wearTestTag = "lookbook_outfit_wear_${folder.id}",
+                                        addTestTag = "lookbook_outfit_add_${folder.id}",
+                                        removeTestTag = "lookbook_outfit_remove_${folder.id}",
+                                        overflowButtonTestTag = "lookbook_outfit_more_${folder.id}",
+                                        extraOverflowActions = listOf(
+                                            OutfitFolderOverflowAction(
+                                                label = editTagsLabel,
+                                                icon = LinkpointIcons.Inventory.Tag,
+                                                testTag = "lookbook_outfit_edit_tags_${folder.id}",
+                                                onClick = { editTagsTarget = folder },
+                                            ),
+                                        ),
+                                        onWear = {
+                                            if (!isConnected || isOutfitSwapBusy) return@OutfitFolderActionBar
+                                            scope.launch {
+                                                status = ctx.executeOutfitWearAction(folder.name, replace = true) {
+                                                    val res = host.session.wearOutfitFolderResult(folder.id, replace = true)
+                                                    if (res.isSuccess) {
+                                                        host.recordOutfitWear(folder.id, fallbackName = folder.name)
+                                                    }
+                                                    res
                                                 }
                                             }
                                         },
-                                        testTagPrefix = "lookbook_outfit",
-                                        onFindOriginalItem = { contentItem ->
-                                            val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
-                                            host.requestInventoryReveal(contentItem.id, fallbackName = resolvedName)
+                                        onAdd = {
+                                            if (!isConnected || isOutfitSwapBusy) return@OutfitFolderActionBar
+                                            scope.launch {
+                                                status = ctx.executeOutfitWearAction(folder.name, replace = false) {
+                                                    val res = host.session.wearOutfitFolderResult(folder.id, replace = false)
+                                                    if (res.isSuccess) {
+                                                        host.recordOutfitWear(folder.id, fallbackName = folder.name)
+                                                    }
+                                                    res
+                                                }
+                                            }
                                         },
-                                        onEditWearableItem = { worn ->
-                                            host.requestWearableEdit(worn.wearableType, worn.itemId)
+                                        onRemove = {
+                                            if (!isConnected || isOutfitSwapBusy) return@OutfitFolderActionBar
+                                            scope.launch {
+                                                status = ctx.executeOutfitRemoveAction(
+                                                    folderName = folder.name,
+                                                    fallbackSuccess = ctx.getString(R.string.outfits_remove_folder_success_fallback, folder.name),
+                                                    fallbackError = ctx.getString(R.string.outfits_remove_folder_failed_fallback, folder.name),
+                                                ) {
+                                                    host.session.removeOutfitFolderResult(folder.id)
+                                                }
+                                            }
                                         },
                                     )
                                 }
-                                val editTagsLabel = stringResource(R.string.outfits_action_edit_tags)
-                                OutfitFolderActionBar(
-                                    entityName = folder.name,
-                                    enabled = isConnected && !isOutfitSwapBusy,
-                                    layout = OutfitFolderActionBarLayout.INLINE_CHIPS,
-                                    isActiveOutfit = isActive,
-                                    wearTestTag = "lookbook_outfit_wear_${folder.id}",
-                                    addTestTag = "lookbook_outfit_add_${folder.id}",
-                                    removeTestTag = "lookbook_outfit_remove_${folder.id}",
-                                    overflowButtonTestTag = "lookbook_outfit_more_${folder.id}",
-                                    extraOverflowActions = listOf(
-                                        OutfitFolderOverflowAction(
-                                            label = editTagsLabel,
-                                            icon = LinkpointIcons.Inventory.Tag,
-                                            testTag = "lookbook_outfit_edit_tags_${folder.id}",
-                                            onClick = { editTagsTarget = folder },
-                                        ),
-                                    ),
-                                    onWear = {
-                                        if (!isConnected || isOutfitSwapBusy) return@OutfitFolderActionBar
-                                        scope.launch {
-                                            status = ctx.executeOutfitWearAction(folder.name, replace = true) {
-                                                val res = host.session.wearOutfitFolderResult(folder.id, replace = true)
-                                                if (res.isSuccess) {
-                                                    host.recordOutfitWear(folder.id, fallbackName = folder.name)
-                                                }
-                                                res
-                                            }
-                                        }
-                                    },
-                                    onAdd = {
-                                        if (!isConnected || isOutfitSwapBusy) return@OutfitFolderActionBar
-                                        scope.launch {
-                                            status = ctx.executeOutfitWearAction(folder.name, replace = false) {
-                                                val res = host.session.wearOutfitFolderResult(folder.id, replace = false)
-                                                if (res.isSuccess) {
-                                                    host.recordOutfitWear(folder.id, fallbackName = folder.name)
-                                                }
-                                                res
-                                            }
-                                        }
-                                    },
-                                    onRemove = {
-                                        if (!isConnected || isOutfitSwapBusy) return@OutfitFolderActionBar
-                                        scope.launch {
-                                            status = ctx.executeOutfitRemoveAction(
-                                                folderName = folder.name,
-                                                fallbackSuccess = ctx.getString(R.string.outfits_remove_folder_success_fallback, folder.name),
-                                                fallbackError = ctx.getString(R.string.outfits_remove_folder_failed_fallback, folder.name),
-                                            ) {
-                                                host.session.removeOutfitFolderResult(folder.id)
-                                            }
-                                        }
-                                    },
-                                )
                             }
                         }
                     }
@@ -943,6 +1145,12 @@ fun OutfitLookbookSheet(
                 isConnected = isConnected,
                 isCleaning = isHygieneCleaning,
                 onClose = { hygieneOpen = false },
+                isCrawling = isCrawling,
+                onScanRemainingFolders = {
+                    if (isConnected) {
+                        host.session.startInventoryCrawl(essentialOnly = false, includeLibrary = true)
+                    }
+                },
                 onConfirmCleanBrokenLinks = { entries ->
                     if (!isConnected || isHygieneCleaning || entries.isEmpty()) return@WardrobeHygieneDrawer
                     isHygieneCleaning = true
@@ -1075,6 +1283,7 @@ fun OutfitLookbookSheet(
         host = host,
         candidateThumbnail = candidateThumbnail,
         scope = scope,
+        confirmEnabled = isConnected && !isOutfitMutationBusy,
         onDismiss = {
             showSaveOutfit = false
             candidateThumbnail = null

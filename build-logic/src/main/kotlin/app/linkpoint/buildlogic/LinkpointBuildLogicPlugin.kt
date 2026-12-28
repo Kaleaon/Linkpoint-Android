@@ -13,13 +13,13 @@ import org.gradle.api.tasks.testing.Test
 abstract class LintAnalysisLimiter : BuildService<BuildServiceParameters.None>
 
 /**
- * Shared [BuildService] capping concurrent Android library Lint analysis/report tasks
- * (default `maxParallelUsages = 1`, overridable via `-Plinkpoint.maxConcurrentLibraryLintModules=<N>`).
+ * One serial slot in the shared Android library Lint analysis/report pool.
  */
 abstract class LibraryLintAnalysisLimiter : BuildService<BuildServiceParameters.None>
 
 /**
- * Shared [BuildService] serializing Kotlin compilation tasks across Android modules
+ * Shared [BuildService] capping concurrent Kotlin compilation tasks across Android modules
+ * (default `maxParallelUsages = 1`, overridable via `-Plinkpoint.maxConcurrentKotlinCompileModules=<N>`)
  * so parallel variant compilations do not exceed the Kotlin daemon heap budget.
  */
 abstract class KotlinCompileLimiter : BuildService<BuildServiceParameters.None>
@@ -43,26 +43,56 @@ class LinkpointBuildLogicPlugin : Plugin<Project> {
 }
 
 /**
- * Applies a two-tier Android Lint concurrency policy across modules:
- * - Application and test modules (`com.android.application`, `com.android.test`) use the
- *   single-slot `appLintAnalysisLimiter` (`maxParallelUsages = 1`), and `:app:lintAnalyze*`
- *   tasks are ordered with `mustRunAfter` behind all Android library lint tasks so `:app`
- *   never overlaps with library lint analysis.
- * - Android library modules (`com.android.library`) use `libraryLintAnalysisLimiter` whose
- *   `maxParallelUsages` reads `-Plinkpoint.maxConcurrentLibraryLintModules=<N>` (default `1`).
+ * Deterministic library-slot assignment. A slot is a Gradle BuildService with
+ * maxParallelUsages=1, so two modules in different slots may still lint in parallel.
+ * The pool has a finite upper bound to avoid unbounded registrations for malformed
+ * or extreme configuration; this repository has far fewer than 32 library modules.
+ */
+internal object LibraryLintSlots {
+    const val MAX_SLOTS = 32
+
+    fun count(configuredMax: Int): Int = configuredMax.coerceIn(1, MAX_SLOTS)
+
+    fun forProject(
+        projectPath: String,
+        configuredMax: Int,
+    ): Int = Math.floorMod(projectPath.hashCode(), count(configuredMax))
+
+    fun appSlots(): IntRange = 0 until MAX_SLOTS
+
+    fun name(slot: Int): String = if (slot == 0) {
+        "libraryLintAnalysisLimiter"
+    } else {
+        "libraryLintAnalysisLimiter-slot-$slot"
+    }
+}
+
+/**
+ * Applications/test modules serialize via appLintAnalysisLimiter. Each Android
+ * library uses a deterministic serial slot, selected from the configured library
+ * concurrency pool. Main :app lint also acquires every possible library slot, so
+ * it cannot overlap any library task even when the configured cap exceeds one.
+ *
+ * Gradle schedules all declared BuildService requirements before task execution;
+ * no cross-project task access, blocking task actions or failure-sensitive locks.
  */
 class LintLimiterPlugin : Plugin<Project> {
     override fun apply(target: Project) {
+        val registerLibrarySlot = { slot: Int ->
+            target.gradle.sharedServices.registerIfAbsent(
+                LibraryLintSlots.name(slot),
+                LibraryLintAnalysisLimiter::class.java,
+            ) { spec ->
+                spec.maxParallelUsages.set(1)
+            }
+        }
+
         target.pluginManager.withPlugin("com.android.library") {
-            val maxConcurrentLibraryLintModules =
-                resolveConfiguredMaxConcurrentLibraryLintModules(target.providers)
-            val libraryLimiter =
-                target.gradle.sharedServices.registerIfAbsent(
-                    "libraryLintAnalysisLimiter",
-                    LibraryLintAnalysisLimiter::class.java,
-                ) { spec ->
-                    spec.maxParallelUsages.set(maxConcurrentLibraryLintModules)
-                }
+            val slot = LibraryLintSlots.forProject(
+                target.path,
+                resolveConfiguredMaxConcurrentLibraryLintModules(target.providers),
+            )
+            val libraryLimiter = registerLibrarySlot(slot)
             target.tasks
                 .matching { isLintTaskName(it.name) }
                 .configureEach { task ->
@@ -78,26 +108,19 @@ class LintLimiterPlugin : Plugin<Project> {
                 ) { spec ->
                     spec.maxParallelUsages.set(1)
                 }
+            val libraryLimiters = if (target.path == ":app") {
+                // Claim every possible slot, even if different project property
+                // resolution or registration order would otherwise leave a gap.
+                LibraryLintSlots.appSlots().map(registerLibrarySlot)
+            } else {
+                emptyList()
+            }
             target.tasks
                 .matching { isLintTaskName(it.name) }
                 .configureEach { task ->
                     task.usesService(appLimiter)
+                    libraryLimiters.forEach { limiter -> task.usesService(limiter) }
                 }
-            if (target.path == ":app") {
-                val appAnalyzeTasks =
-                    target.tasks.matching { it.name.startsWith("lintAnalyze") }
-                target.rootProject.subprojects.forEach { sibling ->
-                    if (sibling != target) {
-                        sibling.pluginManager.withPlugin("com.android.library") {
-                            val siblingLintTasks =
-                                sibling.tasks.matching { isLintTaskName(it.name) }
-                            appAnalyzeTasks.configureEach { appTask ->
-                                appTask.mustRunAfter(siblingLintTasks)
-                            }
-                        }
-                    }
-                }
-            }
         }
 
         target.pluginManager.withPlugin("com.android.application") {
@@ -108,23 +131,29 @@ class LintLimiterPlugin : Plugin<Project> {
         }
     }
 
-    private companion object {
-        fun isLintTaskName(name: String): Boolean = name.startsWith("lintAnalyze") || name.startsWith("lintReport")
+    internal companion object {
+        fun isLintTaskName(name: String): Boolean = name.startsWith("lintAnalyze") ||
+            name.startsWith("lintReport") ||
+            name.startsWith("lintVitalAnalyze") ||
+            name.startsWith("lintVitalReport")
     }
 }
 
 /**
- * Registers the shared `appKotlinCompileLimiter` service (maxParallelUsages = 1)
- * and attaches it to all `compile*Kotlin` tasks in the target project.
+ * Registers the shared `appKotlinCompileLimiter` service (default `maxParallelUsages = 1`,
+ * overridable via `-Plinkpoint.maxConcurrentKotlinCompileModules=<N>`) and attaches it to
+ * all `compile*Kotlin` tasks in the target project.
  */
 class KotlinCompileLimiterPlugin : Plugin<Project> {
     override fun apply(target: Project) {
+        val maxConcurrentKotlinCompileModules =
+            resolveConfiguredMaxConcurrentKotlinCompileModules(target.providers)
         val limiter =
             target.gradle.sharedServices.registerIfAbsent(
                 "appKotlinCompileLimiter",
                 KotlinCompileLimiter::class.java,
             ) { spec ->
-                spec.maxParallelUsages.set(1)
+                spec.maxParallelUsages.set(maxConcurrentKotlinCompileModules)
             }
         target.tasks
             .matching { it.name.startsWith("compile") && it.name.endsWith("Kotlin") }

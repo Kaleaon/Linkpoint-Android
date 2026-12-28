@@ -4,15 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddBox
-import androidx.compose.material.icons.filled.AddCircleOutline
-import androidx.compose.material.icons.filled.Animation
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.RestoreFromTrash
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -40,7 +32,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -49,7 +41,6 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
-import app.linkpoint.viewer.ui.components.themedEnabledState
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
@@ -65,15 +56,18 @@ internal fun InventoryActionBottomSheet(
     onShowLandmarkOnMap: (InventoryItem) -> Unit = {},
     onCopyLandmarkSlurl: (InventoryItem) -> Unit = {},
     onToggleLandmarkFavorite: (InventoryItem, Boolean) -> Unit = { _, _ -> },
+    onToggleWearableFavorite: (InventoryItem, Boolean) -> Unit = { _, _ -> },
     onPrimaryReadNotecard: (InventoryItem) -> Unit,
     onPreviewTexture: (InventoryItem) -> Unit,
     onPreviewMedia: (InventoryItem) -> Unit = {},
     onEditNotecard: (InventoryItem) -> Unit,
     onOpenScript: (InventoryItem) -> Unit = {},
     onEditGesture: (InventoryItem) -> Unit = {},
+    onOpenMaterial: (InventoryItem) -> Unit = {},
     onNewNotecard: (UUID) -> Unit,
     onNewScript: (UUID) -> Unit = {},
     onNewGesture: (UUID) -> Unit = {},
+    onNewMaterial: (UUID) -> Unit = {},
     onNewClothes: (UUID) -> Unit = {},
     onNewBodyParts: (UUID) -> Unit = {},
     onNewSettings: (UUID) -> Unit = {},
@@ -89,6 +83,7 @@ internal fun InventoryActionBottomSheet(
     onRestoreToLastPosition: (InventoryItem) -> Unit = {},
     onAddAnimationToAo: (InventoryItem) -> Unit,
     onCreateSubfolder: (UUID) -> Unit,
+    onUngroupFolder: (InventoryFolder) -> Unit = {},
     onRename: (InventoryTarget) -> Unit,
     onMove: (InventoryTarget) -> Unit,
     onCopy: (InventoryItem) -> Unit,
@@ -135,6 +130,7 @@ internal fun InventoryActionBottomSheet(
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
     val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
     val favoriteLandmarks by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
+    val favoriteWearablesSnapshot by host.session.favoriteWearablesSnapshot.collectAsStateWithLifecycle()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val unpackProgress by host.unpackProgress.collectAsStateWithLifecycle()
@@ -144,6 +140,10 @@ internal fun InventoryActionBottomSheet(
     val isOutfitSwapBusy = InventoryActionLogic.isOutfitMutationBusy(isSessionOutfitMutationBusy, activeOutfitOperationFolderId)
     val canMutateOutfit = InventoryActionLogic.canMutateOutfit(isConnected, isOutfitSwapBusy)
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val sessionCapabilities by host.session.capabilities.collectAsStateWithLifecycle()
+    val hasUpdateMaterialCap = remember(sessionCapabilities) {
+        InventoryActionLogic.hasUpdateMaterialCapability(sessionCapabilities)
+    }
     val inventoryLocked = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canOpenInventory()
     }
@@ -155,6 +155,12 @@ internal fun InventoryActionBottomSheet(
     }
     val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
+    }
+    val rlvaAllowsViewNote = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canViewNote()
+    }
+    val rlvaAllowsViewScript = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canViewScript()
     }
     val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
         inv.activeWornItemIds(
@@ -172,6 +178,8 @@ internal fun InventoryActionBottomSheet(
         inventoryLocked,
         rlvaAllowsRez,
         rlvaAllowsShare,
+        rlvaAllowsViewNote,
+        rlvaAllowsViewScript,
         activeWornItemIds,
         isOpenSimGrid,
         host.session.allowNoCopyRezRestoreToWorld,
@@ -186,6 +194,8 @@ internal fun InventoryActionBottomSheet(
                 isInventoryLockedByRlva = inventoryLocked,
                 rlvaAllowsRez = rlvaAllowsRez,
                 rlvaAllowsShare = rlvaAllowsShare,
+                rlvaAllowsViewNote = rlvaAllowsViewNote,
+                rlvaAllowsViewScript = rlvaAllowsViewScript,
                 activeWornItemIds = activeWornItemIds,
                 isSecondLifeGrid = !isOpenSimGrid,
                 allowNoCopyRestoreToWorld = host.session.allowNoCopyRezRestoreToWorld,
@@ -223,7 +233,7 @@ internal fun InventoryActionBottomSheet(
         is InventoryTarget.Item -> when (inv.effectiveAssetType(target.item)) {
             InventoryActionLogic.ASSET_TEXTURE -> LinkpointIcons.Inventory.Texture
 
-            InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
+            InventoryActionLogic.ASSET_LANDMARK -> LinkpointIcons.World.LocationPlace
 
             InventoryActionLogic.ASSET_NOTECARD -> LinkpointIcons.Inventory.Notecard
 
@@ -233,7 +243,7 @@ internal fun InventoryActionBottomSheet(
 
             InventoryActionLogic.ASSET_ANIMATION,
             InventoryActionLogic.ASSET_GESTURE,
-            -> Icons.Filled.Animation
+            -> LinkpointIcons.Avatar.Animation
 
             InventoryActionLogic.ASSET_CLOTHING,
             InventoryActionLogic.ASSET_BODY_PART,
@@ -242,6 +252,8 @@ internal fun InventoryActionBottomSheet(
             -> LinkpointIcons.Avatar.Outfit
 
             InventoryActionLogic.ASSET_SETTINGS -> LinkpointIcons.World.EnvironmentSun
+
+            InventoryActionLogic.ASSET_MATERIAL -> LinkpointIcons.Layout.Layers
 
             else -> LinkpointIcons.Inventory.Object
         }
@@ -297,43 +309,43 @@ internal fun InventoryActionBottomSheet(
                     val canWearFolder = InventoryActionLogic.canWearFolder(inv, target.folder)
                     if (canWearFolder) {
                         SafeListItem(
+                            enabled = canMutateOutfit,
                             headlineContent = { Text(stringResource(R.string.social_info_wear_add_outfit_items)) },
                             supportingContent = { Text(stringResource(R.string.social_info_attach_wear_clothing_body_parts)) },
                             leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .themedEnabledState(canMutateOutfit)
                                 .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onWearFolderOutfit(target.folder, true) }
                                 .testTag("inventory_sheet_wear_folder"),
                         )
                         SafeListItem(
+                            enabled = canMutateOutfit,
                             headlineContent = { Text(stringResource(R.string.social_info_add_to_outfit)) },
                             supportingContent = { Text(stringResource(R.string.social_info_add_to_outfit_desc)) },
                             leadingContent = { Icon(LinkpointIcons.Layout.Layers, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .themedEnabledState(canMutateOutfit)
                                 .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onWearFolderOutfit(target.folder, false) }
                                 .testTag("inventory_sheet_add_folder"),
                         )
                         SafeListItem(
+                            enabled = canMutateOutfit,
                             headlineContent = { Text(stringResource(R.string.try_on_action_try_on_folder)) },
                             supportingContent = { Text(stringResource(R.string.try_on_action_try_on_folder_desc)) },
                             leadingContent = { Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .themedEnabledState(canMutateOutfit)
                                 .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onTryOnFolderOutfit(target.folder) }
                                 .testTag("inventory_sheet_try_on_folder"),
                         )
                         val removeFolderLabel = stringResource(R.string.social_info_remove_from_current_outfit)
                         SafeListItem(
+                            enabled = canMutateOutfit,
                             headlineContent = { Text(removeFolderLabel) },
                             supportingContent = { Text(stringResource(R.string.social_info_remove_from_current_outfit_desc)) },
-                            leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
+                            leadingContent = { Icon(LinkpointIcons.Action.RemoveCircle, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .themedEnabledState(canMutateOutfit)
                                 .semantics(mergeDescendants = true) {
                                     contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
                                         removeFolderLabel,
@@ -350,6 +362,8 @@ internal fun InventoryActionBottomSheet(
                             onNewNotecard = onNewNotecard,
                             onNewScript = onNewScript,
                             onNewGesture = onNewGesture,
+                            canCreateMaterial = hasUpdateMaterialCap,
+                            onNewMaterial = onNewMaterial,
                             onNewClothes = onNewClothes,
                             onNewBodyParts = onNewBodyParts,
                             onNewSettings = onNewSettings,
@@ -391,18 +405,31 @@ internal fun InventoryActionBottomSheet(
                         InventoryActionLogic.ASSET_NOTECARD -> {
                             SafeListItem(
                                 headlineContent = { Text(stringResource(R.string.social_info_read_notecard)) },
+                                supportingContent = if (!rlvaAllowsViewNote) {
+                                    { Text(stringResource(R.string.core_notice_rlva_viewnote_restricted)) }
+                                } else {
+                                    null
+                                },
                                 leadingContent = { Icon(LinkpointIcons.Inventory.Notecard, contentDescription = null) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .audioClickable(role = Role.Button) { onPrimaryReadNotecard(item) },
+                                    .themedEnabledState(rlvaAllowsViewNote)
+                                    .audioClickable(enabled = rlvaAllowsViewNote, role = Role.Button) { onPrimaryReadNotecard(item) }
+                                    .testTag("inventory_sheet_read_notecard"),
                             )
                             if (caps.canUseItemActions && InventoryActionLogic.canEditInventoryItem(inv, item)) {
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_edit_notecard)) },
+                                    supportingContent = if (!rlvaAllowsViewNote) {
+                                        { Text(stringResource(R.string.core_notice_rlva_viewnote_restricted)) }
+                                    } else {
+                                        null
+                                    },
                                     leadingContent = { Icon(LinkpointIcons.Action.RenameAnnotate, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .audioClickable(role = Role.Button) { onEditNotecard(item) }
+                                        .themedEnabledState(rlvaAllowsViewNote)
+                                        .audioClickable(enabled = rlvaAllowsViewNote, role = Role.Button) { onEditNotecard(item) }
                                         .testTag("inventory_sheet_edit_notecard"),
                                 )
                             }
@@ -422,15 +449,51 @@ internal fun InventoryActionBottomSheet(
                                         ),
                                     )
                                 },
+                                supportingContent = if (!rlvaAllowsViewScript) {
+                                    { Text(stringResource(R.string.core_notice_rlva_viewscript_restricted)) }
+                                } else {
+                                    null
+                                },
                                 leadingContent = { Icon(LinkpointIcons.Action.CodeScript, contentDescription = null) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .audioClickable(role = Role.Button) { onOpenScript(item) }
+                                    .themedEnabledState(rlvaAllowsViewScript)
+                                    .audioClickable(enabled = rlvaAllowsViewScript, role = Role.Button) { onOpenScript(item) }
                                     .testTag(
                                         if (isReadOnlyScript) {
                                             "inventory_sheet_view_script"
                                         } else {
                                             "inventory_sheet_edit_script"
+                                        },
+                                    ),
+                            )
+                        }
+
+                        InventoryActionLogic.ASSET_MATERIAL -> {
+                            val isReadOnlyMaterial = !caps.canUseItemActions ||
+                                !hasUpdateMaterialCap ||
+                                !InventoryActionLogic.canEditInventoryItem(inv, item)
+                            SafeListItem(
+                                headlineContent = {
+                                    Text(
+                                        stringResource(
+                                            if (isReadOnlyMaterial) {
+                                                R.string.inventory_sheet_view_material
+                                            } else {
+                                                R.string.inventory_sheet_edit_material
+                                            },
+                                        ),
+                                    )
+                                },
+                                leadingContent = { Icon(LinkpointIcons.Layout.Layers, contentDescription = null) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .audioClickable(role = Role.Button) { onOpenMaterial(item) }
+                                    .testTag(
+                                        if (isReadOnlyMaterial) {
+                                            "inventory_sheet_view_material"
+                                        } else {
+                                            "inventory_sheet_edit_material"
                                         },
                                     ),
                             )
@@ -443,6 +506,7 @@ internal fun InventoryActionBottomSheet(
                                 val attachFailedMsg = stringResource(R.string.inventory_attach_failed, LocaleFormatters.isolateBidi(item.name))
                                 val rezEnabled = itemEligibility?.isRezEligible == true
                                 SafeListItem(
+                                    enabled = rezEnabled,
                                     headlineContent = {
                                         Text(
                                             text = stringResource(R.string.world_inventory_rez_in_world),
@@ -458,16 +522,16 @@ internal fun InventoryActionBottomSheet(
                                             },
                                         )
                                     },
-                                    leadingContent = { Icon(Icons.Filled.AddBox, contentDescription = null) },
+                                    leadingContent = { Icon(LinkpointIcons.Action.AddBox, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .themedEnabledState(rezEnabled)
                                         .audioClickable(enabled = rezEnabled, role = Role.Button) { onRezItem(item) }
                                         .testTag("inventory_sheet_rez_item"),
                                 )
                                 if (!inv.isLibraryItem(resolved)) {
                                     val restoreEnabled = caps.canRestoreToLastPosition
                                     SafeListItem(
+                                        enabled = restoreEnabled,
                                         headlineContent = {
                                             Text(
                                                 text = stringResource(R.string.world_inventory_restore_to_last_position),
@@ -488,27 +552,42 @@ internal fun InventoryActionBottomSheet(
                                         },
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
-                                            .themedEnabledState(restoreEnabled)
                                             .audioClickable(enabled = restoreEnabled, role = Role.Button) {
                                                 onRestoreToLastPosition(item)
                                             }
                                             .testTag("inventory_sheet_restore_to_last_position"),
                                     )
                                 }
+                                val addBlockReason = remember(
+                                    item,
+                                    rlvaEnabled,
+                                    rlvaRestrictions,
+                                    wornAttachmentIds,
+                                    sceneStructuralRevision,
+                                ) {
+                                    host.session.queryRlvaAttachInventoryItemBlockReason(
+                                        item = item,
+                                        attachmentPt = 0,
+                                        add = true,
+                                    )?.formatLocalized(sheetCtx)
+                                }
+                                val canAddAttachment = canMutateOutfit && addBlockReason == null
                                 SafeListItem(
+                                    enabled = canAddAttachment,
                                     headlineContent = { Text(stringResource(R.string.social_info_add_stack)) },
-                                    supportingContent = { Text(stringResource(R.string.social_info_add_stack_desc)) },
+                                    supportingContent = {
+                                        Text(addBlockReason ?: stringResource(R.string.social_info_add_stack_desc))
+                                    },
                                     leadingContent = {
                                         Icon(
                                             LinkpointIcons.Layout.Layers,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
+                                            tint = if (!canMutateOutfit) LocalContentColor.current else MaterialTheme.colorScheme.primary,
                                         )
                                     },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .themedEnabledState(canMutateOutfit)
-                                        .audioClickable(enabled = canMutateOutfit, role = Role.Button) {
+                                        .audioClickable(enabled = canAddAttachment, role = Role.Button) {
                                             onDismiss()
                                             val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = true)
@@ -518,14 +597,30 @@ internal fun InventoryActionBottomSheet(
                                         }
                                         .testTag("inventory_sheet_add_attachment"),
                                 )
+                                val wearBlockReason = remember(
+                                    item,
+                                    rlvaEnabled,
+                                    rlvaRestrictions,
+                                    wornAttachmentIds,
+                                    sceneStructuralRevision,
+                                ) {
+                                    host.session.queryRlvaAttachInventoryItemBlockReason(
+                                        item = item,
+                                        attachmentPt = 0,
+                                        add = false,
+                                    )?.formatLocalized(sheetCtx)
+                                }
+                                val canWearAttachment = canMutateOutfit && wearBlockReason == null
                                 SafeListItem(
+                                    enabled = canWearAttachment,
                                     headlineContent = { Text(stringResource(R.string.social_info_wear_replace)) },
-                                    supportingContent = { Text(stringResource(R.string.social_info_wear_replace_desc)) },
+                                    supportingContent = {
+                                        Text(wearBlockReason ?: stringResource(R.string.social_info_wear_replace_desc))
+                                    },
                                     leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .themedEnabledState(canMutateOutfit)
-                                        .audioClickable(enabled = canMutateOutfit, role = Role.Button) {
+                                        .audioClickable(enabled = canWearAttachment, role = Role.Button) {
                                             onDismiss()
                                             val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = false)
@@ -535,14 +630,23 @@ internal fun InventoryActionBottomSheet(
                                         }
                                         .testTag("inventory_sheet_wear_attachment"),
                                 )
+                                // Attach-to stays enabled for a worn item even
+                                // when RLVa detach is locked: same-point
+                                // re-attach is allowed by the gate, and the
+                                // picker gates each destination individually.
+                                val canAttachTo = canMutateOutfit
                                 SafeListItem(
+                                    enabled = canAttachTo,
                                     headlineContent = { Text(stringResource(R.string.social_info_wear_attach)) },
-                                    supportingContent = { Text(stringResource(R.string.social_info_choose_attachment_point_mode)) },
+                                    supportingContent = {
+                                        Text(
+                                            stringResource(R.string.social_info_choose_attachment_point_mode),
+                                        )
+                                    },
                                     leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .themedEnabledState(canMutateOutfit)
-                                        .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onOpenAttachmentPicker(item) }
+                                        .audioClickable(enabled = canAttachTo, role = Role.Button) { onOpenAttachmentPicker(item) }
                                         .testTag("inventory_sheet_attach_slot"),
                                 )
                             }
@@ -561,6 +665,7 @@ internal fun InventoryActionBottomSheet(
                                 val sceneUnavailableText =
                                     stringResource(R.string.outfits_worn_attachment_scene_unavailable)
                                 SafeListItem(
+                                    enabled = canActOnLiveAttachment,
                                     headlineContent = { Text(touchLabel) },
                                     supportingContent = {
                                         Text(
@@ -573,18 +678,13 @@ internal fun InventoryActionBottomSheet(
                                     },
                                     leadingContent = {
                                         Icon(
-                                            Icons.Filled.TouchApp,
+                                            LinkpointIcons.Action.TouchInteract,
                                             contentDescription = null,
-                                            tint = if (canActOnLiveAttachment) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
+                                            tint = if (canActOnLiveAttachment) MaterialTheme.colorScheme.primary else LocalContentColor.current,
                                         )
                                     },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .themedEnabledState(canActOnLiveAttachment)
                                         .semantics(mergeDescendants = true) {
                                             contentDescription =
                                                 AccessibleControlsDefaults.formatEntityActionLabel(touchLabel, item.name)
@@ -621,6 +721,7 @@ internal fun InventoryActionBottomSheet(
                                         .testTag("inventory_sheet_touch_item"),
                                 )
                                 SafeListItem(
+                                    enabled = canActOnLiveAttachment,
                                     headlineContent = { Text(editLabel) },
                                     supportingContent = {
                                         Text(
@@ -635,16 +736,11 @@ internal fun InventoryActionBottomSheet(
                                         Icon(
                                             LinkpointIcons.System.Sliders,
                                             contentDescription = null,
-                                            tint = if (canActOnLiveAttachment) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
+                                            tint = if (canActOnLiveAttachment) MaterialTheme.colorScheme.primary else LocalContentColor.current,
                                         )
                                     },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .themedEnabledState(canActOnLiveAttachment)
                                         .semantics(mergeDescendants = true) {
                                             contentDescription =
                                                 AccessibleControlsDefaults.formatEntityActionLabel(editLabel, item.name)
@@ -659,10 +755,13 @@ internal fun InventoryActionBottomSheet(
                             }
                             if (caps.canUseItemActions || isAttachedItem) {
                                 SafeListItem(
+                                    enabled = canMutateOutfit,
                                     headlineContent = {
                                         Text(
                                             text = stringResource(R.string.social_info_detach),
-                                            color = if (isAttachedItem) {
+                                            color = if (!canMutateOutfit) {
+                                                LocalContentColor.current
+                                            } else if (isAttachedItem) {
                                                 MaterialTheme.colorScheme.primary
                                             } else {
                                                 MaterialTheme.colorScheme.onSurface
@@ -673,9 +772,11 @@ internal fun InventoryActionBottomSheet(
                                     supportingContent = { Text(stringResource(R.string.social_info_detach_desc)) },
                                     leadingContent = {
                                         Icon(
-                                            Icons.Filled.RemoveCircleOutline,
+                                            LinkpointIcons.Action.RemoveCircle,
                                             contentDescription = null,
-                                            tint = if (isAttachedItem) {
+                                            tint = if (!canMutateOutfit) {
+                                                LocalContentColor.current
+                                            } else if (isAttachedItem) {
                                                 MaterialTheme.colorScheme.primary
                                             } else {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -683,13 +784,12 @@ internal fun InventoryActionBottomSheet(
                                         )
                                     },
                                     containerColor = if (isAttachedItem) {
-                                        MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
+                                        MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
                                     } else {
                                         Color.Transparent
                                     },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .themedEnabledState(canMutateOutfit)
                                         .audioClickable(enabled = canMutateOutfit, role = Role.Button) {
                                             onDismiss()
                                             val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
@@ -731,6 +831,7 @@ internal fun InventoryActionBottomSheet(
                                         }
                                     }
                                     SafeListItem(
+                                        enabled = canDropAttached,
                                         headlineContent = { Text(dropLabel) },
                                         supportingContent = {
                                             Text(
@@ -743,18 +844,13 @@ internal fun InventoryActionBottomSheet(
                                         },
                                         leadingContent = {
                                             Icon(
-                                                Icons.Filled.ArrowDownward,
+                                                LinkpointIcons.Nav.ArrowDownward,
                                                 contentDescription = null,
-                                                tint = if (canDropAttached) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                },
+                                                tint = if (canDropAttached) MaterialTheme.colorScheme.primary else LocalContentColor.current,
                                             )
                                         },
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
-                                            .themedEnabledState(canDropAttached)
                                             .semantics(mergeDescendants = true) {
                                                 contentDescription =
                                                     AccessibleControlsDefaults.formatEntityActionLabel(dropLabel, item.name)
@@ -771,6 +867,7 @@ internal fun InventoryActionBottomSheet(
                                     if (pendingDropHudConfirm) {
                                         DropHudConfirmDialog(
                                             hudName = item.name,
+                                            confirmEnabled = canDropAttached,
                                             confirmTestTag = "inventory_sheet_drop_hud_confirm",
                                             cancelTestTag = "inventory_sheet_drop_hud_cancel",
                                             onConfirm = {
@@ -786,6 +883,7 @@ internal fun InventoryActionBottomSheet(
                                 val workingUnpack = unpackProgress as? UnpackProgressState.Working
                                 val unpackEnabled = !unpackRunning && caps.canRez
                                 SafeListItem(
+                                    enabled = unpackEnabled,
                                     headlineContent = { Text(stringResource(R.string.social_info_unpack_box_rez_copy_contents)) },
                                     supportingContent = {
                                         Text(
@@ -800,12 +898,12 @@ internal fun InventoryActionBottomSheet(
                                     leadingContent = { Icon(Icons.Filled.Unarchive, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .themedEnabledState(unpackEnabled)
                                         .audioClickable(enabled = unpackEnabled, role = Role.Button) { onUnpackBox(resolved) }
                                         .testTag("inventory_sheet_unpack_box"),
                                 )
                                 val unpackTryOnEnabled = unpackEnabled && canMutateOutfit
                                 SafeListItem(
+                                    enabled = unpackTryOnEnabled,
                                     headlineContent = { Text(stringResource(R.string.try_on_action_unpack_and_try_on)) },
                                     supportingContent = {
                                         Text(
@@ -820,10 +918,22 @@ internal fun InventoryActionBottomSheet(
                                     leadingContent = { Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .themedEnabledState(unpackTryOnEnabled)
                                         .audioClickable(enabled = unpackTryOnEnabled, role = Role.Button) { onUnpackAndTryOnBox(resolved) }
                                         .testTag("inventory_sheet_unpack_and_try_on_box"),
                                 )
+                            }
+                            if (caps.canUseItemActions && inv.effectiveAssetType(item) == InventoryActionLogic.ASSET_OBJECT) {
+                                val isFavorited = resolved.id in favoriteWearablesSnapshot.favoriteTargetIds ||
+                                    targetId in favoriteWearablesSnapshot.favoriteTargetIds
+                                if (isFavorited || inv.canCreateLinkTo(resolved)) {
+                                    InventoryActionFavoriteWearableRow(
+                                        isFavorited = isFavorited,
+                                        enabled = isConnected && !mutationBusy,
+                                        onToggleFavorite = { currentlyFavorited ->
+                                            onToggleWearableFavorite(resolved, currentlyFavorited)
+                                        },
+                                    )
+                                }
                             }
                         }
 
@@ -834,6 +944,7 @@ internal fun InventoryActionBottomSheet(
                             val wt = wornEntry?.wearableType ?: inv.resolveWearableType(item)
                             if (itemEligibility?.isWearEligible == true) {
                                 SafeListItem(
+                                    enabled = canMutateOutfit,
                                     headlineContent = {
                                         Text(
                                             if (wt != null) {
@@ -850,7 +961,9 @@ internal fun InventoryActionBottomSheet(
                                         Icon(
                                             LinkpointIcons.Avatar.Outfit,
                                             contentDescription = null,
-                                            tint = if (wt != null && wt.allowsMultipleLayers) {
+                                            tint = if (!canMutateOutfit) {
+                                                LocalContentColor.current
+                                            } else if (wt != null && wt.allowsMultipleLayers) {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
                                             } else {
                                                 MaterialTheme.colorScheme.primary
@@ -859,7 +972,6 @@ internal fun InventoryActionBottomSheet(
                                     },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .themedEnabledState(canMutateOutfit)
                                         .audioClickable(enabled = canMutateOutfit, role = Role.Button) {
                                             onDismiss()
                                             val isLibraryItem = inv.isLibraryItem(resolved)
@@ -871,6 +983,7 @@ internal fun InventoryActionBottomSheet(
                                 )
                                 if (wt == null || wt.isStackable) {
                                     SafeListItem(
+                                        enabled = canMutateOutfit,
                                         headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
                                         supportingContent = wt?.let { slot ->
                                             { Text(stringResource(R.string.social_info_wear_on_top_of_layers, stringResource(slot.labelRes()))) }
@@ -878,7 +991,6 @@ internal fun InventoryActionBottomSheet(
                                         leadingContent = { Icon(LinkpointIcons.Layout.Layers, contentDescription = null) },
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
-                                            .themedEnabledState(canMutateOutfit)
                                             .audioClickable(enabled = canMutateOutfit, role = Role.Button) {
                                                 onDismiss()
                                                 val isLibraryItem = inv.isLibraryItem(resolved)
@@ -908,6 +1020,19 @@ internal fun InventoryActionBottomSheet(
                                         }
                                     },
                                 )
+                            }
+                            if (caps.canUseItemActions) {
+                                val isFavorited = resolved.id in favoriteWearablesSnapshot.favoriteTargetIds ||
+                                    targetId in favoriteWearablesSnapshot.favoriteTargetIds
+                                if (isFavorited || inv.canCreateLinkTo(resolved)) {
+                                    InventoryActionFavoriteWearableRow(
+                                        isFavorited = isFavorited,
+                                        enabled = isConnected && !mutationBusy,
+                                        onToggleFavorite = { currentlyFavorited ->
+                                            onToggleWearableFavorite(resolved, currentlyFavorited)
+                                        },
+                                    )
+                                }
                             }
                         }
 
@@ -956,7 +1081,7 @@ internal fun InventoryActionBottomSheet(
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_add_to_client_side_ao)) },
                                     supportingContent = { Text(stringResource(R.string.social_info_assign_to_stand_walk_run)) },
-                                    leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
+                                    leadingContent = { Icon(LinkpointIcons.Avatar.Animation, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .audioClickable(role = Role.Button) { onAddAnimationToAo(resolved) }
@@ -986,7 +1111,7 @@ internal fun InventoryActionBottomSheet(
                                 )
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_play_gesture)) },
-                                    leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
+                                    leadingContent = { Icon(LinkpointIcons.Avatar.Animation, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .audioClickable(role = Role.Button) {
@@ -997,7 +1122,7 @@ internal fun InventoryActionBottomSheet(
                                 )
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_activate_gesture)) },
-                                    leadingContent = { Icon(Icons.Filled.AddCircleOutline, contentDescription = null) },
+                                    leadingContent = { Icon(LinkpointIcons.Action.AddCircleOutline, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .audioClickable(role = Role.Button) {
@@ -1022,7 +1147,7 @@ internal fun InventoryActionBottomSheet(
                                     },
                                     leadingContent = {
                                         Icon(
-                                            Icons.Filled.RemoveCircleOutline,
+                                            LinkpointIcons.Action.RemoveCircle,
                                             contentDescription = null,
                                             tint = if (isActiveGesture) {
                                                 MaterialTheme.colorScheme.primary
@@ -1032,7 +1157,7 @@ internal fun InventoryActionBottomSheet(
                                         )
                                     },
                                     containerColor = if (isActiveGesture) {
-                                        MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
+                                        MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
                                     } else {
                                         Color.Transparent
                                     },
@@ -1260,7 +1385,7 @@ internal fun InventoryActionBottomSheet(
                         leadingContent = {
                             Icon(
                                 imageVector = if (caps.isUserProtectedFolder) {
-                                    Icons.Filled.LockOpen
+                                    LinkpointIcons.System.Unlocked
                                 } else {
                                     LinkpointIcons.System.Locked
                                 },
@@ -1288,6 +1413,19 @@ internal fun InventoryActionBottomSheet(
                         headlineContent = { Text(stringResource(R.string.social_info_move_to_folder)) },
                         leadingContent = { Icon(LinkpointIcons.Inventory.FolderImport, contentDescription = null) },
                         modifier = Modifier.audioClickable(role = Role.Button) { onMove(target) },
+                    )
+                }
+
+                if (target is InventoryTarget.Folder && caps.canUngroup) {
+                    SafeListItem(
+                        headlineContent = { Text(stringResource(R.string.inventory_ungroup_folder)) },
+                        leadingContent = { Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .audioClickable(enabled = !mutationBusy && isConnected, role = Role.Button) {
+                                onUngroupFolder(target.folder)
+                            }
+                            .testTag("inventory_sheet_ungroup_folder"),
                     )
                 }
 

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -75,7 +76,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
@@ -128,8 +129,9 @@ internal fun ArSpatialInspectorSheet(
     subject: ArSpatialInspectorSubject,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    host: ViewerHost? = null,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
-    memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forDevice(
+    memoryBudgetProfile: MemoryBudgetProfile = host?.memoryBudgetProfile ?: MemoryBudgetProfile.forDevice(
         maxHeapBytes = 512L * 1024L * 1024L,
         totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
         isLowRamDevice = false,
@@ -142,6 +144,7 @@ internal fun ArSpatialInspectorSheet(
     trimEventFlow: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
     registerAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = null,
     unregisterAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = null,
+    prepareHostEnginesForLaunch: ((DeviceTier, MemoryBudgetProfile) -> Unit)? = null,
     availabilityProber: (suspend (Context) -> ArCoreAvailabilityStatus)? = null,
     initialPermissionGranted: Boolean? = null,
     hasRequestedCameraPermission: (() -> Boolean)? = null,
@@ -152,6 +155,25 @@ internal fun ArSpatialInspectorSheet(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val effectiveAssetCacheManager = assetCacheManager ?: host?.caches
+    val effectiveTrimEventFlow = trimEventFlow ?: host?.buildStudioTrimEvent
+    val effectiveRegisterAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = registerAsActiveEngine
+        ?: remember(host) { host?.let { h -> { engine -> h.registerActiveRenderEngine(engine) } } }
+    val effectiveUnregisterAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = unregisterAsActiveEngine
+        ?: remember(host) { host?.let { h -> { engine -> h.unregisterActiveRenderEngine(engine) } } }
+    val effectivePrepareHostEnginesForLaunch: ((DeviceTier, MemoryBudgetProfile) -> Unit)? = prepareHostEnginesForLaunch
+        ?: remember(host) {
+            host?.let { h ->
+                { tier, profile ->
+                    val _ = h.prepareForOverlayRenderEngine(deviceTier = tier, profile = profile)
+                }
+            }
+        }
+    val effectiveHasRequestedCameraPermission: (() -> Boolean)? = hasRequestedCameraPermission
+        ?: remember(host) { host?.let { h -> { h.hasRequestedCameraPermission() } } }
+    val effectiveMarkCameraPermissionRequested: (() -> Unit)? = markCameraPermissionRequested
+        ?: remember(host) { host?.let { h -> { h.markCameraPermissionRequested() } } }
+    val renderSettings = rememberHostStudioRenderSettings(host)
 
     var state by remember(subject) {
         mutableStateOf(ArSpatialInspectorReducer.initial(subject, deviceTier = deviceTier))
@@ -161,11 +183,11 @@ internal fun ArSpatialInspectorSheet(
     val defaultCameraPermissionRequester = rememberCameraPermissionRequester(
         reason = CameraPermissionReason.AR_SPATIAL_INSPECTOR,
         hasRequestedPermission = {
-            hasRequestedCameraPermission?.invoke() ?: localCameraPermissionRequested
+            effectiveHasRequestedCameraPermission?.invoke() ?: localCameraPermissionRequested
         },
         markPermissionRequested = {
             localCameraPermissionRequested = true
-            markCameraPermissionRequested?.invoke()
+            effectiveMarkCameraPermissionRequested?.invoke()
         },
         checkPermissionOverride = initialPermissionGranted?.let { granted -> { granted } },
     )
@@ -244,28 +266,35 @@ internal fun ArSpatialInspectorSheet(
 
     val activeRenderer: ArSpatialInspectorViewportRenderer? = remember(
         subject,
-        memoryBudgetProfile,
-        assetCacheManager,
+        // Engine construction consumes only physical memory facts from the profile. Its
+        // tier-derived cache limits change with live tier selection but are not engine inputs.
+        memoryBudgetProfile.maxHeapBytes,
+        memoryBudgetProfile.totalDeviceRamBytes,
+        memoryBudgetProfile.isLowRamDevice,
+        effectiveAssetCacheManager,
         gridKey,
         preFlight,
         filamentApiPreference,
         rendererFactory,
     ) {
-        if (rendererFactory != null) {
+        val renderer = if (rendererFactory != null) {
+            effectivePrepareHostEnginesForLaunch?.invoke(deviceTier, memoryBudgetProfile)
             rendererFactory(context, deviceTier)
         } else if (preFlight == null || !preFlight.isFilamentSupported) {
             null
         } else {
+            effectivePrepareHostEnginesForLaunch?.invoke(deviceTier, memoryBudgetProfile)
             runCatching {
                 ArSpatialInspectorRenderer(
                     context = context,
                     subject = subject,
                     deviceTier = deviceTier,
                     memoryBudgetProfile = memoryBudgetProfile,
-                    assetCacheManager = assetCacheManager,
+                    assetCacheManager = effectiveAssetCacheManager,
                     gridKey = gridKey,
                     requestedFilamentApi = FilamentBackendApi.OPENGL_ES,
                     filamentApiPreference = filamentApiPreference,
+                    settings = initialStudioRenderSettings(host),
                     onTrackingStatusChanged = { tracking ->
                         state = ArSpatialInspectorReducer.onTrackingStatusChanged(state, tracking)
                     },
@@ -278,10 +307,16 @@ internal fun ArSpatialInspectorSheet(
                 )
             }.getOrNull()
         }
+        renderer?.setPaused(!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+        renderer
     }
 
     LaunchedEffect(activeRenderer, deviceTier) {
         activeRenderer?.applyDeviceTier(deviceTier)
+    }
+
+    LaunchedEffect(activeRenderer, renderSettings) {
+        activeRenderer?.updateSettings(renderSettings)
     }
 
     DisposableEffect(activeRenderer) {
@@ -290,21 +325,21 @@ internal fun ArSpatialInspectorSheet(
         }
     }
 
-    DisposableEffect(activeRenderer, registerAsActiveEngine, unregisterAsActiveEngine) {
-        if (activeRenderer != null && registerAsActiveEngine != null) {
-            registerAsActiveEngine(activeRenderer)
+    DisposableEffect(activeRenderer, effectiveRegisterAsActiveEngine, effectiveUnregisterAsActiveEngine) {
+        if (activeRenderer != null && effectiveRegisterAsActiveEngine != null) {
+            effectiveRegisterAsActiveEngine(activeRenderer)
         }
         onDispose {
-            if (activeRenderer != null && unregisterAsActiveEngine != null) {
-                unregisterAsActiveEngine(activeRenderer)
+            if (activeRenderer != null && effectiveUnregisterAsActiveEngine != null) {
+                effectiveUnregisterAsActiveEngine(activeRenderer)
             }
         }
     }
 
     val currentRenderer by rememberUpdatedState(activeRenderer)
-    LaunchedEffect(trimEventFlow, registerAsActiveEngine) {
-        if (registerAsActiveEngine != null) return@LaunchedEffect
-        val events = trimEventFlow ?: return@LaunchedEffect
+    LaunchedEffect(effectiveTrimEventFlow, effectiveRegisterAsActiveEngine) {
+        if (effectiveRegisterAsActiveEngine != null) return@LaunchedEffect
+        val events = effectiveTrimEventFlow ?: return@LaunchedEffect
         events.drop(1).collect { event ->
             currentRenderer?.trimMemory(event.tier)
         }
@@ -314,6 +349,9 @@ internal fun ArSpatialInspectorSheet(
     val currentCameraPermissionRequester by rememberUpdatedState(activeCameraPermissionRequester)
     val currentState by rememberUpdatedState(state)
     DisposableEffect(lifecycleOwner, activeRenderer) {
+        // The renderer can be created while this owner is only STARTED. Camera capture must
+        // wait for RESUMED, even before the first lifecycle callback arrives.
+        activeRenderer?.setPaused(!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE,
@@ -321,7 +359,6 @@ internal fun ArSpatialInspectorSheet(
                 -> activeRenderer?.setPaused(true)
 
                 Lifecycle.Event.ON_RESUME -> {
-                    activeRenderer?.setPaused(false)
                     if (currentArCoreAvailability == ArCoreAvailabilityStatus.SUPPORTED_INSTALLED) {
                         val hasCameraPermission = currentCameraPermissionRequester.hasPermission()
                         if (hasCameraPermission &&
@@ -330,12 +367,14 @@ internal fun ArSpatialInspectorSheet(
                         ) {
                             state = ArSpatialInspectorReducer.onArModeReady(currentState)
                         } else if (!hasCameraPermission && currentState.isArMode) {
+                            activeRenderer?.setArModeEnabled(false)
                             state = ArSpatialInspectorReducer.onFallbackTo3DStudio(
                                 state = currentState,
                                 reason = ArSpatialFallbackReason.CAMERA_PERMISSION_DENIED,
                             )
                         }
                     }
+                    activeRenderer?.setPaused(false)
                 }
 
                 else -> Unit
@@ -485,6 +524,7 @@ internal fun ArSpatialInspectorContent(
         modifier = modifier
             .fillMaxSize()
             .background(cs.scrim)
+            .imePadding()
             .testTag("ar_spatial_inspector_sheet"),
     ) {
         // Full-bleed AR / 3D Studio Filament viewport
@@ -545,6 +585,7 @@ internal fun ArSpatialInspectorContent(
                     },
                 )
                 .pointerInput(state.isArMode) {
+                    // ui-audio-quiet: 3D AR viewport surface tap delegates anchor placement to caller
                     detectTapGestures(
                         onTap = { offset -> onTapAnchor(offset.x, offset.y) },
                     )
@@ -586,9 +627,11 @@ internal fun ArSpatialInspectorContent(
         // Height-aware overlay chrome layered over the full-bleed viewport
         val density = LocalLinkpointDensity.current
         BoxWithConstraints(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding(),
         ) {
-            val isCompactHeight = maxHeight < 480.dp
+            val isCompactHeight = LocalWindowLayoutClass.current.isCompactHeight
             val horizontalChromePadding = if (isCompactHeight) density.cardPadding else density.sectionSpacing
             val dockMaxHeight = (maxHeight * 0.42f).coerceAtLeast(116.dp)
 
@@ -785,7 +828,10 @@ private fun ArInspectorMetricCallouts(
         contentAlignment = Alignment.Center,
     ) {
         val density = LocalLinkpointLook.current.densityTokens
-        val useCompactRow = isCompactHeight || maxHeight < 120.dp
+        val useCompactRow = shouldUseCompactInspectorCalloutRow(
+            isCompactHeight = isCompactHeight,
+            availableHeight = maxHeight,
+        )
         if (useCompactRow) {
             LinkpointHorizontalScrollStrip(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -990,7 +1036,7 @@ private fun ArInspectorBottomDock(
                             }
                             val lodCd = stringResource(R.string.ar_inspector_lod_option_cd, label)
                             val isSelected = state.selectedLod == lod
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = label,
                                 selected = isSelected,
                                 role = Role.RadioButton,
@@ -1071,7 +1117,7 @@ private fun InspectorDockActionPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    ThemedHudChip(
+    ThemedChip(
         label = label,
         icon = icon,
         active = active,

@@ -15,9 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -173,7 +170,7 @@ internal fun WorldLagMeterOverlay(
     val maxWidthCeiling = computePerfOverlayMaxWidthCeiling(clampedScale)
         .coerceAtLeast(HUD_PERF_OVERLAY_MIN_WIDTH)
     val effectiveMaxWidth = maxWidth.coerceIn(HUD_PERF_OVERLAY_MIN_WIDTH, maxWidthCeiling)
-    val isCompactBudget = maxHeight != Dp.Unspecified && maxHeight <= 140.dp
+    val isCompactBudget = isCompactHudOverlayHeightBudget(maxHeight)
     val scaledCardPadding = if (isCompactBudget) {
         (8f * clampedScale).dp.coerceAtMost(10.dp)
     } else {
@@ -184,8 +181,24 @@ internal fun WorldLagMeterOverlay(
     } else {
         (density.listSpacing.value * clampedScale).dp
     }
-    val outerHeightModifier = if (maxHeight != Dp.Unspecified) {
-        Modifier.heightIn(max = maxHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
+    val topStripHeight = look.toolPanelChrome.topStripHeight
+    val minSingleLineHeaderHeight = lagMeterCollapsedHeaderContentHeight(
+        navChrome = layout.navChrome,
+        clampedScale = clampedScale,
+        compactBudget = isCompactBudget,
+    )
+    val contentMaxHeight = if (maxHeight != Dp.Unspecified) {
+        (maxHeight - topStripHeight).coerceAtLeast(minSingleLineHeaderHeight)
+    } else {
+        Dp.Unspecified
+    }
+    val outerHeightModifier = if (contentMaxHeight != Dp.Unspecified) {
+        val capModifier = Modifier.heightIn(max = contentMaxHeight)
+        if (!isExpanded) {
+            capModifier.verticalScroll(rememberScrollState())
+        } else {
+            capModifier
+        }
     } else {
         Modifier
     }
@@ -457,7 +470,7 @@ private fun LagMeterHeaderRow(
                 .testTag("world_lag_meter_expand_button"),
         ) {
             Icon(
-                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                 contentDescription = expandCd,
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
@@ -598,6 +611,7 @@ private fun LagMeterCauseSection(
     val minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp
     ThemedTelemetryCard(
         containerColor = bgColor,
+        backdropColor = hudParentSurface,
         accentColor = causeAccent,
         borderColor = tintedColors?.borderColor,
         modifier = Modifier
@@ -1004,6 +1018,7 @@ private fun LagSubsystemTile(
     ThemedTelemetryCard(
         useBadgeShape = true,
         containerColor = bgColor,
+        backdropColor = cs.surfaceContainerLow,
         accentColor = if (highlighted) highlightColor else cs.onSurfaceVariant,
         borderColor = highlightedColors?.borderColor,
         showBorder = highlightedColors != null,
@@ -1127,7 +1142,7 @@ private fun LagMeterCollapsibleSection(
                     }
                 }
                 Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),

@@ -419,6 +419,148 @@ internal fun resolveWorldReplayBufferPolicy(
 }
 
 /**
+ * Cadence mode for the secondary Filament external-display mirror pass when mirroring alongside
+ * the primary window (`externalDisplayOnlyMode == false`).
+ */
+internal enum class ExternalDisplayMirrorMode(val frameInterval: Int) {
+    /** Render the secondary mirror pass on every eligible primary frame at native resolution. */
+    FULL(frameInterval = 1),
+
+    /** Pace the secondary mirror pass to every second eligible primary frame under moderate load. */
+    PACED(frameInterval = 2),
+
+    /** Pause the secondary mirror pass to protect primary responsiveness, battery, and thermals. */
+    PAUSED(frameInterval = 0),
+}
+
+/**
+ * Pure-Kotlin, zero-allocation power-and-thermal policy for the secondary external-display mirror
+ * pass, modeled on [resolveWorldVideoRecordingPolicy].
+ *
+ * - Returns [ExternalDisplayMirrorMode.PAUSED] on [DeviceTier.CONSTRAINED], effective Battery Saver,
+ *   active or severe thermal throttling, GPU overload, or [AdaptiveFrameGovernor.BudgetTier.CONSERVE].
+ * - Returns [ExternalDisplayMirrorMode.PACED] under [AdaptiveFrameGovernor.BudgetTier.BALANCED],
+ *   thermal pre-throttle, or explicit mild load.
+ * - Returns [ExternalDisplayMirrorMode.FULL] on unconstrained [AdaptiveFrameGovernor.BudgetTier.FULL]
+ *   frames so capable devices keep full native external resolution and full frame cadence.
+ */
+internal fun resolveExternalDisplayMirrorMode(
+    deviceTier: DeviceTier,
+    budget: AdaptiveFrameGovernor.BudgetSnapshot,
+    powerState: DevicePowerState,
+    batterySaverEnabled: Boolean = false,
+    appliedThermalTier: ThermalHeadroomTier = powerState.thermalTier,
+    gpuOverloaded: Boolean = false,
+    mildLoad: Boolean = false,
+): ExternalDisplayMirrorMode {
+    if (deviceTier == DeviceTier.CONSTRAINED ||
+        powerState.isEffectiveBatterySaver(batterySaverEnabled) ||
+        powerState.isThermalProtectionActive ||
+        powerState.isSevereThermal ||
+        appliedThermalTier == ThermalHeadroomTier.THROTTLED ||
+        gpuOverloaded ||
+        budget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE
+    ) {
+        return ExternalDisplayMirrorMode.PAUSED
+    }
+    if (budget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ||
+        powerState.isThermalPreThrottle ||
+        appliedThermalTier == ThermalHeadroomTier.PRE_THROTTLE ||
+        mildLoad
+    ) {
+        return ExternalDisplayMirrorMode.PACED
+    }
+    return ExternalDisplayMirrorMode.FULL
+}
+
+/**
+ * Pure-Kotlin, zero-allocation cadence tracker for secondary external-display mirror frames.
+ */
+internal class ExternalDisplayMirrorPacer {
+    private val mirrorBackoff = FilamentBeginFrameBackoff()
+
+    var pacedFrameCounter: Int = 0
+        private set
+
+    var lastMode: ExternalDisplayMirrorMode = ExternalDisplayMirrorMode.PAUSED
+        private set
+
+    /**
+     * Evaluates whether the secondary mirror pass should execute on the current rendered primary
+     * frame under [mode], advancing the internal cadence counter without allocating.
+     */
+    fun shouldRenderFrame(mode: ExternalDisplayMirrorMode): Boolean {
+        lastMode = mode
+        return when (mode) {
+            ExternalDisplayMirrorMode.PAUSED -> {
+                pacedFrameCounter = 0
+                mirrorBackoff.reset()
+                false
+            }
+
+            ExternalDisplayMirrorMode.FULL -> {
+                pacedFrameCounter = 0
+                mirrorBackoff.shouldAttemptBeginFrame()
+            }
+
+            ExternalDisplayMirrorMode.PACED -> {
+                val interval = mode.frameInterval.coerceAtLeast(2)
+                val shouldRender = pacedFrameCounter == 0
+                pacedFrameCounter = (pacedFrameCounter + 1) % interval
+                shouldRender && mirrorBackoff.shouldAttemptBeginFrame()
+            }
+        }
+    }
+
+    /** A failed secondary beginFrame arms only the secondary cooldown. */
+    fun onMirrorFrameSkipped() {
+        mirrorBackoff.onBeginFrameSkipped()
+        pacedFrameCounter = 0
+    }
+
+    fun onMirrorFrameAccepted() {
+        mirrorBackoff.onBeginFrameAccepted()
+    }
+
+    /** Reset all cadence state on external surface attach/detach and renderer lifecycle transitions. */
+    fun reset() {
+        pacedFrameCounter = 0
+        lastMode = ExternalDisplayMirrorMode.PAUSED
+        mirrorBackoff.reset()
+    }
+}
+
+/**
+ * Zero-allocation coordinator for a single secondary external-display mirror pass:
+ * invokes [beginFrame], runs [renderPass] and measures [endFrame] swap duration on success,
+ * or updates only [mirrorPacer] when [beginFrame] returns `false`.
+ *
+ * Returns the measured swap duration in nanoseconds (`0L` if [beginFrame] returned `false`).
+ */
+internal inline fun executeSecondaryExternalMirrorPass(
+    mirrorPacer: ExternalDisplayMirrorPacer,
+    nanoTime: () -> Long = System::nanoTime,
+    beginFrame: () -> Boolean,
+    renderPass: () -> Unit,
+    endFrame: () -> Unit,
+): Long {
+    if (!beginFrame()) {
+        mirrorPacer.onMirrorFrameSkipped()
+        return 0L
+    }
+    mirrorPacer.onMirrorFrameAccepted()
+    var secondarySwapPhaseNs = 0L
+    try {
+        renderPass()
+    } finally {
+        val swapStartNs = nanoTime()
+        endFrame()
+        secondarySwapPhaseNs = (nanoTime() - swapStartNs).coerceAtLeast(0L)
+    }
+    return secondarySwapPhaseNs
+}
+
+/**
  * Decodes [StudioBackdropMode]'s display-sRGB backdrop channels to linear RGB for Filament's
  * [Skybox.Builder.color], matching the ES 3.0 linear HDR path in `resolveGlesClearColor`.
  * Filament's `ColorGrading` stage always performs linear-to-sRGB encoding on the main 3D view.
