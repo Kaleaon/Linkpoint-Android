@@ -222,6 +222,14 @@ internal val LocalShellCompactHeightPolicy = compositionLocalOf {
 }
 
 /**
+ * Shared rendered navigation chrome mode for the active shell.
+ *
+ * Defaults to [RenderedNavChromeMode.COMPACT_BAR] and is provided by [LinkpointRoot] from
+ * [resolveRenderedNavChromeMode] so shell chrome and `MoreScreen` recovery stay aligned.
+ */
+internal val LocalRenderedNavChromeMode = compositionLocalOf { RenderedNavChromeMode.COMPACT_BAR }
+
+/**
  * Indicates whether the current composable subtree is hosted inside a docked [AdaptiveSplitCockpitPane].
  *
  * Defaults to `false` for full-screen shell destinations and is set to `true` inside
@@ -1259,6 +1267,7 @@ internal data class ShellChromeState(
         splitMode != SplitCockpitMode.NONE && splitMode != SplitCockpitMode.DESKTOP_FLOATERS,
     val viewportWidthDp: Dp? = null,
     val subscreenHeader: ShellSubscreenHeader? = null,
+    val renderedNavChromeMode: RenderedNavChromeMode? = null,
 ) {
     val isDesktopMode: Boolean
         get() = isWide && splitMode == SplitCockpitMode.DESKTOP_FLOATERS && desktopChrome.enabled

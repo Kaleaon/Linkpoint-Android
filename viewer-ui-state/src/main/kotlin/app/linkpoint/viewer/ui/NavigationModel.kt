@@ -310,17 +310,57 @@ fun NavigationLayoutSettings.toProjection(
 }
 
 /**
+ * Active navigation chrome layout mode rendered by the current shell.
+ *
+ * Shared between shell rendering (`MetroPivotShell`, `PspXmbShell`, and start-rail shells) and
+ * `MoreScreen` recovery visibility so displaced destinations are surfaced without duplication.
+ */
+enum class RenderedNavChromeMode {
+    /** Start navigation rail rendering [NavigationLayoutProjection.wideItems]. */
+    START_RAIL,
+
+    /** Compact bottom bar rendering [NavigationLayoutProjection.compactItems]. */
+    COMPACT_BAR,
+
+    /** Top pivot strip rendering [NavigationLayoutProjection.pivotItems] without a compact bottom bar. */
+    PIVOT_ONLY,
+
+    /** Both top pivot strip (`pivotItems`) and compact bottom bar (`compactItems`) rendered together. */
+    DUAL_PIVOT_AND_COMPACT,
+}
+
+/**
+ * Resolves the single active [RenderedNavChromeMode] from shell chrome, rail, and posture state.
+ */
+fun resolveRenderedNavChromeMode(
+    effectiveNavChrome: NavChrome,
+    useStartRail: Boolean,
+    isUltraCompact: Boolean,
+    suppressPspPivotStrip: Boolean,
+): RenderedNavChromeMode = when {
+    useStartRail -> RenderedNavChromeMode.START_RAIL
+
+    effectiveNavChrome == NavChrome.TOP_PIVOT ->
+        if (isUltraCompact) RenderedNavChromeMode.COMPACT_BAR else RenderedNavChromeMode.PIVOT_ONLY
+
+    effectiveNavChrome == NavChrome.PSP_XMB ->
+        if (suppressPspPivotStrip) RenderedNavChromeMode.COMPACT_BAR else RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT
+
+    else -> RenderedNavChromeMode.COMPACT_BAR
+}
+
+/**
  * Selects the active visible [NavDestination] list rendered by the current shell chrome so
  * `MoreScreen` can dynamically surface displaced or hidden primary tabs for recovery.
  */
 fun resolveVisibleNavDestinations(
     navLayout: NavigationLayoutProjection,
-    useWideRail: Boolean,
-    effectiveNavChrome: NavChrome,
-): List<NavDestination> = when {
-    useWideRail -> navLayout.wideItems
-    effectiveNavChrome == NavChrome.TOP_PIVOT || effectiveNavChrome == NavChrome.PSP_XMB -> navLayout.pivotItems
-    else -> navLayout.compactItems
+    chromeMode: RenderedNavChromeMode,
+): List<NavDestination> = when (chromeMode) {
+    RenderedNavChromeMode.START_RAIL -> navLayout.wideItems
+    RenderedNavChromeMode.COMPACT_BAR -> navLayout.compactItems
+    RenderedNavChromeMode.PIVOT_ONLY -> navLayout.pivotItems
+    RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT -> (navLayout.pivotItems + navLayout.compactItems).distinct()
 }
 
 private fun enforceRequiredDestinations(
