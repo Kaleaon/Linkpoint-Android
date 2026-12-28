@@ -6823,6 +6823,203 @@ class StudioPlanRezzerTest {
         assertTrue(afterPhase2Manifest.promotedMaterials.containsKey(localMatId.toString()))
     }
 
+    @Test
+    fun unreferencedPbrMaterialsAreExcludedFromPlanQuotesAndUploads() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val coordinator = StudioPlanRezCoordinator(session = session)
+        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 1, 2, 3, 4)
+
+        val (localOrphanEntry, _) = session.localTextures.register(
+            displayName = "OrphanLocalTex",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = ByteArray(16 * 16 * 4) { 0xff.toByte() },
+            hasAlpha = false,
+            pngBytes = pngBytes,
+        )
+        val localOrphanTexId = localOrphanEntry.id
+        val bundledOrphanTexId = UUID.fromString("eeeeeeee-1001-4000-8000-000000000001")
+        val bundledOrphanSpecTexId = UUID.fromString("eeeeeeee-1002-4000-8000-000000000002")
+        val orphanMatId = UUID.fromString("eeeeeeee-0001-4000-8000-000000000001")
+        val orphanMat = GltfMaterial(
+            textures = mapOf(
+                TextureSlot.BASE_COLOR to localOrphanTexId,
+                TextureSlot.NORMAL to bundledOrphanTexId,
+            ),
+            specularTextureId = bundledOrphanSpecTexId,
+        )
+
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-orphan-pbr-only", projectName = "Orphan PBR Only"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "PlainPrim",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                ),
+            ),
+            pbrMaterials = mapOf(orphanMatId to orphanMat),
+            assets = mapOf(
+                bundledOrphanTexId to PfsBundledAsset(bundledOrphanTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                bundledOrphanSpecTexId to PfsBundledAsset(bundledOrphanSpecTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+            ),
+        )
+
+        val plan = project.planAssetUploads()
+        assertTrue("Expected empty textureIds, got ${plan.textureIds}", plan.textureIds.isEmpty())
+        assertTrue("Expected empty materialIds, got ${plan.materialIds}", plan.materialIds.isEmpty())
+        assertTrue(
+            "Expected empty resolvedPbrMaterials, got ${plan.resolvedPbrMaterials}",
+            plan.resolvedPbrMaterials.isEmpty(),
+        )
+        assertTrue(project.referencedUploadableTextureIds().isEmpty())
+        assertTrue(project.referencedUploadableMaterialIds().isEmpty())
+        assertEquals(mapOf(orphanMatId to orphanMat), project.pbrMaterials)
+
+        val quote = coordinator.quoteAssetUploads(project)
+        assertTrue(quote.quotesByLocalId.isEmpty())
+        assertTrue(quote.materialQuotesByLocalId.isEmpty())
+        assertEquals(0, quote.totalUploadPrice)
+
+        val outcome = coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = true)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertEquals(0, completed.uploadedTexturesCount)
+        assertEquals(0, completed.uploadedMaterialsCount)
+        assertFalse(session.callLog.any { it.startsWith("upload:") || it.startsWith("uploadMat:") })
+    }
+
+    @Test
+    fun orphanedPbrMaterialExcludesUnusedTexturesWhileKeepingSharedAndLiveMaterialTextures() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val uploadedTextures = Collections.synchronizedList(ArrayList<String>())
+        val uploadedMaterials = Collections.synchronizedList(ArrayList<String>())
+        session.onUploadTexture = { name, _ -> val _ = uploadedTextures.add(name) }
+        session.onUploadMaterial = { name, _ -> val _ = uploadedMaterials.add(name) }
+        val coordinator = StudioPlanRezCoordinator(session = session)
+        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 1, 2, 3, 4)
+
+        val (sharedFaceEntry, _) = session.localTextures.register(
+            displayName = "SharedFaceTex",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = ByteArray(16 * 16 * 4) { 0xff.toByte() },
+            hasAlpha = false,
+            pngBytes = pngBytes,
+        )
+        val sharedFaceTexId = sharedFaceEntry.id
+        val orphanOnlyTexId = UUID.fromString("f0000001-1001-4000-8000-000000000001")
+        val livePbrTexId = UUID.fromString("f0000002-1002-4000-8000-000000000002")
+        val liveAssetOnlyTexId = UUID.fromString("f0000003-1003-4000-8000-000000000003")
+        val spotlightTexId = UUID.fromString("f0000004-1004-4000-8000-000000000004")
+        val legacyNormTexId = UUID.fromString("f0000005-1005-4000-8000-000000000005")
+
+        val orphanMatId = UUID.fromString("e0000001-0001-4000-8000-000000000001")
+        val liveMatId = UUID.fromString("e0000002-0002-4000-8000-000000000002")
+        val liveAssetOnlyMatId = UUID.fromString("e0000003-0003-4000-8000-000000000003")
+
+        val orphanMat = GltfMaterial(
+            textures = mapOf(
+                TextureSlot.BASE_COLOR to sharedFaceTexId,
+                TextureSlot.NORMAL to orphanOnlyTexId,
+            ),
+        )
+        val liveMat = GltfMaterial(
+            textures = mapOf(TextureSlot.BASE_COLOR to livePbrTexId),
+            transmissionFactor = 0.4f,
+            transmissionTextureId = livePbrTexId,
+        )
+        val liveAssetOnlyMat = GltfMaterial(
+            thicknessFactor = 0.25f,
+            thicknessTextureId = liveAssetOnlyTexId,
+        )
+
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-shared-and-orphan-pbr", projectName = "Shared + Orphan PBR"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "ActivePrim",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    textures = TextureEntry(
+                        default = FaceAppearance(sharedFaceTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                    lightImage = LightImageParams(
+                        texture = spotlightTexId,
+                        fov = 1f,
+                        focus = 0f,
+                        ambiance = 0f,
+                    ),
+                    materialIds = listOf(liveMatId, liveAssetOnlyMatId),
+                    faceLegacyMaterials = mapOf(
+                        0 to LegacyMaterial(normMap = legacyNormTexId),
+                    ),
+                ),
+            ),
+            pbrMaterials = mapOf(
+                orphanMatId to orphanMat,
+                liveMatId to liveMat,
+            ),
+            assets = mapOf(
+                orphanOnlyTexId to PfsBundledAsset(orphanOnlyTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                livePbrTexId to PfsBundledAsset(livePbrTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                liveAssetOnlyTexId to PfsBundledAsset(liveAssetOnlyTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                spotlightTexId to PfsBundledAsset(spotlightTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                legacyNormTexId to PfsBundledAsset(legacyNormTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                liveAssetOnlyMatId to PfsBundledAsset(
+                    id = liveAssetOnlyMatId,
+                    extension = "gltf",
+                    bytes = liveAssetOnlyMat.toGltfJson().toByteArray(Charsets.UTF_8),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+            ),
+        )
+
+        val plan = project.planAssetUploads()
+        assertEquals(
+            listOf(sharedFaceTexId, spotlightTexId, legacyNormTexId, livePbrTexId, liveAssetOnlyTexId),
+            plan.textureIds,
+        )
+        assertEquals(listOf(liveMatId, liveAssetOnlyMatId), plan.materialIds)
+        assertEquals(setOf(liveMatId, liveAssetOnlyMatId), plan.resolvedPbrMaterials.keys)
+        assertFalse(orphanMatId in plan.resolvedPbrMaterials)
+        assertFalse(orphanOnlyTexId in plan.textureIds)
+        assertEquals(plan.textureIds, project.referencedUploadableTextureIds())
+
+        val noPbrPlan = project.planAssetUploads(includePbrMaterials = false)
+        assertEquals(listOf(sharedFaceTexId, spotlightTexId, legacyNormTexId), noPbrPlan.textureIds)
+        assertTrue(noPbrPlan.materialIds.isEmpty())
+        assertTrue(noPbrPlan.resolvedPbrMaterials.isEmpty())
+
+        val quote = coordinator.quoteAssetUploads(project)
+        assertEquals(
+            setOf(sharedFaceTexId, spotlightTexId, legacyNormTexId, livePbrTexId, liveAssetOnlyTexId),
+            quote.quotesByLocalId.keys,
+        )
+        assertEquals(setOf(liveMatId, liveAssetOnlyMatId), quote.materialQuotesByLocalId.keys)
+        assertEquals(70, quote.totalUploadPrice)
+
+        val outcome = coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = true)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertEquals(5, completed.uploadedTexturesCount)
+        assertEquals(2, completed.uploadedMaterialsCount)
+        assertFalse(uploadedTextures.any { it.contains(orphanOnlyTexId.toString().take(8)) })
+        assertFalse(uploadedMaterials.any { it.contains(orphanMatId.toString().take(8)) })
+        assertTrue(orphanMatId in project.pbrMaterials)
+    }
+
     private fun assertVec3Equals(expected: Vec3, actual: Vec3, eps: Float) {
         assertEquals("x mismatch: expected=$expected actual=$actual", expected.x, actual.x, eps)
         assertEquals("y mismatch: expected=$expected actual=$actual", expected.y, actual.y, eps)
