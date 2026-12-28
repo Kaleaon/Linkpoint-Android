@@ -12,13 +12,16 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * One-shot cross-screen request to switch to Inventory, resolve [itemId] to its original item
- * (following links), open its parent folder, scroll to it, and briefly highlight it.
+ * One-shot cross-screen request to switch to Inventory, resolve [itemId] (optionally as a direct
+ * folder via [isFolder], or as a direct item without following links when [followLinks] is false),
+ * open its parent folder, scroll to it, and briefly highlight it.
  */
 data class PendingInventoryRevealRequest(
     val requestId: Long,
     val itemId: UUID,
     val fallbackName: String? = null,
+    val isFolder: Boolean = false,
+    val followLinks: Boolean = true,
 )
 
 /**
