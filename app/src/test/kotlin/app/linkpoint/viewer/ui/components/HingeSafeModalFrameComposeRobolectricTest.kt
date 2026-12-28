@@ -350,12 +350,12 @@ class HingeSafeModalFrameComposeRobolectricTest {
             DevicePostureKind.TABLETOP,
         )
 
-        // TABLETOP + CONTENT_READER
+        // TABLETOP + CONTENT_READER (440dp lower safe pane < 480dp -> falls back to BOTTOM_SHEET)
         composeRule.runOnUiThread { archetype = AdaptiveSheetArchetype.CONTENT_READER }
         composeRule.waitForIdle()
         assertDisjointFromHinge(
             "ThemedBottomSheet CONTENT_READER TABLETOP",
-            composeRule.onNodeWithTag("adaptive_trailing_side_sheet").getUnclippedBoundsInRoot(),
+            composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot(),
             density,
             tabletopHinge,
             DevicePostureKind.TABLETOP,
