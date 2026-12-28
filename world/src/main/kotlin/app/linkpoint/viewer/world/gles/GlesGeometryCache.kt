@@ -27,7 +27,7 @@ class GlesMeshBuffer(
     var boundsCenter: Vec3,
     var boundsHalfExtents: Vec3,
     val vao: Int = 0,
-    internal val wireframeTriangleIndices: IntArray? = null,
+    internal var wireframeTriangleIndices: IntArray? = null,
 ) {
     internal var wireframeIbo: Int = 0
         private set
@@ -67,8 +67,9 @@ class GlesMeshBuffer(
         return true
     }
 
-    /** Releases lazily-allocated wireframe IBO/VAO when wireframe mode turns off or memory is trimmed. */
+    /** Releases lazily-allocated wireframe IBO/VAO and retained CPU triangle indices when wireframe mode turns off or memory is trimmed. */
     fun destroyWireframeBuffers() {
+        wireframeTriangleIndices = null
         if (wireframeVao != 0) {
             GLES30.glDeleteVertexArrays(1, intArrayOf(wireframeVao), 0)
             wireframeVao = 0
@@ -319,6 +320,7 @@ object GlesGeometryBuilder {
         packed: PackedGlesMeshFace,
         dynamicUsage: Boolean = false,
         isEs3: Boolean = packed.useUintIndices,
+        retainWireframeIndices: Boolean = false,
     ): GlesMeshBuffer? {
         val usage = if (dynamicUsage) GLES20.GL_DYNAMIC_DRAW else GLES20.GL_STATIC_DRAW
         val vbo = createBuffer(
@@ -348,7 +350,12 @@ object GlesGeometryBuilder {
             boundsCenter = packed.boundsCenter,
             boundsHalfExtents = packed.boundsHalfExtents,
             vao = vao,
-            wireframeTriangleIndices = extractIndices(packed.indexBuffer, packed.indexCount, packed.useUintIndices),
+            wireframeTriangleIndices = resolveRetainedWireframeIndices(
+                retainWireframeIndices = retainWireframeIndices,
+                indexBuffer = packed.indexBuffer,
+                indexCount = packed.indexCount,
+                useUintIndices = packed.useUintIndices,
+            ),
         )
     }
 
@@ -358,10 +365,18 @@ object GlesGeometryBuilder {
         isEs3: Boolean = true,
         scratchPool: NativeBufferPool? = null,
         supportsUintIndices: Boolean = isEs3,
+        retainWireframeIndices: Boolean = false,
     ): GlesMeshBuffer? {
         if (scratchPool == null) {
             return packStatic(face, isEs3 = isEs3, supportsUintIndices = supportsUintIndices)
-                ?.let { uploadPacked(it, dynamicUsage = dynamicUsage, isEs3 = isEs3) }
+                ?.let {
+                    uploadPacked(
+                        it,
+                        dynamicUsage = dynamicUsage,
+                        isEs3 = isEs3,
+                        retainWireframeIndices = retainWireframeIndices,
+                    )
+                }
         }
         val n = face.vertexCount
         if (n <= 0 || face.indices.size < 3) return null
@@ -394,7 +409,7 @@ object GlesGeometryBuilder {
                 boundsCenter = center,
                 boundsHalfExtents = half,
                 vao = vao,
-                wireframeTriangleIndices = face.indices,
+                wireframeTriangleIndices = resolveRetainedWireframeIndices(retainWireframeIndices, face.indices),
             )
         } finally {
             scratchPool.release(idxBuf)
@@ -408,6 +423,7 @@ object GlesGeometryBuilder {
         isEs3: Boolean = true,
         scratchPool: NativeBufferPool? = null,
         supportsUintIndices: Boolean = isEs3,
+        retainWireframeIndices: Boolean = false,
     ): List<GlesMeshBuffer> = prepareFacesForUpload(face, supportsUintIndices).mapNotNull { subFace ->
         uploadStatic(
             subFace,
@@ -415,6 +431,7 @@ object GlesGeometryBuilder {
             isEs3 = isEs3,
             scratchPool = scratchPool,
             supportsUintIndices = supportsUintIndices,
+            retainWireframeIndices = retainWireframeIndices,
         )
     }
 
@@ -425,10 +442,18 @@ object GlesGeometryBuilder {
         isEs3: Boolean = true,
         scratchPool: NativeBufferPool? = null,
         supportsUintIndices: Boolean = isEs3,
+        retainWireframeIndices: Boolean = false,
     ): GlesMeshBuffer? {
         if (scratchPool == null) {
             return packRigged(face, maxBoneIndex, isEs3 = isEs3, supportsUintIndices = supportsUintIndices)
-                ?.let { uploadPacked(it, dynamicUsage = dynamicUsage, isEs3 = isEs3) }
+                ?.let {
+                    uploadPacked(
+                        it,
+                        dynamicUsage = dynamicUsage,
+                        isEs3 = isEs3,
+                        retainWireframeIndices = retainWireframeIndices,
+                    )
+                }
         }
         val n = face.vertexCount
         if (n <= 0 || face.indices.size < 3) return null
@@ -461,7 +486,7 @@ object GlesGeometryBuilder {
                 boundsCenter = center,
                 boundsHalfExtents = half,
                 vao = vao,
-                wireframeTriangleIndices = face.indices,
+                wireframeTriangleIndices = resolveRetainedWireframeIndices(retainWireframeIndices, face.indices),
             )
         } finally {
             scratchPool.release(idxBuf)
@@ -476,6 +501,7 @@ object GlesGeometryBuilder {
         isEs3: Boolean = true,
         scratchPool: NativeBufferPool? = null,
         supportsUintIndices: Boolean = isEs3,
+        retainWireframeIndices: Boolean = false,
     ): List<GlesMeshBuffer> = prepareFacesForUpload(face, supportsUintIndices).mapNotNull { subFace ->
         uploadRigged(
             subFace,
@@ -484,6 +510,7 @@ object GlesGeometryBuilder {
             isEs3 = isEs3,
             scratchPool = scratchPool,
             supportsUintIndices = supportsUintIndices,
+            retainWireframeIndices = retainWireframeIndices,
         )
     }
 
@@ -659,6 +686,22 @@ object GlesGeometryBuilder {
     internal fun createElementBuffer(data: ByteBuffer): Int = createBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, data, GLES20.GL_STATIC_DRAW)
 
     internal fun createWireframeVao(vbo: Int, ibo: Int, isRigged: Boolean): Int = createVao(vbo, ibo, isRigged)
+
+    internal fun resolveRetainedWireframeIndices(
+        retainWireframeIndices: Boolean,
+        indexBuffer: ByteBuffer,
+        indexCount: Int,
+        useUintIndices: Boolean,
+    ): IntArray? = if (retainWireframeIndices) {
+        extractIndices(indexBuffer, indexCount, useUintIndices)
+    } else {
+        null
+    }
+
+    internal fun resolveRetainedWireframeIndices(
+        retainWireframeIndices: Boolean,
+        indices: IntArray,
+    ): IntArray? = if (retainWireframeIndices) indices else null
 
     private fun extractIndices(indexBuffer: ByteBuffer, indexCount: Int, useUintIndices: Boolean): IntArray {
         if (indexCount <= 0) return IntArray(0)

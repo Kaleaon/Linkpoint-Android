@@ -36,7 +36,12 @@ data class PendingInboundTextShare(
     val subject: String? = null,
     val sourceAppLabel: String? = null,
     val directShareTarget: DirectShareTarget? = null,
-)
+    val gridScope: String? = null,
+) {
+    /** True when this share is bound to a specific grid session or Direct Share target. */
+    val isSessionScoped: Boolean
+        get() = directShareTarget != null || !gridScope.isNullOrBlank()
+}
 
 /** Queued inbound share or upload shortcut waiting for `AssetUploadScreen` to consume. */
 sealed class PendingInboundUpload {
@@ -197,12 +202,16 @@ object InboundShareParser {
         return when {
             clean.startsWith(DIRECT_SHARE_IM_PREFIX) -> {
                 val rawUuid = clean.removePrefix(DIRECT_SHARE_IM_PREFIX)
-                runCatching { UUID.fromString(rawUuid) }.getOrNull()?.let { DirectShareTarget.PrivateIm(it) }
+                runCatching { UUID.fromString(rawUuid) }.getOrNull()
+                    ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+                    ?.let { DirectShareTarget.PrivateIm(it) }
             }
 
             clean.startsWith(DIRECT_SHARE_GROUP_PREFIX) -> {
                 val rawUuid = clean.removePrefix(DIRECT_SHARE_GROUP_PREFIX)
-                runCatching { UUID.fromString(rawUuid) }.getOrNull()?.let { DirectShareTarget.GroupChat(it) }
+                runCatching { UUID.fromString(rawUuid) }.getOrNull()
+                    ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+                    ?.let { DirectShareTarget.GroupChat(it) }
             }
 
             else -> null

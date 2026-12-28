@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,16 +38,23 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.LcarsChromeTokens
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import kotlin.math.ceil
 
 /**
@@ -276,8 +288,78 @@ fun LcarsSweepBar(
 }
 
 /**
+ * Non-spoken semantics metadata key recording the rendered text of decorative LCARS chrome
+ * (such as `"LCARS-47"`, `"47-OK"`, `"LCARS"`, or `"SYS"`) after clearing TalkBack semantics.
+ */
+val LcarsDecorativeLabelKey: SemanticsPropertyKey<String> =
+    SemanticsPropertyKey("LcarsDecorativeLabel")
+
+/**
+ * Non-spoken semantics metadata key recording the latest [TextLayoutResult] of decorative LCARS
+ * chrome text so overflow tests can inspect layout metrics without exposing spoken text to TalkBack.
+ */
+val LcarsDecorativeTextLayoutKey: SemanticsPropertyKey<TextLayoutResult> =
+    SemanticsPropertyKey("LcarsDecorativeTextLayout")
+
+/**
+ * Renders purely decorative LCARS chrome text (such as `"LCARS-47"`, `"47-OK"`, `"LCARS"`,
+ * `"SYS"`, or numeric rail codes) excluded from TalkBack semantics via
+ * [Modifier.clearAndSetSemantics], while optionally preserving [testTagValue] and non-spoken
+ * test metadata ([LcarsDecorativeLabelKey] / [LcarsDecorativeTextLayoutKey]) for UI assertions.
+ */
+@Composable
+fun LcarsDecorativeText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.labelSmall,
+    fontWeight: FontWeight? = null,
+    letterSpacing: TextUnit = TextUnit.Unspecified,
+    color: Color = Color.Unspecified,
+    maxLines: Int = 1,
+    softWrap: Boolean = true,
+    overflow: TextOverflow = TextOverflow.Ellipsis,
+    testTagValue: String? = null,
+    recordDecorativeLabel: Boolean = false,
+    recordTextLayout: Boolean = false,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
+) {
+    var lastTextLayout by remember(recordTextLayout) { mutableStateOf<TextLayoutResult?>(null) }
+    Text(
+        text = text,
+        style = style,
+        fontWeight = fontWeight,
+        letterSpacing = letterSpacing,
+        color = color,
+        maxLines = maxLines,
+        softWrap = softWrap,
+        overflow = overflow,
+        onTextLayout = { result ->
+            if (recordTextLayout && lastTextLayout != result) {
+                lastTextLayout = result
+            }
+            onTextLayout?.invoke(result)
+        },
+        modifier = modifier.clearAndSetSemantics {
+            if (testTagValue != null) {
+                testTag = testTagValue
+            }
+            if (recordDecorativeLabel) {
+                this[LcarsDecorativeLabelKey] = text
+            }
+            if (recordTextLayout) {
+                lastTextLayout?.let { this[LcarsDecorativeTextLayoutKey] = it }
+            }
+        },
+    )
+}
+
+/**
  * Tokenized LCARS header code badge (for example the compact world-mode `"47"` badge)
  * using [LcarsChromeTokens.worldBadgeShape] and density-scaled padding tokens.
+ *
+ * Semantics are cleared by default so TalkBack skips decorative LCARS codes, while caller
+ * [modifier] test tags are preserved and non-spoken metadata is recorded under
+ * [LcarsDecorativeLabelKey] and [LcarsDecorativeTextLayoutKey].
  */
 @Composable
 fun LcarsCodeBadge(
@@ -286,9 +368,15 @@ fun LcarsCodeBadge(
     containerColor: Color = MaterialTheme.colorScheme.primary,
     contentColor: Color = MaterialTheme.colorScheme.onPrimary,
     tokens: LcarsChromeTokens = LocalLinkpointLook.current.lcars,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
+    var lastTextLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
     Box(
         modifier = modifier
+            .clearAndSetSemantics {
+                this[LcarsDecorativeLabelKey] = label
+                lastTextLayout?.let { this[LcarsDecorativeTextLayoutKey] = it }
+            }
             .clip(tokens.worldBadgeShape)
             .background(containerColor)
             .padding(
@@ -297,7 +385,7 @@ fun LcarsCodeBadge(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
+        LcarsDecorativeText(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
@@ -305,6 +393,12 @@ fun LcarsCodeBadge(
             color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            onTextLayout = { result ->
+                if (lastTextLayout != result) {
+                    lastTextLayout = result
+                }
+                onTextLayout?.invoke(result)
+            },
         )
     }
 }
@@ -349,7 +443,7 @@ internal fun rememberLcarsWorldBadgeReservedWidth(
     val textMeasurer = rememberTextMeasurer()
     val badgeTextStyle = MaterialTheme.typography.labelSmall.copy(
         fontWeight = FontWeight.Bold,
-        letterSpacing = 0.8.sp,
+        letterSpacing = tokens.labelLetterSpacing,
     )
     val measuredLabelWidthDp = if (label.isNotBlank()) {
         val measuredPx = textMeasurer.measure(
@@ -381,6 +475,85 @@ internal fun resolveLcarsElbowOverhang(
 
 internal const val LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP = 6
 internal const val LCARS_ELBOW_MAX_SPINE_WIDTH_FRACTION = 0.32f
+internal const val LCARS_ELBOW_LABEL_MAX_FONT_SCALE = 1.35f
+internal const val LCARS_ELBOW_LABEL_MIN_EFFECTIVE_FONT_SIZE_SP = 9f
+
+/**
+ * Pure helper resolving the [LcarsElbowHeader] decorative spine label [TextStyle] for the current
+ * [fontScale]. Keeps tracking constant in dp by dividing [baseLetterSpacing] by the clamped
+ * [fontScale] and caps effective glyph scaling at [maxFontScale] so the spine does not crowd
+ * adjacent header content at large accessibility font scales.
+ */
+internal fun resolveLcarsElbowLabelStyle(
+    baseStyle: TextStyle,
+    baseLetterSpacing: TextUnit,
+    fontScale: Float,
+    maxFontScale: Float = LCARS_ELBOW_LABEL_MAX_FONT_SCALE,
+): TextStyle {
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val safeMaxFontScale = if (maxFontScale.isFinite()) maxFontScale.coerceAtLeast(1f) else 1f
+    val glyphScaleFactor = if (safeFontScale > safeMaxFontScale) {
+        safeMaxFontScale / safeFontScale
+    } else {
+        1f
+    }
+    val adjustedFontSize = if (baseStyle.fontSize.isSp && glyphScaleFactor < 1f) {
+        baseStyle.fontSize * glyphScaleFactor
+    } else {
+        baseStyle.fontSize
+    }
+    val adjustedLineHeight = if (baseStyle.lineHeight.isSp && glyphScaleFactor < 1f) {
+        baseStyle.lineHeight * glyphScaleFactor
+    } else {
+        baseStyle.lineHeight
+    }
+    val adjustedLetterSpacing = if (baseLetterSpacing.isSp && safeFontScale > 1f) {
+        baseLetterSpacing * (1f / safeFontScale)
+    } else {
+        baseLetterSpacing
+    }
+    return baseStyle.copy(
+        fontWeight = FontWeight.Bold,
+        fontSize = adjustedFontSize,
+        lineHeight = adjustedLineHeight,
+        letterSpacing = adjustedLetterSpacing,
+    )
+}
+
+/**
+ * Pure helper shrinking [style] proportionally when [measuredWidth] exceeds [availableWidth],
+ * stopping at a legible effective font-size floor ([minEffectiveFontSizeSp] divided by the
+ * clamped [fontScale]) so abnormally long custom labels fall back cleanly to ellipsis.
+ */
+internal fun fitLcarsElbowLabelStyle(
+    style: TextStyle,
+    measuredWidth: Dp,
+    availableWidth: Dp,
+    fontScale: Float,
+    minEffectiveFontSizeSp: Float = LCARS_ELBOW_LABEL_MIN_EFFECTIVE_FONT_SIZE_SP,
+): TextStyle {
+    if (!style.fontSize.isSp || measuredWidth <= availableWidth || measuredWidth <= 0.dp || availableWidth <= 0.dp) {
+        return style
+    }
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val safeMinEffective = if (minEffectiveFontSizeSp.isFinite()) minEffectiveFontSizeSp.coerceAtLeast(1f) else 1f
+    val minFontSizeSp = safeMinEffective / safeFontScale
+    val currentFontSizeSp = style.fontSize.value
+    if (currentFontSizeSp <= minFontSizeSp) {
+        return style
+    }
+    val rawRatio = (availableWidth.value / measuredWidth.value).coerceIn(0f, 1f)
+    val targetFontSizeSp = (currentFontSizeSp * rawRatio).coerceIn(minFontSizeSp, currentFontSizeSp)
+    val appliedScale = targetFontSizeSp / currentFontSizeSp
+    if (appliedScale >= 1f) {
+        return style
+    }
+    return style.copy(
+        fontSize = style.fontSize * appliedScale,
+        lineHeight = if (style.lineHeight.isSp) style.lineHeight * appliedScale else style.lineHeight,
+        letterSpacing = if (style.letterSpacing.isSp) style.letterSpacing * appliedScale else style.letterSpacing,
+    )
+}
 
 /**
  * Pure helper resolving effective [LcarsElbowHeader] vertical spine width so a non-blank
@@ -436,19 +609,23 @@ fun LcarsElbowHeader(
     endCapShape: Shape = LocalLinkpointLook.current.navIndicatorShape,
     showSweepBar: Boolean = true,
     showLeadingElbow: Boolean = true,
+    elbowLabelTestTag: String? = null,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
     headerContent: (@Composable () -> Unit)? = null,
 ) {
     val density = LocalDensity.current
-    val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-    val elbowLabelStyle = MaterialTheme.typography.labelSmall.copy(
-        fontWeight = FontWeight.Bold,
-        letterSpacing = LocalLinkpointLook.current.lcars.labelLetterSpacing,
+    val effectiveFontScale = currentEffectiveFontScale()
+    val fallbackContainerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val boundedLabelStyle = resolveLcarsElbowLabelStyle(
+        baseStyle = MaterialTheme.typography.labelSmall,
+        baseLetterSpacing = LocalLinkpointLook.current.lcars.labelLetterSpacing,
+        fontScale = effectiveFontScale,
     )
     val textMeasurer = rememberTextMeasurer()
     val measuredLabelWidthDp = if (!elbowLabel.isNullOrBlank()) {
         val measuredPx = textMeasurer.measure(
             text = elbowLabel,
-            style = elbowLabelStyle,
+            style = boundedLabelStyle,
             maxLines = 1,
             softWrap = false,
         ).size.width
@@ -456,82 +633,121 @@ fun LcarsElbowHeader(
     } else {
         0.dp
     }
-    val effectiveSpineWidth = resolveLcarsElbowSpineWidth(
-        baseSpineWidth = spineWidth,
-        elbowLabel = elbowLabel,
-        measuredLabelWidth = measuredLabelWidthDp,
-        maxContainerWidth = containerWidthDp,
-    )
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = minHeight)
-            .height(IntrinsicSize.Min),
-        verticalAlignment = if (showSweepBar) Alignment.Top else Alignment.CenterVertically,
-    ) {
-        if (showLeadingElbow) {
-            val effectiveOverhang = resolveLcarsElbowOverhang(
-                showSweepBar = showSweepBar,
-                elbowOverhang = elbowOverhang,
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val containerWidthDp = if (constraints.hasBoundedWidth) maxWidth else fallbackContainerWidthDp
+        val effectiveSpineWidth = resolveLcarsElbowSpineWidth(
+            baseSpineWidth = spineWidth,
+            elbowLabel = elbowLabel,
+            measuredLabelWidth = measuredLabelWidthDp,
+            maxContainerWidth = containerWidthDp,
+        )
+        val elbowLabelStyle = if (!elbowLabel.isNullOrBlank()) {
+            val availableLabelWidthDp = (effectiveSpineWidth - (LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP * 2).dp)
+                .coerceAtLeast(0.dp)
+            val fitted = fitLcarsElbowLabelStyle(
+                style = boundedLabelStyle,
+                measuredWidth = measuredLabelWidthDp,
+                availableWidth = availableLabelWidthDp,
+                fontScale = effectiveFontScale,
             )
-            val effectiveInnerRadius = if (showSweepBar) innerRadius else 0.dp
-            Box(
-                modifier = Modifier
-                    .width(effectiveSpineWidth + effectiveOverhang)
-                    .fillMaxHeight(),
-            ) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val elbowPath = buildLcarsElbowPath(
-                        widthPx = size.width,
-                        heightPx = size.height,
-                        spineWidthPx = effectiveSpineWidth.toPx(),
-                        barHeightPx = barHeight.toPx(),
-                        outerRadiusPx = outerRadius.toPx(),
-                        innerRadiusPx = effectiveInnerRadius.toPx(),
-                        mirrorHorizontal = layoutDirection == LayoutDirection.Rtl,
+            if (fitted != boundedLabelStyle && availableLabelWidthDp > 0.dp) {
+                val remeasuredPx = textMeasurer.measure(
+                    text = elbowLabel,
+                    style = fitted,
+                    maxLines = 1,
+                    softWrap = false,
+                ).size.width
+                val remeasuredWidthDp = ceil(remeasuredPx / density.density).dp + 2.dp
+                if (remeasuredWidthDp > availableLabelWidthDp) {
+                    fitLcarsElbowLabelStyle(
+                        style = fitted,
+                        measuredWidth = remeasuredWidthDp,
+                        availableWidth = availableLabelWidthDp,
+                        fontScale = effectiveFontScale,
                     )
-                    drawPath(elbowPath, color = elbowColor)
+                } else {
+                    fitted
                 }
-                if (!elbowLabel.isNullOrEmpty()) {
-                    Text(
-                        text = elbowLabel,
-                        style = elbowLabelStyle,
-                        color = elbowLabelColor,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .width(effectiveSpineWidth)
-                            .padding(
-                                horizontal = LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP.dp,
-                                vertical = 4.dp,
-                            ),
-                    )
-                }
+            } else {
+                fitted
             }
-            Spacer(Modifier.width(gap))
+        } else {
+            boundedLabelStyle
         }
-        Column(
+        Row(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-            verticalArrangement = if (showSweepBar) Arrangement.SpaceBetween else Arrangement.Center,
+                .fillMaxWidth()
+                .heightIn(min = minHeight)
+                .height(IntrinsicSize.Min),
+            verticalAlignment = if (showSweepBar) Alignment.Top else Alignment.CenterVertically,
         ) {
-            if (showSweepBar) {
-                LcarsSweepBar(
-                    height = barHeight,
-                    gap = gap,
-                    primaryColor = sweepPrimaryColor,
-                    secondaryColor = sweepSecondaryColor,
-                    tertiaryColor = sweepTertiaryColor,
-                    accentBlockWidth = accentBlockWidth,
-                    endCapWidth = endCapWidth,
-                    endCapShape = endCapShape,
+            if (showLeadingElbow) {
+                val effectiveOverhang = resolveLcarsElbowOverhang(
+                    showSweepBar = showSweepBar,
+                    elbowOverhang = elbowOverhang,
                 )
+                val effectiveInnerRadius = if (showSweepBar) innerRadius else 0.dp
+                Box(
+                    modifier = Modifier
+                        .width(effectiveSpineWidth + effectiveOverhang)
+                        .fillMaxHeight(),
+                ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val elbowPath = buildLcarsElbowPath(
+                            widthPx = size.width,
+                            heightPx = size.height,
+                            spineWidthPx = effectiveSpineWidth.toPx(),
+                            barHeightPx = barHeight.toPx(),
+                            outerRadiusPx = outerRadius.toPx(),
+                            innerRadiusPx = effectiveInnerRadius.toPx(),
+                            mirrorHorizontal = layoutDirection == LayoutDirection.Rtl,
+                        )
+                        drawPath(elbowPath, color = elbowColor)
+                    }
+                    if (!elbowLabel.isNullOrEmpty()) {
+                        LcarsDecorativeText(
+                            text = elbowLabel,
+                            style = elbowLabelStyle,
+                            color = elbowLabelColor,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            testTagValue = elbowLabelTestTag,
+                            recordDecorativeLabel = true,
+                            onTextLayout = onTextLayout,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .width(effectiveSpineWidth)
+                                .padding(
+                                    horizontal = LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP.dp,
+                                    vertical = LocalLinkpointDensity.current.microSpacing,
+                                ),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(gap))
             }
-            if (headerContent != null) {
-                headerContent()
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                verticalArrangement = if (showSweepBar) Arrangement.SpaceBetween else Arrangement.Center,
+            ) {
+                if (showSweepBar) {
+                    LcarsSweepBar(
+                        height = barHeight,
+                        gap = gap,
+                        primaryColor = sweepPrimaryColor,
+                        secondaryColor = sweepSecondaryColor,
+                        tertiaryColor = sweepTertiaryColor,
+                        accentBlockWidth = accentBlockWidth,
+                        endCapWidth = endCapWidth,
+                        endCapShape = endCapShape,
+                    )
+                }
+                if (headerContent != null) {
+                    headerContent()
+                }
             }
         }
     }

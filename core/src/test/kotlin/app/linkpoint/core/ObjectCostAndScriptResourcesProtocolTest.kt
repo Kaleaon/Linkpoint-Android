@@ -10,9 +10,6 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.ObjectCostData
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -252,6 +249,7 @@ class ObjectCostAndScriptResourcesProtocolTest {
         val landSummaryUrl = "http://127.0.0.1:9199/cap/ScriptResourceSummary"
         val landDetailsUrl = "http://127.0.0.1:9199/cap/ScriptResourceDetails"
         val requestedUrls = CopyOnWriteArrayList<String>()
+        var onCostResponse: () -> Unit = {}
 
         val fakeHttp = FakeHttp { url, _ ->
             requestedUrls += url
@@ -267,19 +265,22 @@ class ObjectCostAndScriptResourcesProtocolTest {
                     ).toByteArray(Charsets.UTF_8),
                 )
 
-                costCapUrl -> HttpResponse(
-                    200,
-                    Llsd.toXml(
-                        mapOf(
-                            objId.toString() to mapOf(
-                                "streaming" to 4.2,
-                                "physics" to 1.5,
-                                "simulation" to 0.5,
-                                "resource" to 4.2,
+                costCapUrl -> {
+                    onCostResponse()
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                objId.toString() to mapOf(
+                                    "streaming" to 4.2,
+                                    "physics" to 1.5,
+                                    "simulation" to 0.5,
+                                    "resource" to 4.2,
+                                ),
                             ),
-                        ),
-                    ).toByteArray(Charsets.UTF_8),
-                )
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+                }
 
                 attachCapUrl -> HttpResponse(
                     200,
@@ -353,7 +354,7 @@ class ObjectCostAndScriptResourcesProtocolTest {
         }
 
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = createTestViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, seedCap = seedCapUrl))
@@ -373,6 +374,18 @@ class ObjectCostAndScriptResourcesProtocolTest {
                 assertEquals(1.5, cost.physicsWeight, 1e-4)
                 assertEquals(0.5, cost.serverWeight, 1e-4)
                 assertEquals(cost, session.scene.get(localId)?.costData)
+
+                // A reply from an old authenticated session must not publish into the current scene.
+                val originalSessionId = session.sessionIdBacking
+                session.scene.updateObjectLocal(localId) { it.copy(costData = null) }
+                onCostResponse = { session.sessionIdBacking = UUID.randomUUID() }
+                try {
+                    assertTrue(session.requestObjectCostResult(objId) is CapabilityResourceResult.Error)
+                    assertNull(session.scene.get(localId)?.costData)
+                } finally {
+                    session.sessionIdBacking = originalSessionId
+                    onCostResponse = {}
+                }
 
                 // 2. AttachmentResources
                 val attachResult = session.requestAttachmentResources()
@@ -404,7 +417,7 @@ class ObjectCostAndScriptResourcesProtocolTest {
     @Test
     fun missingCapabilitiesReturnUnavailableGracefully() = runBlocking {
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = createTestViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, seedCap = ""))

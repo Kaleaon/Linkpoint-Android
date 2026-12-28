@@ -7,6 +7,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 
+/** Thrown when a local mesh source or decoded resident footprint exceeds the active tier budget. */
+class LocalMeshBudgetExceededException(
+    val maxBytes: Long,
+    message: String = "Local mesh exceeds resident mesh budget",
+) : IllegalArgumentException(message)
+
 /** Tier-derived entry-count and resident-byte quota limits for session-scoped local meshes. */
 data class LocalMeshBudget(
     val maxEntries: Int,
@@ -189,7 +195,10 @@ class LocalMeshRegistry(
         lastModifiedMs: Long? = null,
     ): Pair<LocalMeshEntry, List<UUID>> {
         require(decodedLods.isNotEmpty()) { "Local mesh must have at least one decoded LOD" }
-        require(sourceBytes.size.toLong() <= maxTotalBytes) { "Local mesh source exceeds resident mesh budget" }
+        val activeMaxBytes = maxTotalBytes
+        if (sourceBytes.size.toLong() > activeMaxBytes) {
+            throw LocalMeshBudgetExceededException(activeMaxBytes, "Local mesh source exceeds resident mesh budget")
+        }
         val cleanName = displayName.trim().ifBlank { sourceFileName.ifBlank { "Local Mesh" } }.take(63)
         val entry = LocalMeshEntry(
             id = nextSyntheticUuid(),
@@ -210,8 +219,10 @@ class LocalMeshRegistry(
             contentVersion = 0L,
         )
         val trimResult = synchronized(lock) {
-            // Never evict existing previews to admit a single entry that cannot possibly fit.
-            require(entry.residentBytes <= _maxTotalBytes) { "Local mesh exceeds resident mesh budget" }
+            // Never evict existing previews to admit a single entry that cannot fit.
+            if (entry.residentBytes > _maxTotalBytes) {
+                throw LocalMeshBudgetExceededException(_maxTotalBytes, "Local mesh exceeds resident mesh budget")
+            }
             entries[entry.id] = entry
             val result = evictToLimitsLocked(
                 targetMaxEntries = _maxEntries,
@@ -255,11 +266,16 @@ class LocalMeshRegistry(
     ): Pair<LocalMeshEntry, List<UUID>>? {
         if (!isLocalMeshId(localMeshId)) return null
         require(decodedLods.isNotEmpty()) { "Local mesh must have at least one decoded LOD" }
+        val activeMaxBytes = maxTotalBytes
+        if (sourceBytes != null && sourceBytes.size.toLong() > activeMaxBytes) {
+            throw LocalMeshBudgetExceededException(activeMaxBytes, "Local mesh source exceeds resident mesh budget")
+        }
         val trimResult = synchronized(lock) {
             val existing = entries[localMeshId] ?: return null
             if (expectedContentVersion != null && existing.contentVersion != expectedContentVersion) return null
-            require((sourceBytes ?: existing.sourceBytes).size.toLong() <= _maxTotalBytes) {
-                "Local mesh source exceeds resident mesh budget"
+            require(sourceFileName == null || sourceBytes != null) { "A new source identity requires source bytes" }
+            if ((sourceBytes ?: existing.sourceBytes).size.toLong() > _maxTotalBytes) {
+                throw LocalMeshBudgetExceededException(_maxTotalBytes, "Local mesh source exceeds resident mesh budget")
             }
             val updated = LocalMeshEntry(
                 id = existing.id,
@@ -274,13 +290,19 @@ class LocalMeshRegistry(
                 jointCount = jointCount,
                 unknownJointCount = unknownJointCount,
                 boundsSize = boundsSize.copyOf(),
-                sourceUri = if (sourceFileName != null) sourceUri else existing.sourceUri,
+                sourceUri = if (sourceFileName != null) {
+                    sourceUri?.takeIf(String::isNotBlank)
+                } else {
+                    sourceUri?.takeIf(String::isNotBlank) ?: existing.sourceUri
+                },
                 lastModifiedMs = if (sourceFileName != null) lastModifiedMs else lastModifiedMs ?: existing.lastModifiedMs,
                 createdAtMs = existing.createdAtMs,
                 contentVersion = existing.contentVersion + 1L,
             )
-            // Failed hot reload must retain the previous source, version, mesh and all bindings.
-            require(updated.residentBytes <= _maxTotalBytes) { "Local mesh exceeds resident mesh budget" }
+            // Recheck the active budget under the same lock before changing bindings or entries.
+            if (updated.residentBytes > _maxTotalBytes) {
+                throw LocalMeshBudgetExceededException(_maxTotalBytes, "Local mesh exceeds resident mesh budget")
+            }
             entries[localMeshId] = updated
             val result = evictToLimitsLocked(
                 targetMaxEntries = _maxEntries,
@@ -553,16 +575,20 @@ class LocalMeshRegistry(
             )
         }
 
-        /** Create a [LocalMeshRegistry] configured with [budgetForTier] for [deviceTier]. */
+        /** Create a [LocalMeshRegistry] configured with [budgetForTier] for [deviceTier], optionally clamped to [maxTotalBytesCap]. */
         fun forDeviceTier(
             deviceTier: DeviceTier,
             clockMs: () -> Long = System::currentTimeMillis,
+            maxTotalBytesCap: Long? = null,
             onEvictedObjects: (List<LocalMeshObjectRestore>) -> Unit = {},
         ): LocalMeshRegistry {
             val budget = budgetForTier(deviceTier)
+            val resolvedMaxTotalBytes = maxTotalBytesCap
+                ?.let { minOf(budget.maxTotalBytes, it) }
+                ?: budget.maxTotalBytes
             return LocalMeshRegistry(
                 maxEntries = budget.maxEntries,
-                maxTotalBytes = budget.maxTotalBytes,
+                maxTotalBytes = resolvedMaxTotalBytes,
                 clockMs = clockMs,
                 onEvictedObjects = onEvictedObjects,
             )
@@ -600,4 +626,14 @@ class LocalMeshRegistry(
             return isLocalMeshId(UUID(msb, lsb))
         }
     }
+}
+
+/** Insert or replace a client-only local object (e.g. Local Mesh placeholder) and bump [SceneStore.version]. */
+fun SceneStore.putObjectLocal(obj: SimObject) {
+    val prev = objects.put(obj.localId, obj)
+    onObjectReplaced(prev, obj)
+    recordMediaAndWaterDirty(prev, obj)
+    if (isLightRelevantReplacement(prev, obj)) lightVersion++
+    bumpStructuralVersion()
+    version++
 }

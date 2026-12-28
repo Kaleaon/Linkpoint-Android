@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -30,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
@@ -74,6 +74,9 @@ class PrivacyShieldComposeRobolectricTest {
                 )
             }
         }
+
+        val _ = composeRule.onNodeWithTag("quick_prefs_accordion_labels").performScrollTo().performClick()
+        composeRule.waitForIdle()
 
         val shieldSwitch = composeRule.onNodeWithTag("quick_prefs_privacy_shield")
         val hoverTextSwitch = composeRule.onNodeWithTag("quick_prefs_hover_text")
@@ -254,7 +257,7 @@ class PrivacyShieldComposeRobolectricTest {
         try {
             composeRule.setContent {
                 LinkpointTheme(palette = Palettes.byKey("ink")) {
-                    val privacyShield by host.privacyShieldState.collectAsState()
+                    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
                     Box(Modifier.fillMaxSize()) {
                         TopOverlayStack(
                             host = host,
