@@ -662,7 +662,7 @@ class Prefs(
         const val KEY_FRIEND_PRESENCE_TOAST = "friend_presence_toast"
         const val KEY_FRIEND_PRESENCE_LOCAL_CHAT = "friend_presence_local_chat"
         const val KEY_FRIEND_PRESENCE_SOUND = "friend_presence_sound"
-        internal const val KEY_NOTIFY_TONE_PREFIX = "notify_tone_"
+        const val KEY_NOTIFY_TONE_PREFIX = "notify_tone_"
         const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
         const val KEY_RETIRED_NOTIFICATION_CHANNELS = "retired_notification_channels"
         const val KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE = "pending_notify_channel_restore_reconcile"
