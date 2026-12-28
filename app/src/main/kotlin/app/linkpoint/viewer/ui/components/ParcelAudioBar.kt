@@ -150,15 +150,25 @@ object ParcelAudioBarLogic {
         audioState.isAnyStreamActive
 
     /**
-     * Shows the persistent parcel audio bar only when a stream is configured/active/error (see
-     * [hasConfiguredStream]), and hides it when the soft keyboard is visible on constrained
-     * viewport heights so chat composers and text fields remain visible.
+     * True when parcel music or audio media is actively playing, preparing/buffering, in an error
+     * state, or held by the metered data saver gate. Configured-but-stopped streams stay in the
+     * unified Sound sheet instead of mounting a persistent bar below the header.
+     */
+    fun hasActiveOrErrorStream(audioState: ParcelAudioState): Boolean = audioState.isAnyStreamActive ||
+        audioState.music == StreamStatus.ERROR ||
+        audioState.mediaStatus == StreamStatus.ERROR ||
+        audioState.meteredPaused
+
+    /**
+     * Shows the persistent parcel audio bar only when a stream is actively playing, loading,
+     * errored, or metered-paused (see [hasActiveOrErrorStream]), and hides it when the soft
+     * keyboard is visible on constrained viewport heights so chat composers remain visible.
      */
     fun shouldShowParcelAudioBar(
         imeVisible: Boolean,
         availableHeightDp: Dp,
         audioState: ParcelAudioState,
-    ): Boolean = hasConfiguredStream(audioState) &&
+    ): Boolean = hasActiveOrErrorStream(audioState) &&
         (!imeVisible || availableHeightDp >= IME_VISIBLE_MIN_HEIGHT)
 
     /**
@@ -339,7 +349,7 @@ fun ParcelAudioBarContent(
     onToggleMusicMute: () -> Unit,
     onVolumeChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
-    initialExpanded: Boolean = !compact,
+    initialExpanded: Boolean = false,
     packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(LocalLinkpointLayout.current.key),
     beatHapticsEnabled: Boolean = false,
     onToggleBeatHaptics: (() -> Unit)? = null,

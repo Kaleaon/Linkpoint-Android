@@ -7,6 +7,7 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.RlvaImGate
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginResult
@@ -37,6 +38,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -128,6 +131,21 @@ data class CompanionReconnectCredentials(
 ) {
     override fun toString(): String = "CompanionReconnectCredentials(grid=${grid.key}, password=<redacted>, mfaHash=<redacted>, tosAccepted=$tosAccepted)"
 }
+
+/** Canonical account scope derived from the actual bound endpoint, not a mutable grid alias. */
+internal fun companionCanonicalAccountScope(grid: Grid, residentName: String): String {
+    val gridScope = GridCacheKey.fromGrid(grid)
+    return "${gridScope}_${AccountKey.of(gridScope, residentName)}"
+}
+
+/** Metadata-only refreshes are harmless; endpoint, security policy and terms changes are not. */
+internal fun sameCompanionGridEndpoint(expected: Grid, current: Grid): Boolean = expected.key.equals(current.key, ignoreCase = true) &&
+    expected.loginUrl == current.loginUrl &&
+    expected.kind == current.kind &&
+    expected.allowCleartextCaps == current.allowCleartextCaps &&
+    expected.allowInsecureTls == current.allowInsecureTls &&
+    expected.tlsFingerprintSha256 == current.tlsFingerprintSha256 &&
+    expected.termsUrl == current.termsUrl
 
 /** Reason a companion alt stopped reconnecting and requires manual user attention. */
 enum class CompanionDisconnectReason {
@@ -312,6 +330,7 @@ class CompanionSessionManager(
     private val logoutAction: suspend (ViewerSession) -> Unit = { session ->
         session.logout()
     },
+    private val activePrimaryCanonicalAccountScope: () -> String = { "" },
 ) {
     class BoundedDeduplicationSet<T>(
         private val maxSize: Int,
@@ -343,6 +362,8 @@ class CompanionSessionManager(
         val accountScope: String,
         val profile: SavedAccountProfile,
         val gridLabel: String,
+        val boundGrid: Grid,
+        val canonicalAccountScope: String,
         val sessionScope: CoroutineScope,
         val session: ViewerSession,
         val autoReconnectController: AutoReconnectController,
@@ -408,6 +429,9 @@ class CompanionSessionManager(
         }
     }
 
+    // Serializes event delivery with attach/detach; never acquire this while holding the
+    // state lock. Listeners may query companion state without a lock inversion.
+    private val eventDeliveryLock = Any()
     private val lock = Any()
     private val companions = LinkedHashMap<String, ManagedCompanion>()
 
@@ -718,7 +742,8 @@ class CompanionSessionManager(
         tosAccepted: Boolean,
     ): CompanionStartResult {
         val accountScope = profile.normalizedIdentity()
-        if (accountScope.equals(activePrimaryAccountScope(), ignoreCase = true)) {
+        val canonicalScope = companionCanonicalAccountScope(grid, profile.residentName)
+        if (matchesPrimaryAccount(accountScope, canonicalScope)) {
             return CompanionStartResult.MatchesPrimaryAccount
         }
         val isLocalGrid = grid.key == Grid.LOCAL.key
@@ -732,8 +757,11 @@ class CompanionSessionManager(
         val maxSessions = maxCompanionSessions()
         val entry: ManagedCompanion
         synchronized(lock) {
-            if (accountScope in companions) {
-                return CompanionStartResult.AlreadyActive(accountScope)
+            val duplicate = companions.values.firstOrNull {
+                it.accountScope == accountScope || it.canonicalAccountScope == canonicalScope
+            }
+            if (duplicate != null) {
+                return CompanionStartResult.AlreadyActive(duplicate.accountScope)
             }
             if (companions.size >= maxSessions) {
                 return CompanionStartResult.LimitReached
@@ -755,6 +783,8 @@ class CompanionSessionManager(
                 accountScope = accountScope,
                 profile = profile,
                 gridLabel = grid.label,
+                boundGrid = grid,
+                canonicalAccountScope = canonicalScope,
                 sessionScope = sessionScope,
                 session = companionSession,
                 autoReconnectController = autoReconnectController,
@@ -762,21 +792,22 @@ class CompanionSessionManager(
                 gridKey = grid.key.trim().lowercase(Locale.US)
                 gridCacheKey = GridCacheKey.fromGrid(grid)
             }
-            companions[accountScope] = entry
+
+            publishSnapshot()
+            deliverIfCurrent(entry) {
+                listener.onCompanionSessionAttached(accountScope, profile.residentName, entry.session)
+                attachSessionObservers(entry)
+                entry.connectJob = launchCompanionLogin(
+                    entry = entry,
+                    grid = grid,
+                    profile = profile,
+                    password = password,
+                    mfaHash = mfaHash,
+                )
+            }
+
+            return CompanionStartResult.Started(accountScope)
         }
-
-        publishSnapshot()
-        listener.onCompanionSessionAttached(accountScope, profile.residentName, entry.session)
-        attachSessionObservers(entry)
-        entry.connectJob = launchCompanionLogin(
-            entry = entry,
-            grid = grid,
-            profile = profile,
-            password = password,
-            mfaHash = mfaHash,
-        )
-
-        return CompanionStartResult.Started(accountScope)
     }
 
     /**
@@ -792,7 +823,8 @@ class CompanionSessionManager(
         tosAccepted: Boolean,
     ): CompanionStartResult {
         val accountScope = profile.normalizedIdentity()
-        if (accountScope.equals(activePrimaryAccountScope(), ignoreCase = true)) {
+        val canonicalScope = companionCanonicalAccountScope(grid, profile.residentName)
+        if (matchesPrimaryAccount(accountScope, canonicalScope)) {
             return CompanionStartResult.MatchesPrimaryAccount
         }
         val isLocalGrid = grid.key == Grid.LOCAL.key
@@ -805,6 +837,10 @@ class CompanionSessionManager(
 
         val entry = synchronized(lock) {
             val existing = companions[accountScope] ?: return@synchronized null
+            // Do not repurpose a retained session/transport/inbox for a replacement endpoint.
+            if (!sameCompanionGridEndpoint(existing.boundGrid, grid)) {
+                return CompanionStartResult.MissingSavedPassword
+            }
             if (existing.connectionState != ConnectionState.DISCONNECTED && !existing.autoReconnectController.isActive) {
                 return CompanionStartResult.AlreadyActive(accountScope)
             }
@@ -864,33 +900,42 @@ class CompanionSessionManager(
         }
     }
 
+    private fun matchesPrimaryAccount(accountScope: String, canonicalScope: String): Boolean {
+        val primaryScope = activePrimaryAccountScope()
+        if (primaryScope.isNotEmpty() &&
+            (canonicalScope.equals(primaryScope, ignoreCase = true) || accountScope.equals(primaryScope, ignoreCase = true))
+        ) {
+            return true
+        }
+        val primaryCanonical = activePrimaryCanonicalAccountScope()
+        return primaryCanonical.isNotEmpty() &&
+            (canonicalScope.equals(primaryCanonical, ignoreCase = true) || accountScope.equals(primaryCanonical, ignoreCase = true))
+    }
+
+    private fun canAutoReconnectEntry(entry: ManagedCompanion): Boolean = autoReconnectEnabledProvider() &&
+        !matchesPrimaryAccount(entry.accountScope, entry.canonicalAccountScope) &&
+        synchronized(lock) {
+            companions[entry.accountScope] === entry && !entry.userDisconnected && entry.armedForAutoReconnect
+        }
+
     private fun scheduleCompanionAutoReconnect(entry: ManagedCompanion) {
-        if (!autoReconnectEnabledProvider()) return
-        if (entry.accountScope.equals(activePrimaryAccountScope(), ignoreCase = true)) return
+        if (!canAutoReconnectEntry(entry)) return
         val initialCreds = credentialsProvider(entry.profile) ?: return
-        if (!areCredentialsEligible(initialCreds)) return
+        if (!areCredentialsEligible(initialCreds) || !sameCompanionGridEndpoint(entry.boundGrid, initialCreds.grid)) return
         val _ = entry.autoReconnectController.start(
             shouldContinue = {
-                autoReconnectEnabledProvider() &&
-                    !entry.accountScope.equals(activePrimaryAccountScope(), ignoreCase = true) &&
-                    synchronized(lock) {
-                        companions[entry.accountScope] === entry &&
-                            !entry.userDisconnected &&
-                            entry.connectionState != ConnectionState.CONNECTED
-                    }
+                canAutoReconnectEntry(entry) &&
+                    synchronized(lock) { entry.connectionState != ConnectionState.CONNECTED }
             },
             attemptReconnect = {
-                val canProceed = synchronized(lock) {
-                    companions[entry.accountScope] === entry && !entry.userDisconnected
-                }
-                if (!canProceed) {
+                if (!canAutoReconnectEntry(entry)) {
                     return@start ReconnectAttemptResult.ABORT
                 }
                 if (entry.session.state.value == ConnectionState.CONNECTED) {
                     return@start ReconnectAttemptResult.CONNECTED
                 }
                 val creds = credentialsProvider(entry.profile)
-                if (creds == null || !areCredentialsEligible(creds)) {
+                if (creds == null || !areCredentialsEligible(creds) || !sameCompanionGridEndpoint(entry.boundGrid, creds.grid)) {
                     synchronized(lock) {
                         if (companions[entry.accountScope] === entry) {
                             entry.connectionState = ConnectionState.DISCONNECTED
@@ -909,15 +954,27 @@ class CompanionSessionManager(
                 publishSnapshot()
                 withWakeLock(COMPANION_AUTO_RECONNECT_WAKE_LOCK_REASON) {
                     try {
-                        val gridPolicy = endpointPolicyForGrid(creds.grid)
+                        currentCoroutineContext().ensureActive()
+                        val freshCreds = credentialsProvider(entry.profile)
+                        if (!canAutoReconnectEntry(entry) || freshCreds == null || !areCredentialsEligible(freshCreds) ||
+                            !sameCompanionGridEndpoint(entry.boundGrid, freshCreds.grid)
+                        ) {
+                            return@withWakeLock ReconnectAttemptResult.ABORT
+                        }
+                        val gridPolicy = endpointPolicyForGrid(entry.boundGrid)
                         val result = loginAction(
-                            creds.grid,
+                            entry.boundGrid,
                             entry.profile,
-                            creds.password,
-                            creds.mfaHash,
+                            freshCreds.password,
+                            freshCreds.mfaHash,
                             gridPolicy,
                         )
-                        connectAction(entry.session, result, creds.grid, true)
+                        currentCoroutineContext().ensureActive()
+                        val latestGrid = credentialsProvider(entry.profile)?.grid
+                        if (!canAutoReconnectEntry(entry) || latestGrid == null || !sameCompanionGridEndpoint(entry.boundGrid, latestGrid)) {
+                            return@withWakeLock ReconnectAttemptResult.ABORT
+                        }
+                        connectAction(entry.session, result, entry.boundGrid, true)
                         entry.session.completePendingBackgroundPause()
                         synchronized(lock) {
                             if (companions[entry.accountScope] === entry) {
@@ -1081,21 +1138,44 @@ class CompanionSessionManager(
         return true
     }
 
+    /** Wait for every matching canonical or legacy-identity companion session to stop before primary sign-in. */
+    suspend fun disconnectCompanionForPrimaryAccount(
+        canonicalScope: String,
+        accountScope: String? = null,
+    ) {
+        val matches = synchronized(lock) {
+            companions.values.filter {
+                it.canonicalAccountScope.equals(canonicalScope, ignoreCase = true) ||
+                    (accountScope != null && it.accountScope.equals(accountScope, ignoreCase = true))
+            }
+        }
+        for (entry in matches) {
+            disconnectCompanion(entry.accountScope)
+            // Do not dispatch primary login while a cancelled companion login is still running.
+            entry.sessionScope.coroutineContext[Job]?.join()
+        }
+    }
+
     /**
      * Cleanly logs out and detaches the companion [ViewerSession] for [accountScope] without
      * affecting the primary 3D session or any other companion session.
      */
     suspend fun disconnectCompanion(accountScope: String) {
-        val entry = synchronized(lock) {
-            companions.remove(accountScope)?.also { removed ->
-                removed.userDisconnected = true
-                removed.armedForAutoReconnect = false
-                removed.autoReconnectController.cancel()
-            }
-        } ?: return
-        updateAggregateAutoReconnectState()
-        publishSnapshot()
-        listener.onCompanionSessionDetached(accountScope)
+        // Any in-flight callback finishes before cleanup; a replacement session cannot
+        // attach until this old generation's account-scoped cleanup has completed.
+        val entry = synchronized(eventDeliveryLock) {
+            val detached = synchronized(lock) {
+                companions.remove(accountScope)?.also { removed ->
+                    removed.userDisconnected = true
+                    removed.armedForAutoReconnect = false
+                    removed.autoReconnectController.cancel()
+                }
+            } ?: return
+            updateAggregateAutoReconnectState()
+            listener.onCompanionSessionDetached(accountScope)
+            publishSnapshot()
+            detached
+        }
         entry.connectJob?.cancel()
         logoutAndCancelSession(entry)
     }
@@ -1334,13 +1414,13 @@ class CompanionSessionManager(
         }
 
         val _ = entry.sessionScope.launch {
-            var lastLiveChatId = Long.MIN_VALUE
+            var previousLiveTailId: Long? = null
             var historicalPrefixCount = 0
             var firstHistoricalId = Long.MIN_VALUE
             var lastHistoricalId = Long.MIN_VALUE
             entry.session.chat.collect { entries ->
                 if (entries.isEmpty()) {
-                    lastLiveChatId = Long.MIN_VALUE
+                    previousLiveTailId = null
                     historicalPrefixCount = 0
                     firstHistoricalId = Long.MIN_VALUE
                     lastHistoricalId = Long.MIN_VALUE
@@ -1386,12 +1466,8 @@ class CompanionSessionManager(
                     lastHistoricalId = Long.MIN_VALUE
                 }
 
-                // 2. Scan live tail entries in O(1) amortized time.
-                val tailLiveId = entries.latestLiveChatId()
-                if (tailLiveId != null && tailLiveId < lastLiveChatId) {
-                    lastLiveChatId = Long.MIN_VALUE
-                }
-                lastLiveChatId = entries.forEachNewLiveChatEntry(lastLiveChatId) { chat ->
+                // 2. Scan the append suffix by previous tail identity, not allocation order.
+                previousLiveTailId = entries.forEachLiveChatAfterTail(previousLiveTailId) { chat ->
                     if (chat.kind == ChatKind.IM || chat.kind == ChatKind.OBJECT_IM) {
                         val list = candidates ?: ArrayList<ChatEntry>(1).also { candidates = it }
                         val _ = list.add(chat)
@@ -1439,11 +1515,13 @@ class CompanionSessionManager(
                 if (mutated) {
                     publishSnapshot()
                     newlyArrived?.forEach { chat ->
-                        listener.onCompanionIncomingIm(
-                            accountScope = entry.accountScope,
-                            residentName = entry.profile.residentName,
-                            entry = chat,
-                        )
+                        deliverIfCurrent(entry) {
+                            listener.onCompanionIncomingIm(
+                                accountScope = entry.accountScope,
+                                residentName = entry.profile.residentName,
+                                entry = chat,
+                            )
+                        }
                     }
                 }
             }
@@ -1473,11 +1551,13 @@ class CompanionSessionManager(
                 if (mutated) {
                     publishSnapshot()
                     for (notice in newlyArrived) {
-                        listener.onCompanionPaymentNotice(
-                            accountScope = entry.accountScope,
-                            residentName = entry.profile.residentName,
-                            notice = notice,
-                        )
+                        deliverIfCurrent(entry) {
+                            listener.onCompanionPaymentNotice(
+                                accountScope = entry.accountScope,
+                                residentName = entry.profile.residentName,
+                                notice = notice,
+                            )
+                        }
                     }
                 }
             }
@@ -1514,12 +1594,14 @@ class CompanionSessionManager(
                 if (mutated) {
                     publishSnapshot()
                     for ((offer, ts) in newlyArrived) {
-                        listener.onCompanionInventoryOffer(
-                            accountScope = entry.accountScope,
-                            residentName = entry.profile.residentName,
-                            offer = offer,
-                            timestampMs = ts,
-                        )
+                        deliverIfCurrent(entry) {
+                            listener.onCompanionInventoryOffer(
+                                accountScope = entry.accountScope,
+                                residentName = entry.profile.residentName,
+                                offer = offer,
+                                timestampMs = ts,
+                            )
+                        }
                     }
                 }
             }
@@ -1547,14 +1629,23 @@ class CompanionSessionManager(
                 if (mutated) {
                     publishSnapshot()
                     for (notice in newlyArrived) {
-                        listener.onCompanionGroupNotice(
-                            accountScope = entry.accountScope,
-                            residentName = entry.profile.residentName,
-                            notice = notice,
-                        )
+                        deliverIfCurrent(entry) {
+                            listener.onCompanionGroupNotice(
+                                accountScope = entry.accountScope,
+                                residentName = entry.profile.residentName,
+                                notice = notice,
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+
+    private fun deliverIfCurrent(entry: ManagedCompanion, deliver: () -> Unit) {
+        synchronized(eventDeliveryLock) {
+            if (!synchronized(lock) { companions[entry.accountScope] === entry }) return
+            deliver()
         }
     }
 

@@ -165,6 +165,28 @@ class RunHelperTestsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("TIMEOUT", result.stderr)
 
+    def test_verbose_child_reports_test_names_before_timeout(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self._write_module(
+            root / "tools/ci/test_slow.py",
+            (
+                "import time, unittest\n"
+                "class Slow(unittest.TestCase):\n"
+                "    def test_waiting_guardrail(self):\n"
+                "        time.sleep(5)\n"
+            ),
+        )
+        self._write_module(
+            root / "tools/opensim/test_ok.py",
+            "import unittest\nclass Ok(unittest.TestCase):\n    def test_ok(self): self.assertTrue(True)\n",
+        )
+
+        result = self._run_cli(root, "--workers", "2", "--timeout", "1", "--verbose")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("TIMEOUT", result.stderr)
+        self.assertIn("test_waiting_guardrail", result.stderr)
+        self.assertIn("test_ok", result.stderr)
+
     def test_forwards_raw_workflow_commands_on_passing_module(self) -> None:
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self._write_module(

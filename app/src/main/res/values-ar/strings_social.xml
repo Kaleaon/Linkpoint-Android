@@ -2073,6 +2073,8 @@
     <string name="social_rlva_desc_tploc">حظر الانتقال عبر الموقع</string>
     <string name="social_rlva_desc_tplure">حظر دعوات الانتقال</string>
     <string name="social_rlva_desc_unsit">منع الوقوف</string>
+    <string name="social_rlva_desc_viewnote">حظر قراءة الملاحظات أو تعديلها</string>
+    <string name="social_rlva_desc_viewscript">حظر عرض النصوص البرمجية أو تعديلها</string>
     <string name="social_rlva_disable">تعطيل RLVa</string>
     <string name="social_rlva_emergency_clear_all">مسح طارئ لجميع القيود</string>
     <string name="social_rlva_flag_always_run_locked">الجري الدائم مقفل</string>
@@ -2090,6 +2092,8 @@
     <string name="social_rlva_flag_sprint_locked">العدو مقفل</string>
     <string name="social_rlva_flag_tp_lures_blocked">طُعم الانتقال محظور</string>
     <string name="social_rlva_flag_unsit_locked">الوقوف مقفل</string>
+    <string name="social_rlva_flag_viewnote_locked">الملاحظات مقفلة</string>
+    <string name="social_rlva_flag_viewscript_locked">النصوص البرمجية مقفلة</string>
     <string name="social_rlva_flag_vision_sphere">كرة الرؤية</string>
     <string name="social_rlva_flag_world_map_locked">خريطة العالم مقفلة</string>
     <string name="social_rlva_guard_cam_max">الكاميرا ≤ %1$s</string>
@@ -2203,6 +2207,7 @@
     <string name="social_voice_captions_model_download_low_storage">لا توجد مساحة تخزين حرة كافية لتنزيل حزمة اللغة دون اتصال.</string>
     <string name="social_voice_captions_model_download_metered">التنزيل عبر Wi-Fi فقط مفعّل على اتصال محدود.</string>
     <string name="social_voice_captions_model_download_title">يلزم تنزيل حزمة لغة دون اتصال (%1$s ← %2$s، ~%3$d MB)</string>
+    <string name="social_voice_captions_open_settings_action">فتح الإعدادات</string>
     <string name="social_voice_captions_save_action">حفظ النص</string>
     <string name="social_voice_captions_save_cd">حفظ نص الصوت</string>
     <string name="social_voice_captions_save_failed">تعذر حفظ النص</string>

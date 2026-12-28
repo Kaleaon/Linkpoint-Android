@@ -492,7 +492,7 @@ fun MovableFoldableHeaderList(
 fun MovableTwoPaneLayout(
     primaryContent: @Composable (Modifier) -> Unit,
     secondaryContent: @Composable (Modifier) -> Unit,
-    layoutKey: Any? = null,
+    layoutKey: Any,
     content: @Composable (
         primaryPane: @Composable (Modifier) -> Unit,
         secondaryPane: @Composable (Modifier) -> Unit,
@@ -544,6 +544,7 @@ fun MovableTwoPaneContainer(
     MovableTwoPaneLayout(
         primaryContent = primaryContent,
         secondaryContent = secondaryContent,
+        layoutKey = useTwoPane,
     ) { movablePrimary, movableSecondary ->
         if (useTwoPane) {
             Row(
@@ -597,6 +598,7 @@ fun MovableListDetailContainer(
     MovableTwoPaneLayout(
         primaryContent = primaryContent,
         secondaryContent = detailContent,
+        layoutKey = useTwoPane to showDetail,
     ) { movablePrimary, movableDetail ->
         Box(modifier = modifier.fillMaxSize()) {
             if (useTwoPane) {

@@ -500,18 +500,22 @@ class DesktopFloatersHostTest {
         assertTrue(clampedEdge.widthDp >= LayoutPackStateController.MIN_FLOATER_WIDTH_DP)
         assertTrue(clampedEdge.heightDp >= LayoutPackStateController.MIN_FLOATER_HEIGHT_DP)
 
-        // Reset restores default desktop placement while keeping popover open until Done.
+        // Reset clears floatRectDp to null and restores default desktop placement while keeping popover open until Done.
         composeRule.onNodeWithTag("floater_geometry_reset_friends").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("floater_geometry_popover_friends").assertIsDisplayed()
-        val afterReset = host.layoutState.value.panels["friends"]!!.floatRectDp!!
+        assertNull(host.layoutState.value.panels["friends"]!!.floatRectDp)
         val expectedDefault = resolveDesktopFloaterRect(
             panelId = "friends",
-            panelState = host.layoutState.value.panels["friends"]!!.copy(floatRectDp = null),
+            panelState = host.layoutState.value.panels["friends"]!!,
             viewport = LpViewport(1440, 900),
             packKey = host.layoutState.value.packKey,
         )
-        assertEquals(expectedDefault, afterReset)
+        val resetBounds = composeRule.onNodeWithTag("desktop_floater_friends").getUnclippedBoundsInRoot()
+        assertEquals(expectedDefault.xDp.toFloat(), resetBounds.left.value, 2f)
+        assertEquals(expectedDefault.yDp.toFloat(), resetBounds.top.value, 2f)
+        assertEquals(expectedDefault.widthDp.toFloat(), resetBounds.width.value, 2f)
+        assertEquals(expectedDefault.heightDp.toFloat(), resetBounds.height.value, 2f)
 
         // Done dismisses the popover.
         composeRule.onNodeWithTag("floater_geometry_done_friends").performClick()
@@ -2819,15 +2823,21 @@ class DesktopFloatersHostTest {
                 Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatXdp"],
             )
 
-            // 3. Reset action persists immediately.
+            // 3. Reset action clears floatRectDp to null and persists immediately.
             countingSp.resetCounts()
             composeRule.onNodeWithTag("floater_geometry_reset_friends").performClick()
             composeRule.waitForIdle()
-            val afterReset = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            assertNull(countingHost.layoutState.value.panels["friends"]!!.floatRectDp)
             assertEquals("Geometry reset must persist immediately", 1, countingSp.writeCount)
-            assertEquals(
-                afterReset.xDp.toString(),
-                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatXdp"],
+            assertNull(Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatXdp"])
+            assertNull(Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatYdp"])
+            assertNull(Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatWidthDp"])
+            assertNull(Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatHeightDp"])
+            val expectedResetRect = resolveDesktopFloaterRect(
+                panelId = "friends",
+                panelState = countingHost.layoutState.value.panels["friends"]!!,
+                viewport = LpViewport(1440, 900),
+                packKey = packKey,
             )
             composeRule.onNodeWithTag("floater_geometry_done_friends").performClick()
             composeRule.waitForIdle()
@@ -2845,7 +2855,7 @@ class DesktopFloatersHostTest {
             }
             composeRule.waitForIdle()
             val afterKeyMove = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
-            assertTrue("Keyboard arrow move should advance xDp", afterKeyMove.xDp > afterReset.xDp)
+            assertTrue("Keyboard arrow move should advance xDp", afterKeyMove.xDp > expectedResetRect.xDp)
             assertEquals("Keyboard move must persist immediately", 1, countingSp.writeCount)
             assertEquals(
                 afterKeyMove.xDp.toString(),
@@ -3991,6 +4001,92 @@ class DesktopFloatersHostTest {
         assertTrue(host.layoutState.value.panels["chat"]?.open == true)
         val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_floater_chat").assertIsDisplayed()
+    }
+
+    @Test
+    fun firstOpenOfClosedDesktopFloatersUsesNonOverlappingQuadrantsAndSecondaryOffset() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Open inventory via openDesktopFloaterInWorkspace and map via toggleDesktopFloaterInWorkspace.
+        composeRule.runOnIdle {
+            openDesktopFloaterInWorkspace(
+                floaterId = "inventory",
+                host = host,
+                onPinWorldDestination = {},
+            )
+            toggleDesktopFloaterInWorkspace(
+                floaterId = "map",
+                host = host,
+                isDesktopFloatersMode = true,
+                onPinWorldDestination = {},
+                onSelectDestination = {},
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertNull(host.layoutState.value.panels["inventory"]?.floatRectDp)
+        assertNull(host.layoutState.value.panels["map"]?.floatRectDp)
+
+        val friendsBounds = composeRule.onNodeWithTag("desktop_floater_friends").getUnclippedBoundsInRoot()
+        val inventoryBounds = composeRule.onNodeWithTag("desktop_floater_inventory").getUnclippedBoundsInRoot()
+        val mapBounds = composeRule.onNodeWithTag("desktop_floater_map").getUnclippedBoundsInRoot()
+
+        // Friends sits top-left (16, 16, 340x420); inventory sits bottom-right (1004, 424, 420x440);
+        // map sits top-center (490, 40, 460x400) — none overlap friends.
+        assertEquals(16f, friendsBounds.left.value, 2f)
+        assertEquals(16f, friendsBounds.top.value, 2f)
+        assertEquals(1004f, inventoryBounds.left.value, 2f)
+        assertEquals(424f, inventoryBounds.top.value, 2f)
+        assertEquals(420f, inventoryBounds.width.value, 2f)
+        assertEquals(440f, inventoryBounds.height.value, 2f)
+        assertEquals(490f, mapBounds.left.value, 2f)
+        assertEquals(40f, mapBounds.top.value, 2f)
+        assertEquals(460f, mapBounds.width.value, 2f)
+        assertEquals(400f, mapBounds.height.value, 2f)
+        assertTrue("Inventory must not overlap friends", inventoryBounds.left.value >= friendsBounds.right.value)
+        assertTrue("Map must not overlap friends", mapBounds.left.value >= friendsBounds.right.value)
+
+        // Closing inventory and reopening via clickDesktopFloaterPillInWorkspace still keeps floatRectDp null.
+        composeRule.runOnIdle {
+            host.closeLayoutPanel("inventory")
+            clickDesktopFloaterPillInWorkspace(
+                floaterId = "inventory",
+                host = host,
+                isDesktopFloatersMode = true,
+                onPinWorldDestination = {},
+                onSelectDestination = {},
+            )
+        }
+        composeRule.waitForIdle()
+        assertNull(host.layoutState.value.panels["inventory"]?.floatRectDp)
+
+        // Spawning a secondary inventory window also keeps floatRectDp null and renders offset from primary.
+        composeRule.runOnIdle {
+            assertEquals("inventory#2", host.openNewInventoryWindow())
+        }
+        composeRule.waitForIdle()
+        assertNull(host.layoutState.value.panels["inventory#2"]?.floatRectDp)
+        val secondaryInvBounds = composeRule.onNodeWithTag("desktop_floater_inventory#2").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Secondary inventory floater should render to the left of primary inventory",
+            secondaryInvBounds.left.value < inventoryBounds.left.value,
+        )
     }
 }
 

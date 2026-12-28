@@ -354,6 +354,7 @@ internal fun ViewerSession.sendGroupChatImpl(groupId: UUID, text: String) {
         !_capabilities.value["ChatSessionRequest"].isNullOrBlank()
     if (groupId !in _activeGroupSessions.value || !startedGroupSessions.containsKey(groupId) || needsUpgrade) {
         startGroupSession(groupId)
+        if (groupId !in _activeGroupSessions.value) return
     }
     val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking.copy(wrapOutgoingOoc = false))
     if (chunks.isEmpty()) return
@@ -524,6 +525,7 @@ internal fun ViewerSession.acceptConferenceInvitationImpl(invitation: PendingOff
     requireConnected()
     val confId = invitation.sessionId
     if (confId == Messages.NULL_UUID) return
+    if (!RlvaImGate.checkAcceptConferenceInvitationOrNotice(this, invitation)) return
     val selfFullName = login!!.fullName
     val participantIds = buildSet {
         add(agentId)
@@ -1426,7 +1428,7 @@ internal fun ViewerSession.beginTouchObjectImpl(
         prev
     }
     val c = circuit!!
-    if (previous != null) {
+    if (previous != null && !isRecycledTouchGrab(previous)) {
         c.send(
             Messages.objectDeGrab(
                 agentId,
@@ -1467,6 +1469,12 @@ internal fun ViewerSession.updateTouchObjectImpl(
     val currentGrab = synchronized(touchGrabLock) {
         activeTouchGrab?.takeIf { it.localId == localId }
     } ?: return false
+    if (isRecycledTouchGrab(currentGrab)) {
+        synchronized(touchGrabLock) {
+            if (activeTouchGrab === currentGrab) activeTouchGrab = null
+        }
+        return false
+    }
     val reachCheckPos = if (faceIndex >= 0) position else Vec3.ZERO
     if (!checkTouchAllowed(localId, reachCheckPos)) {
         val _ = endTouchObject(
@@ -1482,7 +1490,11 @@ internal fun ViewerSession.updateTouchObjectImpl(
     }
     val updateInfo = synchronized(touchGrabLock) {
         val current = activeTouchGrab ?: return false
-        if (current.localId != localId) return false
+        if (current !== currentGrab) return false
+        if (isRecycledTouchGrab(current)) {
+            activeTouchGrab = null
+            return false
+        }
         val elapsedMs = nowMs - current.lastUpdateMs
         if (elapsedMs < TOUCH_GRAB_UPDATE_MIN_INTERVAL_MS) return false
         activeTouchGrab = current.copy(
@@ -1514,6 +1526,13 @@ internal fun ViewerSession.updateTouchObjectImpl(
 }
 
 /**
+ * ObjectDeGrab addresses a simulator-local ID, not a UUID. Do not send it to a known
+ * replacement object, even if a stale renderer still owns the original gesture.
+ * A temporarily absent scene entry does not prove recycling and must not suppress teardown.
+ */
+private fun ViewerSession.isRecycledTouchGrab(grab: ActiveTouchGrab): Boolean = scene.get(grab.localId)?.fullId?.let { it != grab.objectId } == true
+
+/**
  * Release any active touch grab with `ObjectDeGrab` and clear local grab tracking.
  * Invoked during session disconnect/teardown before closing the UDP circuit.
  */
@@ -1523,6 +1542,7 @@ internal fun ViewerSession.releaseActiveTouchGrab() {
         activeTouchGrab = null
         current
     } ?: return
+    if (isRecycledTouchGrab(grab)) return
     val c = circuit ?: return
     c.send(
         Messages.objectDeGrab(
@@ -1552,11 +1572,12 @@ internal fun ViewerSession.endTouchObjectImpl(
     normal: Vec3 = Vec3.ZERO,
     binormal: Vec3 = Vec3.ZERO,
 ): Boolean {
-    synchronized(touchGrabLock) {
-        if (activeTouchGrab?.localId == localId) {
-            activeTouchGrab = null
-        }
+    val grab = synchronized(touchGrabLock) {
+        val current = activeTouchGrab?.takeIf { it.localId == localId } ?: return false
+        activeTouchGrab = null
+        current
     }
+    if (isRecycledTouchGrab(grab)) return false
     val c = circuit ?: return false
     c.send(Messages.objectDeGrab(agentId, sessionId, localId, faceIndex, position, uv, st, normal, binormal))
     return true

@@ -1,5 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="alpha_body_map_canvas_cd">Carte 2D interactive des zones corporelles de l\'avatar</string>
+    <string name="alpha_body_map_channel_eyes">Alpha yeux</string>
+    <string name="alpha_body_map_channel_hair">Alpha cheveux</string>
+    <string name="alpha_body_map_channel_head">Alpha tête</string>
+    <string name="alpha_body_map_channel_lower">Alpha bas</string>
+    <string name="alpha_body_map_channel_upper">Alpha haut</string>
+    <string name="alpha_body_map_close_cd">Fermer la carte corporelle alpha</string>
+    <string name="alpha_body_map_confirm_title">Enregistrer et porter le masque alpha</string>
+    <string name="alpha_body_map_confirm_upload_action">Importer et porter</string>
+    <string name="alpha_body_map_default_name">Masque alpha personnalisé</string>
+    <string name="alpha_body_map_disconnected_hint">Connectez-vous à une grille pour importer et porter des masques alpha.</string>
+    <string name="alpha_body_map_mirror_lr">Miroir G/D</string>
+    <string name="alpha_body_map_no_channels">Aucune zone masquée</string>
+    <string name="alpha_body_map_preset_clear_all">Tout effacer</string>
+    <string name="alpha_body_map_preset_hide_arms">Masquer bras</string>
+    <string name="alpha_body_map_preset_hide_feet">Masquer pieds</string>
+    <string name="alpha_body_map_preset_hide_legs">Masquer jambes</string>
+    <string name="alpha_body_map_preset_hide_torso">Masquer torse</string>
+    <string name="alpha_body_map_preview_active">Aperçu en direct actif sur l\'avatar</string>
+    <string name="alpha_body_map_preview_idle">Touchez des zones pour prévisualiser</string>
+    <string name="alpha_body_map_preview_updating">Mise à jour de l\'aperçu…</string>
+    <string name="alpha_body_map_redo_cd">Rétablir</string>
+    <string name="alpha_body_map_reset">Réinitialiser</string>
+    <string name="alpha_body_map_save_mode_new_copy">Enregistrer comme nouvel alpha et porter</string>
+    <string name="alpha_body_map_save_mode_overwrite">Mettre à jour l\'alpha porté (%1$s)</string>
+    <plurals name="alpha_body_map_save_wear_channels">
+        <item quantity="one">Enregistrer et porter (%1$d canal)</item>
+        <item quantity="many">Enregistrer et porter (%1$d canaux)</item>
+        <item quantity="other">Enregistrer et porter (%1$d canaux)</item>
+    </plurals>
+    <string name="alpha_body_map_save_wear_empty">Enregistrer et porter</string>
+    <string name="alpha_body_map_saved_status">\"%1$s\" enregistré et équipé</string>
+    <string name="alpha_body_map_title">Carte corporelle alpha</string>
+    <string name="alpha_body_map_undo_cd">Annuler</string>
+    <string name="alpha_body_map_upload_channels_label">Canaux à importer : %1$s</string>
+    <string name="alpha_body_map_upload_cost_loading">Vérification des frais…</string>
+    <string name="alpha_body_map_upload_cost_summary">Frais d\'import : L$%1$d (%2$s)</string>
+    <string name="alpha_body_map_uploading_status">Import des masques alpha…</string>
+    <string name="alpha_body_map_view_back">Dos</string>
+    <string name="alpha_body_map_view_front">Face</string>
+    <string name="alpha_body_map_wearable_name_label">Nom du masque alpha</string>
     <string name="automation_add_step_button">Ajouter l’étape à la routine</string>
     <string name="automation_add_step_section_title">Ajouter une étape</string>
     <string name="automation_back_cd">Retour</string>
@@ -208,6 +249,7 @@
     <string name="block_keypad_hide_onscreen_pad">Masquer le pavé à l\'écran</string>
     <string name="block_keypad_next_axis">Axe suivant</string>
     <string name="block_keypad_show_onscreen_pad">Afficher le pavé à l\'écran</string>
+    <string name="bom_layer_alpha_body_map">Carte corporelle alpha</string>
     <string name="bom_layer_channel_clear_local_preview">Effacer l\'aperçu</string>
     <string name="bom_layer_channel_local_preview_active">Aperçu local actif (L$0, client uniquement)</string>
     <string name="bom_layer_sketch_bom">Esquisser BoM</string>
@@ -1081,6 +1123,10 @@
         <item quantity="many">%1$d éléments</item>
         <item quantity="other">%1$d éléments</item>
     </plurals>
+    <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">Éléments non copiables : %1$d. Ils seront retirés de l’objet et déplacés dans votre inventaire.</string>
+    <string name="unpack_move_confirm_cancelled">Le déballage a été arrêté avant tout transfert.</string>
+    <string name="unpack_move_confirm_cta">Déplacer les éléments</string>
+    <string name="unpack_move_confirm_title">Déplacer les éléments non copiables ?</string>
     <plurals name="unpack_moved_and_returned">
         <item quantity="one">%1$d élément déplacé dans « %2$s » et boîte renvoyée dans l\'inventaire.</item>
         <item quantity="many">%1$d éléments déplacés dans « %2$s » et boîte renvoyée dans l\'inventaire.</item>
@@ -2553,12 +2599,12 @@
     </plurals>
     <string name="world_build_studio_preflight_fix_all_confirm_title">Corriger les permissions des éléments éligibles ?</string>
     <plurals name="world_build_studio_preflight_fix_all_status">
-        <item quantity="one">Permissions du propriétaire suivant mises à jour sur %1$d élément dans %2$s</item>
-        <item quantity="many">Permissions du propriétaire suivant mises à jour sur %1$d éléments dans %2$s</item>
-        <item quantity="other">Permissions du propriétaire suivant mises à jour sur %1$d éléments dans %2$s</item>
+        <item quantity="one">Mise à jour des permissions du propriétaire suivant demandée pour %1$d élément dans %2$s ; vérifiez après actualisation du contenu.</item>
+        <item quantity="many">Mise à jour des permissions du propriétaire suivant demandée pour %1$d éléments dans %2$s ; vérifiez après actualisation du contenu.</item>
+        <item quantity="other">Mise à jour des permissions du propriétaire suivant demandée pour %1$d éléments dans %2$s ; vérifiez après actualisation du contenu.</item>
     </plurals>
     <string name="world_build_studio_preflight_fix_item">Corriger</string>
-    <string name="world_build_studio_preflight_fix_item_status">Permissions du propriétaire suivant mises à jour pour %1$s</string>
+    <string name="world_build_studio_preflight_fix_item_status">Mise à jour des permissions du propriétaire suivant demandée pour %1$s ; vérifiez après actualisation du contenu.</string>
     <string name="world_build_studio_preflight_item_leak_tag">Fuite Copier+Transférer</string>
     <string name="world_build_studio_preflight_item_mismatch_tag">Écart de profil</string>
     <string name="world_build_studio_preflight_item_read_only_tag">Lecture seule</string>

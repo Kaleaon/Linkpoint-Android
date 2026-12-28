@@ -134,7 +134,7 @@ class FontScaleAdaptiveShellTest {
     fun navDestinationCompactShortLabel_usesShortLabelsOnNarrowAndMonospaceNonScrollableBars() {
         assertEquals(R.string.tab_chat_compact, NavDestination.CHAT.compactShortLabelRes)
         assertEquals(R.string.tab_people_compact, NavDestination.FRIENDS.compactShortLabelRes)
-        assertEquals(R.string.tab_inventory_rail, NavDestination.INVENTORY.compactShortLabelRes)
+        assertEquals(R.string.tab_inventory, NavDestination.INVENTORY.compactShortLabelRes)
         val destinationsWithCompactShortLabel = setOf(
             NavDestination.CHAT,
             NavDestination.FRIENDS,
@@ -152,7 +152,7 @@ class FontScaleAdaptiveShellTest {
         assertTrue(shouldUseCompactShortTabLabel(windowWidthDp = 360.dp, isScrollable = false))
         assertTrue(shouldUseCompactShortTabLabel(windowWidthDp = 399.dp, isScrollable = false))
         assertEquals(
-            R.string.tab_inventory_rail,
+            R.string.tab_inventory,
             resolveTabLabelRes(NavDestination.INVENTORY, useRailLabel = false, useCompactShortLabel = true),
         )
         assertEquals(
@@ -219,7 +219,7 @@ class FontScaleAdaptiveShellTest {
             resolveTabLabelRes(NavDestination.INVENTORY, useRailLabel = false, useCompactShortLabel = false),
         )
         assertEquals(
-            R.string.tab_inventory_rail,
+            R.string.tab_inventory,
             resolveTabLabelRes(NavDestination.INVENTORY, useRailLabel = true, useCompactShortLabel = false),
         )
     }

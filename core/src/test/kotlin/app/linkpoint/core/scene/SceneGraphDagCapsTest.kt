@@ -139,6 +139,65 @@ class SceneGraphDagCapsTest {
     }
 
     @Test
+    fun gltfDeclaredAccessorCountsAndSpansAreRejectedBeforeArrayAllocation() {
+        val valid = buildEmbeddedGltfJson("""[{"mesh":0}]""")
+        val indexed = valid
+            .replace(""""POSITION":0}""", """"POSITION":0},"indices":1""")
+            .replace(""""type":"VEC3"}]""", """"type":"VEC3"},{"bufferView":0,"componentType":5125,"count":2147483647,"type":"SCALAR"}]""")
+        val mismatched = valid
+            .replace(""""POSITION":0""", """"POSITION":0,"NORMAL":1""")
+            .replace(""""type":"VEC3"}]""", """"type":"VEC3"},{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3"}]""")
+        for ((malformed, message) in listOf(
+            indexed to "total index limit",
+            mismatched to "NORMAL accessor count",
+            valid.replace(""""count":3""", """"count":2147483647""") to "vertex accessor count",
+            valid.replace(""""count":3""", """"count":4""") to "accessor span",
+            valid.replace(""""byteOffset":0""", """"byteOffset":2147483647""") to "accessor span",
+        )) {
+            val err = assertThrows(IllegalArgumentException::class.java) {
+                val _ = MeshUploadEncoder.parseGltfJson(malformed.toByteArray(), "malformed.gltf")
+            }
+            assertTrue(err.message.orEmpty().contains(message))
+        }
+    }
+
+    @Test
+    fun gltfExcessRawPrimitiveDefinitionsAreRejectedBeforeSceneTraversal() {
+        val valid = buildEmbeddedGltfJson("""[{"mesh":0}]""")
+        val primitive = """{"attributes":{"POSITION":0}}"""
+        val many = List(MeshUploadEncoder.MAX_MODEL_SUBMESHES + 1) { primitive }.joinToString(",")
+        val malformed = valid.replace(primitive, many)
+        val err = assertThrows(IllegalArgumentException::class.java) {
+            val _ = MeshUploadEncoder.parseGltfJson(malformed.toByteArray(), "raw-primitives.gltf")
+        }
+        assertTrue(err.message.orEmpty().contains("glTF source"))
+        assertTrue(err.message.orEmpty().contains("submesh"))
+    }
+
+    @Test
+    fun colladaExcessRawPrimitivesAreRejectedDuringSourceDecode() {
+        val original = buildColladaDag(depth = 1, fanOut = 1).toString(Charsets.UTF_8)
+        val triangle = """<triangles count="1"><input semantic="VERTEX" source="#v" offset="0"/><p>0 1 2</p></triangles>"""
+        val malformed = original.replace(triangle, triangle.repeat(MeshUploadEncoder.MAX_MODEL_SUBMESHES + 1))
+        val err = assertThrows(IllegalArgumentException::class.java) {
+            val doc = ColladaDomParser.parseDocument(malformed.toByteArray())
+            val _ = ColladaDomParser.parseScenePrimitives(doc)
+        }
+        assertTrue(err.message.orEmpty().contains("Collada source"))
+        assertTrue(err.message.orEmpty().contains("submesh"))
+    }
+
+    @Test
+    fun indexBudgetRejectsRepeatedTopologyEvenWithFewUniqueVertices() {
+        val budget = ColladaDomParser.SceneGraphBudget()
+        budget.recordPrimitiveEmission(3, "test", MeshUploadEncoder.MAX_MODEL_TOTAL_INDICES)
+        val err = assertThrows(IllegalArgumentException::class.java) {
+            budget.recordPrimitiveEmission(3, "test", 3)
+        }
+        assertTrue(err.message.orEmpty().contains("total index limit"))
+    }
+
+    @Test
     fun colladaDepth12InstanceNodeDagBombIsRejectedAcrossPipelines() {
         val daeBytes = buildColladaDag(depth = 12, fanOut = 2, includeGeometryAtLeaf = true)
 
