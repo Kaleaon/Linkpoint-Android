@@ -165,6 +165,7 @@ class SkinControlProfileComposeRobolectricTest {
         }
         val _ = composeRule.onNodeWithTag("skin_slider_thumb_orbital", useUnmergedTree = true).assertExists()
         val _ = composeRule.onNodeWithTag("skin_slider_thumb_compact", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("skin_slider_thumb_polished", useUnmergedTree = true).assertExists()
 
         // MAC_AQUA uses AQUA_GEL indicators; FRUTIGER_AERO uses AERO_GLOSS; LIQUID_GLASS uses FROSTED_GLASS.
         val aquaGlassTags = listOf(
@@ -2032,6 +2033,110 @@ class SkinControlProfileComposeRobolectricTest {
             expectedRadio = 3.dp,
             expectedSliderThumb = 3.dp,
         )
+    }
+
+    @Test
+    fun polishedGlassControlsHonorHighContrastAndCustomBorderWidthsAcrossStates() {
+        val palette = Palettes.ALL.first()
+        var activePack by mutableStateOf(LayoutPacks.POLISHED)
+        var highContrast by mutableStateOf(false)
+        var checked by mutableStateOf(false)
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = activePack,
+                highContrastOverride = highContrast,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                Column {
+                    SkinSwitchIndicator(checked = checked, enabled = true)
+                    SkinCheckboxIndicator(checked = checked, enabled = true)
+                    SkinRadioIndicator(selected = checked, enabled = true)
+                    Box(modifier = Modifier.width(200.dp)) {
+                        SkinSlider(value = 0.5f, onValueChange = {})
+                    }
+                }
+            }
+        }
+
+        fun assertPolishedBorders(
+            label: String,
+            expectedSwitch: Dp,
+            expectedCheckbox: Dp,
+            expectedRadio: Dp,
+            expectedSliderThumb: Dp,
+        ) {
+            val controls = listOf(
+                Triple("skin_switch_polished", false, expectedSwitch),
+                Triple("skin_checkbox_polished", false, expectedCheckbox),
+                Triple("skin_radio_polished", false, expectedRadio),
+                Triple("skin_slider_thumb_polished", true, expectedSliderThumb),
+            )
+            for ((tag, useUnmerged, expectedWidth) in controls) {
+                val node = composeRule.onNodeWithTag(tag, useUnmergedTree = useUnmerged)
+                val bounds = node.assertExists().getBoundsInRoot()
+                assertTrue("$label $tag width must be > 0.dp", (bounds.right - bounds.left) > 0.dp)
+                assertTrue("$label $tag height must be > 0.dp", (bounds.bottom - bounds.top) > 0.dp)
+                val widths = extractSubtreeBorderWidthsDp(node.fetchSemanticsNode().layoutInfo)
+                assertEquals("$label $tag border width", expectedWidth, widths.firstOrNull())
+            }
+        }
+
+        // Default contrast (borderWidth = 1.dp): baseline stroke widths stay unchanged across states
+        for (state in listOf(false, true)) {
+            composeRule.runOnUiThread {
+                activePack = LayoutPacks.POLISHED
+                highContrast = false
+                checked = state
+            }
+            composeRule.waitForIdle()
+            assertEquals(1.dp, requireNotNull(capturedLook).controlBorderWidth)
+            assertPolishedBorders(
+                label = "default-contrast(checked=$state)",
+                expectedSwitch = 1.dp,
+                expectedCheckbox = 1.5.dp,
+                expectedRadio = if (state) 2.dp else 1.5.dp,
+                expectedSliderThumb = 1.5.dp,
+            )
+        }
+
+        // High contrast: all four Polished Glass controls elevate border width to 2.dp across states
+        for (state in listOf(false, true)) {
+            composeRule.runOnUiThread {
+                activePack = LayoutPacks.POLISHED
+                highContrast = true
+                checked = state
+            }
+            composeRule.waitForIdle()
+            assertEquals(2.dp, requireNotNull(capturedLook).controlBorderWidth)
+            assertPolishedBorders(
+                label = "high-contrast(checked=$state)",
+                expectedSwitch = 2.dp,
+                expectedCheckbox = 2.dp,
+                expectedRadio = 2.dp,
+                expectedSliderThumb = 2.dp,
+            )
+        }
+
+        // Custom Polished Glass pack with wider borderWidth (> 2.dp) scales cleanly through resolved.controlBorderWidth
+        for (state in listOf(false, true)) {
+            composeRule.runOnUiThread {
+                activePack = LayoutPacks.POLISHED.copy(borderWidth = 3.dp)
+                highContrast = false
+                checked = state
+            }
+            composeRule.waitForIdle()
+            assertEquals(3.dp, requireNotNull(capturedLook).controlBorderWidth)
+            assertPolishedBorders(
+                label = "custom-3dp(checked=$state)",
+                expectedSwitch = 3.dp,
+                expectedCheckbox = 3.dp,
+                expectedRadio = 3.dp,
+                expectedSliderThumb = 3.dp,
+            )
+        }
     }
 
     @Test

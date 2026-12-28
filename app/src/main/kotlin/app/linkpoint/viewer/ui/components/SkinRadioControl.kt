@@ -564,7 +564,7 @@ private fun SkinRadioIndicatorContent(
                     .size(20.dp)
                     .clip(ringShape)
                     .border(
-                        width = if (selected) 2.dp else 1.5.dp,
+                        width = resolved.controlBorderWidth.coerceAtLeast(if (selected) 2.dp else 1.5.dp),
                         color = if (selected) resolved.controlTrackOn else resolved.controlBorder,
                         shape = ringShape,
                     )
