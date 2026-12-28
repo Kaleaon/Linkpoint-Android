@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
 import app.linkpoint.viewer.ui.components.hudChipBackgroundColor
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
@@ -18,11 +19,14 @@ import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
 import app.linkpoint.viewer.ui.components.resolveHudIconButtonTokens
 import app.linkpoint.viewer.ui.components.resolveHudSurfaceTopStripColor
+import app.linkpoint.viewer.ui.components.resolvePanelChromeBorder
 import app.linkpoint.viewer.ui.components.resolvePanelHeaderContainerContrastColor
 import app.linkpoint.viewer.ui.components.resolveThemedContainerOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.resolveThemedContainerPrimaryButtonColors
 import app.linkpoint.viewer.ui.components.resolveThemedContainerTextButtonColors
 import app.linkpoint.viewer.ui.components.resolveThemedContainerTonalButtonColors
+import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.ui.resolveLcarsChromeColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -1250,6 +1254,17 @@ class LcarsChromeTokensTest {
             )
             assertNull("${palette.key}(normal): CardStyle.CAP cardBorder must stay null", normalLook.cardBorder)
             assertNull("${palette.key}(normal): CardStyle.CAP panelBorder must stay null", normalLook.panelBorder)
+            assertNull(
+                "${palette.key}(normal): resolvePanelChromeBorder must stay null for LCARS",
+                resolvePanelChromeBorder(
+                    pack = LayoutPacks.LCARS,
+                    resolved = normalLook,
+                    colorScheme = normalCs,
+                    accentColor = normalCs.primary,
+                    containerColor = normalLook.panelSurface,
+                    glassEnabled = true,
+                ),
+            )
 
             val hcCs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = true)
             val hcExtra = buildLinkpointExtraColors(palette, LayoutPacks.LCARS, hcCs, highContrast = true)
@@ -1261,7 +1276,59 @@ class LcarsChromeTokensTest {
                 paletteDesktopAdaptation = palette.desktopAdaptation,
                 highContrast = true,
             )
-            assertNull("${palette.key}(hc): CardStyle.CAP panelBorder must stay null", hcLook.panelBorder)
+
+            val panelBorder = hcLook.panelBorder
+            if (panelBorder == null) {
+                failures += "${palette.key}(hc): CardStyle.CAP panelBorder is null"
+            } else {
+                if (panelBorder.width < 2.dp) {
+                    failures += "${palette.key}(hc): CardStyle.CAP panelBorder.width ${panelBorder.width} < 2.dp"
+                }
+                val color = (panelBorder.brush as? SolidColor)?.value
+                if (color == null) {
+                    failures += "${palette.key}(hc): CardStyle.CAP panelBorder brush is not SolidColor"
+                } else {
+                    val panelRatio = ColorContrast.contrastRatio(color, hcLook.panelSurface)
+                    if (panelRatio < hcChromeFloor) {
+                        failures += "${palette.key}(hc): CardStyle.CAP panelBorder vs panelSurface = ${"%.2f".format(panelRatio)}:1 < $hcChromeFloor"
+                    }
+                    val cardRatio = ColorContrast.contrastRatio(color, hcLook.cardContrastSurface)
+                    if (cardRatio < hcChromeFloor) {
+                        failures += "${palette.key}(hc): CardStyle.CAP panelBorder vs cardContrastSurface = ${"%.2f".format(cardRatio)}:1 < $hcChromeFloor"
+                    }
+                }
+                assertEquals(
+                    "${palette.key}(hc): resolvePanelChromeBorder must return high-contrast panelBorder for LCARS",
+                    panelBorder,
+                    resolvePanelChromeBorder(
+                        pack = LayoutPacks.LCARS,
+                        resolved = hcLook,
+                        colorScheme = hcCs,
+                        accentColor = hcCs.primary,
+                        containerColor = hcLook.panelSurface,
+                        glassEnabled = true,
+                    ),
+                )
+                assertEquals(
+                    "${palette.key}(hc): viewportOverlayBorder must inherit high-contrast panelBorder for LCARS",
+                    panelBorder,
+                    hcLook.viewportOverlayBorder,
+                )
+                assertEquals(
+                    "${palette.key}(hc): ThemedSurface(PANEL) must inherit high-contrast panelBorder for LCARS",
+                    panelBorder,
+                    resolveThemedSurfaceStyle(
+                        look = hcLook,
+                        colorScheme = hcCs,
+                        role = ThemedSurfaceRole.PANEL,
+                    ).border,
+                )
+                assertEquals(
+                    "${palette.key}(hc): ThemedDropdownMenu must inherit high-contrast panelBorder for LCARS",
+                    panelBorder,
+                    resolveThemedDropdownContainerStyle(hcLook).border,
+                )
+            }
 
             val cardBorder = hcLook.cardBorder
             if (cardBorder == null) {

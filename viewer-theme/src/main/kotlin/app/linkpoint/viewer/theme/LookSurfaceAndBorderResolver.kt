@@ -277,8 +277,9 @@ fun resolveSurfaceAndBorderTokens(
             chromeFloor,
         )
     }
+    val highContrastBorderWidth = borderWidth.coerceAtLeast(2.dp)
     val highContrastCardBorder = if (highContrast) {
-        BorderStroke(borderWidth.coerceAtLeast(2.dp), safeBorderColor)
+        BorderStroke(highContrastBorderWidth, safeBorderColor)
     } else {
         null
     }
@@ -294,9 +295,24 @@ fun resolveSurfaceAndBorderTokens(
             if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
     }
     val panelBorder = when (look.card) {
-        CardStyle.FLAT, CardStyle.CAP -> null
+        CardStyle.FLAT -> null
+
+        CardStyle.CAP -> if (highContrast) {
+            val panelBorderColor = ColorContrast.ensureMinContrastAgainstBoth(
+                fg = rawBorderColor,
+                bg1 = panelSurface,
+                bg2 = cardContrastSurface,
+                minRatio = chromeFloor,
+            )
+            BorderStroke(highContrastBorderWidth, panelBorderColor)
+        } else {
+            null
+        }
+
         CardStyle.TONAL -> cardBorder
+
         CardStyle.RULE, CardStyle.QUIET -> if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
+
         else -> cardBorder
     }
     val rawViewportOverlaySurface = if (look.card == CardStyle.FLAT) {

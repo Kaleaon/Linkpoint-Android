@@ -1640,13 +1640,19 @@ class ThemeAndLayoutTest {
                         )
                         val overSurface = ColorContrast.compositeOver(tint, scheme.surface)
                         val overSurfaceHigh = ColorContrast.compositeOver(tint, scheme.surfaceContainerHigh)
+                        val overSurfaceHighest = ColorContrast.compositeOver(tint, scheme.surfaceContainerHighest)
                         val toneAccent = when (tone) {
                             ContainerTone.PRIMARY -> scheme.primary
                             ContainerTone.SECONDARY -> scheme.secondary
                             ContainerTone.TERTIARY -> scheme.tertiary
                             ContainerTone.ERROR -> scheme.error
                         }
-                        for ((bgName, compositedBg) in listOf("surface" to overSurface, "surfaceContainerHigh" to overSurfaceHigh)) {
+                        val backdrops = listOf(
+                            "surface" to overSurface,
+                            "surfaceContainerHigh" to overSurfaceHigh,
+                            "surfaceContainerHighest" to overSurfaceHighest,
+                        )
+                        for ((bgName, compositedBg) in backdrops) {
                             assertContrast(
                                 "$tag onSurface on subtleContainerTint($tone, $variantName) over $bgName",
                                 scheme.onSurface,
