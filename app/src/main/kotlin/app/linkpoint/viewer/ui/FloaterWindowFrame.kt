@@ -755,7 +755,7 @@ internal fun FloaterWindowFrame(
                                 Modifier
                                     .cyberpunkCornerTicks(
                                         color = tickColors.bottomColor,
-                                        cutSize = if (shaded) 4.dp else 6.dp,
+                                        cutSize = if (shaded) 4.dp else 8.dp,
                                         topColor = tickColors.topColor,
                                     )
                                     .testTag("floater_cyberpunk_frame_$panelId")

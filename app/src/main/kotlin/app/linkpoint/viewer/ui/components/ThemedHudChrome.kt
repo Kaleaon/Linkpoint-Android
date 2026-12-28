@@ -191,7 +191,12 @@ internal fun resolveCyberpunkChromeCornerRadii(
     if (cornerRadii != null) return cornerRadii
     val top = cornerRadius ?: fallbackCutSize
     val bottom = bottomCornerRadius ?: cornerRadius ?: fallbackCutSize
-    return SurfaceCornerRadii.topBottom(top = top, bottom = bottom)
+    return SurfaceCornerRadii(
+        topStart = 0.dp,
+        topEnd = top,
+        bottomEnd = 0.dp,
+        bottomStart = bottom,
+    )
 }
 
 internal fun resolveHudSurfaceTopStripColor(
