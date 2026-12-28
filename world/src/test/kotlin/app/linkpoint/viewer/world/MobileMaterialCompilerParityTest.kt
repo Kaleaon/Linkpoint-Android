@@ -214,20 +214,61 @@ class MobileMaterialCompilerParityTest {
 
     @Test
     fun canonicalMaskedMaterialsEnableAlphaToCoverageWithDerivativeSharpening() {
-        for (name in listOf("prim_lit_mask.mat", "prim_mask.mat")) {
+        val litAndSubsurfaceMasked = listOf(
+            "prim_lit_mask.mat",
+            "prim_lit_mask_instanced.mat",
+            "prim_lit_mask_low.mat",
+            "prim_lit_mask_low_instanced.mat",
+            "prim_lit_ext_mask.mat",
+            "prim_lit_ext_mask_instanced.mat",
+            "prim_lit_ext_probe_mask.mat",
+            "prim_lit_ext_probe_mask_instanced.mat",
+            "prim_lit_ext_proj_mask.mat",
+            "prim_lit_ext_proj_mask_instanced.mat",
+            "prim_lit_ext_fl2_mask.mat",
+            "prim_lit_ext_fl2_mask_instanced.mat",
+            "avatar_skin_sss_mask.mat",
+        )
+        val unlitMasked = listOf(
+            "prim_mask.mat",
+            "prim_mask_instanced.mat",
+        )
+        val expectedMasked = (litAndSubsurfaceMasked + unlitMasked).toSet()
+        val discoveredMasked = materialsDir()
+            .listFiles { file -> file.isFile && file.extension == "mat" }
+            ?.filter { file -> MatFileParser.parse(expandedMat(file.name)).blending == "masked" }
+            ?.map { it.name }
+            ?.toSet()
+            .orEmpty()
+        assertEquals(
+            "All masked .mat files in materials/ must be explicitly covered by this parity test",
+            expectedMasked,
+            discoveredMasked,
+        )
+
+        for (name in litAndSubsurfaceMasked + unlitMasked) {
             val expanded = expandedMat(name)
             val parsed = MatFileParser.parse(expanded)
             assertEquals("$name: blending must be masked", "masked", parsed.blending)
             assertEquals("$name: maskThreshold default must remain 0.5", 0.5f, parsed.maskThreshold!!, 1e-6f)
             assertTrue("$name: alphaToCoverage must be true", parsed.alphaToCoverage)
 
+            val expectedBaseColor = if (name in unlitMasked) {
+                "material.baseColor = vec4(outColor, c.a);"
+            } else {
+                "material.baseColor = vec4(c.rgb, c.a);"
+            }
             assertTrue(
-                "$name: fragment shader must apply derivative alpha sharpening around getMaskThreshold() with 1e-4 epsilon",
-                parsed.fragmentCode.contains("(c.a - getMaskThreshold()) / max(fwidth(c.a), 1e-4) + 0.5"),
+                "$name: fragment shader must pass raw c.a into material.baseColor and rely on Filament applyAlphaMask",
+                parsed.fragmentCode.contains(expectedBaseColor),
             )
-            assertTrue(
-                "$name: sharpened alpha must be clamped to [0.0, 1.0]",
-                parsed.fragmentCode.contains("clamp(") && parsed.fragmentCode.contains("sharpenedAlpha"),
+            assertFalse(
+                "$name: fragment shader must not manually pre-sharpen alpha with sharpenedAlpha",
+                parsed.fragmentCode.contains("sharpenedAlpha"),
+            )
+            assertFalse(
+                "$name: fragment shader must not manually compute fwidth(c.a) (Filament applyAlphaMask handles derivative sharpening)",
+                parsed.fragmentCode.contains("fwidth(c.a)"),
             )
         }
     }

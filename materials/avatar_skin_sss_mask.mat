@@ -36,12 +36,7 @@ fragment {
 
     void material(inout MaterialInputs material) {
 //!include pbr_lit_base_sample.glsl
-        float sharpenedAlpha = clamp(
-            (c.a - getMaskThreshold()) / max(fwidth(c.a), 1e-4) + 0.5,
-            0.0,
-            1.0
-        );
-        material.baseColor = vec4(c.rgb, sharpenedAlpha);
+        material.baseColor = vec4(c.rgb, c.a);
 #define PBR_LIT_SUBSURFACE 1
 //!include pbr_lit_channels.glsl
         emissive += c.rgb * materialParams.uGlow;
