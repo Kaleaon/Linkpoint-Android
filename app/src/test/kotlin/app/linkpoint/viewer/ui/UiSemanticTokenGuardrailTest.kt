@@ -142,6 +142,7 @@ class UiSemanticTokenGuardrailTest {
     private data class SharedUiTokenExemptionManifest(
         val schemaVersion: Int,
         val rawMap: Map<String, Any>,
+        val uiKotlinSourceRoots: List<String>,
         val decorativeOrGlassGatedSurfaceFillCounts: Map<String, Int>,
         val verifiedContainerAlphaExemptionFiles: Set<String>,
         val selfTintedSemanticFillHelperExemptFiles: Set<String>,
@@ -150,13 +151,15 @@ class UiSemanticTokenGuardrailTest {
         val trackedLiveRegressionBudgets: Map<String, Int>,
     )
 
-    private fun Map<String, Any>.requireStringSet(key: String): Set<String> {
+    private fun Map<String, Any>.requireStringList(key: String): List<String> {
         val raw = this[key] as? List<*> ?: error("Manifest key '$key' must be a JSON string array")
         return raw.map { item ->
             (item as? String)?.takeIf { it.isNotBlank() }
                 ?: error("Manifest key '$key' contains invalid entry: $item")
-        }.toSet()
+        }
     }
+
+    private fun Map<String, Any>.requireStringSet(key: String): Set<String> = requireStringList(key).toSet()
 
     private fun Map<String, Any>.requireIntMap(key: String): Map<String, Int> {
         val raw = this[key] as? Map<*, *> ?: error("Manifest key '$key' must be a JSON object")
@@ -183,6 +186,7 @@ class UiSemanticTokenGuardrailTest {
         SharedUiTokenExemptionManifest(
             schemaVersion = version,
             rawMap = root,
+            uiKotlinSourceRoots = root.requireStringList("ui_kotlin_source_roots"),
             decorativeOrGlassGatedSurfaceFillCounts = root.requireIntMap("decorative_or_glass_gated_surface_fill_counts"),
             verifiedContainerAlphaExemptionFiles = root.requireStringSet("verified_container_alpha_exemption_files"),
             selfTintedSemanticFillHelperExemptFiles = root.requireStringSet("self_tinted_semantic_fill_helper_exempt_files"),
@@ -227,6 +231,16 @@ class UiSemanticTokenGuardrailTest {
         val uiDirs = resolveUiDirs()
         val manifest = sharedManifest
         assertEquals("Expected ui_token_exemption_manifest.json schema_version == 1", 1, manifest.schemaVersion)
+        assertTrue(
+            "Manifest list 'ui_kotlin_source_roots' should not be empty",
+            manifest.uiKotlinSourceRoots.isNotEmpty(),
+        )
+        for (relRoot in manifest.uiKotlinSourceRoots) {
+            assertTrue(
+                "Manifest ui_kotlin_source_roots references missing directory: $relRoot",
+                File(repoRoot, relRoot).isDirectory,
+            )
+        }
 
         val requiredUiFileListKeys = listOf(
             "raw_black_white_exempt_files",
@@ -286,16 +300,16 @@ class UiSemanticTokenGuardrailTest {
             ?: error("Could not locate viewer/ui directory from ${File(".").absolutePath}")
     }
 
-    private fun resolveViewerThemeUiDir(): File {
-        val candidates = listOf(
-            File("../viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
-        )
-        return candidates.firstOrNull { it.isDirectory }
-            ?: error("Could not locate viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui directory from ${File(".").absolutePath}")
+    private fun resolveUiDirs(): List<File> {
+        val repoRoot = resolveRepoRoot()
+        return sharedManifest.uiKotlinSourceRoots.map { relRoot ->
+            val dir = File(repoRoot, relRoot)
+            check(dir.isDirectory) {
+                "Could not locate UI Kotlin source root '$relRoot' declared in tools/ci/ui_token_exemption_manifest.json from ${repoRoot.absolutePath}"
+            }
+            dir
+        }
     }
-
-    private fun resolveUiDirs(): List<File> = listOf(resolveUiDir(), resolveViewerThemeUiDir())
 
     private fun resolveWidgetsDir(): File {
         val candidates = listOf(
@@ -315,7 +329,7 @@ class UiSemanticTokenGuardrailTest {
             ?: error("Could not locate $moduleName/src/main/kotlin directory from ${File(".").absolutePath}")
     }
 
-    private fun listUiKotlinFiles(uiDir: File): List<Pair<String, File>> = listOf(uiDir, resolveViewerThemeUiDir())
+    private fun listUiKotlinFiles(uiDir: File): List<Pair<String, File>> = (listOf(uiDir) + resolveUiDirs())
         .distinctBy { it.canonicalFile }
         .flatMap { dir ->
             dir.walkTopDown()

@@ -23,6 +23,10 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.resolveDesktopCameraHudShadowElevation
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -54,16 +58,29 @@ class ThemedModalChromeContractTest {
             ?: error("Could not locate viewer/ui directory from ${File(".").absolutePath}")
     }
 
-    private fun resolveViewerThemeUiDir(): File {
-        val candidates = listOf(
-            File("../viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
-        )
-        return candidates.firstOrNull { it.isDirectory }
-            ?: error("Could not locate viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui directory from ${File(".").absolutePath}")
+    private fun resolveRepoRoot(): File = listOf(File("."), File(".."))
+        .firstOrNull { File(it, "tools/ci/ui_token_exemption_manifest.json").isFile }
+        ?: error("Could not locate repository root containing tools/ci/ui_token_exemption_manifest.json from ${File(".").absolutePath}")
+
+    private fun resolveUiDirs(): List<File> {
+        val repoRoot = resolveRepoRoot()
+        val manifestFile = File(repoRoot, "tools/ci/ui_token_exemption_manifest.json")
+        val rawJson = manifestFile.inputStream().use { it.readBytes().toString(Charsets.UTF_8) }
+        val roots = Json.parseToJsonElement(rawJson)
+            .jsonObject
+            .getValue("ui_kotlin_source_roots")
+            .jsonArray
+            .map { it.jsonPrimitive.content }
+        return roots.map { relRoot ->
+            val dir = File(repoRoot, relRoot)
+            check(dir.isDirectory) {
+                "Could not locate UI Kotlin source root '$relRoot' declared in tools/ci/ui_token_exemption_manifest.json from ${repoRoot.absolutePath}"
+            }
+            dir
+        }
     }
 
-    private fun listUiKotlinFiles(uiDir: File): List<Pair<String, File>> = listOf(uiDir, resolveViewerThemeUiDir())
+    private fun listUiKotlinFiles(uiDir: File): List<Pair<String, File>> = (listOf(uiDir) + resolveUiDirs())
         .distinctBy { it.canonicalFile }
         .flatMap { dir ->
             dir.walkTopDown()
@@ -72,6 +89,20 @@ class ThemedModalChromeContractTest {
                 .toList()
         }
         .sortedBy { it.first }
+
+    private fun loadUiFileSources(uiDir: File): Map<String, String> {
+        val repoRootPath = resolveRepoRoot().toPath()
+        val result = linkedMapOf<String, String>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val key = if (relPath !in result) {
+                relPath
+            } else {
+                repoRootPath.relativize(file.toPath()).toString().replace('\\', '/')
+            }
+            result[key] = readSourceLines(file).joinToString("\n")
+        }
+        return result
+    }
 
     private fun readSourceLines(file: File): List<String> = file.readLines()
 
@@ -1018,9 +1049,7 @@ class ThemedModalChromeContractTest {
     @Test
     fun rawSurfaceAndHardcodedBorderStrokeRatchetEnforcedAcrossViewerUi() {
         val uiDir = resolveUiDir()
-        val fileSources = listUiKotlinFiles(uiDir).associate { (relPath, file) ->
-            relPath to readSourceLines(file).joinToString("\n")
-        }
+        val fileSources = loadUiFileSources(uiDir)
 
         val violations = evaluateRawSurfaceAndBorderRatchet(
             fileSources = fileSources,
@@ -1771,9 +1800,7 @@ class ThemedModalChromeContractTest {
     @Test
     fun floatingHudOverlayFilesUseThemedHudPrimitives() {
         val uiDir = resolveUiDir()
-        val fileSources = listUiKotlinFiles(uiDir).associate { (relPath, file) ->
-            relPath to readSourceLines(file).joinToString("\n")
-        }
+        val fileSources = loadUiFileSources(uiDir)
 
         val violations = evaluateFloatingHudOverlayPrimitiveContract(fileSources)
         assertTrue(

@@ -28,7 +28,13 @@ from kotlin_lexing_helpers import (  # noqa: E402
 
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 VIEWER_THEME_UI_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui")
-UI_KOTLIN_REL_PATHS = (UI_KOTLIN_REL_PATH, VIEWER_THEME_UI_KOTLIN_REL_PATH)
+DEFAULT_UI_KOTLIN_SOURCE_ROOTS: tuple[str, ...] = (
+    "app/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
+    "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
+)
 THEME_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/theme")
 VIEWER_THEME_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme")
 THEME_KOTLIN_REL_PATHS = (THEME_KOTLIN_REL_PATH, VIEWER_THEME_KOTLIN_REL_PATH)
@@ -47,6 +53,21 @@ NON_UI_MODULE_MAIN_KOTLIN_REL_PATHS = (
 )
 UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH = Path("tools/ci/ui_token_exemption_manifest.json")
 UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH = Path("tools/ci/ui_ratcheted_token_allowlists.json")
+
+
+def _load_configured_ui_kotlin_rel_paths() -> tuple[Path, ...]:
+    manifest_path = Path(__file__).resolve().parents[2] / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH
+    try:
+        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+        roots = raw.get("ui_kotlin_source_roots") if isinstance(raw, dict) else None
+        if isinstance(roots, list) and roots and all(isinstance(r, str) and r.strip() for r in roots):
+            return tuple(Path(r) for r in roots)
+    except (OSError, json.JSONDecodeError):
+        pass
+    return tuple(Path(r) for r in DEFAULT_UI_KOTLIN_SOURCE_ROOTS)
+
+
+UI_KOTLIN_REL_PATHS: tuple[Path, ...] = _load_configured_ui_kotlin_rel_paths()
 
 _UI_PREFIX = UI_KOTLIN_REL_PATH.as_posix() + "/"
 _VIEWER_THEME_UI_PREFIX = VIEWER_THEME_UI_KOTLIN_REL_PATH.as_posix() + "/"
@@ -81,6 +102,7 @@ class UiTokenExemptionManifest:
     decorative_or_glass_gated_surface_fill_counts: Mapping[str, int]
     tracked_live_regression_budgets: Mapping[str, int] = None  # type: ignore[assignment]
     window_container_size_breakpoint_exempt_files: frozenset[str] = frozenset()
+    ui_kotlin_source_roots: tuple[str, ...] = DEFAULT_UI_KOTLIN_SOURCE_ROOTS
 
     def __post_init__(self) -> None:
         if self.tracked_live_regression_budgets is None:
@@ -88,6 +110,7 @@ class UiTokenExemptionManifest:
 
 
 _REQUIRED_MANIFEST_STRING_LIST_KEYS = (
+    "ui_kotlin_source_roots",
     "raw_black_white_exempt_files",
     "raw_dialog_exempt_files",
     "raw_dropdown_menu_exempt_files",
@@ -265,6 +288,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "components/ThemedDialog.kt",
             }
         ),
+        ui_kotlin_source_roots=DEFAULT_UI_KOTLIN_SOURCE_ROOTS,
     )
 
 
@@ -368,6 +392,8 @@ def load_ui_token_exemption_manifest(
         window_container_size_breakpoint_exempt_files=frozenset(
             parsed_lists["window_container_size_breakpoint_exempt_files"]
         ),
+        ui_kotlin_source_roots=tuple(parsed_lists["ui_kotlin_source_roots"])
+        or DEFAULT_UI_KOTLIN_SOURCE_ROOTS,
     )
     return manifest, errors
 
@@ -3229,16 +3255,34 @@ def _evaluate_ratcheted_count_map(
 
 # --- Single-Pass Repo Orchestrator ---
 
+def _strip_ui_root_prefix(
+    ui_key: str,
+    ui_roots: Sequence[str | Path] | None = None,
+) -> str:
+    roots = ui_roots if ui_roots is not None else UI_KOTLIN_REL_PATHS
+    for root in roots:
+        prefix = (root.as_posix() if isinstance(root, Path) else str(root)).rstrip("/") + "/"
+        if ui_key.startswith(prefix):
+            return ui_key[len(prefix) :]
+    return ui_key
+
+
 def _resolve_ui_display_path(
     repo_root: Path,
     rel_ui: str,
     ui_display_paths: Mapping[str, str] | None = None,
+    ui_roots: Sequence[str | Path] | None = None,
 ) -> str:
     if ui_display_paths is not None and rel_ui in ui_display_paths:
         return ui_display_paths[rel_ui]
-    for ui_rel_path in UI_KOTLIN_REL_PATHS:
-        if (repo_root / ui_rel_path / rel_ui).is_file():
-            return f"{ui_rel_path.as_posix()}/{rel_ui}"
+    roots = ui_roots if ui_roots is not None else UI_KOTLIN_REL_PATHS
+    stripped = _strip_ui_root_prefix(rel_ui, roots)
+    if stripped != rel_ui:
+        return rel_ui
+    for ui_rel_path in roots:
+        rel_path = ui_rel_path if isinstance(ui_rel_path, Path) else Path(ui_rel_path)
+        if (repo_root / rel_path / rel_ui).is_file():
+            return f"{rel_path.as_posix()}/{rel_ui}"
     return _UI_PREFIX + rel_ui
 
 
@@ -3277,8 +3321,14 @@ def check_ui_semantic_token_invariants(
     observed_ungated_multi_button_row: dict[str, list[str]] = {}
     observed_inline_spacing_overrides: dict[str, list[str]] = {}
 
-    for rel_ui, source in ui_sources.items():
-        display = _resolve_ui_display_path(repo_root, rel_ui, ui_display_paths)
+    for ui_key, source in ui_sources.items():
+        display = _resolve_ui_display_path(
+            repo_root,
+            ui_key,
+            ui_display_paths,
+            ui_roots=manifest.ui_kotlin_source_roots,
+        )
+        rel_ui = _strip_ui_root_prefix(ui_key, manifest.ui_kotlin_source_roots)
 
         # 1. Raw Color.White / Color.Black / Color(0x...)
         if rel_ui in manifest.raw_black_white_exempt_files:
@@ -3594,31 +3644,31 @@ def check_ui_semantic_token_invariants(
         # Promoted ratcheted checks: spacing, responsive layout, drawRoundRect, multi-button rows, inline overrides
         pad_hits = find_literal_padding_violations(source, display)
         if pad_hits:
-            observed_literal_padding[rel_ui] = pad_hits
+            observed_literal_padding.setdefault(rel_ui, []).extend(pad_hits)
         cpad_hits = find_literal_content_padding_violations(source, display)
         if cpad_hits:
-            observed_literal_content_padding[rel_ui] = cpad_hits
+            observed_literal_content_padding.setdefault(rel_ui, []).extend(cpad_hits)
         spacer_hits = find_literal_spacer_violations(source, display)
         if spacer_hits:
-            observed_literal_spacer[rel_ui] = spacer_hits
+            observed_literal_spacer.setdefault(rel_ui, []).extend(spacer_hits)
         drr_hits = find_unguarded_draw_round_rect_violations(source, display)
         if drr_hits:
-            observed_draw_round_rect[rel_ui] = drr_hits
+            observed_draw_round_rect.setdefault(rel_ui, []).extend(drr_hits)
         mw_hits = find_ad_hoc_max_width_breakpoint_violations(source, display, rel_ui=rel_ui)
         if mw_hits:
-            observed_ad_hoc_max_width[rel_ui] = mw_hits
+            observed_ad_hoc_max_width.setdefault(rel_ui, []).extend(mw_hits)
         fh_hits = find_fixed_height_container_violations(source, display)
         if fh_hits:
-            observed_fixed_height[rel_ui] = fh_hits
+            observed_fixed_height.setdefault(rel_ui, []).extend(fh_hits)
         hr_row_hits, legacy_row_hits = find_ungated_multi_button_row_violations(
             source, display, rel_ui=rel_ui
         )
         violations.extend(hr_row_hits)
         if legacy_row_hits:
-            observed_ungated_multi_button_row[rel_ui] = legacy_row_hits
+            observed_ungated_multi_button_row.setdefault(rel_ui, []).extend(legacy_row_hits)
         override_hits = find_inline_spacing_override_markers(source, display)
         if override_hits:
-            observed_inline_spacing_overrides[rel_ui] = override_hits
+            observed_inline_spacing_overrides.setdefault(rel_ui, []).extend(override_hits)
 
     # --- Widgets directory: raw Color.White / Color.Black / Color(0x...) & PresenceGlanceWidget density ---
     widgets_dir = repo_root / WIDGETS_KOTLIN_REL_PATH
@@ -3648,10 +3698,20 @@ def check_ui_semantic_token_invariants(
     def _display_for_density_key(key: str) -> str:
         if key.startswith("widgets/"):
             return _WIDGETS_PREFIX + key[len("widgets/") :]
-        return _resolve_ui_display_path(repo_root, key, ui_display_paths)
+        return _resolve_ui_display_path(
+            repo_root,
+            key,
+            ui_display_paths,
+            ui_roots=manifest.ui_kotlin_source_roots,
+        )
 
     def _display_for_ui_key(key: str) -> str:
-        return _resolve_ui_display_path(repo_root, key, ui_display_paths)
+        return _resolve_ui_display_path(
+            repo_root,
+            key,
+            ui_display_paths,
+            ui_roots=manifest.ui_kotlin_source_roots,
+        )
 
     violations.extend(
         _evaluate_ratcheted_count_map(

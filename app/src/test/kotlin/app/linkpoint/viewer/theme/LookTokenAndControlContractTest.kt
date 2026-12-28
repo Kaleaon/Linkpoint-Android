@@ -144,14 +144,26 @@ class LookTokenAndControlContractTest {
         error("Could not locate app module from ${File(".").absolutePath}")
     }
 
+    private fun resolveRepoRoot(): File = listOf(File("."), File(".."))
+        .firstOrNull { File(it, "tools/ci/ui_token_exemption_manifest.json").isFile }
+        ?: error("Could not locate repository root containing tools/ci/ui_token_exemption_manifest.json from ${File(".").absolutePath}")
+
     private fun resolveUiDirs(): List<File> {
-        val appUiDir = File(resolveAppDir(), "src/main/kotlin/app/linkpoint/viewer/ui")
-        val viewerThemeUiDir = listOf(
-            File("../viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
-        ).firstOrNull { it.isDirectory }
-            ?: error("Could not locate viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui from ${File(".").absolutePath}")
-        return listOf(appUiDir, viewerThemeUiDir)
+        val repoRoot = resolveRepoRoot()
+        val manifestFile = File(repoRoot, "tools/ci/ui_token_exemption_manifest.json")
+        val rawJson = manifestFile.inputStream().use { it.readBytes().toString(Charsets.UTF_8) }
+        val roots = Json.parseToJsonElement(rawJson)
+            .jsonObject
+            .getValue("ui_kotlin_source_roots")
+            .jsonArray
+            .map { it.jsonPrimitive.content }
+        return roots.map { relRoot ->
+            val dir = File(repoRoot, relRoot)
+            check(dir.isDirectory) {
+                "Could not locate UI Kotlin source root '$relRoot' declared in tools/ci/ui_token_exemption_manifest.json from ${repoRoot.absolutePath}"
+            }
+            dir
+        }
     }
 
     private fun readAppSource(relPath: String): String {

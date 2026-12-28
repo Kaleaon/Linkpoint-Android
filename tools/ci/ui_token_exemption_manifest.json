@@ -1,5 +1,12 @@
 {
   "schema_version": 1,
+  "ui_kotlin_source_roots": [
+    "app/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
+    "media-audio/src/main/kotlin/app/linkpoint/viewer/ui"
+  ],
   "inline_exemption_markers": {
     "hardcoded_color": "guardrail-allow-hardcoded-color",
     "container_alpha": "guardrail-allow-container-alpha",
