@@ -258,7 +258,6 @@ private fun collectMatchingAncestorFolderIds(
 private fun InventoryActionLogic.retainFilteredFolders(
     state: InventoryState,
     matchedItems: List<InventoryItem>,
-    emptyFolderVisibility: EmptyFolderVisibility,
     isLibrary: Boolean,
     includeTrash: Boolean,
     sortOrder: InventorySortOrder,
@@ -266,6 +265,7 @@ private fun InventoryActionLogic.retainFilteredFolders(
     alwaysSortFoldersByName: Boolean,
     locale: Locale,
 ): List<InventoryFolder> {
+    if (matchedItems.isEmpty()) return emptyList()
     val rootId = if (isLibrary) state.libraryRootId else state.rootId
     val trashId = if (isLibrary || includeTrash) null else state.trashFolderId()
     val matchingFolderIds = collectMatchingAncestorFolderIds(
@@ -273,22 +273,17 @@ private fun InventoryActionLogic.retainFilteredFolders(
         matchedItems = matchedItems,
         stopAtRootId = rootId,
     )
-    val retained = ArrayList<InventoryFolder>()
-    for (folder in state.folders.values) {
+    if (matchingFolderIds.isEmpty()) return emptyList()
+    val retained = ArrayList<InventoryFolder>(matchingFolderIds.size)
+    for (folderId in matchingFolderIds) {
+        val folder = state.folders[folderId] ?: continue
         if (folder.id == rootId) continue
         val folderInLibrary = state.isLibraryFolder(folder.id)
         if (folderInLibrary != isLibrary) continue
         if (trashId != null && (folder.id == trashId || state.isInSubtree(folder.id, trashId))) {
             continue
         }
-        val visible = when (emptyFolderVisibility) {
-            EmptyFolderVisibility.HIDE_EMPTY -> folder.id in matchingFolderIds
-            EmptyFolderVisibility.SHOW_EMPTY_SYSTEM -> folder.id in matchingFolderIds || folder.isProtectedDefault
-            EmptyFolderVisibility.ALWAYS_SHOW -> true
-        }
-        if (visible) {
-            val _ = retained.add(folder)
-        }
+        val _ = retained.add(folder)
     }
     if (retained.size > 1) {
         retained.sortWith(
@@ -307,8 +302,6 @@ private fun InventoryActionLogic.retainFilteredFolders(
 private fun InventoryActionLogic.retainFilteredInboxFolders(
     state: InventoryState,
     inboxId: UUID,
-    trimmedQuery: String,
-    emptyFolderVisibility: EmptyFolderVisibility,
     sortOrder: InventorySortOrder,
     systemFoldersToTop: Boolean,
     alwaysSortFoldersByName: Boolean,
@@ -325,13 +318,6 @@ private fun InventoryActionLogic.retainFilteredInboxFolders(
         emptyFolderVisibility = EmptyFolderVisibility.ALWAYS_SHOW,
     )
     if (direct.isEmpty()) return emptyList()
-    if (emptyFolderVisibility == EmptyFolderVisibility.ALWAYS_SHOW) {
-        return if (trimmedQuery.isEmpty()) {
-            direct
-        } else {
-            direct.filter { it.name.contains(trimmedQuery, ignoreCase = true) }
-        }
-    }
     val memo = HashMap<UUID, Boolean>()
     val visiting = HashSet<UUID>()
 
@@ -360,10 +346,7 @@ private fun InventoryActionLogic.retainFilteredInboxFolders(
         return found
     }
 
-    return direct.filter { folder ->
-        hasMatchingItemInSubtree(folder.id) ||
-            (emptyFolderVisibility == EmptyFolderVisibility.SHOW_EMPTY_SYSTEM && folder.isProtectedDefault)
-    }
+    return direct.filter { folder -> hasMatchingItemInSubtree(folder.id) }
 }
 
 /**
@@ -1037,7 +1020,6 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                         retainFilteredFolders(
                             state = state,
                             matchedItems = matchedItems,
-                            emptyFolderVisibility = filter.emptyFolderVisibility,
                             isLibrary = false,
                             includeTrash = filter.includeTrash,
                             sortOrder = activeFolderSortOrder,
@@ -1174,8 +1156,6 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                         retainFilteredInboxFolders(
                             state = state,
                             inboxId = inboxId,
-                            trimmedQuery = trimmed,
-                            emptyFolderVisibility = filter.emptyFolderVisibility,
                             sortOrder = activeFolderSortOrder,
                             systemFoldersToTop = systemFoldersToTop,
                             alwaysSortFoldersByName = alwaysSortFoldersByName,
@@ -1298,7 +1278,6 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                             retainFilteredFolders(
                                 state = state,
                                 matchedItems = matchedItems,
-                                emptyFolderVisibility = filter.emptyFolderVisibility,
                                 isLibrary = true,
                                 includeTrash = true,
                                 sortOrder = activeFolderSortOrder,
