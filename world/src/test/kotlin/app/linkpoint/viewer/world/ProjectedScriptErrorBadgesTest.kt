@@ -2,7 +2,9 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.model.ScriptDebugEntry
 import app.linkpoint.core.model.ScriptDebugObjectGroup
+import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
@@ -315,5 +317,176 @@ class ProjectedScriptErrorBadgesTest {
             positionChangeThresholdPx = 10.0f,
         )
         assertEquals(snapshotBeforeMicroShift, coordinator.projectedScriptErrorBadges.value)
+    }
+
+    @Test
+    fun riggedAttachmentsAndAnimeshChildrenAnchorScriptErrorBadgesToPosedBounds() {
+        val scene = SceneStore()
+        val avPos = Vec3(128f, 128f, 25f)
+        val av = SimObject(
+            localId = 400L,
+            fullId = UUID(20L, 400L),
+            pcode = PCode.AVATAR,
+            position = avPos,
+            scale = Vec3(0.5f, 0.5f, 2.0f),
+        )
+        val riggedAttachId = UUID(20L, 401L)
+        val riggedAttach = SimObject(
+            localId = 401L,
+            fullId = riggedAttachId,
+            parentId = av.localId,
+            attachmentPoint = 6, // Right Hand
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 3.0f, -1.5f),
+            scale = Vec3(0.1f, 0.1f, 0.1f),
+        )
+        val unriggedAttachId = UUID(20L, 402L)
+        val unriggedAttach = SimObject(
+            localId = 402L,
+            fullId = unriggedAttachId,
+            parentId = av.localId,
+            attachmentPoint = 6,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 3.0f, -1.5f),
+            scale = Vec3(0.4f, 0.4f, 0.8f),
+        )
+        val animeshRoot = SimObject(
+            localId = 403L,
+            fullId = UUID(20L, 403L),
+            parentId = av.localId,
+            attachmentPoint = 2, // Skull
+            pcode = PCode.PRIM,
+            isAnimesh = true,
+            position = Vec3(0f, -0.4f, 0.2f),
+            scale = Vec3(0.5f, 0.5f, 0.5f),
+        )
+        val animeshChildId = UUID(20L, 404L)
+        val animeshChild = SimObject(
+            localId = 404L,
+            fullId = animeshChildId,
+            parentId = animeshRoot.localId,
+            attachmentPoint = 0,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 4.0f, -2.0f),
+            scale = Vec3(0.5f, 0.5f, 1.0f),
+        )
+        scene.putForTest(av)
+        scene.putForTest(riggedAttach)
+        scene.putForTest(unriggedAttach)
+        scene.putForTest(animeshRoot)
+        scene.putForTest(animeshChild)
+
+        val ownerPose = AvatarRig.computePose(av.scale.z)
+        val pose = testPose()
+        val riggedExtents = Vec3(0.4f, 0.3f, 1.2f)
+        val groups = listOf(
+            testGroup(riggedAttachId, "Rigged Coat", avPos),
+            testGroup(unriggedAttachId, "Unrigged Prop", avPos),
+            testGroup(animeshChildId, "Animesh Companion", avPos),
+        )
+
+        val coordinator = SharedProjectedWorldLabelCoordinator().apply {
+            showHoverTextLabels = false
+            showAvatarNameplateLabels = false
+        }
+        coordinator.update(
+            scene = scene,
+            selfAvatarId = null,
+            knownNameProvider = { null },
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.25f,
+            farPlane = 128f,
+            selfLocalId = null,
+            viewportWidth = 1080,
+            viewportHeight = 1920,
+            nowNanos = 1_000_000_000L,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+            avatarPoseProvider = { ownerPose },
+            scriptDebugGroups = groups,
+            isRiggedProvider = { it.localId == riggedAttach.localId || it.localId == animeshChild.localId },
+            riggedHalfExtentsProvider = {
+                when (it.localId) {
+                    riggedAttach.localId -> riggedExtents
+                    else -> null
+                }
+            },
+        )
+
+        val badges = coordinator.projectedScriptErrorBadges.value
+        val riggedBadge = badges.first { it.objectId == riggedAttachId }
+        val expectedRigged = WorldLabelProjector.projectWorldPoint(
+            worldPoint = Vec3(avPos.x, avPos.y, avPos.z + riggedExtents.z + 0.40f),
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.25f,
+            farPlane = 128f,
+            width = 1080,
+            height = 1920,
+        )!!
+        assertEquals(expectedRigged.x, riggedBadge.screenX, 0.5f)
+        assertEquals(expectedRigged.y, riggedBadge.screenY, 0.5f)
+
+        val (handBonePos, handBoneRot) = ownerPose.attachmentTransform(unriggedAttach.attachmentPoint)
+        val unriggedWorldPos = avPos + (handBonePos + handBoneRot.rotate(unriggedAttach.position))
+        val expectedUnrigged = WorldLabelProjector.projectWorldPoint(
+            worldPoint = Vec3(unriggedWorldPos.x, unriggedWorldPos.y, unriggedWorldPos.z + 0.4f + 0.40f),
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.25f,
+            farPlane = 128f,
+            width = 1080,
+            height = 1920,
+        )!!
+        val unriggedBadge = badges.first { it.objectId == unriggedAttachId }
+        assertEquals(expectedUnrigged.x, unriggedBadge.screenX, 0.5f)
+        assertEquals(expectedUnrigged.y, unriggedBadge.screenY, 0.5f)
+
+        // Rigged worn Animesh child with null posed extents uses attachRoot.position and obj.scale.z * 0.5f.
+        val (skullBonePos, skullBoneRot) = ownerPose.attachmentTransform(animeshRoot.attachmentPoint)
+        val animeshWorldPos = avPos + (skullBonePos + skullBoneRot.rotate(animeshRoot.position))
+        val expectedAnimesh = WorldLabelProjector.projectWorldPoint(
+            worldPoint = Vec3(animeshWorldPos.x, animeshWorldPos.y, animeshWorldPos.z + 0.5f + 0.40f),
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.25f,
+            farPlane = 128f,
+            width = 1080,
+            height = 1920,
+        )!!
+        val animeshBadge = badges.first { it.objectId == animeshChildId }
+        assertEquals(expectedAnimesh.x, animeshBadge.screenX, 0.5f)
+        assertEquals(expectedAnimesh.y, animeshBadge.screenY, 0.5f)
+
+        // Null posed-extents fallback for rigged non-Animesh attachment uses ownerAv.scale.z * 0.5f.
+        val fallbackBadges = WorldLabelProjector.projectScriptErrorBadges(
+            scene = scene,
+            groups = listOf(testGroup(riggedAttachId, "Rigged Coat", avPos)),
+            selfAvatarId = null,
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.25f,
+            farPlane = 128f,
+            selfLocalId = null,
+            width = 1080,
+            height = 1920,
+            avatarPoseProvider = { ownerPose },
+            isRiggedProvider = { it.localId == riggedAttach.localId },
+            riggedHalfExtentsProvider = { null },
+        )
+        val expectedFallback = WorldLabelProjector.projectWorldPoint(
+            worldPoint = Vec3(avPos.x, avPos.y, avPos.z + (av.scale.z * 0.5f) + 0.40f),
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.25f,
+            farPlane = 128f,
+            width = 1080,
+            height = 1920,
+        )!!
+        assertEquals(expectedFallback.x, fallbackBadges.single().screenX, 0.5f)
+        assertEquals(expectedFallback.y, fallbackBadges.single().screenY, 0.5f)
     }
 }

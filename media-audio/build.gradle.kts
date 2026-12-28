@@ -1,6 +1,7 @@
 import app.linkpoint.buildlogic.BenchmarkReportDirArgProvider
 import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
-import app.linkpoint.buildlogic.findSharedRobolectricDependenciesTask
+import app.linkpoint.buildlogic.createSharedRobolectricDependenciesConfiguration
+import app.linkpoint.buildlogic.isImportBuild
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import java.time.Duration
@@ -14,19 +15,10 @@ plugins {
     // compile without Compose or serialization IR overhead.
 }
 
-val hasLocalTestSuites =
-    rootProject.layout.projectDirectory.dir("app/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("viewer-contracts/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("world/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("viewer-data/src/test").asFile.isDirectory ||
-        layout.projectDirectory.dir("src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("core/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("mockgrid").asFile.isDirectory
-val isImportBuild =
-    providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true ||
-        !hasLocalTestSuites
+val isImportBuild = isImportBuild(project)
+val rootProjectDir = isolated.rootProject.projectDirectory
 val hasCoreTestFixtures =
-    !isImportBuild && rootProject.layout.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
+    !isImportBuild && rootProjectDir.dir("core/src/testFixtures").asFile.isDirectory
 val hasMediaAudioTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
 val hasMediaAudioBenchmarkTestSources =
@@ -52,21 +44,24 @@ android {
 }
 
 dependencies {
-    api(project(":core"))
-    api(project(":viewer-contracts"))
+    implementation(project(":core"))
+    implementation(project(":viewer-contracts"))
     implementation(project(":viewer-data"))
     implementation(libs.androidx.core)
     implementation(libs.androidx.tracing)
     implementation(libs.androidx.core.telecom)
     implementation(libs.androidx.lifecycle.common)
-    implementation(libs.androidx.webkit)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
-    implementation(libs.stream.webrtc.android)
+    // api: public LinkpointAudioProcessingFactory extends org.webrtc.AudioProcessingFactory,
+    // so consumers (app androidTest) need the supertype on their compile classpath.
+    api(libs.stream.webrtc.android)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.media3.session)
+    implementation(libs.media3.cast)
+    implementation(libs.androidx.mediarouter)
     if (hasAnyMediaAudioUnitTestSources) {
         testImplementation(libs.junit)
         testImplementation(libs.kotlinx.coroutines.test)
@@ -82,15 +77,16 @@ dependencies {
 }
 
 if (hasMediaAudioBenchmarkTestSources) {
-    val rootProjectDir = rootProject.layout.projectDirectory
+    // Capture the Directory, not the Kotlin build-script instance, in this retained provider.
+    val reportRootDir = rootProjectDir
     val mediaAudioBenchmarkReportDir =
         providers
             .gradleProperty("linkpoint.benchmark.reportDir")
-            .map { rootProjectDir.dir(it) }
+            .map { reportRootDir.dir(it) }
             .orElse(layout.buildDirectory.dir("reports/benchmarks"))
-    val prepareSharedRobolectricDependencies =
+    val sharedRobolectricDependencies =
         if (hasAnyMediaAudioUnitTestSources) {
-            findSharedRobolectricDependenciesTask(project)
+            createSharedRobolectricDependenciesConfiguration(project)
         } else {
             null
         }
@@ -115,12 +111,9 @@ if (hasMediaAudioBenchmarkTestSources) {
         val debugUnitTests = tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }
         testClassesDirs = files(providers.provider { debugUnitTests.map { it.testClassesDirs } })
         classpath = files(providers.provider { debugUnitTests.map { it.classpath } })
-        prepareSharedRobolectricDependencies?.let { robolectricTask ->
-            dependsOn(robolectricTask)
+        sharedRobolectricDependencies?.let { robolectricDeps ->
             jvmArgumentProviders.add(
-                RobolectricOfflineArgProvider(
-                    robolectricTask.map { it.destinationDir },
-                ),
+                RobolectricOfflineArgProvider(robolectricDeps),
             )
         }
         testLogging {

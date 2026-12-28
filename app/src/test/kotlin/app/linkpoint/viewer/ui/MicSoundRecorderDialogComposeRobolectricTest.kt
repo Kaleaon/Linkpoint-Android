@@ -15,10 +15,10 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.MediaFocusState
-import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -217,7 +217,7 @@ class MicSoundRecorderDialogComposeRobolectricTest {
                     onDismiss = {},
                     audioFocusCoordinator = coordinator,
                     audioFactory = factory,
-                    ioDispatcher = Dispatchers.IO,
+                    ioDispatcher = liveIoTestDispatcher(),
                 )
             }
         }
@@ -285,7 +285,7 @@ class MicSoundRecorderDialogComposeRobolectricTest {
                     onDismiss = {},
                     audioFocusCoordinator = coordinator,
                     audioFactory = factory,
-                    ioDispatcher = Dispatchers.IO,
+                    ioDispatcher = liveIoTestDispatcher(),
                 )
             }
         }
@@ -329,7 +329,7 @@ class MicSoundRecorderDialogComposeRobolectricTest {
                     onDismiss = {},
                     audioFocusCoordinator = coordinator,
                     audioFactory = factory,
-                    ioDispatcher = Dispatchers.IO,
+                    ioDispatcher = liveIoTestDispatcher(),
                 )
             }
         }
@@ -364,7 +364,7 @@ class MicSoundRecorderDialogComposeRobolectricTest {
                     onDismiss = {},
                     audioFocusCoordinator = coordinator,
                     audioFactory = factory,
-                    ioDispatcher = Dispatchers.IO,
+                    ioDispatcher = liveIoTestDispatcher(),
                 )
             }
         }
@@ -421,7 +421,7 @@ class MicSoundRecorderDialogComposeRobolectricTest {
                     onDismiss = {},
                     audioFocusCoordinator = coordinator,
                     audioFactory = factory,
-                    ioDispatcher = Dispatchers.IO,
+                    ioDispatcher = liveIoTestDispatcher(),
                 )
             }
         }
@@ -480,7 +480,7 @@ class MicSoundRecorderDialogComposeRobolectricTest {
                     onDismiss = {},
                     audioFocusCoordinator = coordinator,
                     audioFactory = factory,
-                    ioDispatcher = Dispatchers.IO,
+                    ioDispatcher = liveIoTestDispatcher(),
                 )
             }
         }

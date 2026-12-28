@@ -11,6 +11,7 @@ material {
     name : prim_lit_blend_2pass,
     shadingModel : lit,
     blending : transparent,
+    instanced : true,
     depthWrite : false,
     transparency : twoPassesTwoSides,
     doubleSided : true,

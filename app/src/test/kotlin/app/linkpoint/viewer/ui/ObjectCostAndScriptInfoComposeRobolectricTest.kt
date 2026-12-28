@@ -1,5 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertTextContains
@@ -9,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.LandResourcesReport
@@ -216,5 +222,145 @@ class ObjectCostAndScriptInfoComposeRobolectricTest {
         val _ = refreshBtn.assertHeightIsAtLeast(48.dp)
         val _ = refreshBtn.performClick()
         assertTrue("Expected refresh callback to be invoked", refreshCount == 1)
+    }
+
+    private fun sampleInspectorHit(): PickHit {
+        val obj = SimObject(
+            localId = 301L,
+            fullId = UUID.randomUUID(),
+            costData = ObjectCostData(
+                downloadWeight = 3.0,
+                physicsWeight = 1.0,
+                serverWeight = 0.5,
+                resourceCost = 3.0,
+            ),
+        )
+        return PickHit(
+            obj = obj,
+            distance = 4.0f,
+            worldPoint = Vec3(10f, 20f, 30f),
+            localPoint = Vec3.ZERO,
+            faceIndex = 0,
+            uv = Vec3.ZERO,
+            isAvatar = false,
+            fullId = obj.fullId,
+        )
+    }
+
+    @Test
+    fun objectDetailsSummaryCollapsesToSingleColumnOnCompactHeightLandscape() {
+        val hit = sampleInspectorHit()
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides WindowLayoutClass(
+                    widthDp = 640f,
+                    heightDp = 360f,
+                    posture = WindowPostureState.FLAT,
+                ),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.requiredWidth(640.dp)) {
+                        ObjectDetailsSummary(
+                            hit = hit,
+                            props = null,
+                            ownerName = "Builder Resident",
+                            compactSingleColumn = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("object_inspector_grid_single_column").assertExists()
+        composeRule.onNodeWithTag("object_inspector_grid_two_column").assertDoesNotExist()
+    }
+
+    @Test
+    fun objectDetailsSummaryCollapsesToSingleColumnAt15xFontScale() {
+        val hit = sampleInspectorHit()
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = 1.5f),
+                LocalWindowLayoutClass provides WindowLayoutClass(
+                    widthDp = 840f,
+                    heightDp = 800f,
+                    posture = WindowPostureState.FLAT,
+                ),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.requiredWidth(640.dp)) {
+                        ObjectDetailsSummary(
+                            hit = hit,
+                            props = null,
+                            ownerName = "Builder Resident",
+                            compactSingleColumn = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("object_inspector_grid_single_column").assertExists()
+        composeRule.onNodeWithTag("object_inspector_grid_two_column").assertDoesNotExist()
+    }
+
+    @Test
+    fun objectDetailsSummaryCollapsesToSingleColumnWhenInternalTwoPaneSplitDisallowed() {
+        val hit = sampleInspectorHit()
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides WindowLayoutClass(
+                    widthDp = 840f,
+                    heightDp = 800f,
+                    posture = WindowPostureState.FLAT,
+                ),
+                LocalNonWorldSplitSelection provides NonWorldSplitSelectionState().apply {
+                    isSplitSecondaryPaneVisible = true
+                },
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.requiredWidth(640.dp)) {
+                        ObjectDetailsSummary(
+                            hit = hit,
+                            props = null,
+                            ownerName = "Builder Resident",
+                            compactSingleColumn = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("object_inspector_grid_single_column").assertExists()
+        composeRule.onNodeWithTag("object_inspector_grid_two_column").assertDoesNotExist()
+    }
+
+    @Test
+    fun objectDetailsSummaryUsesTwoColumnsOnWideFlatViewportAtStandardFontScale() {
+        val hit = sampleInspectorHit()
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides WindowLayoutClass(
+                    widthDp = 840f,
+                    heightDp = 800f,
+                    posture = WindowPostureState.FLAT,
+                ),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.requiredWidth(640.dp)) {
+                        ObjectDetailsSummary(
+                            hit = hit,
+                            props = null,
+                            ownerName = "Builder Resident",
+                            compactSingleColumn = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("object_inspector_grid_two_column").assertExists()
+        composeRule.onNodeWithTag("object_inspector_grid_single_column").assertDoesNotExist()
     }
 }

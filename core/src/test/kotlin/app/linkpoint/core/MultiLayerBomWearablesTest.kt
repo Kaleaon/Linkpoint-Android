@@ -23,9 +23,6 @@ import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AvatarTextureSlots
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -374,7 +371,7 @@ class MultiLayerBomWearablesTest {
         val myOutfitsId = UUID.randomUUID()
 
         LayerFakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId))
@@ -453,7 +450,7 @@ class MultiLayerBomWearablesTest {
         val myOutfitsId = UUID.randomUUID()
 
         LayerFakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId))
@@ -628,7 +625,7 @@ class MultiLayerBomWearablesTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = http,
                 scope = scope,
@@ -720,7 +717,7 @@ class MultiLayerBomWearablesTest {
         val tat2LinkId = UUID.randomUUID()
 
         LayerFakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId))
@@ -756,8 +753,11 @@ class MultiLayerBomWearablesTest {
                     listOf(tat2.id, tat1.id),
                     sim.nowWearing.last().filter { it.second == WearableType.TATTOO.code }.map { it.first },
                 )
-                // UDP folder mutation incremented COF version from 1 -> 3.
-                assertEquals(3, session.inventory.value.folders[cofId]?.version)
+                // The simulator can observe the second UDP packet before its local folder-version bump.
+                val committed = session.inventory.awaitState(what = "both UDP COF version increments") {
+                    (it.folders[cofId]?.version ?: 0) >= 3
+                }
+                assertEquals(3, committed.folders[cofId]?.version)
             } finally {
                 session.logout()
                 scope.cancel()
@@ -856,7 +856,7 @@ class MultiLayerBomWearablesTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "https://sim.test/seed"))
@@ -1086,7 +1086,7 @@ class MultiLayerBomWearablesTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "https://sim.test/seed"))
@@ -1240,7 +1240,7 @@ class MultiLayerBomWearablesTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "https://sim.test/seed"))
@@ -1348,7 +1348,7 @@ class MultiLayerBomWearablesTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 val baseLogin = loginResult(sim, rootId, cofId, myOutfitsId)
@@ -1493,7 +1493,7 @@ class MultiLayerBomWearablesTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 // Session 1: start a layer reorder whose PATCH hangs across logout/resetSharedSessionState.
@@ -1562,7 +1562,7 @@ class MultiLayerBomWearablesTest {
             val cofShirtLink = InventoryItem(UUID.randomUUID(), cofId, shirt.name, ViewerSession.AT_LINK, 18, "@400", shirt.id, flags = shirt.flags)
             val cofFolderLink = InventoryItem(UUID.randomUUID(), cofId, "Outfit Link", 25, 8, "", myOutfitsId)
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId))
@@ -1632,7 +1632,7 @@ class MultiLayerBomWearablesTest {
             val cofLink1 = InventoryItem(UUID.randomUUID(), cofId, tat1.name, ViewerSession.AT_LINK, 18, "@1400", tat1.id, flags = tat1.flags)
             val cofLink2 = InventoryItem(UUID.randomUUID(), cofId, tat2.name, ViewerSession.AT_LINK, 18, "@1401", tat2.id, flags = tat2.flags)
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId))
@@ -1855,7 +1855,7 @@ class MultiLayerBomWearablesTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = http,
                 scope = scope,
@@ -2019,7 +2019,7 @@ class MultiLayerBomWearablesTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "https://sim.test/seed"))
@@ -2155,7 +2155,7 @@ class MultiLayerBomWearablesTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "https://sim.test/seed"))

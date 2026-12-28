@@ -90,8 +90,10 @@ class ProfileEstateAndMeshUploadTest {
         val face = decoded.faces.first()
         assertEquals(3, face.indices.size)
         assertEquals(9, face.positions.size)
+        // Omitted <up_axis> defaults to Y_UP, so vertex 2 (0, 1, 0) normalizes to Z_UP (0, 0, 1).
         assertEquals(1f, face.positions[3], 1e-3f)
-        assertEquals(1f, face.positions[7], 1e-3f)
+        assertEquals(0f, face.positions[7], 1e-3f)
+        assertEquals(1f, face.positions[8], 1e-3f)
     }
 
     @Test
@@ -142,8 +144,10 @@ class ProfileEstateAndMeshUploadTest {
 
         val decoded = LlMesh.decode(MeshUploadEncoder.encodeToLlMesh(parsed))
         assertEquals(1, decoded.faces.size)
+        // glTF Y-up vertex 2 (0, 2, 1) normalizes to Z-up (0, -1, 2).
         assertEquals(2f, decoded.faces.first().positions[3], 1e-3f)
-        assertEquals(1f, decoded.faces.first().positions[8], 1e-3f)
+        assertEquals(-1f, decoded.faces.first().positions[7], 1e-3f)
+        assertEquals(2f, decoded.faces.first().positions[8], 1e-3f)
     }
 
     @Test
@@ -308,11 +312,15 @@ class ProfileEstateAndMeshUploadTest {
         assertEquals(invisible, kept.flImageId)
 
         val update = Messages.avatarPropertiesUpdate(
-            agentId = agentId, sessionId = sessionId,
-            imageId = bomUpper, flImageId = invisible, aboutText = "",
+            agentId = agentId,
+            sessionId = sessionId,
+            imageId = bomUpper,
+            flImageId = invisible,
+            aboutText = "",
         )
         val ur = WireReader(update.body)
-        assertEquals(agentId, ur.uuid()); assertEquals(sessionId, ur.uuid())
+        assertEquals(agentId, ur.uuid())
+        assertEquals(sessionId, ur.uuid())
         assertEquals(Messages.NULL_UUID, ur.uuid())
         assertEquals(invisible, ur.uuid())
     }
@@ -371,9 +379,16 @@ class ProfileEstateAndMeshUploadTest {
                 mediaUrl = "https://example.org/media", mediaId = media,
             )
             val r = WireReader(msg.body)
-            assertEquals(agentId, r.uuid()); assertEquals(sessionId, r.uuid())
-            r.s32(); r.u32(); r.u32(); r.s32()
-            r.str1(); r.str1(); r.str1(); r.str1()
+            assertEquals(agentId, r.uuid())
+            assertEquals(sessionId, r.uuid())
+            r.s32()
+            r.u32()
+            r.u32()
+            r.s32()
+            r.str1()
+            r.str1()
+            r.str1()
+            r.str1()
             return r.uuid()
         }
         assertEquals(Messages.NULL_UUID, encodedMedia(bomUpper))

@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.SettingsThemeStyle
 
@@ -50,7 +51,7 @@ fun LinkpointBadge(
         .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
         .clip(shape)
         .background(extra.badge)
-        .padding(horizontal = 5.dp, vertical = 1.dp)
+        .padding(horizontal = LocalLinkpointDensity.current.hudChipHorizontalPadding, vertical = 1.dp)
         .semantics(mergeDescendants = true) {
             this.contentDescription = cd
         }

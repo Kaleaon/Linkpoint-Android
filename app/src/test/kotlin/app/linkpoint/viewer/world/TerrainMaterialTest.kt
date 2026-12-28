@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.scene.MatFileParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,32 +26,7 @@ class TerrainMaterialTest {
             ?: throw AssertionError("materials dir not found; tried: ${candidates.joinToString()}")
     }
 
-    private fun worldFile(name: String): String {
-        val candidates = listOf(
-            File("../world/src/main/kotlin/app/linkpoint/viewer/world/$name"),
-            File("world/src/main/kotlin/app/linkpoint/viewer/world/$name"),
-        )
-        val f = candidates.firstOrNull { it.isFile }
-            ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
-        val files = when (f.name) {
-            "WorldRenderer.kt" -> listOf(
-                f,
-                File(f.parentFile, "WorldRendererPolicies.kt"),
-                File(f.parentFile, "WorldRendererHelpers.kt"),
-                File(f.parentFile, "WorldRendererHudDelegate.kt"),
-                File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(f.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            else -> listOf(f)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun mat(fileName: String): String {
         val dir = materialsDir()
@@ -82,7 +58,8 @@ class TerrainMaterialTest {
             "{ type : float3, name : uEmissiveFactor2 }",
             "{ type : float3, name : uEmissiveFactor3 }",
             "{ type : float,  name : uUseTriplanar }",
-            "reflections : screenspace,",
+            "{ type : float2, name : uTriplanarFadeParams }",
+            "reflections : default,",
             "material.normal = safeNormalize(mix(lowerNormal, upperNormal, f), vec3(0.0, 0.0, 1.0));",
             "textureGrad(materialParams_uMrArray, vec3(occuv, layer), occddx, occddy).a",
             "material.roughness = clamp(mrAo.x, 0.04, 1.0);",
@@ -217,13 +194,15 @@ class TerrainMaterialTest {
     fun terrainMaterialPrunesNearZeroTriplanarAxesAndZeroWeightLayers() {
         val src = terrainMat()
         val pruningSnippets = listOf(
-            "const float triWeightEps = 0.01;",
+            "const float triWeightEps = 0.05;",
+            "if (triW.x <= triW.y && triW.x <= triW.z)",
+            "else if (triW.y <= triW.z)",
             "triW *= step(vec3(triWeightEps), triW);",
             "float prunedTriWSum = triW.x + triW.y + triW.z;",
             "triW = prunedTriWSum > 1e-5 ? (triW / prunedTriWSum) : vec3(0.0, 0.0, 1.0);",
             "if (triW.x <= 0.0 && triW.y <= 0.0)",
             "useTriplanar = false;",
-            "const float layerWeightEps = 0.004;",
+            "const float layerWeightEps = 0.01;",
             "bool sampleLower = f < (1.0 - layerWeightEps);",
             "bool sampleUpper = f > layerWeightEps;",
             "f = !sampleUpper ? 0.0 : (!sampleLower ? 1.0 : f);",
@@ -274,13 +253,13 @@ class TerrainMaterialTest {
 
     @Test
     fun filamentRenderersNoLongerPushManualTerrainLightUniforms() {
-        val terrainKt = worldFile("Terrain.kt")
+        val terrainKt = loadPackage("world", "app.linkpoint.viewer.world")
         assertFalse("Terrain.kt must not write uLightPos", terrainKt.contains("\"uLightPos\""))
         assertFalse("Terrain.kt must not write uLightColor", terrainKt.contains("\"uLightColor\""))
         assertFalse("Terrain.kt must not write uAmbientColor", terrainKt.contains("\"uAmbientColor\""))
         assertFalse("Terrain.kt must not expose setLight", terrainKt.contains("fun setLight("))
 
-        val worldRendererKt = worldFile("WorldRenderer.kt")
+        val worldRendererKt = loadPackage("world", "app.linkpoint.viewer.world")
         assertFalse("WorldRenderer.kt must not call terrain.setLight", worldRendererKt.contains("terrain.setLight("))
     }
 
@@ -345,7 +324,7 @@ class TerrainMaterialTest {
 
     @Test
     fun registerTerrainInstanceInitializesProjectorShadowDefaultsBeforeCachedGlobals() {
-        val materialsKt = worldFile("Materials.kt")
+        val materialsKt = loadPackage("world", "app.linkpoint.viewer.world")
         val registerBody = materialsKt
             .substringAfter("fun registerTerrainInstance(")
             .substringBefore("fun unregisterTerrainInstance(")
@@ -431,6 +410,7 @@ class TerrainMaterialTest {
             "uEmissiveOffset01",
             "uEmissiveOffset23",
             "uUseTriplanar",
+            "uTriplanarFadeParams",
         )
         ) {
             assertTrue(
@@ -470,5 +450,26 @@ class TerrainMaterialTest {
             val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
             assertEquals("$fileName must keep exactly 7 user samplers", 7, samplerCount)
         }
+    }
+
+    @Test
+    fun terrainAndTerrainLowDeclareIdenticalParametersIncludingTriplanarFadeParams() {
+        for (fileName in listOf("terrain.mat", "terrain_low.mat")) {
+            val source = mat(fileName)
+            assertTrue("$fileName must use ordered smoothstep edges", "smoothstep(0.0, 0.15, linearF) * (1.0 - smoothstep(0.85, 1.0, linearF))" in source)
+            assertFalse("$fileName must not use reversed smoothstep edges", "smoothstep(1.0, 0.85, linearF)" in source)
+        }
+        val terrainParsed = MatFileParser.parse(mat("terrain.mat"))
+        val terrainLowParsed = MatFileParser.parse(mat("terrain_low.mat"))
+        assertEquals(
+            "terrain.mat and terrain_low.mat must keep identical parameter blocks",
+            terrainParsed.parameters,
+            terrainLowParsed.parameters,
+        )
+        val fadeParam = terrainParsed.parameters.firstOrNull { it.name == "uTriplanarFadeParams" }
+        assertTrue("terrain.mat must declare uTriplanarFadeParams", fadeParam != null)
+        assertEquals("uTriplanarFadeParams must be float2", "float2", fadeParam?.type)
+        val samplerCount = terrainParsed.parameters.count { it.type.startsWith("sampler") }
+        assertEquals("terrain.mat must keep exactly 7 user samplers", 7, samplerCount)
     }
 }

@@ -42,10 +42,15 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpRelayProtocol
+import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.viewer.McpUiAutomation
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -75,6 +80,7 @@ data class McpHudAnnouncementLabels(
     val formatExpiryWarning: ((remainingSec: Long, toolTitle: String) -> String)? = null,
     val formatApprovalExtended: ((toolTitle: String, remainingSec: Long) -> String)? = null,
     val formatPendingCount: ((pendingCount: Int) -> String)? = null,
+    val resolveCategoryLabel: (McpToolCategory) -> String = { it.label },
 )
 
 private fun String.mcpHudFormat(vararg args: Any): String = LocaleFormatters.format(this, *args)
@@ -88,15 +94,16 @@ object McpHudAnnouncementDefaults {
         labels: McpHudAnnouncementLabels = McpHudAnnouncementLabels(),
     ): String {
         val sec = initialRemainingSec.coerceAtLeast(0L)
+        val categoryLabel = labels.resolveCategoryLabel(pending.category)
         return labels.formatApprovalRequest?.invoke(
             pending.clientName,
             pending.toolTitle,
-            pending.category.label,
+            categoryLabel,
             sec,
         ) ?: labels.approvalRequest.mcpHudFormat(
             pending.clientName,
             pending.toolTitle,
-            pending.category.label,
+            categoryLabel,
             sec,
         )
     }
@@ -177,6 +184,9 @@ private fun rememberMcpHudAnnouncementLabels(): McpHudAnnouncementLabels {
                     count,
                     count,
                 )
+            },
+            resolveCategoryLabel = { category ->
+                resources.getString(category.labelRes())
             },
         )
     }
@@ -429,7 +439,12 @@ fun McpApprovalOverlayCard(
             }
 
             Text(
-                text = stringResource(R.string.settings_mcp_hud_wants_to_run, pending.clientName, pending.toolTitle, pending.category.label),
+                text = stringResource(
+                    R.string.settings_mcp_hud_wants_to_run,
+                    pending.clientName,
+                    pending.toolTitle,
+                    stringResource(pending.category.labelRes()),
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium,
             )
@@ -453,18 +468,17 @@ fun McpApprovalOverlayCard(
                 )
             }
 
-            Row(
+            AdaptiveActionButtonGroup(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            ) { itemModifier ->
                 ThemedButton(
                     onClick = {
                         if (!McpUiAutomation.isSyntheticInputActive) {
                             onDecision(pending.id, McpApprovalChoice.APPROVE_ONCE)
                         }
                     },
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("mcp_approve_once_button"),
                 ) {
@@ -474,8 +488,7 @@ fun McpApprovalOverlayCard(
                 }
                 ThemedButton(
                     onClick = { onDecision(pending.id, McpApprovalChoice.DENY) },
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("mcp_deny_button"),
                     variant = ThemedButtonVariant.OUTLINED,
@@ -486,35 +499,31 @@ fun McpApprovalOverlayCard(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedButton(
-                    onClick = { onExtend(pending.id) },
-                    enabled = pending.canExtend,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("mcp_extend_button"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(Icons.Filled.MoreTime, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.settings_mcp_hud_extend))
-                }
-                ThemedButton(
-                    onClick = onKillSwitch,
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.error),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("mcp_approval_kill_button"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Text(stringResource(R.string.settings_mcp_hud_kill_switch))
-                }
-            }
+            val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+            AdaptiveCardActionBar(
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = spacing,
+                verticalSpacing = spacing,
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.settings_mcp_hud_extend),
+                        onClick = { onExtend(pending.id) },
+                        icon = Icons.Filled.MoreTime,
+                        enabled = pending.canExtend,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        testTag = "mcp_extend_button",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.settings_mcp_hud_kill_switch),
+                        onClick = onKillSwitch,
+                        destructive = true,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.error),
+                        testTag = "mcp_approval_kill_button",
+                    ),
+                ),
+            )
 
             if (pending.canApproveForSession) {
                 ThemedButton(

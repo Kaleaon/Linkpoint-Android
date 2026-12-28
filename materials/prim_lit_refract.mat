@@ -1,9 +1,12 @@
 // Second Life prim, mesh, and GPU-skinned avatar faces, LIT REFRACTIVE
 // (Filament metallic-roughness with screen-space refraction for glTF 2.0
 // KHR_materials_transmission + KHR_materials_volume). Default vertexDomain : object;
-// variantFilter strips only unused stereo variants so GPU skinning, VSM/PCSS, and
-// screen-space refraction remain enabled. Reuses the exact 9 user samplers from
-// pbr_lit_params.glsl with zero extra texture samplers.
+// variantFilter strips only unused stereo and built-in fog variants so GPU skinning,
+// VSM/PCSS, and screen-space refraction remain enabled. Omits local box-probe
+// parallax via PBR_LIT_SKIP_LOCAL_BOX_PROBE to free one sampler for the packed
+// linear RG transmission/thickness map (uTransmissionThicknessMap) while preserving
+// spot-light projectors and standalone uOcclusionMap within the 9-sampler FL1 cap.
+//!define PBR_LIT_SKIP_LOCAL_BOX_PROBE
 material {
     name : prim_lit_refract,
     shadingModel : lit,
@@ -13,20 +16,30 @@ material {
     doubleSided : false,
     postLightingBlending : add,
     specularAntiAliasing : true,
-    variantFilter : [ stereo ],
+    variantFilter : [ stereo, fog ],
     parameters : [
 //!include pbr_water_fog_params.glsl
+//!include pbr_aerial_fog_params.glsl
         { type : float,  name : uTransmission },
         { type : float,  name : uThickness },
         { type : float3, name : uAbsorption },
+        // Channel-masked linear RG transmission/thickness map:
+        // bit 0 (1.0) = R -> material.transmission, bit 1 (2.0) = G -> material.thickness.
+        { type : float,  name : uUseTransmissionThicknessMap },
+        { type : float,  name : uTransmissionThicknessChannelMask },
+        { type : float4, name : uKhrTransmissionXform },
+        { type : float,  name : uKhrTransmissionRotation },
+        { type : float4, name : uKhrThicknessXform },
+        { type : float,  name : uKhrThicknessRotation },
+        { type : sampler2d, name : uTransmissionThicknessMap },
 //!include pbr_lit_params.glsl
     ],
     requires : [ uv0, tangents ]
 }
 
 fragment {
+#define PBR_LIT_SKIP_LOCAL_BOX_PROBE 1
 //!include pbr_lit_helpers.glsl
-//!include pbr_ibl_sh_helpers.glsl
 //!include pbr_water_fog_helpers.glsl
 //!include pbr_projector_helper.glsl
 
@@ -35,8 +48,34 @@ fragment {
         material.baseColor = vec4(c.rgb, c.a);
 #define PBR_LIT_REFRACTIVE 1
 //!include pbr_lit_channels.glsl
-        material.transmission = clamp(materialParams.uTransmission, 0.0, 1.0);
-        material.thickness = max(materialParams.uThickness, 0.0);
+        float transmission = clamp(materialParams.uTransmission, 0.0, 1.0);
+        float thickness = max(materialParams.uThickness, 0.0);
+        if (materialParams.uUseTransmissionThicknessMap > 0.5 && materialParams.uTransmissionThicknessChannelMask > 0.5) {
+            float ttMask = floor(materialParams.uTransmissionThicknessChannelMask + 0.5);
+            bool useTransmissionMap = mod(ttMask, 2.0) > 0.5;
+            bool useThicknessMap = ttMask >= 1.5;
+            if (useTransmissionMap && useThicknessMap) {
+                vec2 transUv = khrUv(uv, materialParams.uKhrTransmissionXform, materialParams.uKhrTransmissionRotation);
+                if (all(equal(materialParams.uKhrTransmissionXform, materialParams.uKhrThicknessXform)) &&
+                    materialParams.uKhrTransmissionRotation == materialParams.uKhrThicknessRotation) {
+                    vec2 ttTex = texture(materialParams_uTransmissionThicknessMap, transUv).rg;
+                    transmission *= ttTex.r;
+                    thickness *= ttTex.g;
+                } else {
+                    vec2 thickUv = khrUv(uv, materialParams.uKhrThicknessXform, materialParams.uKhrThicknessRotation);
+                    transmission *= texture(materialParams_uTransmissionThicknessMap, transUv).r;
+                    thickness *= texture(materialParams_uTransmissionThicknessMap, thickUv).g;
+                }
+            } else if (useTransmissionMap) {
+                vec2 transUv = khrUv(uv, materialParams.uKhrTransmissionXform, materialParams.uKhrTransmissionRotation);
+                transmission *= texture(materialParams_uTransmissionThicknessMap, transUv).r;
+            } else if (useThicknessMap) {
+                vec2 thickUv = khrUv(uv, materialParams.uKhrThicknessXform, materialParams.uKhrThicknessRotation);
+                thickness *= texture(materialParams_uTransmissionThicknessMap, thickUv).g;
+            }
+        }
+        material.transmission = clamp(transmission, 0.0, 1.0);
+        material.thickness = max(thickness, 0.0);
         material.absorption = max(materialParams.uAbsorption, vec3(0.0));
         emissive += c.rgb * materialParams.uGlow;
         if (materialParams.uEmissiveMask > 0.5) {
@@ -44,14 +83,19 @@ fragment {
         }
         material.emissive = vec4(emissive, 1.0);
 //!include pbr_lit_normal_and_post.glsl
-        // Water fog for refractive PBR: scale diffuse baseColor, emissive,
-        // and postAdd by transmittance D without touching material.reflectance
+        // Aerial and water fog for refractive PBR: scale diffuse baseColor, emissive,
+        // and postAdd by transmittance without touching material.reflectance
         // (mutually exclusive with material.ior), then add fog in-scatter via
         // postLightingColor (alpha 0.0 under postLightingBlending : add).
         vec3 waterFogAdd = vec3(0.0);
         vec3 fragPos = getWorldPosition();
         if (fragPos.z > materialParams.uWaterHeight) {
-            // Above water: no underwater attenuation or in-scatter.
+//!include pbr_aerial_fog.glsl
+            float aerialTrans = 1.0 - fogFactor;
+            material.baseColor.rgb *= aerialTrans;
+            material.emissive.rgb *= aerialTrans;
+            postAdd *= aerialTrans;
+            waterFogAdd = fogColor * fogFactor;
         } else {
 //!include pbr_water_fog.glsl
             material.baseColor.rgb *= D;

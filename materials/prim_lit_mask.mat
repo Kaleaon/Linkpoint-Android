@@ -9,6 +9,7 @@ material {
     shadingModel : lit,
     reflections : screenspace,
     blending : masked,
+    instanced : true,
     maskThreshold : 0.5,
     alphaToCoverage : true,
     doubleSided : false,
