@@ -339,7 +339,7 @@ jobs:
     needs: [compute-refresh]
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     permissions:
       contents: write
       pull-requests: write
@@ -452,6 +452,7 @@ jobs:
         if: steps.validate.outputs.should_run == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
           path: trusted-base
           persist-credentials: false
           sparse-checkout: |

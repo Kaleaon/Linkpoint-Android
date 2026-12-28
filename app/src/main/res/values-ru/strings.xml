@@ -2371,6 +2371,10 @@
     <string name="phototools_offscreen_disabled_battery_saver">Цветокоррекция и боке приостановлены в режиме экономии батареи. Студийные фоны, изоляция аватара и погода остаются активны.</string>
     <string name="phototools_offscreen_disabled_es2">Цветокоррекция и боке требуют OpenGL ES 3.0+. Студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
     <string name="phototools_offscreen_disabled_thermal">Цветокоррекция и боке приостановлены при активной тепловой защите. Студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
+    <string name="phototools_show_hud_label">Показывать HUD</string>
+    <string name="phototools_show_hud_summary">Включать надетые 3D HUD-вложения в снимки</string>
+    <string name="phototools_show_ui_label">Показывать интерфейс</string>
+    <string name="phototools_show_ui_summary">Включать элементы интерфейса и баланс L$ в 2D-снимки</string>
     <string name="phototools_status_capturing_2d">Съёмка 2D-снимка…</string>
     <string name="phototools_status_saved_2d">Сохранено %1$s в Pictures/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Ошибка снимка</string>
@@ -2715,6 +2719,7 @@
     <string name="snapshot_preview_animated_webp_failed">Не удалось экспортировать анимированный WebP</string>
     <string name="snapshot_preview_animated_webp_label">Анимированный WebP-цикл</string>
     <string name="snapshot_preview_animated_webp_summary">Экспорт циклического WebP 15 к/с (до 3 с, до 5 МБ) для Discord и мессенджеров</string>
+    <string name="snapshot_preview_capture_layers_title">Слои съёмки</string>
     <string name="snapshot_preview_capturing">Захват экрана…</string>
     <string name="snapshot_preview_close_cd">Закрыть предпросмотр снимка</string>
     <string name="snapshot_preview_confirm_upload_fee">Подтвердить загрузку (L$%1$d)</string>
@@ -2779,8 +2784,6 @@
     <string name="snapshot_preview_flickr_verify_action">Завершить вход</string>
     <string name="snapshot_preview_freeze_frame_label">Стоп-кадр</string>
     <string name="snapshot_preview_freeze_frame_summary">Приостановить движение локальных аватаров, частиц, воды и погоды при кадрировании</string>
-    <string name="snapshot_preview_hide_hud_label">Скрыть HUD перед съёмкой</string>
-    <string name="snapshot_preview_hide_hud_summary">Временно скрывает наложения при повторной съёмке</string>
     <string name="snapshot_preview_image_cd">Зафиксированный предпросмотр 3D-снимка</string>
     <string name="snapshot_preview_include_location_label">Включить местоположение и SLURL</string>
     <string name="snapshot_preview_include_location_summary">Добавить регион, участок и SLURL в метаданные фото и текст публикации</string>
@@ -2823,6 +2826,11 @@
     <string name="snapshot_preview_share_chooser_title">Поделиться снимком</string>
     <string name="snapshot_preview_share_failed">Не удалось подготовить снимок к отправке.</string>
     <string name="snapshot_preview_sharing">Отправка…</string>
+    <string name="snapshot_preview_show_hud_label">Показывать надетые HUD</string>
+    <string name="snapshot_preview_show_hud_summary">Включать надетые 3D HUD-вложения в снимки</string>
+    <string name="snapshot_preview_show_ui_360_summary">Отключено для панорам 360°</string>
+    <string name="snapshot_preview_show_ui_label">Показывать интерфейс клиента</string>
+    <string name="snapshot_preview_show_ui_summary">Включать элементы интерфейса и баланс L$</string>
     <string name="snapshot_preview_sticker_webp_failed">Не удалось экспортировать прозрачный стикер WebP</string>
     <string name="snapshot_preview_sticker_webp_format">Стикер WebP</string>
     <string name="snapshot_preview_sticker_webp_label">Стикер WebP (512×512)</string>

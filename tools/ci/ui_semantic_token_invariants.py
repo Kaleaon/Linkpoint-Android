@@ -27,6 +27,8 @@ from kotlin_lexing_helpers import (  # noqa: E402
 )
 
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
+VIEWER_THEME_UI_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui")
+UI_KOTLIN_REL_PATHS = (UI_KOTLIN_REL_PATH, VIEWER_THEME_UI_KOTLIN_REL_PATH)
 THEME_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/theme")
 VIEWER_THEME_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme")
 THEME_KOTLIN_REL_PATHS = (THEME_KOTLIN_REL_PATH, VIEWER_THEME_KOTLIN_REL_PATH)
@@ -47,7 +49,9 @@ UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH = Path("tools/ci/ui_token_exemption_manifes
 UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH = Path("tools/ci/ui_ratcheted_token_allowlists.json")
 
 _UI_PREFIX = UI_KOTLIN_REL_PATH.as_posix() + "/"
+_VIEWER_THEME_UI_PREFIX = VIEWER_THEME_UI_KOTLIN_REL_PATH.as_posix() + "/"
 _THEME_PREFIX = THEME_KOTLIN_REL_PATH.as_posix() + "/"
+_VIEWER_THEME_PREFIX = VIEWER_THEME_KOTLIN_REL_PATH.as_posix() + "/"
 _WIDGETS_PREFIX = WIDGETS_KOTLIN_REL_PATH.as_posix() + "/"
 
 
@@ -750,7 +754,7 @@ _NON_ZERO_LITERAL_ELEVATION_RE = re.compile(
 
 _RAW_COLOR_BLACK_RE = re.compile(r"\bColor\.Black\b")
 _LCARS_CONTEXT_HEADER_RE = re.compile(
-    r"\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LCARS_SPLIT_FRAME|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\b|\bchrome\.(?:elbowBadge|showElbowBar)\b"
+    r"\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LcarsPillCap|LcarsCheckboxColors|resolveLcarsCheckboxColors|LCARS_SPLIT_FRAME|LCARS_PILL_CAP|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\b|\bchrome\.(?:elbowBadge|showElbowBar)\b"
 )
 _LCARS_SHAPE_CONTEXT_HEADER_RE = _LCARS_CONTEXT_HEADER_RE
 _LCARS_FLOATER_ELBOW_CONTEXT_HEADER_RE = re.compile(r"\bchrome\.(?:elbowBadge|showElbowBar)\b")
@@ -766,7 +770,7 @@ _INLINE_LCARS_ELBOW_CANVAS_RE = re.compile(r"\b(?:elbowPath|Path\s*\(\s*\))\b|\b
 _HARDCODED_LCARS_GEOMETRY_DP_RE = re.compile(
     r"\b(?:spineWidth|barHeight|outerRadius|innerRadius|elbowOverhang|accentBlockWidth|endCapWidth)\s*=\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bcoerceAtLeast\s*\(\s*(?:if\s*\([^)]*\)\s*)?(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
-    r"|\b(?:LCARS_ELBOW|LCARS_CAP|LCARS_DUAL_CAPSULE|LCARS_SPLIT_FRAME|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\s*->\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|\b(?:LCARS_ELBOW|LCARS_PILL_CAP|LCARS_PILL|LCARS_CAP|LCARS_DUAL_CAPSULE|LCARS_SPLIT_FRAME|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\s*->\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bPaddingValues\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bBorderStroke\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bborderStroke\s*\([^)\n]*?\bwidth\s*=\s*[^,\n)]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
@@ -3224,6 +3228,19 @@ def _evaluate_ratcheted_count_map(
 
 # --- Single-Pass Repo Orchestrator ---
 
+def _resolve_ui_display_path(
+    repo_root: Path,
+    rel_ui: str,
+    ui_display_paths: Mapping[str, str] | None = None,
+) -> str:
+    if ui_display_paths is not None and rel_ui in ui_display_paths:
+        return ui_display_paths[rel_ui]
+    for ui_rel_path in UI_KOTLIN_REL_PATHS:
+        if (repo_root / ui_rel_path / rel_ui).is_file():
+            return f"{ui_rel_path.as_posix()}/{rel_ui}"
+    return _UI_PREFIX + rel_ui
+
+
 def check_ui_semantic_token_invariants(
     repo_root: Path,
     ui_sources: Mapping[str, str],
@@ -3231,6 +3248,7 @@ def check_ui_semantic_token_invariants(
     *,
     strict_manifest_checks: bool = True,
     ratcheted_allowlists: UiRatchetedTokenAllowlists | None = None,
+    ui_display_paths: Mapping[str, str] | None = None,
 ) -> list[str]:
     """Run all promoted zero-allowlist and ratcheted semantic token invariants in a single pass."""
     violations: list[str] = []
@@ -3259,7 +3277,7 @@ def check_ui_semantic_token_invariants(
     observed_inline_spacing_overrides: dict[str, list[str]] = {}
 
     for rel_ui, source in ui_sources.items():
-        display = _UI_PREFIX + rel_ui
+        display = _resolve_ui_display_path(repo_root, rel_ui, ui_display_paths)
 
         # 1. Raw Color.White / Color.Black / Color(0x...)
         if rel_ui in manifest.raw_black_white_exempt_files:
@@ -3480,10 +3498,11 @@ def check_ui_semantic_token_invariants(
             violations.extend(find_excessive_font_weight_violations(numbered, display))
             violations.extend(find_lcars_isolation_import_violations(source, display))
 
-        # ShellChromePrimitives.kt and extracted shell-chrome files import isolation
+        # ShellChromePrimitives.kt, ShellChromePrimitivesCore.kt, and extracted shell-chrome files import isolation
         if rel_ui in {
             "ShellBookBottomDockChrome.kt",
             "ShellChromePrimitives.kt",
+            "ShellChromePrimitivesCore.kt",
             "ShellCyberpunkTelemetry.kt",
             "ShellHeaderFrames.kt",
             "ShellMetroCompactChrome.kt",
@@ -3628,10 +3647,10 @@ def check_ui_semantic_token_invariants(
     def _display_for_density_key(key: str) -> str:
         if key.startswith("widgets/"):
             return _WIDGETS_PREFIX + key[len("widgets/") :]
-        return _UI_PREFIX + key
+        return _resolve_ui_display_path(repo_root, key, ui_display_paths)
 
     def _display_for_ui_key(key: str) -> str:
-        return _UI_PREFIX + key
+        return _resolve_ui_display_path(repo_root, key, ui_display_paths)
 
     violations.extend(
         _evaluate_ratcheted_count_map(
@@ -3866,8 +3885,16 @@ def check_ui_semantic_token_invariants(
         ):
             if req_ui not in ui_sources:
                 violations.append(f"{_UI_PREFIX}{req_ui}:1: missing expected UI guardrail target file")
+        for req_viewer_theme_ui in (
+            "ShellChromePrimitivesCore.kt",
+            "components/PipBoyRuntimeContrastTokens.kt",
+        ):
+            if req_viewer_theme_ui not in ui_sources:
+                violations.append(
+                    f"{_VIEWER_THEME_UI_PREFIX}{req_viewer_theme_ui}:1: missing expected UI guardrail target file"
+                )
         if not any((repo_root / p / "LookResolver.kt").is_file() for p in THEME_KOTLIN_REL_PATHS):
-            violations.append(f"{_THEME_PREFIX}LookResolver.kt:1: missing expected LookResolver.kt")
+            violations.append(f"{_VIEWER_THEME_PREFIX}LookResolver.kt:1: missing expected LookResolver.kt")
 
     # --- Exact-count ratchet for pre-existing tracked live regressions on main ---
     # Any file NOT in tracked_live_regression_budgets is strictly zero-allowlist.

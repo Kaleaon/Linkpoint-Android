@@ -2113,6 +2113,10 @@
     <string name="phototools_offscreen_disabled_battery_saver">バッテリーセーバーが有効になっている間、カラーのグラデーションとボケがパワフルされます。スタジオのバックドロップ、アバターアイソレーション、およびダイナミックな天気がアクティブに残ります。</string>
     <string name="phototools_offscreen_disabled_es2">色のグラデーションとボケはOpenGL ES 3.0 +が必要です。スタジオの背景幕、アバター隔離、ダイナミックな天気がアクティブに残ります。</string>
     <string name="phototools_offscreen_disabled_thermal">熱保護が有効な間、カラーグレーディングとボケは一時停止します。スタジオ背景、アバター分離、動的天候は有効のままです。</string>
+    <string name="phototools_show_hud_label">HUDを表示</string>
+    <string name="phototools_show_hud_summary">装着中の3D HUDをスナップショットに含める</string>
+    <string name="phototools_show_ui_label">UIを表示</string>
+    <string name="phototools_show_ui_summary">2DスナップショットにビューアーのオーバーレイとL$残高を含める</string>
     <string name="phototools_status_capturing_2d">2Dスナップショットをキャプチャ…</string>
     <string name="phototools_status_saved_2d">保存%1$s に 映像/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">スナップショットが失敗しました</string>
@@ -2430,6 +2434,7 @@
     <string name="snapshot_preview_animated_webp_failed">アニメーション WebP ループを書き出せませんでした</string>
     <string name="snapshot_preview_animated_webp_label">アニメーション WebP ループ</string>
     <string name="snapshot_preview_animated_webp_summary">Discord やメッセージアプリ向けに 15 fps のループ WebP（最大 3 秒・5 MB）を書き出し</string>
+    <string name="snapshot_preview_capture_layers_title">キャプチャレイヤー</string>
     <string name="snapshot_preview_capturing">ビューポートをキャプチャ…</string>
     <string name="snapshot_preview_close_cd">スナップショットのプレビューを閉じる</string>
     <string name="snapshot_preview_confirm_upload_fee">アップロード確認 (L$%1$d)</string>
@@ -2494,8 +2499,6 @@
     <string name="snapshot_preview_flickr_verify_action">サインインを完了</string>
     <string name="snapshot_preview_freeze_frame_label">フリーズフレーム</string>
     <string name="snapshot_preview_freeze_frame_summary">構図調整中に周囲のアバター、パーティクル、水面、天候を一時停止します</string>
-    <string name="snapshot_preview_hide_hud_label">キャプチャの前にHUDを隠す</string>
-    <string name="snapshot_preview_hide_hud_summary">ショットを取り戻すときに、オーバーレイを一時的に隠します</string>
     <string name="snapshot_preview_image_cd">冷凍3Dビューポートスナップショットプレビュー</string>
     <string name="snapshot_preview_include_location_label">場所と SLURL を含める</string>
     <string name="snapshot_preview_include_location_summary">写真のメタデータと共有テキストにリージョン・区画・SLURL を埋め込みます</string>
@@ -2538,6 +2541,11 @@
     <string name="snapshot_preview_share_chooser_title">スナップショットを共有</string>
     <string name="snapshot_preview_share_failed">共有用のスナップショットを準備できませんでした。</string>
     <string name="snapshot_preview_sharing">共有中…</string>
+    <string name="snapshot_preview_show_hud_label">装着中のHUDを表示</string>
+    <string name="snapshot_preview_show_hud_summary">装着中の3D HUDをスナップショットに含める</string>
+    <string name="snapshot_preview_show_ui_360_summary">360°パノラマでは無効です</string>
+    <string name="snapshot_preview_show_ui_label">ビューアーUIを表示</string>
+    <string name="snapshot_preview_show_ui_summary">ビューアーのオーバーレイとL$残高を含める</string>
     <string name="snapshot_preview_sticker_webp_failed">透過 WebP ステッカーを書き出せませんでした</string>
     <string name="snapshot_preview_sticker_webp_format">ステッカー WebP</string>
     <string name="snapshot_preview_sticker_webp_label">ステッカー WebP (512×512)</string>

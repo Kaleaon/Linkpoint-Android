@@ -2285,6 +2285,10 @@
     <string name="phototools_offscreen_disabled_battery_saver">A gradação de cores e o bokeh ficam pausados enquanto a Economia de bateria está ativada. Fundos de estúdio, isolamento de avatar e clima dinâmico permanecem ativos.</string>
     <string name="phototools_offscreen_disabled_es2">A gradação de cores e o bokeh exigem OpenGL ES 3.0+. Fundos de estúdio, isolamento de avatar e clima dinâmico permanecem ativos.</string>
     <string name="phototools_offscreen_disabled_thermal">A gradação de cores e o bokeh ficam pausados enquanto a proteção térmica estiver ativa. Fundos de estúdio, isolamento de avatar e clima dinâmico continuam ativos.</string>
+    <string name="phototools_show_hud_label">Mostrar HUDs</string>
+    <string name="phototools_show_hud_summary">Incluir anexos HUD 3D vestidos nas capturas</string>
+    <string name="phototools_show_ui_label">Mostrar interface</string>
+    <string name="phototools_show_ui_summary">Incluir sobreposições do visualizador e saldo em L$ nas capturas 2D</string>
     <string name="phototools_status_capturing_2d">Capturando uma foto 2D…</string>
     <string name="phototools_status_saved_2d">Salvado %1$s para imagens / Linkpoint</string>
     <string name="phototools_status_snapshot_failed">O snapshot falhou</string>
@@ -2620,6 +2624,7 @@
     <string name="snapshot_preview_animated_webp_failed">Não foi possível exportar o loop WebP animado</string>
     <string name="snapshot_preview_animated_webp_label">Loop WebP animado</string>
     <string name="snapshot_preview_animated_webp_summary">Exportar WebP em loop a 15 fps (até 3 s, máx. 5 MB) para Discord e mensagens</string>
+    <string name="snapshot_preview_capture_layers_title">Camadas de captura</string>
     <string name="snapshot_preview_capturing">Capturando o viewport…</string>
     <string name="snapshot_preview_close_cd">Fechar pré-visualização da foto</string>
     <string name="snapshot_preview_confirm_upload_fee">Confirmar envio (L$%1$d)</string>
@@ -2684,8 +2689,6 @@
     <string name="snapshot_preview_flickr_verify_action">Concluir login</string>
     <string name="snapshot_preview_freeze_frame_label">Congelar quadro</string>
     <string name="snapshot_preview_freeze_frame_summary">Pausa avatares locais, partículas, água e clima durante o enquadramento</string>
-    <string name="snapshot_preview_hide_hud_label">Esconda o HUD antes de ser capturado.</string>
-    <string name="snapshot_preview_hide_hud_summary">Temporariamente esconde sobreposições quando recomeçando um tiro.</string>
     <string name="snapshot_preview_image_cd">Visualização de 3D congelada.</string>
     <string name="snapshot_preview_include_location_label">Incluir localização e SLURL</string>
     <string name="snapshot_preview_include_location_summary">Incorporar região, terreno e SLURL nos metadados e legenda da foto</string>
@@ -2728,6 +2731,11 @@
     <string name="snapshot_preview_share_chooser_title">Compartilhar captura</string>
     <string name="snapshot_preview_share_failed">Não foi possível preparar a captura para compartilhamento.</string>
     <string name="snapshot_preview_sharing">Compartilhando…</string>
+    <string name="snapshot_preview_show_hud_label">Mostrar HUDs vestidos</string>
+    <string name="snapshot_preview_show_hud_summary">Incluir anexos HUD 3D vestidos nas capturas</string>
+    <string name="snapshot_preview_show_ui_360_summary">Desativado para panoramas em 360°</string>
+    <string name="snapshot_preview_show_ui_label">Mostrar interface do visualizador</string>
+    <string name="snapshot_preview_show_ui_summary">Incluir sobreposições do visualizador e saldo em L$</string>
     <string name="snapshot_preview_sticker_webp_failed">Não foi possível exportar o sticker WebP transparente</string>
     <string name="snapshot_preview_sticker_webp_format">Figurinha WebP</string>
     <string name="snapshot_preview_sticker_webp_label">Figurinha WebP (512×512)</string>

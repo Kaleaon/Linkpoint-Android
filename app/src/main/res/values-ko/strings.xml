@@ -2113,6 +2113,10 @@
     <string name="phototools_offscreen_disabled_battery_saver">배터리 절약 모드가 켜져 있는 동안 색 보정과 보케가 일시 중지됩니다. 스튜디오 배경, 아바타 분리, 동적 날씨는 계속 활성 상태로 유지됩니다.</string>
     <string name="phototools_offscreen_disabled_es2">색상 등급 및 bokeh는 OpenGL ES 3.0 +를 요구합니다. 스튜디오 백드롭, 아바타 고립 및 동적 날씨가 활성화됩니다.</string>
     <string name="phototools_offscreen_disabled_thermal">발열 보호가 활성화된 동안 색 보정과 보케가 일시 중지됩니다. 스튜디오 배경, 아바타 분리, 동적 날씨는 계속 활성 상태로 유지됩니다.</string>
+    <string name="phototools_show_hud_label">HUD 표시</string>
+    <string name="phototools_show_hud_summary">착용 중인 3D HUD 부착물을 스냅샷에 포함</string>
+    <string name="phototools_show_ui_label">UI 표시</string>
+    <string name="phototools_show_ui_summary">2D 스냅샷에 뷰어 오버레이 및 L$ 잔액 포함</string>
     <string name="phototools_status_capturing_2d">2D 스냅 샷을 캡처 …</string>
     <string name="phototools_status_saved_2d">저장 %1$s 사진 / Linkpoint</string>
     <string name="phototools_status_snapshot_failed">스냅 샷 실패</string>
@@ -2430,6 +2434,7 @@
     <string name="snapshot_preview_animated_webp_failed">애니메이션 WebP 루프를 내보낼 수 없습니다</string>
     <string name="snapshot_preview_animated_webp_label">애니메이션 WebP 루프</string>
     <string name="snapshot_preview_animated_webp_summary">Discord 및 메신저용 15fps 반복 WebP(최대 3초, 5MB) 내보내기</string>
+    <string name="snapshot_preview_capture_layers_title">캡처 레이어</string>
     <string name="snapshot_preview_capturing">캡쳐링 뷰포트 …</string>
     <string name="snapshot_preview_close_cd">Snapshot 미리보기</string>
     <string name="snapshot_preview_confirm_upload_fee">업로드 (L$%1$d)</string>
@@ -2494,8 +2499,6 @@
     <string name="snapshot_preview_flickr_verify_action">로그인 완료</string>
     <string name="snapshot_preview_freeze_frame_label">화면 정지</string>
     <string name="snapshot_preview_freeze_frame_summary">구도를 잡는 동안 주변 아바타, 파티클, 물, 날씨 움직임을 일시 정지합니다</string>
-    <string name="snapshot_preview_hide_hud_label">캡처하기 전에 HUD 숨기기</string>
-    <string name="snapshot_preview_hide_hud_summary">Temporarily 숨어있는 overlays 언제 retaking 샷</string>
     <string name="snapshot_preview_image_cd">냉동 3D 뷰포트 스냅샷 미리보기</string>
     <string name="snapshot_preview_include_location_label">위치 및 SLURL 포함</string>
     <string name="snapshot_preview_include_location_summary">사진 메타데이터와 공유 문구에 지역, 토지 및 SLURL을 포함합니다</string>
@@ -2538,6 +2541,11 @@
     <string name="snapshot_preview_share_chooser_title">스냅샷 공유</string>
     <string name="snapshot_preview_share_failed">공유할 스냅샷을 준비할 수 없습니다.</string>
     <string name="snapshot_preview_sharing">공유 중…</string>
+    <string name="snapshot_preview_show_hud_label">착용 중인 HUD 표시</string>
+    <string name="snapshot_preview_show_hud_summary">착용 중인 3D HUD 부착물을 스냅샷에 포함</string>
+    <string name="snapshot_preview_show_ui_360_summary">360° 파노라마에서는 비활성화됨</string>
+    <string name="snapshot_preview_show_ui_label">뷰어 UI 표시</string>
+    <string name="snapshot_preview_show_ui_summary">뷰어 오버레이 및 L$ 잔액 포함</string>
     <string name="snapshot_preview_sticker_webp_failed">투명 WebP 스티커를 내보낼 수 없습니다</string>
     <string name="snapshot_preview_sticker_webp_format">스티커 WebP</string>
     <string name="snapshot_preview_sticker_webp_label">스티커 WebP (512×512)</string>

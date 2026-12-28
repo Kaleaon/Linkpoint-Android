@@ -2133,8 +2133,8 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", close_if)
         self.assertEqual(
             jobs["post-merge-push-guard"].get("if"),
-            "github.event_name == 'workflow_dispatch'",
-            "post-merge-push-guard must be restricted to workflow_dispatch",
+            "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'",
+            "post-merge-push-guard must be restricted to workflow_dispatch on refs/heads/main",
         )
         close_conc = jobs["pr-close-cleanup"].get("concurrency")
         guard_conc = jobs["post-merge-push-guard"].get("concurrency")
