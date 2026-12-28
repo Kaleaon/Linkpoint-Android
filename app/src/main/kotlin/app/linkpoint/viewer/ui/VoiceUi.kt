@@ -1549,10 +1549,13 @@ fun VoiceControlsSheet(
                     )
                 }
             }
-            Text(
-                text = stringResource(R.string.social_voice_hardware_ptt_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+            // Mirror c1198: hardware-PTT hint -> ThemedInline NEUTRAL
+            // polite, incumbent bodySmall kept, no bottom action.
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.social_voice_hardware_ptt_hint),
+                tone = StatusBadgeTone.NEUTRAL,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Polite,
             )
         }
 
