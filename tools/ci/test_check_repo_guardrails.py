@@ -54,6 +54,7 @@ FIXTURE_FILES = (
     "app/src/test/resources/robolectric.properties",
     "compose_stability.conf",
     "core/build.gradle.kts",
+    "core/src/main/kotlin/app/linkpoint/core/diagnostics/PerfettoTraceCatalog.kt",
     "core/src/testFixtures/kotlin/app/linkpoint/core/LiveLatencyMetrics.kt",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",

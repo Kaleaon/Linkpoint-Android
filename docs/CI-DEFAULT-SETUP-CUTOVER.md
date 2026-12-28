@@ -95,29 +95,32 @@ After toggling both settings off, existing queued `dynamic/*` runs remain in the
 
 ### Option A — Manual `workflow_dispatch` Queue-Drain Workflow (Recommended)
 
-Use `.github/workflows/drain-dynamic-runs.yml` (backed by `tools/ci/drain_dynamic_runs.py`). It triggers **only** on `workflow_dispatch`, defaults to `dry_run: true`, and cancels **only** queued runs whose path starts with `dynamic/` (never cancelling repository workflows under `.github/workflows/`):
+Use `.github/workflows/drain-dynamic-runs.yml` (backed by `tools/ci/drain_dynamic_runs.py`). It triggers **only** on `workflow_dispatch`, defaults to `dry_run: true` and `include_in_progress: false`, and cancels **only** `queued` runs (or both `queued` and `in_progress` runs when `include_in_progress: true`) whose path starts with `dynamic/` (never cancelling repository workflows under `.github/workflows/`):
 
-1. **Preview matching queued `dynamic/*` run IDs (`dry_run: true`):**
-   - **GitHub Web UI:** Open **Actions → Drain Dynamic Workflow Runs → Run workflow** on `main`, leave `dry_run` checked (`true`), set `min_queued_threshold` to `0` (to preview all queued `dynamic/*` runs) or keep `10`, and click **Run workflow**. Inspect `GITHUB_STEP_SUMMARY` for the run-ID preview.
+1. **Preview matching `dynamic/*` run IDs (`dry_run: true`):**
+   - **GitHub Web UI:** Open **Actions → Drain Dynamic Workflow Runs → Run workflow** on `main`, leave `dry_run` checked (`true`), set `min_queued_threshold` to `0` (to preview all matching `dynamic/*` runs) or keep `10`, optionally check `include_in_progress` (`true`) to include running `dynamic/*` jobs, and click **Run workflow**. Inspect `GITHUB_STEP_SUMMARY` for the run-ID preview.
    - **GitHub CLI (`gh`):**
      ```sh
      gh workflow run drain-dynamic-runs.yml \
        --repo Kaleaon/Linkpoint-Android \
        --ref main \
        -f dry_run=true \
-       -f min_queued_threshold=0
+       -f min_queued_threshold=0 \
+       -f include_in_progress=true
      ```
 2. **Execute queue cancellation (`dry_run: false`):**
-   - **GitHub Web UI:** Re-run **Actions → Drain Dynamic Workflow Runs → Run workflow** on `main`, uncheck `dry_run` (`false`), set `min_queued_threshold` to `0` (or your desired minimum threshold), and click **Run workflow**.
+   - **GitHub Web UI:** Re-run **Actions → Drain Dynamic Workflow Runs → Run workflow** on `main`, uncheck `dry_run` (`false`), set `min_queued_threshold` to `0` (or your desired minimum threshold), check `include_in_progress` (`true`) to drain both queued and in-progress `dynamic/*` runs in one workflow invocation, and click **Run workflow**.
    - **GitHub CLI (`gh`):**
      ```sh
      gh workflow run drain-dynamic-runs.yml \
        --repo Kaleaon/Linkpoint-Android \
        --ref main \
        -f dry_run=false \
-       -f min_queued_threshold=0
+       -f min_queued_threshold=0 \
+       -f include_in_progress=true
      ```
    - Optional: pass `-f workflow_path=dynamic/dependency-graph/auto-submission` or `-f workflow_path=dynamic/github-code-scanning/codeql` to target a single dynamic workflow.
+   - Local CLI equivalent: `python3 tools/ci/drain_dynamic_runs.py --repo Kaleaon/Linkpoint-Android --min-queued-threshold 0 --include-in-progress --no-dry-run`.
 
 ### Option B — Direct GitHub CLI (`gh api`) Fallback (Queued & In-Progress)
 
@@ -202,6 +205,22 @@ python3 tools/ci/prune_actions_caches.py --repo Kaleaon/Linkpoint-Android --chec
    - `.github/workflows/pr-audit.yml`, `.github/workflows/prune-actions-caches.yml`, `.github/workflows/publish.yml`, and `.github/workflows/branch-hygiene.yml` start within 15 minutes of schedule.
    - `.github/workflows/prune-actions-caches.yml` passes its hourly `--check-legacy-auto-submission --fail-on-legacy-auto-submission` drift check and reports **both** `dynamic/dependency-graph/auto-submission` and `dynamic/github-code-scanning/codeql` as disabled/not found, `0` queued `dynamic/*` runs, and `0.0 MiB` of `non-main-temurin-gradle` caches in `GITHUB_STEP_SUMMARY`. If either Default Setup workflow is ever re-enabled, the hourly run still prunes stale caches first, prints these cutover steps in `GITHUB_STEP_SUMMARY`, and fails to alert maintainers.
    - `.github/workflows/pr-audit.yml` reports `OK` in its **Actions Queue Health (`dynamic/*` Workflows)** `GITHUB_STEP_SUMMARY` section (and surfaces a non-blocking `WARNING` banner linking back to this runbook whenever queued `dynamic/*` runs exceed the warning threshold, default `10`).
+
+5. **Post-Cutover Verification Gate (Required Before Resolving Cutover Issues):**
+   Do **not** mark any Default Setup cutover issue or insight resolved after merging workflow PRs until the live post-cutover verification check passes on `main`:
+
+   ```sh
+   gh workflow run codeql.yml \
+     --repo Kaleaon/Linkpoint-Android \
+     --ref main \
+     -f verify_post_cutover=true
+   ```
+
+   `check-default-setup` (with `verify_post_cutover: true`) fails closed unless **all four** live checks pass:
+   - **Zero active `dynamic/*` workflows** (`dynamic/github-code-scanning/codeql` and `dynamic/dependency-graph/auto-submission` are disabled or not found).
+   - **Zero queued and zero in-progress `dynamic/*` workflow runs**.
+   - **GitHub Actions cache usage strictly below `7,168 MiB`** (with `0 MiB` in non-main `*-temurin-gradle-*` caches).
+   - **Passing smoke runs** of both `.github/workflows/codeql.yml` and `.github/workflows/dependency-submission.yml` on `main`.
 
 ---
 

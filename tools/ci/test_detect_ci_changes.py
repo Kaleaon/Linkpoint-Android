@@ -3721,6 +3721,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             "cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}",
             ci_text,
         )
+        self.assertNotIn(
+            "cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}",
+            ci_text,
+        )
         self.assertNotIn("cancel-in-progress: true", ci_text)
         self.assertIn(
             "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)",

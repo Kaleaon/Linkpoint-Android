@@ -976,7 +976,7 @@ internal class ViewerHostNotificationsDomainImpl(
 
     internal fun refreshRentRemindersLocale(refreshContext: Context) {
         with(host) {
-            landWatchdog.refreshLocale(refreshContext)
+            landWatchdog.scheduleLocaleReconciliation(refreshContext)
         }
     }
 

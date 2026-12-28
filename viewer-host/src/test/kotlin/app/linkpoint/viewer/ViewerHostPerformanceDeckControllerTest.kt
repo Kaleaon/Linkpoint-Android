@@ -269,8 +269,10 @@ class ViewerHostPerformanceDeckControllerTest {
         assertEquals(0, controller.state.value.tipCount)
         assertEquals(PerformanceDeckConfig.DEFAULT_ANNOUNCE_CHANNEL, controller.state.value.config.announceChannel)
 
-        // Switching back restores Kael's persisted channel 4 with clean tip jar
+        // Switching back stays lazy on bindAccount and restores Kael's persisted channel 4 on ensureHydrated()
         controller.bindAccount("agni_dj_kael")
+        assertEquals(PerformanceDeckConfig.DEFAULT_ANNOUNCE_CHANNEL, controller.state.value.config.announceChannel)
+        controller.ensureHydrated()
         assertEquals(4, controller.state.value.config.announceChannel)
         assertEquals(0, controller.state.value.totalTipsLinden)
     }
