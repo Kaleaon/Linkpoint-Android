@@ -221,6 +221,7 @@ class ViewerHostSettingsBackupController(
         host.desktopFloatersEnabled.value = prefs.desktopFloatersEnabled
         host.reduceMotionEnabled.value = prefs.reduceMotionEnabled
         host.showFavoritesBar.value = prefs.showFavoritesBar
+        host.showFavoritesBarOnChat.value = prefs.showFavoritesBarOnChat
         host.miniMapState.value = host.miniMapState.value.copy(
             visible = prefs.miniMapVisible,
             autoCenter = prefs.miniMapAutoCenter,
