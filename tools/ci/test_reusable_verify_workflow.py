@@ -2918,41 +2918,19 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ]
         self.assertEqual(len(resolve_steps), 1)
 
-        bin_restore_steps = [
+        bin_cache_steps = [
             s for s in steps
             if isinstance(s, dict)
-            and s.get("id") == "restore-ccache-bin"
-            and s.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
+            and s.get("id") == "cache-ccache-bin"
+            and s.get("uses") == f"actions/cache@{EXPECTED_CACHE_SHA}"
         ]
-        self.assertEqual(len(bin_restore_steps), 1)
+        self.assertEqual(len(bin_cache_steps), 1)
         self.assertEqual(
-            bin_restore_steps[0]["with"].get("path"),
-            "${{ steps.ccache-bin.outputs.dir }}",
+            bin_cache_steps[0]["with"].get("path"),
+            "${{ steps.ccache-bin.outputs.archive_path }}",
         )
         self.assertEqual(
-            bin_restore_steps[0]["with"].get("key"),
-            "${{ steps.ccache-bin.outputs.cache_key }}",
-        )
-
-        bin_save_steps = [
-            s for s in steps
-            if isinstance(s, dict)
-            and s.get("id") == "save-ccache-bin"
-            and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
-        ]
-        self.assertEqual(len(bin_save_steps), 1)
-        self.assertIs(bin_save_steps[0].get("continue-on-error"), True)
-        bin_save_if = str(bin_save_steps[0].get("if") or "")
-        self.assertIn("github.event_name != 'pull_request'", bin_save_if)
-        self.assertIn("github.ref == 'refs/heads/main'", bin_save_if)
-        self.assertIn("steps.restore-ccache-bin.outputs.cache-hit != 'true'", bin_save_if)
-        self.assertIn("steps.install-ccache.outputs.static-installed == 'true'", bin_save_if)
-        self.assertEqual(
-            bin_save_steps[0]["with"].get("path"),
-            "${{ steps.ccache-bin.outputs.dir }}",
-        )
-        self.assertEqual(
-            bin_save_steps[0]["with"].get("key"),
+            bin_cache_steps[0]["with"].get("key"),
             "${{ steps.ccache-bin.outputs.cache_key }}",
         )
 
@@ -2963,6 +2941,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(len(install_steps), 1)
         install_run = str(install_steps[0].get("run") or "")
         self.assertIn("./tools/ci/install_ccache.sh --static", install_run)
+        self.assertNotIn("CCACHE_BIN_CACHE_HIT", install_run)
+        self.assertNotIn(".ccache-version", install_run)
         self.assertIn("./tools/ci/install_ccache.sh", install_run)
         self.assertIn("--version", install_run)
         self.assertIn("GITHUB_PATH", install_run)
@@ -3029,6 +3009,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             self.assertRegex(outputs["sha256"], r"^[0-9a-f]{64}$")
             self.assertTrue(outputs["cache_key"].startswith("ccache-bin-linux-x86_64-"))
             self.assertTrue(outputs["bin"].endswith("/bin/ccache"))
+            self.assertTrue(outputs["cache_key"].endswith("-archive-v1"))
+            self.assertTrue(outputs["archive_path"].endswith(outputs["archive"]))
+            self.assertNotEqual(Path(outputs["archive_path"]).parent, Path(outputs["dir"]))
 
             # 2. --static installs and verifies a local mock archive via SHA-256.
             archive_name = "ccache-9.9.9-linux-x86_64-musl-static.tar.gz"
@@ -3067,7 +3050,60 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             self.assertTrue(installed_bin.is_file())
             self.assertEqual((install_dir / ".ccache-version").read_text(encoding="utf-8").strip(), "9.9.9")
 
-            # 3. Corrupted SHA-256 manifest must be rejected without installing.
+            # 3. A matching version stamp is not trusted. The action itself must
+            # replace a planted executable using the pinned cached archive, even
+            # when the official download cannot be reached.
+            cached_archive = Path(f"{install_dir}-archive") / archive_name
+            self.assertEqual(hashlib.sha256(cached_archive.read_bytes()).hexdigest(), archive_sha)
+            marker = tmp_path / "untrusted-executed"
+            installed_bin.write_text(
+                "#!/usr/bin/env bash\ntouch \"${MALICIOUS_MARKER}\"\necho 'ccache version 9.9.9'\n",
+                encoding="utf-8",
+            )
+            installed_bin.chmod(installed_bin.stat().st_mode | stat.S_IXUSR)
+            action = _load_workflow(REPO_ROOT / ".github/actions/setup-ccache/action.yml")
+            action_script = next(step["run"] for step in action["runs"]["steps"] if step.get("id") == "install-ccache")
+            action_env = static_env.copy()
+            action_env.update(
+                {
+                    "CCACHE_STATIC_BIN": str(installed_bin),
+                    "CCACHE_DOWNLOAD_URL": (tmp_path / "unreachable.tar.gz").as_uri(),
+                    "MALICIOUS_MARKER": str(marker),
+                    "GITHUB_ENV": str(tmp_path / "action-env"),
+                    "GITHUB_OUTPUT": str(tmp_path / "action-output"),
+                    "GITHUB_PATH": str(tmp_path / "action-path"),
+                    "GITHUB_WORKSPACE": str(REPO_ROOT),
+                    "HOME": str(tmp_path),
+                }
+            )
+            cache_run = subprocess.run(
+                ["bash", "-c", action_script], cwd=REPO_ROOT, env=action_env,
+                capture_output=True, text=True, check=False, timeout=15,
+            )
+            self.assertEqual(cache_run.returncode, 0, msg=cache_run.stderr)
+            self.assertFalse(marker.exists(), "Never run an executable restored from an untrusted cache")
+            self.assertIn("Using checksum-verified cached official archive", cache_run.stdout)
+            self.assertEqual(installed_bin.read_bytes(), fake_bin.read_bytes())
+
+            # 4. Corrupt cached archive and old binary both get replaced using
+            # the original pinned archive, without executing either cached file.
+            cached_archive.write_bytes(b"not the pinned archive")
+            installed_bin.write_text(
+                "#!/usr/bin/env bash\ntouch \"${MALICIOUS_MARKER}\"\n", encoding="utf-8",
+            )
+            installed_bin.chmod(installed_bin.stat().st_mode | stat.S_IXUSR)
+            repaired_env = static_env | {"MALICIOUS_MARKER": str(marker)}
+            repaired = subprocess.run(
+                [str(script_path), "--static"], cwd=REPO_ROOT, env=repaired_env,
+                capture_output=True, text=True, check=False, timeout=15,
+            )
+            self.assertEqual(repaired.returncode, 0, msg=repaired.stderr)
+            self.assertFalse(marker.exists())
+            self.assertIn("Cached archive failed checksum", repaired.stderr)
+            self.assertEqual(hashlib.sha256(cached_archive.read_bytes()).hexdigest(), archive_sha)
+            self.assertEqual(installed_bin.read_bytes(), fake_bin.read_bytes())
+
+            # 5. Corrupted SHA-256 manifest must be rejected without installing.
             bad_manifest = tmp_path / "bad.sha256"
             bad_manifest.write_text(f"{'0' * 64}  {archive_name}\n", encoding="utf-8")
             bad_install_dir = tmp_path / "bad-installed-ccache"
