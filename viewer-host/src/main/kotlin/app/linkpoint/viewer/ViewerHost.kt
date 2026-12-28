@@ -141,6 +141,7 @@ import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraRail
+import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.FileStudioBuildSyncManifestStore
@@ -3945,13 +3946,19 @@ class ViewerHost(
         _objectBudgetMetric.value = entries[nextIndex]
     }
 
-    private val _parcelLandResourcesReport = MutableStateFlow<LandResourcesReport?>(null)
+    private val _parcelLandResourcesReport =
+        MutableStateFlow<Pair<app.linkpoint.core.model.ParcelBudgetScope, LandResourcesReport>?>(null)
 
     /** Latest fetched LandResourcesReport shared between Parcel Budget Inspector and 3D X-Ray badges. */
-    val parcelLandResourcesReport: StateFlow<LandResourcesReport?> = _parcelLandResourcesReport.asStateFlow()
+    val parcelLandResourcesReport = _parcelLandResourcesReport.asStateFlow()
 
-    fun updateParcelLandResourcesReport(report: LandResourcesReport?) {
-        _parcelLandResourcesReport.value = report
+    fun updateParcelLandResourcesReport(
+        scope: app.linkpoint.core.model.ParcelBudgetScope,
+        report: LandResourcesReport?,
+    ) {
+        if (session.currentParcelBudgetScope() == scope) {
+            _parcelLandResourcesReport.value = report?.let { scope to it }
+        }
     }
 
     private val _parcelBudgetFocusLocalId = MutableStateFlow<Long?>(null)
@@ -5259,8 +5266,8 @@ class ViewerHost(
     /** Aurora dynamic weather settings (persisted preset + live intensity/wind/lightning). */
     val weatherSettings = MutableStateFlow(WeatherPreset.fromKey(prefs.weatherPresetKey).toSettings())
 
-    /** Hoisted Phototools & Quick-Prefs sky preset and sun orientation state. */
-    val phototoolsSkyState = MutableStateFlow(PhototoolsSkyState())
+    /** Hoisted Phototools & Quick-Prefs sky preset and sun orientation state (persisted across restarts). */
+    val phototoolsSkyState = MutableStateFlow(prefs.loadPhototoolsSkyState())
 
     /** Filament cinematic color grading, look filters, Depth of Field, and Studio Backdrops. */
     val cinematicLook = MutableStateFlow(prefs.loadCinematicLook())
@@ -5268,6 +5275,39 @@ class ViewerHost(
     /** Ephemeral live A/B comparison state (press-and-hold bypass, split-wipe, pinned reference A). Never persisted. */
     val cinematicLookComparison = MutableStateFlow(CinematicLookComparisonState.DEFAULT)
     val savedLookPresets = MutableStateFlow(prefs.loadSavedLookPresets())
+
+    /** Unified Phototools scene presets linking EEP sky/weather, PostFX look, render quality, and optional camera pose. */
+    val unifiedVisualPresets = MutableStateFlow(prefs.loadUnifiedVisualPresets())
+    val activeUnifiedPresetId = MutableStateFlow<String?>(null)
+    val lastUnifiedPresetApplyResult = MutableStateFlow<UnifiedPresetApplyResult?>(null)
+
+    fun saveUnifiedVisualPreset(
+        name: String,
+        includeDomains: Set<UnifiedPresetDomain>,
+        cameraRig: CameraRig? = null,
+    ): UnifiedVisualPreset? = auroraWeatherController.saveUnifiedVisualPreset(name, includeDomains, cameraRig)
+
+    fun overwriteUnifiedVisualPreset(
+        id: String,
+        includeDomains: Set<UnifiedPresetDomain>,
+        cameraRig: CameraRig? = null,
+    ): UnifiedVisualPreset? = auroraWeatherController.overwriteUnifiedVisualPreset(id, includeDomains, cameraRig)
+
+    fun renameUnifiedVisualPreset(
+        id: String,
+        newName: String,
+    ): Boolean = auroraWeatherController.renameUnifiedVisualPreset(id, newName)
+
+    fun deleteUnifiedVisualPreset(id: String) = auroraWeatherController.deleteUnifiedVisualPreset(id)
+
+    suspend fun applyUnifiedVisualPreset(
+        preset: UnifiedVisualPreset,
+        domains: Set<UnifiedPresetDomain> = preset.includedDomains,
+        cameraRig: CameraRig? = null,
+        onCameraChanged: () -> Unit = {},
+    ): UnifiedPresetApplyResult = auroraWeatherController.applyUnifiedVisualPreset(preset, domains, cameraRig, onCameraChanged)
+
+    fun clearUnifiedPresetNotice() = auroraWeatherController.clearUnifiedPresetNotice()
 
     /** Black Dragon–inspired local Avatar Poser state and saved user presets. */
     val avatarPoseState = MutableStateFlow(AvatarPoseState.INACTIVE)
@@ -6648,17 +6688,21 @@ class ViewerHost(
     private fun clearSessionTransientState(
         userInitiated: Boolean,
         clearTransientUserStores: Boolean = userInitiated,
+        clearOutboundChat: Boolean = true,
     ) = clearSessionTransientStateImpl(
         userInitiated = userInitiated,
         clearTransientUserStores = clearTransientUserStores,
+        clearOutboundChat = clearOutboundChat,
     )
 
     internal fun clearSessionTransientStateBridge(
         userInitiated: Boolean,
         clearTransientUserStores: Boolean = userInitiated,
+        clearOutboundChat: Boolean = true,
     ) = clearSessionTransientState(
         userInitiated = userInitiated,
         clearTransientUserStores = clearTransientUserStores,
+        clearOutboundChat = clearOutboundChat,
     )
 
     @Volatile

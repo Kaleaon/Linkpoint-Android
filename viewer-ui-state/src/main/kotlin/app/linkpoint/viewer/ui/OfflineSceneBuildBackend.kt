@@ -42,6 +42,7 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransformOverride
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WIRE_OVERRIDE_TEXTURE_SLOTS
+import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.util.UUID
 import kotlin.random.Random
@@ -137,7 +138,18 @@ class OfflineSceneBuildBackend(
     override fun duplicateObject(
         localId: Long,
         onError: (String) -> Unit,
-    ): Boolean = duplicateObjects(listOf(localId), onError)
+    ): Boolean {
+        val obj = scene.get(localId) ?: return false
+        if (obj.isAvatar) return false
+        if (obj.parentId != 0L) {
+            return cloneDetachedSinglePrimInternal(
+                source = obj,
+                label = "Duplicate #$localId",
+                onError = onError,
+            )
+        }
+        return duplicateObjects(listOf(localId), onError)
+    }
 
     override fun duplicateObjects(
         localIds: List<Long>,
@@ -149,6 +161,7 @@ class OfflineSceneBuildBackend(
         copyCenters = false,
         copyRotates = false,
         label = if (localIds.size <= 1) "Duplicate #${localIds.firstOrNull() ?: 0L}" else "Duplicate ${localIds.distinct().size} objects",
+        onError = onError,
     )
 
     override fun duplicateObjectsOnRay(
@@ -170,7 +183,38 @@ class OfflineSceneBuildBackend(
         copyCenters = copyCenters,
         copyRotates = copyRotates,
         label = if (localIds.size <= 1) "Copy #${localIds.firstOrNull() ?: 0L}" else "Copy ${localIds.distinct().size} objects",
+        onError = onError,
     )
+
+    private fun cloneDetachedSinglePrimInternal(
+        source: SimObject,
+        label: String,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (scene.size + 1 > PrimforgeProjectCodec.MAX_PRIMS) {
+            onError(maxPrimsExceededMessage(1))
+            return false
+        }
+        val newId = state.allocateLocalId()
+        val (worldPos, worldRot) = scene.worldTransform(source) ?: (source.position to source.rotation)
+        val nextPos = Vec3(
+            x = (worldPos.x + 0.5f).coerceIn(0f, PrimAlignSolver.DEFAULT_REGION_SIZE_X),
+            y = worldPos.y,
+            z = worldPos.z,
+        )
+        val cloned = source.copy(
+            localId = newId,
+            fullId = UUID(0L, newId),
+            parentId = 0L,
+            position = nextPos,
+            rotation = worldRot,
+        )
+        return state.commitClonedPrimsInternal(
+            clones = listOf(OfflineClonedPrimSpec(sourceLocalId = source.localId, cloned = cloned)),
+            nextSelectedLocalIds = listOf(newId),
+            label = label,
+        )
+    }
 
     private fun cloneSelectionInternal(
         localIds: List<Long>,
@@ -179,6 +223,7 @@ class OfflineSceneBuildBackend(
         copyCenters: Boolean,
         copyRotates: Boolean,
         label: String,
+        onError: (String) -> Unit,
     ): Boolean {
         val snapshot = scene.snapshot()
         val resolvedRoots = LinkedHashSet<Long>()
@@ -222,6 +267,10 @@ class OfflineSceneBuildBackend(
             }
         }
         if (orderedSources.isEmpty()) return false
+        if (scene.size + orderedSources.size > PrimforgeProjectCodec.MAX_PRIMS) {
+            onError(maxPrimsExceededMessage(orderedSources.size))
+            return false
+        }
 
         // Compute world-space bounding box of the entire selection for centering / grounding.
         var minX = Float.POSITIVE_INFINITY
@@ -264,11 +313,7 @@ class OfflineSceneBuildBackend(
             idMap[src.localId] = state.allocateLocalId()
         }
         val newRootIds = resolvedRoots.mapNotNull { idMap[it] }
-        val clonedObjects = ArrayList<SimObject>(orderedSources.size)
-        val clonedOverrides = HashMap<Long, Map<Int, app.linkpoint.core.scene.MaterialOverride>>()
-        val clonedLegacy = HashMap<Long, Map<Int, LegacyMaterial>>()
-        val clonedInspect = HashMap<Long, ObjectInspectInfo>()
-        val clonedInventory = HashMap<Long, List<TaskInventoryItem>>()
+        val clones = ArrayList<OfflineClonedPrimSpec>(orderedSources.size)
 
         for (src in orderedSources) {
             val newId = idMap.getValue(src.localId)
@@ -309,53 +354,14 @@ class OfflineSceneBuildBackend(
                     parentId = idMap.getValue(src.parentId),
                 )
             }
-            val _ = clonedObjects.add(cloned)
-            scene.overridesFor(src.localId)?.toMap()?.takeIf { it.isNotEmpty() }?.let {
-                clonedOverrides[newId] = it
-            }
-            scene.localLegacyMaterialsFor(src.localId)?.toMap()?.takeIf { it.isNotEmpty() }?.let {
-                clonedLegacy[newId] = it
-            }
-            state.inspectInfoFor(src.localId)?.let { info ->
-                clonedInspect[newId] = info.copy(objectId = cloned.fullId ?: UUID(0L, newId))
-            }
-            val inv = state.taskInventoryFor(src.localId)
-            if (inv.isNotEmpty()) {
-                val parentUuid = cloned.fullId ?: UUID(0L, newId)
-                clonedInventory[newId] = inv.map { it.copy(itemId = UUID.randomUUID(), parentId = parentUuid) }
-            }
+            val _ = clones.add(OfflineClonedPrimSpec(sourceLocalId = src.localId, cloned = cloned))
         }
 
-        val allNewIds = clonedObjects.map { it.localId }
-        return state.commitMutation(
-            kind = OfflineSceneEditKind.CREATE,
-            affectedLocalIds = allNewIds,
+        return state.commitClonedPrimsInternal(
+            clones = clones,
+            nextSelectedLocalIds = newRootIds,
             label = label,
-            beforeObjectsOverride = emptyMap(),
-            beforeOverridesOverride = emptyMap(),
-            beforeLegacyMaterialsOverride = emptyMap(),
-        ) {
-            for (obj in clonedObjects) {
-                scene.putObject(obj)
-            }
-            for ((newId, overrides) in clonedOverrides) {
-                for ((face, ov) in overrides) {
-                    scene.setLocalFaceOverride(newId, face, ov)
-                }
-            }
-            for ((newId, legacy) in clonedLegacy) {
-                for ((face, mat) in legacy) {
-                    scene.setLocalLegacyMaterial(newId, face, mat)
-                }
-            }
-            for ((newId, info) in clonedInspect) {
-                state.setInspectInfoInternal(newId, info)
-            }
-            for ((newId, inv) in clonedInventory) {
-                state.setTaskInventoryInternal(newId, inv)
-            }
-            state.updateSelectionInternal(nextSelectedLocalIds = newRootIds)
-        }
+        )
     }
 
     private fun shortestArcUpToNormal(normal: Vec3): Quat {
@@ -1216,6 +1222,8 @@ class OfflineSceneBuildBackend(
             "Script execution, reset, and recompilation require a live simulator connection"
         const val OFFLINE_LOCKED_OBJECT_MESSAGE: String =
             "Object is locked. Unlock it in the Permissions tab before editing."
+
+        fun maxPrimsExceededMessage(primCount: Int): String = "Duplicating $primCount prim(s) would exceed the ${PrimforgeProjectCodec.MAX_PRIMS}-prim offline scene limit."
 
         fun GltfMaterial.toMaterialOverride(): MaterialOverride {
             val overrideTextures = WIRE_OVERRIDE_TEXTURE_SLOTS.map { slot ->
