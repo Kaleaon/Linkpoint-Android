@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.world.AndroidGameMode
 import app.linkpoint.viewer.world.AntiAliasingMode
@@ -17,7 +18,6 @@ import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.evaluatePlanetPreFlight
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -658,7 +658,7 @@ class RenderBackendCapabilitiesTest {
 
         // When the shared probe times out with a blank gpuRenderer, planet pre-flight and factory fail closed to OpenGL ES.
         val blocker = CompletableDeferred<Unit>()
-        val slowProbeJob = launch(Dispatchers.Default) { blocker.await() }
+        val slowProbeJob = launch(liveIoTestDispatcher()) { blocker.await() }
         try {
             val (timeoutMajor, timeoutMinor, timeoutCap) = awaitSharedRenderBackendProbe(
                 probeJob = slowProbeJob,
@@ -705,7 +705,7 @@ class RenderBackendCapabilitiesTest {
 
         // When the shared probe completes with a verified non-denylisted GPU, planet pre-flight selects Vulkan.
         var sharedStatus = coldStatus
-        val completingProbeJob = launch(Dispatchers.Default) {
+        val completingProbeJob = launch(liveIoTestDispatcher()) {
             sharedStatus = coldStatus.copy(
                 vulkanCapability = coldStatus.vulkanCapability.copy(gpuRenderer = "Adreno (TM) 740"),
             )
