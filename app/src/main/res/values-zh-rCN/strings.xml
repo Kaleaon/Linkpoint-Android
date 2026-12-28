@@ -11525,6 +11525,7 @@
     <string name="spatial_pin_delete_cd">删除标记</string>
     <string name="spatial_pin_delete_confirm_body">要从本地现场笔记中移除“%1$s”吗？</string>
     <string name="spatial_pin_delete_confirm_title">删除空间标记？</string>
+    <string name="spatial_pin_drop_cd">在此放置空间标记</string>
     <string name="spatial_pin_drop_chip">标记</string>
     <string name="spatial_pin_edit_cd">编辑标记</string>
     <string name="spatial_pin_edit_title">编辑空间标记</string>
@@ -13836,10 +13837,10 @@
     </plurals>
     <string name="world_build_studio_preflight_fix_all_confirm_title">修复可修改项的权限？</string>
     <plurals name="world_build_studio_preflight_fix_all_status">
-        <item quantity="other">已更新 %2$s 中 %1$d 个项目的下一所有者权限</item>
+        <item quantity="other">已请求更新 %2$s 中 %1$d 个项目的下一所有者权限；请在刷新内容后核实。</item>
     </plurals>
     <string name="world_build_studio_preflight_fix_item">修复</string>
-    <string name="world_build_studio_preflight_fix_item_status">已更新 %1$s 的下一所有者权限</string>
+    <string name="world_build_studio_preflight_fix_item_status">已请求更新 %1$s 的下一所有者权限；请在刷新内容后核实。</string>
     <string name="world_build_studio_preflight_item_leak_tag">复制+转让泄漏</string>
     <string name="world_build_studio_preflight_item_mismatch_tag">与预设不符</string>
     <string name="world_build_studio_preflight_item_read_only_tag">只读</string>

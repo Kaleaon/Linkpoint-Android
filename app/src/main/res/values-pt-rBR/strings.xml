@@ -12219,6 +12219,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="spatial_pin_delete_cd">Excluir pin</string>
     <string name="spatial_pin_delete_confirm_body">Remover \"%1$s\" das suas notas de campo locais?</string>
     <string name="spatial_pin_delete_confirm_title">Excluir pin espacial?</string>
+    <string name="spatial_pin_drop_cd">Colocar marcador espacial aqui</string>
     <string name="spatial_pin_drop_chip">Pin</string>
     <string name="spatial_pin_edit_cd">Editar pin</string>
     <string name="spatial_pin_edit_title">Editar pin espacial</string>
@@ -14768,12 +14769,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="world_build_studio_preflight_fix_all_confirm_title">Corrigir permissões dos itens elegíveis?</string>
     <plurals name="world_build_studio_preflight_fix_all_status">
-        <item quantity="one">Permissões do próximo dono atualizadas em %1$d item em %2$s</item>
-        <item quantity="many">Permissões do próximo dono atualizadas em %1$d itens em %2$s</item>
-        <item quantity="other">Permissões do próximo dono atualizadas em %1$d itens em %2$s</item>
+        <item quantity="one">Solicitada atualização das permissões do próximo dono para %1$d item em %2$s; verifique após atualizar o conteúdo.</item>
+        <item quantity="many">Solicitada atualização das permissões do próximo dono para %1$d itens em %2$s; verifique após atualizar o conteúdo.</item>
+        <item quantity="other">Solicitada atualização das permissões do próximo dono para %1$d itens em %2$s; verifique após atualizar o conteúdo.</item>
     </plurals>
     <string name="world_build_studio_preflight_fix_item">Corrigir</string>
-    <string name="world_build_studio_preflight_fix_item_status">Permissões do próximo dono atualizadas para %1$s</string>
+    <string name="world_build_studio_preflight_fix_item_status">Solicitada atualização das permissões do próximo dono para %1$s; verifique após atualizar o conteúdo.</string>
     <string name="world_build_studio_preflight_item_leak_tag">Vazamento Copiar+Transferir</string>
     <string name="world_build_studio_preflight_item_mismatch_tag">Fora do perfil</string>
     <string name="world_build_studio_preflight_item_read_only_tag">Somente leitura</string>

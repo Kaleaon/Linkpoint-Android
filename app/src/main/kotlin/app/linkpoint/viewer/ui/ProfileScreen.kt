@@ -25,7 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.ManageAccounts
-import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -1749,7 +1748,7 @@ private fun ProfilePickRowCard(
                                         .testTag("profile_pick_teleport_btn"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.TravelExplore,
+                                        imageVector = LinkpointIcons.World.TravelExplore,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
