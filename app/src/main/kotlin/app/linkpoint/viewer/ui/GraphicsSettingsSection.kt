@@ -35,6 +35,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.scene.BOUNCE_LIGHT_OFF
+import app.linkpoint.core.scene.BOUNCE_LIGHT_STRONG
+import app.linkpoint.core.scene.BOUNCE_LIGHT_TINT
+import app.linkpoint.core.scene.clampBounceLightLevel
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.TelemetryVerbosity
@@ -111,6 +115,35 @@ internal fun rememberRenderBackendLabels(): RenderBackendLabels = RenderBackendL
     phototoolsNoticeGles = stringResource(R.string.settings_graphics_backend_phototools_notice_gles),
     filamentOnlyBadge = stringResource(R.string.settings_graphics_badge_filament_only),
 )
+
+@Composable
+internal fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabilities {
+    val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
+    val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
+    val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
+    val backendLabels = rememberRenderBackendLabels()
+    val effectiveBatterySaver = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
+        batterySaverEnabled = batterySaver,
+        telemetry = displayTelemetry,
+    )
+    val thermalProtectionActive = displayTelemetry.powerState.isThermalProtectionActive
+    return remember(
+        renderBackendStatus,
+        deviceTier,
+        effectiveBatterySaver,
+        thermalProtectionActive,
+        backendLabels,
+    ) {
+        resolveGraphicsControlCapabilities(
+            status = renderBackendStatus,
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            labels = backendLabels,
+            thermalProtectionActive = thermalProtectionActive,
+        )
+    }
+}
 
 internal fun resolveDetectedTierLabelRes(
     tier: DeviceTier,
@@ -717,20 +750,10 @@ internal fun GraphicsSettingsPanel(
                 val pbrBadgeLabel = controlCap.pbrMaterialsBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_graphics_pbr_materials_title),
-                    summary = when (controlCap.pbrMaterialsSummaryKey(pbrMaterialsEnabled)) {
-                        PbrMaterialsSummaryKey.VULKAN_BELOW_1_2 -> stringResource(
-                            R.string.settings_graphics_pbr_materials_summary_vulkan_below_1_2,
-                            renderBackendStatus.vulkanCapability.versionLabel,
-                        )
-
-                        PbrMaterialsSummaryKey.ENABLED -> stringResource(
-                            R.string.settings_graphics_pbr_materials_summary_on,
-                        )
-
-                        PbrMaterialsSummaryKey.DISABLED -> stringResource(
-                            R.string.settings_graphics_pbr_materials_summary_off,
-                        )
-                    },
+                    summary = pbrMaterialsSummaryText(
+                        summaryKey = controlCap.pbrMaterialsSummaryKey(pbrMaterialsEnabled),
+                        vulkanVersionLabel = renderBackendStatus.vulkanCapability.versionLabel,
+                    ),
                     checked = controlCap.effectivePbrMaterialsChecked(pbrMaterialsEnabled),
                     enabled = controlCap.pbrMaterialsControlEnabled,
                     onCheckedChange = { host.setPbrMaterialsEnabled(it) },
@@ -967,6 +990,52 @@ internal fun GraphicsSettingsPanel(
                         { BackendCapabilityBadge(badgeLabel) }
                     },
                     modifier = Modifier.testTag("settings_glow_toggle"),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
+                    ThemedSectionTitle(stringResource(R.string.settings_graphics_bounce_light_title))
+                    val effectiveBounceLightLevel = clampBounceLightLevel(bounceLightLevel)
+                    ThemedSegmentedSelector(
+                        options = listOf(
+                            ThemedSegmentedOption(
+                                value = BOUNCE_LIGHT_OFF,
+                                label = stringResource(R.string.settings_graphics_bounce_light_off),
+                                testTag = "settings_bounce_light_$BOUNCE_LIGHT_OFF",
+                            ),
+                            ThemedSegmentedOption(
+                                value = BOUNCE_LIGHT_TINT,
+                                label = stringResource(R.string.settings_graphics_bounce_light_subtle),
+                                testTag = "settings_bounce_light_$BOUNCE_LIGHT_TINT",
+                            ),
+                            ThemedSegmentedOption(
+                                value = BOUNCE_LIGHT_STRONG,
+                                label = stringResource(R.string.settings_graphics_bounce_light_strong),
+                                testTag = "settings_bounce_light_$BOUNCE_LIGHT_STRONG",
+                            ),
+                        ),
+                        selectedValue = effectiveBounceLightLevel,
+                        onSelect = host::setBounceLightLevel,
+                        role = Role.RadioButton,
+                        compact = true,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_graphics_bounce_light_summary),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+                val adaptiveExposureBadgeLabel = controlCap.adaptiveExposureBadgeKey?.localizedLabel()
+                ThemedSwitchRow(
+                    title = stringResource(R.string.settings_graphics_adaptive_exposure_title),
+                    summary = stringResource(
+                        adaptiveExposureSummaryRes(controlCap.adaptiveExposureSummaryKey(adaptiveExposure)),
+                    ),
+                    checked = controlCap.effectiveAdaptiveExposureChecked(adaptiveExposure),
+                    enabled = controlCap.adaptiveExposureEnabled,
+                    onCheckedChange = host::setAdaptiveExposure,
+                    titleAccessory = adaptiveExposureBadgeLabel?.let { badgeLabel ->
+                        { BackendCapabilityBadge(badgeLabel) }
+                    },
+                    modifier = Modifier.testTag("settings_adaptive_exposure_toggle"),
                 )
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
@@ -1392,7 +1461,26 @@ private fun RenderEngineStatusCard(
 }
 
 @Composable
-private fun dynamicResolutionSummaryText(
+internal fun pbrMaterialsSummaryText(
+    summaryKey: PbrMaterialsSummaryKey,
+    vulkanVersionLabel: String,
+): String = when (summaryKey) {
+    PbrMaterialsSummaryKey.VULKAN_BELOW_1_2 -> stringResource(
+        R.string.settings_graphics_pbr_materials_summary_vulkan_below_1_2,
+        vulkanVersionLabel,
+    )
+
+    PbrMaterialsSummaryKey.ENABLED -> stringResource(
+        R.string.settings_graphics_pbr_materials_summary_on,
+    )
+
+    PbrMaterialsSummaryKey.DISABLED -> stringResource(
+        R.string.settings_graphics_pbr_materials_summary_off,
+    )
+}
+
+@Composable
+internal fun dynamicResolutionSummaryText(
     summaryKey: DynamicResolutionSummaryKey,
     backendCap: RenderBackendCapabilities,
     controlCap: GraphicsControlCapabilities,
@@ -1415,12 +1503,22 @@ private fun dynamicResolutionSummaryText(
 }
 
 @StringRes
-private fun glowBloomSummaryRes(summaryKey: GlowBloomSummaryKey): Int = when (summaryKey) {
+internal fun glowBloomSummaryRes(summaryKey: GlowBloomSummaryKey): Int = when (summaryKey) {
     GlowBloomSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_glow_summary_battery_saver
     GlowBloomSummaryKey.THERMAL_THROTTLING -> R.string.settings_graphics_glow_summary_thermal
     GlowBloomSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_glow_summary_constrained
     GlowBloomSummaryKey.ENABLED -> R.string.settings_graphics_glow_summary_on
     GlowBloomSummaryKey.DISABLED -> R.string.settings_graphics_glow_summary_off
+}
+
+@StringRes
+internal fun adaptiveExposureSummaryRes(summaryKey: AdaptiveExposureSummaryKey): Int = when (summaryKey) {
+    AdaptiveExposureSummaryKey.UNSUPPORTED_ES2 -> R.string.settings_graphics_adaptive_exposure_summary_es2
+    AdaptiveExposureSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_adaptive_exposure_summary_battery_saver
+    AdaptiveExposureSummaryKey.THERMAL_THROTTLING -> R.string.settings_graphics_adaptive_exposure_summary_thermal
+    AdaptiveExposureSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_adaptive_exposure_summary_constrained
+    AdaptiveExposureSummaryKey.ENABLED -> R.string.settings_graphics_adaptive_exposure_summary_on
+    AdaptiveExposureSummaryKey.DISABLED -> R.string.settings_graphics_adaptive_exposure_summary_off
 }
 
 @StringRes
@@ -1442,7 +1540,7 @@ private fun ssaoSummaryRes(summaryKey: SsaoSummaryKey): Int = when (summaryKey) 
 }
 
 @StringRes
-private fun ssrSummaryRes(summaryKey: SsrSummaryKey): Int = when (summaryKey) {
+internal fun ssrSummaryRes(summaryKey: SsrSummaryKey): Int = when (summaryKey) {
     SsrSummaryKey.GLES -> R.string.settings_graphics_ssr_summary_gles
     SsrSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_ssr_summary_battery_saver
     SsrSummaryKey.THERMAL_THROTTLING -> R.string.settings_graphics_ssr_summary_thermal

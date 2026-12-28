@@ -887,4 +887,78 @@ class GraphicsSettingsTierComposeRobolectricTest {
             host.displayPowerMonitor.setThermalOverrideForTesting(null)
         }
     }
+
+    @Test
+    fun lightingTabExposesBounceLightSelectorAndCapabilityGatedAdaptiveExposure() {
+        val host = createHostForTier("graphics_lighting_bounce_adaptive_exposure", DeviceTier.STANDARD)
+        host.renderBackendStatus.value = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        host.setBounceLightLevel(0)
+        host.setAdaptiveExposure(false)
+        host.setBatterySaverEnabled(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                }
+            }
+        }
+
+        val lightingTab = composeRule.onNodeWithTag("settings_graphics_tab_lighting")
+        val _ = lightingTab.performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // Bounce light segmented selector updates host.bounceLightLevel across 0..2.
+        val bounce0 = composeRule.onNodeWithTag("settings_bounce_light_0")
+        val bounce1 = composeRule.onNodeWithTag("settings_bounce_light_1")
+        val bounce2 = composeRule.onNodeWithTag("settings_bounce_light_2")
+        val _ = bounce0.performScrollTo().assertIsSelected()
+
+        val _ = bounce1.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, host.bounceLightLevel.value)
+        val _ = bounce1.assertIsSelected()
+
+        val _ = bounce2.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, host.bounceLightLevel.value)
+        val _ = bounce2.assertIsSelected()
+
+        // Adaptive exposure switch updates host.adaptiveExposure when enabled.
+        val exposureToggle = composeRule.onNodeWithTag("settings_adaptive_exposure_toggle")
+        val _ = exposureToggle.performScrollTo().assertIsEnabled().assertIsOff()
+        val _ = exposureToggle.performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.adaptiveExposure.value)
+        val _ = exposureToggle.assertIsOn()
+
+        // Battery Saver disables adaptive exposure and shows effective off + badge without mutating preference.
+        composeRule.runOnUiThread {
+            host.setBatterySaverEnabled(true)
+        }
+        composeRule.waitForIdle()
+        val _ = exposureToggle.performScrollTo().assertIsNotEnabled().assertIsOff()
+            .assertTextContains("Battery Saver", substring = true)
+        assertTrue(host.adaptiveExposure.value)
+
+        // OpenGL ES 2.0 disables adaptive exposure with ES 3.0+ badge without mutating preference.
+        composeRule.runOnUiThread {
+            host.setBatterySaverEnabled(false)
+            host.renderBackendStatus.value = RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.OPENGL_ES,
+                activeBackend = RenderEngineBackend.OPENGL_ES,
+                detectedGlesMajor = 2,
+                detectedGlesMinor = 0,
+            )
+        }
+        composeRule.waitForIdle()
+        val _ = exposureToggle.performScrollTo().assertIsNotEnabled().assertIsOff()
+            .assertTextContains("ES 3.0+", substring = true)
+        assertTrue(host.adaptiveExposure.value)
+    }
 }
