@@ -75,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTintedBadge
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -1221,20 +1222,12 @@ private fun DuplicateCopyRow(
                         !copy.canCopy -> stringResource(R.string.inventory_hygiene_badge_no_copy_protected)
                         else -> stringResource(R.string.inventory_hygiene_badge_folder_protected)
                     }
-                    ThemedSurface(
-                        shape = look.badgeShape,
-                        containerColor = cs.secondary.copy(alpha = 0.15f),
-                    ) {
-                        Text(
-                            text = lockLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.secondary,
-                            modifier = Modifier.padding(
-                                horizontal = density.textButtonHorizontalPadding,
-                                vertical = 2.dp,
-                            ),
-                        )
-                    }
+                    ThemedTintedBadge(
+                        text = lockLabel,
+                        tintColor = cs.secondary,
+                        tintAlpha = 0.15f,
+                        useDefaultBorder = true,
+                    )
                 }
 
                 copy.isRecommendedKeep -> {
@@ -1609,20 +1602,12 @@ private fun DemoHygieneRow(
                     } else {
                         stringResource(R.string.inventory_hygiene_badge_folder_protected)
                     }
-                    ThemedSurface(
-                        shape = look.badgeShape,
-                        containerColor = cs.secondary.copy(alpha = 0.15f),
-                    ) {
-                        Text(
-                            text = lockLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.secondary,
-                            modifier = Modifier.padding(
-                                horizontal = density.textButtonHorizontalPadding,
-                                vertical = 2.dp,
-                            ),
-                        )
-                    }
+                    ThemedTintedBadge(
+                        text = lockLabel,
+                        tintColor = cs.secondary,
+                        tintAlpha = 0.15f,
+                        useDefaultBorder = true,
+                    )
                 }
             }
         }
