@@ -271,45 +271,13 @@ internal fun PolishedGlassShell(
                     ) {
                         ShellHeaderRow(
                             state = state,
-                            titleText = subscreenHeader?.title ?: state.title,
-                            subtitleText = if (subscreenHeader != null) "" else state.subtitle,
+                            titleText = state.title,
+                            subtitleText = state.subtitle,
                             titleStyle = MaterialTheme.typography.titleMedium,
                             titleColor = chromeFg,
                             titleLetterSpacing = state.layout.headerLetterSpacing.sp,
                             subtitleStyle = MaterialTheme.typography.labelSmall,
                             subtitleColor = chromeSecondaryFg,
-                            leadingContent = if (subscreenHeader != null) {
-                                {
-                                    ThemedIconButton(
-                                        onClick = subscreenHeader.onBack,
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("more_back_button"),
-                                    ) {
-                                        Icon(
-                                            LinkpointIcons.Nav.Back,
-                                            stringResource(R.string.shell_more_back_cd),
-                                        )
-                                    }
-                                }
-                            } else {
-                                null
-                            },
-                            trailingActions = {
-                                if (subscreenHeader?.returnToTabLabel != null && subscreenHeader.onReturnToTab != null) {
-                                    ThemedChip(
-                                        onClick = subscreenHeader.onReturnToTab,
-                                        label = { Text(subscreenHeader.returnToTabLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                        respectLookChips = true,
-                                        modifier = Modifier
-                                            .widthIn(max = 176.dp)
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("more_return_tab_chip"),
-                                    )
-                                } else {
-                                    HeaderActionIcons(state)
-                                }
-                            },
                             minHeight = packGeometry.toolbarHeightDp.dp,
                             collapseToSingleLine = rememberShouldCollapseShellHeader(compactPolicy, state),
                             modifier = Modifier.padding(
