@@ -540,7 +540,12 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             val hudSyncStartNs = System.nanoTime()
             glesTraceSection("Linkpoint.HudSync") { updateWornHuds() }
             frameUiPhaseNs += (System.nanoTime() - hudSyncStartNs).coerceAtLeast(0L)
-            syncLights(activePose.eye)
+            if (regionChanged) {
+                lastBudgetedLightCount = 0
+                lastActiveProjectorCount = 0
+            }
+            val activeForward = (activePose.center - activePose.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
+            syncLights(activePose.eye, activeForward)
             syncWaterPrims(nowNanos / 1_000_000L)
             if (regionChanged) {
                 evictInactiveCachesOnRegionChange()
@@ -1299,7 +1304,7 @@ internal fun GlesWorldRenderer.isPbrFaceVisibleNoFetch(o: SimObject, faceIndex: 
     return AvatarAppearanceResolver.isPbrFaceVisible(base, matOverride)
 }
 
-internal fun GlesWorldRenderer.syncLights(eye: Vec3) {
+internal fun GlesWorldRenderer.syncLights(eye: Vec3, cameraForward: Vec3? = null) {
     val entries = ArrayList<GlesLightSceneEntry>()
     for (o in session.scene.lightObjects()) {
         val l = o.light ?: continue
@@ -1356,7 +1361,18 @@ internal fun GlesWorldRenderer.syncLights(eye: Vec3) {
                     null
                 }
             },
+            frustumCuller = frustumCuller,
+            cameraForward = cameraForward,
+            previousActiveIds = lastActiveProjectorIds,
+            previousActiveCount = lastActiveProjectorCount,
         )
+    if (resolvedProjectors.projectors.size > lastActiveProjectorIds.size) {
+        lastActiveProjectorIds = LongArray(resolvedProjectors.projectors.size)
+    }
+    for (i in 0 until resolvedProjectors.projectors.size) {
+        lastActiveProjectorIds[i] = resolvedProjectors.projectors[i].projector.localId
+    }
+    lastActiveProjectorCount = resolvedProjectors.projectors.size
     if (texCache != null && effectsBudget.allowProjectorPrefetch) {
         for (texId in resolvedProjectors.prefetchTextureIds) {
             val _ = texCache.get(texId, highPriority = false, allowCompactRgb565 = false)
@@ -1390,7 +1406,18 @@ internal fun GlesWorldRenderer.syncLights(eye: Vec3) {
             posOf = { Vec3(it.second.x, it.second.y, it.second.z) },
             radiusOf = { it.second.radius },
             intensityOf = { it.second.intensity },
+            frustumCuller = frustumCuller,
+            cameraForward = cameraForward,
+            previousActiveIds = lastBudgetedLightIds,
+            previousActiveCount = lastBudgetedLightCount,
         )
+    if (selected.size > lastBudgetedLightIds.size) {
+        lastBudgetedLightIds = LongArray(selected.size)
+    }
+    for (i in 0 until selected.size) {
+        lastBudgetedLightIds[i] = selected[i].first
+    }
+    lastBudgetedLightCount = selected.size
     activeLights.clear()
     activeLights += mergeGlesStudioLight(
         selected = selected.map { it.second },

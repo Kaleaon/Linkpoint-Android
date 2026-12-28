@@ -12,6 +12,7 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_A11Y_SCENE_DISTANCE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_VIRTUAL_SCENE_NODES
 import app.linkpoint.viewer.world.WorldRenderer.Companion.WHITE_APPEARANCE
+import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
@@ -1281,6 +1282,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 lastLightRegionHandle = regionHandle
                 lightFader.reset()
                 lightSyncGate.invalidate()
+                lastBudgetedLightCount = 0
                 if (previousRegion != 0L) {
                     freezeFrameEnabled = false
                     evictInactiveCachesOnRegionChange()
@@ -1293,6 +1295,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 !projectorShadowEnabledThisFrame
             ) {
                 lightSyncGate.invalidate()
+                lastBudgetedLightCount = 0
                 if (stats.lights != 0) {
                     stats = stats.copy(lights = 0)
                 }
@@ -1341,17 +1344,35 @@ internal class WorldRendererAvatarEffectsDelegate(
                 deviceTier = deviceTier,
             )
             val sceneVersion = session.scene.lightVersion
-            val camX = camPos[0]
-            val camY = camPos[1]
-            val camZ = camPos[2]
+            val activeCubemapPose = activeFrameCubemapToken.pose
+            val stereoActive = activeCubemapPose == null && isEffectiveStereoPreviewActive()
+            val activePose = activeCubemapPose ?: lastCameraPose
+            val cam = activePose.eye
+            val lookAt = activePose.center
+            val camX = cam.x
+            val camY = cam.y
+            val camZ = cam.z
+            val lookX = lookAt.x
+            val lookY = lookAt.y
+            val lookZ = lookAt.z
+            val effectiveFovDegrees = if (activeCubemapPose != null) {
+                CubemapCaptureCoordinator.CUBEMAP_FOV_Y_DEGREES
+            } else {
+                fovDegrees
+            }
+            val effectiveAspect = if (activeCubemapPose != null) {
+                CubemapCaptureCoordinator.CUBEMAP_ASPECT
+            } else {
+                aspect.toFloat()
+            }
             if (!lightSyncGate.shouldSync(
                     sceneVersion = sceneVersion,
                     camX = camX,
                     camY = camY,
                     camZ = camZ,
-                    targetX = targetX,
-                    targetY = targetY,
-                    targetZ = targetZ,
+                    targetX = lookX,
+                    targetY = lookY,
+                    targetZ = lookZ,
                     maxLocalLights = effectsBudget.maxFilamentLocalLights,
                     maxLightRangeMeters = effectsBudget.maxLightRangeMeters,
                     allowProjectorPrefetch = effectsBudget.allowProjectorPrefetch,
@@ -1364,6 +1385,10 @@ internal class WorldRendererAvatarEffectsDelegate(
                     maxPointShadows = maxPointShadows,
                     pointShadowMapSize = pointShadowMapSize,
                     thermalThrottling = powerLoadPolicy.thermalThrottling,
+                    fovYDegrees = effectiveFovDegrees,
+                    aspect = effectiveAspect,
+                    stereoPreviewActive = stereoActive,
+                    cubemapCaptureActive = activeCubemapPose != null,
                 )
             ) {
                 for (i in activeBoundProjectors.indices) {
@@ -1371,7 +1396,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 }
                 return
             }
-            val cam = Vec3(camX, camY, camZ)
+            val camAt = (lookAt - cam).normalized(1e-6f, Vec3(1f, 0f, 0f))
             val candidates = lightCandidatesScratch
             candidates.clear()
             // Projector inputs (design §6, E-3 material pass): rotation + scale +
@@ -1398,7 +1423,18 @@ internal class WorldRendererAvatarEffectsDelegate(
                 posOf = { it.position },
                 radiusOf = { it.params.radius },
                 intensityOf = { it.params.intensity },
+                frustumCuller = frustumCuller,
+                cameraForward = camAt,
+                previousActiveIds = lastBudgetedLightIds,
+                previousActiveCount = lastBudgetedLightCount,
             )
+            if (budgetedCandidates.size > lastBudgetedLightIds.size) {
+                lastBudgetedLightIds = LongArray(budgetedCandidates.size)
+            }
+            for (i in 0 until budgetedCandidates.size) {
+                lastBudgetedLightIds[i] = budgetedCandidates[i].localId
+            }
+            lastBudgetedLightCount = budgetedCandidates.size
             val faded = fadedLightsScratch
             lightFader.updateInto(
                 out = faded,
@@ -1478,9 +1514,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 boundProjectorSrgb += gpuTex.requiresShaderSrgbDecode
             }
             // Spot shadow slots (design §6, E-3 spot shadows): the ≤ 2 winning
-            // spots by projected pixel area, gated on shadowDetail ≥ 2. The
-            // camera forward axis is the lookAt direction (target − camPos).
-            val camAt = (Vec3(targetX, targetY, targetZ + 1f) - cam).normalized()
+            // spots by projected pixel area, gated on shadowDetail ≥ 2.
             val shadowCandidateSpecs = shadowCandidateSpecsScratch
             shadowCandidateSpecs.clear()
             for (i in 0 until specs.size) {
@@ -1659,9 +1693,9 @@ internal class WorldRendererAvatarEffectsDelegate(
                 camX = camX,
                 camY = camY,
                 camZ = camZ,
-                targetX = targetX,
-                targetY = targetY,
-                targetZ = targetZ,
+                targetX = lookX,
+                targetY = lookY,
+                targetZ = lookZ,
                 maxLocalLights = effectsBudget.maxFilamentLocalLights,
                 maxLightRangeMeters = effectsBudget.maxLightRangeMeters,
                 allowProjectorPrefetch = effectsBudget.allowProjectorPrefetch,
@@ -1673,6 +1707,10 @@ internal class WorldRendererAvatarEffectsDelegate(
                 maxPointShadows = maxPointShadows,
                 pointShadowMapSize = pointShadowMapSize,
                 thermalThrottling = powerLoadPolicy.thermalThrottling,
+                fovYDegrees = effectiveFovDegrees,
+                aspect = effectiveAspect,
+                stereoPreviewActive = stereoActive,
+                cubemapCaptureActive = activeCubemapPose != null,
             )
             clearLightSyncScratch()
         }

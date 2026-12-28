@@ -27,6 +27,10 @@ class LightSyncGate {
     private var lastEffectiveBatterySaver = false
     private var lastGpuOverloaded = false
     private var lastThermalThrottling = false
+    private var lastFovYDegrees = Float.NaN
+    private var lastAspect = Float.NaN
+    private var lastStereoPreviewActive = false
+    private var lastCubemapCaptureActive = false
 
     /** True when the last sync observed at least one textured spotlight awaiting texture decode. */
     var hasPendingProjectorTextures: Boolean = false
@@ -55,6 +59,10 @@ class LightSyncGate {
         maxPointShadows: Int = 0,
         pointShadowMapSize: Int = POINT_SHADOW_MAP_SIZE_MIN,
         thermalThrottling: Boolean = false,
+        fovYDegrees: Float = 60f,
+        aspect: Float = 1f,
+        stereoPreviewActive: Boolean = false,
+        cubemapCaptureActive: Boolean = false,
     ): Boolean {
         if (!synced || hasActiveFades) return true
         if (hasPendingProjectorTextures && allowPendingProjectorRetry) return true
@@ -74,7 +82,11 @@ class LightSyncGate {
             pointShadowMapSize != lastPointShadowMapSize ||
             effectiveBatterySaver != lastEffectiveBatterySaver ||
             gpuOverloaded != lastGpuOverloaded ||
-            thermalThrottling != lastThermalThrottling
+            thermalThrottling != lastThermalThrottling ||
+            fovYDegrees != lastFovYDegrees ||
+            aspect != lastAspect ||
+            stereoPreviewActive != lastStereoPreviewActive ||
+            cubemapCaptureActive != lastCubemapCaptureActive
     }
 
     /** Records the inputs from a completed light sync pass. */
@@ -97,6 +109,10 @@ class LightSyncGate {
         maxPointShadows: Int = 0,
         pointShadowMapSize: Int = POINT_SHADOW_MAP_SIZE_MIN,
         thermalThrottling: Boolean = false,
+        fovYDegrees: Float = 60f,
+        aspect: Float = 1f,
+        stereoPreviewActive: Boolean = false,
+        cubemapCaptureActive: Boolean = false,
     ) {
         synced = true
         lastSceneVersion = sceneVersion
@@ -116,6 +132,10 @@ class LightSyncGate {
         lastEffectiveBatterySaver = effectiveBatterySaver
         lastGpuOverloaded = gpuOverloaded
         lastThermalThrottling = thermalThrottling
+        lastFovYDegrees = fovYDegrees
+        lastAspect = aspect
+        lastStereoPreviewActive = stereoPreviewActive
+        lastCubemapCaptureActive = cubemapCaptureActive
         this.hasPendingProjectorTextures = hasPendingProjectorTextures
     }
 
