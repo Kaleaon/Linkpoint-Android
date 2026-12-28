@@ -114,10 +114,12 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "combat_status_sheet",
     )
 
-    val EXTRA_CONCRETE_OVERLAY_SURFACE_IDS: List<String> =
-        BASELINE_CONCRETE_OVERLAY_SURFACE_IDS +
+    val EXTRA_CONCRETE_OVERLAY_SURFACE_IDS: List<String> by lazy {
+        (BASELINE_CONCRETE_OVERLAY_SURFACE_IDS +
             DENSE_CONCRETE_OVERLAY_SURFACE_IDS +
-            TIERED_CONCRETE_OVERLAY_SURFACE_IDS
+            TIERED_CONCRETE_OVERLAY_SURFACE_IDS +
+            CONCRETE_SNAPSHOT_SURFACE_IDS).distinct()
+    }
 
     /**
      * All 43 primary overlays (23 [OverlayRegistry.SNAPSHOT_ENTRIES] + 20
@@ -125,13 +127,35 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
      * and all 8 [STRESS_BUCKETS].
      */
     val PRIMARY_SNAPSHOT_SURFACE_IDS: List<String> by lazy {
-        OverlayRegistry.SNAPSHOT_ENTRIES.map { it.surfaceId } + EXTRA_CONCRETE_OVERLAY_SURFACE_IDS
+        (OverlayRegistry.SNAPSHOT_ENTRIES.map { it.surfaceId } + EXTRA_CONCRETE_OVERLAY_SURFACE_IDS).distinct()
     }
 
     /**
      * Core form-factor buckets captured for the remaining 106 concrete overlays in
      * [OverlayRegistry.CONCRETE_ENTRIES] not already covered in [PRIMARY_SNAPSHOT_SURFACE_IDS].
      */
+    val REPRESENTATIVE_STRESS_SURFACE_IDS: List<String> = listOf(
+        "places_drawer",
+        "build_studio_sheet",
+        "buy_land_modal",
+        "notecard_viewer_sheet",
+        "themed_commerce_confirmation_dialog",
+        "phototools_drawer",
+        "sell_land_modal",
+        "lsl_script_editor",
+    ).plus(BASELINE_CONCRETE_OVERLAY_SURFACE_IDS).plus(DENSE_CONCRETE_OVERLAY_SURFACE_IDS).distinct()
+
+    /** Resolve required non-catalog overlays once, for both capture and golden completeness. */
+    val CONCRETE_SNAPSHOT_SURFACE_IDS: List<String> by lazy {
+        val catalogIds = OverlayRegistry.SNAPSHOT_ENTRIES.map { it.surfaceId }.toSet()
+        val concreteIds = OverlayRegistry.CONCRETE_ENTRIES.map { it.surfaceId }.toSet()
+        val requiredIds = (BASELINE_CONCRETE_OVERLAY_SURFACE_IDS + DENSE_CONCRETE_OVERLAY_SURFACE_IDS +
+            TIERED_CONCRETE_OVERLAY_SURFACE_IDS + REPRESENTATIVE_STRESS_SURFACE_IDS).distinct()
+        requiredIds.filterNot { it in catalogIds }.onEach { id ->
+            require(id in concreteIds) { "Unknown required concrete overlay surfaceId '$id'" }
+        }
+    }
+
     val CORE_CONCRETE_OVERLAY_BUCKETS: List<String> = listOf(
         BUCKET_PHONE_360DP,
         BUCKET_TABLET_768DP,

@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddBox
-import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.*
@@ -495,7 +493,7 @@ internal fun InventoryActionBottomSheet(
                                             },
                                         )
                                     },
-                                    leadingContent = { Icon(Icons.Filled.AddBox, contentDescription = null) },
+                                    leadingContent = { Icon(LinkpointIcons.Action.AddBox, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .audioClickable(enabled = rezEnabled, role = Role.Button) { onRezItem(item) }
@@ -732,7 +730,9 @@ internal fun InventoryActionBottomSheet(
                                     headlineContent = {
                                         Text(
                                             text = stringResource(R.string.social_info_detach),
-                                            color = if (!canMutateOutfit) LocalContentColor.current else if (isAttachedItem) {
+                                            color = if (!canMutateOutfit) {
+                                                LocalContentColor.current
+                                            } else if (isAttachedItem) {
                                                 MaterialTheme.colorScheme.primary
                                             } else {
                                                 MaterialTheme.colorScheme.onSurface
@@ -745,7 +745,9 @@ internal fun InventoryActionBottomSheet(
                                         Icon(
                                             LinkpointIcons.Action.RemoveCircle,
                                             contentDescription = null,
-                                            tint = if (!canMutateOutfit) LocalContentColor.current else if (isAttachedItem) {
+                                            tint = if (!canMutateOutfit) {
+                                                LocalContentColor.current
+                                            } else if (isAttachedItem) {
                                                 MaterialTheme.colorScheme.primary
                                             } else {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -930,7 +932,9 @@ internal fun InventoryActionBottomSheet(
                                         Icon(
                                             LinkpointIcons.Avatar.Outfit,
                                             contentDescription = null,
-                                            tint = if (!canMutateOutfit) LocalContentColor.current else if (wt != null && wt.allowsMultipleLayers) {
+                                            tint = if (!canMutateOutfit) {
+                                                LocalContentColor.current
+                                            } else if (wt != null && wt.allowsMultipleLayers) {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
                                             } else {
                                                 MaterialTheme.colorScheme.primary
@@ -1089,7 +1093,7 @@ internal fun InventoryActionBottomSheet(
                                 )
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_activate_gesture)) },
-                                    leadingContent = { Icon(Icons.Filled.AddCircleOutline, contentDescription = null) },
+                                    leadingContent = { Icon(LinkpointIcons.Action.AddCircleOutline, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .audioClickable(role = Role.Button) {

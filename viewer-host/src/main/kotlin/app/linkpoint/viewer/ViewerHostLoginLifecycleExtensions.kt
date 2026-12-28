@@ -41,6 +41,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -272,9 +273,12 @@ internal fun ViewerHost.loginImpl(
                 effectivePassword = target.password
             }
             val targetCompanionScope = SavedAccountProfile.normalizedIdentity(grid.key, name)
-            if (companionSessionManager.isMonitoring(targetCompanionScope)) {
-                companionSessionManager.disconnectCompanion(targetCompanionScope)
-            }
+            val targetCanonicalScope = companionCanonicalAccountScope(grid, name)
+            // Cancel and await every matching canonical or legacy companion session before primary login.
+            companionSessionManager.disconnectCompanionForPrimaryAccount(
+                canonicalScope = targetCanonicalScope,
+                accountScope = targetCompanionScope,
+            )
             val handoff = _pendingHandoffSession.value
             if (!isLocalGrid &&
                 !isAutoReconnect &&
@@ -386,8 +390,10 @@ internal fun ViewerHost.loginImpl(
                 clearInMemoryGroupNoticeDigest()
             }
             invalidateSessionPersistenceScope()
+            spatialPinLoginResidentId = nextSelfId
             activeSessionGridKey = grid.key
             activeSessionResidentName = name.trim().ifEmpty { "${result.firstName} ${result.lastName}".trim() }
+            spatialPinAccountEpoch.update { it + 1L }
             switchActiveGridCache(
                 grid = grid,
                 clearUntilRelogGroupSnoozes = clearTransientForRelog,

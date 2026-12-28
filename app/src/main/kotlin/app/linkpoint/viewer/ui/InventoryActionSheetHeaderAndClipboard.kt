@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -412,7 +411,7 @@ internal fun InventoryClipboardActionSection(
             SafeListItem(
                 headlineContent = { Text(stringResource(R.string.inventory_action_paste)) },
                 supportingContent = { Text(copySummary) },
-                leadingContent = { Icon(Icons.Filled.ContentPaste, contentDescription = null) },
+                leadingContent = { Icon(LinkpointIcons.Action.Paste, contentDescription = null) },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .themedEnabledState(pasteEnabled)
