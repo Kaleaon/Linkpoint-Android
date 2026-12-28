@@ -7,7 +7,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -119,15 +122,20 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Verify all 13 rows render (including Groups), default labels match compact vs rail/overflow,
-        // and protected destinations disable Hide while keeping >=48.dp targets.
+        // Verify all 12 rows render (including Groups, excluding Radar), default labels match
+        // compact vs rail/overflow, and protected destinations disable Hide while keeping >=48.dp targets.
         val compactStatus = app.getString(R.string.settings_nav_layout_status_compact_bar)
         val railOnlyStatus = app.getString(R.string.settings_nav_layout_status_rail_only)
 
+        assertEquals(
+            "Radar must not render as a navigation layout row",
+            0,
+            composeRule.onAllNodesWithTag("settings_nav_layout_row_radar").fetchSemanticsNodes().size,
+        )
         val _ = composeRule.onNodeWithTag("settings_nav_layout_row_inventory")
             .performScrollTo()
             .assert(hasAnyDescendant(hasText(compactStatus, substring = true)))
-        val _ = composeRule.onNodeWithTag("settings_nav_layout_row_radar")
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_row_outfits")
             .performScrollTo()
             .assert(hasAnyDescendant(hasText(railOnlyStatus, substring = true)))
         val _ = composeRule.onNodeWithTag("settings_nav_layout_row_groups")
@@ -148,8 +156,8 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val _ = moreVis.assertIsNotEnabled()
 
         // Verify row CustomAccessibilityActions are registered
-        val radarNode = composeRule.onNodeWithTag("settings_nav_layout_row_radar").fetchSemanticsNode()
-        val customActions = radarNode.config.getOrElseNullable(SemanticsActions.CustomActions) { null }
+        val groupsNode = composeRule.onNodeWithTag("settings_nav_layout_row_groups").fetchSemanticsNode()
+        val customActions = groupsNode.config.getOrElseNullable(SemanticsActions.CustomActions) { null }
         assertNotNull("Destination row must expose CustomAccessibilityAction entries", customActions)
         assertTrue(
             "Non-protected middle row must expose Move Up, Move Down, Swap, and Hide custom actions",
@@ -157,35 +165,35 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         )
 
         // Verify >=48.dp controls and Move Up behavior + polite live announcement
-        // Default index of radar is 5; moving up places it at index 4 (swapping with inventory).
-        val radarMoveUp = composeRule.onNodeWithTag("settings_nav_layout_move_up_radar")
-        val _ = radarMoveUp.performScrollTo()
-        val _ = radarMoveUp.assertWidthIsAtLeast(48.dp)
-        val _ = radarMoveUp.assertHeightIsAtLeast(48.dp)
-        val _ = radarMoveUp.assertIsEnabled()
-        val _ = radarMoveUp.performClick()
-        composeRule.waitForIdle()
-
-        assertEquals(4, host.navigationLayoutSettings.value.destinationOrder.indexOf("radar"))
-        assertEquals(5, host.navigationLayoutSettings.value.destinationOrder.indexOf("inventory"))
-        val _ = composeRule.onNodeWithTag("settings_nav_layout_live_announcement")
-            .assertTextContains("Radar", substring = true)
-
-        // Verify Swap flow (Swap Radar at index 4 with Groups at index 6)
-        val radarSwap = composeRule.onNodeWithTag("settings_nav_layout_swap_radar")
-        val _ = radarSwap.performScrollTo()
-        val _ = radarSwap.assertWidthIsAtLeast(48.dp)
-        val _ = radarSwap.assertHeightIsAtLeast(48.dp)
-        val _ = radarSwap.performClick()
-        composeRule.waitForIdle()
-
-        val groupsSwap = composeRule.onNodeWithTag("settings_nav_layout_swap_groups")
-        val _ = groupsSwap.performScrollTo()
-        val _ = groupsSwap.performClick()
+        // Default index of groups is 5; moving up places it at index 4 (swapping with inventory).
+        val groupsMoveUp = composeRule.onNodeWithTag("settings_nav_layout_move_up_groups")
+        val _ = groupsMoveUp.performScrollTo()
+        val _ = groupsMoveUp.assertWidthIsAtLeast(48.dp)
+        val _ = groupsMoveUp.assertHeightIsAtLeast(48.dp)
+        val _ = groupsMoveUp.assertIsEnabled()
+        val _ = groupsMoveUp.performClick()
         composeRule.waitForIdle()
 
         assertEquals(4, host.navigationLayoutSettings.value.destinationOrder.indexOf("groups"))
-        assertEquals(6, host.navigationLayoutSettings.value.destinationOrder.indexOf("radar"))
+        assertEquals(5, host.navigationLayoutSettings.value.destinationOrder.indexOf("inventory"))
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_live_announcement")
+            .assertTextContains("Groups", substring = true)
+
+        // Verify Swap flow (Swap Groups at index 4 with Outfits at index 6)
+        val groupsSwap = composeRule.onNodeWithTag("settings_nav_layout_swap_groups")
+        val _ = groupsSwap.performScrollTo()
+        val _ = groupsSwap.assertWidthIsAtLeast(48.dp)
+        val _ = groupsSwap.assertHeightIsAtLeast(48.dp)
+        val _ = groupsSwap.performClick()
+        composeRule.waitForIdle()
+
+        val outfitsSwap = composeRule.onNodeWithTag("settings_nav_layout_swap_outfits")
+        val _ = outfitsSwap.performScrollTo()
+        val _ = outfitsSwap.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(4, host.navigationLayoutSettings.value.destinationOrder.indexOf("outfits"))
+        assertEquals(6, host.navigationLayoutSettings.value.destinationOrder.indexOf("groups"))
 
         // Verify Hide/Show toggle on non-protected destination
         val parcelVis = composeRule.onNodeWithTag("settings_nav_layout_visibility_parcel")
@@ -404,8 +412,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
 
         setPanelContent(
             host = host,
-            effectiveNavChrome = NavChrome.COMPACT_DOCK,
-            useWideRail = true,
+            chromeMode = RenderedNavChromeMode.START_RAIL,
         )
 
         val _ = composeRule.onNodeWithText(app.getString(R.string.settings_nav_layout_wide_rail_preview_title))
@@ -416,48 +423,76 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             composeRule.onAllNodesWithTag("settings_nav_layout_compact_slots_4").fetchSemanticsNodes().size,
         )
 
-        val previewRowNode = composeRule.onNodeWithTag("settings_nav_layout_compact_preview_row")
-            .fetchSemanticsNode()
-        assertNotNull(
-            "Wide rail preview with 13 destinations must enable horizontal overflow scrolling",
-            previewRowNode.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange),
-        )
-
+        val defaultWideKeys = NavDestination.PRIMARY_ITEMS
+            .map { NavigationLayoutSettings.normalizeKey(it.name) }
+            .toSet()
         for (key in NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER) {
+            val expectedCount = if (key in defaultWideKeys) 1 else 0
             assertEquals(
-                "Wide rail preview must include visible destination $key",
-                1,
+                "Default wide rail preview must match 6-item PRIMARY_ITEMS for $key",
+                expectedCount,
                 composeRule.onAllNodesWithTag("settings_nav_layout_compact_preview_item_$key")
                     .fetchSemanticsNodes().size,
             )
         }
 
         val wideRailStatus = app.getString(R.string.settings_nav_layout_status_wide_rail)
-        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_radar")
+        val railOnlyStatus = app.getString(R.string.settings_nav_layout_status_rail_only)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_chat")
+            .performScrollTo()
+            .assertTextEquals(wideRailStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_inventory")
             .performScrollTo()
             .assertTextEquals(wideRailStatus)
         val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
+            .performScrollTo()
+            .assertTextEquals(railOnlyStatus)
+
+        // Applying a non-default preset projects all 12 visible canonical destinations into the wide rail.
+        val socialPresetChip = composeRule.onNodeWithTag("settings_nav_layout_preset_social")
+        val _ = socialPresetChip.performScrollTo()
+        val _ = socialPresetChip.performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_compact_preview").performScrollTo()
+        val customPreviewRowNode = composeRule.onNodeWithTag("settings_nav_layout_compact_preview_row")
+            .fetchSemanticsNode()
+        assertNotNull(
+            "Wide rail preview with 12 destinations must enable horizontal overflow scrolling",
+            customPreviewRowNode.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange),
+        )
+        for (key in NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER) {
+            assertEquals(
+                "Custom wide rail preview must include visible destination $key",
+                1,
+                composeRule.onAllNodesWithTag("settings_nav_layout_compact_preview_item_$key")
+                    .fetchSemanticsNodes().size,
+            )
+        }
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
+            .performScrollTo()
+            .assertTextEquals(wideRailStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_outfits")
             .performScrollTo()
             .assertTextEquals(wideRailStatus)
     }
 
     @Test
-    fun pivotChromeShowsPivotPreviewHidesCompactSlotsAndDistinguishesOverflowRows() {
+    fun pivotChromeShowsPivotPreviewAndSlotChipsAndDistinguishesOverflowRows() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.resetNavigationLayoutSettings()
 
         setPanelContent(
             host = host,
-            effectiveNavChrome = NavChrome.TOP_PIVOT,
-            useWideRail = false,
+            chromeMode = RenderedNavChromeMode.PIVOT_ONLY,
         )
 
         val _ = composeRule.onNodeWithText(app.getString(R.string.settings_nav_layout_pivot_preview_title))
             .assertIsDisplayed()
         assertEquals(
-            "Compact slot chips must not render when pivot chrome is active",
-            0,
+            "Slot chips must render when pivot chrome is active",
+            1,
             composeRule.onAllNodesWithTag("settings_nav_layout_compact_slots_4").fetchSemanticsNodes().size,
         )
 
@@ -476,12 +511,373 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
 
         val pivotStatus = app.getString(R.string.settings_nav_layout_status_pivot_bar)
         val pivotOverflowStatus = app.getString(R.string.settings_nav_layout_status_pivot_overflow)
-        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_radar")
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_chat")
             .performScrollTo()
             .assertTextEquals(pivotStatus)
         val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
             .performScrollTo()
             .assertTextEquals(pivotOverflowStatus)
+
+        // Changing compact slots in PIVOT_ONLY updates compactPrimarySlots and pivot preview
+        val slots4Chip = composeRule.onNodeWithTag("settings_nav_layout_compact_slots_4")
+        val _ = slots4Chip.performScrollTo()
+        val _ = slots4Chip.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(4, host.navigationLayoutSettings.value.compactPrimarySlots)
+        val updatedPivotKeys = host.navigationLayoutSettings.value.toProjection().pivotItems
+            .map { NavigationLayoutSettings.normalizeKey(it.name) }
+            .toSet()
+        assertEquals(4, updatedPivotKeys.size)
+        for (key in NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER) {
+            val expectedCount = if (key in updatedPivotKeys) 1 else 0
+            assertEquals(
+                "Updated pivot preview presence mismatch for $key at 4 slots",
+                expectedCount,
+                composeRule.onAllNodesWithTag("settings_nav_layout_compact_preview_item_$key")
+                    .fetchSemanticsNodes().size,
+            )
+        }
+    }
+
+    @Test
+    fun dualPivotAndCompactModeShowsDeduplicatedPreviewAndSlotChips() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetNavigationLayoutSettings()
+
+        setPanelContent(
+            host = host,
+            chromeMode = RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT,
+        )
+
+        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_nav_layout_pivot_preview_title))
+            .assertIsDisplayed()
+        for (slots in listOf(4, 5, 6)) {
+            assertEquals(
+                "Slot chip $slots must render in DUAL_PIVOT_AND_COMPACT mode",
+                1,
+                composeRule.onAllNodesWithTag("settings_nav_layout_compact_slots_$slots")
+                    .fetchSemanticsNodes().size,
+            )
+        }
+
+        val projection = host.navigationLayoutSettings.value.toProjection()
+        val expectedDualKeys = resolveVisibleNavDestinations(
+            navLayout = projection,
+            chromeMode = RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT,
+        ).map { NavigationLayoutSettings.normalizeKey(it.name) }.toSet()
+
+        for (key in NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER) {
+            val expectedCount = if (key in expectedDualKeys) 1 else 0
+            assertEquals(
+                "Dual pivot + compact preview must deduplicate and match visible destinations for $key",
+                expectedCount,
+                composeRule.onAllNodesWithTag("settings_nav_layout_compact_preview_item_$key")
+                    .fetchSemanticsNodes().size,
+            )
+        }
+
+        val pivotStatus = app.getString(R.string.settings_nav_layout_status_pivot_bar)
+        val pivotOverflowStatus = app.getString(R.string.settings_nav_layout_status_pivot_overflow)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_chat")
+            .performScrollTo()
+            .assertTextEquals(pivotStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
+            .performScrollTo()
+            .assertTextEquals(pivotOverflowStatus)
+    }
+
+    @Test
+    fun legacyCompactGroupsSlotReflectedInPreviewAndSupportsResetWithUndo() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetNavigationLayoutSettings()
+        host.setCompactGroupsSlot("INVENTORY")
+
+        assertTrue(host.navigationLayoutSettings.value.isDefault)
+        assertEquals("INVENTORY", host.compactGroupsSlot.value)
+
+        setPanelContent(
+            host = host,
+            chromeMode = RenderedNavChromeMode.COMPACT_BAR,
+        )
+
+        val expectedLegacyKeys = host.navigationLayoutSettings.value
+            .toProjection(compactGroupsSlot = "INVENTORY")
+            .compactItems
+            .map { NavigationLayoutSettings.normalizeKey(it.name) }
+            .toSet()
+        assertTrue("Legacy slot override must surface Groups in compact bar", NavigationLayoutSettings.KEY_GROUPS in expectedLegacyKeys)
+        assertFalse("Legacy slot override must displace Inventory from compact bar", NavigationLayoutSettings.KEY_INVENTORY in expectedLegacyKeys)
+
+        for (key in NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER) {
+            val expectedCount = if (key in expectedLegacyKeys) 1 else 0
+            assertEquals(
+                "Legacy compactGroupsSlot preview mismatch for $key",
+                expectedCount,
+                composeRule.onAllNodesWithTag("settings_nav_layout_compact_preview_item_$key")
+                    .fetchSemanticsNodes().size,
+            )
+        }
+
+        val compactStatus = app.getString(R.string.settings_nav_layout_status_compact_bar)
+        val railOnlyStatus = app.getString(R.string.settings_nav_layout_status_rail_only)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
+            .performScrollTo()
+            .assertTextEquals(compactStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_inventory")
+            .performScrollTo()
+            .assertTextEquals(railOnlyStatus)
+
+        // Reset must be enabled even when NavigationLayoutSettings is DEFAULT if compactGroupsSlot is set
+        val resetButton = composeRule.onNodeWithTag("settings_nav_layout_reset")
+        val _ = resetButton.performScrollTo()
+        val _ = resetButton.assertIsEnabled()
+        val _ = resetButton.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("", host.compactGroupsSlot.value)
+        assertEquals("", host.prefs.compactGroupsSlot)
+        assertEquals(
+            "Reset must remove Groups from default compact preview",
+            0,
+            composeRule.onAllNodesWithTag("settings_nav_layout_compact_preview_item_groups")
+                .fetchSemanticsNodes().size,
+        )
+        assertEquals(
+            "Reset must restore Inventory to default compact preview",
+            1,
+            composeRule.onAllNodesWithTag("settings_nav_layout_compact_preview_item_inventory")
+                .fetchSemanticsNodes().size,
+        )
+
+        // Undo must restore the legacy compactGroupsSlot override after restoring previousLayout
+        val undoLabel = app.getString(R.string.shell_undo_action)
+        val undoButton = composeRule.onNodeWithText(undoLabel)
+        val _ = undoButton.assertIsDisplayed()
+        val _ = undoButton.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("INVENTORY", host.compactGroupsSlot.value)
+        assertEquals("INVENTORY", host.prefs.compactGroupsSlot)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_live_announcement")
+            .assertTextEquals(app.getString(R.string.settings_nav_layout_announce_reset_restored))
+        assertEquals(
+            "Undo must restore Groups in compact preview",
+            1,
+            composeRule.onAllNodesWithTag("settings_nav_layout_compact_preview_item_groups")
+                .fetchSemanticsNodes().size,
+        )
+    }
+
+    @Test
+    fun dualPivotAndCompactChromeModeMatchesResolveVisibleNavDestinations() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetNavigationLayoutSettings()
+
+        setPanelContent(
+            host = host,
+            effectiveNavChrome = NavChrome.PSP_XMB,
+            useWideRail = false,
+            renderedNavChromeMode = RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT,
+        )
+
+        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_nav_layout_pivot_preview_title))
+            .assertIsDisplayed()
+        assertEquals(
+            "Compact slot chips must not render when dual pivot + compact chrome is active",
+            0,
+            composeRule.onAllNodesWithTag("settings_nav_layout_compact_slots_4").fetchSemanticsNodes().size,
+        )
+
+        val projection = host.navigationLayoutSettings.value.toProjection()
+        val expectedDualKeys = resolveVisibleNavDestinations(
+            navLayout = projection,
+            chromeMode = RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT,
+        ).map { NavigationLayoutSettings.normalizeKey(it.name) }.toSet()
+
+        for (key in NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER) {
+            val expectedCount = if (key in expectedDualKeys) 1 else 0
+            assertEquals(
+                "Dual pivot + compact preview presence mismatch for $key",
+                expectedCount,
+                composeRule.onAllNodesWithTag("settings_nav_layout_compact_preview_item_$key")
+                    .fetchSemanticsNodes().size,
+            )
+        }
+
+        val pivotStatus = app.getString(R.string.settings_nav_layout_status_pivot_bar)
+        val pivotOverflowStatus = app.getString(R.string.settings_nav_layout_status_pivot_overflow)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_map")
+            .performScrollTo()
+            .assertTextEquals(pivotStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
+            .performScrollTo()
+            .assertTextEquals(pivotOverflowStatus)
+    }
+
+    @Test
+    fun compactBarRenderedChromeModeOverrideRestoresCompactSlotsAndCompactStatusOnPivotTheme() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetNavigationLayoutSettings()
+
+        setPanelContent(
+            host = host,
+            effectiveNavChrome = NavChrome.TOP_PIVOT,
+            useWideRail = false,
+            renderedNavChromeMode = RenderedNavChromeMode.COMPACT_BAR,
+        )
+
+        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_nav_layout_compact_preview_title))
+            .assertIsDisplayed()
+        assertEquals(
+            "Compact slot chips must render when RenderedNavChromeMode.COMPACT_BAR is active",
+            1,
+            composeRule.onAllNodesWithTag("settings_nav_layout_compact_slots_4").fetchSemanticsNodes().size,
+        )
+
+        val projection = host.navigationLayoutSettings.value.toProjection()
+        val expectedCompactKeys = resolveVisibleNavDestinations(
+            navLayout = projection,
+            chromeMode = RenderedNavChromeMode.COMPACT_BAR,
+        ).map { NavigationLayoutSettings.normalizeKey(it.name) }.toSet()
+
+        for (key in NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER) {
+            val expectedCount = if (key in expectedCompactKeys) 1 else 0
+            assertEquals(
+                "Compact bar preview presence mismatch for $key",
+                expectedCount,
+                composeRule.onAllNodesWithTag("settings_nav_layout_compact_preview_item_$key")
+                    .fetchSemanticsNodes().size,
+            )
+        }
+
+        val compactStatus = app.getString(R.string.settings_nav_layout_status_compact_bar)
+        val railOnlyStatus = app.getString(R.string.settings_nav_layout_status_rail_only)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_map")
+            .performScrollTo()
+            .assertTextEquals(compactStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
+            .performScrollTo()
+            .assertTextEquals(railOnlyStatus)
+    }
+
+    @Test
+    fun renderedNavChromeModeAlignsPreviewCompactSlotsAndRowStatusAcrossAllFourModes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetNavigationLayoutSettings()
+        val projection = NavigationLayoutSettings.DEFAULT.toProjection()
+
+        val wideRailStatus = app.getString(R.string.settings_nav_layout_status_wide_rail)
+        val compactBarStatus = app.getString(R.string.settings_nav_layout_status_compact_bar)
+        val railOnlyStatus = app.getString(R.string.settings_nav_layout_status_rail_only)
+        val pivotStatus = app.getString(R.string.settings_nav_layout_status_pivot_bar)
+        val pivotOverflowStatus = app.getString(R.string.settings_nav_layout_status_pivot_overflow)
+
+        data class ModeCase(
+            val chromeMode: RenderedNavChromeMode,
+            val expectCompactSlotChips: Boolean,
+            val mapStatus: String,
+            val groupsStatus: String,
+        )
+
+        val cases = listOf(
+            ModeCase(
+                chromeMode = RenderedNavChromeMode.START_RAIL,
+                expectCompactSlotChips = false,
+                mapStatus = wideRailStatus,
+                groupsStatus = railOnlyStatus,
+            ),
+            ModeCase(
+                chromeMode = RenderedNavChromeMode.COMPACT_BAR,
+                expectCompactSlotChips = true,
+                mapStatus = compactBarStatus,
+                groupsStatus = railOnlyStatus,
+            ),
+            ModeCase(
+                chromeMode = RenderedNavChromeMode.PIVOT_ONLY,
+                expectCompactSlotChips = true,
+                mapStatus = pivotOverflowStatus,
+                groupsStatus = pivotOverflowStatus,
+            ),
+            ModeCase(
+                chromeMode = RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT,
+                expectCompactSlotChips = true,
+                mapStatus = pivotStatus,
+                groupsStatus = pivotOverflowStatus,
+            ),
+        )
+
+        var activeChromeMode by mutableStateOf(RenderedNavChromeMode.START_RAIL)
+        composeRule.setContent {
+            val snackbarHost = remember { SnackbarHostState() }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalSnackbarHostState provides snackbarHost) {
+                    Box(Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            SettingsNavigationLayoutPanel(
+                                host = host,
+                                accentColor = Color(0xFF3399FF),
+                                collapsible = true,
+                                expanded = true,
+                                onToggleExpanded = {},
+                                collapseToggleTestTag = "settings_nav_layout_header",
+                                chromeMode = activeChromeMode,
+                            )
+                        }
+                        LinkpointSnackbarHost(
+                            hostState = snackbarHost,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (case in cases) {
+            composeRule.runOnUiThread {
+                activeChromeMode = case.chromeMode
+            }
+            composeRule.waitForIdle()
+
+            val expectedKeys = resolveVisibleNavDestinations(
+                navLayout = projection,
+                chromeMode = case.chromeMode,
+            ).map { NavigationLayoutSettings.normalizeKey(it.name) }.toSet()
+
+            assertEquals(
+                "Compact slot chips visibility mismatch for ${case.chromeMode}",
+                if (case.expectCompactSlotChips) 1 else 0,
+                composeRule.onAllNodesWithTag("settings_nav_layout_compact_slots_4")
+                    .fetchSemanticsNodes().size,
+            )
+
+            for (key in NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER) {
+                val expectedCount = if (key in expectedKeys) 1 else 0
+                assertEquals(
+                    "Preview presence mismatch for $key in ${case.chromeMode}",
+                    expectedCount,
+                    composeRule.onAllNodesWithTag("settings_nav_layout_compact_preview_item_$key")
+                        .fetchSemanticsNodes().size,
+                )
+            }
+
+            val _ = composeRule.onNodeWithTag("settings_nav_layout_status_map")
+                .performScrollTo()
+                .assertTextEquals(case.mapStatus)
+            val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
+                .performScrollTo()
+                .assertTextEquals(case.groupsStatus)
+        }
     }
 
     @Test
@@ -494,8 +890,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         // where compactShortLabelRes ("Inv") fits without clipping while exposing full "Inventory".
         setPanelContent(
             host = host,
-            effectiveNavChrome = NavChrome.COMPACT_DOCK,
-            useWideRail = false,
+            chromeMode = RenderedNavChromeMode.COMPACT_BAR,
             containerWidthDp = 390.dp,
         )
 
@@ -521,8 +916,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val monospaceLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_TERMINAL }
         setPanelContent(
             host = host,
-            effectiveNavChrome = NavChrome.BOTTOM_TERMINAL,
-            useWideRail = false,
+            chromeMode = RenderedNavChromeMode.COMPACT_BAR,
             layoutPack = monospaceLayout,
             fontScale = 1.75f,
         )
@@ -555,9 +949,9 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             initialNode.config.getOrNull(SemanticsProperties.LiveRegion),
         )
 
-        val radarMoveUp = composeRule.onNodeWithTag("settings_nav_layout_move_up_radar")
-        val _ = radarMoveUp.performScrollTo()
-        val _ = radarMoveUp.performClick()
+        val groupsMoveUp = composeRule.onNodeWithTag("settings_nav_layout_move_up_groups")
+        val _ = groupsMoveUp.performScrollTo()
+        val _ = groupsMoveUp.performClick()
         composeRule.waitForIdle()
 
         val afterFirstEditNode = composeRule.onNodeWithTag("settings_nav_layout_live_announcement")
@@ -575,14 +969,13 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val descriptions = afterFirstEditNode.config.getOrNull(SemanticsProperties.ContentDescription)
         assertTrue(
             "Live announcement contentDescription must update on first edit (got $descriptions)",
-            descriptions?.any { it.contains("Radar") } == true,
+            descriptions?.any { it.contains("Groups") } == true,
         )
     }
 
     private fun setPanelContent(
         host: app.linkpoint.viewer.ViewerHost,
-        effectiveNavChrome: NavChrome = NavChrome.COMPACT_DOCK,
-        useWideRail: Boolean = false,
+        chromeMode: RenderedNavChromeMode = RenderedNavChromeMode.COMPACT_BAR,
         layoutPack: LayoutPack = LayoutPacks.DEFAULT,
         fontScale: Float? = null,
         containerWidthDp: Dp? = null,
@@ -616,8 +1009,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
                                     expanded = true,
                                     onToggleExpanded = {},
                                     collapseToggleTestTag = "settings_nav_layout_header",
-                                    effectiveNavChrome = effectiveNavChrome,
-                                    useWideRail = useWideRail,
+                                    chromeMode = chromeMode,
                                 )
                             }
                             LinkpointSnackbarHost(
