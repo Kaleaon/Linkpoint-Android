@@ -32,7 +32,7 @@ data class ShellRailChromeBudget(
     val extraFixedHeight: Dp,
 )
 
-private fun sanitizeShellRailBudgetDp(value: Dp): Dp = if (value.isSpecified && value.isFinite) value.coerceAtLeast(0.dp) else 0.dp
+internal fun sanitizeShellRailBudgetDp(value: Dp): Dp = if (value.isSpecified && value.isFinite) value.coerceAtLeast(0.dp) else 0.dp
 
 /**
  * Shared rail chrome budget resolver for wide-screen shells rendering a conditional
@@ -316,6 +316,36 @@ fun computeFitRailMetrics(
         requiresScroll = total > targetHeight,
         compressionPass = 4,
     )
+}
+
+/**
+ * Returns `true` when a rail item has enough vertical budget to render a two-line label without
+ * vertical clipping.
+ *
+ * When the rail is uncompressed (`compressionPass == 0`) or scrolling (`requiresScroll == true`),
+ * `railItemModifier` uses `defaultMinSize` rather than capping `maxHeight = itemHeight`, so items
+ * can grow vertically to fit wrapped labels. When compressed and non-scrolling, `railItemModifier`
+ * enforces an exact `heightIn(min = itemHeight, max = itemHeight)` cap, so two-line wrapping is
+ * enabled only when [FitRailMetrics.itemHeight] fits [iconHeight], [verticalPadding], and two
+ * font-scaled text lines of [lineHeight].
+ *
+ * Negative, unspecified, or non-finite [Dp] inputs are clamped to `0.dp`, and non-finite or `< 1f`
+ * [fontScale] values are clamped to `1f`.
+ */
+fun canWrapCompressedRailLabel(
+    fitMetrics: FitRailMetrics,
+    fontScale: Float = 1f,
+    iconHeight: Dp = 18.dp,
+    verticalPadding: Dp = 4.dp,
+    lineHeight: Dp = SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT,
+): Boolean {
+    if (fitMetrics.compressionPass <= 0 || fitMetrics.requiresScroll) return true
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val safeIcon = sanitizeShellRailBudgetDp(iconHeight)
+    val safePadding = sanitizeShellRailBudgetDp(verticalPadding)
+    val safeLineHeight = sanitizeShellRailBudgetDp(lineHeight)
+    val twoLineTextHeight = ceil((safeLineHeight.value * 2f * safeFontScale).toDouble()).toFloat().dp
+    return fitMetrics.itemHeight >= safeIcon + safePadding + twoLineTextHeight
 }
 
 /**
