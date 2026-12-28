@@ -1261,16 +1261,18 @@ internal fun StargateCommandShell(
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val viewportWidth = state.viewportWidthDp ?: rememberWindowWidthDp()
+    val effectiveFontScale = currentEffectiveFontScale()
     val chevronLayout = resolveStargateHeaderChevronLayout(
         collapseHeaderToSingleLine = compactPolicy.collapseHeaderToSingleLine,
         viewportWidth = viewportWidth,
-        fontScale = currentEffectiveFontScale(),
+        fontScale = effectiveFontScale,
     )
     val railBaseGap = (panelGap * 0.75f).coerceIn(4.dp, 8.dp)
     val railBudget = resolveStargateRailChromeBudget(
         baseGap = railBaseGap,
         mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
         dividerThickness = chromeRuleWidth,
+        fontScale = effectiveFontScale,
     )
 
     Row(

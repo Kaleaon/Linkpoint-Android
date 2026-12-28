@@ -80,6 +80,7 @@ class WorldToolHostSplitTest {
             ActiveWorldTool.PARCEL_BUDGET,
             ActiveWorldTool.VENUE_PROFILE,
             ActiveWorldTool.GRIEF_GUARD_TRAY,
+            ActiveWorldTool.VISUAL_COMFORT,
             ActiveWorldTool.GESTURES,
             ActiveWorldTool.TARGET_PICKER,
             ActiveWorldTool.COMMAND_PALETTE,
@@ -263,7 +264,7 @@ class WorldToolHostSplitTest {
         for (snippet in requiredModalSnippets) {
             assertTrue("Modal sheet host must contain $snippet", modalBlock.contains(snippet))
         }
-        for (tool in listOf("TOOLS_MENU", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL", "AVATAR_HEALTH", "GRIEF_GUARD_TRAY", "GESTURES", "TARGET_PICKER", "COMMAND_PALETTE", "LSL_BRIDGE")) {
+        for (tool in listOf("TOOLS_MENU", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL", "AVATAR_HEALTH", "GRIEF_GUARD_TRAY", "VISUAL_COMFORT", "GESTURES", "TARGET_PICKER", "COMMAND_PALETTE", "LSL_BRIDGE")) {
             assertTrue("Modal host must route ActiveWorldTool.$tool", modalBlock.contains("ActiveWorldTool.$tool"))
         }
         for (dockedTool in listOf("QUICK_PREFS", "AO")) {
