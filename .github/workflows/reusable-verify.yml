@@ -166,7 +166,7 @@ jobs:
           status=0
           # Guardrail fixtures can take slightly over ten minutes on four-core runners.
           # Keep both the subprocess and enclosing job bounded, with time to report failures.
-          python3 tools/ci/run_helper_tests.py --timeout 900 >"${log_file}" 2>&1 || status=$?
+          python3 tools/ci/run_helper_tests.py --verbose --timeout 900 >"${log_file}" 2>&1 || status=$?
           cat "${log_file}"
           if [ "${status}" -ne 0 ]; then
             exit "${status}"

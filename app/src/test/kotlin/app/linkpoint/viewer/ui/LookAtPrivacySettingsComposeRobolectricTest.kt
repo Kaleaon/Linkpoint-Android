@@ -65,6 +65,9 @@ class LookAtPrivacySettingsComposeRobolectricTest {
             }
         }
 
+        val _ = composeRule.onNodeWithTag("quick_prefs_accordion_lookat_privacy").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
         val _ = composeRule.onNodeWithTag("quick_prefs_lookat_hide_others").performScrollTo().assertIsDisplayed().performClick()
         val _ = composeRule.onNodeWithTag("quick_prefs_lookat_dont_send_any").performScrollTo().assertIsDisplayed().performClick()
         val _ = composeRule.onNodeWithTag("quick_prefs_lookat_show_crosshairs").performScrollTo().assertIsDisplayed().performClick()
