@@ -480,28 +480,31 @@ class GraphicsSettingsTierComposeRobolectricTest {
         val _ = shadowSunMoon.performScrollTo()
         val _ = shadowSunMoon.assertIsEnabled()
         val _ = shadowSunMoon.assertIsSelected()
+        val _ = shadowSunMoon.assertTextContains("Constrained tier", substring = true)
         val _ = shadowProjectors.performScrollTo()
         val _ = shadowProjectors.assertIsNotEnabled()
         val _ = shadowProjectors.assertTextContains("Constrained tier", substring = true)
         val _ = composeRule.onNodeWithTag("settings_shadow_scale_slider").performScrollTo().assertExists()
 
-        // Enable Battery Saver on Filament CONSTRAINED: Battery Saver takes precedence over Constrained tier on Projectors,
-        // while Sun / Moon stays enabled and Shadow Scale slider remains visible.
+        // Enable Battery Saver on Filament CONSTRAINED: Battery Saver takes precedence over Constrained tier on both Sun / Moon and Projectors,
+        // selecting None and hiding the Shadow Scale slider.
         composeRule.runOnUiThread {
             host.setBatterySaverEnabled(true)
         }
         composeRule.waitForIdle()
 
+        val _ = shadowNone.performScrollTo()
+        val _ = shadowNone.assertIsSelected()
         val _ = shadowSunMoon.performScrollTo()
-        val _ = shadowSunMoon.assertIsEnabled()
-        val _ = shadowSunMoon.assertIsSelected()
+        val _ = shadowSunMoon.assertIsNotEnabled()
+        val _ = shadowSunMoon.assertTextContains("Battery Saver", substring = true)
         val _ = shadowProjectors.performScrollTo()
         val _ = shadowProjectors.assertIsNotEnabled()
         val _ = shadowProjectors.assertTextContains("Battery Saver", substring = true)
-        val _ = composeRule.onNodeWithTag("settings_shadow_scale_slider").performScrollTo().assertExists()
+        composeRule.onNodeWithTag("settings_shadow_scale_slider").assertDoesNotExist()
 
         // Switch to OpenGL ES 3.0 under Battery Saver + CONSTRAINED:
-        // Sun / Moon is disabled with Battery Saver badge, Projectors shows Filament only, None is selected, slider hidden.
+        // Both Sun / Moon and Projectors are disabled with Battery Saver badge, None is selected, slider hidden.
         composeRule.runOnUiThread {
             host.renderBackendStatus.value = RenderBackendStatus(
                 requestedBackend = RenderEngineBackend.OPENGL_ES,
@@ -519,10 +522,10 @@ class GraphicsSettingsTierComposeRobolectricTest {
         val _ = shadowSunMoon.assertTextContains("Battery Saver", substring = true)
         val _ = shadowProjectors.performScrollTo()
         val _ = shadowProjectors.assertIsNotEnabled()
-        val _ = shadowProjectors.assertTextContains("Filament only", substring = true)
+        val _ = shadowProjectors.assertTextContains("Battery Saver", substring = true)
         composeRule.onNodeWithTag("settings_shadow_scale_slider").assertDoesNotExist()
 
-        // Switch to OpenGL ES 2.0 under Battery Saver + CONSTRAINED: ES 3.0+ takes precedence over Battery Saver on Sun / Moon.
+        // Switch to OpenGL ES 2.0 under Battery Saver + CONSTRAINED: ES 3.0+ takes precedence over Battery Saver on both Sun / Moon and Projectors.
         composeRule.runOnUiThread {
             host.renderBackendStatus.value = RenderBackendStatus(
                 requestedBackend = RenderEngineBackend.OPENGL_ES,
@@ -538,7 +541,7 @@ class GraphicsSettingsTierComposeRobolectricTest {
         val _ = shadowSunMoon.assertTextContains("ES 3.0+", substring = true)
         val _ = shadowProjectors.performScrollTo()
         val _ = shadowProjectors.assertIsNotEnabled()
-        val _ = shadowProjectors.assertTextContains("Filament only", substring = true)
+        val _ = shadowProjectors.assertTextContains("ES 3.0+", substring = true)
         composeRule.onNodeWithTag("settings_shadow_scale_slider").assertDoesNotExist()
 
         // Stored preferences remain unmutated throughout all gating transitions.

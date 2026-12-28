@@ -4562,7 +4562,6 @@
     <string name="world_phototools_fog_density">Fog Density</string>
     <string name="world_phototools_force_sky_aurora_preview">Force Sky Aurora Preview</string>
     <string name="world_phototools_fov">Field of View (FOV)</string>
-    <string name="world_phototools_gles_notice">OpenGL ES active · Dynamic resolution, Sky IBL, and spot projectors require Filament PBR</string>
     <string name="world_phototools_god_rays">God Rays</string>
     <string name="world_phototools_highlights">Highlights</string>
     <string name="world_phototools_indoor_shelter_summary">Hide precipitation under solid ceilings and underwater</string>
@@ -4589,7 +4588,8 @@
     <string name="world_phototools_precipitation_intensity">Precipitation Intensity</string>
     <string name="world_phototools_quality_aa_label">Anti-Aliasing</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA, and SSR are paused while Battery Saver is active.</string>
-    <string name="world_phototools_quality_gles_note">Filament PBR is required for SSAO, TAA/MSAA, and SSR overrides.</string>
+    <string name="world_phototools_quality_es2_note">SSAO and SSR require OpenGL ES 3.0+; anti-aliasing requires Filament PBR.</string>
+    <string name="world_phototools_quality_gles_note">Anti-aliasing overrides require Filament PBR; SSAO and SSR remain active on OpenGL ES 3.0.</string>
     <string name="world_phototools_quality_overrides">Snapshot Quality Overrides</string>
     <string name="world_phototools_quality_ssao_label">Ambient Occlusion (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Boosts reflections for snapshots (requires Dynamic Sky IBL)</string>

@@ -608,6 +608,7 @@ internal fun PhototoolsLookTabContent(
             Text(
                 text = stringResource(
                     when (noteKey) {
+                        PhototoolsQualityNoteKey.UNSUPPORTED_ES2 -> R.string.world_phototools_quality_es2_note
                         PhototoolsQualityNoteKey.GLES -> R.string.world_phototools_quality_gles_note
                         PhototoolsQualityNoteKey.BATTERY_SAVER -> R.string.world_phototools_quality_battery_saver_note
                         PhototoolsQualityNoteKey.THERMAL_THROTTLING -> R.string.world_phototools_quality_thermal_note
@@ -622,7 +623,7 @@ internal fun PhototoolsLookTabContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .themedEnabledState(controlCap.filamentQualityEnabled),
+                .themedEnabledState(controlCap.postProcessingQualityEnabled),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
@@ -669,7 +670,7 @@ internal fun PhototoolsLookTabContent(
                 title = stringResource(R.string.world_phototools_quality_ssr_title),
                 summary = stringResource(
                     when (controlCap.ssrSummaryKey(ssrEnabled, dynamicSkyIbl)) {
-                        SsrSummaryKey.GLES -> R.string.settings_graphics_ssr_summary_gles
+                        SsrSummaryKey.UNSUPPORTED_ES2 -> R.string.settings_graphics_ssr_summary_gles
 
                         SsrSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_ssr_summary_battery_saver
 

@@ -4609,7 +4609,6 @@
     <string name="world_phototools_fog_density">Densità nebbia</string>
     <string name="world_phototools_force_sky_aurora_preview">Forza anteprima aurora celeste</string>
     <string name="world_phototools_fov">Campo visivo (FOV)</string>
-    <string name="world_phototools_gles_notice">OpenGL ES attivo · Risoluzione dinamica, Sky IBL e proiettori spot richiedono Filament PBR</string>
     <string name="world_phototools_god_rays">Raggi crepuscolari</string>
     <string name="world_phototools_highlights">Alte luci</string>
     <string name="world_phototools_indoor_shelter_summary">Nasconde le precipitazioni sotto soffitti solidi e sott\'acqua</string>
@@ -4636,7 +4635,8 @@
     <string name="world_phototools_precipitation_intensity">Intensità precipitazioni</string>
     <string name="world_phototools_quality_aa_label">Anti-aliasing</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA e SSR sono in pausa mentre il Risparmio energetico è attivo.</string>
-    <string name="world_phototools_quality_gles_note">Filament PBR è richiesto per le sovrascritture SSAO, TAA/MSAA e SSR.</string>
+    <string name="world_phototools_quality_es2_note">SSAO e SSR richiedono OpenGL ES 3.0+; l\'anti-aliasing richiede Filament PBR.</string>
+    <string name="world_phototools_quality_gles_note">Le sostituzioni di anti-aliasing richiedono Filament PBR; SSAO e SSR restano attivi su OpenGL ES 3.0.</string>
     <string name="world_phototools_quality_overrides">Sovrascritture qualità istantanea</string>
     <string name="world_phototools_quality_ssao_label">Occlusione ambientale (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Potenzia i riflessi nelle istantanee (richiede Sky IBL dinamico)</string>

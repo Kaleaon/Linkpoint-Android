@@ -4257,7 +4257,6 @@
     <string name="world_phototools_fog_density">Fog 조밀도</string>
     <string name="world_phototools_force_sky_aurora_preview">포스 스카이 오로라 미리보기</string>
     <string name="world_phototools_fov">시계 (FOV)</string>
-    <string name="world_phototools_gles_notice">OpenGL ES 활성 · 동적 해상도, 스카이 IBL, 스팟 프로젝터는 Filament PBR가 필요합니다.</string>
     <string name="world_phototools_god_rays">신의 Rays</string>
     <string name="world_phototools_highlights">밝은 영역</string>
     <string name="world_phototools_indoor_shelter_summary">단단한 천장 아래 및 수중에서 강수를 숨깁니다</string>
@@ -4284,7 +4283,8 @@
     <string name="world_phototools_precipitation_intensity">감사의 인사</string>
     <string name="world_phototools_quality_aa_label">안티 - 알로이징</string>
     <string name="world_phototools_quality_battery_saver_note">배터리 절약 모드가 활성화되어 있는 동안 SSAO, TAA 및 SSR이 일시 중지됩니다.</string>
-    <string name="world_phototools_quality_gles_note">Filament PBR는 SSAO, TAA/MSAA 및 SSR overrides에 필요합니다.</string>
+    <string name="world_phototools_quality_es2_note">SSAO와 SSR은 OpenGL ES 3.0+가 필요하며, 안티앨리어싱은 Filament PBR이 필요합니다.</string>
+    <string name="world_phototools_quality_gles_note">안티앨리어싱 재정의에는 Filament PBR이 필요하며, SSAO와 SSR은 OpenGL ES 3.0에서 계속 활성화됩니다.</string>
     <string name="world_phototools_quality_overrides">Snapshot 품질 보증</string>
     <string name="world_phototools_quality_ssao_label">주변 불 (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">스냅 샷에 대한 부스트 반사 (동적 스카이 IBL 필요)</string>

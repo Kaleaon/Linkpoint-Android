@@ -4257,7 +4257,6 @@
     <string name="world_phototools_fog_density">霧密度</string>
     <string name="world_phototools_force_sky_aurora_preview">強制空オーロラプレビュー</string>
     <string name="world_phototools_fov">視野(FOV)</string>
-    <string name="world_phototools_gles_notice">OpenGL ES アクティブ・ダイナミック・レゾリューション、Sky IBL、スポット・プロジェクターは Filament PBR が必要です</string>
     <string name="world_phototools_god_rays">神様の光線</string>
     <string name="world_phototools_highlights">ハイライト</string>
     <string name="world_phototools_indoor_shelter_summary">屋根の下や水中で降雨・降雪を非表示にします</string>
@@ -4284,7 +4283,8 @@
     <string name="world_phototools_precipitation_intensity">妊娠の強度</string>
     <string name="world_phototools_quality_aa_label">アンチエイリアシング</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO、TAA、SSRは、バッテリーセーバーがアクティブにしている間、乱用しています。</string>
-    <string name="world_phototools_quality_gles_note">SSAO、TAA/MSAA、SSRオーバーライドにはFilament PBRが必要です。</string>
+    <string name="world_phototools_quality_es2_note">SSAO と SSR には OpenGL ES 3.0+ が必要です。アンチエイリアスには Filament PBR が必要です。</string>
+    <string name="world_phototools_quality_gles_note">アンチエイリアスの上書きには Filament PBR が必要です。SSAO と SSR は OpenGL ES 3.0 でも有効です。</string>
     <string name="world_phototools_quality_overrides">スナップショット品質オーバーライド</string>
     <string name="world_phototools_quality_ssao_label">包囲されたOcclusion (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">スナップショットの反射をブースト (ダイナミックスカイ IBL が必要です)</string>

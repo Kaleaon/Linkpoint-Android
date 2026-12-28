@@ -60,7 +60,7 @@ enum class AntiAliasingSummaryKey {
 }
 
 enum class SsaoSummaryKey {
-    GLES,
+    UNSUPPORTED_ES2,
     BATTERY_SAVER,
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
@@ -68,7 +68,7 @@ enum class SsaoSummaryKey {
 }
 
 enum class SsrSummaryKey {
-    GLES,
+    UNSUPPORTED_ES2,
     BATTERY_SAVER,
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
@@ -109,7 +109,7 @@ enum class SunMoonShadowSummaryKey {
 }
 
 enum class ProjectorsShadowSummaryKey {
-    GLES,
+    UNSUPPORTED_ES2,
     BATTERY_SAVER,
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
@@ -123,6 +123,7 @@ enum class PhototoolsPostFxNoticeKey {
 }
 
 enum class PhototoolsQualityNoteKey {
+    UNSUPPORTED_ES2,
     GLES,
     BATTERY_SAVER,
     THERMAL_THROTTLING,
@@ -167,6 +168,7 @@ data class GraphicsControlCapabilities(
     val skyAuroraBadgeKey: GraphicsCapabilityBadgeKey?,
     val skyAuroraSummaryKey: OptionalPostFxSummaryKey,
     val filamentQualityEnabled: Boolean,
+    val postProcessingQualityEnabled: Boolean = !backend.isGles2Only,
     val heavyPostAndAaEnabled: Boolean,
     val antiAliasingBadgeKey: GraphicsCapabilityBadgeKey?,
     val antiAliasingSummaryKey: AntiAliasingSummaryKey,
@@ -246,7 +248,7 @@ data class GraphicsControlCapabilities(
 
     fun isBloomStrengthEnabled(rawGlowOn: Boolean): Boolean = glowBloomEnabled && rawGlowOn
 
-    fun isFilamentBloomOptionsEnabled(rawGlowOn: Boolean): Boolean = filamentQualityEnabled && isBloomStrengthEnabled(rawGlowOn)
+    fun isFilamentBloomOptionsEnabled(rawGlowOn: Boolean): Boolean = postProcessingQualityEnabled && isBloomStrengthEnabled(rawGlowOn)
 
     fun effectiveBloomLensFlareChecked(rawGlowOn: Boolean, rawLensFlare: Boolean): Boolean = isFilamentBloomOptionsEnabled(rawGlowOn) && rawLensFlare
 
@@ -292,7 +294,7 @@ data class GraphicsControlCapabilities(
     fun effectiveSsrChecked(rawSsrEnabled: Boolean, dynamicSkyIbl: Boolean): Boolean = isSsrEnabled(dynamicSkyIbl) && rawSsrEnabled
 
     fun ssrSummaryKey(rawSsrEnabled: Boolean, dynamicSkyIbl: Boolean): SsrSummaryKey = when {
-        !filamentQualityEnabled -> SsrSummaryKey.GLES
+        !postProcessingQualityEnabled -> SsrSummaryKey.UNSUPPORTED_ES2
         batterySaverEnabled -> SsrSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> SsrSummaryKey.THERMAL_THROTTLING
         !tierPolicy.allowHeavyPostAndAa -> SsrSummaryKey.CONSTRAINED_TIER
@@ -345,20 +347,22 @@ fun resolveGraphicsControlCapabilities(
         else -> null
     }
 
-    val glesSunMoonCapped = backend.isGlesActive && (batterySaverEnabled || thermalProtectionActive || isConstrainedTier)
-    val sunMoonShadowEnabled = backend.sunMoonEnabled && !glesSunMoonCapped
+    val sunMoonDisabledByPolicy = batterySaverEnabled ||
+        thermalProtectionActive ||
+        (backend.isGlesActive && isConstrainedTier)
+    val sunMoonShadowEnabled = backend.sunMoonEnabled && !sunMoonDisabledByPolicy
     val sunMoonShadowBadgeKey = when {
         !backend.sunMoonEnabled -> GraphicsCapabilityBadgeKey.ES_3_0_PLUS
-        backend.isGlesActive && batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
-        backend.isGlesActive && thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
-        backend.isGlesActive && isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
+        isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
         else -> null
     }
     val sunMoonShadowSummaryKey = when {
         !backend.sunMoonEnabled -> SunMoonShadowSummaryKey.UNSUPPORTED_ES2
-        backend.isGlesActive && batterySaverEnabled -> SunMoonShadowSummaryKey.BATTERY_SAVER
-        backend.isGlesActive && thermalProtectionActive -> SunMoonShadowSummaryKey.THERMAL_THROTTLING
-        backend.isGlesActive && isConstrainedTier -> SunMoonShadowSummaryKey.CONSTRAINED_TIER
+        batterySaverEnabled -> SunMoonShadowSummaryKey.BATTERY_SAVER
+        thermalProtectionActive -> SunMoonShadowSummaryKey.THERMAL_THROTTLING
+        isConstrainedTier -> SunMoonShadowSummaryKey.CONSTRAINED_TIER
         else -> SunMoonShadowSummaryKey.AVAILABLE
     }
 
@@ -367,14 +371,14 @@ fun resolveGraphicsControlCapabilities(
         !thermalProtectionActive &&
         !isConstrainedTier
     val projectorsShadowBadgeKey = when {
-        !backend.projectorsEnabled -> GraphicsCapabilityBadgeKey.FILAMENT_ONLY
+        !backend.projectorsEnabled -> GraphicsCapabilityBadgeKey.ES_3_0_PLUS
         batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
         else -> null
     }
     val projectorsShadowSummaryKey = when {
-        !backend.projectorsEnabled -> ProjectorsShadowSummaryKey.GLES
+        !backend.projectorsEnabled -> ProjectorsShadowSummaryKey.UNSUPPORTED_ES2
         batterySaverEnabled -> ProjectorsShadowSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> ProjectorsShadowSummaryKey.THERMAL_THROTTLING
         isConstrainedTier -> ProjectorsShadowSummaryKey.CONSTRAINED_TIER
@@ -402,19 +406,27 @@ fun resolveGraphicsControlCapabilities(
     }
 
     val filamentQualityEnabled = !backend.isGlesActive
+    val postProcessingQualityEnabled = !backend.isGles2Only
     val filamentBloomOptionsBadgeKey = when {
-        !filamentQualityEnabled -> GraphicsCapabilityBadgeKey.FILAMENT_ONLY
+        !postProcessingQualityEnabled -> GraphicsCapabilityBadgeKey.ES_3_0_PLUS
         batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         tierPolicy.capOptionalPostFx -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
         else -> null
     }
-    val heavyPostAndAaEnabled = filamentQualityEnabled &&
+    val heavyPostAndAaEnabled = postProcessingQualityEnabled &&
         !batterySaverEnabled &&
         !thermalProtectionActive &&
         tierPolicy.allowHeavyPostAndAa
-    val heavyQualityBadgeKey = when {
+    val antiAliasingBadgeKey = when {
         !filamentQualityEnabled -> GraphicsCapabilityBadgeKey.FILAMENT_ONLY
+        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
+        !tierPolicy.allowHeavyPostAndAa -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        else -> null
+    }
+    val heavyPostBadgeKey = when {
+        !postProcessingQualityEnabled -> GraphicsCapabilityBadgeKey.ES_3_0_PLUS
         batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         !tierPolicy.allowHeavyPostAndAa -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
@@ -428,17 +440,18 @@ fun resolveGraphicsControlCapabilities(
         else -> AntiAliasingSummaryKey.AVAILABLE
     }
     val ssaoSummaryKey = when {
-        !filamentQualityEnabled -> SsaoSummaryKey.GLES
+        !postProcessingQualityEnabled -> SsaoSummaryKey.UNSUPPORTED_ES2
         batterySaverEnabled -> SsaoSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> SsaoSummaryKey.THERMAL_THROTTLING
         !tierPolicy.allowHeavyPostAndAa -> SsaoSummaryKey.CONSTRAINED_TIER
         else -> SsaoSummaryKey.AVAILABLE
     }
     val phototoolsQualityNoteKey = when {
-        !filamentQualityEnabled -> PhototoolsQualityNoteKey.GLES
+        !postProcessingQualityEnabled -> PhototoolsQualityNoteKey.UNSUPPORTED_ES2
         batterySaverEnabled -> PhototoolsQualityNoteKey.BATTERY_SAVER
         thermalProtectionActive -> PhototoolsQualityNoteKey.THERMAL_THROTTLING
         !tierPolicy.allowHeavyPostAndAa -> PhototoolsQualityNoteKey.CONSTRAINED_TIER
+        !filamentQualityEnabled -> PhototoolsQualityNoteKey.GLES
         else -> null
     }
 
@@ -473,13 +486,14 @@ fun resolveGraphicsControlCapabilities(
         skyAuroraBadgeKey = optionalPostFxBadgeKey,
         skyAuroraSummaryKey = optionalPostFxSummaryKey,
         filamentQualityEnabled = filamentQualityEnabled,
+        postProcessingQualityEnabled = postProcessingQualityEnabled,
         heavyPostAndAaEnabled = heavyPostAndAaEnabled,
-        antiAliasingBadgeKey = heavyQualityBadgeKey,
+        antiAliasingBadgeKey = antiAliasingBadgeKey,
         antiAliasingSummaryKey = antiAliasingSummaryKey,
         ssaoEnabled = heavyPostAndAaEnabled,
-        ssaoBadgeKey = heavyQualityBadgeKey,
+        ssaoBadgeKey = heavyPostBadgeKey,
         ssaoSummaryKey = ssaoSummaryKey,
-        ssrBadgeKey = heavyQualityBadgeKey,
+        ssrBadgeKey = heavyPostBadgeKey,
         phototoolsPostFxNoticeKey = phototoolsPostFxNoticeKey,
         phototoolsQualityNoteKey = phototoolsQualityNoteKey,
         pbrAutoDisabledForVulkan = status.pbrAutoDisabledForVulkan,

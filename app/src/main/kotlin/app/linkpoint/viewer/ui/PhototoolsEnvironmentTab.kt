@@ -379,7 +379,7 @@ internal fun PhototoolsEnvironmentTabContent(
             modifier = Modifier.testTag("phototools_bloom_lens_flare"),
         )
 
-        if (backendCap.phototoolsGlesNotice != null) {
+        backendCap.phototoolsGlesNotice?.let { noticeText ->
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
                 containerColor = cs.hudOverlaySurface(LocalLinkpointLook.current),
@@ -401,7 +401,7 @@ internal fun PhototoolsEnvironmentTabContent(
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = stringResource(R.string.world_phototools_gles_notice),
+                        text = noticeText,
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )

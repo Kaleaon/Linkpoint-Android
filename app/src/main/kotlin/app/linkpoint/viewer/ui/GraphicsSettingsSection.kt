@@ -100,6 +100,7 @@ internal fun rememberRenderBackendLabels(): RenderBackendLabels = RenderBackendL
     sunMoonSummaryEs2 = stringResource(R.string.settings_graphics_backend_sun_moon_summary_es2),
     sunMoonSummaryGles = stringResource(R.string.settings_graphics_backend_sun_moon_summary_gles),
     sunMoonSummaryFilament = stringResource(R.string.settings_graphics_backend_sun_moon_summary_filament),
+    projectorsSummaryEs2 = stringResource(R.string.settings_graphics_backend_sun_moon_summary_es2),
     projectorsSummaryGles = stringResource(R.string.settings_graphics_backend_projectors_summary_gles),
     projectorsSummaryFilament = stringResource(R.string.settings_graphics_backend_projectors_summary_filament),
     statusLine = stringResource(R.string.settings_graphics_backend_status_line),
@@ -1434,7 +1435,7 @@ private fun antiAliasingSummaryRes(summaryKey: AntiAliasingSummaryKey): Int = wh
 
 @StringRes
 private fun ssaoSummaryRes(summaryKey: SsaoSummaryKey): Int = when (summaryKey) {
-    SsaoSummaryKey.GLES -> R.string.settings_graphics_ssao_summary_gles
+    SsaoSummaryKey.UNSUPPORTED_ES2 -> R.string.settings_graphics_ssao_summary_gles
     SsaoSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_ssao_summary_battery_saver
     SsaoSummaryKey.THERMAL_THROTTLING -> R.string.settings_graphics_ssao_summary_thermal
     SsaoSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_ssao_summary_constrained
@@ -1443,7 +1444,7 @@ private fun ssaoSummaryRes(summaryKey: SsaoSummaryKey): Int = when (summaryKey) 
 
 @StringRes
 private fun ssrSummaryRes(summaryKey: SsrSummaryKey): Int = when (summaryKey) {
-    SsrSummaryKey.GLES -> R.string.settings_graphics_ssr_summary_gles
+    SsrSummaryKey.UNSUPPORTED_ES2 -> R.string.settings_graphics_ssr_summary_gles
     SsrSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_ssr_summary_battery_saver
     SsrSummaryKey.THERMAL_THROTTLING -> R.string.settings_graphics_ssr_summary_thermal
     SsrSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_ssr_summary_constrained
@@ -1559,11 +1560,15 @@ private fun ShadowDetailSettingsBlock(
         )
 
         SunMoonShadowSummaryKey.CONSTRAINED_TIER -> stringResource(
-            R.string.settings_graphics_shadow_sun_moon_summary_constrained,
+            if (controlCap.sunMoonShadowEnabled) {
+                R.string.settings_graphics_shadow_sun_moon_summary_constrained_filament
+            } else {
+                R.string.settings_graphics_shadow_sun_moon_summary_constrained
+            },
         )
     }
     val projectorsSummary = when (controlCap.projectorsShadowSummaryKey) {
-        ProjectorsShadowSummaryKey.GLES,
+        ProjectorsShadowSummaryKey.UNSUPPORTED_ES2,
         ProjectorsShadowSummaryKey.AVAILABLE,
         -> backendCap.projectorsSummary
 

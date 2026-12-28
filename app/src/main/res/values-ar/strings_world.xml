@@ -5137,7 +5137,6 @@
     <string name="world_phototools_fog_density">الكثافة الضبابية</string>
     <string name="world_phototools_force_sky_aurora_preview">فرض معاينة الشفق السماوي</string>
     <string name="world_phototools_fov">ميدان الفيو (فيوف)</string>
-    <string name="world_phototools_gles_notice">OpenGL ES نشط · تتطلب الدقة الديناميكية وSky IBL وأجهزة الإسقاط الموضعية محرك Filament PBR</string>
     <string name="world_phototools_god_rays">الله رايز</string>
     <string name="world_phototools_highlights">الإضاءات الساطعة</string>
     <string name="world_phototools_indoor_shelter_summary">إخفاء الهطول تحت الأسقف الصلبة وتحت الماء</string>
@@ -5164,7 +5163,8 @@
     <string name="world_phototools_precipitation_intensity">كثافة التهطال</string>
     <string name="world_phototools_quality_aa_label">تنعيم الحواف</string>
     <string name="world_phototools_quality_battery_saver_note">يتم إيقاف SSAO وTAA وSSR مؤقتاً أثناء تفعيل موفر البطارية.</string>
-    <string name="world_phototools_quality_gles_note">يتطلب تفعيل تجاوزات SSAO وTAA/MSAA وSSR استخدام Filament PBR.</string>
+    <string name="world_phototools_quality_es2_note">يتطلب SSAO وSSR إصدار OpenGL ES 3.0+؛ ويتطلب تنعيم الحواف محرك Filament PBR.</string>
+    <string name="world_phototools_quality_gles_note">تتطلب إعدادات تنعيم الحواف محرك Filament PBR؛ ويبقى SSAO وSSR نشطين على OpenGL ES 3.0.</string>
     <string name="world_phototools_quality_overrides">تخطي نوعية الطلقات</string>
     <string name="world_phototools_quality_ssao_label">الإطباق المحيطي (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">ازدهار للطلقات (يحتاج إلى سكاي ديناميكي IBL)</string>
