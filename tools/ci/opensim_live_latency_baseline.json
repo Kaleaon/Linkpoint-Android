@@ -7,6 +7,10 @@
     "workflow": "OpenSim Live Latency Baseline Refresh",
     "runId": "52238761901"
   },
+  "pendingCalibration": {
+    "targetInstrumentationSha256": "c729bdd2468365b5029d8d4c8dfe484adebd6b19b53cb4879dbc2ad8dd0001c8",
+    "reason": "Pending multi-sample OpenSim Live Latency Baseline Refresh on main and promotion via promote-device-baselines.yml (scope: opensim-live-latency) after fixing pre-connect region_handshake timing in OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError."
+  },
   "environment": {
     "os": "Linux",
     "opensimVersion": "0.9.3.0"
