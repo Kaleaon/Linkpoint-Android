@@ -8,6 +8,7 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.NavigationLayoutSettings
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.data.compactGroupsSlot
 import app.linkpoint.viewer.data.hudMacroStripVisible
 import app.linkpoint.viewer.data.navigationLayoutSettings
 import app.linkpoint.viewer.world.HudTapMacro
@@ -213,9 +214,15 @@ internal fun ViewerHost.updateNavigationLayoutSettingsImpl(
     transform: (NavigationLayoutSettings) -> NavigationLayoutSettings,
 ) {
     val next = transform(navigationLayoutSettings.value).normalized()
-    if (next == navigationLayoutSettings.value) return
+    if (next == navigationLayoutSettings.value &&
+        compactGroupsSlot.value.isEmpty() &&
+        prefs.compactGroupsSlot.isEmpty()
+    ) {
+        return
+    }
     prefs.navigationLayoutSettings = next
     navigationLayoutSettings.value = next
+    compactGroupsSlot.value = ""
 }
 
 internal fun ViewerHost.setHudTopEssentialsBarVisibleImpl(visible: Boolean) {
