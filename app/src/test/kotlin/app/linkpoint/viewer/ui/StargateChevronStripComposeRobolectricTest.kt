@@ -698,7 +698,7 @@ class StargateChevronStripComposeRobolectricTest {
         val stripBounds = stripNode.getBoundsInRoot()
         val headerBounds = composeRule.onNodeWithTag("shell_stargate_header").getBoundsInRoot()
         val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getBoundsInRoot()
-        val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getBoundsInRoot()
+        val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getBoundsInRoot()
         val bodyBounds = composeRule.onNodeWithTag("stargate_compact_body").getBoundsInRoot()
         assertTrue(
             "Expected inline stargate_chevron_strip height ~10.dp on 640x360dp, got $stripBounds",
@@ -816,7 +816,7 @@ class StargateChevronStripComposeRobolectricTest {
 
         val stripBounds = stripNode.getBoundsInRoot()
         val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getBoundsInRoot()
-        val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getBoundsInRoot()
+        val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getBoundsInRoot()
         assertTrue(
             "Expected hairline stargate_chevron_strip height ~6.dp on 320x533dp, got $stripBounds",
             stripBounds.height in 5.5.dp..6.5.dp,

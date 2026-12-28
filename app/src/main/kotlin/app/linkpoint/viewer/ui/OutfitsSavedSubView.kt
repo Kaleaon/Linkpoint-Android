@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -435,7 +433,7 @@ internal fun OutfitsSavedSubView(
                             label = stringResource(
                                 if (gridViewMode) R.string.outfits_view_mode_list else R.string.outfits_view_mode_grid,
                             ),
-                            icon = if (gridViewMode) Icons.AutoMirrored.Filled.ViewList else LinkpointIcons.Nav.TilesGrid,
+                            icon = if (gridViewMode) LinkpointIcons.Layout.ViewList else LinkpointIcons.Nav.TilesGrid,
                             accessibilityLabel = stringResource(R.string.outfits_view_mode_toggle_cd),
                             onClick = { gridViewMode = !gridViewMode },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_view_mode_toggle"),

@@ -433,6 +433,8 @@
     <string name="core_notice_rlva_teleport_seated_restricted">Restrizione RLVa attiva: impossibile teletrasportarsi da seduti</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Restrizione RLVa attiva: l\'oggetto è oltre la distanza di tocco di %1$s</string>
     <string name="core_notice_rlva_touch_restricted">Toccare questo oggetto è bloccato dalle restrizioni RLVa.</string>
+    <string name="core_notice_rlva_viewnote_restricted">La visualizzazione o la modifica delle note è bloccata dalle restrizioni RLVa.</string>
+    <string name="core_notice_rlva_viewscript_restricted">La visualizzazione o la modifica degli script è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_save_new_shape_failed">Impossibile salvare la nuova forma.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="one">Impossibile salvare l\'outfit %1$s: tutto il %2$d collegamento non riuscito.</item>
@@ -2822,6 +2824,7 @@
     <string name="spatial_pin_delete_cd">Elimina segnaposto</string>
     <string name="spatial_pin_delete_confirm_body">Rimuovere \"%1$s\" dalle note sul campo locali?</string>
     <string name="spatial_pin_delete_confirm_title">Eliminare il segnaposto spaziale?</string>
+    <string name="spatial_pin_drop_cd">Posiziona segnaposto spaziale qui</string>
     <string name="spatial_pin_drop_chip">Segnaposto</string>
     <string name="spatial_pin_edit_cd">Modifica segnaposto</string>
     <string name="spatial_pin_edit_title">Modifica segnaposto spaziale</string>

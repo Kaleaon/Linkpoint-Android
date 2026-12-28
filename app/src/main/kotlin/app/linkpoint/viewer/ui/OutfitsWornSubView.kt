@@ -16,9 +16,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -540,7 +537,7 @@ internal fun OutfitsWornSubView(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.HealthAndSafety,
+                            imageVector = LinkpointIcons.Status.HealthSafety,
                             contentDescription = null,
                             tint = cs.primary,
                         )
@@ -584,7 +581,7 @@ internal fun OutfitsWornSubView(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.HealthAndSafety,
+                                imageVector = LinkpointIcons.Status.HealthSafety,
                                 contentDescription = null,
                                 tint = cs.primary,
                             )
@@ -799,7 +796,7 @@ private fun CurrentlyWornHeaderSection(
         ) {
             ThemedChip(
                 label = stringResource(R.string.outfits_arc_sort),
-                icon = Icons.AutoMirrored.Filled.Sort,
+                icon = LinkpointIcons.Action.Sort,
                 selected = sortWornByArc,
                 enabled = canSortByArc,
                 accessibilityLabel = stringResource(R.string.outfits_arc_sort_cd),

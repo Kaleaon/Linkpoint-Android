@@ -3829,6 +3829,17 @@ def check_ui_semantic_token_invariants(
                 find_module_lcars_reference_violations(kt_file.read_text(encoding="utf-8"), rel_repo)
             )
 
+    # --- Wear OS module: synced theme, zero raw colors, zero inline dp literals ---
+    wear_dir = repo_root / "wear/src/main/kotlin"
+    if wear_dir.is_dir():
+        for kt_file in sorted(wear_dir.rglob("*.kt")):
+            if not kt_file.is_file():
+                continue
+            rel_repo = kt_file.relative_to(repo_root).as_posix()
+            violations.extend(
+                find_wear_semantic_token_violations(kt_file.read_text(encoding="utf-8"), rel_repo)
+            )
+
     # --- Stale exemption & required-file checks (when manifest is active on real repo) ---
     if strict_manifest_checks:
         for rel in sorted(manifest.raw_black_white_exempt_files - matched_raw_bw):
@@ -3933,5 +3944,76 @@ def check_ui_semantic_token_invariants(
                         f"(expected {budget}, actual 0; remove entry to lock in zero-allowlist enforcement)"
                     )
         return filtered
+
+    return violations
+
+
+_WEAR_RAW_COLOR_RE = re.compile(
+    r"\bColor\s*\(\s*0x[0-9A-Fa-f]{6,8}"
+    r"|\bColor\.(?:Black|White|Red|Green|Blue|Yellow|Gray|Cyan|Magenta|DarkGray|LightGray)\b"
+    r"|\b0xFF[0-9A-Fa-f]{6}\b"
+)
+_WEAR_BARE_MATERIAL_THEME_RE = re.compile(r"\bMaterialTheme\s*\{")
+_WEAR_MATERIAL_SCOPE_START_RE = re.compile(r"\bmaterialScope\s*\(")
+_WEAR_DP_LITERAL_RE = re.compile(r"\b\d+(?:\.\d+)?\.dp\b|DimensionBuilders\.dp\s*\(")
+_WEAR_GENERATED_TOKEN_FILES = frozenset({"GeneratedWearDesignTokens.kt"})
+_WEAR_SPACING_TOKEN_FILES = frozenset({"GeneratedWearDesignTokens.kt", "WearSpacingTokens.kt"})
+
+
+def find_wear_semantic_token_violations(source: str, rel_path: str) -> list[str]:
+    """Validate that `:wear` Kotlin sources use synced Wear tokens instead of raw literals."""
+    file_name = Path(rel_path).name
+    if file_name in _WEAR_GENERATED_TOKEN_FILES:
+        return []
+
+    violations: list[str] = []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = source.splitlines()
+    masked_lines = masked.splitlines()
+
+    for idx in range(min(len(raw_lines), len(masked_lines))):
+        line_no = idx + 1
+        code = masked_lines[idx]
+        raw = raw_lines[idx].strip()
+        if not code.strip():
+            continue
+        if _WEAR_RAW_COLOR_RE.search(code):
+            violations.append(
+                f"{rel_path}:{line_no}: unexempted raw color literal in :wear "
+                f"(use LocalWearStatusColors / WearStatusPalette / GeneratedWearDesignTokens): {raw}"
+            )
+        if _WEAR_BARE_MATERIAL_THEME_RE.search(code):
+            violations.append(
+                f"{rel_path}:{line_no}: bare MaterialTheme without colorScheme in :wear "
+                f"(use LinkpointWearTheme): {raw}"
+            )
+        if file_name not in _WEAR_SPACING_TOKEN_FILES and _WEAR_DP_LITERAL_RE.search(code):
+            violations.append(
+                f"{rel_path}:{line_no}: literal dp/DimensionBuilders.dp in :wear "
+                f"(use WearSpacingTokens): {raw}"
+            )
+
+    for match in _WEAR_MATERIAL_SCOPE_START_RE.finditer(masked):
+        open_idx = match.end() - 1
+        depth = 0
+        close_idx: int | None = None
+        for pos in range(open_idx, len(masked)):
+            ch = masked[pos]
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    close_idx = pos
+                    break
+        if close_idx is None:
+            continue
+        args = masked[open_idx + 1 : close_idx]
+        if "defaultColorScheme" not in args and "colorScheme" not in args:
+            line_no = masked.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{rel_path}:{line_no}: materialScope(...) without defaultColorScheme in :wear "
+                f"(pass defaultColorScheme = wearProtoLayoutColorScheme(palette))"
+            )
 
     return violations
