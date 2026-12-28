@@ -817,4 +817,57 @@ class WorldInlineSubViewOverlayTest {
             ),
         )
     }
+
+    @Test
+    fun inlineQualityCycleUsesWorldOnlyScopeAndPreservesCustomAvatarOverrides() {
+        val host = createTestHost("inline_quality_world_only_scope_test")
+        try {
+            host.applyGraphicsPreset(GraphicsPreset.LOW)
+            host.setGpuSkinningEnabled(false)
+            host.setMaxAvatarComplexity(275_000)
+            host.setMaxNonImpostorAvatars(11)
+            host.setAvatarPhysicsDetail(0.85f)
+
+            // Canonical host snapshot flow reflects avatar overrides and previously omitted world flags immediately.
+            assertEquals(11, host.graphicsQualitySnapshot.value.maxNonImpostorAvatars)
+            assertEquals(false, host.graphicsQualitySnapshot.value.gpuSkinningEnabled)
+            assertEquals(275_000, host.graphicsQualitySnapshot.value.maxAvatarComplexity)
+            assertEquals(0.85f, host.graphicsQualitySnapshot.value.avatarPhysicsDetail, 0.001f)
+            assertEquals(GraphicsPreset.LOW.pbrMaterialsEnabled, host.graphicsQualitySnapshot.value.pbrMaterialsEnabled)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("ink"), layoutPack = LayoutPacks.MODERN) {
+                    WorldInlineSubViewOverlayHost(
+                        host = host,
+                        worldSubView = "gfx",
+                        camMode = CameraMode.ORBIT,
+                        onSnapFront = {},
+                        onSelectOrbit = {},
+                        onSelectMouselook = {},
+                    )
+                }
+            }
+
+            val qualityTile = composeRule.onNodeWithTag("world_inline_gfx_quality")
+            val _ = qualityTile.assertTextContains("Low", substring = true)
+
+            val _ = qualityTile.performClick()
+            composeRule.waitForIdle()
+
+            // World fields advanced from LOW to LOW_MID...
+            assertEquals(GraphicsPreset.LOW_MID.drawDistanceMeters, host.drawDistanceMeters.value, 0.01f)
+            assertEquals(GraphicsPreset.LOW_MID.maxDrawnObjects, host.maxDrawnObjects.value)
+            assertEquals(GraphicsPreset.LOW_MID.pbrMaterialsEnabled, host.pbrMaterialsEnabled.value)
+            val _ = qualityTile.assertTextContains("Low-Mid", substring = true)
+
+            // ...while all 4 custom avatar overrides remained intact.
+            assertFalse(host.gpuSkinningEnabled.value)
+            assertEquals(275_000, host.maxAvatarComplexity.value)
+            assertEquals(11, host.maxNonImpostorAvatars.value)
+            assertEquals(0.85f, host.avatarPhysicsDetail.value, 0.001f)
+            assertEquals(11, host.graphicsQualitySnapshot.value.maxNonImpostorAvatars)
+        } finally {
+            host.close()
+        }
+    }
 }

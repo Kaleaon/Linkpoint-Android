@@ -1690,6 +1690,7 @@
     <string name="settings_graphics_atmospheric_sky">Iluminação atmosférica / dinâmica do céu</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Céu, reflexos e iluminação IBL acompanham o ciclo diário EEP da região</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Desativado — céu plano e iluminação ambiente legada</string>
+    <string name="settings_graphics_avatar_differs_from_tier">As configurações de avatar diferem do nível %1$s.</string>
     <string name="settings_graphics_avatar_physics_label">Física do avatar</string>
     <string name="settings_graphics_avatar_physics_summary">Simulação em tempo real de elasticidade e balanço para vestíveis físicos do avatar (seios, barriga, glúteos).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Desativado (0%) — volumes de colisão estáticos.</string>
@@ -1809,6 +1810,9 @@
     <string name="settings_graphics_predictive_preload_summary_constrained">Desativado em dispositivos limitados para manter carregamentos de texturas dentro do orçamento</string>
     <string name="settings_graphics_predictive_preload_summary_off">Desativado — texturas carregam somente após os objetos entrarem na área visível</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">Pausado enquanto a proteção térmica estiver ativa para reduzir carregamentos de texturas em segundo plano</string>
+    <string name="settings_graphics_preserve_avatar_summary_off">O controle deslizante e os chips de predefinição aplicam juntas todas as configurações de mundo e avatar.</string>
+    <string name="settings_graphics_preserve_avatar_summary_on">O controle deslizante e os chips de predefinição atualizam apenas a qualidade do mundo, mantendo complexidade de avatar, limite de impostores, física e skinning por GPU.</string>
+    <string name="settings_graphics_preserve_avatar_title">Manter configurações personalizadas de avatar</string>
     <string name="settings_graphics_preset_high">Alto</string>
     <string name="settings_graphics_preset_high_ultra">Alto-Máximo</string>
     <string name="settings_graphics_preset_low">Baixo</string>

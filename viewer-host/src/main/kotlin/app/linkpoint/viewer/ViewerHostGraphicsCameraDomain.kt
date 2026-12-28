@@ -21,6 +21,7 @@ import app.linkpoint.viewer.net.CellularDataSaverPreset
 import app.linkpoint.viewer.world.ExternalPresentationPolicy
 import app.linkpoint.viewer.world.ExternalPresentationState
 import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -139,7 +140,10 @@ interface ViewerHostGraphicsCameraDomain {
     fun setAuroraFogDensityMultiplier(multiplier: Float)
     fun setAuroraAvatarLoadingSilhouetteMode(mode: app.linkpoint.core.env.AvatarLoadingSilhouetteMode)
     fun setLocalHoverHeight(zMeters: Float, syncImmediately: Boolean = false)
-    fun applyGraphicsPreset(preset: GraphicsPreset)
+    fun applyGraphicsPreset(
+        preset: GraphicsPreset,
+        scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
+    )
     fun resetGraphicsToRecommended()
     fun saveGraphicsPreset(rawName: String): Boolean
     fun deleteSavedGraphicsPreset(name: String)
@@ -692,15 +696,18 @@ internal class ViewerHostGraphicsCameraDomainImpl(
         }
     }
 
-    override fun applyGraphicsPreset(preset: GraphicsPreset) {
+    override fun applyGraphicsPreset(
+        preset: GraphicsPreset,
+        scope: GraphicsPresetApplyScope,
+    ) {
         with(host) {
-            applyGraphicsSnapshot(preset.toSnapshot())
+            applyGraphicsSnapshot(preset.toSnapshot(), scope = scope)
         }
     }
 
     override fun resetGraphicsToRecommended() {
         with(host) {
-            applyGraphicsPreset(recommendedGraphicsPreset)
+            applyGraphicsPreset(recommendedGraphicsPreset, scope = GraphicsPresetApplyScope.ALL)
         }
     }
 

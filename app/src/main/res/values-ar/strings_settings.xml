@@ -1810,6 +1810,7 @@
     <string name="settings_graphics_atmospheric_sky">إضاءة السماء الجوية / الديناميكية</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">السماء والانعكاسات وإضاءة IBL تتبع دورة اليوم EEP للمنطقة</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">إيقاف — سماء مسطحة وإضاءة محيطية تقليدية</string>
+    <string name="settings_graphics_avatar_differs_from_tier">تختلف إعدادات الأفاتار عن مستوى %1$s.</string>
     <string name="settings_graphics_avatar_physics_label">فيزياء الأفاتار</string>
     <string name="settings_graphics_avatar_physics_summary">محاكاة الارتداد والتمايل الفوري لملحقات فيزياء الأفاتار (الصدر والبطن والأرداف).</string>
     <string name="settings_graphics_avatar_physics_summary_off">معطل (0%) — أحجام تصادم ثابتة.</string>
@@ -1935,6 +1936,9 @@
     <string name="settings_graphics_predictive_preload_summary_constrained">معطل على الأجهزة محدودة الموارد لإبقاء تحميلات الخامات في الخلفية ضمن الحد المسموح</string>
     <string name="settings_graphics_predictive_preload_summary_off">متوقف — تُحمّل الأنسجة فقط بعد دخول الأجسام مجال الرؤية النشط</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية لتقليل تحميلات الخامات في الخلفية</string>
+    <string name="settings_graphics_preserve_avatar_summary_off">يطبّق شريط الإعداد المسبق والشرائح جميع إعدادات العالم والأفاتار معاً.</string>
+    <string name="settings_graphics_preserve_avatar_summary_on">يحدّث شريط الإعداد المسبق والشرائح جودة العالم فقط مع الاحتفاظ بتعقيد الأفاتار وحد البدلاء والفيزياء وتكسية وحدة معالجة الرسوميات.</string>
+    <string name="settings_graphics_preserve_avatar_title">الاحتفاظ بإعدادات الأفاتار المخصصة</string>
     <string name="settings_graphics_preset_high">عالٍ</string>
     <string name="settings_graphics_preset_high_ultra">عالٍ-فائق</string>
     <string name="settings_graphics_preset_low">منخفض</string>

@@ -1610,6 +1610,7 @@
     <string name="settings_graphics_atmospheric_sky">大気 / 動的スカイライティング</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">空、反射、IBLライティングがリージョンのEEP日中サイクルに連動します</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">オフ — 単色の空と従来の環境光</string>
+    <string name="settings_graphics_avatar_differs_from_tier">アバター設定が %1$s ティアと異なります。</string>
     <string name="settings_graphics_avatar_physics_label">アバター物理</string>
     <string name="settings_graphics_avatar_physics_summary">アバター物理ウェアラブル（胸・腹部・臀部）のリアルタイムな揺れをシミュレートします。</string>
     <string name="settings_graphics_avatar_physics_summary_off">無効 (0%) — 静的なコリジョンボリューム。</string>
@@ -1725,6 +1726,9 @@
     <string name="settings_graphics_predictive_preload_summary_constrained">バックグラウンドのテクスチャ読み込みを予算内に収めるため、制約のあるデバイスでは無効です</string>
     <string name="settings_graphics_predictive_preload_summary_off">オフ — オブジェクトが有効な視界に入ってからテクスチャを読み込みます</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">バックグラウンドのテクスチャ読み込みを抑えるため、熱保護が有効な間は一時停止しています</string>
+    <string name="settings_graphics_preserve_avatar_summary_off">プリセットスライダーとチップはワールドとアバターの全設定をまとめて適用します。</string>
+    <string name="settings_graphics_preserve_avatar_summary_on">プリセットスライダーとチップはワールド品質のみを更新し、アバター複雑度、インポスター上限、物理演算、GPUスキニングを保持します。</string>
+    <string name="settings_graphics_preserve_avatar_title">カスタムアバター設定を保持</string>
     <string name="settings_graphics_preset_high">高</string>
     <string name="settings_graphics_preset_high_ultra">高〜最高</string>
     <string name="settings_graphics_preset_low">低</string>

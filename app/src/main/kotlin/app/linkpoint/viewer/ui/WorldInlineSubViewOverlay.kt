@@ -44,6 +44,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlin.math.roundToInt
@@ -275,8 +276,10 @@ internal fun nextInlineDrawDistanceMeters(currentMeters: Float): Float = WORLD_I
     ?: WORLD_INLINE_DRAW_DISTANCE_STEPS.first()
 
 /** Resolves the preset label displayed in the inline `QUALITY` tile for [snapshot]. */
-internal fun displayInlineGraphicsPreset(snapshot: GraphicsQualitySnapshot): GraphicsPreset = WorldRenderOptimization.matchingPreset(snapshot)
-    ?: GraphicsPreset.byLevel(WorldRenderOptimization.nearestPresetLevel(snapshot))
+internal fun displayInlineGraphicsPreset(snapshot: GraphicsQualitySnapshot): GraphicsPreset = WorldRenderOptimization.matchingPreset(snapshot, scope = GraphicsPresetApplyScope.WORLD_ONLY)
+    ?: GraphicsPreset.byLevel(
+        WorldRenderOptimization.nearestPresetLevel(snapshot, scope = GraphicsPresetApplyScope.WORLD_ONLY),
+    )
 
 /** Cycles to the next [GraphicsPreset] in the 7-step ladder, wrapping around to [GraphicsPreset.LOW]. */
 internal fun nextInlineGraphicsPreset(snapshot: GraphicsQualitySnapshot): GraphicsPreset {
@@ -309,85 +312,10 @@ internal fun WorldInlineSubViewOverlayHost(
     modifier: Modifier = Modifier,
     gfxStripMode: WorldInlineGfxStripMode = WorldInlineGfxStripMode.FULL,
 ) {
-    val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
-    val maxDrawnObjects by host.maxDrawnObjects.collectAsStateWithLifecycle()
-    val lodFactor by host.lodFactor.collectAsStateWithLifecycle()
-    val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
-    val shadowDetail by host.shadowDetail.collectAsStateWithLifecycle()
-    val shadowScale by host.shadowResolutionScale.collectAsStateWithLifecycle()
-    val glowOn by host.glowOn.collectAsStateWithLifecycle()
-    val bounceLightLevel by host.bounceLightLevel.collectAsStateWithLifecycle()
-    val adaptiveExposure by host.adaptiveExposure.collectAsStateWithLifecycle()
-    val skyIbl by host.dynamicSkyIbl.collectAsStateWithLifecycle()
-    val gpuSkinning by host.gpuSkinningEnabled.collectAsStateWithLifecycle()
-    val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
-    val maxTextureDimension by host.maxTextureDimension.collectAsStateWithLifecycle()
-    val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
-    val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
-    val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
-    val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
-    val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
-    val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
-    val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsStateWithLifecycle()
-    val predictivePreloading by host.predictiveTexturePreloading.collectAsStateWithLifecycle()
-    val auroraSettings by host.auroraSettings.collectAsStateWithLifecycle()
-    val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsStateWithLifecycle()
+    val graphicsSnapshot by host.graphicsQualitySnapshot.collectAsStateWithLifecycle()
     val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
     val batterySaverEnabled by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val telemetryVerbosity by host.telemetryVerbosity.collectAsStateWithLifecycle()
-
-    val graphicsSnapshot = remember(
-        drawDistanceMeters,
-        maxDrawnObjects,
-        lodFactor,
-        dynamicResolution,
-        shadowDetail,
-        shadowScale,
-        glowOn,
-        bounceLightLevel,
-        adaptiveExposure,
-        skyIbl,
-        gpuSkinning,
-        vramBudgetMb,
-        maxTextureDimension,
-        maxAvatarComplexity,
-        avatarPhysicsDetail,
-        antiAliasingMode,
-        ssaoQuality,
-        ssrEnabled,
-        keepWorldInBackground,
-        predictivePreloading,
-        auroraSettings.godRaysEnabled,
-        auroraSettings.skyAuroraEnabled,
-        pbrMaterialsEnabled,
-    ) {
-        GraphicsQualitySnapshot(
-            drawDistanceMeters = drawDistanceMeters,
-            maxDrawnObjects = maxDrawnObjects,
-            lodFactor = lodFactor,
-            dynamicResolutionEnabled = dynamicResolution,
-            shadowDetail = shadowDetail,
-            shadowResolutionScale = shadowScale,
-            glowOn = glowOn,
-            bounceLightLevel = bounceLightLevel,
-            adaptiveExposure = adaptiveExposure,
-            dynamicSkyIbl = skyIbl,
-            gpuSkinningEnabled = gpuSkinning,
-            vramBudgetMb = vramBudgetMb,
-            maxAvatarComplexity = maxAvatarComplexity,
-            maxNonImpostorAvatars = maxNonImpostorAvatars,
-            avatarPhysicsDetail = avatarPhysicsDetail,
-            antiAliasingMode = antiAliasingMode,
-            ssaoQuality = ssaoQuality,
-            ssrEnabled = ssrEnabled,
-            maxTextureDimension = maxTextureDimension,
-            keepWorldSceneInBackground = keepWorldInBackground,
-            predictiveTexturePreloading = predictivePreloading,
-            auroraGodRaysEnabled = auroraSettings.godRaysEnabled,
-            auroraSkyEnabled = auroraSettings.skyAuroraEnabled,
-            pbrMaterialsEnabled = pbrMaterialsEnabled,
-        )
-    }
 
     val displayPreset = remember(graphicsSnapshot) {
         displayInlineGraphicsPreset(graphicsSnapshot)
@@ -396,10 +324,10 @@ internal fun WorldInlineSubViewOverlayHost(
     WorldInlineSubViewOverlay(
         worldSubView = worldSubView,
         camMode = camMode,
-        drawDistanceMeters = drawDistanceMeters,
+        drawDistanceMeters = graphicsSnapshot.drawDistanceMeters,
         qualityPreset = displayPreset,
         frameRateCap = frameRateCap,
-        shadowDetail = shadowDetail,
+        shadowDetail = graphicsSnapshot.shadowDetail,
         batterySaverEnabled = batterySaverEnabled,
         onSelectSubView = { subViewId ->
             host.subViews.select(ScreenSubViewRegistry.SCREEN_WORLD, subViewId)
@@ -408,16 +336,19 @@ internal fun WorldInlineSubViewOverlayHost(
         onSelectOrbit = onSelectOrbit,
         onSelectMouselook = onSelectMouselook,
         onCycleDrawDistance = {
-            host.setDrawDistanceMeters(nextInlineDrawDistanceMeters(drawDistanceMeters))
+            host.setDrawDistanceMeters(nextInlineDrawDistanceMeters(graphicsSnapshot.drawDistanceMeters))
         },
         onCycleQuality = {
-            host.applyGraphicsPreset(nextInlineGraphicsPreset(graphicsSnapshot))
+            host.applyGraphicsPreset(
+                nextInlineGraphicsPreset(graphicsSnapshot),
+                scope = GraphicsPresetApplyScope.WORLD_ONLY,
+            )
         },
         onCycleFrameRateCap = {
             host.setFrameRateCap(nextInlineFrameRateCap(frameRateCap))
         },
         onCycleShadowDetail = {
-            host.setShadowDetail(nextInlineShadowDetail(shadowDetail))
+            host.setShadowDetail(nextInlineShadowDetail(graphicsSnapshot.shadowDetail))
         },
         onToggleBatterySaver = {
             host.setBatterySaverEnabled(!batterySaverEnabled)

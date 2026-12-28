@@ -6382,4 +6382,96 @@ class WorldRenderOptimizationTest {
             WorldRenderOptimization.shouldMarkQualityPostDirtyOnCubemapTransition(null, null),
         )
     }
+
+    @Test
+    fun `matchingPreset evaluates all 24 snapshot fields under ALL and supports WORLD_ONLY and AVATAR_ONLY scopes`() {
+        val base = GraphicsPreset.MID.toSnapshot()
+        assertEquals(GraphicsPreset.MID, WorldRenderOptimization.matchingPreset(base))
+        assertEquals(
+            GraphicsPreset.MID,
+            WorldRenderOptimization.matchingPreset(base, scope = GraphicsPresetApplyScope.WORLD_ONLY),
+        )
+        assertEquals(
+            GraphicsPreset.MID,
+            WorldRenderOptimization.matchingPreset(base, scope = GraphicsPresetApplyScope.AVATAR_ONLY),
+        )
+
+        val worldMutations = listOf(
+            "drawDistanceMeters" to base.copy(drawDistanceMeters = 192f),
+            "maxDrawnObjects" to base.copy(maxDrawnObjects = 1400),
+            "lodFactor" to base.copy(lodFactor = 2.0f),
+            "dynamicResolutionEnabled" to base.copy(dynamicResolutionEnabled = !base.dynamicResolutionEnabled),
+            "shadowDetail" to base.copy(shadowDetail = 2),
+            "shadowResolutionScale" to base.copy(shadowResolutionScale = 1.25f),
+            "glowOn" to base.copy(glowOn = !base.glowOn),
+            "bounceLightLevel" to base.copy(bounceLightLevel = 2),
+            "adaptiveExposure" to base.copy(adaptiveExposure = !base.adaptiveExposure),
+            "dynamicSkyIbl" to base.copy(dynamicSkyIbl = !base.dynamicSkyIbl),
+            "vramBudgetMb" to base.copy(vramBudgetMb = 512),
+            "antiAliasingMode" to base.copy(antiAliasingMode = AntiAliasingMode.TAA),
+            "ssaoQuality" to base.copy(ssaoQuality = SsaoQuality.HIGH),
+            "ssrEnabled" to base.copy(ssrEnabled = !base.ssrEnabled),
+            "maxTextureDimension" to base.copy(maxTextureDimension = 1024),
+            "keepWorldSceneInBackground" to base.copy(keepWorldSceneInBackground = !base.keepWorldSceneInBackground),
+            "predictiveTexturePreloading" to base.copy(predictiveTexturePreloading = !base.predictiveTexturePreloading),
+            "auroraGodRaysEnabled" to base.copy(auroraGodRaysEnabled = !base.auroraGodRaysEnabled),
+            "auroraSkyEnabled" to base.copy(auroraSkyEnabled = !base.auroraSkyEnabled),
+            "pbrMaterialsEnabled" to base.copy(pbrMaterialsEnabled = !base.pbrMaterialsEnabled),
+        )
+        assertEquals(20, worldMutations.size)
+        for ((fieldName, mutated) in worldMutations) {
+            assertNull(
+                "Mutating world field $fieldName must break ALL matching",
+                WorldRenderOptimization.matchingPreset(mutated, scope = GraphicsPresetApplyScope.ALL),
+            )
+            assertNull(
+                "Mutating world field $fieldName must break WORLD_ONLY matching",
+                WorldRenderOptimization.matchingPreset(mutated, scope = GraphicsPresetApplyScope.WORLD_ONLY),
+            )
+            assertEquals(
+                "Mutating world field $fieldName must preserve AVATAR_ONLY matching",
+                GraphicsPreset.MID,
+                WorldRenderOptimization.matchingPreset(mutated, scope = GraphicsPresetApplyScope.AVATAR_ONLY),
+            )
+        }
+
+        val avatarMutations = listOf(
+            "gpuSkinningEnabled" to base.copy(gpuSkinningEnabled = !base.gpuSkinningEnabled),
+            "maxAvatarComplexity" to base.copy(maxAvatarComplexity = 250_000),
+            "maxNonImpostorAvatars" to base.copy(maxNonImpostorAvatars = 8),
+            "avatarPhysicsDetail" to base.copy(avatarPhysicsDetail = 0.9f),
+        )
+        assertEquals(4, avatarMutations.size)
+        for ((fieldName, mutated) in avatarMutations) {
+            assertNull(
+                "Mutating avatar field $fieldName must break ALL matching",
+                WorldRenderOptimization.matchingPreset(mutated, scope = GraphicsPresetApplyScope.ALL),
+            )
+            assertEquals(
+                "Mutating avatar field $fieldName must preserve WORLD_ONLY matching",
+                GraphicsPreset.MID,
+                WorldRenderOptimization.matchingPreset(mutated, scope = GraphicsPresetApplyScope.WORLD_ONLY),
+            )
+            assertNull(
+                "Mutating avatar field $fieldName must break AVATAR_ONLY matching",
+                WorldRenderOptimization.matchingPreset(mutated, scope = GraphicsPresetApplyScope.AVATAR_ONLY),
+            )
+        }
+
+        // Combined LOW world + ULTRA avatar fields: WORLD_ONLY resolves to LOW while ALL is custom.
+        val mixed = GraphicsPreset.LOW.toSnapshot().copy(
+            maxAvatarComplexity = GraphicsPreset.ULTRA.maxAvatarComplexity,
+            avatarPhysicsDetail = GraphicsPreset.ULTRA.avatarPhysicsDetail,
+            maxNonImpostorAvatars = 12,
+        )
+        assertNull(WorldRenderOptimization.matchingPreset(mixed, scope = GraphicsPresetApplyScope.ALL))
+        assertEquals(
+            GraphicsPreset.LOW,
+            WorldRenderOptimization.matchingPreset(mixed, scope = GraphicsPresetApplyScope.WORLD_ONLY),
+        )
+        assertEquals(
+            GraphicsPreset.LOW.level,
+            WorldRenderOptimization.nearestPresetLevel(mixed, scope = GraphicsPresetApplyScope.WORLD_ONLY),
+        )
+    }
 }

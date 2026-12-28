@@ -1610,6 +1610,7 @@
     <string name="settings_graphics_atmospheric_sky">大气 / 动态天空光照</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">天空、反射与 IBL 光照跟随区域的 EEP 日夜循环</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">关闭 — 使用纯色天空与传统环境光</string>
+    <string name="settings_graphics_avatar_differs_from_tier">虚拟形象设置与 %1$s 档位不同。</string>
     <string name="settings_graphics_avatar_physics_label">虚拟形象物理</string>
     <string name="settings_graphics_avatar_physics_summary">虚拟形象物理穿戴物（胸部、腹部、臀部）的实时弹跳与晃动模拟。</string>
     <string name="settings_graphics_avatar_physics_summary_off">已禁用 (0%) — 静态碰撞体积。</string>
@@ -1725,6 +1726,9 @@
     <string name="settings_graphics_predictive_preload_summary_constrained">在受限设备上已禁用，以将后台纹理上传控制在预算内</string>
     <string name="settings_graphics_predictive_preload_summary_off">已关闭 — 仅在物体进入当前视口后加载纹理</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">温控保护生效期间已暂停以减少后台纹理上传</string>
+    <string name="settings_graphics_preserve_avatar_summary_off">预设滑块和选项将同时应用所有世界与虚拟形象设置。</string>
+    <string name="settings_graphics_preserve_avatar_summary_on">预设滑块和选项仅更新世界画质，保留虚拟形象复杂度、替身数量上限、物理效果和 GPU 蒙皮设置。</string>
+    <string name="settings_graphics_preserve_avatar_title">保留自定义虚拟形象设置</string>
     <string name="settings_graphics_preset_high">高</string>
     <string name="settings_graphics_preset_high_ultra">超高</string>
     <string name="settings_graphics_preset_low">低</string>

@@ -1690,6 +1690,7 @@
     <string name="settings_graphics_atmospheric_sky">Éclairage atmosphérique / dynamique du ciel</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Le ciel, les reflets et l\'éclairage IBL suivent le cycle jour EEP de la région</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Désactivé — ciel plat et éclairage ambiant classique</string>
+    <string name="settings_graphics_avatar_differs_from_tier">Les paramètres d’avatar diffèrent du niveau %1$s.</string>
     <string name="settings_graphics_avatar_physics_label">Physique de l\'avatar</string>
     <string name="settings_graphics_avatar_physics_summary">Simulation en temps réel de rebond et de balancement pour les couches physiques de l\'avatar (poitrine, ventre, fesses).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Désactivé (0 %) — volumes de collision statiques.</string>
@@ -1809,6 +1810,9 @@
     <string name="settings_graphics_predictive_preload_summary_constrained">Désactivé sur les appareils limités pour garder les chargements de textures dans le budget</string>
     <string name="settings_graphics_predictive_preload_summary_off">Désactivé — les textures se chargent uniquement lorsque les objets entrent dans la vue active</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">En pause lorsque la protection thermique est active pour réduire les chargements de textures en arrière-plan</string>
+    <string name="settings_graphics_preserve_avatar_summary_off">Le curseur et les puces de préréglage appliquent ensemble tous les paramètres du monde et d’avatar.</string>
+    <string name="settings_graphics_preserve_avatar_summary_on">Le curseur et les puces de préréglage mettent à jour uniquement la qualité du monde tout en conservant la complexité des avatars, la limite d’imposteurs, la physique et le skinning GPU.</string>
+    <string name="settings_graphics_preserve_avatar_title">Conserver les paramètres d’avatar personnalisés</string>
     <string name="settings_graphics_preset_high">Élevé</string>
     <string name="settings_graphics_preset_high_ultra">Élevé-Extrême</string>
     <string name="settings_graphics_preset_low">Bas</string>

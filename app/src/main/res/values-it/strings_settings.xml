@@ -1690,6 +1690,7 @@
     <string name="settings_graphics_atmospheric_sky">Illuminazione atmosferica / dinamica del cielo</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Cielo, riflessi e illuminazione IBL seguono il ciclo giornaliero EEP della regione</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Disattivato — cielo piatto e luce ambientale classica</string>
+    <string name="settings_graphics_avatar_differs_from_tier">Le impostazioni avatar differiscono dal livello %1$s.</string>
     <string name="settings_graphics_avatar_physics_label">Fisica dell\'avatar</string>
     <string name="settings_graphics_avatar_physics_summary">Simulazione in tempo reale di rimbalzo e oscillazione per i wearable fisici dell\'avatar (seno, pancia, glutei).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Disattivata (0%) — volumi di collisione statici.</string>
@@ -1809,6 +1810,9 @@
     <string name="settings_graphics_predictive_preload_summary_constrained">Disattivato sui dispositivi con risorse limitate per mantenere i caricamenti di texture entro il budget</string>
     <string name="settings_graphics_predictive_preload_summary_off">Disattivato — le texture si caricano solo dopo che gli oggetti entrano nella vista attiva</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">In pausa mentre la protezione termica è attiva per ridurre i caricamenti di texture in background</string>
+    <string name="settings_graphics_preserve_avatar_summary_off">Il cursore e i chip dei profili applicano insieme tutte le impostazioni del mondo e degli avatar.</string>
+    <string name="settings_graphics_preserve_avatar_summary_on">Il cursore e i chip dei profili aggiornano solo la qualità del mondo, mantenendo complessità avatar, limite impostori, fisica e skinning GPU.</string>
+    <string name="settings_graphics_preserve_avatar_title">Mantieni le impostazioni avatar personalizzate</string>
     <string name="settings_graphics_preset_high">Alta</string>
     <string name="settings_graphics_preset_high_ultra">Alta-Massima</string>
     <string name="settings_graphics_preset_low">Bassa</string>

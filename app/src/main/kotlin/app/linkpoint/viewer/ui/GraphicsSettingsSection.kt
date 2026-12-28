@@ -75,7 +75,7 @@ import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
-import app.linkpoint.viewer.world.GraphicsQualitySnapshot
+import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
@@ -245,6 +245,7 @@ internal fun GraphicsSettingsPanel(
     }
 
     var selectedTab by rememberSaveable { mutableStateOf(GraphicsSettingsTab.GENERAL) }
+    var preserveAvatarSettings by rememberSaveable { mutableStateOf(true) }
     var showSavePresetDialog by remember { mutableStateOf(false) }
     var newPresetName by remember { mutableStateOf("") }
 
@@ -281,62 +282,18 @@ internal fun GraphicsSettingsPanel(
         ),
     )
 
-    val snapshot = remember(
-        drawDistanceMeters,
-        maxDrawnObjects,
-        lodFactor,
-        dynamicResolution,
-        shadowDetail,
-        shadowScale,
-        glowOn,
-        bounceLightLevel,
-        adaptiveExposure,
-        skyIbl,
-        gpuSkinning,
-        vramBudgetMb,
-        maxTextureDimension,
-        maxArc,
-        maxNonImpostorAvatars,
-        avatarPhysicsDetail,
-        antiAliasingMode,
-        ssaoQuality,
-        ssrEnabled,
-        keepWorldInBackground,
-        predictivePreloading,
-        auroraSettings.godRaysEnabled,
-        auroraSettings.skyAuroraEnabled,
-        pbrMaterialsEnabled,
-    ) {
-        GraphicsQualitySnapshot(
-            drawDistanceMeters = drawDistanceMeters,
-            maxDrawnObjects = maxDrawnObjects,
-            lodFactor = lodFactor,
-            dynamicResolutionEnabled = dynamicResolution,
-            shadowDetail = shadowDetail,
-            shadowResolutionScale = shadowScale,
-            glowOn = glowOn,
-            bounceLightLevel = bounceLightLevel,
-            adaptiveExposure = adaptiveExposure,
-            dynamicSkyIbl = skyIbl,
-            gpuSkinningEnabled = gpuSkinning,
-            vramBudgetMb = vramBudgetMb,
-            maxAvatarComplexity = maxArc,
-            maxNonImpostorAvatars = maxNonImpostorAvatars,
-            avatarPhysicsDetail = avatarPhysicsDetail,
-            antiAliasingMode = antiAliasingMode,
-            ssaoQuality = ssaoQuality,
-            ssrEnabled = ssrEnabled,
-            maxTextureDimension = maxTextureDimension,
-            keepWorldSceneInBackground = keepWorldInBackground,
-            predictiveTexturePreloading = predictivePreloading,
-            auroraGodRaysEnabled = auroraSettings.godRaysEnabled,
-            auroraSkyEnabled = auroraSettings.skyAuroraEnabled,
-            pbrMaterialsEnabled = pbrMaterialsEnabled,
-        )
-    }
+    val snapshot by host.graphicsQualitySnapshot.collectAsStateWithLifecycle()
 
     val exactPreset = remember(snapshot) { WorldRenderOptimization.matchingPreset(snapshot) }
+    val worldPreset = remember(snapshot) {
+        WorldRenderOptimization.matchingPreset(snapshot, scope = GraphicsPresetApplyScope.WORLD_ONLY)
+    }
     val sliderLevel = remember(snapshot) { WorldRenderOptimization.nearestPresetLevel(snapshot) }
+    val presetApplyScope = if (preserveAvatarSettings) {
+        GraphicsPresetApplyScope.WORLD_ONLY
+    } else {
+        GraphicsPresetApplyScope.ALL
+    }
     val activeSavedPreset = remember(snapshot, savedPresets) {
         savedPresets.firstOrNull { it.snapshot.approxEquals(snapshot) }
     }
@@ -533,7 +490,7 @@ internal fun GraphicsSettingsPanel(
         GraphicsQualityMasterSlider(
             exactPreset = exactPreset,
             sliderLevel = sliderLevel,
-            onApplyPreset = host::applyGraphicsPreset,
+            onApplyPreset = { preset -> host.applyGraphicsPreset(preset, scope = presetApplyScope) },
         )
 
         ThemedFlowActionRow(
@@ -541,16 +498,47 @@ internal fun GraphicsSettingsPanel(
             horizontalSpacing = 6.dp,
         ) {
             for (preset in GraphicsPreset.entries) {
+                val chipSelected = if (preserveAvatarSettings) {
+                    worldPreset == preset
+                } else {
+                    exactPreset == preset
+                }
                 ThemedChip(
                     label = stringResource(preset.shortLabelRes),
-                    selected = exactPreset == preset,
+                    selected = chipSelected,
                     accent = panelAccent,
                     role = Role.RadioButton,
-                    onClick = { host.applyGraphicsPreset(preset) },
+                    onClick = { host.applyGraphicsPreset(preset, scope = presetApplyScope) },
                     modifier = Modifier.testTag("settings_graphics_preset_${preset.key}"),
                 )
             }
         }
+
+        if (worldPreset != null && exactPreset == null) {
+            Text(
+                text = stringResource(
+                    R.string.settings_graphics_avatar_differs_from_tier,
+                    stringResource(worldPreset.labelRes),
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("settings_graphics_avatar_differs_notice"),
+            )
+        }
+
+        ThemedSwitchRow(
+            title = stringResource(R.string.settings_graphics_preserve_avatar_title),
+            summary = stringResource(
+                if (preserveAvatarSettings) {
+                    R.string.settings_graphics_preserve_avatar_summary_on
+                } else {
+                    R.string.settings_graphics_preserve_avatar_summary_off
+                },
+            ),
+            checked = preserveAvatarSettings,
+            onCheckedChange = { preserveAvatarSettings = it },
+            modifier = Modifier.testTag("settings_graphics_preserve_avatar_toggle"),
+        )
 
         // ---- 2. Saved Custom Graphics Presets (SL / Firestorm parity) ----
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)

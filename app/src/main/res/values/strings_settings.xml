@@ -1665,6 +1665,7 @@
     <string name="settings_graphics_atmospheric_sky">Atmospheric / Dynamic Sky Lighting</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Sky, reflections and IBL lighting follow the region\'s EEP day cycle</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Off — flat sky and legacy ambient lighting</string>
+    <string name="settings_graphics_avatar_differs_from_tier">Avatar settings differ from %1$s tier.</string>
     <string name="settings_graphics_avatar_physics_label">Avatar Physics</string>
     <string name="settings_graphics_avatar_physics_summary">Real-time bounce and sway simulation for avatar physics wearables (breast, belly, butt).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Disabled (0%) — static collision volumes.</string>
@@ -1793,6 +1794,9 @@
     <string name="settings_graphics_predictive_preload_summary_constrained">Disabled on constrained devices to keep background texture uploads within budget</string>
     <string name="settings_graphics_predictive_preload_summary_off">Off — textures load only after objects enter the active viewport</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">Paused while thermal protection is active to reduce background texture uploads</string>
+    <string name="settings_graphics_preserve_avatar_summary_off">Preset slider and chips apply all world and avatar settings together.</string>
+    <string name="settings_graphics_preserve_avatar_summary_on">Preset slider and chips update world quality only, keeping avatar complexity, impostor limit, physics, and GPU skinning.</string>
+    <string name="settings_graphics_preserve_avatar_title">Keep custom avatar settings</string>
     <string name="settings_graphics_preset_high">High</string>
     <string name="settings_graphics_preset_high_ultra">High-Ultra</string>
     <string name="settings_graphics_preset_low">Low</string>
