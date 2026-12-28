@@ -1977,6 +1977,9 @@ fun GridConsoleScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             if (formattedTime.isNotEmpty()) {
+                                                // Weight-capped so a long timestamp
+                                                // ellipsizes instead of starving the
+                                                // severity badge below its 52dp min.
                                                 Text(
                                                     text = "[$formattedTime]",
                                                     style = monoLabelStyle,
@@ -1984,6 +1987,7 @@ fun GridConsoleScreen(
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                     softWrap = false,
+                                                    modifier = Modifier.weight(1f, fill = false),
                                                 )
                                             }
                                             Text(
