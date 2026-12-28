@@ -449,6 +449,7 @@ class WorldRenderer(
         textureDestroyer = textureDestroyer,
         prefilterMaterialProvider = { materials.probeGgxPrefilter },
         sharedPrefilterPass = cubemapGgxPrefilterPass,
+        isVulkanBackend = activeFilamentApi == FilamentBackendApi.VULKAN,
     )
     internal val planarMirrorPass = PlanarMirrorPass(
         engine = engine,
