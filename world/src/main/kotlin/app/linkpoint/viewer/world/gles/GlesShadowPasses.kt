@@ -45,6 +45,7 @@ internal fun GlesEnvironmentPasses.renderSunShadowMapImpl(
     renderTerrain: Boolean,
     sunCascadeReduction: Int = 0,
     gpuOverloaded: Boolean = false,
+    thermalThrottling: Boolean = false,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     structuralVersion: Long = 0L,
     hasDynamicSceneMotion: Boolean = false,
@@ -58,6 +59,7 @@ internal fun GlesEnvironmentPasses.renderSunShadowMapImpl(
             batterySaverEnabled = batterySaverEnabled,
             sunCascadeReduction = sunCascadeReduction,
             gpuOverloaded = gpuOverloaded,
+            thermalThrottling = thermalThrottling,
             deviceTier = deviceTier,
         )
     ) {
@@ -92,6 +94,8 @@ internal fun GlesEnvironmentPasses.renderSunShadowMapImpl(
             gpuOverloaded = gpuOverloaded,
             batterySaverEnabled = batterySaverEnabled,
             deviceTier = deviceTier,
+            sunCascadeReduction = sunCascadeReduction,
+            thermalThrottling = thermalThrottling,
         )
     ) {
         invalidateShadowCache()
@@ -339,6 +343,8 @@ internal fun GlesEnvironmentPasses.ensureShadowTarget(
     gpuOverloaded: Boolean,
     batterySaverEnabled: Boolean,
     deviceTier: DeviceTier,
+    sunCascadeReduction: Int = 0,
+    thermalThrottling: Boolean = false,
 ): Boolean {
     if (!isEs3) return false
     val targetSize = resolveGlesSunShadowMapSize(
@@ -349,6 +355,8 @@ internal fun GlesEnvironmentPasses.ensureShadowTarget(
         gpuOverloaded = gpuOverloaded,
         batterySaverEnabled = batterySaverEnabled,
         deviceTier = deviceTier,
+        sunCascadeReduction = sunCascadeReduction,
+        thermalThrottling = thermalThrottling,
     )
     if (shadowFbo != 0 && shadowDepthTex != 0 && shadowSize == targetSize) return true
     destroyShadowResources()
@@ -902,7 +910,7 @@ internal fun shouldRedrawGlesSunShadowMap(
 /**
  * Pure-Kotlin gate deciding whether OpenGL ES directional sun shadow depth rendering should
  * execute for the current ES version, shadow detail, power mode, governor budget, GPU load,
- * and [deviceTier].
+ * thermal throttling state, and [deviceTier].
  */
 internal fun shouldRenderGlesSunShadowMap(
     isEs3: Boolean,
@@ -910,6 +918,7 @@ internal fun shouldRenderGlesSunShadowMap(
     batterySaverEnabled: Boolean,
     sunCascadeReduction: Int = 0,
     gpuOverloaded: Boolean = false,
+    thermalThrottling: Boolean = false,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
 ): Boolean {
     if (!isEs3 || !sunShadowsEnabled(shadowDetail) || batterySaverEnabled || gpuOverloaded) {
@@ -921,6 +930,9 @@ internal fun shouldRenderGlesSunShadowMap(
     if (sunCascadeReduction >= 2) {
         return false
     }
+    if (deviceTier == DeviceTier.CONSTRAINED && thermalThrottling) {
+        return false
+    }
     if (deviceTier == DeviceTier.CONSTRAINED && sunCascadeReduction >= 1 && shadowDetail <= 1) {
         return false
     }
@@ -930,7 +942,8 @@ internal fun shouldRenderGlesSunShadowMap(
 /**
  * Pure-Kotlin sun shadow-map target resolution for OpenGL ES 3.0, aligned with
  * [FilamentRenderPolicy.resolveShadowMapMaxSize] so [DeviceTier.CONSTRAINED] devices never
- * allocate depth targets larger than their tier ceiling.
+ * allocate depth targets larger than their tier ceiling and thermal / cascade pressure caps
+ * higher tiers to 1024px.
  */
 
 fun resolveGlesSunShadowMapSize(
@@ -941,10 +954,12 @@ fun resolveGlesSunShadowMapSize(
     gpuOverloaded: Boolean = false,
     batterySaverEnabled: Boolean = false,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
+    sunCascadeReduction: Int = 0,
+    thermalThrottling: Boolean = false,
 ): Int {
     val maxSize = FilamentRenderPolicy.resolveShadowMapMaxSize(
         shadowDetail = shadowDetail,
-        gpuOverloaded = gpuOverloaded,
+        gpuOverloaded = gpuOverloaded || thermalThrottling || sunCascadeReduction > 0,
         batterySaver = batterySaverEnabled,
         deviceTier = deviceTier,
     ).coerceAtLeast(256)

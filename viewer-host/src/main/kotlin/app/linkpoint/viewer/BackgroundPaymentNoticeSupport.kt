@@ -64,7 +64,7 @@ internal fun launchPaymentNoticeObserver(
 internal fun BackgroundNotificationManager.appendPrimaryPaymentNotice(
     notice: PaymentNotice,
 ): UnreadConversationSnapshot? {
-    val classification = AlertEventClassifier.classifyPaymentNotice(notice) ?: return null
+    val classification = AlertEventClassifier.classifyPaymentNotice(notice, moneyChangeThreshold = 0) ?: return null
     val alertKey = primaryPaymentNoticeAlertKey(notice)
     val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
     if (!newlySeen) return null

@@ -247,6 +247,22 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     }
                 }
             }
+            if (parcelAllowsDamage) {
+                CombatHealthHudChip(
+                    health = avatarHealth,
+                    active = activeTool == ActiveWorldTool.COMBAT_STATUS,
+                    onClick = {
+                        selectedPick = null
+                        camControlsExpanded = false
+                        activeTool = if (activeTool == ActiveWorldTool.COMBAT_STATUS) {
+                            ActiveWorldTool.NONE
+                        } else {
+                            ActiveWorldTool.COMBAT_STATUS
+                        }
+                    },
+                    minHeight = topEssentialsChipMinHeight,
+                )
+            }
             if (liveFaceState.isStreaming || liveFaceState.userRequested) {
                 LiveFaceHudChip(
                     state = liveFaceState,

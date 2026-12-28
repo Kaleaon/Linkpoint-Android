@@ -1185,6 +1185,7 @@ internal fun RoleEditorDialog(
                 ThemedTextField(
                     value = abilitySearchQuery,
                     onValueChange = { abilitySearchQuery = it },
+                    accessibilityLabel = stringResource(R.string.group_role_abilities_search_label),
                     placeholder = {
                         Text(
                             text = pluralStringResource(

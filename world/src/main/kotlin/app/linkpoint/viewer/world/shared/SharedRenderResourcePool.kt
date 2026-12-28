@@ -95,6 +95,7 @@ sealed interface SharedGeometryKey {
             const val AVATAR_BODY_LOD: String = "body"
         }
     }
+    data object AvatarJellyDollSilhouette : SharedGeometryKey
 }
 
 /**
@@ -286,6 +287,7 @@ class SharedRenderResourcePool(
         is SharedGeometryKey.RiggedMesh -> isNonFetchableTextureId(key.assetId)
         is SharedGeometryKey.Prim -> false
         is SharedGeometryKey.Foliage -> false
+        SharedGeometryKey.AvatarJellyDollSilhouette -> false
     }
 
     /** Shared worker permit limiter bounding combined concurrent CPU split-pack jobs across caches. */

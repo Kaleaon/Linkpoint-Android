@@ -1014,6 +1014,19 @@ internal fun Messages.parseIncomingSecondaryOrNull(id: Int, r: WireReader): Inco
         }
     }
 
+    Msg.HealthMessage -> {
+        if (r.remaining < 4) {
+            Incoming.Unhandled(id)
+        } else {
+            val rawHealth = r.f32()
+            if (!rawHealth.isFinite()) {
+                Incoming.Unhandled(id)
+            } else {
+                Incoming.HealthMessage(health = rawHealth.coerceIn(0f, 100f))
+            }
+        }
+    }
+
     Msg.LoadURL -> Incoming.LoadURL(
         objectName = r.str1(),
         objectId = r.uuid(),

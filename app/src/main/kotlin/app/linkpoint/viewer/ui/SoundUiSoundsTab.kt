@@ -120,6 +120,7 @@ internal fun UiSoundEffect.labelRes(): Int = when (this) {
     UiSoundEffect.SNAPSHOT_SHUTTER -> R.string.sound_ui_event_snapshot_shutter
     UiSoundEffect.ALERT -> R.string.sound_ui_event_alert
     UiSoundEffect.KEYWORD_ALERT -> R.string.sound_ui_event_keyword_alert
+    UiSoundEffect.HEALTH_REDUCTION -> R.string.world_combat_damage_alert_sound_label
 }
 
 @StringRes
@@ -199,6 +200,7 @@ internal fun SoundUiSoundsTabContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("sound_ui_sounds_search"),
+                accessibilityLabel = stringResource(R.string.sound_ui_filter_placeholder),
                 placeholder = { Text(stringResource(R.string.sound_ui_filter_placeholder)) },
                 leadingIcon = {
                     Icon(
@@ -669,6 +671,7 @@ internal fun UiSoundInventoryPickerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("sound_ui_picker_search"),
+                    accessibilityLabel = stringResource(R.string.sound_ui_picker_search_placeholder),
                     placeholder = { Text(stringResource(R.string.sound_ui_picker_search_placeholder)) },
                     leadingIcon = {
                         Icon(

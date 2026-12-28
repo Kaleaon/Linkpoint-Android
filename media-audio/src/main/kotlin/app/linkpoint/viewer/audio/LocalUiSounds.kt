@@ -2282,6 +2282,7 @@ class LocalUiSounds constructor(
             UiSoundEffect.INVENTORY_UNPACKED,
             UiSoundEffect.TELEPORT,
             UiSoundEffect.SNAPSHOT_SHUTTER,
+            UiSoundEffect.HEALTH_REDUCTION,
             -> null
         }
 
@@ -2310,6 +2311,7 @@ class LocalUiSounds constructor(
             UiSoundEffect.FRIEND_OFFLINE -> 250L
             UiSoundEffect.ALERT -> 250L
             UiSoundEffect.KEYWORD_ALERT -> 200L
+            UiSoundEffect.HEALTH_REDUCTION -> 250L
             UiSoundEffect.TELEPORT -> 300L
         }
 
@@ -2327,6 +2329,7 @@ class LocalUiSounds constructor(
             UiSoundEffect.FRIEND_OFFLINE -> 230L
             UiSoundEffect.ALERT -> 160L
             UiSoundEffect.KEYWORD_ALERT -> 240L
+            UiSoundEffect.HEALTH_REDUCTION -> 180L
         }
 
         fun synthesize(effect: UiSoundEffect): ShortArray = synthesizeWithGain(effect, UNIT_BASE_GAIN)
@@ -2345,6 +2348,7 @@ class LocalUiSounds constructor(
             UiSoundEffect.FRIEND_OFFLINE -> UiSoundWaveforms.twoToneChime(659.25, 440.0, 0.09, 0.14, gain * 0.72f)
             UiSoundEffect.ALERT -> UiSoundWaveforms.singleTone(260.0, 0.16, gain * 0.85f, decay = 12.0)
             UiSoundEffect.KEYWORD_ALERT -> UiSoundWaveforms.twoToneChime(880.0, 1318.51, 0.09, 0.15, gain * 0.9f)
+            UiSoundEffect.HEALTH_REDUCTION -> UiSoundWaveforms.twoToneChime(330.0, 220.0, 0.08, 0.10, gain * 0.9f)
         }
 
         fun interactionDurationMsFor(sound: UiInteractionSound): Long = when (sound) {
