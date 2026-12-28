@@ -1887,6 +1887,8 @@ internal class InventoryUiState(
     private val onPersistSortSystemFoldersToTop: (Boolean) -> Unit = {},
     initialAlwaysSortFoldersByName: Boolean = true,
     private val onPersistAlwaysSortFoldersByName: (Boolean) -> Unit = {},
+    initialEmptyFolderVisibility: EmptyFolderVisibility = EmptyFolderVisibility.DEFAULT,
+    private val onPersistEmptyFolderVisibility: (EmptyFolderVisibility) -> Unit = {},
 ) {
     private var layoutModeState by mutableStateOf(initialLayoutMode)
     var layoutMode: InventoryLayoutMode
@@ -1929,6 +1931,16 @@ internal class InventoryUiState(
             if (alwaysSortFoldersByNameState != value) {
                 alwaysSortFoldersByNameState = value
                 onPersistAlwaysSortFoldersByName(value)
+            }
+        }
+
+    private var emptyFolderVisibilityState by mutableStateOf(initialEmptyFolderVisibility)
+    var emptyFolderVisibility: EmptyFolderVisibility
+        get() = emptyFolderVisibilityState
+        set(value) {
+            if (emptyFolderVisibilityState != value) {
+                emptyFolderVisibilityState = value
+                onPersistEmptyFolderVisibility(value)
             }
         }
 
