@@ -33,8 +33,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
@@ -2443,6 +2443,196 @@ class DesktopFloatersComposeRobolectricTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun desktopMenuDockedToolsHoistAboveOverlappingFloatersAndConsumePointerEvents() {
+        val snackbarHostState = SnackbarHostState()
+        val camHudBridge = DesktopCameraHudOverlayBridge()
+        val dockedToolBridge = DesktopDockedToolOverlayBridge()
+        var hud2dEditMode by mutableStateOf(false)
+        var floaterClicks = 0
+
+        for (panelDef in LpLayoutModel.REGISTRY) {
+            if (panelDef.id != "world_3d") {
+                host.closeLayoutPanel(panelDef.id)
+                if (host.layoutState.value.panels[panelDef.id]?.open == true) {
+                    host.minimiseLayoutPanel(panelDef.id)
+                }
+            }
+        }
+        // Position an inventory floater directly over the top-right docked tool drawer region.
+        host.floatLayoutPanel("inventory", LpRect(xDp = 980, yDp = 40, widthDp = 440, heightDp = 620))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                Box(modifier = Modifier.size(DESKTOP_WIDTH_DP.dp, DESKTOP_HEIGHT_DP.dp)) {
+                    DesktopFloatersHost(
+                        host = host,
+                        mountWorldViewport = true,
+                        toggleZen = {},
+                        worldViewport = { isDesktopFloatersActive, zenMode, onToggleZen, onOpenChatPanel ->
+                            WorldScreen(
+                                host = host,
+                                snackbarHostState = snackbarHostState,
+                                zenMode = zenMode,
+                                onToggleZen = onToggleZen,
+                                onOpenChatPanel = onOpenChatPanel,
+                                isDesktopFloatersActive = isDesktopFloatersActive,
+                                desktopCameraHudOverlayBridge = camHudBridge,
+                                desktopDockedToolOverlayBridge = dockedToolBridge,
+                                onHud2dEditLayoutModeChanged = { hud2dEditMode = it },
+                            )
+                        },
+                        desktopCameraHudOverlay = { HoistedDesktopCameraHudOverlay(bridge = camHudBridge) },
+                        desktopDockedToolOverlay = { HoistedDesktopDockedToolOverlay(bridge = dockedToolBridge) },
+                        hasHoistedDockedTool = dockedToolBridge.visible,
+                        hud2dEditLayoutMode = hud2dEditMode,
+                        panelContentOverride = { panelId ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .pointerInput(panelId) {
+                                        awaitEachGesture {
+                                            awaitFirstDown(requireUnconsumed = true)
+                                            floaterClicks++
+                                        }
+                                    }
+                                    .testTag("overlapping_floater_content_$panelId"),
+                            )
+                        },
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertFalse("Docked tool bridge should start inactive", dockedToolBridge.visible)
+        composeRule.onNodeWithTag("desktop_floater_inventory").assertIsDisplayed()
+
+        // Open a docked World tool (Area Search) via ViewerHost desktop menu path.
+        composeRule.runOnIdle { host.requestWorldToolOpen("AREA_SEARCH") }
+        composeRule.waitForIdle()
+
+        assertTrue("Docked tool bridge should be hoisted in Desktop Floaters mode", dockedToolBridge.visible)
+        composeRule.onNodeWithTag("desktop_docked_tool_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").assertIsDisplayed()
+        composeRule.onNodeWithTag("area_search_panel").assertIsDisplayed()
+
+        // Tap inside the hoisted docked tool frame where the inventory floater overlaps underneath;
+        // the hoisted docked tool must consume pointer events without leaking clicks to the floater.
+        val floaterClicksBefore = floaterClicks
+        composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").performTouchInput { click(center) }
+        composeRule.waitForIdle()
+        assertEquals(
+            "Pointer events inside the hoisted docked tool must not leak to overlapping floaters",
+            floaterClicksBefore,
+            floaterClicks,
+        )
+
+        // Switching to Zen mode hides both floaters and hoisted Layer 3 overlays.
+        composeRule.runOnIdle { host.toggleZenLayout() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_docked_tool_overlay").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_floater_inventory").assertDoesNotExist()
+    }
+
+    @Test
+    fun hud2dEditLayoutRequestSuspendsFloatersShowsSnapGridAndUnHoistedCameraHudAndRestoresOnExit() {
+        val snackbarHostState = SnackbarHostState()
+        val camHudBridge = DesktopCameraHudOverlayBridge()
+        val dockedToolBridge = DesktopDockedToolOverlayBridge()
+        var hud2dEditMode by mutableStateOf(false)
+
+        host.setDesktopCameraHudEnabled(true)
+        host.setDesktopCameraHudExpanded(true)
+        for (panelDef in LpLayoutModel.REGISTRY) {
+            if (panelDef.id != "world_3d") {
+                host.closeLayoutPanel(panelDef.id)
+                if (host.layoutState.value.panels[panelDef.id]?.open == true) {
+                    host.minimiseLayoutPanel(panelDef.id)
+                }
+            }
+        }
+        host.floatLayoutPanel("settings", LpRect(xDp = 120, yDp = 80, widthDp = 520, heightDp = 520))
+        host.floatLayoutPanel("inventory", LpRect(xDp = 760, yDp = 100, widthDp = 420, heightDp = 440))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                Box(modifier = Modifier.size(DESKTOP_WIDTH_DP.dp, DESKTOP_HEIGHT_DP.dp)) {
+                    DesktopFloatersHost(
+                        host = host,
+                        mountWorldViewport = true,
+                        toggleZen = {},
+                        worldViewport = { isDesktopFloatersActive, zenMode, onToggleZen, onOpenChatPanel ->
+                            WorldScreen(
+                                host = host,
+                                snackbarHostState = snackbarHostState,
+                                zenMode = zenMode,
+                                onToggleZen = onToggleZen,
+                                onOpenChatPanel = onOpenChatPanel,
+                                isDesktopFloatersActive = isDesktopFloatersActive,
+                                desktopCameraHudOverlayBridge = camHudBridge,
+                                desktopDockedToolOverlayBridge = dockedToolBridge,
+                                onHud2dEditLayoutModeChanged = { hud2dEditMode = it },
+                            )
+                        },
+                        desktopCameraHudOverlay = { HoistedDesktopCameraHudOverlay(bridge = camHudBridge) },
+                        desktopDockedToolOverlay = { HoistedDesktopDockedToolOverlay(bridge = dockedToolBridge) },
+                        hasHoistedDockedTool = dockedToolBridge.visible,
+                        hud2dEditLayoutMode = hud2dEditMode,
+                        panelContentOverride = { panelId ->
+                            Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                        },
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val panelsBeforeEdit = host.layoutState.value.panels
+        composeRule.onNodeWithTag("desktop_floater_settings").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_floater_inventory").assertIsDisplayed()
+        assertTrue("DesktopCameraHud should be hoisted before 2D HUD edit mode", camHudBridge.visible)
+
+        // Trigger 2D HUD edit mode (same path as SettingsHudOverlayLayoutPanel).
+        composeRule.runOnIdle { host.requestHud2dEditLayoutMode() }
+        composeRule.waitForIdle()
+
+        assertTrue("hud2dEditLayoutMode should be active", hud2dEditMode)
+        composeRule.onNodeWithTag("desktop_floaters_safe_overlay").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_floater_settings").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_floater_inventory").assertDoesNotExist()
+        assertFalse("DesktopCameraHud must un-hoist during 2D HUD edit mode", camHudBridge.visible)
+        composeRule.onNodeWithTag("world_hud_2d_snap_grid_guide").assertIsDisplayed()
+        composeRule.onNodeWithTag("world_hud_2d_edit_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+        assertEquals(
+            "Entering 2D HUD edit mode must not mutate LpLayoutState.panels",
+            panelsBeforeEdit,
+            host.layoutState.value.panels,
+        )
+
+        // Exit 2D HUD edit mode via Done button; all floaters restore in place and Camera HUD re-hoists.
+        composeRule.onNodeWithTag("world_hud_2d_edit_done").performClick()
+        composeRule.waitForIdle()
+
+        assertFalse("hud2dEditLayoutMode should be cleared after Done", hud2dEditMode)
+        composeRule.onNodeWithTag("desktop_floaters_safe_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_floater_settings").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_floater_inventory").assertIsDisplayed()
+        assertTrue("DesktopCameraHud should re-hoist after exiting 2D HUD edit mode", camHudBridge.visible)
+        assertEquals(
+            "Exiting 2D HUD edit mode must preserve exact LpLayoutState.panels geometry and stack order",
+            panelsBeforeEdit,
+            host.layoutState.value.panels,
+        )
     }
 
     private companion object {

@@ -53,6 +53,8 @@ internal fun WorldScreenHudTestHost(
     onToggleDesktopCameraHud: (() -> Unit)? = null,
     onDismissDesktopCameraHud: (() -> Unit)? = null,
     desktopCameraHudOverlayBridge: DesktopCameraHudOverlayBridge? = null,
+    desktopDockedToolOverlayBridge: DesktopDockedToolOverlayBridge? = null,
+    onHud2dEditLayoutModeChanged: ((Boolean) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current.applicationContext
     val focusManager = LocalFocusManager.current
@@ -110,6 +112,8 @@ internal fun WorldScreenHudTestHost(
             onToggleDesktopCameraHud = effectiveToggleDesktopCameraHud,
             onDismissDesktopCameraHud = effectiveDismissDesktopCameraHud,
             desktopCameraHudOverlayBridge = desktopCameraHudOverlayBridge,
+            desktopDockedToolOverlayBridge = desktopDockedToolOverlayBridge,
+            onHud2dEditLayoutModeChanged = onHud2dEditLayoutModeChanged,
         )
     }
 }

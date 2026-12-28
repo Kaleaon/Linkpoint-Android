@@ -781,6 +781,8 @@ internal fun Main(
     // Render backend swaps (Filament <-> OpenGL ES) happen in-place inside WorldScreen so camera
     // pose, flight state, HUD layout, and open tools survive backend switches.
     val camHudBridge = remember(host) { DesktopCameraHudOverlayBridge() }
+    val dockedToolBridge = remember(host) { DesktopDockedToolOverlayBridge() }
+    var hud2dEditLayoutMode by remember(host) { mutableStateOf(false) }
     val worldViewport =
         remember(host, worldViewportOverride) {
             movableContentOf { isWorldVisible: Boolean, isZen: Boolean, toggleZen: () -> Unit, focusChat: () -> Unit ->
@@ -847,6 +849,10 @@ internal fun Main(
                         onToggleDesktopCameraHud = host::toggleDesktopCameraHudVisible,
                         onDismissDesktopCameraHud = { host.setDesktopCameraHudVisible(false) },
                         desktopCameraHudOverlayBridge = camHudBridge,
+                        desktopDockedToolOverlayBridge = dockedToolBridge,
+                        onHud2dEditLayoutModeChanged = { active ->
+                            hud2dEditLayoutMode = active
+                        },
                     )
                 }
             }
@@ -1212,6 +1218,9 @@ internal fun Main(
                                         null
                                     },
                                     desktopCameraHudOverlay = { HoistedDesktopCameraHudOverlay(camHudBridge) },
+                                    desktopDockedToolOverlay = { HoistedDesktopDockedToolOverlay(dockedToolBridge) },
+                                    hasHoistedDockedTool = dockedToolBridge.visible,
+                                    hud2dEditLayoutMode = hud2dEditLayoutMode,
                                     onDesktopFloaterFocusChanged = { focused ->
                                         desktopFloaterFocused = focused
                                     },

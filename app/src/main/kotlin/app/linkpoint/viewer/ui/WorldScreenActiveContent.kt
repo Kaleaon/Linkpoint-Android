@@ -80,6 +80,8 @@ internal fun WorldScreenActiveContent(
     onToggleDesktopCameraHud: (() -> Unit)?,
     onDismissDesktopCameraHud: (() -> Unit)?,
     desktopCameraHudOverlayBridge: DesktopCameraHudOverlayBridge? = null,
+    desktopDockedToolOverlayBridge: DesktopDockedToolOverlayBridge? = null,
+    onHud2dEditLayoutModeChanged: ((Boolean) -> Unit)? = null,
 ) {
     val renderer = selection.first
     val initialDeviceTier by host.deviceTierState.collectAsStateWithLifecycle()
@@ -186,6 +188,8 @@ internal fun WorldScreenActiveContent(
         host.setDesktopCameraHudVisible(false)
     }
     state.desktopCameraHudOverlayBridge = desktopCameraHudOverlayBridge
+    state.desktopDockedToolOverlayBridge = desktopDockedToolOverlayBridge
+    state.onHud2dEditLayoutModeChanged = onHud2dEditLayoutModeChanged
     state.audioSettings = audioSettings
     state.renderEngineBackend = renderEngineBackend
     state.filamentGraphicsApi = filamentGraphicsApi

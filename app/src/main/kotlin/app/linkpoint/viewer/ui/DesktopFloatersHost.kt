@@ -88,14 +88,15 @@ private val DESKTOP_MODAL_OVERLAY_IDS: Set<String> = setOf(
 )
 
 /**
- * Returns true when desktop floater mode is active, Zen mode is off, and at least one
- * non-`world_3d` registry panel is currently open and not minimized.
+ * Returns true when desktop floater mode is active, Zen mode is off, 2D HUD edit mode is off, and
+ * at least one non-`world_3d` registry panel is currently open and not minimized.
  */
 internal fun hasVisibleDesktopFloaters(
     layoutState: LpLayoutState,
     desktopFloatersActive: Boolean,
+    hud2dEditLayoutMode: Boolean = false,
 ): Boolean {
-    if (!desktopFloatersActive || layoutState.zen) return false
+    if (!desktopFloatersActive || layoutState.zen || hud2dEditLayoutMode) return false
     return layoutState.panels.any { (panelId, panelState) ->
         if (panelId == "world_3d") return@any false
         if (LpLayoutModel.def(panelId) == null) return@any false
@@ -226,6 +227,9 @@ internal fun DesktopFloatersHost(
     onDismissModal: (() -> Unit)? = null,
     modalContent: (@Composable () -> Unit)? = null,
     desktopCameraHudOverlay: (@Composable BoxScope.() -> Unit)? = null,
+    desktopDockedToolOverlay: (@Composable BoxScope.() -> Unit)? = null,
+    hasHoistedDockedTool: Boolean = false,
+    hud2dEditLayoutMode: Boolean = false,
     panelContentOverride: (@Composable (String) -> Unit)? = null,
     onDesktopFloaterFocusChanged: ((Boolean) -> Unit)? = null,
     onDesktopModalOverlayOpenChanged: ((Boolean) -> Unit)? = null,
@@ -272,8 +276,9 @@ internal fun DesktopFloatersHost(
             .toList()
         staticOpenEntries + secondaryInventoryOpenEntries
     }
-    val visibleFloaters = remember(openEntries, layoutState.zen) {
-        if (layoutState.zen) {
+    val floatersSuspended = layoutState.zen || hud2dEditLayoutMode
+    val visibleFloaters = remember(openEntries, floatersSuspended) {
+        if (floatersSuspended) {
             emptyList()
         } else {
             openEntries
@@ -287,8 +292,11 @@ internal fun DesktopFloatersHost(
     val topVisibleFloaterId = visibleFloaters.lastOrNull()?.first?.id
     var lastTopVisibleFloaterId by remember(host) { mutableStateOf(topVisibleFloaterId) }
     var lastHandledFloaterFocusRequestNonce by remember(host) { mutableIntStateOf(floaterFocusRequestNonce) }
+    var hadHoistedDockedTool by remember { mutableStateOf(false) }
     val currentVisibleFloaterIds by rememberUpdatedState(visibleFloaterIds)
-    val anyFloaterFocused = !layoutState.zen && (
+    val currentFloatersSuspended by rememberUpdatedState(floatersSuspended)
+    val currentTopVisibleFloaterId by rememberUpdatedState(topVisibleFloaterId)
+    val anyFloaterFocused = !floatersSuspended && (
         focusedFloaterIds.any { (id, focused) -> focused && id in visibleFloaterIds } ||
             (showMinimisedTray && minimisedTrayFocused)
         )
@@ -307,6 +315,20 @@ internal fun DesktopFloatersHost(
             currentOnReturnFocusToViewport?.invoke()
         }
         hadModalOverlayOpen = hasModalOverlay
+    }
+    LaunchedEffect(hasHoistedDockedTool) {
+        if (hadHoistedDockedTool && !hasHoistedDockedTool && !currentHasModalOverlay) {
+            val targetFloaterId = currentTopVisibleFloaterId
+            if (!currentFloatersSuspended && targetFloaterId != null) {
+                host.focusLayoutPanel(targetFloaterId)
+                val _ = runCatching { floaterFocusRequesters[targetFloaterId]?.requestFocus() }
+                    .onFailure { if (it is CancellationException) throw it }
+            } else {
+                focusManager.clearFocus(force = true)
+                currentOnReturnFocusToViewport?.invoke()
+            }
+        }
+        hadHoistedDockedTool = hasHoistedDockedTool
     }
     val openPanelIds = remember(layoutState.panels) {
         buildSet {
@@ -413,159 +435,161 @@ internal fun DesktopFloatersHost(
                 )
             }
 
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.ime)
-                    .consumeWindowInsets(WindowInsets.ime)
-                    .testTag("desktop_floaters_safe_overlay"),
-            ) {
-                val viewportWidthDp = maxWidth.value.toInt().coerceAtLeast(1)
-                val viewportHeightDp = maxHeight.value.toInt().coerceAtLeast(1)
-                val liveViewport = LpViewport(widthDp = viewportWidthDp, heightDp = viewportHeightDp)
+            if (!hud2dEditLayoutMode) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.ime)
+                        .consumeWindowInsets(WindowInsets.ime)
+                        .testTag("desktop_floaters_safe_overlay"),
+                ) {
+                    val viewportWidthDp = maxWidth.value.toInt().coerceAtLeast(1)
+                    val viewportHeightDp = maxHeight.value.toInt().coerceAtLeast(1)
+                    val liveViewport = LpViewport(widthDp = viewportWidthDp, heightDp = viewportHeightDp)
 
-                if (!layoutState.zen) {
-                    val openInventoryFloaterCount = LpLayoutModel.openInventoryFloaterIds(layoutState).size
-                    val canOpenMoreInventoryWindows =
-                        openInventoryFloaterCount < LpLayoutModel.MAX_INVENTORY_FLOATERS && !inventoryLocked
+                    if (!floatersSuspended) {
+                        val openInventoryFloaterCount = LpLayoutModel.openInventoryFloaterIds(layoutState).size
+                        val canOpenMoreInventoryWindows =
+                            openInventoryFloaterCount < LpLayoutModel.MAX_INVENTORY_FLOATERS && !inventoryLocked
 
-                    CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
-                        for ((panelDef, panelState) in visibleFloaters) {
-                            val panelId = panelDef.id
-                            key(panelId) {
-                                val isShaded = panelId in shadedPanels
-                                val panelFocusRequester = remember(panelId) {
-                                    floaterFocusRequesters.getOrPut(panelId) { FocusRequester() }
-                                }
-                                val resolvedRect = resolveDesktopFloaterRect(
-                                    panelId = panelId,
-                                    panelState = panelState,
-                                    viewport = liveViewport,
-                                    packKey = layoutState.packKey,
-                                    shaded = isShaded,
-                                    headerHeightDp = shadedHeaderHeightDp,
-                                )
-                                val isTopFocused = panelId == topVisibleFloaterId
-                                val titleBarExtraAction: (@Composable () -> Unit)? =
-                                    if (panelId == LpLayoutModel.INVENTORY_PANEL_ID) {
-                                        {
-                                            val extraChrome = LocalLinkpointLook.current.resolveFloaterChrome(
-                                                isActive = isTopFocused,
-                                                isShaded = isShaded,
-                                            )
-                                            FloaterCaptionButton(
-                                                chrome = extraChrome,
-                                                icon = LinkpointIcons.Action.Add,
-                                                contentDescription = stringResource(R.string.inventory_menu_new_window),
-                                                enabled = canOpenMoreInventoryWindows,
-                                                onClick = {
-                                                    host.focusLayoutPanel(panelId)
-                                                    host.openNewInventoryWindow()
-                                                },
-                                                modifier = Modifier.testTag("floater_inventory_new_window"),
-                                            )
-                                        }
-                                    } else {
-                                        null
+                        CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
+                            for ((panelDef, panelState) in visibleFloaters) {
+                                val panelId = panelDef.id
+                                key(panelId) {
+                                    val isShaded = panelId in shadedPanels
+                                    val panelFocusRequester = remember(panelId) {
+                                        floaterFocusRequesters.getOrPut(panelId) { FocusRequester() }
                                     }
-                                FloaterWindowFrame(
-                                    panelId = panelId,
-                                    title = desktopFloaterTitle(panelDef),
-                                    rect = resolvedRect,
-                                    viewport = liveViewport,
-                                    stackIndex = panelState.stackIndex,
-                                    isFocused = isTopFocused,
-                                    shaded = isShaded,
-                                    canMinimise = panelDef.canMinimise,
-                                    canClose = panelDef.canClose,
-                                    onFocus = {
-                                        host.focusLayoutPanel(panelId)
-                                        if (LpLayoutModel.isInventoryPanelId(panelId)) {
-                                            host.inventoryPaneCoordinator.markFocused(panelId)
-                                        }
-                                    },
-                                    onRectChange = { updatedRect ->
-                                        host.floatLayoutPanel(panelId, updatedRect, headerHeightDp = shadedHeaderHeightDp)
-                                    },
-                                    onResetRect = { host.resetLayoutPanelFloatRect(panelId) },
-                                    onTransientRectChange = { updatedRect ->
-                                        host.floatLayoutPanel(
-                                            panelId = panelId,
-                                            rect = updatedRect,
-                                            persist = false,
-                                            headerHeightDp = shadedHeaderHeightDp,
-                                        )
-                                    },
-                                    onRectCommit = { host.commitLayoutState() },
-                                    onToggleShade = { host.toggleLayoutPanelShaded(panelId) },
-                                    onMinimise = { host.minimiseLayoutPanel(panelId) },
-                                    onClose = { host.closeLayoutPanel(panelId) },
-                                    focusRequester = panelFocusRequester,
-                                    onComposeFocusChanged = { hasFocus ->
-                                        if (hasFocus) {
-                                            focusedFloaterIds[panelId] = true
-                                            lastFocusedFloaterId = panelId
-                                            currentOnDesktopFloaterFocusChanged?.invoke(true)
-                                        } else {
-                                            val _ = focusedFloaterIds.remove(panelId)
-                                            if (lastFocusedFloaterId == panelId && panelId in currentVisibleFloaterIds) {
-                                                lastFocusedFloaterId = null
+                                    val resolvedRect = resolveDesktopFloaterRect(
+                                        panelId = panelId,
+                                        panelState = panelState,
+                                        viewport = liveViewport,
+                                        packKey = layoutState.packKey,
+                                        shaded = isShaded,
+                                        headerHeightDp = shadedHeaderHeightDp,
+                                    )
+                                    val isTopFocused = panelId == topVisibleFloaterId
+                                    val titleBarExtraAction: (@Composable () -> Unit)? =
+                                        if (panelId == LpLayoutModel.INVENTORY_PANEL_ID) {
+                                            {
+                                                val extraChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                                                    isActive = isTopFocused,
+                                                    isShaded = isShaded,
+                                                )
+                                                FloaterCaptionButton(
+                                                    chrome = extraChrome,
+                                                    icon = LinkpointIcons.Action.Add,
+                                                    contentDescription = stringResource(R.string.inventory_menu_new_window),
+                                                    enabled = canOpenMoreInventoryWindows,
+                                                    onClick = {
+                                                        host.focusLayoutPanel(panelId)
+                                                        host.openNewInventoryWindow()
+                                                    },
+                                                    modifier = Modifier.testTag("floater_inventory_new_window"),
+                                                )
                                             }
-                                            val stillFocused = currentHasModalOverlay ||
-                                                (showMinimisedTray && minimisedTrayFocused) ||
-                                                focusedFloaterIds.any { (id, focused) -> focused && id in currentVisibleFloaterIds }
-                                            currentOnDesktopFloaterFocusChanged?.invoke(stillFocused)
-                                        }
-                                    },
-                                    titleBarExtraAction = titleBarExtraAction,
-                                ) {
-                                    panelSaveableStateHolder.SaveableStateProvider(panelId) {
-                                        if (panelContentOverride != null) {
-                                            panelContentOverride(panelId)
                                         } else {
-                                            DesktopFloaterPanelContent(
-                                                host = host,
+                                            null
+                                        }
+                                    FloaterWindowFrame(
+                                        panelId = panelId,
+                                        title = desktopFloaterTitle(panelDef),
+                                        rect = resolvedRect,
+                                        viewport = liveViewport,
+                                        stackIndex = panelState.stackIndex,
+                                        isFocused = isTopFocused,
+                                        shaded = isShaded,
+                                        canMinimise = panelDef.canMinimise,
+                                        canClose = panelDef.canClose,
+                                        onFocus = {
+                                            host.focusLayoutPanel(panelId)
+                                            if (LpLayoutModel.isInventoryPanelId(panelId)) {
+                                                host.inventoryPaneCoordinator.markFocused(panelId)
+                                            }
+                                        },
+                                        onRectChange = { updatedRect ->
+                                            host.floatLayoutPanel(panelId, updatedRect, headerHeightDp = shadedHeaderHeightDp)
+                                        },
+                                        onResetRect = { host.resetLayoutPanelFloatRect(panelId) },
+                                        onTransientRectChange = { updatedRect ->
+                                            host.floatLayoutPanel(
                                                 panelId = panelId,
-                                                canOpenNewInventoryWindow = canOpenMoreInventoryWindows,
-                                                hasMultipleInventoryWindows = openInventoryFloaterCount > 1,
+                                                rect = updatedRect,
+                                                persist = false,
+                                                headerHeightDp = shadedHeaderHeightDp,
                                             )
+                                        },
+                                        onRectCommit = { host.commitLayoutState() },
+                                        onToggleShade = { host.toggleLayoutPanelShaded(panelId) },
+                                        onMinimise = { host.minimiseLayoutPanel(panelId) },
+                                        onClose = { host.closeLayoutPanel(panelId) },
+                                        focusRequester = panelFocusRequester,
+                                        onComposeFocusChanged = { hasFocus ->
+                                            if (hasFocus) {
+                                                focusedFloaterIds[panelId] = true
+                                                lastFocusedFloaterId = panelId
+                                                currentOnDesktopFloaterFocusChanged?.invoke(true)
+                                            } else {
+                                                val _ = focusedFloaterIds.remove(panelId)
+                                                if (lastFocusedFloaterId == panelId && panelId in currentVisibleFloaterIds) {
+                                                    lastFocusedFloaterId = null
+                                                }
+                                                val stillFocused = currentHasModalOverlay ||
+                                                    (showMinimisedTray && minimisedTrayFocused) ||
+                                                    focusedFloaterIds.any { (id, focused) -> focused && id in currentVisibleFloaterIds }
+                                                currentOnDesktopFloaterFocusChanged?.invoke(stillFocused)
+                                            }
+                                        },
+                                        titleBarExtraAction = titleBarExtraAction,
+                                    ) {
+                                        panelSaveableStateHolder.SaveableStateProvider(panelId) {
+                                            if (panelContentOverride != null) {
+                                                panelContentOverride(panelId)
+                                            } else {
+                                                DesktopFloaterPanelContent(
+                                                    host = host,
+                                                    panelId = panelId,
+                                                    canOpenNewInventoryWindow = canOpenMoreInventoryWindows,
+                                                    hasMultipleInventoryWindows = openInventoryFloaterCount > 1,
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    val minimisedFloaters = openEntries.filter { (_, panelState) -> panelState.minimised }
-                    if (showMinimisedTray && minimisedFloaters.isNotEmpty()) {
-                        val listSpacing = LocalLinkpointLook.current.listSpacing
-                        LinkpointHorizontalScrollStrip(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
-                                .onFocusChanged { focusState ->
-                                    minimisedTrayFocused = focusState.hasFocus
+                        val minimisedFloaters = openEntries.filter { (_, panelState) -> panelState.minimised }
+                        if (showMinimisedTray && minimisedFloaters.isNotEmpty()) {
+                            val listSpacing = LocalLinkpointLook.current.listSpacing
+                            LinkpointHorizontalScrollStrip(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
+                                    .onFocusChanged { focusState ->
+                                        minimisedTrayFocused = focusState.hasFocus
+                                    }
+                                    .consumeUnconsumedOverlayPointerEvents()
+                                    .testTag("desktop_minimised_tray"),
+                                horizontalArrangement = Arrangement.spacedBy(listSpacing),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                for ((panelDef, _) in minimisedFloaters) {
+                                    val panelTitle = desktopFloaterTitle(panelDef)
+                                    ThemedHudChip(
+                                        label = panelTitle,
+                                        icon = LinkpointIcons.Action.OpenExternal,
+                                        onClick = {
+                                            performUiAudio(UiInteractionSound.DRAWER_OPEN)
+                                            host.unminimiseLayoutPanel(panelDef.id)
+                                        },
+                                        playInteractionSound = false,
+                                        accessibilityLabel = stringResource(R.string.desktop_floater_restore_cd, panelTitle),
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("desktop_restore_${panelDef.id}"),
+                                    )
                                 }
-                                .consumeUnconsumedOverlayPointerEvents()
-                                .testTag("desktop_minimised_tray"),
-                            horizontalArrangement = Arrangement.spacedBy(listSpacing),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            for ((panelDef, _) in minimisedFloaters) {
-                                val panelTitle = desktopFloaterTitle(panelDef)
-                                ThemedHudChip(
-                                    label = panelTitle,
-                                    icon = LinkpointIcons.Action.OpenExternal,
-                                    onClick = {
-                                        performUiAudio(UiInteractionSound.DRAWER_OPEN)
-                                        host.unminimiseLayoutPanel(panelDef.id)
-                                    },
-                                    playInteractionSound = false,
-                                    accessibilityLabel = stringResource(R.string.desktop_floater_restore_cd, panelTitle),
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("desktop_restore_${panelDef.id}"),
-                                )
                             }
                         }
                     }
@@ -576,7 +600,7 @@ internal fun DesktopFloatersHost(
         LaunchedEffect(
             visibleFloaterIds,
             topVisibleFloaterId,
-            layoutState.zen,
+            floatersSuspended,
             hasModalOverlay,
             floaterFocusRequestNonce,
         ) {
@@ -588,7 +612,7 @@ internal fun DesktopFloatersHost(
             for (staleId in staleRequesterIds) {
                 val _ = floaterFocusRequesters.remove(staleId)
             }
-            if (layoutState.zen) {
+            if (floatersSuspended) {
                 minimisedTrayFocused = false
             }
             val previousTopVisibleFloaterId = lastTopVisibleFloaterId
@@ -598,7 +622,7 @@ internal fun DesktopFloatersHost(
             val departedFocusedId = lastFocusedFloaterId?.takeIf { it !in visibleFloaterIds }
             if (departedFocusedId != null) {
                 lastFocusedFloaterId = null
-                if (!layoutState.zen && !hasModalOverlay) {
+                if (!floatersSuspended && !hasModalOverlay) {
                     if (topVisibleFloaterId != null) {
                         host.focusLayoutPanel(topVisibleFloaterId)
                         val _ = runCatching { floaterFocusRequesters[topVisibleFloaterId]?.requestFocus() }
@@ -607,11 +631,11 @@ internal fun DesktopFloatersHost(
                         focusManager.clearFocus(force = true)
                         currentOnReturnFocusToViewport?.invoke()
                     }
-                } else if (layoutState.zen && !hasModalOverlay) {
+                } else if (floatersSuspended && !hasModalOverlay) {
                     focusManager.clearFocus(force = true)
                     currentOnReturnFocusToViewport?.invoke()
                 }
-            } else if (!layoutState.zen && !hasModalOverlay) {
+            } else if (!floatersSuspended && !hasModalOverlay) {
                 if (topVisibleFloaterId != null) {
                     if ((focusRequestedByNonce || topVisibleFloaterId != previousTopVisibleFloaterId) &&
                         focusedFloaterIds[topVisibleFloaterId] != true
@@ -623,6 +647,19 @@ internal fun DesktopFloatersHost(
                     focusManager.clearFocus(force = true)
                     currentOnReturnFocusToViewport?.invoke()
                 }
+            }
+        }
+
+        if (!layoutState.zen && desktopDockedToolOverlay != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .worldHudOverlayInsetPadding(shellOverlayInsets)
+                    .consumeWindowInsets(shellOverlayWindowInsets)
+                    .consumeWindowInsets(WindowInsets.safeDrawing)
+                    .testTag("desktop_docked_tool_overlay"),
+            ) {
+                desktopDockedToolOverlay()
             }
         }
 
