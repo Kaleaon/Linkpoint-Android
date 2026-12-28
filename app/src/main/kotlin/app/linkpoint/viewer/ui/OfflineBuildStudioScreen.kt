@@ -1258,7 +1258,6 @@ internal fun OfflineBuildStudioScreen(
     }
 
     if (showColladaExportDialog) {
-        val exportStreamingTier = AssetStreamingTier.fromDeviceTier(deviceTier)
         OfflineColladaExportDialog(
             allPrims = prims,
             selectedLocalIds = state.selectedLocalIds,
@@ -1270,8 +1269,7 @@ internal fun OfflineBuildStudioScreen(
             baseMaterialProvider = exportBaseMaterialProvider,
             materialOverridesProvider = state.scene::overridesFor,
             localTextureExists = effectiveLocalAssetStore::hasPng,
-            maxMeshInflatedBytes = exportStreamingTier.meshMaxInflatedBytes,
-            maxSculptSourcePixels = exportStreamingTier.sculptMaxSourcePixels,
+            streamingTier = AssetStreamingTier.fromDeviceTier(deviceTier),
             onDismiss = { showColladaExportDialog = false },
             onConfirmExport = { targetPrims, format, policy ->
                 showColladaExportDialog = false
@@ -2970,8 +2968,7 @@ private fun OfflineColladaExportDialog(
     baseMaterialProvider: (UUID) -> GltfMaterial?,
     materialOverridesProvider: (Long) -> Map<Int, MaterialOverride>?,
     localTextureExists: (UUID) -> Boolean,
-    maxMeshInflatedBytes: Int,
-    maxSculptSourcePixels: Long,
+    streamingTier: AssetStreamingTier,
     onDismiss: () -> Unit,
     onConfirmExport: (
         targetPrims: List<SimObject>,
@@ -2992,12 +2989,8 @@ private fun OfflineColladaExportDialog(
             },
         )
     }
-    var exportFormat by rememberSaveable {
-        mutableStateOf(OfflineColladaExportFormat.SINGLE_DAE)
-    }
-    var faceLimitPolicy by rememberSaveable {
-        mutableStateOf(PrimToColladaExporter.FaceLimitPolicy.FAIL)
-    }
+    var exportFormat by rememberSaveable { mutableStateOf(OfflineColladaExportFormat.SINGLE_DAE) }
+    var faceLimitPolicy by rememberSaveable { mutableStateOf(PrimToColladaExporter.FaceLimitPolicy.FAIL) }
 
     val targetPrims = remember(allPrims, selectedLocalIds, exportScope) {
         OfflineColladaExportHelper.resolveExportPrims(
@@ -3008,7 +3001,7 @@ private fun OfflineColladaExportDialog(
     }
     var isInspectingFaces by remember(targetPrims, exportFormat) { mutableStateOf(targetPrims.isNotEmpty()) }
     var faceLimitWarnings by remember(targetPrims, exportFormat) { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(targetPrims, exportFormat, maxMeshInflatedBytes, maxSculptSourcePixels) {
+    LaunchedEffect(targetPrims, exportFormat, streamingTier) {
         if (targetPrims.isEmpty()) {
             faceLimitWarnings = emptyList()
             isInspectingFaces = false
@@ -3028,8 +3021,8 @@ private fun OfflineColladaExportDialog(
                     materialOverridesProvider = materialOverridesProvider,
                     format = exportFormat,
                     localTextureExists = localTextureExists,
-                    maxMeshInflatedBytes = maxMeshInflatedBytes,
-                    maxSculptSourcePixels = maxSculptSourcePixels,
+                    maxMeshInflatedBytes = streamingTier.meshMaxInflatedBytes,
+                    maxSculptSourcePixels = streamingTier.sculptMaxSourcePixels,
                 )
             }
         } finally {
