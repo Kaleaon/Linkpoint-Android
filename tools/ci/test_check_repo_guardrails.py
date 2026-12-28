@@ -24,6 +24,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_DIRS = (
     ".githooks",
     ".github",
+    "core/src/liveTest",
     "gradle/wrapper",
     "tools/ci",
 )
@@ -33,7 +34,6 @@ SNAPSHOT_DIRS = (
     "app/src/main/kotlin",
     "app/src/main/res",
     "app/src/test/kotlin",
-    "core/src/liveTest",
     "wear/src/main/res",
     "world/src/main/kotlin",
 )
