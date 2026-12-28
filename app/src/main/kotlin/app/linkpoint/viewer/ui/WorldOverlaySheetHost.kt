@@ -1667,7 +1667,11 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                             reducedMotion = worldReducedMotion,
                         ),
                     )
-                } else if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET) {
+                } else if (
+                    !showSnapshotPreview &&
+                    activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET &&
+                    (activeTool != ActiveWorldTool.VOICE_MIXER || (!isSplitCockpitDocked && !isDesktopFloatersActive))
+                ) {
                     val toolSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                     val isToolsMenu = activeTool == ActiveWorldTool.TOOLS_MENU
                     val modalToolPaneTitle = when (activeTool) {
@@ -1857,7 +1861,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     ),
                             ) {
                                 when (activeTool) {
-                                    ActiveWorldTool.VOICE_MIXER -> if (!isSplitCockpitDocked) {
+                                    ActiveWorldTool.VOICE_MIXER -> if (!isSplitCockpitDocked && !isDesktopFloatersActive) {
                                         VoiceControlsSheet(
                                             host = host,
                                             onClose = { activeTool = ActiveWorldTool.NONE },
