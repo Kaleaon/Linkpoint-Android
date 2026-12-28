@@ -167,11 +167,17 @@ internal suspend fun ViewerSession.restoreTryOnWearableSlotOrderResultImpl(
             val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return@withOutfitMutationLock OutfitActionResult.NotConnected
         }
-        if (rlva.enabled && (!rlva.canModifyOutfit() || !rlva.canAddOutfit(slot.rlvaName) || !rlva.canRemoveOutfit(slot.rlvaName))) {
-            return@withOutfitMutationLock OutfitActionResult.BlockedByRlva("Reordering ${slot.label} is restricted by RLVa")
-        }
         val currentWearables = wornWearables.value
         val curLayers = currentWearables[slot].orEmpty()
+        val rlvaDecision = attachmentRlvaGate.canModifyWearable(slot, curLayers.map { it.itemId })
+        if (rlvaDecision is AttachmentRlvaGate.Decision.Blocked) {
+            val detail = if (rlvaDecision.typedReason == SessionNoticeReason.RlvaOutfitRestricted) {
+                "Reordering ${slot.label} is restricted by RLVa"
+            } else {
+                rlvaDecision.reason
+            }
+            return@withOutfitMutationLock OutfitActionResult.BlockedByRlva(detail)
+        }
         val baseLayers = snapshot.wearablesBySlot[slot].orEmpty()
         if (curLayers.isEmpty() || baseLayers.isEmpty()) {
             return@withOutfitMutationLock OutfitActionResult.Success(itemCount = 0)
