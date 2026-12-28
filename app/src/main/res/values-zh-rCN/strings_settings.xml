@@ -2180,6 +2180,7 @@
     <string name="settings_nav_layout_show_cd">显示%1$s</string>
     <string name="settings_nav_layout_status_compact_bar">紧凑栏与侧边栏</string>
     <string name="settings_nav_layout_status_hidden">已隐藏</string>
+    <string name="settings_nav_layout_status_more_hub">“更多”中心</string>
     <string name="settings_nav_layout_status_pivot_bar">枢轴栏与侧边栏</string>
     <string name="settings_nav_layout_status_pivot_overflow">更多与宽侧边栏</string>
     <string name="settings_nav_layout_status_protected">必需 · 始终可访问</string>

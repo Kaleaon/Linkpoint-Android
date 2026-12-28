@@ -2296,6 +2296,7 @@
     <string name="settings_nav_layout_show_cd">Mostrar %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compacta y riel</string>
     <string name="settings_nav_layout_status_hidden">Oculto</string>
+    <string name="settings_nav_layout_status_more_hub">Centro de Más</string>
     <string name="settings_nav_layout_status_pivot_bar">Barra de pivote y riel</string>
     <string name="settings_nav_layout_status_pivot_overflow">Más y riel ancho</string>
     <string name="settings_nav_layout_status_protected">Obligatorio · siempre accesible</string>

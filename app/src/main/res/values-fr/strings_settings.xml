@@ -2296,6 +2296,7 @@
     <string name="settings_nav_layout_show_cd">Afficher %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Barre compacte et rail</string>
     <string name="settings_nav_layout_status_hidden">Masqué</string>
+    <string name="settings_nav_layout_status_more_hub">Menu Plus</string>
     <string name="settings_nav_layout_status_pivot_bar">Barre pivot et rail</string>
     <string name="settings_nav_layout_status_pivot_overflow">Plus et rail large</string>
     <string name="settings_nav_layout_status_protected">Requis · toujours accessible</string>

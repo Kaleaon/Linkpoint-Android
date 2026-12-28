@@ -2266,6 +2266,7 @@
     <string name="settings_nav_layout_show_cd">Show %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Compact bar &amp; rail</string>
     <string name="settings_nav_layout_status_hidden">Hidden</string>
+    <string name="settings_nav_layout_status_more_hub">More hub</string>
     <string name="settings_nav_layout_status_pivot_bar">Pivot bar &amp; rail</string>
     <string name="settings_nav_layout_status_pivot_overflow">More &amp; wide rail</string>
     <string name="settings_nav_layout_status_protected">Required · always reachable</string>

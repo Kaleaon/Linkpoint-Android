@@ -296,16 +296,18 @@ fun NavigationLayoutSettings.toProjection(
     } else {
         normalized
     }
-    val wide = if (effective.isDefault) {
-        NavDestination.PRIMARY_ITEMS
-    } else {
-        enforceRequiredDestinations(
-            candidates = effective.visibleDestinationOrder()
-                .mapNotNull(NavDestination::fromRouteName)
-                .filter { it in NavDestination.ALL_ITEMS },
-            required = NavDestination.PINNED_RECOVERY_DESTINATIONS,
-        )
-    }
+    val allVisible = enforceRequiredDestinations(
+        candidates = effective.visibleDestinationOrder()
+            .mapNotNull(NavDestination::fromRouteName)
+            .filter { it in NavDestination.ALL_ITEMS },
+        required = NavDestination.PINNED_RECOVERY_DESTINATIONS,
+    )
+    val wide = enforceRequiredDestinations(
+        candidates = effective.wideDestinationOrder()
+            .mapNotNull(NavDestination::fromRouteName)
+            .filter { it in NavDestination.ALL_ITEMS },
+        required = NavDestination.PINNED_RECOVERY_DESTINATIONS,
+    )
     val compact = enforceRequiredDestinations(
         candidates = effective.compactDestinationOrder()
             .mapNotNull(NavDestination::fromRouteName)
@@ -316,7 +318,7 @@ fun NavigationLayoutSettings.toProjection(
         NavDestination.COMPACT_PIVOT_ITEMS
     } else {
         buildPivotItems(
-            wide = wide,
+            visible = allVisible,
             maxSlots = effective.compactPrimarySlots,
         )
     }
@@ -324,15 +326,15 @@ fun NavigationLayoutSettings.toProjection(
         compactItems = compact,
         wideItems = wide,
         pivotItems = pivot,
-        overflowItems = wide.filterNot { it in pivot },
+        overflowItems = allVisible.filterNot { it in pivot },
     )
 }
 
 private fun buildPivotItems(
-    wide: List<NavDestination>,
+    visible: List<NavDestination>,
     maxSlots: Int,
 ): List<NavDestination> {
-    val eligible = wide.filter { it != NavDestination.MORE }.distinct()
+    val eligible = visible.filter { it != NavDestination.MORE }.distinct()
     val slotCap = maxSlots.coerceAtLeast(1)
     val selected = eligible.take(slotCap).toMutableList()
     if (NavDestination.WORLD !in selected) {

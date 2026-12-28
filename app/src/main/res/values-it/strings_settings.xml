@@ -2296,6 +2296,7 @@
     <string name="settings_nav_layout_show_cd">Mostra %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compatta e binario</string>
     <string name="settings_nav_layout_status_hidden">Nascosto</string>
+    <string name="settings_nav_layout_status_more_hub">Menu Altro</string>
     <string name="settings_nav_layout_status_pivot_bar">Barra pivot e binario</string>
     <string name="settings_nav_layout_status_pivot_overflow">Altro e binario ampio</string>
     <string name="settings_nav_layout_status_protected">Obbligatorio · sempre raggiungibile</string>
