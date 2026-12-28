@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -38,6 +39,8 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportMessages
 import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.voice.VoiceController
+import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -1407,6 +1410,157 @@ class DesktopFloatersRealPanelsComposeRobolectricTest {
             hasText(assetsCardTitle, ignoreCase = true) and hasAnyAncestor(hasTestTag("floater_body_offline_grid")),
             useUnmergedTree = true,
         ).assertIsDisplayed()
+    }
+
+    @Test
+    fun soundScreenInsideSettingsFloaterPreservesVoicePanelChromeHeader() {
+        val viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    DesktopFloatersHost(
+                        host = host,
+                        mountWorldViewport = true,
+                        toggleZen = {},
+                        worldViewport = { _, _, _, _ ->
+                            Box(Modifier.fillMaxSize().testTag("settings_sound_world_viewport"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val panelState = requireNotNull(host.layoutState.value.panels["settings"])
+        val resolved = resolveDesktopFloaterRect(
+            panelId = "settings",
+            panelState = panelState.copy(floatRectDp = null),
+            viewport = viewport,
+            packKey = "polished",
+        )
+        composeRule.runOnIdle {
+            host.floatLayoutPanel("settings", resolved)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("floater_body_settings", useUnmergedTree = true).assertIsDisplayed()
+        if (composeRule.onAllNodesWithTag("settings_audio_voice_open_mixer_button", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) {
+            val _ = composeRule.onNodeWithTag("settings_prefs_section", useUnmergedTree = true)
+                .performScrollToNode(hasTestTag("settings_panel_toggle_$SETTINGS_AUDIO_VOICE_PANEL_KEY"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("settings_panel_toggle_$SETTINGS_AUDIO_VOICE_PANEL_KEY", useUnmergedTree = true)
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+        }
+        val _ = composeRule.onNodeWithTag("settings_prefs_section", useUnmergedTree = true)
+            .performScrollToNode(hasTestTag("settings_audio_voice_open_mixer_button"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_open_mixer_button", useUnmergedTree = true)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_settings_subscreen_sound", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNode(
+            hasTestTag("voice_controls_sheet") and hasAnyAncestor(hasTestTag("floater_body_settings")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        val _ = composeRule.onNode(
+            hasTestTag("tool_panel_chrome_header") and hasAnyAncestor(hasTestTag("voice_controls_sheet")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        val embeddedStatusRows = composeRule.onAllNodes(
+            hasTestTag("tool_panel_embedded_status_row") and hasAnyAncestor(hasTestTag("floater_body_settings")),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes()
+        assertTrue(
+            "Expected SoundScreen inside settings floater not to render tool_panel_embedded_status_row",
+            embeddedStatusRows.isEmpty(),
+        )
+    }
+
+    @Test
+    fun chatVoiceControlsSheetInsideChatFloaterPreservesHeaderAndCloseAction() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
+        val voiceStateField = VoiceController::class.java.getDeclaredField("_state").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val voiceStateFlow = voiceStateField.get(host.session.voice) as MutableStateFlow<VoiceSessionState>
+        val previousVoiceState = voiceStateFlow.value
+        voiceStateFlow.value = VoiceSessionState.CONNECTED
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("ink"),
+                        layout = LayoutPacks.byKey("polished"),
+                    ) {
+                        DesktopFloatersHost(
+                            host = host,
+                            mountWorldViewport = true,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("chat_voice_sheet_world_viewport"))
+                            },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val panelState = requireNotNull(host.layoutState.value.panels["chat"])
+            val resolved = resolveDesktopFloaterRect(
+                panelId = "chat",
+                panelState = panelState.copy(floatRectDp = null),
+                viewport = viewport,
+                packKey = "polished",
+            )
+            composeRule.runOnIdle {
+                host.floatLayoutPanel("chat", resolved)
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("floater_body_chat", useUnmergedTree = true).assertIsDisplayed()
+            val _ = composeRule.onNode(
+                hasTestTag("chat_voice_channel_button") and hasAnyAncestor(hasTestTag("floater_body_chat")),
+                useUnmergedTree = true,
+            ).assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("chat_voice_controls_sheet", useUnmergedTree = true).assertIsDisplayed()
+            val _ = composeRule.onNode(
+                hasTestTag("tool_panel_chrome_header") and hasAnyAncestor(hasTestTag("chat_voice_controls_sheet")),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+            val embeddedStatusRows = composeRule.onAllNodes(
+                hasTestTag("tool_panel_embedded_status_row") and hasAnyAncestor(hasTestTag("chat_voice_controls_sheet")),
+                useUnmergedTree = true,
+            ).fetchSemanticsNodes()
+            assertTrue(
+                "Expected chat_voice_controls_sheet not to render tool_panel_embedded_status_row",
+                embeddedStatusRows.isEmpty(),
+            )
+
+            val closeContentDescription = app.getString(
+                R.string.shell_chrome_close_named_cd,
+                app.getString(R.string.social_voice_title),
+            )
+            val _ = composeRule.onNode(
+                hasContentDescription(closeContentDescription) and hasAnyAncestor(hasTestTag("chat_voice_controls_sheet")),
+                useUnmergedTree = true,
+            ).assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("chat_voice_controls_sheet", useUnmergedTree = true).assertDoesNotExist()
+        } finally {
+            voiceStateFlow.value = previousVoiceState
+        }
     }
 
     private companion object {
