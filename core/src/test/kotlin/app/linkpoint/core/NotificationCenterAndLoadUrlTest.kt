@@ -5,6 +5,10 @@ import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.InMemoryNotificationStore
 import app.linkpoint.core.model.LoadUrlValidationResult
 import app.linkpoint.core.model.LoadUrlValidator
+import app.linkpoint.core.model.MeanCollisionEntry
+import app.linkpoint.core.model.MeanCollisionType
+import app.linkpoint.core.model.MuteEntry
+import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationCodec
 import app.linkpoint.core.model.NotificationKind
@@ -27,11 +31,14 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1757,6 +1764,187 @@ class NotificationCenterAndLoadUrlTest {
                 s.logout()
                 sc.cancel()
             }
+        }
+    }
+
+    @Test
+    fun onAlertMessageEnforcesUuidNameChildPrimMutesAndLindenExemption() = runBlocking {
+        val sc = scope()
+        val liveEmitted = java.util.concurrent.CopyOnWriteArrayList<NotificationRecord>()
+        val s = ViewerSession(
+            http = noHttp,
+            scope = sc,
+            clock = { 10_000L },
+        )
+        val liveJob = launch(start = CoroutineStart.UNDISPATCHED) {
+            s.liveNotifications.collect { val _ = liveEmitted.add(it) }
+        }
+        try {
+            val mutedResidentId = UUID.randomUUID()
+            val rootPrimId = UUID.randomUUID()
+            val childPrimId = UUID.randomUUID()
+            val lindenResidentId = UUID.randomUUID()
+            val lindenNamedObjectId = UUID.randomUUID()
+
+            s.scene.putForTest(
+                SimObject(localId = 100L, fullId = rootPrimId, parentId = 0L, pcode = PCode.PRIM),
+            )
+            s.scene.putForTest(
+                SimObject(localId = 101L, fullId = childPrimId, parentId = 100L, pcode = PCode.PRIM),
+            )
+
+            s.applyMuteEntries(
+                listOf(
+                    MuteEntry(type = MuteType.AGENT, id = mutedResidentId, name = "Griefer Resident"),
+                    MuteEntry(type = MuteType.BY_NAME, id = Messages.NULL_UUID, name = "Spammy Bot"),
+                    MuteEntry(type = MuteType.OBJECT, id = rootPrimId, name = "Muted Root Object"),
+                    MuteEntry(type = MuteType.AGENT, id = lindenResidentId, name = "Governor Linden"),
+                    MuteEntry(type = MuteType.OBJECT, id = lindenNamedObjectId, name = "Governor Linden Cannon"),
+                ),
+                persistToCache = false,
+            )
+
+            // 1. UUID-muted resident alert is suppressed.
+            s.onAlertMessage(
+                message = "Muted UUID alert",
+                modal = true,
+                senderName = "Griefer Resident",
+                senderId = mutedResidentId,
+            )
+            // 2. BY_NAME-muted sender alert is suppressed.
+            s.onAlertMessage(
+                message = "Muted BY_NAME alert",
+                modal = false,
+                senderName = "Spammy Bot",
+                senderId = null,
+            )
+            // 3. Child prim alert whose linkset root is muted is suppressed.
+            s.onAlertMessage(
+                message = "Muted child prim alert",
+                modal = false,
+                senderName = "Child Prim",
+                senderId = childPrimId,
+                senderIsObject = true,
+            )
+            // 4. Muted object with a Linden-like name is suppressed (not exempt).
+            s.onAlertMessage(
+                message = "Muted Linden-named object alert",
+                modal = false,
+                senderName = "Governor Linden Cannon",
+                senderId = lindenNamedObjectId,
+                senderIsObject = true,
+            )
+
+            assertTrue("Muted alerts must not create notifications", s.notifications.value.isEmpty())
+            assertTrue("Muted alerts must not emit live notifications", liveEmitted.isEmpty())
+            assertTrue("Muted alerts must not append system chat", s.chat.value.isEmpty())
+
+            // 5. Non-object Linden resident is exempted even when present in mute list.
+            s.onAlertMessage(
+                message = "Official Linden notice",
+                modal = true,
+                senderName = "Governor Linden",
+                senderId = lindenResidentId,
+                senderIsObject = false,
+            )
+            // 6. System alert without sender identity continues to display normally.
+            s.onAlertMessage(
+                message = "Region will restart in 5 minutes.",
+                modal = false,
+                extraParams = listOf("Time" to "300"),
+            )
+
+            yield()
+            assertEquals(2, s.notifications.value.size)
+            assertEquals(
+                setOf("Official Linden notice", "Region will restart in 5 minutes."),
+                s.notifications.value.map { it.body }.toSet(),
+            )
+            assertEquals(2, liveEmitted.size)
+        } finally {
+            liveJob.cancel()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun onMeanCollisionAlertEnforcesMuteChecksLindenExemptionAndPreservesCooldown() = runBlocking {
+        val sc = scope()
+        val now = 20_000L
+        val s = ViewerSession(
+            http = noHttp,
+            scope = sc,
+            clock = { now },
+        )
+        try {
+            val mutedAgentId = UUID.randomUUID()
+            val byNameAgentId = UUID.randomUUID()
+            val rootPrimId = UUID.randomUUID()
+            val childPrimId = UUID.randomUUID()
+            val lindenId = UUID.randomUUID()
+            val lindenObjId = UUID.randomUUID()
+            val normalAgentId = UUID.randomUUID()
+
+            s.names[mutedAgentId] = "Bumper Resident"
+            s.names[byNameAgentId] = "Named Bumper"
+            s.names[lindenId] = "Governor Linden"
+            s.names[lindenObjId] = "Governor Linden Cannon"
+            s.names[normalAgentId] = "Friendly Resident"
+
+            s.scene.putForTest(
+                SimObject(localId = 200L, fullId = rootPrimId, parentId = 0L, pcode = PCode.PRIM),
+            )
+            s.scene.putForTest(
+                SimObject(localId = 201L, fullId = childPrimId, parentId = 200L, pcode = PCode.PRIM),
+            )
+            s.scene.putForTest(
+                SimObject(localId = 202L, fullId = lindenObjId, parentId = 0L, pcode = PCode.PRIM),
+            )
+
+            s.applyMuteEntries(
+                listOf(
+                    MuteEntry(type = MuteType.AGENT, id = mutedAgentId, name = "Bumper Resident"),
+                    MuteEntry(type = MuteType.BY_NAME, id = Messages.NULL_UUID, name = "Named Bumper"),
+                    MuteEntry(type = MuteType.OBJECT, id = rootPrimId, name = "Muted Pusher"),
+                    MuteEntry(type = MuteType.AGENT, id = lindenId, name = "Governor Linden"),
+                    MuteEntry(type = MuteType.OBJECT, id = lindenObjId, name = "Governor Linden Cannon"),
+                ),
+                persistToCache = false,
+            )
+
+            s.onMeanCollisionAlert(
+                listOf(
+                    MeanCollisionEntry(mutedAgentId, 1L, 12.5f, MeanCollisionType.BUMP, 1),
+                    MeanCollisionEntry(byNameAgentId, 2L, 8.0f, MeanCollisionType.PUSH_OBJECT, 2),
+                    MeanCollisionEntry(childPrimId, 3L, 15.0f, MeanCollisionType.PHYSICAL_OBJECT, 5),
+                    MeanCollisionEntry(lindenObjId, 4L, 9.0f, MeanCollisionType.SCRIPTED_OBJECT, 4),
+                ),
+            )
+            assertEquals("Collision history still records events", 4, s.meanCollisions.value.size)
+            assertTrue("Muted collisions must not create alert notifications", s.notifications.value.isEmpty())
+
+            // Unmuting the agent immediately allows the next collision at the same timestamp (cooldown was not poisoned).
+            s.applyMuteEntries(
+                listOf(
+                    MuteEntry(type = MuteType.AGENT, id = lindenId, name = "Governor Linden"),
+                ),
+                persistToCache = false,
+            )
+            s.onMeanCollisionAlert(
+                listOf(
+                    MeanCollisionEntry(mutedAgentId, 5L, 10.0f, MeanCollisionType.BUMP, 1),
+                    MeanCollisionEntry(lindenId, 6L, 4.0f, MeanCollisionType.BUMP, 1),
+                    MeanCollisionEntry(normalAgentId, 7L, 6.0f, MeanCollisionType.BUMP, 1),
+                ),
+            )
+
+            val bodies = s.notifications.value.map { it.body }
+            assertEquals(3, bodies.size)
+            assertTrue(bodies.any { it.contains("Bumper Resident") })
+            assertTrue(bodies.any { it.contains("Governor Linden") })
+            assertTrue(bodies.any { it.contains("Friendly Resident") })
+        } finally {
+            sc.cancel()
         }
     }
 }

@@ -293,7 +293,7 @@ class PrivacyShieldTest {
         )
         routerScope.advanceUntilIdle()
         assertTrue(UiSoundEffect.IM_RECEIVED in playedEffects)
-        assertTrue(UiSoundEffect.PAYMENT in playedEffects)
+        assertTrue(UiSoundEffect.MONEY_INCREASE in playedEffects)
     }
 
     @Test
@@ -359,12 +359,14 @@ class PrivacyShieldTest {
 
     @Test
     fun shouldSuppressAlertSoundCoversPaymentImKeywordAlertAndGroupNotice() {
-        assertTrue(PrivacyShieldPolicy.shouldSuppressAlertSound(UiSoundEffect.PAYMENT, privacyShieldActive = true))
+        assertTrue(PrivacyShieldPolicy.shouldSuppressAlertSound(UiSoundEffect.MONEY_INCREASE, privacyShieldActive = true))
+        assertTrue(PrivacyShieldPolicy.shouldSuppressAlertSound(UiSoundEffect.MONEY_DECREASE, privacyShieldActive = true))
         assertTrue(PrivacyShieldPolicy.shouldSuppressAlertSound(UiSoundEffect.IM_RECEIVED, privacyShieldActive = true))
         assertTrue(PrivacyShieldPolicy.shouldSuppressAlertSound(UiSoundEffect.KEYWORD_ALERT, privacyShieldActive = true))
         assertTrue(PrivacyShieldPolicy.shouldSuppressAlertSound(UiSoundEffect.GROUP_NOTICE, privacyShieldActive = true))
 
-        assertFalse(PrivacyShieldPolicy.shouldSuppressAlertSound(UiSoundEffect.PAYMENT, privacyShieldActive = false))
+        assertFalse(PrivacyShieldPolicy.shouldSuppressAlertSound(UiSoundEffect.MONEY_INCREASE, privacyShieldActive = false))
+        assertFalse(PrivacyShieldPolicy.shouldSuppressAlertSound(UiSoundEffect.MONEY_DECREASE, privacyShieldActive = false))
         assertFalse(PrivacyShieldPolicy.shouldSuppressAlertSound(UiSoundEffect.IM_RECEIVED, privacyShieldActive = false))
         assertFalse(PrivacyShieldPolicy.shouldSuppressAlertSound(UiSoundEffect.KEYWORD_ALERT, privacyShieldActive = false))
         assertFalse(PrivacyShieldPolicy.shouldSuppressAlertSound(UiSoundEffect.GROUP_NOTICE, privacyShieldActive = false))

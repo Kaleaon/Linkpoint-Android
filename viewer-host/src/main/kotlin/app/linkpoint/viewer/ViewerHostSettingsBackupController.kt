@@ -84,6 +84,7 @@ import app.linkpoint.viewer.data.gpuSkinningEnabled
 import app.linkpoint.viewer.data.handheldGyroEnabled
 import app.linkpoint.viewer.data.hapticFeedbackEnabled
 import app.linkpoint.viewer.data.highlightFriendsNameplates
+import app.linkpoint.viewer.data.hudToolbarLayoutSettings
 import app.linkpoint.viewer.data.importSettingsBackup
 import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
 import app.linkpoint.viewer.data.incomingVoiceCallRingtoneUri
@@ -368,6 +369,7 @@ class ViewerHostSettingsBackupController(
         host.hudOverlayLayoutSettings.value = reloadedHudLayout
         host.navigationLayoutSettings.value = prefs.navigationLayoutSettings
         host.quickPrefsLayoutSettings.value = prefs.quickPrefsLayoutSettings
+        host.hudToolbarLayoutSettings.value = prefs.hudToolbarLayoutSettings
         val _ = host.multiHudState.setGlobalLayout(
             globalScale = reloadedHudLayout.globalScale,
             paddingH = reloadedHudLayout.horizontalPadding,

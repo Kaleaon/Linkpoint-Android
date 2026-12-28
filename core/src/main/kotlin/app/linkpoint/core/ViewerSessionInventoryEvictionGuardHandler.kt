@@ -167,6 +167,7 @@ internal fun ViewerSession.updateInventoryState(
     if (changed) {
         publishDerivedLandmarks()
         publishDerivedOutfitsSnapshot()
+        publishDerivedFavoriteWearables()
     }
 }
 
