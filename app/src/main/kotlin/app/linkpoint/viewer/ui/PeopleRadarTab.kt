@@ -171,7 +171,8 @@ internal fun RadarScreenContent(
     val splitSelection = LocalNonWorldSplitSelection.current
     val uiState = remember(splitSelection) { RadarUiState(splitSelection) }
     with(uiState) {
-        val rawNearby by host.session.nearby.collectAsStateWithLifecycle()
+        val rawNearby by host.visibleNearby.collectAsStateWithLifecycle()
+        val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
         val friends by host.session.friends.collectAsStateWithLifecycle()
         val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
         val avatarMarkColors by host.avatarMarkColors.collectAsStateWithLifecycle()
@@ -187,11 +188,9 @@ internal fun RadarScreenContent(
         val hideLocation = remember(rlvaEnabled, rlvaRestrictions) {
             rlvaEnabled && !host.session.rlva.canShowLocation()
         }
-        val hideNearby = remember(rlvaEnabled, rlvaRestrictions) {
-            rlvaEnabled && !host.session.rlva.canShowNearby()
-        }
-        val nearby = remember(rawNearby, hideNearby) {
-            if (hideNearby) emptyList() else nearbyWithIdentity(rawNearby)
+        val hideNearby = !canShowNearby
+        val nearby = remember(rawNearby) {
+            nearbyWithIdentity(rawNearby)
         }
         val objectTick = rememberRadarObjectSceneTick(
             isObjectMode = isObjectMode,

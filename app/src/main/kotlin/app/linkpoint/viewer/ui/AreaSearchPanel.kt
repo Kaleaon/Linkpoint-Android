@@ -486,6 +486,7 @@ fun AreaSearchPanel(
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
     val canShowNames = remember(privacyShield.isActive, rlvaEnabled, rlvaRestrictions) {
         !privacyShield.isActive && (!rlvaEnabled || session.rlva.canShowNames())
     }
@@ -649,10 +650,12 @@ fun AreaSearchPanel(
     val customMinDistanceMeters = parseOptionalDistanceMeters(filterDraft.minDistanceText)
     val customMaxDistanceMeters = parseOptionalDistanceMeters(filterDraft.maxDistanceText)
 
+    val effectiveIncludeAvatars = includeAvatars && canShowNearby
+
     val activeQuery = remember(
         debouncedQueryText,
         includeObjects,
-        includeAvatars,
+        effectiveIncludeAvatars,
         onlyScripted,
         onlyHoverText,
         onlyLights,
@@ -667,7 +670,7 @@ fun AreaSearchPanel(
         AreaSearchQuery(
             text = debouncedQueryText,
             includeObjects = includeObjects,
-            includeAvatars = includeAvatars,
+            includeAvatars = effectiveIncludeAvatars,
             onlyScripted = onlyScripted,
             onlyWithHoverText = canShowWorldHoverText && onlyHoverText,
             onlyLights = onlyLights,
@@ -1471,9 +1474,10 @@ fun AreaSearchPanel(
             onlyLights = onlyLights,
             freezeOrder = freezeOrder,
             selectedRange = selectedRange,
+            canShowNearby = canShowNearby,
             canShowHoverText = canShowWorldHoverText,
             onToggleIncludeObjects = { includeObjects = !includeObjects },
-            onToggleIncludeAvatars = { includeAvatars = !includeAvatars },
+            onToggleIncludeAvatars = { if (canShowNearby) includeAvatars = !includeAvatars },
             onToggleOnlyHoverText = { onlyHoverText = !onlyHoverText },
             onToggleOnlyLights = { onlyLights = !onlyLights },
             onToggleFreezeOrder = { freezeOrder = !freezeOrder },

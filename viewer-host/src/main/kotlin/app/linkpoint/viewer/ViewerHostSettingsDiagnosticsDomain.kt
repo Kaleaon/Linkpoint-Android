@@ -294,6 +294,9 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun clearAvatarMarkColor(avatarId: UUID)
     fun clearAllAvatarMarkColors()
     fun reloadRecentPeople()
+    fun ensureRecentPeopleHydrated()
+    fun onRecentPeoplePanelOpened()
+    fun onRecentPeoplePanelClosed()
     fun clearRecentPeople()
     fun startPerformanceSet()
     fun togglePerformanceSetActive()
@@ -1414,6 +1417,18 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
 
     override fun reloadRecentPeople() = with(host) {
         reloadRecentPeopleImpl()
+    }
+
+    override fun ensureRecentPeopleHydrated() = with(host) {
+        ensureRecentPeopleHydratedImpl()
+    }
+
+    override fun onRecentPeoplePanelOpened() = with(host) {
+        onRecentPeoplePanelOpenedImpl()
+    }
+
+    override fun onRecentPeoplePanelClosed() = with(host) {
+        onRecentPeoplePanelClosedImpl()
     }
 
     /** Clears all recently encountered residents from both session state and per-account storage. */
