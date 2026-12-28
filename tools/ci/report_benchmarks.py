@@ -27,6 +27,12 @@ _CI_DIR = os.path.dirname(os.path.abspath(__file__))
 if _CI_DIR not in sys.path:
     sys.path.insert(0, _CI_DIR)
 from kotlin_lexing_helpers import strip_kotlin_comments as _strip_kotlin_comments
+from perfetto_trace_catalog import (
+    ALL_VIEWPORT_RENDERER_TRACE_METRICS,
+    CORE_VIEWPORT_RENDERER_TRACE_METRICS,
+    REQUIRED_VIEWPORT_RENDERER_TRACE_METRICS,
+    SUBSYSTEM_VIEWPORT_RENDERER_TRACE_METRICS,
+)
 from strict_json import (
     HEX_COMMIT_SHA_RE as _HEX_SHA_RE,
     RUN_ID_RE as _RUN_ID_RE,
@@ -612,43 +618,14 @@ MACROBENCHMARK_TIMING_METRICS = (
     "timeToInitialDisplayMs",
     "timeToFullDisplayMs",
 )
-MACROBENCHMARK_SAMPLED_METRICS = (
-    "frameDurationCpuMs",
-    "frameOverrunMs",
-    "rendererFrameDurationMs",
-    "rendererRenderDurationMs",
-    "rendererGpuSubmitSwapDurationMs",
-    "rendererSceneSyncDurationMs",
-    "rendererAvatarSkinDurationMs",
-    "rendererGpuTextureUploadDurationMs",
-    "rendererTextureDecodeDurationMs",
-    "rendererMeshDecodeDurationMs",
-)
-REQUIRED_VIEWPORT_RENDERER_TRACE_METRICS = (
-    "rendererFrameDurationMs",
-    "rendererGpuSubmitSwapDurationMs",
-)
-# Top-level renderer frame sections required for every viewport workload.
-CORE_VIEWPORT_RENDERER_TRACE_METRICS = (
-    "rendererFrameDurationMs",
-    "rendererRenderDurationMs",
-    "rendererGpuSubmitSwapDurationMs",
-)
-# Subsystem sections that are optional per workload when a workload does not
-# trigger that subsystem (for example, zero-mesh workloads emit no MeshDecode).
-SUBSYSTEM_VIEWPORT_RENDERER_TRACE_METRICS = (
-    "rendererSceneSyncDurationMs",
-    "rendererAvatarSkinDurationMs",
-    "rendererGpuTextureUploadDurationMs",
-    "rendererTextureDecodeDurationMs",
-    "rendererMeshDecodeDurationMs",
-)
+# Derived from tools/ci/perfetto_trace_catalog.json via perfetto_trace_catalog.py.
 # Candidate-only validation until measured emulator/physical runs supply all trace metrics.
 # Never derive committed measurements from CPU timing percentiles. Enable --fail-on-new
 # on the comparison workflows only after provenance-verified candidate baselines land.
-ALL_VIEWPORT_RENDERER_TRACE_METRICS = (
-    *CORE_VIEWPORT_RENDERER_TRACE_METRICS,
-    *SUBSYSTEM_VIEWPORT_RENDERER_TRACE_METRICS,
+MACROBENCHMARK_SAMPLED_METRICS = (
+    "frameDurationCpuMs",
+    "frameOverrunMs",
+    *ALL_VIEWPORT_RENDERER_TRACE_METRICS,
 )
 MACROBENCHMARK_PERCENTILES = ("P50", "P95", "P99")
 

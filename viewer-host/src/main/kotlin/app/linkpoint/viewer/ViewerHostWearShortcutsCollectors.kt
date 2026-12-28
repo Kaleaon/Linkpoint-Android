@@ -270,7 +270,17 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                 )
             }
             if (accounts.isNotEmpty() || landmarks.isNotEmpty()) {
-                scheduleAppSearchLandmarksSync()
+                val persistenceScope = connectedPersistenceScope()
+                if (persistenceScope != null && isPersistenceScopeActive(persistenceScope)) {
+                    scheduleAppSearchLandmarksSync(
+                        accountScope = persistenceScope.accountKey,
+                        gridKey = persistenceScope.gridKey,
+                        residentName = persistenceScope.residentName,
+                        persistenceScope = persistenceScope,
+                    )
+                } else {
+                    scheduleAppSearchLandmarksSync(persistenceScope = null)
+                }
             }
         }
     }
