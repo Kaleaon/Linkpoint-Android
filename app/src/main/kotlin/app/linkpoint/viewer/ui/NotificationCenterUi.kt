@@ -115,6 +115,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.cappedFractionalWidth
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -1022,8 +1023,7 @@ fun NotificationCenterDrawer(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
-                .widthIn(max = 420.dp)
-                .fillMaxWidth(0.88f),
+                .cappedFractionalWidth(fraction = 0.88f, maxWidth = 420.dp),
         ) {
             ThemedSurface(
                 role = ThemedSurfaceRole.PANEL,

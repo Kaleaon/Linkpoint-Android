@@ -125,6 +125,7 @@ from kotlin_lexing_helpers import (  # noqa: E402
 )
 from ui_semantic_token_invariants import (  # noqa: E402
     THEME_KOTLIN_REL_PATHS,
+    UI_KOTLIN_REL_PATHS,
     UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
     UiTokenExemptionManifest,
     check_ui_semantic_token_invariants,
@@ -223,8 +224,7 @@ STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
 )
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 VIEWER_THEME_UI_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui")
-VIEWER_UI_STATE_UI_KOTLIN_REL_PATH = Path("viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui")
-UI_KOTLIN_REL_PATHS = (UI_KOTLIN_REL_PATH, VIEWER_THEME_UI_KOTLIN_REL_PATH)
+_UI_MODULE_SUBPATH = Path("src/main/kotlin/app/linkpoint/viewer/ui")
 COLLECT_AS_STATE_ALLOWLIST_REL_PATH = Path("tools/ci/collect_as_state_allowlist.txt")
 RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH = Path("tools/ci/raw_material_icons_allowlist")
 ICON_REGISTRY_REL_PATH = Path("app/src/main/design-tokens/icon-registry.v1.json")
@@ -285,6 +285,9 @@ _OPT_OUT_RE = re.compile(r"\bplayInteractionSound\s*=\s*false\b")
 
 _FILL_START_RE = re.compile(r"\b(?:fillMaxSize|fillMaxWidth)\s*\(")
 _WIDTH_IN_CALL_RE = re.compile(r"\bwidthIn\s*\(")
+_WIDTH_IN_OR_THEN_START_RE = re.compile(r"\b(?:widthIn|then)\s*\(")
+_FILL_MAX_WIDTH_CALL_RE = re.compile(r"\bfillMaxWidth\s*\(")
+_FULL_WIDTH_ONE_ARG_RE = re.compile(r"(?:fraction\s*=\s*)?1(?:\.0+)?[fF]")
 _MAX_ARG_RE = re.compile(r"\bmax\s*=")
 _LOCAL_CONFIG_SCREEN_DIM_RE = re.compile(
     r"\bLocalConfiguration\.current\.screen(?:Width|Height)Dp\b"
@@ -612,6 +615,88 @@ def find_inverted_fill_max_before_width_in(source: str) -> list[tuple[int, str]]
             elif call_name == "then":
                 args = masked[pos + 1 : call_end - 1]
                 if _contains_width_in_max(args):
+                    line = source.count("\n", 0, match.start()) + 1
+                    snippet = re.sub(r"\s+", " ", source[match.start() : call_end])
+                    results.append((line, snippet))
+                    break
+            pos = call_end
+
+    return results
+
+
+def _is_fractional_fill_max_width_args(masked_args: str) -> bool:
+    """Return True if fillMaxWidth(...) specifies a non-1f fraction argument."""
+    stripped = masked_args.strip()
+    if not stripped:
+        return False
+    return _FULL_WIDTH_ONE_ARG_RE.fullmatch(stripped) is None
+
+
+def _contains_fractional_fill_max_width(masked_expr: str) -> bool:
+    """Return True if masked_expr contains a fillMaxWidth(...) call with a non-1f fraction."""
+    for fill_match in _FILL_MAX_WIDTH_CALL_RE.finditer(masked_expr):
+        open_paren = fill_match.end() - 1
+        call_end = _skip_balanced_parens(masked_expr, open_paren)
+        args = (
+            masked_expr[open_paren + 1 :]
+            if call_end < 0
+            else masked_expr[open_paren + 1 : call_end - 1]
+        )
+        if _is_fractional_fill_max_width_args(args):
+            return True
+    return False
+
+
+def find_width_in_before_fractional_fill_max_width(source: str) -> list[tuple[int, str]]:
+    """Find Compose modifier chains placing widthIn(max = ...) before fractional fillMaxWidth(fraction)."""
+    masked = mask_kotlin_strings_and_comments(source)
+    results: list[tuple[int, str]] = []
+    n = len(masked)
+
+    for match in _WIDTH_IN_OR_THEN_START_RE.finditer(masked):
+        open_paren_idx = match.end() - 1
+        pos = _skip_balanced_parens(masked, open_paren_idx)
+        if pos < 0:
+            continue
+        start_args = masked[open_paren_idx + 1 : pos - 1]
+        if match.group(0).startswith("widthIn"):
+            if _MAX_ARG_RE.search(start_args) is None:
+                continue
+        else:
+            if not _contains_width_in_max(start_args):
+                continue
+
+        while 0 <= pos < n:
+            while pos < n and masked[pos].isspace():
+                pos += 1
+            if pos >= n or masked[pos] != ".":
+                break
+            pos += 1
+            while pos < n and masked[pos].isspace():
+                pos += 1
+            name_start = pos
+            while pos < n and (masked[pos].isalnum() or masked[pos] == "_"):
+                pos += 1
+            call_name = masked[name_start:pos]
+            if not call_name:
+                break
+            while pos < n and masked[pos].isspace():
+                pos += 1
+            if pos >= n or masked[pos] != "(":
+                break
+            call_end = _skip_balanced_parens(masked, pos)
+            if call_end < 0:
+                break
+            if call_name == "fillMaxWidth":
+                args = masked[pos + 1 : call_end - 1]
+                if _is_fractional_fill_max_width_args(args):
+                    line = source.count("\n", 0, match.start()) + 1
+                    snippet = re.sub(r"\s+", " ", source[match.start() : call_end])
+                    results.append((line, snippet))
+                    break
+            elif call_name == "then":
+                args = masked[pos + 1 : call_end - 1]
+                if _contains_fractional_fill_max_width(args):
                     line = source.count("\n", 0, match.start()) + 1
                     snippet = re.sub(r"\s+", " ", source[match.start() : call_end])
                     results.append((line, snippet))
@@ -1890,6 +1975,32 @@ def find_local_config_screen_dimension_violations(source: str, rel_ui_path: str)
     return violations
 
 
+def find_unregistered_ui_source_root_violations(
+    repo_root: Path,
+    configured_roots: Sequence[str | Path],
+) -> list[str]:
+    """Fail if any module's src/main/kotlin/app/linkpoint/viewer/ui directory is omitted from the shared manifest."""
+    normalized_configured = {
+        (root.as_posix() if isinstance(root, Path) else str(root)).strip("/")
+        for root in configured_roots
+    }
+    violations: list[str] = []
+    for child in sorted(repo_root.iterdir(), key=lambda p: p.name):
+        if not child.is_dir() or child.name.startswith("."):
+            continue
+        candidate = child / _UI_MODULE_SUBPATH
+        if not candidate.is_dir():
+            continue
+        rel_candidate = candidate.relative_to(repo_root).as_posix()
+        if rel_candidate not in normalized_configured:
+            violations.append(
+                f"{rel_candidate}:1: unregistered UI Kotlin source root "
+                f"(add '{rel_candidate}' to 'ui_kotlin_source_roots' in "
+                f"{UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH.as_posix()})"
+            )
+    return violations
+
+
 def find_duplicate_app_and_library_kotlin_path_violations(repo_root: Path) -> list[str]:
     """Invariant 22: reject duplicate relative .kt paths across :app and library modules."""
     app_main_dir = repo_root / MAIN_KOTLIN_REL_PATH
@@ -1994,9 +2105,40 @@ def check_repo(
         else:
             effective_registry_material_names = {}
 
+    manifest_path = repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH
+    if ui_token_manifest is not None:
+        effective_ui_token_manifest = ui_token_manifest
+        strict_manifest_checks = True
+    elif manifest_path.is_file():
+        effective_ui_token_manifest, manifest_errors = load_ui_token_exemption_manifest(
+            manifest_path
+        )
+        violations.extend(manifest_errors)
+        strict_manifest_checks = should_enable_strict_manifest_checks(repo_root)
+    else:
+        effective_ui_token_manifest = default_ui_token_exemption_manifest()
+        strict_manifest_checks = False
+
+    configured_ui_rel_paths = tuple(
+        Path(root) for root in effective_ui_token_manifest.ui_kotlin_source_roots
+    )
+    violations.extend(
+        find_unregistered_ui_source_root_violations(
+            repo_root,
+            effective_ui_token_manifest.ui_kotlin_source_roots,
+        )
+    )
+    if strict_manifest_checks:
+        for rel_path in configured_ui_rel_paths:
+            if not (repo_root / rel_path).is_dir():
+                violations.append(
+                    f"{UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH.as_posix()}:1: "
+                    f"configured ui_kotlin_source_roots entry does not exist: {rel_path.as_posix()}"
+                )
+
     ui_dirs = [
         (rel_path, repo_root / rel_path)
-        for rel_path in UI_KOTLIN_REL_PATHS
+        for rel_path in configured_ui_rel_paths
         if (repo_root / rel_path).is_dir()
     ]
     ui_files = [
@@ -2014,8 +2156,9 @@ def check_repo(
         rel_ui = kt_file.relative_to(ui_root).as_posix()
         rel_repo = kt_file.relative_to(repo_root).as_posix()
         source = kt_file.read_text(encoding="utf-8")
-        ui_sources[rel_ui] = source
-        ui_display_paths[rel_ui] = rel_repo
+        source_key = rel_ui if rel_ui not in ui_sources else rel_repo
+        ui_sources[source_key] = source
+        ui_display_paths[source_key] = rel_repo
         violations.extend(find_raw_compose_dialog_violations(source, rel_ui))
         violations.extend(find_raw_icon_button_or_dropdown_violations(source, rel_ui))
         violations.extend(find_nested_perform_ui_audio_violations(source, rel_ui))
@@ -2038,42 +2181,19 @@ def check_repo(
                 f"inverted fillMaxSize()/fillMaxWidth() before widthIn(max = ...) "
                 f"(place widthIn(max = ...) first or use ResponsiveScreenContainer): {snippet}"
             )
+        for line, snippet in find_width_in_before_fractional_fill_max_width(source):
+            violations.append(
+                f"{rel_repo}:{line}: "
+                f"widthIn(max = ...) before fractional fillMaxWidth(...) shrinks the capped width "
+                f"(use Modifier.cappedFractionalWidth(fraction, maxWidth) instead): {snippet}"
+            )
 
     violations.extend(
         find_stale_raw_material_icons_allowlist_entries(
             observed_raw_icon_counts, effective_raw_icons_allowlist
         )
     )
-    viewer_ui_state_ui_dir = repo_root / VIEWER_UI_STATE_UI_KOTLIN_REL_PATH
-    if viewer_ui_state_ui_dir.is_dir():
-        for kt_file in sorted(
-            (p for p in viewer_ui_state_ui_dir.rglob("*.kt") if p.is_file()),
-            key=lambda p: p.relative_to(viewer_ui_state_ui_dir).as_posix(),
-        ):
-            rel_repo = kt_file.relative_to(repo_root).as_posix()
-            source = kt_file.read_text(encoding="utf-8")
-            state_raw_icon_violations, _ = find_raw_material_icons_violations(
-                source,
-                rel_repo,
-                {},
-                registry_material_names=effective_registry_material_names,
-            )
-            violations.extend(state_raw_icon_violations)
     violations.extend(find_world_modal_tool_sheet_scroll_contract_violations(ui_sources))
-
-    manifest_path = repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH
-    if ui_token_manifest is not None:
-        effective_ui_token_manifest = ui_token_manifest
-        strict_manifest_checks = True
-    elif manifest_path.is_file():
-        effective_ui_token_manifest, manifest_errors = load_ui_token_exemption_manifest(
-            manifest_path
-        )
-        violations.extend(manifest_errors)
-        strict_manifest_checks = should_enable_strict_manifest_checks(repo_root)
-    else:
-        effective_ui_token_manifest = default_ui_token_exemption_manifest()
-        strict_manifest_checks = False
 
     violations.extend(
         check_ui_semantic_token_invariants(
