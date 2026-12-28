@@ -1490,7 +1490,7 @@ class SharedFramePacingCoordinatorTest {
             assertEquals(2048, resolveGlesSunShadowMapSize(1920, 1080, 3, 1.5f, deviceTier = tier))
         }
 
-        // GPU overload and battery saver cap shadow map resolution to 1024px even on HIGH_END detail 3.
+        // GPU overload, battery saver, thermal throttling, and cascade reduction cap shadow map resolution to 1024px.
         assertEquals(
             1024,
             resolveGlesSunShadowMapSize(1920, 1080, 3, 1.5f, gpuOverloaded = true, deviceTier = DeviceTier.HIGH_END),
@@ -1499,6 +1499,32 @@ class SharedFramePacingCoordinatorTest {
             1024,
             resolveGlesSunShadowMapSize(1920, 1080, 3, 1.5f, batterySaverEnabled = true, deviceTier = DeviceTier.HIGH_END),
         )
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            for (detail in listOf(2, 3)) {
+                assertEquals(
+                    1024,
+                    resolveGlesSunShadowMapSize(
+                        1920,
+                        1080,
+                        detail,
+                        1.5f,
+                        deviceTier = tier,
+                        thermalThrottling = true,
+                    ),
+                )
+                assertEquals(
+                    1024,
+                    resolveGlesSunShadowMapSize(
+                        1920,
+                        1080,
+                        detail,
+                        1.5f,
+                        deviceTier = tier,
+                        sunCascadeReduction = 1,
+                    ),
+                )
+            }
+        }
 
         // Zero or negative viewports do not throw and remain within valid shadow target bounds.
         assertEquals(528, resolveGlesSunShadowMapSize(0, 0, 3, 1.0f, deviceTier = DeviceTier.CONSTRAINED))
@@ -1564,6 +1590,45 @@ class SharedFramePacingCoordinatorTest {
                 deviceTier = DeviceTier.CONSTRAINED,
             ),
         )
+
+        // Thermal throttling sheds CONSTRAINED across all shadow details (1..3) while keeping STANDARD/HIGH_END active.
+        for (detail in 1..3) {
+            assertFalse(
+                shouldRenderGlesSunShadowMap(
+                    isEs3 = true,
+                    shadowDetail = detail,
+                    batterySaverEnabled = false,
+                    sunCascadeReduction = 0,
+                    gpuOverloaded = false,
+                    thermalThrottling = true,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                ),
+            )
+            assertFalse(
+                shouldRenderGlesSunShadowMap(
+                    isEs3 = true,
+                    shadowDetail = detail,
+                    batterySaverEnabled = false,
+                    sunCascadeReduction = 1,
+                    gpuOverloaded = false,
+                    thermalThrottling = true,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                ),
+            )
+            for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+                assertTrue(
+                    shouldRenderGlesSunShadowMap(
+                        isEs3 = true,
+                        shadowDetail = detail,
+                        batterySaverEnabled = false,
+                        sunCascadeReduction = 1,
+                        gpuOverloaded = false,
+                        thermalThrottling = true,
+                        deviceTier = tier,
+                    ),
+                )
+            }
+        }
     }
 
     @Test
