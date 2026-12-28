@@ -18,7 +18,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
@@ -184,11 +183,7 @@ class RlvaViewNoteAndViewScriptTest {
         }
     }
 
-    @Suppress("UNCHECKED_CAST")
     private fun populateInventoryWithIncludeScript(session: ViewerSession) {
-        val invField = ViewerSession::class.java.getDeclaredField("_inventory")
-        invField.isAccessible = true
-        val flow = invField.get(session) as MutableStateFlow<InventoryState>
         val includeItem = InventoryItem(
             id = includeItemId,
             parentId = folderId,
@@ -198,7 +193,7 @@ class RlvaViewNoteAndViewScriptTest {
             description = "",
             assetId = includeAssetId,
         )
-        flow.value = InventoryState(
+        session._inventory.value = InventoryState(
             rootId = folderId,
             folders = mapOf(folderId to InventoryFolder(folderId, UUID(0L, 0L), "My Inventory", 8, 1)),
             items = mapOf(folderId to listOf(includeItem)),

@@ -64,17 +64,23 @@ class RlvaViewNoteAndViewScriptComposeRobolectricTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun syncRlvaRestrictions(session: ViewerSession) {
-        val restrictionsField = ViewerSession::class.java.getDeclaredField("_rlvaRestrictions")
+        val inventoryStateField = ViewerSession::class.java.getDeclaredField("inventoryState")
+        inventoryStateField.isAccessible = true
+        val inventoryState = checkNotNull(inventoryStateField.get(session))
+        val restrictionsField = inventoryState.javaClass.getDeclaredField("_rlvaRestrictions")
         restrictionsField.isAccessible = true
-        val restrictionsFlow = restrictionsField.get(session) as MutableStateFlow<List<RlvaRestriction>>
+        val restrictionsFlow = restrictionsField.get(inventoryState) as MutableStateFlow<List<RlvaRestriction>>
         restrictionsFlow.value = session.rlva.activeRestrictions()
     }
 
     @Suppress("UNCHECKED_CAST")
     private fun setConnected(session: ViewerSession, connected: Boolean) {
-        val stateField = ViewerSession::class.java.getDeclaredField("_state")
+        val worldStateField = ViewerSession::class.java.getDeclaredField("worldState")
+        worldStateField.isAccessible = true
+        val worldState = checkNotNull(worldStateField.get(session))
+        val stateField = worldState.javaClass.getDeclaredField("_state")
         stateField.isAccessible = true
-        (stateField.get(session) as MutableStateFlow<ConnectionState>).value =
+        (stateField.get(worldState) as MutableStateFlow<ConnectionState>).value =
             if (connected) ConnectionState.CONNECTED else ConnectionState.DISCONNECTED
     }
 
