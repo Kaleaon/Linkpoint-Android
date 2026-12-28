@@ -502,4 +502,66 @@ class BatteryComplianceSettingsComposeRobolectricTest {
         composeRule.onNodeWithTag("settings_exact_alarm_row").assertDoesNotExist()
         composeRule.onNodeWithTag("settings_exact_alarm_badge").assertDoesNotExist()
     }
+
+    @Test
+    fun connectionSettingsPanelExposesBandwidthPresetsCacheQuickSelectAndCacheManagerShortcut() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        // Preserve custom cache budgets larger than 2,048 MB unless the user taps a quick preset.
+        host.setCacheTotalLimitMb(10_240)
+        host.setMaxBandwidthKbps(1_500)
+        var cacheManagerOpened = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    ConnectionSettingsPanel(
+                        host = host,
+                        presetGroup = PaletteFamily.entries.first(),
+                        onOpenCacheManager = { cacheManagerOpened = true },
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(
+            "Rendering ConnectionSettingsPanel must not clamp custom cache budgets > 2,048 MB",
+            10_240,
+            host.cacheTotalLimitMb.value,
+        )
+
+        val _ = composeRule.onNodeWithTag("settings_max_bandwidth_3000")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(3_000, host.maxBandwidthKbps.value)
+        assertEquals(3_000, host.prefs.maxBandwidthKbps)
+        assertEquals(3_000, host.session.maxBandwidthKbps.value)
+
+        val _ = composeRule.onNodeWithTag("settings_max_bandwidth_500")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(500, host.maxBandwidthKbps.value)
+
+        val _ = composeRule.onNodeWithTag("settings_connection_cache_preset_512")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(512, host.cacheTotalLimitMb.value)
+
+        val _ = composeRule.onNodeWithTag("settings_connection_cache_preset_2048")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(2048, host.cacheTotalLimitMb.value)
+
+        assertFalse(cacheManagerOpened)
+        val _ = composeRule.onNodeWithTag("settings_open_cache_manager_button")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertTrue(cacheManagerOpened)
+    }
 }

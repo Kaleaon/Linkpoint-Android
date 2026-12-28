@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -71,16 +72,7 @@ class WaterRefractionMaterialTest {
 
     private val src get() = mat("water.mat")
 
-    private fun renderer(name: String): String {
-        // Resolved from the materials dir's parent (the repo root) in both
-        // the sandbox and Gradle layouts.
-        val f = File(
-            materialsDir().parentFile,
-            "world/src/main/kotlin/app/linkpoint/viewer/world/$name",
-        )
-        assertTrue("$name found under ${materialsDir().parentFile}", f.isFile)
-        return f.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     @Test fun refractionUniformsDeclared() {
         assertTrue(
@@ -184,7 +176,7 @@ class WaterRefractionMaterialTest {
     }
 
     @Test fun sharedDriverBindsAndResolvesRefraction() {
-        val d = renderer("WaterMaterialDriver.kt")
+        val d = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "shared driver binds the refraction color and depth textures",
             d.contains("fun bindRefractionMap(texture: Texture?, depthTexture: Texture? = null)"),
@@ -216,7 +208,7 @@ class WaterRefractionMaterialTest {
     }
 
     @Test fun primRendererBindsAndResolvesRefraction() {
-        val r = renderer("WaterPrimRenderer.kt")
+        val r = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "prim renderer binds the refraction color and depth textures",
             r.contains("fun bindRefractionMap(texture: Texture?, depthTexture: Texture? = null)"),
@@ -236,7 +228,7 @@ class WaterRefractionMaterialTest {
     }
 
     @Test fun regionRendererBindsAndResolvesRefraction() {
-        val r = renderer("EnvironmentRenderer.kt")
+        val r = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "region renderer binds the refraction color and depth textures",
             r.contains("fun bindRefractionMap(texture: Texture?, depthTexture: Texture? = null)"),
@@ -260,8 +252,8 @@ class WaterRefractionMaterialTest {
         // and the HUD view disable it for the same reason; LINEAR would
         // be the wrong fix (it leaves FXAA/dithering/gamma-encoding
         // running on the target).
-        val r = renderer("RefractionPass.kt")
-        val t = renderer("OffscreenRenderTarget2D.kt")
+        val r = loadPackage("world", "app.linkpoint.viewer.world")
+        val t = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "refraction View disables post-processing",
             r.contains("view.isPostProcessingEnabled = false"),
@@ -287,7 +279,7 @@ class WaterRefractionMaterialTest {
     }
 
     @Test fun worldRendererBindsRefractionTextureToBothWaters() {
-        val r = renderer("WorldRenderer.kt")
+        val r = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "syncEnvironment dispatches mono refraction via bindWaterRefractionMap",
             r.contains("bindWaterRefractionMap(activeMonoRefraction, activeMonoRefractionDepth)"),
@@ -307,16 +299,16 @@ class WaterRefractionMaterialTest {
     }
 
     @Test fun refractionSamplerClampsToEdgeWithoutMipmaps() {
-        val m = renderer("Materials.kt")
+        val m = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "Materials defines clampLinearSampler with LINEAR + CLAMP_TO_EDGE",
             m.contains(
                 "val clampLinearSampler = TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)",
             ),
         )
-        val driver = renderer("WaterMaterialDriver.kt")
-        val env = renderer("EnvironmentRenderer.kt")
-        val prim = renderer("WaterPrimRenderer.kt")
+        val driver = loadPackage("world", "app.linkpoint.viewer.world", "WaterMaterialDriver")
+        val env = loadPackage("world", "app.linkpoint.viewer.world", "EnvironmentRenderer")
+        val prim = loadPackage("world", "app.linkpoint.viewer.world", "WaterPrimRenderer")
         assertTrue(
             "WaterMaterialDriver binds uRefractionMap with clampLinearSampler and uRefractionDepthMap with shadowMapSampler",
             driver.contains("waterMi.setParameter(\"uRefractionMap\", bind.colorTexture, materials.clampLinearSampler)") &&
@@ -338,9 +330,9 @@ class WaterRefractionMaterialTest {
     }
 
     @Test fun surfaceChangedUnbindsAndRebindsRefractionMap() {
-        val r = renderer("WorldRenderer.kt")
-        val start = r.indexOf("override fun surfaceChanged(")
-        val end = r.indexOf("override fun surfaceDestroyed(")
+        val r = loadPackage("world", "app.linkpoint.viewer.world")
+        val start = r.indexOf("\n    fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {")
+        val end = r.indexOf("\n    fun surfaceDestroyed(holder: SurfaceHolder) {")
         assertTrue("surfaceChanged present", start >= 0 && end > start)
         val body = r.substring(start, end)
         val unbindAt = body.indexOf("bindWaterRefractionMap(null)")
@@ -356,7 +348,7 @@ class WaterRefractionMaterialTest {
     }
 
     @Test fun refractionPassDisablesShadowing() {
-        val r = renderer("RefractionPass.kt")
+        val r = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "refraction View disables shadow-map rendering",
             r.contains("view.isShadowingEnabled = false"),
@@ -364,7 +356,7 @@ class WaterRefractionMaterialTest {
     }
 
     @Test fun worldRendererGatesRefractionPassOnFrustumVisibilityAndLowBudget() {
-        val r = renderer("WorldRenderer.kt")
+        val r = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "WorldRenderer gates refraction pass on FilamentRenderPolicy.isWaterVisibleInFrustum",
             r.contains("FilamentRenderPolicy.isWaterVisibleInFrustum("),
@@ -389,8 +381,8 @@ class WaterRefractionMaterialTest {
     }
 
     @Test fun refractionPassAllocatesLazilyAndReleasesTargetsAfterUnbind() {
-        val passSrc = renderer("RefractionPass.kt")
-        val targetSrc = renderer("OffscreenRenderTarget2D.kt")
+        val passSrc = loadPackage("world", "app.linkpoint.viewer.world", "RefractionPass")
+        val targetSrc = loadPackage("world", "app.linkpoint.viewer.world", "OffscreenRenderTarget2D")
         val resizeStart = passSrc.indexOf("fun resize(")
         val renderStart = passSrc.indexOf("fun render(")
         val releaseStart = passSrc.indexOf("fun releaseTarget()")
@@ -425,9 +417,9 @@ class WaterRefractionMaterialTest {
             "Texture.Builder()" in setSizeBody || "RenderTarget.Builder()" in setSizeBody,
         )
 
-        val worldSrc = renderer("WorldRenderer.kt")
-        val releaseFnStart = worldSrc.indexOf("private fun releaseRefractionTargets()")
-        val releaseFnEnd = worldSrc.indexOf("private val currentVSyncDecision:", startIndex = releaseFnStart)
+        val worldSrc = loadPackage("world", "app.linkpoint.viewer.world")
+        val releaseFnStart = worldSrc.indexOf("fun releaseRefractionTargets() {")
+        val releaseFnEnd = worldSrc.indexOf("fun releaseStereoRefractionTargets() {", startIndex = releaseFnStart)
         assertTrue("WorldRenderer defines releaseRefractionTargets()", releaseFnStart in 0 until releaseFnEnd)
         val releaseFnBody = worldSrc.substring(releaseFnStart, releaseFnEnd)
         val unbindIdx = releaseFnBody.indexOf("bindWaterRefractionMap(null)")
@@ -443,7 +435,7 @@ class WaterRefractionMaterialTest {
         assertTrue(
             "drainPendingDeviceTier() releases refraction targets when the next tier disallows water refraction",
             Regex(
-                """internal fun drainPendingDeviceTier\(\) \{[\s\S]*?FilamentRenderPolicy\.shouldReleaseRefractionTarget\(effectiveShadowDetail, powerPolicy, nextTier\)\) \{\s*releaseRefractionTargets\(\)\s*\}[\s\S]*?\n    \}""",
+                """fun drainPendingDeviceTier\(\) \{[\s\S]*?FilamentRenderPolicy\.shouldReleaseRefractionTarget\(effectiveShadowDetail, powerPolicy, nextTier\)\) \{\s*releaseRefractionTargets\(\)\s*\}[\s\S]*?\n    \}""",
             ).containsMatchIn(worldSrc),
         )
     }
@@ -581,7 +573,7 @@ class WaterRefractionMaterialTest {
     }
 
     @Test fun worldRendererRoutesStereoEyePassesThroughWaterRefractionPassScope() {
-        val worldSrc = renderer("WorldRenderer.kt")
+        val worldSrc = loadPackage("world", "app.linkpoint.viewer.world")
         val stereoCalls = worldSrc.split("WaterRefractionPassScope.renderStereoEyePass(").size - 1
         assertEquals(
             "WorldRenderer routes both stereo eyes through WaterRefractionPassScope.renderStereoEyePass",

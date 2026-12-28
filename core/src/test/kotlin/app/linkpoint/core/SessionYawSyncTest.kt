@@ -10,10 +10,7 @@ import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.Vec3
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -89,13 +86,16 @@ class SessionYawSyncTest {
     @Test
     fun `enterSimulator AgentMovementComplete and TeleportLocal emit parsed lookAt yaw on forcedYawEvents`() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = noHttp, scope = scope)
             try {
                 session.connect(buildLogin(sim))
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
 
                 // 1. enterSimulator with North initialLookAt emits +PI/2 before AgentMovementComplete.
+                // Subscribe before entering and await the event: cancelling a collector
+                // immediately after enterSimulator returns races its drain of the buffered
+                // emission and can discard the yaw before it is observed.
                 val enterYawDeferred = async(start = CoroutineStart.UNDISPATCHED) {
                     withTimeout(5_000L) { session.forcedYawEvents.first() }
                 }
@@ -107,8 +107,6 @@ class SessionYawSyncTest {
                     initialLookAt = floatArrayOf(0f, 1f, 0f), // North (+PI/2)
                     startCapabilities = false,
                 )
-                // tryEmit schedules the collector; enterSimulator can return before it resumes.
-                // Await the subscribed event rather than cancelling a collector with queued work.
                 val enterYaw = enterYawDeferred.await()
                 assertEquals((PI / 2.0).toFloat(), enterYaw, 1e-4f)
 
@@ -139,7 +137,7 @@ class SessionYawSyncTest {
     @Test
     fun `stepAutoPilot throttles tiny yaw changes and stopAutoPilot emits final heading preventing coupled snap-back`() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = noHttp, scope = scope)
             try {
                 session.connect(buildLogin(sim))

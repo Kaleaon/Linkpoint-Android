@@ -539,6 +539,46 @@ class DisplayNameAndGroupsTest {
         assertEquals("★ Bob ★", cache.get(id2)?.displayName)
     }
 
+    @Test
+    fun nullUuidNameIsNeverSeededStoredOrServed() = runTest {
+        val nowMs = 1_700_000_000_000L
+        val callbacks = mutableListOf<Map<UUID, AvatarName>>()
+        val cache = DisplayNameCache(
+            http = ScriptedHttp { HttpResponse(200, ByteArray(0)) },
+            capabilityUrl = { "https://sim.example/cap/get-display-names" },
+            onFallbackUdp = {},
+            onUpdated = { callbacks += it },
+            clock = { nowMs },
+            delayFn = {},
+        )
+
+        cache.seedFromLegacyName(Messages.NULL_UUID, "Ghost", "Resident")
+        val batch = cache.seedFromLegacyNames(
+            listOf(
+                Triple(Messages.NULL_UUID, "Ghost", "Resident"),
+                Triple(UUID(0L, 777L), "Real", "Resident"),
+            ),
+        )
+        cache.putConfirmed(
+            AvatarName(
+                agentId = Messages.NULL_UUID,
+                username = "ghost.resident",
+                displayName = "Ghost",
+                legacyFirstName = "Ghost",
+                legacyLastName = "Resident",
+                isDisplayNameDefault = false,
+                expiresAtMs = nowMs + 60_000L,
+            ),
+        )
+
+        assertEquals(setOf(UUID(0L, 777L)), batch.keys)
+        assertNull(cache.get(Messages.NULL_UUID))
+        assertNull(cache.getEvenIfExpired(Messages.NULL_UUID))
+        assertFalse(cache.snapshot().containsKey(Messages.NULL_UUID))
+        assertEquals(1, cache.size)
+        assertTrue(callbacks.none { it.containsKey(Messages.NULL_UUID) })
+    }
+
     private fun displayNameResponseXml(
         id: UUID,
         username: String,

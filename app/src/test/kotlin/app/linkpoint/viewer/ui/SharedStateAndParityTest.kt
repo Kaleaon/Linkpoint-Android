@@ -1,13 +1,17 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,6 +31,40 @@ class SharedStateAndParityTest {
         assertEquals(LiveRegionMode.Polite, StatePrimitivesDefaults.liveRegionMode(StateBlockKind.LOADING))
         assertEquals(LiveRegionMode.Polite, StatePrimitivesDefaults.liveRegionMode(StateBlockKind.OFFLINE))
         assertEquals(LiveRegionMode.Polite, StatePrimitivesDefaults.liveRegionMode(StateBlockKind.STALE))
+    }
+
+    @Test
+    fun `StatePrimitivesDefaults scrolls only under finite positive height`() {
+        assertTrue(StatePrimitivesDefaults.shouldScroll(scrollable = true, maxHeight = 320.dp))
+        assertFalse(StatePrimitivesDefaults.shouldScroll(scrollable = false, maxHeight = 320.dp))
+        assertFalse(StatePrimitivesDefaults.shouldScroll(scrollable = true, maxHeight = Dp.Infinity))
+        assertFalse(StatePrimitivesDefaults.shouldScroll(scrollable = true, maxHeight = Dp(Float.NaN)))
+        assertFalse(StatePrimitivesDefaults.shouldScroll(scrollable = true, maxHeight = 0.dp))
+        assertFalse(StatePrimitivesDefaults.shouldScroll(scrollable = true, maxHeight = (-1).dp))
+    }
+
+    @Test
+    fun `StatePrimitivesDefaults resolves CARD vs INLINE frame and tighter inline padding`() {
+        assertTrue(StatePrimitivesDefaults.usesCardFrame(StateBlockSurface.CARD))
+        assertFalse(StatePrimitivesDefaults.usesCardFrame(StateBlockSurface.INLINE))
+
+        val listSpacing = 8.dp
+        assertTrue(
+            StatePrimitivesDefaults.outerHorizontalPadding(StateBlockSurface.INLINE, compactInline = false, listSpacing = listSpacing) <
+                StatePrimitivesDefaults.outerHorizontalPadding(StateBlockSurface.CARD, compactInline = false, listSpacing = listSpacing),
+        )
+        assertTrue(
+            StatePrimitivesDefaults.outerVerticalPadding(StateBlockSurface.INLINE, compactInline = false, listSpacing = listSpacing) <
+                StatePrimitivesDefaults.outerVerticalPadding(StateBlockSurface.CARD, compactInline = false, listSpacing = listSpacing),
+        )
+        assertTrue(
+            StatePrimitivesDefaults.outerHorizontalPadding(StateBlockSurface.INLINE, compactInline = true, listSpacing = listSpacing) <
+                StatePrimitivesDefaults.outerHorizontalPadding(StateBlockSurface.CARD, compactInline = true, listSpacing = listSpacing),
+        )
+        assertTrue(
+            StatePrimitivesDefaults.outerVerticalPadding(StateBlockSurface.INLINE, compactInline = true, listSpacing = listSpacing) <=
+                StatePrimitivesDefaults.outerVerticalPadding(StateBlockSurface.CARD, compactInline = true, listSpacing = listSpacing),
+        )
     }
 
     @Test
@@ -79,10 +117,10 @@ class SharedStateAndParityTest {
         assertEquals(listOf(2L), TransactionsLogic.filterNotices(notices, "all", "tip jar").map { it.id })
 
         val receipt = TransactionsLogic.formatReceiptText(notices.first())
-        assertTrue(receipt.contains("Transaction ID: 1"))
-        assertTrue(receipt.contains("Alice Resident"))
-        assertTrue(receipt.contains("-L$ 150"))
-        assertTrue(receipt.contains("Balance After: L$ 850"))
+        assertTrue("Transaction ID: 1" in receipt)
+        assertTrue("Alice Resident" in receipt)
+        assertTrue("-L$ 150" in receipt)
+        assertTrue("Balance After: L$ 850" in receipt)
     }
 
     @Test
@@ -113,7 +151,9 @@ class SharedStateAndParityTest {
         val wrappers = if (relativePath == "components/ThemedControls.kt") {
             Regex("""(?ms)^fun[ \t]+ThemedLinearProgressIndicator[ \t]*\(.*?^}""")
                 .findAll(code).toList()
-        } else emptyList()
+        } else {
+            emptyList()
+        }
         val delegated = wrappers.take(2).flatMap { wrapper ->
             calls.filter { it.range.first in wrapper.range }.take(2)
         }.map { it.range.first }.toSet()

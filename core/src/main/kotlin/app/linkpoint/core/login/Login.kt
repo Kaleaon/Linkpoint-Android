@@ -85,6 +85,12 @@ data class Grid(
      * Explicit user choice for custom grids only; default strict.
      */
     val allowInsecureTls: Boolean = false,
+    /**
+     * Optional pinned leaf certificate SHA-256 fingerprint for self-signed LAN
+     * local grids (uppercase colon-separated hex). Populated from scanned QR
+     * pairing codes confirmed by the user; always null for presets.
+     */
+    val tlsFingerprintSha256: String? = null,
 ) {
     val isCustom: Boolean get() = key !in PRESET_KEYS
 
@@ -222,6 +228,7 @@ data class Grid(
                     helpUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.helpUrl, allowCleartext = g.allowCleartextCaps),
                     allowCleartextCaps = g.allowCleartextCaps,
                     allowInsecureTls = g.allowInsecureTls,
+                    tlsFingerprintSha256 = EndpointPolicy.normalizeTlsFingerprint(g.tlsFingerprintSha256),
                 )
             }.take(MAX_CUSTOM_GRIDS)
         }
@@ -1134,6 +1141,7 @@ object LoginClient {
         allowCleartextCaps: Boolean = false,
         allowInsecureTls: Boolean = false,
         endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+        tlsFingerprintSha256: String? = null,
     ): Grid {
         val fallbackLoginUrl = normalizeLoginUri(rawUri)
         val _ = EndpointPolicy.requireHttpsOrLoopback(fallbackLoginUrl, allowCleartext = allowCleartextCaps)
@@ -1177,6 +1185,7 @@ object LoginClient {
             helpUrl = probed?.helpUrl.orEmpty(),
             allowCleartextCaps = allowCleartextCaps,
             allowInsecureTls = allowInsecureTls,
+            tlsFingerprintSha256 = EndpointPolicy.normalizeTlsFingerprint(tlsFingerprintSha256),
         )
     }
 }

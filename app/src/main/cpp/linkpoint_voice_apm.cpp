@@ -26,6 +26,8 @@ struct LinkpointApmConfigPayload {
     bool pipeline_multi_channel_capture;
     int32_t sample_rate_hz;
     int32_t channels;
+    bool pre_amplifier_enabled;
+    float pre_amplifier_gain_factor;
 };
 
 // Optional dynamic-symbol bridge against libjingle_peerconnection_so.so.
@@ -88,7 +90,9 @@ LinkpointApmConfigPayload make_payload(
     jboolean pipeline_multi_channel_render,
     jboolean pipeline_multi_channel_capture,
     jint sample_rate_hz,
-    jint channels) {
+    jint channels,
+    jboolean pre_amplifier_enabled,
+    jfloat pre_amplifier_gain_factor) {
     LinkpointApmConfigPayload cfg{};
     cfg.echo_canceller_enabled = echo_canceller_enabled == JNI_TRUE;
     cfg.echo_canceller_mobile_mode = echo_canceller_mobile_mode == JNI_TRUE;
@@ -103,6 +107,8 @@ LinkpointApmConfigPayload make_payload(
     cfg.pipeline_multi_channel_capture = pipeline_multi_channel_capture == JNI_TRUE;
     cfg.sample_rate_hz = static_cast<int32_t>(sample_rate_hz);
     cfg.channels = static_cast<int32_t>(channels);
+    cfg.pre_amplifier_enabled = pre_amplifier_enabled == JNI_TRUE;
+    cfg.pre_amplifier_gain_factor = static_cast<float>(pre_amplifier_gain_factor);
     return cfg;
 }
 
@@ -135,7 +141,9 @@ Java_app_linkpoint_viewer_voice_NativeVoiceApmBridge_nativeCreateAndConfigure(
     jboolean pipeline_multi_channel_render,
     jboolean pipeline_multi_channel_capture,
     jint sample_rate_hz,
-    jint channels) {
+    jint channels,
+    jboolean pre_amplifier_enabled,
+    jfloat pre_amplifier_gain_factor) {
     CreateApmFn create_fn = nullptr;
     ApplyConfigFn apply_fn = nullptr;
     {
@@ -166,7 +174,9 @@ Java_app_linkpoint_viewer_voice_NativeVoiceApmBridge_nativeCreateAndConfigure(
         pipeline_multi_channel_render,
         pipeline_multi_channel_capture,
         sample_rate_hz,
-        channels);
+        channels,
+        pre_amplifier_enabled,
+        pre_amplifier_gain_factor);
 
     if (apply_fn(apm_ptr, &cfg) != 0) {
         __android_log_print(
@@ -196,7 +206,9 @@ Java_app_linkpoint_viewer_voice_NativeVoiceApmBridge_nativeApplyConfig(
     jboolean pipeline_multi_channel_render,
     jboolean pipeline_multi_channel_capture,
     jint sample_rate_hz,
-    jint channels) {
+    jint channels,
+    jboolean pre_amplifier_enabled,
+    jfloat pre_amplifier_gain_factor) {
     if (apm_ptr == 0) {
         return JNI_FALSE;
     }
@@ -224,7 +236,9 @@ Java_app_linkpoint_viewer_voice_NativeVoiceApmBridge_nativeApplyConfig(
         pipeline_multi_channel_render,
         pipeline_multi_channel_capture,
         sample_rate_hz,
-        channels);
+        channels,
+        pre_amplifier_enabled,
+        pre_amplifier_gain_factor);
 
     return apply_fn(reinterpret_cast<void*>(apm_ptr), &cfg) == 0 ? JNI_TRUE : JNI_FALSE;
 }
