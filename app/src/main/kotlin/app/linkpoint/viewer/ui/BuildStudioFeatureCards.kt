@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -15,7 +14,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -31,6 +29,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -342,12 +341,15 @@ internal fun BuildStudioReflectionProbeCard(
                 val nearClipLabel = stringResource(R.string.world_build_studio_features_probe_near_clip)
                 val applyLabel = stringResource(R.string.world_build_studio_features_probe_apply)
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    if (rememberShouldUseExpandedInlineRow(containerWidth = maxWidth, minInlineWidth = 320.dp)) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
+                    val useInlineRow = rememberShouldUseExpandedInlineRow(
+                        containerWidth = maxWidth,
+                        minInlineWidth = 320.dp,
+                    )
+                    MovableReflowRowOrColumn(
+                        useRow = useInlineRow,
+                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                        verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                        primaryContent = { fieldModifier ->
                             ThemedTextField(
                                 value = probeNearClipText,
                                 onValueChange = onNearClipChange,
@@ -362,15 +364,16 @@ internal fun BuildStudioReflectionProbeCard(
                                     null
                                 },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier
-                                    .weight(1f)
+                                modifier = fieldModifier
                                     .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                                     .testTag("features_reflection_probe_near_clip"),
                             )
+                        },
+                        secondaryContent = { buttonModifier ->
                             ThemedButton(
                                 enabled = canEditProbe,
                                 onClick = onApplyNearClip,
-                                modifier = Modifier
+                                modifier = buttonModifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("features_reflection_probe_apply"),
                             ) {
@@ -380,47 +383,8 @@ internal fun BuildStudioReflectionProbeCard(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                        }
-                    } else {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            ThemedTextField(
-                                value = probeNearClipText,
-                                onValueChange = onNearClipChange,
-                                label = { Text(nearClipLabel) },
-                                singleLine = true,
-                                enabled = canEditProbe,
-                                isError = probeClipError,
-                                errorMessage = if (probeClipError) invalidNumberMsg else null,
-                                supportingText = if (probeClipError) {
-                                    { Text(invalidNumberMsg) }
-                                } else {
-                                    null
-                                },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
-                                    .testTag("features_reflection_probe_near_clip"),
-                            )
-                            ThemedButton(
-                                enabled = canEditProbe,
-                                onClick = onApplyNearClip,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("features_reflection_probe_apply"),
-                            ) {
-                                Text(
-                                    text = applyLabel,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
+                        },
+                    )
                 }
             }
         }
@@ -517,39 +481,24 @@ internal fun FeaturesNumericFieldsRow(
     host: ViewerHost?,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        if (rememberShouldUseExpandedInlineRow(containerWidth = maxWidth, minInlineWidth = wideBreakpoint)) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(wideSpacing),
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                for (field in fields) {
-                    FeaturesNumericField(
-                        field = field,
-                        enabled = enabled,
-                        isError = isError,
-                        errorMessage = errorMessage,
-                        host = host,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        } else {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                for (field in fields) {
-                    FeaturesNumericField(
-                        field = field,
-                        enabled = enabled,
-                        isError = isError,
-                        errorMessage = errorMessage,
-                        host = host,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
+        val useInlineRow = rememberShouldUseExpandedInlineRow(
+            containerWidth = maxWidth,
+            minInlineWidth = wideBreakpoint,
+        )
+        MovableReflowRowOrColumn(
+            useRow = useInlineRow,
+            slotCount = fields.size,
+            horizontalSpacing = wideSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+        ) { index, fieldModifier ->
+            FeaturesNumericField(
+                field = fields[index],
+                enabled = enabled,
+                isError = isError,
+                errorMessage = errorMessage,
+                host = host,
+                modifier = fieldModifier,
+            )
         }
     }
 }

@@ -144,7 +144,13 @@ internal fun executeDesktopMenuAction(
 
         DesktopMenuAction.OpenParcel -> onSelectDestination(NavDestination.PARCEL)
 
-        DesktopMenuAction.OpenVoice -> host.openVoiceCallUi()
+        DesktopMenuAction.OpenVoice -> {
+            if (isDesktopFloatersMode) {
+                onToggleFloater("voice")
+            } else {
+                host.openVoiceCallUi()
+            }
+        }
 
         DesktopMenuAction.OpenScriptDebug -> {
             val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "SCRIPT_DEBUG")
