@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.scene.AvatarNameplateMode
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge
 import app.linkpoint.viewer.mediaaudio.MediaAudioStringKey
@@ -38,6 +39,30 @@ data class PrivacyShieldState(
     fun effectiveShowHoverText(savedShowHoverText: Boolean): Boolean = savedShowHoverText && !isActive
 
     /**
+     * Effective visibility of projected in-world 3D object hover text without mutating the user's
+     * saved `showHoverText` preference, while preserving RLVa `@showhovertext*` precedence.
+     */
+    fun effectiveShowHoverTextWorld(
+        savedShowHoverText: Boolean,
+        rlvaAllowsWorldHoverText: Boolean = true,
+    ): Boolean = savedShowHoverText && rlvaAllowsWorldHoverText && !isActive
+
+    /**
+     * Effective visibility of projected worn-HUD hover text without mutating the user's saved
+     * `showHoverText` preference, while preserving RLVa `@showhovertext*` precedence.
+     */
+    fun effectiveShowHoverTextHud(
+        savedShowHoverText: Boolean,
+        rlvaAllowsHudHoverText: Boolean = true,
+    ): Boolean = savedShowHoverText && rlvaAllowsHudHoverText && !isActive
+
+    /**
+     * Effective visibility of spatial pins across the 3D overlay and minimap, hiding them whenever
+     * Privacy Shield is active or RLVa `@showloc=n` forbids location cues.
+     */
+    fun effectiveShowSpatialPins(rlvaAllowsLocation: Boolean = true): Boolean = rlvaAllowsLocation && !isActive
+
+    /**
      * Effective visibility of projected 3D avatar nameplates without mutating the user's saved
      * `showAvatarNameplates` preference, while strictly preserving RLVa `@shownames` precedence.
      */
@@ -45,6 +70,15 @@ data class PrivacyShieldState(
         savedShowAvatarNameplates: Boolean,
         rlvaAllowsNames: Boolean,
     ): Boolean = savedShowAvatarNameplates && rlvaAllowsNames && !isActive
+
+    /**
+     * Effective visibility mode of projected 3D avatar nameplates without mutating the user's saved
+     * `avatarNameplateMode` preference, while strictly preserving RLVa `@shownames` precedence.
+     */
+    fun effectiveAvatarNameplateMode(
+        savedMode: AvatarNameplateMode,
+        rlvaAllowsNames: Boolean,
+    ): AvatarNameplateMode = if (rlvaAllowsNames && !isActive) savedMode else AvatarNameplateMode.OFF
 
     /**
      * Effective visibility of projected 3D overhead chat bubbles without mutating the user's saved
@@ -119,6 +153,19 @@ object PrivacyShieldPolicy {
     const val DEFAULT_REDACTED_NOTIFICATION_BODY = "Hidden while Privacy Shield is active"
     const val DEFAULT_REDACTED_CHAT_SENDER = "Private chat"
     const val DEFAULT_REDACTED_CHAT_BODY = "Message hidden while Privacy Shield is active"
+    const val DEFAULT_REDACTED_RESIDENT_NAME = "Resident"
+    const val DEFAULT_REDACTED_CONFERENCE_TITLE = "Conference"
+
+    private val RESIDENT_OFFER_PREFIX_PATTERNS = listOf(
+        Regex("""^(.+?)(\s+(?:offered you an item|invited you to join group|offered you a teleport|requested a teleport|accepted your friendship offer|declined your friendship offer|sent a friendship offer)\b.*)$"""),
+        Regex("""^(Auto-(?:accepted|declined)\s+(?:inventory|teleport)\s+offer\s+from\s+)(.+?)(\s+(?:while\s+.+|\(RLVa\))?)$"""),
+    )
+
+    private val CONFERENCE_INVITE_SYSTEM_PATTERN =
+        Regex("""^(.+?)\s+invited you to conference\s+(.+)$""")
+
+    private val CONFERENCE_CLOSED_SYSTEM_PATTERN =
+        Regex("""^Conference\s+"(.+?)"\s+closed(.*)$""")
 
     /**
      * Resolves the effective notification privacy policy from Privacy Shield and RLVa
@@ -148,6 +195,21 @@ object PrivacyShieldPolicy {
     }
 
     /**
+     * Redacts a conference session title (which commonly embeds the initiator's display name such
+     * as `"<Sender>'s Conference"`) to [fallback] whenever [hideNames] is `true` or [rawTitle] is
+     * blank.
+     */
+    fun redactConferenceTitle(
+        rawTitle: String?,
+        hideNames: Boolean,
+        fallback: String = DEFAULT_REDACTED_CONFERENCE_TITLE,
+    ): String {
+        val cleanFallback = fallback.trim().ifEmpty { DEFAULT_REDACTED_CONFERENCE_TITLE }
+        if (hideNames) return cleanFallback
+        return rawTitle?.trim()?.takeIf { it.isNotEmpty() } ?: cleanFallback
+    }
+
+    /**
      * Redacts a region or parcel location name when [hideLocation] is `true`, returning [fallback]
      * (if non-blank) or `null` instead of leaking [rawLocation].
      */
@@ -159,6 +221,66 @@ object PrivacyShieldPolicy {
         val cleanFallback = fallback?.trim()?.takeIf { it.isNotEmpty() }
         if (hideLocation) return cleanFallback
         return rawLocation?.trim()?.takeIf { it.isNotEmpty() } ?: cleanFallback
+    }
+
+    /**
+     * Suppresses a formatted spatial summary (distance, bearing, altitude delta, or `(x, y, z)`
+     * coordinates) when [hideLocation] is `true`.
+     */
+    fun redactSpatialSummary(
+        rawSummary: String?,
+        hideLocation: Boolean,
+    ): String? {
+        if (hideLocation) return null
+        return rawSummary?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * Returns `true` when [rawText] matches a resident-derived system notice generated by offer,
+     * teleport lure/request, friendship, or conference lifecycle events.
+     */
+    fun isResidentDerivedSystemChat(rawText: String): Boolean {
+        val trimmed = rawText.trim()
+        if (trimmed.isEmpty()) return false
+        return CONFERENCE_INVITE_SYSTEM_PATTERN.matches(trimmed) ||
+            CONFERENCE_CLOSED_SYSTEM_PATTERN.matches(trimmed) ||
+            RESIDENT_OFFER_PREFIX_PATTERNS.any { it.matches(trimmed) }
+    }
+
+    /**
+     * Redacts resident names and conference titles embedded in resident-derived `ChatKind.SYSTEM`
+     * lines while leaving generic system notices (such as connection status or draw-distance
+     * confirmations) intact.
+     */
+    fun redactSystemChatText(
+        rawText: String,
+        hideNames: Boolean,
+        residentFallback: String = DEFAULT_REDACTED_RESIDENT_NAME,
+        conferenceFallback: String = DEFAULT_REDACTED_CONFERENCE_TITLE,
+    ): String {
+        if (!hideNames) return rawText
+        val trimmed = rawText.trim()
+        if (trimmed.isEmpty()) return rawText
+        val cleanResident = residentFallback.trim().ifEmpty { DEFAULT_REDACTED_RESIDENT_NAME }
+        val cleanConference = conferenceFallback.trim().ifEmpty { DEFAULT_REDACTED_CONFERENCE_TITLE }
+
+        CONFERENCE_INVITE_SYSTEM_PATTERN.matchEntire(trimmed)?.let {
+            return "$cleanResident invited you to conference $cleanConference"
+        }
+        CONFERENCE_CLOSED_SYSTEM_PATTERN.matchEntire(trimmed)?.let { match ->
+            val suffix = match.groupValues[2]
+            return "Conference \"$cleanConference\" closed$suffix"
+        }
+        RESIDENT_OFFER_PREFIX_PATTERNS[0].matchEntire(trimmed)?.let { match ->
+            val rest = match.groupValues[2]
+            return "$cleanResident$rest"
+        }
+        RESIDENT_OFFER_PREFIX_PATTERNS[1].matchEntire(trimmed)?.let { match ->
+            val prefix = match.groupValues[1]
+            val suffix = match.groupValues[3]
+            return "$prefix$cleanResident$suffix"
+        }
+        return rawText
     }
 
     /**
@@ -177,15 +299,16 @@ object PrivacyShieldPolicy {
 
     /**
      * Returns `true` when [effect] should be suppressed while Privacy Shield is active.
-     * Suppresses financial ([UiSoundEffect.PAYMENT]), private messaging
-     * ([UiSoundEffect.IM_RECEIVED]), keyword alert ([UiSoundEffect.KEYWORD_ALERT]), and group
-     * notice ([UiSoundEffect.GROUP_NOTICE]) chimes.
+     * Suppresses financial ([UiSoundEffect.MONEY_INCREASE], [UiSoundEffect.MONEY_DECREASE]),
+     * private messaging ([UiSoundEffect.IM_RECEIVED]), keyword alert
+     * ([UiSoundEffect.KEYWORD_ALERT]), and group notice ([UiSoundEffect.GROUP_NOTICE]) chimes.
      */
     fun shouldSuppressAlertSound(
         effect: UiSoundEffect,
         privacyShieldActive: Boolean,
     ): Boolean = privacyShieldActive && (
-        effect == UiSoundEffect.PAYMENT ||
+        effect == UiSoundEffect.MONEY_INCREASE ||
+            effect == UiSoundEffect.MONEY_DECREASE ||
             effect == UiSoundEffect.IM_RECEIVED ||
             effect == UiSoundEffect.KEYWORD_ALERT ||
             effect == UiSoundEffect.GROUP_NOTICE

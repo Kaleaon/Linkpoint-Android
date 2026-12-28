@@ -2,8 +2,8 @@ name: Thermal Stability Baseline Refresh
 
 on:
   schedule:
-    # Nightly at 05:30 UTC to generate a fresh candidate thermal stability baseline artifact on main.
-    - cron: '30 5 * * *'
+    # Mon/Wed/Fri at 05:30 UTC to generate a fresh candidate thermal stability baseline artifact on main.
+    - cron: '30 5 * * 1,3,5'
   workflow_dispatch:
     inputs:
       soft_threshold_pct:
@@ -78,16 +78,6 @@ jobs:
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
-      - name: Restore Gradle configuration cache (thermal-stability)
-        id: restore-config-cache
-        uses: ./.github/actions/setup-gradle-config-cache
-        with:
-          scope: thermal-stability
-          key-version: v3
-          path: |
-            .gradle/configuration-cache
-            ~/.gradle/caches/*/dependencies-accessors
-
       - name: Set up and restore ccache (app-instrumentation)
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
@@ -100,38 +90,22 @@ jobs:
         timeout-minutes: 55
         run: |
           set -euo pipefail
-          snapshot_config_cache() {
-            if [ -d .gradle/configuration-cache ]; then
-              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
-            fi
-          }
-          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           mkdir -p build/reports
           rm -f build/reports/thermal-stability-gradle.log
-          GRADLE_RC=0
-          set +e
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:pixel6Api34AtdDebugAndroidTest \
             -Pandroid.testInstrumentationRunnerArguments.class=app.linkpoint.viewer.ThermalStabilityInstrumentationTest \
             -Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true \
             -Plinkpoint.debugAbis=x86_64 \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
+            -Dorg.gradle.unsafe.isolated-projects=false \
+            --no-configuration-cache \
             --no-daemon \
             --stacktrace 2>&1 | tee build/reports/thermal-stability-gradle.log
-          GRADLE_RC=${PIPESTATUS[0]}
-          set -e
-          CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
-          if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
-            echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "save_config_cache=false" >> "$GITHUB_OUTPUT"
-          fi
-          exit "$GRADLE_RC"
 
       - name: Print ccache statistics
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
@@ -206,15 +180,6 @@ jobs:
             app/build/outputs/managed_device_android_test_additional_output/**/thermal-stability-*.json
             app/build/outputs/managed_device_android_test_additional_output/**/thermal-stability-*.txt
           if-no-files-found: ignore
-
-      - name: Save Gradle configuration cache (thermal-stability)
-        if: always() && !cancelled() && steps.thermal-stability-tests.outcome != 'skipped' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.thermal-stability-tests.outputs.save_config_cache == 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .gradle/configuration-cache
-            ~/.gradle/caches/*/dependencies-accessors
-          key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
       - name: Check local ccache (app-instrumentation)
         id: check-ccache

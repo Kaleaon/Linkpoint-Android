@@ -66,6 +66,14 @@ class CanonicalWorkloadsTest {
         assertEquals(4, churn.meshCount)
         assertEquals(28, churn.textureBudgetPerRegion)
         assertEquals(4, churn.particleEmitterCount)
+
+        for (tier in CanonicalWorkloads.tiers) {
+            assertEquals("Expected canonical textureDimensions for ${tier.id}", listOf(256, 512), tier.textureDimensions)
+            assertEquals(256, tier.baseTextureDimension)
+            assertEquals(512, tier.highResTextureDimension)
+        }
+        assertEquals("headless-jvm-protocol", CanonicalWorkloads.EXECUTION_MODE_HEADLESS_JVM_PROTOCOL)
+        assertEquals("android-device-frame-timing", CanonicalWorkloads.EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING)
     }
 
     @Test

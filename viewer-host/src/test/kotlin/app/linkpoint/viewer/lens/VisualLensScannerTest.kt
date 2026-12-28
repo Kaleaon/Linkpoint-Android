@@ -263,7 +263,7 @@ class VisualLensScannerTest {
     }
 
     @Test
-    fun mlKitOcrEngine_skipsOcrCleanlyWhenPlayServicesUnavailableAndVisualLensStillDecodesQr() = runTest {
+    fun mlKitOcrEngine_reportsUnavailableWhenPlayServicesMissingAndVisualLensStillDecodesQr() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val context = ApplicationProvider.getApplicationContext<Context>()
         val bitmap = createBitmap(32, 32, Bitmap.Config.ARGB_8888)
@@ -292,7 +292,7 @@ class VisualLensScannerTest {
         assertFalse(recognizerCreated)
         assertTrue(bitmap.isRecycled)
         val content = outcome as VisualLensScanOutcome.Content
-        assertTrue(content.failedEngines.isEmpty())
+        assertEquals(setOf(VisualLensEngineFailure.OCR_UNAVAILABLE), content.failedEngines)
         assertEquals("", content.result.extractedText)
         assertEquals(listOf("secondlife://Ahern/128/128/25"), content.result.qrPayloads)
         assertEquals(1, content.result.actionItems.size)
@@ -342,7 +342,7 @@ class VisualLensScannerTest {
     }
 
     @Test
-    fun mlKitOcrEngine_skipsOcrCleanlyWhenOptionalModuleUnavailable() = runTest {
+    fun mlKitOcrEngine_reportsUnavailableWhenOptionalModuleUnavailableAndQrFindsNothing() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val context = ApplicationProvider.getApplicationContext<Context>()
         val bitmap = createBitmap(32, 32, Bitmap.Config.ARGB_8888)
@@ -364,16 +364,25 @@ class VisualLensScannerTest {
             },
         )
 
-        val recognized = ocrEngine.recognizeText(bitmap)
+        val outcome = VisualLensScanner(
+            ocrEngine = ocrEngine,
+            qrEngine = VisualLensQrEngine { null },
+            workerDispatcher = dispatcher,
+        ).analyzeBitmap(
+            bitmap = bitmap,
+            sourceKind = VisualLensSourceKind.PRIM_TEXTURE,
+            recycleBitmapOnFinish = true,
+        )
 
-        assertEquals("", recognized)
+        assertTrue(outcome is VisualLensScanOutcome.Empty)
+        assertEquals(setOf(VisualLensEngineFailure.OCR_UNAVAILABLE), (outcome as VisualLensScanOutcome.Empty).failedEngines)
         assertEquals(0, processCalls)
+        assertTrue(bitmap.isRecycled)
         ocrEngine.close()
-        bitmap.recycle()
     }
 
     @Test
-    fun mlKitOcrEngine_skipsOcrCleanlyWhenProcessThrowsMlKitUnavailable() = runTest {
+    fun mlKitOcrEngine_reportsUnavailableWhenProcessThrowsMlKitUnavailable() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val context = ApplicationProvider.getApplicationContext<Context>()
         val bitmap = createBitmap(32, 32, Bitmap.Config.ARGB_8888)
@@ -393,9 +402,9 @@ class VisualLensScannerTest {
             },
         )
 
-        val recognized = ocrEngine.recognizeText(bitmap)
+        val failure = runCatching { ocrEngine.recognizeText(bitmap) }.exceptionOrNull()
 
-        assertEquals("", recognized)
+        assertTrue(failure is VisualLensOcrUnavailableException)
         ocrEngine.close()
         bitmap.recycle()
     }

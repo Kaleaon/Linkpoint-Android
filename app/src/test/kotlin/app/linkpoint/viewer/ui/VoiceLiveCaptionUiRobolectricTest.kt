@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -426,15 +427,9 @@ class VoiceLiveCaptionUiRobolectricTest {
         val initialY = overlay.fetchSemanticsNode().positionInRoot.y
         val customActions = overlay.fetchSemanticsNode().config
             .getOrElse(SemanticsActions.CustomActions) { emptyList() }
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val retiredLabels = listOf(
-            context.getString(R.string.social_voice_captions_move_up),
-            context.getString(R.string.social_voice_captions_move_down),
-            context.getString(R.string.social_voice_captions_reset_position),
-        )
         assertTrue(
             "Retired caption move/reset custom actions must not be exposed: $customActions",
-            customActions.none { it.label in retiredLabels },
+            customActions.isEmpty(),
         )
         assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 1f)
     }
@@ -635,7 +630,6 @@ class VoiceLiveCaptionUiRobolectricTest {
     fun captionOverlayRetiresLegacyVerticalDragAndPositionDetentButton() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val density = context.resources.displayMetrics.density
-        var persistedFractionCalls = 0
         var lastReportedOffsetPx: Int? = null
 
         composeRule.setContent {
@@ -650,7 +644,6 @@ class VoiceLiveCaptionUiRobolectricTest {
                         onCopyTranscript = {},
                         onSaveTranscript = {},
                         onHideCaptions = {},
-                        onVerticalOffsetFractionChange = { persistedFractionCalls++ },
                         onOffsetYPxChanged = { lastReportedOffsetPx = it },
                     )
                 }
@@ -670,7 +663,6 @@ class VoiceLiveCaptionUiRobolectricTest {
         composeRule.waitForIdle()
         val afterDragY = overlay.fetchSemanticsNode().positionInRoot.y
         assertEquals(initialY, afterDragY, 1f)
-        assertEquals(0, persistedFractionCalls)
         assertEquals(0, lastReportedOffsetPx)
     }
 
@@ -679,7 +671,7 @@ class VoiceLiveCaptionUiRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val density = context.resources.displayMetrics.density
         val minTouchPx = 48f * density
-        var activeScale by mutableStateOf(0.75f)
+        var activeScale by mutableFloatStateOf(0.75f)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -903,5 +895,21 @@ class VoiceLiveCaptionUiRobolectricTest {
         composeRule.onNodeWithTag("undo_snackbar_action").assertIsDisplayed().performClick()
         assertEquals(initialSegments, segments)
         composeRule.onNodeWithTag("voice_mixer_captions_clear_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun pendingTranscriptExportCannotBeReplacedByNewSessionText() {
+        val export = PendingVoiceCaptionExport()
+        assertFalse(export.begin(""))
+        assertTrue(export.begin("Transcript selected when Save was pressed"))
+        assertFalse(export.begin("New session transcript"))
+        assertEquals("Transcript selected when Save was pressed", export.take())
+        assertEquals(null, export.take())
+
+        assertTrue(export.begin("Cancelled transcript"))
+        export.cancel()
+        assertEquals(null, export.take())
+        assertTrue(export.begin("Next explicit request"))
+        assertEquals("Next explicit request", export.take())
     }
 }

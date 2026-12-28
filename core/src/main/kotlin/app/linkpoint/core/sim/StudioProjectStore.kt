@@ -28,6 +28,7 @@ data class StudioJournalEntry(
     val editKind: String,
     val beforeJson: String,
     val afterJson: String,
+    val sessionId: String? = null,
 )
 
 /** Result of reading `journal.jsonl`, tolerating a truncated trailing line after a crash. */
@@ -104,11 +105,13 @@ class StudioProjectStore(
     /**
      * Atomically writes [project] to [projectFile] via a sibling `.pfs.tmp` file, rotating
      * existing backups by rename up to [maxBackups]. Optionally clears `journal.jsonl` once the
-     * snapshot is safely committed on disk.
+     * snapshot is safely committed on disk. A sequence watermark removes only entries already
+     * covered by that snapshot, preserving edits captured while it was being encoded.
      */
     fun saveAtomic(
         project: PrimforgeProject,
         clearJournal: Boolean = true,
+        clearJournalThroughSequence: Long? = null,
     ): PfsExportResult = synchronized(dirLock) {
         ensureDirectoryExists()
         val exportResult = FileOutputStream(tempFile).use { fos ->
@@ -127,8 +130,18 @@ class StudioProjectStore(
         moveReplacing(tempFile, projectFile)
 
         if (clearJournal && journalFile.exists()) {
-            val _ = journalFile.delete()
-            dirLock.knownJournalEntryCount = 0
+            if (clearJournalThroughSequence == null) {
+                val _ = journalFile.delete()
+                dirLock.knownJournalEntryCount = 0
+            } else {
+                val bounded = readBoundedJournalLocked()
+                val retained = bounded.retainedEntries.zip(bounded.retainedLines)
+                    .filter { (entry, _) -> entry.sequence > clearJournalThroughSequence }
+                // Atomic replacement (even for an empty tail) avoids losing later entries
+                // if the process is interrupted during journal pruning.
+                writeCompactedJournalLocked(retained.map { it.second })
+                dirLock.knownJournalEntryCount = retained.size
+            }
         }
         exportResult
     }
@@ -197,6 +210,43 @@ class StudioProjectStore(
             }
             dirLock.knownJournalEntryCount = 0
         }
+    }
+
+    /**
+     * Atomically removes entries from `journal.jsonl` whose [StudioJournalEntry.sessionId] equals
+     * [sessionId], preserving pre-session and legacy (`null` sessionId) entries while never
+     * touching [projectFile]. Returns the number of pruned entries.
+     */
+    fun pruneJournalEntriesForSession(sessionId: String): Int = synchronized(dirLock) {
+        if (!journalFile.isFile) {
+            dirLock.knownJournalEntryCount = 0
+            return@synchronized 0
+        }
+        val bounded = readBoundedJournalLocked()
+        val retained = ArrayList<ByteArray>(bounded.retainedEntries.size)
+        var pruned = 0
+        for (idx in bounded.retainedEntries.indices) {
+            if (bounded.retainedEntries[idx].sessionId == sessionId) {
+                pruned += 1
+            } else {
+                val _ = retained.add(bounded.retainedLines[idx])
+            }
+        }
+        if (pruned > 0 || bounded.exceededCaps) {
+            if (retained.isEmpty()) {
+                val _ = journalFile.delete()
+                if (journalTempFile.exists()) {
+                    val _ = journalTempFile.delete()
+                }
+                dirLock.knownJournalEntryCount = 0
+            } else {
+                writeCompactedJournalLocked(retained)
+                dirLock.knownJournalEntryCount = retained.size
+            }
+        } else {
+            dirLock.knownJournalEntryCount = bounded.retainedEntries.size
+        }
+        pruned
     }
 
     /** Total bytes currently stored under [projectDir] (primary `.pfs`, backups, temps, journal). */

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Fast static preflight guardrail detecting unused imports in production Kotlin files.
 
-Scans production Kotlin source roots (app, core, world, wear, mockgrid) before
-slower Gradle/Spotless tasks run, flagging unused single-symbol imports while
-ignoring:
+Scans all discovered production Kotlin source roots (via
+`tools/ci/kotlin_source_roots.py`) before slower Gradle/Spotless tasks run,
+flagging unused single-symbol imports while ignoring:
   - wildcard imports (`import foo.*`)
   - Kotlin implicit operator/convention functions (`getValue`, `setValue`,
     `provideDelegate`, `plus`, `component1`, `iterator`, `invoke`, etc.)
@@ -21,19 +21,11 @@ import re
 import sys
 from pathlib import Path
 
-PRODUCTION_KOTLIN_ROOTS = (
-    Path("app/src/main/kotlin"),
-    Path("wear-contract/src/main/kotlin"),
-    Path("core/src/main/kotlin"),
-    Path("core/src/mcpSchema/kotlin"),
-    Path("viewer-contracts/src/main/kotlin"),
-    Path("world/src/main/kotlin"),
-    Path("viewer-data/src/main/kotlin"),
-    Path("media-audio/src/main/kotlin"),
-    Path("viewer-host/src/main/kotlin"),
-    Path("wear/src/main/kotlin"),
-    Path("mockgrid/src/main/kotlin"),
-)
+_TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_CI_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_CI_DIR)
+
+from kotlin_source_roots import discover_production_kotlin_roots
 
 # Kotlin operator / convention functions that may be invoked implicitly by syntax
 # without spelling out the identifier name (matches ktlint NoUnusedImportsRule).
@@ -83,12 +75,13 @@ _COMPONENT_OPERATOR_RE = re.compile(r"^component[1-9]\d*$")
 
 _IMPORT_LINE_RE = re.compile(
     r"^\s*import\s+"
-    r"(?P<fqn>(?:`[^`\n]+`|[A-Za-z_][A-Za-z0-9_]*)(?:\.(?:`[^`\n]+`|[A-Za-z_][A-Za-z0-9_]*|\*))*)"
-    r"(?:\s+as\s+(?P<alias>`[^`\n]+`|[A-Za-z_][A-Za-z0-9_]*))?"
+    r"(?P<fqn>(?:`[^`\n]+`|[^\W\d]\w*)(?:\.(?:`[^`\n]+`|[^\W\d]\w*|\*))*)"
+    r"(?:\s+as\s+(?P<alias>`[^`\n]+`|[^\W\d]\w*))?"
     r"\s*;?\s*(?://.*)?$"
 )
 _PACKAGE_LINE_RE = re.compile(r"^\s*package\s+")
-_IDENT_RE = re.compile(r"`([^`\n]+)`|([A-Za-z_][A-Za-z0-9_]*)")
+_IDENT_RE = re.compile(r"`([^`\n]+)`|([^\W\d]\w*)")
+_SPECIAL_START_RE = re.compile(r'//|/\*|"""|"|`|\'')
 
 
 @dataclass(frozen=True)
@@ -110,6 +103,76 @@ def _strip_backticks(ident: str) -> str:
     return ident
 
 
+def _scan_backtick_ident(source: str, start: int) -> int:
+    """Scan a Kotlin backticked identifier starting at `` ` ``.
+
+    Stops at the closing `` ` `` or at the end of the line so a malformed
+    unclosed backtick cannot swallow subsequent lines.
+    """
+    n = len(source)
+    i = start + 1
+    while i < n:
+        ch = source[i]
+        if ch == "`":
+            return i + 1
+        if ch == "\n":
+            return i
+        i += 1
+    return n
+
+
+def _mask_span_preserving_newlines(span: str) -> str:
+    nl_count = span.count("\n")
+    if nl_count == 0:
+        return " "
+    return " " + "\n" * nl_count + " "
+
+
+def _mask_comments_and_strings(source: str) -> str:
+    """Mask Kotlin comments and string/char literals while preserving newlines and backticked identifiers."""
+    n = len(source)
+    i = 0
+    out: list[str] = []
+
+    while i < n:
+        match = _SPECIAL_START_RE.search(source, i)
+        if match is None:
+            out.append(source[i:])
+            break
+        start = match.start()
+        if start > i:
+            out.append(source[i:start])
+        token = match.group(0)
+        if token == "//":
+            nl = source.find("\n", start + 2)
+            if nl < 0:
+                break
+            out.append("\n")
+            i = nl + 1
+        elif token == "/*":
+            _, end = _scan_block_comment(source, start)
+            out.append(_mask_span_preserving_newlines(source[start:end]))
+            i = end
+        elif token == '"""':
+            _, end = _scan_triple_string(source, start)
+            out.append(_mask_span_preserving_newlines(source[start:end]))
+            i = end
+        elif token == '"':
+            _, end = _scan_regular_string(source, start)
+            out.append(_mask_span_preserving_newlines(source[start:end]))
+            i = end
+        elif token == "`":
+            end = _scan_backtick_ident(source, start)
+            out.append(source[start:end])
+            i = end
+        else:
+            end = _skip_char_literal(source, start)
+            out.append(_mask_span_preserving_newlines(source[start:end]))
+            i = end
+
+    return "".join(out)
+
+
 def parse_imports(source: str) -> tuple[list[ImportEntry], set[int]]:
     """Parse single-symbol import lines from *source*.
 
@@ -119,21 +182,13 @@ def parse_imports(source: str) -> tuple[list[ImportEntry], set[int]]:
     """
     imports: list[ImportEntry] = []
     header_lines: set[int] = set()
-    in_block_comment = False
+    masked = _mask_comments_and_strings(source)
 
-    for line_no, raw_line in enumerate(source.splitlines(), start=1):
-        stripped = raw_line.strip()
-        if in_block_comment:
-            if "*/" in stripped:
-                in_block_comment = False
-            continue
-        if stripped.startswith("/*") and "*/" not in stripped:
-            in_block_comment = True
-            continue
-        if _PACKAGE_LINE_RE.match(raw_line):
+    for line_no, masked_line in enumerate(masked.splitlines(), start=1):
+        if _PACKAGE_LINE_RE.match(masked_line):
             header_lines.add(line_no)
             continue
-        match = _IMPORT_LINE_RE.match(raw_line)
+        match = _IMPORT_LINE_RE.match(masked_line)
         if match is not None:
             header_lines.add(line_no)
             fqn = match.group("fqn")
@@ -166,6 +221,10 @@ def _extract_template_expr(source: str, start: int) -> tuple[str, int]:
             if depth > 0:
                 parts.append(ch)
             i += 1
+        elif ch == "`":
+            end = _scan_backtick_ident(source, i)
+            parts.append(source[i:end])
+            i = end
         elif ch == '"' and source[i : i + 3] == '"""':
             nested, i = _scan_triple_string(source, i)
             parts.append(" ")
@@ -261,10 +320,14 @@ def _skip_char_literal(source: str, start: int) -> int:
     while i < n:
         ch = source[i]
         if ch == "\\":
+            if i + 1 < n and source[i + 1] == "\n":
+                return i + 1
             i += 2
             continue
-        if ch == "'" or ch == "\n":
+        if ch == "'":
             return i + 1
+        if ch == "\n":
+            return i
         i += 1
     return n
 
@@ -292,9 +355,6 @@ def _scan_block_comment(source: str, start: int) -> tuple[str, int]:
     if is_kdoc:
         return source[start:i], i
     return " ", i
-
-
-_SPECIAL_START_RE = re.compile(r'//|/\*|"""|"|\'')
 
 
 def extract_searchable_body(source: str, header_lines: set[int]) -> str:
@@ -340,6 +400,10 @@ def extract_searchable_body(source: str, header_lines: set[int]) -> str:
             out.append(" ")
             out.append(kept)
             out.append(" ")
+        elif token == "`":
+            end = _scan_backtick_ident(body, start)
+            out.append(body[start:end])
+            i = end
         else:
             i = _skip_char_literal(body, start)
             out.append(" ")
@@ -394,7 +458,7 @@ def check_repo(repo_root: Path) -> tuple[list[str], int]:
     violations: list[str] = []
     files_scanned = 0
 
-    for rel_root in PRODUCTION_KOTLIN_ROOTS:
+    for rel_root in discover_production_kotlin_roots(repo_root):
         root_dir = repo_root / rel_root
         if not root_dir.is_dir():
             continue

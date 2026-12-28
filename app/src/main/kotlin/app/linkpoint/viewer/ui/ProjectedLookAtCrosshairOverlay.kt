@@ -34,6 +34,7 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -51,21 +52,38 @@ internal data class ProjectedLookAtFrameStyle(
     val cornerRadiusDp: Dp = 0.dp,
 )
 
+internal fun resolveProjectedLookAtNameColor(
+    colorArgb: Int,
+    fillColor: Color,
+    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
+): Color = resolveProjectedOverlayTextColor(
+    rawColor = Color(colorArgb),
+    fillColor = fillColor,
+    minRatio = minRatio,
+)
+
 internal fun resolveProjectedLookAtFrameStyle(
     layout: LayoutPack,
     look: ResolvedLook,
     colorScheme: ColorScheme,
     extraColors: LinkpointColors,
+    glassEnabled: Boolean = true,
 ): ProjectedLookAtFrameStyle = when {
     layout.look.card == CardStyle.CHAMFER || look.look.card == CardStyle.CHAMFER -> {
         val rawBorder = (look.panelBorder?.brush as? SolidColor)?.value ?: look.controlBorder
+        val fillColor = resolveProjectedOverlaySurfaceColor(
+            baseColor = look.panelSurface,
+            look = look,
+            glassEnabled = glassEnabled,
+            translucentAlpha = LOOKAT_PILL_ALPHA,
+        )
         ProjectedLookAtFrameStyle(
             cornerStyle = HudOverlayCornerStyle.CHAMFER,
-            fillColor = look.panelSurface.copy(alpha = LOOKAT_PILL_ALPHA),
-            borderColor = ColorContrast.ensureMinContrast(
-                fg = rawBorder,
-                bg = look.panelSurface,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+            fillColor = fillColor,
+            borderColor = resolveProjectedOverlayBorderColor(
+                rawBorder = rawBorder,
+                fillColor = fillColor,
+                minRatio = look.chromeFloor,
             ),
             borderWidthDp = look.panelBorder?.width ?: look.controlBorderWidth,
             chamferCutDp = layout.cornerSmall.coerceAtLeast(4.dp),
@@ -73,44 +91,68 @@ internal fun resolveProjectedLookAtFrameStyle(
         )
     }
 
-    layout.collapsesToZeroCornerRadius -> ProjectedLookAtFrameStyle(
-        cornerStyle = HudOverlayCornerStyle.SHARP,
-        fillColor = colorScheme.surfaceContainerLowest.copy(alpha = LOOKAT_PILL_ALPHA),
-        borderColor = ColorContrast.ensureMinContrast(
-            fg = extraColors.trackOutline,
-            bg = colorScheme.surfaceContainerLowest,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
-        ),
-        borderWidthDp = 1.dp,
-        chamferCutDp = 0.dp,
-        cornerRadiusDp = 0.dp,
-    )
+    layout.collapsesToZeroCornerRadius -> {
+        val fillColor = resolveProjectedOverlaySurfaceColor(
+            baseColor = colorScheme.surfaceContainerLowest,
+            look = look,
+            glassEnabled = glassEnabled,
+            translucentAlpha = LOOKAT_PILL_ALPHA,
+        )
+        ProjectedLookAtFrameStyle(
+            cornerStyle = HudOverlayCornerStyle.SHARP,
+            fillColor = fillColor,
+            borderColor = resolveProjectedOverlayBorderColor(
+                rawBorder = extraColors.trackOutline,
+                fillColor = fillColor,
+                minRatio = look.chromeFloor,
+            ),
+            borderWidthDp = 1.dp,
+            chamferCutDp = 0.dp,
+            cornerRadiusDp = 0.dp,
+        )
+    }
 
-    layout.isSharpCorners -> ProjectedLookAtFrameStyle(
-        cornerStyle = HudOverlayCornerStyle.ROUNDED,
-        fillColor = colorScheme.surfaceContainerLowest.copy(alpha = LOOKAT_PILL_ALPHA),
-        borderColor = ColorContrast.ensureMinContrast(
-            fg = extraColors.trackOutline,
-            bg = colorScheme.surfaceContainerLowest,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
-        ),
-        borderWidthDp = 1.dp,
-        chamferCutDp = 0.dp,
-        cornerRadiusDp = layout.cornerSmall,
-    )
+    layout.isSharpCorners -> {
+        val fillColor = resolveProjectedOverlaySurfaceColor(
+            baseColor = colorScheme.surfaceContainerLowest,
+            look = look,
+            glassEnabled = glassEnabled,
+            translucentAlpha = LOOKAT_PILL_ALPHA,
+        )
+        ProjectedLookAtFrameStyle(
+            cornerStyle = HudOverlayCornerStyle.ROUNDED,
+            fillColor = fillColor,
+            borderColor = resolveProjectedOverlayBorderColor(
+                rawBorder = extraColors.trackOutline,
+                fillColor = fillColor,
+                minRatio = look.chromeFloor,
+            ),
+            borderWidthDp = 1.dp,
+            chamferCutDp = 0.dp,
+            cornerRadiusDp = layout.cornerSmall,
+        )
+    }
 
-    else -> ProjectedLookAtFrameStyle(
-        cornerStyle = HudOverlayCornerStyle.ROUNDED,
-        fillColor = colorScheme.surfaceContainerLowest.copy(alpha = LOOKAT_PILL_ALPHA),
-        borderColor = ColorContrast.ensureMinContrast(
-            fg = extraColors.trackOutline,
-            bg = colorScheme.surfaceContainerLowest,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
-        ),
-        borderWidthDp = 1.dp,
-        chamferCutDp = 0.dp,
-        cornerRadiusDp = 999.dp,
-    )
+    else -> {
+        val fillColor = resolveProjectedOverlaySurfaceColor(
+            baseColor = colorScheme.surfaceContainerLowest,
+            look = look,
+            glassEnabled = glassEnabled,
+            translucentAlpha = LOOKAT_PILL_ALPHA,
+        )
+        ProjectedLookAtFrameStyle(
+            cornerStyle = HudOverlayCornerStyle.ROUNDED,
+            fillColor = fillColor,
+            borderColor = resolveProjectedOverlayBorderColor(
+                rawBorder = extraColors.trackOutline,
+                fillColor = fillColor,
+                minRatio = look.chromeFloor,
+            ),
+            borderWidthDp = 1.dp,
+            chamferCutDp = 0.dp,
+            cornerRadiusDp = 999.dp,
+        )
+    }
 }
 
 /**
@@ -138,6 +180,7 @@ fun ProjectedLookAtCrosshairOverlay(
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val extraColors = LocalLinkpoint.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val typography = MaterialTheme.typography
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
@@ -154,12 +197,19 @@ fun ProjectedLookAtCrosshairOverlay(
             textAlign = TextAlign.Center,
         )
     }
-    val frameStyle = remember(layout, look, cs, extraColors) {
+    val frameStyle = remember(layout, look, cs, extraColors, glassEnabled) {
         resolveProjectedLookAtFrameStyle(
             layout = layout,
             look = look,
             colorScheme = cs,
             extraColors = extraColors,
+            glassEnabled = glassEnabled,
+        )
+    }
+    val nameColorCache = remember(frameStyle.fillColor, look.textFloor) {
+        ProjectedOverlayTextColorCache(
+            fillColor = frameStyle.fillColor,
+            minRatio = look.textFloor,
         )
     }
 
@@ -301,7 +351,7 @@ fun ProjectedLookAtCrosshairOverlay(
                 }
                 drawText(
                     textLayoutResult = nameLayout,
-                    color = accent,
+                    color = nameColorCache.resolve(item.colorArgb),
                     topLeft = Offset(
                         x = left + (pillW - nameLayout.size.width) * 0.5f,
                         y = top + padV,
@@ -313,7 +363,7 @@ fun ProjectedLookAtCrosshairOverlay(
 }
 
 private const val LOOKAT_TEXT_CACHE_SIZE = 48
-private const val LOOKAT_PILL_ALPHA = 0.80f
+internal const val LOOKAT_PILL_ALPHA = 0.80f
 private const val LOOKAT_RING_ALPHA = 0.85f
 private const val LOOKAT_LINE_ALPHA = 0.45f
 private const val LOOKAT_ORIGIN_DOT_ALPHA = 0.55f
