@@ -1,7 +1,6 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.DeviceTier
-import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.applyLocalMeshOverride
 import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.net.Http
@@ -281,7 +280,7 @@ class LocalMeshBudgetTest {
     @Test
     fun initialLocalMeshMaxTotalBytesClampsSessionRegistryWithoutExceedingTierCap() = runTest {
         val clampedCap = 2L * 1024L * 1024L
-        val clampedSession = ViewerSession(
+        val clampedSession = createTestViewerSession(
             http = noopHttp(),
             scope = backgroundScope,
             deviceTier = DeviceTier.STANDARD,
@@ -291,7 +290,7 @@ class LocalMeshBudgetTest {
         assertEquals(clampedCap, clampedSession.localMeshes.maxTotalBytes)
 
         // Passing a cap larger than the tier ceiling must still clamp to the tier ceiling.
-        val constrainedSession = ViewerSession(
+        val constrainedSession = createTestViewerSession(
             http = noopHttp(),
             scope = backgroundScope,
             deviceTier = DeviceTier.CONSTRAINED,
@@ -305,7 +304,7 @@ class LocalMeshBudgetTest {
         assertEquals(LocalMeshRegistry.DEFAULT_MAX_TOTAL_BYTES, defaultSession.localMeshes.maxTotalBytes)
 
         // Oversized admission against the startup-clamped registry fails cleanly with LocalMeshBudgetExceededException.
-        val tightSession = ViewerSession(
+        val tightSession = createTestViewerSession(
             http = noopHttp(),
             scope = backgroundScope,
             deviceTier = DeviceTier.CONSTRAINED,

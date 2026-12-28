@@ -534,11 +534,11 @@ class OverlayMatrixCompletenessTest {
                 "Private inline terrain material picker dialog helper scoped to EstateTerrainTab.",
             "ExperiencesScreen.kt#ExperiencesScreen" to
                 "Screen root composable with inline experience detail ThemedBottomSheet; covered via screen matrix.",
-            "GridSearchScreen.kt#GridSearchPlaceDetailDialog" to
+            "GridSearchDetailDialogs.kt#GridSearchPlaceDetailDialog" to
                 "Inline place-detail helper dialog scoped to GridSearchScreen.",
-            "GridSearchScreen.kt#GridSearchEventDetailDialog" to
+            "GridSearchDetailDialogs.kt#GridSearchEventDetailDialog" to
                 "Inline event-detail helper dialog scoped to GridSearchScreen.",
-            "GridSearchScreen.kt#GridSearchGroupDetailDialog" to
+            "GridSearchDetailDialogs.kt#GridSearchGroupDetailDialog" to
                 "Inline group-detail helper dialog scoped to GridSearchScreen.",
             "GridSearchScreen.kt#GridSearchClassifiedDetailDialog" to
                 "Inline classified-detail helper dialog scoped to GridSearchScreen.",
@@ -556,7 +556,7 @@ class OverlayMatrixCompletenessTest {
                 "Inline SLURL QR share sheet helper scoped to MapScreen.",
             "OfflineBuildStudioScreen.kt#OfflineBuildStudioScreen" to
                 "Screen root composable with inline studio ThemedDialog; covered via screen matrix.",
-            "OfflineBuildStudioScreen.kt#OfflineColladaExportDialog" to
+            "OfflineColladaExportDialog.kt#OfflineColladaExportDialog" to
                 "Private inline COLLADA export dialog helper scoped to OfflineBuildStudioScreen.",
             "OfflineInventoryTab.kt#OfflineNotecardReaderSheet" to
                 "Private inline offline notecard reader sheet helper scoped to OfflineInventoryTab.",
@@ -570,7 +570,7 @@ class OverlayMatrixCompletenessTest {
                 "Private generic inline option-picker ThemedDialog helper scoped to PersonaStudioSheet.",
             "RoutinesAndRulesScreen.kt#RoutinesAndRulesDialog" to
                 "Dialog wrapper around RoutinesAndRulesScreen content; covered via screen matrix.",
-            "RoutinesAndRulesScreen.kt#RoutineBuilderSheet" to
+            "RoutineBuilderUi.kt#RoutineBuilderSheet" to
                 "Private inline routine builder sheet helper scoped to RoutinesAndRulesScreen.",
             "RoutinesAndRulesScreen.kt#AutomationRuleEditorSheet" to
                 "Private inline automation rule editor sheet helper scoped to RoutinesAndRulesScreen.",
