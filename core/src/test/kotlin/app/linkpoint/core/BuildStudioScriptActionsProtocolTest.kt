@@ -32,6 +32,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
@@ -891,12 +892,13 @@ class BuildStudioScriptActionsProtocolTest {
                 assertEquals(BulkScriptRecompileItemState.SKIPPED, finalProgress.results[1].state)
                 assertEquals(BulkScriptRecompileSkipReason.NO_MODIFY_PERMISSION, finalProgress.results[1].skipReason)
                 assertEquals(BulkScriptRecompileItemState.COMPILED, finalProgress.results[2].state)
+                assertEquals(2, updateRequests.size)
                 assertEquals(
-                    listOf(
+                    setOf(
                         Triple(scriptRunning, "mono", 1),
                         Triple(scriptStopped, "mono", 0),
                     ),
-                    updateRequests.toList(),
+                    updateRequests.toSet(),
                 )
                 assertTrue("Expected multiple progress emissions", progressSnapshots.size >= 4)
             } finally {
@@ -1294,6 +1296,7 @@ class BuildStudioScriptActionsProtocolTest {
                         taskId = taskId,
                         scripts = scripts,
                         target = ScriptTarget.MONO,
+                        maxConcurrency = 1,
                         onProgress = { snapshots += it },
                     )
                 }
@@ -1462,6 +1465,314 @@ class BuildStudioScriptActionsProtocolTest {
                 assertEquals(1, sluaProgress.compiledCount)
                 assertEquals(sluaSource, uploadedByItem[sluaItemId])
             } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun recompileTaskScriptsRunsBoundedParallelFasterThanSerialAndPreservesOrder() = runBlocking {
+        val taskId = UUID.randomUUID()
+        val ownerId = UUID.randomUUID()
+        val scriptCount = 8
+        val serialScripts = (0 until scriptCount).map { idx ->
+            TaskInventoryItem(
+                itemId = UUID.randomUUID(),
+                parentId = taskId,
+                assetId = UUID.randomUUID(),
+                name = "SerialScript$idx.lsl",
+                description = "",
+                assetType = 10,
+                invType = 10,
+                ownerId = ownerId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            )
+        }
+        val parallelScripts = (0 until scriptCount).map { idx ->
+            TaskInventoryItem(
+                itemId = UUID.randomUUID(),
+                parentId = taskId,
+                assetId = UUID.randomUUID(),
+                name = "ParallelScript$idx.lsl",
+                description = "",
+                assetType = 10,
+                invType = 10,
+                ownerId = ownerId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            )
+        }
+        val raw = buildTaskInventoryText(taskId, ownerId, emptyList())
+        val seedUrl = "https://sim.example.test/seed-parallel"
+        val viewerAssetUrl = "https://sim.example.test/cap/asset-parallel"
+        val updateScriptUrl = "https://sim.example.test/cap/update-script-parallel"
+        val inFlight = AtomicInteger(0)
+        val maxInFlight = AtomicInteger(0)
+
+        ScriptTaskFakeSim(taskId, raw, agentId = ownerId).use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val http = FakeHttp { reqUrl, reqBody ->
+                when {
+                    reqUrl == seedUrl -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "ViewerAsset" to viewerAssetUrl,
+                                "UpdateScriptTask" to updateScriptUrl,
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+
+                    reqUrl.startsWith(viewerAssetUrl) -> {
+                        val active = inFlight.incrementAndGet()
+                        val _ = maxInFlight.accumulateAndGet(active, Math::max)
+                        try {
+                            delay(60L)
+                            HttpResponse(200, "default { state_entry() {} }".toByteArray(Charsets.UTF_8))
+                        } finally {
+                            val _ = inFlight.decrementAndGet()
+                        }
+                    }
+
+                    reqUrl == updateScriptUrl -> {
+                        val parsed = Llsd.parseXml(reqBody).asLlsdMap()!!
+                        val itemId = parsed["item_id"] as UUID
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("uploader" to "https://sim.example.test/upload-parallel/$itemId")).toByteArray(Charsets.UTF_8),
+                        )
+                    }
+
+                    reqUrl.startsWith("https://sim.example.test/upload-parallel/") -> {
+                        delay(60L)
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(
+                                mapOf(
+                                    "state" to "complete",
+                                    "compiled" to true,
+                                    "new_asset" to UUID.randomUUID(),
+                                ),
+                            ).toByteArray(Charsets.UTF_8),
+                        )
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val session = createTestViewerSession(http, sc)
+            try {
+                session.connect(loginResult(sim, seedCapability = seedUrl))
+                sim.send(
+                    Outgoing(
+                        Msg.ObjectProperties,
+                        buildObjectPropertiesBody(
+                            objectId = taskId,
+                            ownerId = ownerId,
+                            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.capabilities.awaitStateValue(what = "parallel script capabilities") { caps ->
+                    if ("ViewerAsset" in caps && "UpdateScriptTask" in caps) caps else null
+                }
+                val _ = session.objectProperties.awaitStateValue(what = "parallel prim properties") { it[taskId] }
+
+                val serialStartNs = System.nanoTime()
+                val serialProgress = session.recompileTaskScripts(
+                    taskId = taskId,
+                    scripts = serialScripts,
+                    target = ScriptTarget.MONO,
+                    maxConcurrency = 1,
+                )
+                val serialElapsedMs = (System.nanoTime() - serialStartNs) / 1_000_000L
+                assertEquals(1, maxInFlight.get())
+                assertEquals(scriptCount, serialProgress.compiledCount)
+
+                maxInFlight.set(0)
+                val parallelSnapshots = mutableListOf<BulkScriptRecompileProgress>()
+                val parallelStartNs = System.nanoTime()
+                val parallelProgress = session.recompileTaskScripts(
+                    taskId = taskId,
+                    scripts = parallelScripts,
+                    target = ScriptTarget.MONO,
+                    maxConcurrency = 4,
+                    onProgress = { parallelSnapshots += it },
+                )
+                val parallelElapsedMs = (System.nanoTime() - parallelStartNs) / 1_000_000L
+
+                assertFalse(parallelProgress.cancelled)
+                assertEquals(scriptCount, parallelProgress.compiledCount)
+                assertEquals(scriptCount, parallelProgress.completedCount)
+                assertTrue(
+                    "Expected at least 2 scripts overlapping in flight, got ${maxInFlight.get()}",
+                    maxInFlight.get() >= 2,
+                )
+                assertTrue(
+                    "Expected in-flight scripts to stay within maxConcurrency=4, got ${maxInFlight.get()}",
+                    maxInFlight.get() <= 4,
+                )
+                assertTrue(
+                    "Expected bounded parallel (${parallelElapsedMs}ms) to beat serial (${serialElapsedMs}ms)",
+                    parallelElapsedMs < serialElapsedMs,
+                )
+
+                val expectedOrder = parallelScripts.map { it.itemId }
+                assertEquals(expectedOrder, parallelProgress.results.map { it.itemId })
+                var previousCompleted = 0
+                for (snapshot in parallelSnapshots) {
+                    assertEquals(expectedOrder, snapshot.results.map { it.itemId })
+                    assertTrue(
+                        "Expected monotonic completedCount (${snapshot.completedCount} >= $previousCompleted)",
+                        snapshot.completedCount >= previousCompleted,
+                    )
+                    previousCompleted = snapshot.completedCount
+                }
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun recompileTaskScriptsRejectsNonPositiveMaxConcurrency() = runBlocking {
+        val taskId = UUID.randomUUID()
+        val ownerId = UUID.randomUUID()
+        val raw = buildTaskInventoryText(taskId, ownerId, emptyList())
+        val seedUrl = "https://sim.example.test/seed-validate"
+
+        ScriptTaskFakeSim(taskId, raw, agentId = ownerId).use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val http = FakeHttp { reqUrl, _ ->
+                if (reqUrl == seedUrl) {
+                    HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray(Charsets.UTF_8))
+                } else {
+                    HttpResponse(404, ByteArray(0))
+                }
+            }
+            val session = createTestViewerSession(http, sc)
+            try {
+                session.connect(loginResult(sim, seedCapability = seedUrl))
+                for (invalid in listOf(0, -1)) {
+                    val err = runCatching {
+                        session.recompileTaskScripts(
+                            taskId = taskId,
+                            scripts = emptyList(),
+                            target = ScriptTarget.MONO,
+                            maxConcurrency = invalid,
+                        )
+                    }.exceptionOrNull()
+                    assertTrue("Expected IllegalArgumentException for maxConcurrency=$invalid, got $err", err is IllegalArgumentException)
+                }
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun recompileTaskScriptsSimulatorDisconnectMidFlightCancelsSiblingsAndResetsCompilingToPending() = runBlocking {
+        val taskId = UUID.randomUUID()
+        val ownerId = UUID.randomUUID()
+        val scripts = (0 until 6).map { idx ->
+            TaskInventoryItem(
+                itemId = UUID.randomUUID(),
+                parentId = taskId,
+                assetId = UUID.randomUUID(),
+                name = "DisconnectScript$idx.lsl",
+                description = "",
+                assetType = 10,
+                invType = 10,
+                ownerId = ownerId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            )
+        }
+        val raw = buildTaskInventoryText(taskId, ownerId, emptyList())
+        val seedUrl = "https://sim.example.test/seed-disconnect"
+        val viewerAssetUrl = "https://sim.example.test/cap/asset-disconnect"
+        val updateScriptUrl = "https://sim.example.test/cap/update-script-disconnect"
+        val enteredCount = AtomicInteger(0)
+        val twoInFlight = CompletableDeferred<Unit>()
+        val releaseFetch = CompletableDeferred<Unit>()
+        val uploadedCount = AtomicInteger(0)
+
+        ScriptTaskFakeSim(taskId, raw, agentId = ownerId).use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val http = FakeHttp { reqUrl, _ ->
+                when {
+                    reqUrl == seedUrl -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "ViewerAsset" to viewerAssetUrl,
+                                "UpdateScriptTask" to updateScriptUrl,
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+
+                    reqUrl.startsWith(viewerAssetUrl) -> {
+                        if (enteredCount.incrementAndGet() >= 2) {
+                            val _ = twoInFlight.complete(Unit)
+                        }
+                        releaseFetch.await()
+                        throw java.io.IOException("Simulated disconnect")
+                    }
+
+                    reqUrl == updateScriptUrl -> {
+                        val _ = uploadedCount.incrementAndGet()
+                        HttpResponse(500, ByteArray(0))
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val session = createTestViewerSession(http, sc)
+            try {
+                session.connect(loginResult(sim, seedCapability = seedUrl))
+                sim.send(
+                    Outgoing(
+                        Msg.ObjectProperties,
+                        buildObjectPropertiesBody(
+                            objectId = taskId,
+                            ownerId = ownerId,
+                            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.capabilities.awaitStateValue(what = "disconnect script capabilities") { caps ->
+                    if ("ViewerAsset" in caps && "UpdateScriptTask" in caps) caps else null
+                }
+                val _ = session.objectProperties.awaitStateValue(what = "disconnect prim properties") { it[taskId] }
+
+                val snapshots = CopyOnWriteArrayList<BulkScriptRecompileProgress>()
+                val job = sc.async {
+                    session.recompileTaskScripts(
+                        taskId = taskId,
+                        scripts = scripts,
+                        target = ScriptTarget.MONO,
+                        maxConcurrency = 4,
+                        onProgress = { snapshots += it },
+                    )
+                }
+
+                withTimeout(5_000L) { twoInFlight.await() }
+                session.logout()
+                val _ = releaseFetch.complete(Unit)
+
+                val finalProgress = withTimeout(5_000L) { job.await() }
+                assertTrue("Expected cancelled=true on mid-flight disconnect", finalProgress.cancelled)
+                assertTrue(
+                    "Expected all COMPILING rows reset to PENDING after disconnect",
+                    finalProgress.results.none { it.state == BulkScriptRecompileItemState.COMPILING },
+                )
+                assertEquals(0, uploadedCount.get())
+                assertTrue("Expected final snapshot to report cancelled=true", snapshots.last().cancelled)
+            } finally {
+                val _ = releaseFetch.complete(Unit)
                 session.logout()
                 sc.cancel()
             }

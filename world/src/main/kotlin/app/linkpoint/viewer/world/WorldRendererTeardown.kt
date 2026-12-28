@@ -110,6 +110,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             bindParticleSceneDepthMap(null)
             terrain.destroy()
             environmentRenderer.destroy()
+            visionSphereOverlay.destroy()
             weatherRenderer.destroy()
             scene.skybox = null
             studioSkybox?.let { engine.destroySkybox(it) }
