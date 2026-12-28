@@ -7291,6 +7291,7 @@ class ViewerHost(
             customTheme.value = null
         }
         layoutPackController.updatePalette(resolved)
+        val _ = WearPresencePublisher.publishPaletteUpdate(app)
     }
 
     /** Updates the in-memory custom theme immediately for live preview across the app. */

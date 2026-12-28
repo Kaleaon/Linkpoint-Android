@@ -204,9 +204,13 @@ class ViewerHostSettingsBackupController(
         val activeGridScope = prefs.activeGridCacheKey
 
         // Appearance & UI
+        val previousPalette = host.palette.value
         val resolvedPalette = ViewerHostBridge.resolvePaletteKey(prefs.paletteKey)
         val resolvedLayoutKey = ViewerHostBridge.resolveLayoutPackKey(prefs.layoutKey)
         host.palette.value = resolvedPalette
+        if (resolvedPalette != previousPalette) {
+            val _ = WearPresencePublisher.publishPaletteUpdate(host.app)
+        }
         host.customTheme.value = CustomThemeJsonCodec.parsePersistedOrNull(prefs.customThemeJson)
         host.layout.value = resolvedLayoutKey
         val reloadedLayout = host.layoutPackController.reloadFromStore(resolvedLayoutKey, resolvedPalette)
