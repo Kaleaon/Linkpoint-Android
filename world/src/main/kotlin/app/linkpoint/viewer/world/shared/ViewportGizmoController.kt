@@ -194,6 +194,10 @@ class ViewportGizmoController(
     private var lastPointerToolType: Int = MotionEvent.TOOL_TYPE_FINGER
     private var lastPointerPressure: Float = 1f
 
+    /** True from the configured tool, even before the first camera projection. */
+    val isMeasureMode: Boolean
+        get() = synchronized(lock) { config.kind == ViewportGizmoKind.BUILD_STUDIO && config.mode == GizmoMode.MEASURE }
+
     /** True when Terrain Sculpt is active in Sculpt mode (enabling two-finger camera handoff). */
     val isTerrainSculptActive: Boolean
         get() = config.kind == ViewportGizmoKind.TERRAIN_SCULPT && !config.terrainCameraMode
@@ -761,7 +765,7 @@ class ViewportGizmoController(
         measurePinUpdateToSend?.let { (pin, pt) -> callbacks.onMeasurePinDrag(pin, pt, false) }
         poserUpdateToSend?.let { (bone, rot) -> callbacks.onPoserBoneDrag(bone, rot, false) }
         buildUpdatesToSend?.let { updates ->
-            callbacks.onBuildTransformApply(updates, false, beforePositions)
+            if (!isMeasureMode) callbacks.onBuildTransformApply(updates, false, beforePositions)
         }
     }
 
@@ -804,7 +808,7 @@ class ViewportGizmoController(
         }
 
         finalBuildUpdates?.let { updates ->
-            callbacks.onBuildTransformApply(updates, true, beforePositions)
+            if (!isMeasureMode) callbacks.onBuildTransformApply(updates, true, beforePositions)
         }
         finalPoserUpdate?.let { (bone, rot) ->
             callbacks.onPoserBoneDrag(bone, rot, true)

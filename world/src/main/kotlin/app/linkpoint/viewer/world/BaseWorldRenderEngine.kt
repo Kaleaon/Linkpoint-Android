@@ -226,7 +226,15 @@ abstract class BaseWorldRenderEngine internal constructor(
     )
     override val projectedGizmoState: StateFlow<ProjectedGizmoState> get() = gizmoController.gizmoState
 
-    override fun configureGizmo(config: ViewportGizmoConfig) = gizmoController.configure(config)
+    override fun configureGizmo(config: ViewportGizmoConfig) {
+        val wasMeasuring = gizmoController.isMeasureMode
+        gizmoController.configure(config)
+        if (!wasMeasuring && gizmoController.isMeasureMode) {
+            // End only gestures already started before entering Measure; never start a scripted grab in it.
+            hudControls.onHudGrabCancel()
+            worldTouchGrab.onWorldGrabCancel()
+        }
+    }
     override fun setGizmoCallbacks(callbacks: ViewportGizmoCallbacks?) = gizmoController.setCallbacks(callbacks)
     override fun onGizmoStylusHover(action: Int, xPx: Float, yPx: Float): GizmoHandleId? = gizmoController.onStylusHover(action, xPx, yPx)
     override fun triggerTerrainReticleAction(sampleOverride: Boolean?): Boolean = gizmoController.triggerTerrainReticleAction(sampleOverride)
@@ -505,7 +513,7 @@ abstract class BaseWorldRenderEngine internal constructor(
         multiHudState = multiHudState,
         isDestroyed = { destroyed },
         isStereoPreviewEnabled = { resolveEffectiveStereoPreviewActive() },
-        isDiagnosticPickMode = { diagnosticPickMode },
+        isDiagnosticPickMode = { diagnosticPickMode || gizmoController.isMeasureMode },
         isHapticsEnabled = { hapticsEnabled },
         surfaceProvider = { attachedSurface },
         pickAt = { x, y, w, h -> pickHudAt(x, y, w, h) },
@@ -549,6 +557,7 @@ abstract class BaseWorldRenderEngine internal constructor(
         onDiagnosticPickProvider = { onDiagnosticPick },
         onWorldDoubleTapProvider = { onWorldDoubleTap },
         onWorldTerrainTapProvider = { onWorldTerrainTap },
+        isReadOnlyMeasureMode = { gizmoController.isMeasureMode },
         mouselookSelfVisibilityProvider = { renderDebugFilter.mouselookSelfVisibility },
         mouselookSelfVisibilitySnapshotProvider = { mouselookSelfVisibilitySnapshot },
         isHeadRiggedMesh = meshes::peekIsHeadRigged,
@@ -562,7 +571,7 @@ abstract class BaseWorldRenderEngine internal constructor(
         session = session,
         viewportPicker = viewportPicker,
         isDestroyed = { destroyed },
-        isDiagnosticPickMode = { diagnosticPickMode },
+        isDiagnosticPickMode = { diagnosticPickMode || gizmoController.isMeasureMode },
         isHapticsEnabled = { hapticsEnabled },
     )
 
