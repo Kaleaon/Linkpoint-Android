@@ -606,6 +606,7 @@ data class AoRuntimeState(
     val yieldedToFurnitureSit: Boolean = false,
     val furnitureSitSourceName: String? = null,
     val externalAoConflictKind: ExternalAoConflictKind? = null,
+    val nextReconciliationAtMs: Long? = null,
 ) {
     val smartSitYielded: Boolean get() = yieldedToFurnitureSit
     val externalAoConflictDetected: Boolean get() = hudAoConflictDetected || externalAoConflictKind != null
@@ -857,6 +858,7 @@ class ClientAoController(
             explicitAssetId = explicitTargetId,
         )
         val updates = ArrayList<Pair<UUID, Boolean>>(2)
+        var retryDeadlineMs: Long? = null
         if (desired == null) {
             clearRetryTracking()
             updates += stopCurrent()
@@ -872,11 +874,13 @@ class ClientAoController(
                     currentBackoffMs > 0L &&
                     (nowMs - lastExternalStopMs).coerceAtLeast(0L) < currentBackoffMs
                 if (retryPaused || retryInBackoff) {
+                    if (retryInBackoff) retryDeadlineMs = lastExternalStopMs + currentBackoffMs
                     if (simulatorActiveAnimations != null && desired.assetId in simulatorActiveAnimations) {
                         playingAssetId = desired.assetId
                         playingName = desired.name
                         playbackConfirmed = true
                         startEmittedAtMs = nowMs
+                        retryDeadlineMs = null
                     }
                 } else {
                     if (!matchingRetry) {
@@ -906,6 +910,13 @@ class ClientAoController(
             yieldedToFurnitureSit = false,
             furnitureSitSourceName = null,
             externalAoConflictKind = effectiveConflictKind,
+            nextReconciliationAtMs = if (simulatorActiveAnimations == null) {
+                null
+            } else if (playingAssetId != null && !playbackConfirmed) {
+                startEmittedAtMs + startGraceWindowMs
+            } else {
+                retryDeadlineMs
+            },
         )
     }
 

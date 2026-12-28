@@ -17,8 +17,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContactPage
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -118,7 +116,7 @@ internal object NotecardReaderLogic {
 
     fun iconForAssetType(assetType: Int): ImageVector = when (assetType) {
         0 -> LinkpointIcons.Inventory.Texture
-        1 -> Icons.Filled.MusicNote
+        1 -> LinkpointIcons.Media.MusicNote
         2 -> Icons.Filled.ContactPage
         3 -> LinkpointIcons.World.LocationPlace
         5, 13 -> LinkpointIcons.Avatar.Outfit
@@ -655,7 +653,7 @@ internal fun NotecardReaderBottomSheet(
                                 for (dest in embeddedSlurls) {
                                     ThemedChip(
                                         label = stringResource(R.string.world_notecard_tp_chip, dest.toDisplayLabel()),
-                                        icon = Icons.Filled.TravelExplore,
+                                        icon = LinkpointIcons.World.TravelExplore,
                                         active = true,
                                         onClick = { onTeleportSlurl(dest) },
                                     )

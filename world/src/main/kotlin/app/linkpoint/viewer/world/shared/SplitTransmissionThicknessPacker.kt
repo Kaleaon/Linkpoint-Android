@@ -7,7 +7,9 @@ import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureTransform
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import java.util.UUID
 import kotlin.math.cos
@@ -43,6 +45,19 @@ data class SplitTransmissionThicknessKey(
 fun SplitTransmissionThicknessKey.hasDisallowedTextureId(): Boolean = isDisallowedSplitSpecularTextureId(transmissionTextureId) ||
     isDisallowedSplitSpecularTextureId(thicknessTextureId)
 
+/** A repeating packed tile is valid for arbitrary UVs only when its baked transforms repeat at unit intervals. */
+internal fun canPackTransmissionThicknessTransforms(
+    transmission: TextureTransform,
+    thickness: TextureTransform,
+): Boolean = transmission == thickness || (isUnitPeriodicTransform(transmission) && isUnitPeriodicTransform(thickness))
+
+private fun isUnitPeriodicTransform(transform: TextureTransform): Boolean = transform.rotation == 0f && transform.offsetU.isFinite() && transform.offsetV.isFinite() &&
+        transform.scaleU.isFinite() && transform.scaleV.isFinite() &&
+        transform.scaleU.toDouble() == floor(transform.scaleU.toDouble()) &&
+        transform.scaleV.toDouble() == floor(transform.scaleV.toDouble())
+
+internal fun SplitTransmissionThicknessKey.hasUnsupportedTransforms(): Boolean = !canPackTransmissionThicknessTransforms(transmissionTransform, thicknessTransform)
+
 /**
  * Output of [packSplitTransmissionThicknessRg]: a bottom-up linear `RG8` [TextureData] whose R
  * channel comes from `transmissionTexture` and whose G channel comes from `thicknessTexture`.
@@ -63,7 +78,9 @@ data class PackedTransmissionThicknessResult(
  *   per-slot `KHR_texture_transform` uniforms.
  * - When two distinct UUIDs are populated, binds the cached packed linear RG texture when ready
  *   (`mask = 3f`), or falls back progressively to whichever source texture is already resident
- *   while signaling [needsPacking] so callers can enqueue background compositing.
+ *   while signaling [needsPacking] so callers can enqueue background compositing, provided
+ *   the packed tile can reproduce both UV transforms across repeated mesh UVs. Otherwise keep
+ *   one correctly transformed source map and use the scalar factor for the other slot.
  */
 data class ProgressiveTransmissionThicknessSelection<T>(
     val texture: T?,
@@ -142,8 +159,9 @@ fun <T> resolveProgressiveTransmissionThickness(
             needsPacking = false,
         )
     }
+    val canPack = canPackTransmissionThicknessTransforms(transmissionTransform, thicknessTransform)
     return when {
-        packedTexture != null -> {
+        canPack && packedTexture != null -> {
             val outXform = packedTransform ?: TextureTransform()
             ProgressiveTransmissionThicknessSelection(
                 texture = packedTexture,
@@ -161,7 +179,7 @@ fun <T> resolveProgressiveTransmissionThickness(
             thicknessTransform = TextureTransform(),
             channelMask = TransmissionThicknessChannelMask.TRANSMISSION,
             usingPackedRg = false,
-            needsPacking = true,
+            needsPacking = canPack,
         )
 
         thicknessTexture != null -> ProgressiveTransmissionThicknessSelection(
@@ -170,7 +188,7 @@ fun <T> resolveProgressiveTransmissionThickness(
             thicknessTransform = thicknessTransform,
             channelMask = TransmissionThicknessChannelMask.THICKNESS,
             usingPackedRg = false,
-            needsPacking = true,
+            needsPacking = canPack,
         )
 
         else -> ProgressiveTransmissionThicknessSelection(
@@ -179,7 +197,7 @@ fun <T> resolveProgressiveTransmissionThickness(
             thicknessTransform = TextureTransform(),
             channelMask = TransmissionThicknessChannelMask.NONE,
             usingPackedRg = false,
-            needsPacking = true,
+            needsPacking = canPack,
         )
     }
 }
@@ -225,9 +243,9 @@ fun <T> resolveProgressiveTransmissionThickness(
  * - When [transmissionTransform] == [thicknessTransform], transforms are not baked into pixels and
  *   [PackedTransmissionThicknessResult.outputTransform] preserves the shared transform (taking a
  *   zero-resample byte-copy fast path when dimensions and row orientation also match).
- * - When [transmissionTransform] != [thicknessTransform], each texture's `KHR_texture_transform`
- *   (matching `khrUv()` in Filament shaders) is baked into the output texels and
- *   [PackedTransmissionThicknessResult.outputTransform] is identity [TextureTransform].
+ * - Distinct, axis-aligned integer-scale transforms can be baked with an identity output
+ *   transform. Other distinct transforms are not unit-periodic and cannot safely be represented
+ *   by a single repeating UV tile; reject them and let callers keep a correctly transformed map.
  */
 fun packSplitTransmissionThicknessRg(
     transmissionData: TextureData,
@@ -237,6 +255,7 @@ fun packSplitTransmissionThicknessRg(
     maxDimension: Int = 1024,
     generateMipChain: Boolean = true,
 ): PackedTransmissionThicknessResult? {
+    if (!canPackTransmissionThicknessTransforms(transmissionTransform, thicknessTransform)) return null
     val transStride = pixelByteStride(transmissionData.pixelFormat) ?: return null
     val thickStride = pixelByteStride(thicknessData.pixelFormat) ?: return null
     val tw = transmissionData.width
@@ -471,7 +490,7 @@ class SplitTransmissionThicknessPackCache(
         workerScope = workerScope,
         ownsScope = ownsScope,
         workerPermitLimiter = workerPermitLimiter,
-        isDisallowedKey = { it.hasDisallowedTextureId() },
+        isDisallowedKey = { it.hasDisallowedTextureId() || it.hasUnsupportedTransforms() },
         estimatedBytesOf = { it.estimatedBytes },
     )
 
@@ -484,6 +503,13 @@ class SplitTransmissionThicknessPackCache(
 
     val size: Int get() = delegate.size
     val totalBytes: Long get() = delegate.totalBytes
+
+    /** Admitted current-generation work, including active jobs and permit waiters. */
+    internal val pendingJobCount: Int get() = delegate.pendingJobCount
+
+    /** Admitted current-generation work, including active jobs and permit waiters. */
+    internal val pendingJobCount: Int
+        get() = synchronized(lock) { inFlight.size }
 
     /** Peek a packed result without triggering background work. */
     fun get(key: SplitTransmissionThicknessKey): PackedTransmissionThicknessResult? = delegate.get(key)
@@ -541,7 +567,7 @@ class SplitTransmissionThicknessPackCache(
         )
     }
 
-    /** Clears all cached CPU-packed results, resets byte accounting, and invalidates in-flight jobs. */
+    /** Clears cached results and cancels this cache's stale generation of active/queued jobs. */
     fun clear() {
         delegate.clear()
     }

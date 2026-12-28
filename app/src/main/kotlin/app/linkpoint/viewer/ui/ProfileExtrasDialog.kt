@@ -7,11 +7,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.ManageAccounts
-import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
@@ -1437,7 +1435,7 @@ private fun ProfileExtrasDialogState.PicksTabContent(
                 .testTag("profile_add_pick_toggle"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Icon(Icons.Filled.AddLocationAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(LinkpointIcons.World.AddLocation, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(
                 stringResource(
@@ -2084,7 +2082,7 @@ private fun ProfileLocationDetailPanel(
                         AdaptiveCardButtonAction(
                             label = teleportLabel,
                             onClick = { onTeleport(d.simName, lx, ly, lz) },
-                            icon = Icons.Filled.TravelExplore,
+                            icon = LinkpointIcons.World.TravelExplore,
                             testTag = teleportTestTag,
                         ),
                     )
