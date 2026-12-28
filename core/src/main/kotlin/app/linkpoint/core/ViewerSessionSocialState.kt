@@ -1,6 +1,5 @@
 package app.linkpoint.core
 
-import app.linkpoint.core.chat.ChatOutboundOptions
 import app.linkpoint.core.group.GroupAdminController
 import app.linkpoint.core.group.GroupLandAccountingController
 import app.linkpoint.core.inventory.DirectDeliveryTransport
@@ -26,31 +25,7 @@ internal class ViewerSessionSocialState(
     private val session: ViewerSession,
     initialDisplayNameFormat: DisplayNameFormat,
     initialTypingSettings: OutgoingTypingSettings,
-    initialChatOutboundOptions: ChatOutboundOptions,
-    maxChatEntries: Int,
-    maxGroupChatPerSession: Int,
-    maxRetainedGroupChatSessions: Int,
-    maxRetainedConferenceChatSessions: Int,
-    maxTotalGroupAndConferenceChatEntries: Int,
 ) {
-    @Volatile
-    var chatOutboundOptionsBacking: ChatOutboundOptions = initialChatOutboundOptions
-
-    @Volatile
-    var effectiveMaxChatEntries: Int = maxChatEntries.coerceAtLeast(1)
-
-    @Volatile
-    var effectiveMaxGroupChatPerSession: Int = maxGroupChatPerSession.coerceAtLeast(1)
-
-    @Volatile
-    var effectiveMaxRetainedGroupChatSessions: Int = maxRetainedGroupChatSessions.coerceAtLeast(1)
-
-    @Volatile
-    var effectiveMaxRetainedConferenceChatSessions: Int = maxRetainedConferenceChatSessions.coerceAtLeast(1)
-
-    @Volatile
-    var effectiveMaxTotalGroupAndConferenceChatEntries: Int = maxTotalGroupAndConferenceChatEntries.coerceAtLeast(1)
-
     val chatBudgetLock = Any()
     var pauseTimerJob: Job? = null
     val _powerProfile = MutableStateFlow(BackgroundPowerProfile.FOREGROUND)
@@ -518,33 +493,3 @@ internal val ViewerSession.groupNames get() = socialState.groupNames
 internal val ViewerSession.requestedGroupNames get() = socialState.requestedGroupNames
 internal val ViewerSession.displayNameCache get() = socialState.displayNameCache
 internal val ViewerSession.groupLandAccounting get() = socialState.groupLandAccounting
-internal var ViewerSession.chatOutboundOptionsBacking: ChatOutboundOptions
-    get() = socialState.chatOutboundOptionsBacking
-    set(value) {
-        socialState.chatOutboundOptionsBacking = value
-    }
-internal var ViewerSession.effectiveMaxChatEntries: Int
-    get() = socialState.effectiveMaxChatEntries
-    set(value) {
-        socialState.effectiveMaxChatEntries = value
-    }
-internal var ViewerSession.effectiveMaxGroupChatPerSession: Int
-    get() = socialState.effectiveMaxGroupChatPerSession
-    set(value) {
-        socialState.effectiveMaxGroupChatPerSession = value
-    }
-internal var ViewerSession.effectiveMaxRetainedGroupChatSessions: Int
-    get() = socialState.effectiveMaxRetainedGroupChatSessions
-    set(value) {
-        socialState.effectiveMaxRetainedGroupChatSessions = value
-    }
-internal var ViewerSession.effectiveMaxRetainedConferenceChatSessions: Int
-    get() = socialState.effectiveMaxRetainedConferenceChatSessions
-    set(value) {
-        socialState.effectiveMaxRetainedConferenceChatSessions = value
-    }
-internal var ViewerSession.effectiveMaxTotalGroupAndConferenceChatEntries: Int
-    get() = socialState.effectiveMaxTotalGroupAndConferenceChatEntries
-    set(value) {
-        socialState.effectiveMaxTotalGroupAndConferenceChatEntries = value
-    }

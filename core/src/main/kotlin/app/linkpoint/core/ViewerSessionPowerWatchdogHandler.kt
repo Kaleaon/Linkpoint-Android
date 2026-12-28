@@ -8,9 +8,6 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.selects.select
 
-internal val ViewerSession.agentUpdateCompletedCycles: Flow<Long>
-    get() = _agentUpdateCycleProgress.map { it.completed }
-
 internal fun ViewerSession.activeCircuitPingSilenceMs(profile: BackgroundPowerProfile = _powerProfile.value): Long? = run {
     if (profile.isBackgroundPaused && pingIntervalMs == DEFAULT_PING_INTERVAL_MS) {
         profile.circuitPingSilenceMs
