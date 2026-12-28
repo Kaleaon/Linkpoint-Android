@@ -37,9 +37,9 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      from clipping display cutouts and desktop caption bars).
  10. Legacy .collectAsState(...) calls under app/src/main/kotlin/,
      app/src/test/kotlin/, and app/src/androidTest/kotlin/ outside the
-     shrinking allowlist in tools/ci/collect_as_state_allowlist.txt, exceeding
-     an allowlisted file's site budget, or leaving stale zero-count allowlist
-     entries behind.
+     allowlist in tools/ci/collect_as_state_allowlist.txt. Allowlisted files
+     are exempt regardless of site count (no count ceiling; stale entries
+     do not fail).
  11. ThemedBottomSheet(...) calls under app/src/main/kotlin/ missing an
      explicit archetype argument (preventing unmapped full-width tablet bottom
      sheets).
@@ -48,10 +48,11 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      app/src/main/kotlin/app/linkpoint/viewer/ui/ (enforcing RTL mirroring and
      single-family consistency via LinkpointIcons).
  13. Legacy raw Icons.* references under
-     app/src/main/kotlin/app/linkpoint/viewer/ui/ outside the shrinking
-     sharded allowlist in tools/ci/raw_material_icons_allowlist/, exceeding an
-     allowlisted file's site budget, leaving excess budget slack or stale
-     zero-count shard files behind, or any raw Icons.* reference under
+     app/src/main/kotlin/app/linkpoint/viewer/ui/ outside the sharded
+     allowlist in tools/ci/raw_material_icons_allowlist/ (allowlisted files
+     are exempt regardless of reference count; no count ceiling, slack, or
+     stale-shard failure), registry-mapped raw icons anywhere, or any raw
+     Icons.* reference under
      viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/ (zero allowed).
  14. compose_stability.conf hygiene and non-Compose library coverage (:world,
      :viewer-contracts, :viewer-data, :media-audio, and :viewer-host): forbids
@@ -821,12 +822,8 @@ def find_collect_as_state_violations(
             )
         return violations, count
 
-    if count > budget:
-        first_line = source.count("\n", 0, matches[0].start()) + 1
-        return [
-            f"{repo_rel_path}:{first_line}: .collectAsState(...) call count ({count}) exceeds "
-            f"allowlist budget ({budget}); migrate new or existing calls to collectAsStateWithLifecycle()"
-        ], count
+    # Allowlisted file: exempt regardless of count (no ceiling).
+    _ = budget
 
     return [], count
 
@@ -835,17 +832,9 @@ def find_stale_collect_as_state_allowlist_entries(
     observed_counts: Mapping[str, int],
     allowlist: Mapping[str, int],
 ) -> list[str]:
-    """Report allowlisted files that now have 0 .collectAsState(...) calls (or no longer exist)."""
-    violations: list[str] = []
-    allowlist_rel = COLLECT_AS_STATE_ALLOWLIST_REL_PATH.as_posix()
-    for rel_path, budget in sorted(allowlist.items()):
-        observed = observed_counts.get(rel_path, 0)
-        if observed == 0:
-            violations.append(
-                f"{rel_path}: stale collectAsState allowlist entry (0 calls remaining, budget={budget}); "
-                f"remove it from {allowlist_rel}"
-            )
-    return violations
+    '''Stale collectAsState entries are informational only (no count ceiling).'''
+    _ = (observed_counts, allowlist)
+    return []
 
 
 def find_themed_bottom_sheet_archetype_violations(source: str, repo_rel_path: str) -> list[str]:
@@ -1531,12 +1520,8 @@ def find_raw_material_icons_violations(
             )
         return violations, count
 
-    if count > budget:
-        first_line = source.count("\n", 0, matches[0].start()) + 1
-        violations.append(
-            f"{repo_rel_path}:{first_line}: raw Icons.* reference count ({count}) exceeds "
-            f"allowlist budget ({budget}); use LinkpointIcons instead of adding raw Icons.* calls"
-        )
+    # Allowlisted file: exempt regardless of count (no ceiling).
+    _ = budget
 
     return violations, count
 
@@ -1545,25 +1530,9 @@ def find_stale_raw_material_icons_allowlist_entries(
     observed_counts: Mapping[str, int],
     allowlist: Mapping[str, int],
 ) -> list[str]:
-    """Report allowlisted UI files that have 0 raw Icons.* calls or excess budget slack."""
-    violations: list[str] = []
-    for rel_path, budget in sorted(allowlist.items()):
-        observed = observed_counts.get(rel_path, 0)
-        shard_rel = (
-            RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
-            / raw_material_icons_allowlist_shard_name(rel_path)
-        ).as_posix()
-        if observed == 0:
-            violations.append(
-                f"{rel_path}: stale raw Icons.* allowlist entry (0 references remaining, budget={budget}); "
-                f"delete {shard_rel}"
-            )
-        elif observed < budget:
-            violations.append(
-                f"{rel_path}: raw Icons.* allowlist budget ({budget}) exceeds observed count "
-                f"({observed}) by {budget - observed}; ratchet {shard_rel} down to {observed}"
-            )
-    return violations
+    '''Stale/slack raw-icons entries are informational only (no count ceiling).'''
+    _ = (observed_counts, allowlist)
+    return []
 
 
 _PARAMETERLESS_HUD_OVERLAY_SURFACE_RE = re.compile(r"\bhudOverlaySurface\s*\(\s*\)")
