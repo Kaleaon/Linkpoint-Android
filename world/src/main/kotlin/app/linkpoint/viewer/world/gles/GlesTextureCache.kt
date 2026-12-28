@@ -351,9 +351,7 @@ class GlesTextureCache(
                 subRectOverride(texture, frame)
                 return
             }
-            glOps.glActiveTexture(GLES20.GL_TEXTURE0)
-            glOps.glBindTexture(GLES20.GL_TEXTURE_2D, texture.glId)
-            try {
+            val _ = runCheckedTextureUpload(texture.glId) {
                 glOps.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
                 uploadSubImage2D(
                     level = 0,
@@ -368,8 +366,6 @@ class GlesTextureCache(
                         val _ = buf.put(frame.rgba).flip()
                     },
                 )
-            } finally {
-                glOps.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
             }
         }
 

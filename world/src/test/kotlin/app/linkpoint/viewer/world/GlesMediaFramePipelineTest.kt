@@ -1506,14 +1506,19 @@ class GlesMediaFramePipelineTest {
                     }
                 }
 
+                private val queuedErrors = ArrayDeque<Int>()
+
                 override fun glMapBufferRange(target: Int, offset: Int, length: Int, access: Int): ByteBuffer? {
-                    if (mapReturnsNull) return null
+                    if (mapReturnsNull) {
+                        queuedErrors.addLast(GLES20.GL_OUT_OF_MEMORY)
+                        return null
+                    }
                     return pboBuffers[boundPboId]?.also { val _ = it.clear() }
                 }
 
                 override fun glUnmapBuffer(target: Int): Boolean = true
                 override fun glGenerateMipmap(target: Int) = Unit
-                override fun glGetError(): Int = GLES20.GL_NO_ERROR
+                override fun glGetError(): Int = if (queuedErrors.isNotEmpty()) queuedErrors.removeFirst() else GLES20.GL_NO_ERROR
             }
 
             // 1. ES 3.0 media creation uses glTexStorage2D (GL_SRGB8_ALPHA8 + GL_RGBA8) and PBO sub-image uploads.
@@ -1537,7 +1542,7 @@ class GlesMediaFramePipelineTest {
             assertTrue(subImageCalls.all { it.first && it.second != 0 })
             assertEquals("PBO must be unbound after media upload", 0, boundPboId)
 
-            // 2. Dirty-rect update with null glMapBufferRange falls back cleanly to direct CPU glTexSubImage2D.
+            // 2. Dirty-rect update with null glMapBufferRange falls back cleanly to direct CPU glTexSubImage2D without leaking GL errors.
             subImageCalls.clear()
             subImageRects.clear()
             mapReturnsNull = true
@@ -1554,6 +1559,7 @@ class GlesMediaFramePipelineTest {
             assertTrue(subImageCalls.all { !it.first && it.second == 0 })
             assertEquals(listOf(listOf(8, 4, 16, 12), listOf(8, 4, 16, 12)), subImageRects)
             assertEquals(0, boundPboId)
+            assertEquals("Dirty-rect PBO fallback must not leak GL errors", GLES20.GL_NO_ERROR, glOps.glGetError())
 
             es3Textures.destroy()
             assertEquals(generatedBuffers.toSet(), deletedBuffers.toSet())
