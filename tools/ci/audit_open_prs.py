@@ -111,6 +111,25 @@ MANAGED_LABELS: dict[str, dict[str, str]] = {
 }
 
 DEFAULT_SENSITIVE_PATHS = str(_sensitive_paths.DEFAULT_POLICY_REL_PATH)
+DYNAMIC_WORKFLOW_PATH_PREFIX = "dynamic/"
+DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD = 10
+CUTOVER_RUNBOOK_PATH = "docs/CI-DEFAULT-SETUP-CUTOVER.md"
+DRAIN_WORKFLOW_PATH = ".github/workflows/drain-dynamic-runs.yml"
+
+
+@dataclass(frozen=True)
+class DynamicQueueTelemetry:
+    total_queued: int
+    dynamic_queued: int
+    total_in_progress: int
+    dynamic_in_progress: int
+    dynamic_queued_by_path: tuple[tuple[str, int], ...] = ()
+    warning_threshold: int = DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD
+    error: str | None = None
+
+    @property
+    def queue_saturated(self) -> bool:
+        return self.error is None and self.dynamic_queued > self.warning_threshold
 
 SENSITIVE_PATH_GATE_CHECK = "sensitive-path-gate / Sensitive Path Gate"
 
@@ -1252,24 +1271,36 @@ def count_first_parent_behind_by_git(
                 )
                 return None
 
-        fetch_pr = subprocess.run(
-            ["git", "fetch", "--no-tags", "origin", f"pull/{pr_number}/head"],
+        has_head = subprocess.run(
+            ["git", "cat-file", "-e", f"{head_sha}^{{commit}}"],
             cwd=repo_root,
             capture_output=True,
             text=True,
             check=False,
             timeout=30,
         )
-        if fetch_pr.returncode != 0:
-            print(
-                f"[audit_open_prs] warning: git fetch pull/{pr_number}/head failed for {context} "
-                f"(exit={fetch_pr.returncode}): {fetch_pr.stderr.strip()}",
-                file=sys.stderr,
+        if has_head.returncode == 0:
+            target_head_ref = head_sha
+        else:
+            fetch_pr = subprocess.run(
+                ["git", "fetch", "--no-tags", "origin", f"pull/{pr_number}/head"],
+                cwd=repo_root,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=30,
             )
-            return None
+            if fetch_pr.returncode != 0:
+                print(
+                    f"[audit_open_prs] warning: git fetch pull/{pr_number}/head failed for {context} "
+                    f"(exit={fetch_pr.returncode}): {fetch_pr.stderr.strip()}",
+                    file=sys.stderr,
+                )
+                return None
+            target_head_ref = "FETCH_HEAD"
 
         merge_base_proc = subprocess.run(
-            ["git", "merge-base", target_base_sha, "FETCH_HEAD"],
+            ["git", "merge-base", target_base_sha, target_head_ref],
             cwd=repo_root,
             capture_output=True,
             text=True,
@@ -3200,10 +3231,37 @@ class GitHubClient:
         except RuntimeError:
             return None
 
+    def fetch_workflow_runs_by_status(
+        self,
+        status: str,
+        *,
+        max_pages: int = 5,
+    ) -> list[dict[str, Any]]:
+        """Read-only paginated lookup of repository workflow runs for a given status."""
+        encoded_status = urllib.parse.quote(status, safe="")
+        runs: list[dict[str, Any]] = []
+        for page in range(1, max(1, max_pages) + 1):
+            url = (
+                f"{self.api_base}/repos/{self.repo}/actions/runs"
+                f"?status={encoded_status}&per_page=100&page={page}"
+            )
+            data = self._request_json("GET", url)
+            if not isinstance(data, dict):
+                break
+            page_runs = data.get("workflow_runs")
+            if not isinstance(page_runs, list) or not page_runs:
+                break
+            runs.extend(item for item in page_runs if isinstance(item, dict))
+            total_count = data.get("total_count")
+            if len(page_runs) < 100 or (isinstance(total_count, int) and len(runs) >= total_count):
+                break
+        return runs
+
     def fetch_open_pull_requests(
         self,
         base_branch: str,
         pr_number: int | None = None,
+        skip_compare: bool = False,
     ) -> list[PullRequestSnapshot]:
         snapshots: list[PullRequestSnapshot] = []
         candidates: list[DuplicatePrCandidate] = []
@@ -3371,7 +3429,11 @@ class GitHubClient:
                     if isinstance(f, dict) and f.get("path")
                 )
 
-                behind_by = self.fetch_compare_behind_by(base_branch, head_oid) if head_oid else None
+                behind_by = (
+                    None
+                    if skip_compare
+                    else (self.fetch_compare_behind_by(base_branch, head_oid) if head_oid else None)
+                )
 
                 snapshots.append(
                     PullRequestSnapshot(
@@ -4333,6 +4395,7 @@ def audit_pull_requests(
             continue
         if repo_root and (pr.behind_by is None or pr.behind_by > 0):
             git_ready, resolved_base_sha = _prepare_git_base_sha(pr.base_ref_name)
+            first_parent_behind: int | None = None
             if git_ready:
                 first_parent_behind = count_first_parent_behind_by_git(
                     repo_root=repo_root,
@@ -4344,9 +4407,21 @@ def audit_pull_requests(
                     resolved_base_sha=resolved_base_sha,
                     fetch_base_ref=False,
                 )
-                if first_parent_behind is not None:
+            if first_parent_behind is not None:
+                enriched = PullRequestSnapshot(
+                    **{**enriched.__dict__, "behind_by": first_parent_behind}
+                )
+            elif (
+                enriched.behind_by is None
+                and pr.head_ref_oid
+                and hasattr(client, "fetch_compare_behind_by")
+            ):
+                fallback_behind = client.fetch_compare_behind_by(
+                    pr.base_ref_name, pr.head_ref_oid
+                )
+                if fallback_behind is not None:
                     enriched = PullRequestSnapshot(
-                        **{**enriched.__dict__, "behind_by": first_parent_behind}
+                        **{**enriched.__dict__, "behind_by": fallback_behind}
                     )
 
         local_conflict_check_clean = False
@@ -4914,6 +4989,104 @@ def format_refresh_credential_readiness(
     return lines
 
 
+def collect_dynamic_queue_telemetry(
+    client: Any,
+    *,
+    warning_threshold: int = DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD,
+) -> DynamicQueueTelemetry | None:
+    """Collect read-only, fail-open Actions queue counts for ``dynamic/*`` workflows."""
+    if not hasattr(client, "fetch_workflow_runs_by_status"):
+        return None
+    threshold = max(0, int(warning_threshold))
+    try:
+        queued_runs = client.fetch_workflow_runs_by_status("queued")
+        in_progress_runs = client.fetch_workflow_runs_by_status("in_progress")
+    except Exception as exc:
+        print(
+            f"[audit_open_prs] warning: dynamic queue telemetry lookup failed (failing open): {exc}",
+            file=sys.stderr,
+        )
+        return DynamicQueueTelemetry(
+            total_queued=0,
+            dynamic_queued=0,
+            total_in_progress=0,
+            dynamic_in_progress=0,
+            warning_threshold=threshold,
+            error=str(exc),
+        )
+
+    dynamic_queued = 0
+    queued_by_path: dict[str, int] = {}
+    for run in queued_runs:
+        if not isinstance(run, dict):
+            continue
+        path = str(run.get("path") or "").strip()
+        if path.startswith(DYNAMIC_WORKFLOW_PATH_PREFIX):
+            dynamic_queued += 1
+            queued_by_path[path] = queued_by_path.get(path, 0) + 1
+
+    dynamic_in_progress = 0
+    for run in in_progress_runs:
+        if not isinstance(run, dict):
+            continue
+        path = str(run.get("path") or "").strip()
+        if path.startswith(DYNAMIC_WORKFLOW_PATH_PREFIX):
+            dynamic_in_progress += 1
+
+    return DynamicQueueTelemetry(
+        total_queued=len(queued_runs),
+        dynamic_queued=dynamic_queued,
+        total_in_progress=len(in_progress_runs),
+        dynamic_in_progress=dynamic_in_progress,
+        dynamic_queued_by_path=tuple(
+            sorted(queued_by_path.items(), key=lambda pair: (-pair[1], pair[0]))
+        ),
+        warning_threshold=threshold,
+    )
+
+
+def format_dynamic_queue_telemetry(telemetry: DynamicQueueTelemetry) -> list[str]:
+    """Render a read-only Actions dynamic-workflow queue-health section for GITHUB_STEP_SUMMARY."""
+    lines = ["### Actions Queue Health (`dynamic/*` Workflows)", ""]
+    if telemetry.error is not None:
+        lines.extend(
+            [
+                f"- **Status**: `unavailable (fail-open)` — {_sanitize_markdown_cell(telemetry.error)}",
+                "",
+            ]
+        )
+        return lines
+
+    status_label = "WARNING (queue saturated)" if telemetry.queue_saturated else "OK"
+    lines.extend(
+        [
+            f"- **Status**: `{status_label}` (warning threshold: `> {telemetry.warning_threshold}` queued `dynamic/*` runs)",
+            f"- **Queued runs**: **{telemetry.dynamic_queued}** `dynamic/*` of **{telemetry.total_queued}** total",
+            f"- **In-progress runs**: **{telemetry.dynamic_in_progress}** `dynamic/*` of **{telemetry.total_in_progress}** total",
+        ]
+    )
+    if telemetry.dynamic_queued_by_path:
+        breakdown = ", ".join(
+            f"`{_sanitize_markdown_cell(path)}`: {count}"
+            for path, count in telemetry.dynamic_queued_by_path
+        )
+        lines.append(f"- **Queued `dynamic/*` breakdown**: {breakdown}")
+    if telemetry.queue_saturated:
+        lines.extend(
+            [
+                "",
+                (
+                    f"> **WARNING**: **{telemetry.dynamic_queued}** queued `dynamic/*` workflow run(s) "
+                    f"exceed the saturation threshold (`{telemetry.warning_threshold}`). "
+                    f"Disable GitHub Default Setup toggles per `{CUTOVER_RUNBOOK_PATH}` and run "
+                    f"`{DRAIN_WORKFLOW_PATH}` (`workflow_dispatch`, dry-run first) to clear the backlog."
+                ),
+            ]
+        )
+    lines.append("")
+    return lines
+
+
 def format_step_summary(
     results: Sequence[dict[str, Any]],
     dry_run: bool,
@@ -4928,6 +5101,7 @@ def format_step_summary(
     app_credential_status: str | None = None,
     branch_update_token_status: str | None = None,
     pr_automation_token_status: str | None = None,
+    dynamic_queue_telemetry: DynamicQueueTelemetry | None = None,
 ) -> str:
     """Format a deterministic Markdown table for GITHUB_STEP_SUMMARY."""
     mode = "Dry-Run" if dry_run else "Live"
@@ -4989,6 +5163,8 @@ def format_step_summary(
             pr_automation_token_status=pr_automation_token_status,
         )
     )
+    if dynamic_queue_telemetry is not None:
+        lines.extend(format_dynamic_queue_telemetry(dynamic_queue_telemetry))
     if error_count:
         lines.append(
             f"Encountered errors on **{error_count}** pull request(s); remaining pull requests were still audited."
@@ -5239,6 +5415,15 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Disable automatic closure of provably superseded pull requests.",
     )
     parser.add_argument(
+        "--dynamic-queue-warning-threshold",
+        type=int,
+        default=DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD,
+        help=(
+            "Warn in GITHUB_STEP_SUMMARY when queued dynamic/* workflow runs exceed this threshold "
+            f"(default: {DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD})."
+        ),
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Compute and log deterministic decisions without modifying labels, comments, auto-merge, workflow runs, or PR state.",
@@ -5396,6 +5581,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     open_prs = client.fetch_open_pull_requests(
         base_branch=args.base_branch,
         pr_number=args.pr_number,
+        skip_compare=bool(args.repo_root),
     )
     sibling_candidates = getattr(client, "last_open_pr_candidates", None)
     allowed_bot_logins = (args.bot_login,) if args.bot_login else None
@@ -5444,6 +5630,18 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"behind={item['behind_by']} labels={item['desired_labels']} actions=[{actions_text}]"
             )
 
+    dynamic_queue_telemetry = collect_dynamic_queue_telemetry(
+        client,
+        warning_threshold=args.dynamic_queue_warning_threshold,
+    )
+    if dynamic_queue_telemetry is not None and dynamic_queue_telemetry.queue_saturated:
+        print(
+            f"[audit_open_prs] WARNING: {dynamic_queue_telemetry.dynamic_queued} queued dynamic/* "
+            f"workflow run(s) exceed threshold {dynamic_queue_telemetry.warning_threshold} "
+            f"(see {CUTOVER_RUNBOOK_PATH} and {DRAIN_WORKFLOW_PATH}).",
+            file=sys.stderr,
+        )
+
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:
         with open(summary_path, "a", encoding="utf-8") as fh:
@@ -5461,6 +5659,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     app_credential_status=args.app_credential_status,
                     branch_update_token_status=args.branch_update_token_status,
                     pr_automation_token_status=args.pr_automation_token_status,
+                    dynamic_queue_telemetry=dynamic_queue_telemetry,
                 )
             )
 

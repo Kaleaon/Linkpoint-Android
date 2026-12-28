@@ -57,6 +57,7 @@ fun WorldScreen(
     hasDesktopTaskbar: Boolean = false,
     onToggleDesktopCameraHud: (() -> Unit)? = null,
     onDismissDesktopCameraHud: (() -> Unit)? = null,
+    desktopCameraHudOverlayBridge: DesktopCameraHudOverlayBridge? = null,
 ) {
     val ctx = LocalContext.current.applicationContext
     val focusManager = LocalFocusManager.current
@@ -329,6 +330,7 @@ fun WorldScreen(
         hasDesktopTaskbar = hasDesktopTaskbar,
         onToggleDesktopCameraHud = effectiveToggleDesktopCameraHud,
         onDismissDesktopCameraHud = effectiveDismissDesktopCameraHud,
+        desktopCameraHudOverlayBridge = desktopCameraHudOverlayBridge,
     )
 }
 

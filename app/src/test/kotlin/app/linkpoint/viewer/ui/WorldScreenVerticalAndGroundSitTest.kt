@@ -145,8 +145,12 @@ class WorldScreenVerticalAndGroundSitTest {
     @Test
     fun standUpButtonGatingSyncsWithConnectionStateAndRlvaUnsitLock() {
         assertTrue(isStandUpButtonEnabled(isConnected = true, rlvaCanUnsit = true))
+        assertTrue(isStandUpButtonEnabled(isConnected = true, rlvaCanUnsit = true, inputEnabled = true))
+        assertFalse(isStandUpButtonEnabled(isConnected = true, rlvaCanUnsit = true, inputEnabled = false))
         assertFalse(isStandUpButtonEnabled(isConnected = true, rlvaCanUnsit = false))
+        assertFalse(isStandUpButtonEnabled(isConnected = true, rlvaCanUnsit = false, inputEnabled = false))
         assertFalse(isStandUpButtonEnabled(isConnected = false, rlvaCanUnsit = true))
+        assertFalse(isStandUpButtonEnabled(isConnected = false, rlvaCanUnsit = true, inputEnabled = false))
         assertFalse(isStandUpButtonEnabled(isConnected = false, rlvaCanUnsit = false))
     }
 

@@ -51,6 +51,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -60,6 +63,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -391,33 +395,27 @@ internal fun FavoriteWearablesTab(
         }
 
         statusMessage?.let { msg ->
-            ThemedCard(
-                borderColor = if (statusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("outfits_favorites_status_banner"),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = msg,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (statusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
+            ThemedInlineStatusBanner(
+                message = msg,
+                tone = if (statusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.POSITIVE,
+                icon = if (statusIsError) {
+                    LinkpointIcons.Status.ErrorOutline
+                } else {
+                    LinkpointIcons.Status.CheckCircle
+                },
+                modifier = Modifier.testTag("outfits_favorites_status_banner"),
+                trailingAction = {
                     ThemedIconButton(
                         onClick = { statusMessage = null },
+                        modifier = Modifier.testTag("outfits_favorites_status_dismiss"),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.outfits_search_clear_cd),
                         )
                     }
-                }
-            }
+                },
+            )
         }
 
         LazyColumn(
@@ -430,37 +428,23 @@ internal fun FavoriteWearablesTab(
         ) {
             if (displayedEntries.isEmpty() && !loading) {
                 item(key = "empty") {
-                    ThemedCard(
+                    LinkpointStateBlock(
+                        kind = StateBlockKind.EMPTY,
+                        title = if (snapshot.entries.isEmpty()) {
+                            stringResource(R.string.outfits_favorites_empty_title)
+                        } else {
+                            null
+                        },
+                        message = if (snapshot.entries.isEmpty()) {
+                            stringResource(R.string.outfits_favorites_empty_body)
+                        } else {
+                            stringResource(R.string.outfits_favorites_empty_filtered)
+                        },
+                        scrollable = false,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("outfits_favorites_empty_state"),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = densityTokens.listSpacing),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                        ) {
-                            Text(
-                                text = if (snapshot.entries.isEmpty()) {
-                                    stringResource(R.string.outfits_favorites_empty_title)
-                                } else {
-                                    stringResource(R.string.outfits_favorites_empty_filtered)
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                textAlign = TextAlign.Center,
-                            )
-                            if (snapshot.entries.isEmpty()) {
-                                Text(
-                                    text = stringResource(R.string.outfits_favorites_empty_body),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                )
-                            }
-                        }
-                    }
+                    )
                 }
             } else {
                 items(displayedEntries, key = { it.linkItem.id }) { entry ->

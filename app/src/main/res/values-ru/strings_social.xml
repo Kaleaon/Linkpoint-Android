@@ -406,12 +406,17 @@
     <string name="inventory_filter_date_hours">Часы</string>
     <string name="inventory_filter_date_newer_than">Новее чем</string>
     <string name="inventory_filter_date_older_than">Старше чем</string>
+    <string name="inventory_filter_empty_folders_always_show">Всегда показывать</string>
+    <string name="inventory_filter_empty_folders_hide_empty">Скрыть пустые</string>
+    <string name="inventory_filter_empty_folders_show_empty_system">Показать пустые системные</string>
+    <string name="inventory_filter_empty_folders_summary">Выберите, как отображать пустые папки при просмотре или фильтрации.</string>
     <string name="inventory_filter_links_hide">Скрыть ссылки</string>
     <string name="inventory_filter_links_only">Только ссылки</string>
     <string name="inventory_filter_links_show">Показать ссылки</string>
     <string name="inventory_filter_more_types_helper">Выбор дополнительного типа сбрасывает фильтр категории.</string>
     <string name="inventory_filter_section_category">Категория (один выбор)</string>
     <string name="inventory_filter_section_date">Дата</string>
+    <string name="inventory_filter_section_empty_folders">Пустые папки</string>
     <string name="inventory_filter_section_folder_sorting">Сортировка папок</string>
     <string name="inventory_filter_section_links">Ссылки</string>
     <string name="inventory_filter_section_more_types">Другие типы (множественный выбор)</string>

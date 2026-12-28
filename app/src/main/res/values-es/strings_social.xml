@@ -388,12 +388,17 @@
     <string name="inventory_filter_date_hours">Horas</string>
     <string name="inventory_filter_date_newer_than">Más reciente que</string>
     <string name="inventory_filter_date_older_than">Más antiguo que</string>
+    <string name="inventory_filter_empty_folders_always_show">Mostrar siempre</string>
+    <string name="inventory_filter_empty_folders_hide_empty">Ocultar vacías</string>
+    <string name="inventory_filter_empty_folders_show_empty_system">Mostrar del sistema vacías</string>
+    <string name="inventory_filter_empty_folders_summary">Elige cómo aparecen las carpetas vacías al explorar o filtrar.</string>
     <string name="inventory_filter_links_hide">Ocultar enlaces</string>
     <string name="inventory_filter_links_only">Solo enlaces</string>
     <string name="inventory_filter_links_show">Mostrar enlaces</string>
     <string name="inventory_filter_more_types_helper">Seleccionar un tipo adicional borra el filtro de categoría.</string>
     <string name="inventory_filter_section_category">Categoría (selección única)</string>
     <string name="inventory_filter_section_date">Fecha</string>
+    <string name="inventory_filter_section_empty_folders">Carpetas vacías</string>
     <string name="inventory_filter_section_folder_sorting">Orden de carpetas</string>
     <string name="inventory_filter_section_links">Enlaces</string>
     <string name="inventory_filter_section_more_types">Más tipos (selección múltiple)</string>

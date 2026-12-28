@@ -388,12 +388,17 @@
     <string name="inventory_filter_date_hours">Heures</string>
     <string name="inventory_filter_date_newer_than">Plus récent que</string>
     <string name="inventory_filter_date_older_than">Plus ancien que</string>
+    <string name="inventory_filter_empty_folders_always_show">Toujours afficher</string>
+    <string name="inventory_filter_empty_folders_hide_empty">Masquer les vides</string>
+    <string name="inventory_filter_empty_folders_show_empty_system">Afficher les dossiers système vides</string>
+    <string name="inventory_filter_empty_folders_summary">Choisissez comment afficher les dossiers vides lors de la navigation ou du filtrage.</string>
     <string name="inventory_filter_links_hide">Masquer les liens</string>
     <string name="inventory_filter_links_only">Liens uniquement</string>
     <string name="inventory_filter_links_show">Afficher les liens</string>
     <string name="inventory_filter_more_types_helper">La sélection d\'un type supplémentaire efface le filtre de catégorie.</string>
     <string name="inventory_filter_section_category">Catégorie (sélection unique)</string>
     <string name="inventory_filter_section_date">Date</string>
+    <string name="inventory_filter_section_empty_folders">Dossiers vides</string>
     <string name="inventory_filter_section_folder_sorting">Tri des dossiers</string>
     <string name="inventory_filter_section_links">Liens</string>
     <string name="inventory_filter_section_more_types">Autres types (sélection multiple)</string>
