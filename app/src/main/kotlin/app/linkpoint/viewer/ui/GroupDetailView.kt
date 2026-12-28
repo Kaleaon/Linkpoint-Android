@@ -460,76 +460,123 @@ internal fun GroupDetailView(
                         },
                     )
                 }
-                Column(modifier = Modifier.fillMaxSize().testTag("group_detail_view")) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(cs.surfaceContainer)
-                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemedIconButton(
-                            onClick = { onBack() },
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                        ) {
-                            Icon(
-                                LinkpointIcons.Nav.Back,
-                                contentDescription = stringResource(R.string.group_back_cd),
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f).padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding)) {
-                            Text(
-                                text = current.name.ifBlank { "—" },
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val subtitleText = if (profile != null) {
-                                stringResource(
-                                    R.string.group_meta_summary,
-                                    pluralStringResource(R.plurals.group_member_count, profile.memberCount, profile.memberCount),
-                                    pluralStringResource(R.plurals.group_role_count_badge, profile.roleCount, profile.roleCount),
-                                    stringResource(
-                                        if (profile.openEnrollment) {
-                                            R.string.group_enrollment_open
-                                        } else {
-                                            R.string.group_enrollment_invite_only
-                                        },
-                                    ),
-                                )
+                val shellHeaderController = LocalShellSubscreenHeaderController.current
+                val groupHeaderTitle = current.name.ifBlank { "—" }
+                val groupHeaderSubtitle = if (profile != null) {
+                    stringResource(
+                        R.string.group_meta_summary,
+                        pluralStringResource(R.plurals.group_member_count, profile.memberCount, profile.memberCount),
+                        pluralStringResource(R.plurals.group_role_count_badge, profile.roleCount, profile.roleCount),
+                        stringResource(
+                            if (profile.openEnrollment) {
+                                R.string.group_enrollment_open
                             } else {
-                                stringResource(R.string.group_fetching_profile)
+                                R.string.group_enrollment_invite_only
+                            },
+                        ),
+                    )
+                } else {
+                    stringResource(R.string.group_fetching_profile)
+                }
+                val groupBackCd = stringResource(R.string.group_back_cd)
+                val groupScanPassCd = stringResource(R.string.qr_action_scan_pass)
+                val currentOnBack by rememberUpdatedState(onBack)
+                val currentLaunchScanner by rememberUpdatedState(launchGroupQrScanner)
+                DisposableEffect(shellHeaderController, groupHeaderTitle, groupHeaderSubtitle, groupBackCd, sharePassLabel, groupScanPassCd) {
+                    shellHeaderController?.set(
+                        "group_detail",
+                        ShellSubscreenHeader(
+                            title = groupHeaderTitle,
+                            subtitle = groupHeaderSubtitle,
+                            onBack = { currentOnBack() },
+                            backContentDescription = groupBackCd,
+                            backButtonTestTag = "more_back_button",
+                            extraActions = {
+                                ThemedIconButton(
+                                    onClick = { showGroupPassSheet = true },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("group_share_pass_btn"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.QrCode,
+                                        contentDescription = sharePassLabel,
+                                    )
+                                }
+                                ThemedIconButton(
+                                    onClick = { currentLaunchScanner() },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("group_scan_pass_btn"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.QrScan,
+                                        contentDescription = groupScanPassCd,
+                                    )
+                                }
+                            },
+                        ),
+                    )
+                    onDispose {
+                        shellHeaderController?.set("group_detail", null)
+                    }
+                }
+                Column(modifier = Modifier.fillMaxSize().testTag("group_detail_view")) {
+                    if (shellHeaderController == null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(cs.surfaceContainer)
+                                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ThemedIconButton(
+                                onClick = { onBack() },
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                            ) {
+                                Icon(
+                                    LinkpointIcons.Nav.Back,
+                                    contentDescription = groupBackCd,
+                                )
                             }
-                            Text(
-                                text = subtitleText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        ThemedIconButton(
-                            onClick = { showGroupPassSheet = true },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("group_share_pass_btn"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.QrCode,
-                                contentDescription = sharePassLabel,
-                            )
-                        }
-                        ThemedIconButton(
-                            onClick = launchGroupQrScanner,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("group_scan_pass_btn"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.QrScan,
-                                contentDescription = stringResource(R.string.qr_action_scan_pass),
-                            )
+                            Column(modifier = Modifier.weight(1f).padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding)) {
+                                Text(
+                                    text = groupHeaderTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = groupHeaderSubtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            ThemedIconButton(
+                                onClick = { showGroupPassSheet = true },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("group_share_pass_btn"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.QrCode,
+                                    contentDescription = sharePassLabel,
+                                )
+                            }
+                            ThemedIconButton(
+                                onClick = launchGroupQrScanner,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("group_scan_pass_btn"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.QrScan,
+                                    contentDescription = groupScanPassCd,
+                                )
+                            }
                         }
                     }
 

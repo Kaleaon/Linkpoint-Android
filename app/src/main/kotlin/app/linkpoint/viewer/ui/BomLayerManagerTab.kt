@@ -20,11 +20,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -302,6 +304,29 @@ fun BomLayerManagerTab(
         pickerOpen = true
     }
 
+    val shellHeaderController = LocalShellSubscreenHeaderController.current
+    val bomHeaderTitle = stringResource(R.string.bom_layer_manager_title)
+    val bomBackCd = stringResource(R.string.bom_layer_back_to_outfits_cd)
+    val currentOnBackToOutfits by rememberUpdatedState(onBackToOutfits)
+    DisposableEffect(shellHeaderController, onBackToOutfits != null, bomHeaderTitle, bomBackCd) {
+        if (shellHeaderController != null && currentOnBackToOutfits != null) {
+            shellHeaderController.set(
+                "bom_layer_manager",
+                ShellSubscreenHeader(
+                    title = bomHeaderTitle,
+                    onBack = { currentOnBackToOutfits?.invoke() },
+                    backContentDescription = bomBackCd,
+                    backButtonTestTag = "bom_back_to_outfits_button",
+                ),
+            )
+        } else {
+            shellHeaderController?.set("bom_layer_manager", null)
+        }
+        onDispose {
+            shellHeaderController?.set("bom_layer_manager", null)
+        }
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = LocalLinkpointDensity.current.cardContentPadding.withShellOverlayBottom(),
@@ -309,7 +334,7 @@ fun BomLayerManagerTab(
     ) {
         item(key = "bom_manager_header") {
             ThemedToolPanel(
-                title = stringResource(R.string.bom_layer_manager_title),
+                title = bomHeaderTitle,
                 subtitle = stringResource(
                     R.string.bom_layer_manager_subtitle,
                     pluralStringResource(R.plurals.bom_layer_count, mergedLayers.size, mergedLayers.size),
@@ -322,14 +347,14 @@ fun BomLayerManagerTab(
                     ),
                 ),
                 headerActions = {
-                    if (onBackToOutfits != null) {
+                    if (onBackToOutfits != null && shellHeaderController == null) {
                         ThemedIconButton(
                             onClick = onBackToOutfits,
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("bom_back_to_outfits_button"),
                         ) {
                             Icon(
                                 LinkpointIcons.Nav.Back,
-                                contentDescription = stringResource(R.string.bom_layer_back_to_outfits_cd),
+                                contentDescription = bomBackCd,
                                 modifier = Modifier.size(18.dp),
                             )
                         }

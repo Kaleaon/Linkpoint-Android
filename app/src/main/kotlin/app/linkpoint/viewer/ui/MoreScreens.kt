@@ -250,7 +250,7 @@ internal enum class MoreScreen(
         shortTitleRes = R.string.more_inventory_label,
         subtitleRes = R.string.more_inventory_subtitle,
         icon = LinkpointIcons.Inventory.Object,
-        section = null,
+        section = MoreSection.WORLD_AND_ASSETS,
     ),
     OUTFITS(
         labelRes = R.string.more_outfits_label,
