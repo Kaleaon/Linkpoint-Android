@@ -415,6 +415,7 @@
     <string name="core_notice_rlva_attach_objects_restricted">Attaching objects is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_attach_point_restricted">Attaching to %1$s is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_attach_shared_folder_restricted">Attaching shared folder %1$s is blocked by RLVa restrictions.</string>
+    <string name="core_notice_rlva_buy_restricted">Buying objects is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_detach_locked_restricted">This attachment is locked by RLVa restrictions and cannot be detached.</string>
     <string name="core_notice_rlva_detach_point_restricted">Detaching from %1$s is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_detach_restricted">Detaching objects is blocked by RLVa restrictions.</string>
@@ -425,7 +426,9 @@
     <string name="core_notice_rlva_gesture_restricted">Playing gestures is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Sitting on the ground is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_im_restricted">RLVa restriction active: instant messages are blocked</string>
+    <string name="core_notice_rlva_interact_restricted">World interaction is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_outfit_restricted">Changing outfits is blocked by RLVa restrictions.</string>
+    <string name="core_notice_rlva_pay_restricted">Paying objects or residents is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa restriction active: public chat is blocked</string>
     <string name="core_notice_rlva_remove_wearable_restricted">Removing %1$s is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">Reordering %1$s layers is blocked by RLVa restrictions.</string>

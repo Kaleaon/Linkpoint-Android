@@ -262,7 +262,8 @@ class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
     @Test
     fun rootSuppressionHidesFloatingBannerOnMapAndResumesOnOtherTabs() {
         assertTrue(shouldSuppressFloatingTeleportError(NavDestination.MAP, null))
-        assertTrue(shouldSuppressFloatingTeleportError(NavDestination.MORE, MoreScreen.TELEPORT.name))
+        assertTrue(shouldSuppressFloatingTeleportError(NavDestination.MORE, MoreScreen.PLACES.name))
+        assertTrue(shouldSuppressFloatingTeleportError(NavDestination.MORE, "TELEPORT"))
         assertFalse(shouldSuppressFloatingTeleportError(NavDestination.MORE, null))
         assertFalse(shouldSuppressFloatingTeleportError(NavDestination.WORLD, null))
         assertFalse(shouldSuppressFloatingTeleportError(NavDestination.CHAT, null))

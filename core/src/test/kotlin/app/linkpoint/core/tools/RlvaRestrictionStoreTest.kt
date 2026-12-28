@@ -89,6 +89,8 @@ class RlvaRestrictionStoreTest {
             "touchattach",
             "touchattachother",
             "edit",
+            "editworld",
+            "editattach",
         )
         assertEquals(expectedBehaviours, RlvaRestrictionStore.EXCEPTION_CAPABLE_BEHAVIOURS)
 

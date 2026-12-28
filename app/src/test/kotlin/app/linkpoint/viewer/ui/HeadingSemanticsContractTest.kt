@@ -42,6 +42,8 @@ class HeadingSemanticsContractTest {
                 File(file.parentFile, "MapInspectorTeleportHeader.kt"),
             )
 
+            "PlacesDrawer.kt" -> return loadPackage("app", "app.linkpoint.viewer.ui")
+
             else -> listOf(file)
         }
         return files.joinToString("\n") { it.readText() }

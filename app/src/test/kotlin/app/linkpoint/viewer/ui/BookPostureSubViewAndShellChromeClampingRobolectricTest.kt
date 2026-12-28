@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.SnackbarHostState
@@ -19,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
@@ -33,6 +36,9 @@ import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
 import app.linkpoint.viewer.R
@@ -45,6 +51,8 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import java.util.UUID
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -53,7 +61,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import java.util.UUID
 
 /**
  * Behavioral Compose Robolectric tests verifying that in BOOK posture:
@@ -730,5 +737,292 @@ class BookPostureSubViewAndShellChromeClampingRobolectricTest {
         } finally {
             host.session.lovense.setEnabled(false)
         }
+    }
+
+    private fun dispatchWindowInsets(
+        view: View,
+        statusTopPx: Int = 0,
+        cutoutLeftPx: Int = 0,
+        cutoutRightPx: Int = 0,
+    ) {
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusTopPx, 0, 0))
+            .setInsets(
+                WindowInsetsCompat.Type.displayCutout(),
+                Insets.of(cutoutLeftPx, 0, cutoutRightPx, 0),
+            )
+            .build()
+        val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+    }
+
+    @Test
+    fun bookPosture960dpWithStartRail_shellTopBarFrame_clampsTo392dpAndPublishesLocalMaxWidth_ltrAndRtl() {
+        RuntimeEnvironment.setQualifiers("w960dp-h700dp-land")
+        val host = testApp().host
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        var publishedMaxWidthDp: Dp? = null
+
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            val posture = buildCenteredBookPosture(
+                viewportWidthDp = 960,
+                viewportHeightDp = 700,
+                density = density,
+                hingeWidthDp = 0f,
+            )
+            val compactPolicy = resolveShellCompactHeightPolicy(
+                isWide = true,
+                isCompactHeight = false,
+                windowWidthDp = 960.dp,
+                posture = posture,
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides direction,
+                LocalShellCompactHeightPolicy provides compactPolicy,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("midnight_slate"),
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                ) {
+                    Row(Modifier.fillMaxSize()) {
+                        Box(
+                            Modifier
+                                .width(88.dp)
+                                .fillMaxHeight()
+                                .testTag("wide_book_start_rail"),
+                        )
+                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                            ShellTopBarFrame(
+                                host = host,
+                                modifier = Modifier.testTag("wide_book_top_bar_frame"),
+                            ) {
+                                publishedMaxWidthDp = LocalShellTopBarMaxWidthDp.current
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("wide_book_top_bar_content"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for (dir in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            composeRule.runOnUiThread { direction = dir }
+            composeRule.waitForIdle()
+
+            val frameBounds = composeRule.onNodeWithTag("wide_book_top_bar_frame").getUnclippedBoundsInRoot()
+            assertDisjointFromHinge("ShellTopBarFrame($dir)", frameBounds, 472f, 488f, dir)
+            assertEquals(
+                "ShellTopBarFrame width in $dir must equal 472dp - 88dp = 384dp",
+                384f,
+                frameBounds.width.value,
+                1.5f,
+            )
+            assertEquals(
+                "LocalShellTopBarMaxWidthDp in $dir must publish 384dp",
+                384f,
+                publishedMaxWidthDp?.value ?: -1f,
+                1.5f,
+            )
+        }
+    }
+
+    @Test
+    fun bookPosture960dp_shellTopBarFrame_omitsTrailingSafeAreaPaddingAgainstHinge_withAndWithoutStartRail() {
+        RuntimeEnvironment.setQualifiers("w960dp-h700dp-land")
+        val host = testApp().host
+        var useStartRail by mutableStateOf(true)
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val density = LocalDensity.current.density
+            val posture = buildCenteredBookPosture(
+                viewportWidthDp = 960,
+                viewportHeightDp = 700,
+                density = density,
+            )
+            val compactPolicy = ShellCompactHeightPolicy(
+                isCompactHeight = false,
+                useStartRail = useStartRail,
+                hideBottomBar = useStartRail,
+                collapseHeaderToSingleLine = false,
+                mergeHeaderIntoRail = false,
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalShellCompactHeightPolicy provides compactPolicy,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("midnight_slate"),
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                ) {
+                    Row(Modifier.fillMaxSize()) {
+                        if (useStartRail) {
+                            Box(
+                                Modifier
+                                    .width(88.dp)
+                                    .fillMaxHeight(),
+                            )
+                        }
+                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                            ShellTopBarFrame(
+                                host = host,
+                                modifier = Modifier.testTag("inset_book_top_bar_frame"),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("inset_book_top_bar_content"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val density = hostView.resources.displayMetrics.density
+        composeRule.runOnUiThread {
+            dispatchWindowInsets(
+                view = hostView,
+                statusTopPx = (24f * density).toInt(),
+                cutoutLeftPx = (36f * density).toInt(),
+                cutoutRightPx = (32f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        // With start rail: Top applied, Start omitted (already consumed by rail), End omitted beside hinge.
+        val railContentBounds = composeRule.onNodeWithTag("inset_book_top_bar_content").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Top bar content top (${railContentBounds.top}) must clear 24dp status bar",
+            railContentBounds.top >= 23.dp,
+        )
+        assertEquals(
+            "With start rail, top bar content left must start immediately after 88dp rail without start cutout",
+            88f,
+            railContentBounds.left.value,
+            1.5f,
+        )
+        assertEquals(
+            "With start rail, top bar content right must reach 472dp hinge edge with zero trailing safe-area padding",
+            472f,
+            railContentBounds.right.value,
+            1.5f,
+        )
+
+        // Without start rail: Top + Start applied, End still omitted beside hinge.
+        composeRule.runOnUiThread { useStartRail = false }
+        composeRule.waitForIdle()
+        val noRailContentBounds = composeRule.onNodeWithTag("inset_book_top_bar_content").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Without start rail, top bar content top (${noRailContentBounds.top}) must clear 24dp status bar",
+            noRailContentBounds.top >= 23.dp,
+        )
+        assertTrue(
+            "Without start rail, top bar content left (${noRailContentBounds.left}) must clear 36dp start cutout",
+            noRailContentBounds.left >= 35.dp,
+        )
+        assertEquals(
+            "Without start rail, top bar content right must reach 472dp hinge edge with zero trailing safe-area padding",
+            472f,
+            noRailContentBounds.right.value,
+            1.5f,
+        )
+    }
+
+    @Test
+    fun bookPosture960dp_orbitalHudShellNonWorld_keepsBalancePillVisibleWithoutDoubleSubtraction() {
+        RuntimeEnvironment.setQualifiers("w960dp-h700dp-land")
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            val posture = buildCenteredBookPosture(
+                viewportWidthDp = 960,
+                viewportHeightDp = 700,
+                density = density,
+                hingeWidthDp = 0f,
+            )
+            val compactPolicy = resolveShellCompactHeightPolicy(
+                isWide = true,
+                isCompactHeight = false,
+                windowWidthDp = 960.dp,
+                posture = posture,
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalShellCompactHeightPolicy provides compactPolicy,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("midnight_slate"),
+                    layout = LayoutPacks.ORBITAL,
+                ) {
+                    val state = makeShellState(
+                        pack = LayoutPacks.ORBITAL,
+                        isWide = true,
+                        viewportWidthDp = 960.dp,
+                        selected = NavDestination.CHAT,
+                    )
+                    OrbitalHudShell(state = state) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("Orbital non-world canopy", canopyBounds, 480f, 480f, LayoutDirection.Ltr)
+        val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertIsDisplayed()
+    }
+
+    @Test
+    fun bookPosture960dp_lcarsSplitFrameShell_keepsBalancePillVisibleWithoutDoubleSubtraction() {
+        RuntimeEnvironment.setQualifiers("w960dp-h700dp-land")
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            val posture = buildCenteredBookPosture(
+                viewportWidthDp = 960,
+                viewportHeightDp = 700,
+                density = density,
+                hingeWidthDp = 0f,
+            )
+            val compactPolicy = resolveShellCompactHeightPolicy(
+                isWide = true,
+                isCompactHeight = false,
+                windowWidthDp = 960.dp,
+                posture = posture,
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalShellCompactHeightPolicy provides compactPolicy,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("lcars_classic"),
+                    layout = LayoutPacks.LCARS,
+                ) {
+                    val state = makeShellState(
+                        pack = LayoutPacks.LCARS,
+                        isWide = true,
+                        viewportWidthDp = 960.dp,
+                        selected = NavDestination.CHAT,
+                    )
+                    LcarsSplitFrameShell(state = state, host = state.host) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val lcarsBarBounds = composeRule.onNodeWithTag("shell_lcars_top_bar_frame").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("LCARS top bar frame", lcarsBarBounds, 480f, 480f, LayoutDirection.Ltr)
+        val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertIsDisplayed()
     }
 }

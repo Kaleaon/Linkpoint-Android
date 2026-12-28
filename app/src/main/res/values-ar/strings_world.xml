@@ -2811,6 +2811,16 @@
     <string name="world_build_studio_offset_v">إزاحة V</string>
     <string name="world_build_studio_opacity">العتامة</string>
     <string name="world_build_studio_open_full_perms">فتحة كاملة من طراز BL</string>
+    <string name="world_build_studio_outliner_clear_search_cd">مسح البحث</string>
+    <string name="world_build_studio_outliner_delink_cd">فك ربط %1$s</string>
+    <string name="world_build_studio_outliner_delink_confirm_message">هل تريد فك ربط %1$s من هذه المجموعة المرتبطة؟</string>
+    <string name="world_build_studio_outliner_delink_confirm_title">فك ربط الجزء الفرعي؟</string>
+    <string name="world_build_studio_outliner_empty_filtered">لا توجد أجزاء مطابقة</string>
+    <string name="world_build_studio_outliner_focus_cd">توجيه الكاميرا نحو %1$s</string>
+    <string name="world_build_studio_outliner_group_collapse_cd">طي المجموعة المرتبطة %1$s</string>
+    <string name="world_build_studio_outliner_group_expand_cd">توسيع المجموعة المرتبطة %1$s</string>
+    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d أجزاء</string>
+    <string name="world_build_studio_outliner_search_placeholder">تصفية %1$d أجزاء بالاسم أو #</string>
     <string name="world_build_studio_part_child_badge">الجزء الفرعي %1$d من %2$d</string>
     <string name="world_build_studio_part_root_badge">الجذر (1 من %1$d)</string>
     <string name="world_build_studio_paste_face">لصق الوجه</string>
