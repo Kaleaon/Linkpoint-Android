@@ -2932,5 +2932,191 @@ class CameraRigCouplingTest {
         assertNull(standRig.sitEyeOffset)
         assertNull(standRig.sitAtOffset)
         assertNull(standRig.sitTargetId)
+        assertNull(standRig.seatedHeadingRad)
+    }
+
+    @Test
+    fun seatedHeadingResolvesLiveHeadingAndSitFrameFallbackAcrossCameraControlsAndClearsOnStand() {
+        val stalePreSitYaw = 0.25f
+        val seatOrigin = Vec3(140f, 132f, 26f)
+        val seatYaw = (PI / 2.0).toFloat() // +90 deg
+        val seatRot = Quat.aroundZ(seatYaw)
+        val liveSeatedAvatarYaw = -1.1f // e.g. poseball / vehicle heading distinct from stalePreSitYaw & seatRot
+
+        // 1. Live seatedHeadingRad takes precedence over both stale caller avatarYaw and sitFrameRotation.
+        val rig = CameraRig()
+        rig.updateSitFrame(seatOrigin, seatRot)
+        rig.updateSeatedHeading(liveSeatedAvatarYaw)
+        assertEquals(liveSeatedAvatarYaw, rig.seatedHeadingRad!!, 1e-5f)
+
+        rig.selectMode(CameraMode.ORBIT, avatarYaw = stalePreSitYaw)
+        assertEquals("selectMode(ORBIT) must align to live seatedHeadingRad", liveSeatedAvatarYaw, rig.yaw, 1e-5f)
+
+        rig.toggleMouselook(avatarYaw = stalePreSitYaw)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals("toggleMouselook must align to live seatedHeadingRad", liveSeatedAvatarYaw, rig.yaw, 1e-5f)
+
+        // Forced mouselook entry via selectMode also resolves seated heading.
+        rig.toggleMouselook(avatarYaw = stalePreSitYaw) // back to ORBIT
+        rig.yaw = stalePreSitYaw
+        rig.maxDistanceLimit = 0f
+        rig.selectMode(CameraMode.ORBIT, avatarYaw = stalePreSitYaw)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals("selectMode under forced mouselook must align to live seatedHeadingRad", liveSeatedAvatarYaw, rig.yaw, 1e-5f)
+        rig.applyDistanceLimits(minMeters = null, maxMeters = null)
+
+        for (preset in listOf(CameraSnapPreset.BEHIND, CameraSnapPreset.FRONT, CameraSnapPreset.SHOULDER, CameraSnapPreset.OVERHEAD)) {
+            rig.snapToPreset(preset, avatarYaw = stalePreSitYaw)
+            val expectedPresetYaw = CameraRig.wrapAngle(liveSeatedAvatarYaw + preset.yawOffsetRad)
+            assertEquals("snapToPreset(${preset.name}) must align to live seatedHeadingRad", expectedPresetYaw, rig.yaw, 1e-5f)
+        }
+
+        val customAngle = CameraSnapAngle(
+            yawOffsetRad = 0.7f,
+            pitchRad = 0.25f,
+            distanceMeters = 5.0f,
+            decouplesAvatar = true,
+        )
+        rig.snapToCustomAngle(customAngle, avatarYaw = stalePreSitYaw)
+        assertEquals(
+            "snapToCustomAngle must align to live seatedHeadingRad",
+            CameraRig.wrapAngle(liveSeatedAvatarYaw + customAngle.yawOffsetRad),
+            rig.yaw,
+            1e-5f,
+        )
+
+        val captured = rig.captureCustomAngle(avatarYaw = stalePreSitYaw)
+        assertEquals(
+            "captureCustomAngle must measure yawOffsetRad relative to live seatedHeadingRad",
+            customAngle.yawOffsetRad,
+            captured.yawOffsetRad,
+            1e-5f,
+        )
+
+        rig.yaw = stalePreSitYaw
+        rig.recenterGyro(avatarYaw = stalePreSitYaw)
+        assertEquals("recenterGyro must align to live seatedHeadingRad", liveSeatedAvatarYaw, rig.yaw, 1e-5f)
+
+        rig.yaw = stalePreSitYaw
+        rig.resetToDefault(avatarYaw = stalePreSitYaw)
+        assertEquals("resetToDefault must align to live seatedHeadingRad", liveSeatedAvatarYaw, rig.yaw, 1e-5f)
+
+        // RLVa @setrot (applyForcedAvatarYaw) must still honor explicit forced yaw while seated.
+        val forcedRlvaYaw = 2.1f
+        rig.applyForcedAvatarYaw(forcedRlvaYaw)
+        assertEquals("applyForcedAvatarYaw must honor explicit yaw while seated", forcedRlvaYaw, rig.yaw, 1e-5f)
+
+        // 2. When seatedHeadingRad is null (only sitFrameRotation is present), all controls fall back to yawFromRotation(sitFrameRotation).
+        rig.updateSeatedHeading(null)
+        assertNull(rig.seatedHeadingRad)
+        assertEquals(seatRot, rig.sitFrameRotation)
+
+        rig.selectMode(CameraMode.ORBIT, avatarYaw = stalePreSitYaw)
+        assertEquals("selectMode must fall back to sitFrameRotation yaw", seatYaw, rig.yaw, 1e-5f)
+
+        rig.toggleMouselook(avatarYaw = stalePreSitYaw)
+        assertEquals("toggleMouselook must fall back to sitFrameRotation yaw", seatYaw, rig.yaw, 1e-5f)
+
+        rig.snapToPreset(CameraSnapPreset.FRONT, avatarYaw = stalePreSitYaw)
+        assertEquals(
+            "snapToPreset must fall back to sitFrameRotation yaw",
+            CameraRig.wrapAngle(seatYaw + CameraSnapPreset.FRONT.yawOffsetRad),
+            rig.yaw,
+            1e-5f,
+        )
+
+        rig.snapToCustomAngle(customAngle, avatarYaw = stalePreSitYaw)
+        assertEquals(
+            "snapToCustomAngle must fall back to sitFrameRotation yaw",
+            CameraRig.wrapAngle(seatYaw + customAngle.yawOffsetRad),
+            rig.yaw,
+            1e-5f,
+        )
+        assertEquals(
+            "captureCustomAngle must fall back to sitFrameRotation yaw",
+            customAngle.yawOffsetRad,
+            rig.captureCustomAngle(avatarYaw = stalePreSitYaw).yawOffsetRad,
+            1e-5f,
+        )
+
+        rig.yaw = stalePreSitYaw
+        rig.recenterGyro(avatarYaw = stalePreSitYaw)
+        assertEquals("recenterGyro must fall back to sitFrameRotation yaw", seatYaw, rig.yaw, 1e-5f)
+
+        rig.yaw = stalePreSitYaw
+        rig.resetToDefault(avatarYaw = stalePreSitYaw)
+        assertEquals("resetToDefault must fall back to sitFrameRotation yaw", seatYaw, rig.yaw, 1e-5f)
+
+        // 3. Standing up clears sit frame and seated heading so caller avatarYaw is used again.
+        val standingYaw = -0.65f
+        rig.updateSeatedHeading(liveSeatedAvatarYaw)
+        rig.updateSitFrame(null, null)
+        assertNull("updateSitFrame(null, null) must clear seatedHeadingRad", rig.seatedHeadingRad)
+        assertNull(rig.sitFrameOrigin)
+        assertNull(rig.sitFrameRotation)
+
+        rig.selectMode(CameraMode.ORBIT, avatarYaw = standingYaw)
+        assertEquals("selectMode after standing must use caller avatarYaw", standingYaw, rig.yaw, 1e-5f)
+
+        rig.toggleMouselook(avatarYaw = standingYaw)
+        assertEquals("toggleMouselook after standing must use caller avatarYaw", standingYaw, rig.yaw, 1e-5f)
+
+        rig.snapToPreset(CameraSnapPreset.BEHIND, avatarYaw = standingYaw)
+        assertEquals("snapToPreset after standing must use caller avatarYaw", standingYaw, rig.yaw, 1e-5f)
+
+        rig.snapToCustomAngle(customAngle, avatarYaw = standingYaw)
+        assertEquals(
+            "snapToCustomAngle after standing must use caller avatarYaw",
+            CameraRig.wrapAngle(standingYaw + customAngle.yawOffsetRad),
+            rig.yaw,
+            1e-5f,
+        )
+        assertEquals(
+            "captureCustomAngle after standing must use caller avatarYaw",
+            customAngle.yawOffsetRad,
+            rig.captureCustomAngle(avatarYaw = standingYaw).yawOffsetRad,
+            1e-5f,
+        )
+
+        rig.yaw = 0f
+        rig.recenterGyro(avatarYaw = standingYaw)
+        assertEquals("recenterGyro after standing must use caller avatarYaw", standingYaw, rig.yaw, 1e-5f)
+
+        rig.yaw = 0f
+        rig.resetToDefault(avatarYaw = standingYaw)
+        assertEquals("resetToDefault after standing must use caller avatarYaw", standingYaw, rig.yaw, 1e-5f)
+    }
+
+    @Test
+    fun copyFromPreservesAndClearsSeatedHeadingCleanly() {
+        val seatOrigin = Vec3(120f, 130f, 25f)
+        val seatRot = Quat.aroundZ(1.0f)
+        val seatedHeading = -1.75f
+
+        val seatedSource = CameraRig().apply {
+            updateSitFrame(seatOrigin, seatRot)
+            updateSeatedHeading(seatedHeading)
+        }
+        val copied = CameraRig()
+        copied.copyFrom(seatedSource)
+        assertEquals(seatOrigin, copied.sitFrameOrigin)
+        assertEquals(seatRot, copied.sitFrameRotation)
+        assertEquals(seatedHeading, copied.seatedHeadingRad!!, 1e-5f)
+
+        // Non-finite values are rejected cleanly rather than poisoning yaw.
+        copied.updateSeatedHeading(Float.NaN)
+        assertNull(copied.seatedHeadingRad)
+        copied.updateSeatedHeading(seatedHeading)
+        assertEquals(seatedHeading, copied.seatedHeadingRad!!, 1e-5f)
+
+        // Copying from an unseated rig clears seatedHeadingRad and sitFrame cleanly.
+        val unseatedSource = CameraRig()
+        copied.copyFrom(unseatedSource)
+        assertNull(copied.sitFrameOrigin)
+        assertNull(copied.sitFrameRotation)
+        assertNull(copied.seatedHeadingRad)
+
+        copied.resetToDefault(avatarYaw = 0.42f)
+        assertEquals(0.42f, copied.yaw, 1e-5f)
     }
 }

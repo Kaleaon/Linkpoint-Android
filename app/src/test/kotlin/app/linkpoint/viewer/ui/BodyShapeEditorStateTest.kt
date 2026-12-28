@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.appearance.AppearanceBakeCoordinator
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.AppearanceSyncFailureReason
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AppearanceSyncSuccessReason
@@ -13,9 +14,6 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -176,7 +174,7 @@ class BodyShapeEditorStateTest {
         var state = edited
         val bgBakeStarted = CompletableDeferred<Unit>()
         val bgBakeCancelled = CompletableDeferred<Unit>()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val coordinator = AppearanceBakeCoordinator(
                 http = object : Http {

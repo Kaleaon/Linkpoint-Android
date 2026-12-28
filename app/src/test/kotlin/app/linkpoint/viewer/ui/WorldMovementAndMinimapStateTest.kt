@@ -369,4 +369,154 @@ class WorldMovementAndMinimapStateTest {
         assertEquals(8.5f, recreated.distance, 1e-5f)
         assertEquals(0.3f, recreated.lockedYawOffset, 1e-5f)
     }
+
+    @Test
+    fun worldInputLoopStepHandlesSteady16ms33msFirstTickAndNegativeDelta() {
+        val seed16 = measureWorldInputLoopStep(
+            previousTickNs = null,
+            currentTickNs = 1_000_000_000L,
+            nominalStepMs = 16L,
+        )
+        assertEquals(16L, seed16.elapsedMs)
+        assertEquals(0.016f, seed16.dtSeconds, 1e-6f)
+
+        val seed33 = measureWorldInputLoopStep(
+            previousTickNs = null,
+            currentTickNs = 1_000_000_000L,
+            nominalStepMs = 33L,
+        )
+        assertEquals(33L, seed33.elapsedMs)
+        assertEquals(0.033f, seed33.dtSeconds, 1e-6f)
+
+        val steady16 = measureWorldInputLoopStep(
+            previousTickNs = 1_000_000_000L,
+            currentTickNs = 1_016_000_000L,
+            nominalStepMs = 16L,
+        )
+        assertEquals(16L, steady16.elapsedMs)
+        assertEquals(0.016f, steady16.dtSeconds, 1e-6f)
+
+        val steady33 = measureWorldInputLoopStep(
+            previousTickNs = 1_000_000_000L,
+            currentTickNs = 1_033_000_000L,
+            nominalStepMs = 33L,
+        )
+        assertEquals(33L, steady33.elapsedMs)
+        assertEquals(0.033f, steady33.dtSeconds, 1e-6f)
+
+        val negativeDelta = measureWorldInputLoopStep(
+            previousTickNs = 2_000_000_000L,
+            currentTickNs = 1_990_000_000L,
+            nominalStepMs = 16L,
+        )
+        assertEquals(0L, negativeDelta.elapsedMs)
+        assertEquals(0f, negativeDelta.dtSeconds, 1e-6f)
+    }
+
+    @Test
+    fun worldInputLoop50msStallsPreserveTurnAngleAnd96msRefreshCadence() {
+        val turnSpeed = 2.1f
+        val rig = CameraRig()
+        rig.selectMode(CameraMode.ORBIT)
+        val initialRigYaw = rig.yaw
+
+        val accumulator = DecoupledYawAccumulator(0f)
+        var sessionBodyYaw = 0f
+        var lastDispatchedYaw = 0f
+        var moveRefreshAccumMs = 0L
+        var lastTurn = 0
+        var dispatchCount = 0
+
+        // Simulate 16 ms initial tick followed by four 50 ms frame-drop stalls (total 216 ms):
+        // - Tick 1 (seed 16 ms): dispatches on stateChanged, resetting moveRefreshAccumMs to 0.
+        // - Tick 2 (+50 ms): accum 50 ms (< 96 ms), no dispatch.
+        // - Tick 3 (+50 ms): accum 100 ms (>= 96 ms), dispatches and resets to 0.
+        // - Tick 4 (+50 ms): accum 50 ms (< 96 ms), no dispatch.
+        // - Tick 5 (+50 ms): accum 100 ms (>= 96 ms), dispatches and resets to 0.
+        val timestampsNs = listOf(
+            1_000_000_000L,
+            1_050_000_000L,
+            1_100_000_000L,
+            1_150_000_000L,
+            1_200_000_000L,
+        )
+        var previousTickNs: Long? = null
+        var totalDtSeconds = 0f
+        for (nowNs in timestampsNs) {
+            val tickStep = measureWorldInputLoopStep(
+                previousTickNs = previousTickNs,
+                currentTickNs = nowNs,
+                nominalStepMs = 16L,
+            )
+            previousTickNs = nowNs
+            totalDtSeconds += tickStep.dtSeconds
+
+            rig.applyLocomotionTurn(deltaYaw = turnSpeed * tickStep.dtSeconds)
+            val decoupledYaw = accumulator.step(
+                sessionBodyYaw = sessionBodyYaw,
+                coupled = false,
+                activeTurnRate = 1f,
+                turnSpeedRadPerSec = turnSpeed,
+                dt = tickStep.dtSeconds,
+                decoupledTurnActive = true,
+            )
+            moveRefreshAccumMs += tickStep.elapsedMs
+            val stateChanged = 1 != lastTurn
+            val step = CameraRig.resolveMovementStep(
+                mode = CameraMode.FOCUS,
+                cameraYaw = 0f,
+                lockedYawOffset = 0f,
+                currentAvatarYaw = decoupledYaw,
+                lastDispatchedAvatarYaw = lastDispatchedYaw,
+                hasMovementInput = true,
+                explicitTurn = 1,
+                stateChanged = stateChanged,
+                moveRefreshDue = moveRefreshAccumMs >= 96L,
+                autoPilotIdle = true,
+                cameraTurnPulseActive = false,
+            )
+            if (step.shouldDispatch) {
+                dispatchCount++
+                moveRefreshAccumMs = 0L
+                lastTurn = 1
+                lastDispatchedYaw = step.avatarYaw
+                sessionBodyYaw = step.avatarYaw
+                accumulator.onDispatched(step.avatarYaw)
+            }
+        }
+
+        val expectedTotalYaw = 0.216f * turnSpeed
+        assertEquals(0.216f, totalDtSeconds, 1e-5f)
+        assertEquals(3, dispatchCount)
+        assertEquals(expectedTotalYaw, accumulator.yaw, 1e-4f)
+        assertEquals(expectedTotalYaw, sessionBodyYaw, 1e-4f)
+        assertEquals(expectedTotalYaw, rig.yaw - initialRigYaw, 1e-4f)
+    }
+
+    @Test
+    fun worldInputLoopClamps500msPauseTo100msMaxStep() {
+        val stalledStep = measureWorldInputLoopStep(
+            previousTickNs = 1_000_000_000L,
+            currentTickNs = 1_500_000_000L,
+            nominalStepMs = 16L,
+        )
+        assertEquals(MAX_WORLD_INPUT_STEP_MS, stalledStep.elapsedMs)
+        assertEquals(0.1f, stalledStep.dtSeconds, 1e-6f)
+
+        val rig = CameraRig()
+        val initialYaw = rig.yaw
+        rig.orbit(deltaYaw = -2.2f * stalledStep.dtSeconds, deltaPitch = 0f)
+        assertEquals(-0.22f, rig.yaw - initialYaw, 1e-4f)
+    }
+
+    @Test
+    fun worldInputLoopDelayCompensatesWorkTimeWith1msFloor() {
+        val startNs = 5_000_000_000L
+        assertEquals(16L, computeWorldInputLoopDelayMs(16L, startNs, startNs))
+        assertEquals(11L, computeWorldInputLoopDelayMs(16L, startNs, startNs + 5_000_000L))
+        assertEquals(1L, computeWorldInputLoopDelayMs(16L, startNs, startNs + 16_000_000L))
+        assertEquals(1L, computeWorldInputLoopDelayMs(16L, startNs, startNs + 50_000_000L))
+        assertEquals(23L, computeWorldInputLoopDelayMs(33L, startNs, startNs + 10_000_000L))
+        assertEquals(16L, computeWorldInputLoopDelayMs(16L, startNs, startNs - 4_000_000L))
+    }
 }

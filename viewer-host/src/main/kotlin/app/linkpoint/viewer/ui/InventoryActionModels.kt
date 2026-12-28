@@ -170,6 +170,7 @@ data class InventoryFilterState(
     val demosOnly: Boolean = false,
     val dateFilter: InventoryDateFilter = InventoryDateFilter(),
     val linkFilter: InventoryLinkFilter? = null,
+    val emptyFolderVisibility: EmptyFolderVisibility = EmptyFolderVisibility.DEFAULT,
 ) {
     val effectiveLinkFilter: InventoryLinkFilter
         get() = linkFilter ?: InventoryLinkFilter.defaultFor(tab)

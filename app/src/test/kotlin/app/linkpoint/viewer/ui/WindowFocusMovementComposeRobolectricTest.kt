@@ -244,6 +244,248 @@ class WindowFocusMovementComposeRobolectricTest {
     }
 
     @Test
+    fun virtualTouchJoystickCancelsHeldTouchDragOnWindowFocusLossIgnoresUnfocusedMovesAndDoesNotReplayOnRegain() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val neutralDesc = app.getString(R.string.world_touch_joystick_state_neutral)
+        val runningDesc = app.getString(R.string.world_touch_joystick_state_running)
+        val fakeWindowInfo = FakeWindowInfo(initialFocused = true)
+        val emittedStates = mutableListOf<TouchJoystickState>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalWindowInfo provides fakeWindowInfo) {
+                    VirtualTouchJoystick(
+                        horizontalMode = JoystickHorizontalMode.TURN,
+                        onStateChanged = { emittedStates += it },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val joystick = composeRule.onNodeWithTag("world_touch_joystick")
+        val _ = joystick.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -40f))
+        }
+        composeRule.waitForIdle()
+
+        val draggedState = emittedStates.last()
+        assertTrue("Active touch drag must emit active movement state", draggedState.active)
+        assertEquals("Upward touch drag must move forward", 1, draggedState.forwardDir)
+        assertTrue("40px upward drag must engage run detent", draggedState.runDetent)
+        val _ = joystick.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, runningDesc))
+
+        // Drop OS window focus while finger remains held down.
+        fakeWindowInfo.focusedState = false
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Losing window focus during a touch drag must emit TouchJoystickState.NEUTRAL immediately",
+            TouchJoystickState.NEUTRAL,
+            emittedStates.last(),
+        )
+        val _ = joystick.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, neutralDesc))
+        val emissionsAfterLoss = emittedStates.size
+
+        // Continued finger movement while unfocused must not emit any movement state.
+        val _ = joystick.performTouchInput {
+            moveBy(Offset(0f, -20f))
+            moveBy(Offset(15f, -10f))
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Moving held finger while unfocused must emit zero movement states",
+            emissionsAfterLoss,
+            emittedStates.size,
+        )
+        assertEquals(TouchJoystickState.NEUTRAL, emittedStates.last())
+        val _ = joystick.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, neutralDesc))
+
+        // Regain OS window focus while the same finger is still held and moves: must not replay movement.
+        fakeWindowInfo.focusedState = true
+        composeRule.waitForIdle()
+        val _ = joystick.performTouchInput {
+            moveBy(Offset(0f, -15f))
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Regaining focus with the same held finger must not emit active movement states",
+            emissionsAfterLoss,
+            emittedStates.size,
+        )
+        assertEquals(TouchJoystickState.NEUTRAL, emittedStates.last())
+        val _ = joystick.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, neutralDesc))
+
+        // A fresh touch gesture after lifting must resume movement normally.
+        val _ = joystick.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, 40f))
+        }
+        composeRule.waitForIdle()
+
+        val freshState = emittedStates.last()
+        assertTrue("Fresh touch drag after focus regain must emit active state", freshState.active)
+        assertEquals("Downward fresh drag must move backward", -1, freshState.forwardDir)
+        val _ = joystick.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, runningDesc))
+
+        val _ = joystick.performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertEquals(TouchJoystickState.NEUTRAL, emittedStates.last())
+    }
+
+    @Test
+    fun virtualTouchJoystickCancelsHeldTouchDragOnTransientInputEnabledToggleAndPreventsUnpressedEmissions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val neutralDesc = app.getString(R.string.world_touch_joystick_state_neutral)
+        val runningDesc = app.getString(R.string.world_touch_joystick_state_running)
+        val fakeWindowInfo = FakeWindowInfo(initialFocused = true)
+        var inputEnabled by mutableStateOf(true)
+        val emittedStates = mutableListOf<TouchJoystickState>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalWindowInfo provides fakeWindowInfo) {
+                    VirtualTouchJoystick(
+                        horizontalMode = JoystickHorizontalMode.TURN,
+                        onStateChanged = { emittedStates += it },
+                        inputEnabled = inputEnabled,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val joystick = composeRule.onNodeWithTag("world_touch_joystick")
+        val _ = joystick.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -40f))
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Active touch drag must emit active movement state", emittedStates.last().active)
+        val _ = joystick.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, runningDesc))
+
+        // Transiently disable inputEnabled while finger stays down.
+        inputEnabled = false
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Disabling inputEnabled during a touch drag must emit TouchJoystickState.NEUTRAL",
+            TouchJoystickState.NEUTRAL,
+            emittedStates.last(),
+        )
+        val _ = joystick.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, neutralDesc))
+        val emissionsAfterDisable = emittedStates.size
+
+        // Re-enable inputEnabled while the same finger is still down and continues dragging.
+        inputEnabled = true
+        composeRule.waitForIdle()
+        val _ = joystick.performTouchInput {
+            moveBy(Offset(0f, -20f))
+            moveBy(Offset(10f, -10f))
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Continued movement after transient inputEnabled toggle must not emit active states with isPressed == false",
+            emissionsAfterDisable,
+            emittedStates.size,
+        )
+        assertEquals(TouchJoystickState.NEUTRAL, emittedStates.last())
+        val _ = joystick.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, neutralDesc))
+
+        // Fresh touch after lifting works normally.
+        val _ = joystick.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -40f))
+        }
+        composeRule.waitForIdle()
+        assertTrue("Fresh touch after transient inputEnabled toggle must become active", emittedStates.last().active)
+        val _ = joystick.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, runningDesc))
+
+        val _ = joystick.performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertEquals(TouchJoystickState.NEUTRAL, emittedStates.last())
+    }
+
+    @Test
+    fun virtualTouchJoystickReEmitsUpdatedHorizontalModeDuringFocusedEnabledDragWithoutCancellingTouch() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val activeDesc = app.getString(R.string.world_touch_joystick_state_active)
+        val runningDesc = app.getString(R.string.world_touch_joystick_state_running)
+        val fakeWindowInfo = FakeWindowInfo(initialFocused = true)
+        var horizontalMode by mutableStateOf(JoystickHorizontalMode.TURN)
+        val emittedStates = mutableListOf<TouchJoystickState>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalWindowInfo provides fakeWindowInfo) {
+                    VirtualTouchJoystick(
+                        horizontalMode = horizontalMode,
+                        onStateChanged = { emittedStates += it },
+                        inputEnabled = true,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val joystick = composeRule.onNodeWithTag("world_touch_joystick")
+        val _ = joystick.performTouchInput {
+            down(center)
+            moveBy(Offset(40f, 0f))
+        }
+        composeRule.waitForIdle()
+
+        val turnState = emittedStates.last()
+        assertTrue("Horizontal drag in TURN mode must be active", turnState.active)
+        assertTrue("Rightward drag in TURN mode must emit negative turnRate", turnState.turnRate < 0f)
+        assertEquals("TURN mode must emit zero strafeDir", 0, turnState.strafeDir)
+        val _ = joystick.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, activeDesc))
+
+        val emissionsBeforeSwitch = emittedStates.size
+
+        // Switch horizontalMode mid-drag while window focus and inputEnabled stay true.
+        horizontalMode = JoystickHorizontalMode.STRAFE
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Switching horizontalMode mid-drag must re-emit updated state",
+            emittedStates.size > emissionsBeforeSwitch,
+        )
+        val switchedStates = emittedStates.subList(emissionsBeforeSwitch, emittedStates.size)
+        assertFalse(
+            "Mid-drag horizontalMode switch must not cancel touch or emit NEUTRAL",
+            switchedStates.any { !it.active },
+        )
+        val strafeState = emittedStates.last()
+        assertTrue("Re-emitted state after STRAFE switch must stay active", strafeState.active)
+        assertEquals("Rightward drag in STRAFE mode must emit negative strafeDir", -1, strafeState.strafeDir)
+        assertEquals("STRAFE mode must emit zero turnRate", 0f, strafeState.turnRate, 1e-4f)
+        val _ = joystick.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, runningDesc))
+
+        // Continued drag of the same finger stays alive and emits STRAFE state.
+        val _ = joystick.performTouchInput {
+            moveBy(Offset(-80f, 0f))
+        }
+        composeRule.waitForIdle()
+
+        val continuedState = emittedStates.last()
+        assertTrue("Continued drag after mode switch must remain active", continuedState.active)
+        assertEquals("Leftward drag in STRAFE mode must emit positive strafeDir", 1, continuedState.strafeDir)
+        assertEquals(0f, continuedState.turnRate, 1e-4f)
+
+        val _ = joystick.performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertEquals(TouchJoystickState.NEUTRAL, emittedStates.last())
+    }
+
+    @Test
     fun worldInputGateHaltsOnWindowFocusLossWhilePreservingRenderVisibility() {
         assertTrue(shouldDispatchWorldInput(isWorldResumed = true, isWindowFocused = true))
         assertTrue(shouldDispatchWorldInput(isWorldResumed = true, isWindowFocused = true, overlaySuppressed = false))
