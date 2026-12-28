@@ -6,9 +6,14 @@ import android.view.SurfaceView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
@@ -30,7 +35,10 @@ import app.linkpoint.viewer.world.DressingRoomViewportRenderer
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.RenderMemoryTrimmable
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -62,6 +70,9 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
         val appliedTiers = ArrayList<DeviceTier>()
         val trimmedTiers = ArrayList<MemoryTrimTier>()
         val gpuCacheInvalidations = ArrayList<Triple<Boolean, Boolean, Boolean>>()
+        val cameraUpdates = ArrayList<DressingRoomCameraState>()
+        val appliedPosePresets = ArrayList<DressingRoomPosePreset>()
+        val appliedLightingPresets = ArrayList<DressingRoomLightingPreset>()
         var destroyCount: Int = 0
             private set
 
@@ -71,11 +82,17 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
 
         override fun updateSettings(settings: DressingRoomRenderSettings) = Unit
 
-        override fun updateCamera(next: DressingRoomCameraState) = Unit
+        override fun updateCamera(next: DressingRoomCameraState) {
+            val _ = cameraUpdates.add(next)
+        }
 
-        override fun setPosePreset(preset: DressingRoomPosePreset) = Unit
+        override fun setPosePreset(preset: DressingRoomPosePreset) {
+            val _ = appliedPosePresets.add(preset)
+        }
 
-        override fun setLightingPreset(preset: DressingRoomLightingPreset) = Unit
+        override fun setLightingPreset(preset: DressingRoomLightingPreset) {
+            val _ = appliedLightingPresets.add(preset)
+        }
 
         override fun capturePortraitBitmap(onResult: (Bitmap?) -> Unit) {
             onResult(null)
@@ -392,6 +409,695 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
                 active.gpuCacheInvalidations.size,
             )
         } finally {
+            host.renderEngineBackend.value = previousBackend
+        }
+    }
+
+    @Test
+    fun recreatingRendererVia2dToggleAndApiSwitchPreservesCameraPoseAndLighting() {
+        val folderId = UUID.randomUUID()
+        saveTestSnapshot(folderId)
+        val entry = OfflineOutfitEntry(
+            folderId = folderId,
+            name = "Studio Outfit Sync",
+            itemCount = 3,
+            isPinned = false,
+            hasThumbnail = false,
+            hasAppearanceSnapshot = true,
+        )
+        val createdRenderers = ArrayList<Pair<FilamentBackendApi, FakeDressingRoomRenderer>>()
+        val previousApi = host.filamentGraphicsApi.value
+        val previousBackend = host.renderEngineBackend.value
+        host.renderEngineBackend.value = RenderEngineBackend.FILAMENT
+        host.filamentGraphicsApi.value = FilamentGraphicsApi.VULKAN
+
+        val apiAwarePreFlight: (Context, RenderEngineBackend, FilamentGraphicsApi) -> DressingRoomPreFlightDecision =
+            { _, backend, apiPref ->
+                DressingRoomPreFlightDecision(
+                    activeBackend = backend,
+                    activeFilamentApi = if (apiPref == FilamentGraphicsApi.VULKAN) {
+                        FilamentBackendApi.VULKAN
+                    } else {
+                        FilamentBackendApi.OPENGL_ES
+                    },
+                    fallbackReason = null,
+                )
+            }
+
+        val rendererFactory: (
+            Context,
+            OutfitAppearanceSnapshot,
+            DressingRoomPreFlightDecision,
+            (DressingRoomAssetAudit) -> Unit,
+        ) -> DressingRoomViewportRenderer = { _, _, decision, _ ->
+            FakeDressingRoomRenderer().also {
+                val _ = createdRenderers.add(decision.activeFilamentApi to it)
+            }
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineDressingRoomSheet(
+                        host = host,
+                        account = account,
+                        entry = entry,
+                        fallbackTitle = "Outfit",
+                        isQueuedForNextLogin = false,
+                        onQueueForNextLogin = {},
+                        onThumbnailSaved = {},
+                        onDismiss = {},
+                        preFlightEvaluator = apiAwarePreFlight,
+                        rendererFactory = rendererFactory,
+                    )
+                }
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                createdRenderers.size == 1 && createdRenderers[0].second.attachedSurfaces.isNotEmpty()
+            }
+            val firstRenderer = createdRenderers[0].second
+
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_3d_surface")
+                .performTouchInput { swipeRight() }
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_pose_heroic")
+                .performScrollTo()
+                .performClick()
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_light_rim_drama")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+
+            val expectedCamera = firstRenderer.cameraUpdates.last()
+            assertNotEquals(
+                "Camera orbit gesture must move camera away from default state",
+                DressingRoomCameraState.reset(),
+                expectedCamera,
+            )
+            assertEquals(DressingRoomPosePreset.HEROIC, firstRenderer.appliedPosePresets.last())
+            assertEquals(DressingRoomLightingPreset.RIM_DRAMA, firstRenderer.appliedLightingPresets.last())
+
+            // Toggle to 2D fallback, then back to 3D so a new renderer instance is created.
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_toggle_mode")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_2d_fallback").assertIsDisplayed()
+            assertEquals(1, firstRenderer.destroyCount)
+
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_toggle_mode")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                createdRenderers.size == 2 && createdRenderers[1].second.attachedSurfaces.isNotEmpty()
+            }
+            composeRule.waitForIdle()
+
+            val afterToggleRenderer = createdRenderers[1].second
+            assertEquals(expectedCamera, afterToggleRenderer.cameraUpdates.last())
+            assertEquals(DressingRoomPosePreset.HEROIC, afterToggleRenderer.appliedPosePresets.last())
+            assertEquals(DressingRoomLightingPreset.RIM_DRAMA, afterToggleRenderer.appliedLightingPresets.last())
+
+            // Switch graphics API to recreate the renderer again and verify state stays synced.
+            composeRule.runOnUiThread {
+                host.filamentGraphicsApi.value = FilamentGraphicsApi.OPENGL_ES
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                createdRenderers.size == 3 && createdRenderers[2].second.attachedSurfaces.isNotEmpty()
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(1, afterToggleRenderer.destroyCount)
+            assertEquals(FilamentBackendApi.OPENGL_ES, createdRenderers[2].first)
+            val afterApiSwitchRenderer = createdRenderers[2].second
+            assertEquals(expectedCamera, afterApiSwitchRenderer.cameraUpdates.last())
+            assertEquals(DressingRoomPosePreset.HEROIC, afterApiSwitchRenderer.appliedPosePresets.last())
+            assertEquals(DressingRoomLightingPreset.RIM_DRAMA, afterApiSwitchRenderer.appliedLightingPresets.last())
+        } finally {
+            host.filamentGraphicsApi.value = previousApi
+            host.renderEngineBackend.value = previousBackend
+        }
+    }
+
+    @Test
+    fun switchingOutfitFolderIdResetsRecreatedRendererToDefaultViewportState() {
+        val folderA = UUID.randomUUID()
+        val folderB = UUID.randomUUID()
+        saveTestSnapshot(folderA)
+        saveTestSnapshot(folderB)
+        val entryA = OfflineOutfitEntry(
+            folderId = folderA,
+            name = "Outfit Alpha",
+            itemCount = 2,
+            isPinned = false,
+            hasThumbnail = false,
+            hasAppearanceSnapshot = true,
+        )
+        val entryB = OfflineOutfitEntry(
+            folderId = folderB,
+            name = "Outfit Beta",
+            itemCount = 4,
+            isPinned = false,
+            hasThumbnail = false,
+            hasAppearanceSnapshot = true,
+        )
+        var currentEntry by mutableStateOf(entryA)
+        val createdRenderers = ArrayList<FakeDressingRoomRenderer>()
+        val previousBackend = host.renderEngineBackend.value
+        host.renderEngineBackend.value = RenderEngineBackend.FILAMENT
+
+        val supportedPreFlight: (Context, RenderEngineBackend, FilamentGraphicsApi) -> DressingRoomPreFlightDecision =
+            { _, backend, _ ->
+                DressingRoomPreFlightDecision(
+                    activeBackend = backend,
+                    activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                    fallbackReason = null,
+                )
+            }
+
+        val rendererFactory: (
+            Context,
+            OutfitAppearanceSnapshot,
+            DressingRoomPreFlightDecision,
+            (DressingRoomAssetAudit) -> Unit,
+        ) -> DressingRoomViewportRenderer = { _, _, _, _ ->
+            FakeDressingRoomRenderer().also { val _ = createdRenderers.add(it) }
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineDressingRoomSheet(
+                        host = host,
+                        account = account,
+                        entry = currentEntry,
+                        fallbackTitle = "Outfit",
+                        isQueuedForNextLogin = false,
+                        onQueueForNextLogin = {},
+                        onThumbnailSaved = {},
+                        onDismiss = {},
+                        preFlightEvaluator = supportedPreFlight,
+                        rendererFactory = rendererFactory,
+                    )
+                }
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                createdRenderers.size == 1 && createdRenderers[0].attachedSurfaces.isNotEmpty()
+            }
+            val firstRenderer = createdRenderers[0]
+
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_3d_surface")
+                .performTouchInput { swipeRight() }
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_pose_heroic")
+                .performScrollTo()
+                .performClick()
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_light_rim_drama")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+
+            assertNotEquals(DressingRoomCameraState.reset(), firstRenderer.cameraUpdates.last())
+            assertEquals(DressingRoomPosePreset.HEROIC, firstRenderer.appliedPosePresets.last())
+            assertEquals(DressingRoomLightingPreset.RIM_DRAMA, firstRenderer.appliedLightingPresets.last())
+
+            composeRule.runOnIdle {
+                currentEntry = entryB
+            }
+            composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                createdRenderers.size == 2 && createdRenderers[1].attachedSurfaces.isNotEmpty()
+            }
+            composeRule.waitForIdle()
+
+            val secondRenderer = createdRenderers[1]
+            assertEquals(DressingRoomCameraState.reset(), secondRenderer.cameraUpdates.last())
+            assertEquals(DressingRoomPosePreset.NEUTRAL, secondRenderer.appliedPosePresets.last())
+            assertEquals(DressingRoomLightingPreset.SOFT_STUDIO, secondRenderer.appliedLightingPresets.last())
+        } finally {
+            host.renderEngineBackend.value = previousBackend
+        }
+    }
+
+    private fun mountDressingRoomForGestureTest(): Pair<FakeDressingRoomRenderer, RenderEngineBackend> {
+        val folderId = UUID.randomUUID()
+        saveTestSnapshot(folderId)
+        val entry = OfflineOutfitEntry(
+            folderId = folderId,
+            name = "Gesture Outfit",
+            itemCount = 3,
+            isPinned = false,
+            hasThumbnail = false,
+            hasAppearanceSnapshot = true,
+        )
+        val createdRenderers = ArrayList<FakeDressingRoomRenderer>()
+        val previousBackend = host.renderEngineBackend.value
+        host.renderEngineBackend.value = RenderEngineBackend.FILAMENT
+
+        val supportedPreFlight: (Context, RenderEngineBackend, FilamentGraphicsApi) -> DressingRoomPreFlightDecision =
+            { _, backend, _ ->
+                DressingRoomPreFlightDecision(
+                    activeBackend = backend,
+                    activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                    fallbackReason = null,
+                )
+            }
+
+        val rendererFactory: (
+            Context,
+            OutfitAppearanceSnapshot,
+            DressingRoomPreFlightDecision,
+            (DressingRoomAssetAudit) -> Unit,
+        ) -> DressingRoomViewportRenderer = { _, _, _, _ ->
+            FakeDressingRoomRenderer().also { val _ = createdRenderers.add(it) }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OfflineDressingRoomSheet(
+                    host = host,
+                    account = account,
+                    entry = entry,
+                    fallbackTitle = "Outfit",
+                    isQueuedForNextLogin = false,
+                    onQueueForNextLogin = {},
+                    onThumbnailSaved = {},
+                    onDismiss = {},
+                    preFlightEvaluator = supportedPreFlight,
+                    rendererFactory = rendererFactory,
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            createdRenderers.size == 1 && createdRenderers[0].attachedSurfaces.isNotEmpty()
+        }
+        composeRule.waitForIdle()
+        return createdRenderers[0] to previousBackend
+    }
+
+    @Test
+    fun continuousMultiStepDragOrbitAccumulatesAcrossRecompositions() {
+        val (renderer, previousBackend) = mountDressingRoomForGestureTest()
+        try {
+            val surface = composeRule.onNodeWithTag("offline_dressing_room_3d_surface")
+            val _ = surface.assertIsDisplayed()
+
+            val _ = surface.performTouchInput {
+                down(pointerId = 0, position = center)
+                moveBy(pointerId = 0, delta = Offset(60f, 0f))
+            }
+            composeRule.waitForIdle()
+            val afterFirstStepCount = renderer.cameraUpdates.size
+            assertTrue(
+                "First drag step past touch slop should emit at least one camera update",
+                afterFirstStepCount >= 1,
+            )
+            val afterFirstStep = renderer.cameraUpdates.last()
+
+            val _ = surface.performTouchInput {
+                moveBy(pointerId = 0, delta = Offset(60f, 20f))
+            }
+            composeRule.waitForIdle()
+            val afterSecondStepCount = renderer.cameraUpdates.size
+            assertTrue(
+                "Second drag step without lifting finger must continue emitting updates after recomposition",
+                afterSecondStepCount > afterFirstStepCount,
+            )
+            val afterSecondStep = renderer.cameraUpdates.last()
+
+            val _ = surface.performTouchInput {
+                moveBy(pointerId = 0, delta = Offset(60f, 20f))
+                up(pointerId = 0)
+            }
+            composeRule.waitForIdle()
+            val afterThirdStepCount = renderer.cameraUpdates.size
+            assertTrue(
+                "Third drag step without lifting finger must continue emitting updates",
+                afterThirdStepCount > afterSecondStepCount,
+            )
+            val finalState = renderer.cameraUpdates.last()
+
+            assertTrue(
+                "Continuous positive X drag should decrease yaw progressively (first=${afterFirstStep.yawDeg}, second=${afterSecondStep.yawDeg}, final=${finalState.yawDeg})",
+                finalState.yawDeg < afterSecondStep.yawDeg && afterSecondStep.yawDeg < afterFirstStep.yawDeg,
+            )
+            assertTrue(
+                "Continuous positive Y drag should increase pitch progressively (first=${afterFirstStep.pitchDeg}, second=${afterSecondStep.pitchDeg}, final=${finalState.pitchDeg})",
+                finalState.pitchDeg > afterSecondStep.pitchDeg && afterSecondStep.pitchDeg > afterFirstStep.pitchDeg,
+            )
+            assertEquals(
+                "Single-finger drag must preserve camera distance",
+                DressingRoomCameraState.DEFAULT_DISTANCE_METERS,
+                finalState.distanceMeters,
+                0.001f,
+            )
+        } finally {
+            host.renderEngineBackend.value = previousBackend
+        }
+    }
+
+    @Test
+    fun continuousMultiStepPinchZoomAccumulatesAcrossRecompositions() {
+        val (renderer, previousBackend) = mountDressingRoomForGestureTest()
+        try {
+            val surface = composeRule.onNodeWithTag("offline_dressing_room_3d_surface")
+            val _ = surface.assertIsDisplayed()
+
+            val _ = surface.performTouchInput {
+                down(pointerId = 0, position = center - Offset(40f, 0f))
+                down(pointerId = 1, position = center + Offset(40f, 0f))
+                moveTo(pointerId = 0, position = center - Offset(80f, 0f))
+                moveTo(pointerId = 1, position = center + Offset(80f, 0f))
+            }
+            composeRule.waitForIdle()
+            val afterFirstPinchCount = renderer.cameraUpdates.size
+            assertTrue(
+                "First pinch step should emit a camera update",
+                afterFirstPinchCount >= 1,
+            )
+            val afterFirstPinch = renderer.cameraUpdates.last()
+
+            val _ = surface.performTouchInput {
+                moveTo(pointerId = 0, position = center - Offset(120f, 0f))
+                moveTo(pointerId = 1, position = center + Offset(120f, 0f))
+            }
+            composeRule.waitForIdle()
+            val afterSecondPinchCount = renderer.cameraUpdates.size
+            assertTrue(
+                "Second pinch step without lifting fingers must continue emitting updates after recomposition",
+                afterSecondPinchCount > afterFirstPinchCount,
+            )
+            val afterSecondPinch = renderer.cameraUpdates.last()
+
+            val _ = surface.performTouchInput {
+                moveTo(pointerId = 0, position = center - Offset(160f, 0f))
+                moveTo(pointerId = 1, position = center + Offset(160f, 0f))
+                up(pointerId = 0)
+                up(pointerId = 1)
+            }
+            composeRule.waitForIdle()
+            val afterThirdPinchCount = renderer.cameraUpdates.size
+            assertTrue(
+                "Third pinch step without lifting fingers must continue emitting updates",
+                afterThirdPinchCount > afterSecondPinchCount,
+            )
+            val finalState = renderer.cameraUpdates.last()
+
+            assertTrue(
+                "Pinch-out should zoom closer across steps (default=${DressingRoomCameraState.DEFAULT_DISTANCE_METERS}, first=${afterFirstPinch.distanceMeters}, second=${afterSecondPinch.distanceMeters}, final=${finalState.distanceMeters})",
+                finalState.distanceMeters < afterSecondPinch.distanceMeters &&
+                    afterSecondPinch.distanceMeters < afterFirstPinch.distanceMeters &&
+                    afterFirstPinch.distanceMeters < DressingRoomCameraState.DEFAULT_DISTANCE_METERS,
+            )
+            assertTrue(
+                "Pinch zoom distance must remain clamped at or above MIN_DISTANCE_METERS",
+                finalState.distanceMeters >= DressingRoomCameraState.MIN_DISTANCE_METERS,
+            )
+        } finally {
+            host.renderEngineBackend.value = previousBackend
+        }
+    }
+
+    @Test
+    fun resetCameraButtonRestoresDefaultStateAfterOrbitAndZoom() {
+        val (renderer, previousBackend) = mountDressingRoomForGestureTest()
+        try {
+            val surface = composeRule.onNodeWithTag("offline_dressing_room_3d_surface")
+            val _ = surface.assertIsDisplayed()
+
+            val _ = surface.performTouchInput {
+                down(pointerId = 0, position = center)
+                moveBy(pointerId = 0, delta = Offset(80f, 30f))
+                up(pointerId = 0)
+            }
+            composeRule.waitForIdle()
+            val _ = surface.performTouchInput {
+                down(pointerId = 0, position = center - Offset(40f, 0f))
+                down(pointerId = 1, position = center + Offset(40f, 0f))
+                moveTo(pointerId = 0, position = center - Offset(100f, 0f))
+                moveTo(pointerId = 1, position = center + Offset(100f, 0f))
+                up(pointerId = 0)
+                up(pointerId = 1)
+            }
+            composeRule.waitForIdle()
+            assertTrue(
+                "Orbit and zoom should move camera away from default state",
+                renderer.cameraUpdates.isNotEmpty() && renderer.cameraUpdates.last() != DressingRoomCameraState.reset(),
+            )
+
+            val countBeforeReset = renderer.cameraUpdates.size
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_reset_camera").performClick()
+            composeRule.waitForIdle()
+
+            assertTrue(
+                "Clicking reset camera must emit a camera update",
+                renderer.cameraUpdates.size > countBeforeReset,
+            )
+            assertEquals(
+                "Reset camera must restore DressingRoomCameraState.reset()",
+                DressingRoomCameraState.reset(),
+                renderer.cameraUpdates.last(),
+            )
+        } finally {
+            host.renderEngineBackend.value = previousBackend
+        }
+    }
+
+    @Test
+    fun openingDressingRoomTrimsParkedHostRenderersBeforeEngineConstructionOnStandardDevice() {
+        val folderId = UUID.randomUUID()
+        saveTestSnapshot(folderId)
+        val entry = OfflineOutfitEntry(
+            folderId = folderId,
+            name = "Pre-Trim Standard Outfit",
+            itemCount = 2,
+            isPinned = false,
+            hasThumbnail = false,
+            hasAppearanceSnapshot = true,
+        )
+        val events = ArrayList<String>()
+        val parkedRenderer = object : RenderMemoryTrimmable {
+            override fun trimMemory(tier: MemoryTrimTier) {
+                val _ = events.add("host_trim:$tier")
+            }
+        }
+        val createdRenderers = ArrayList<FakeDressingRoomRenderer>()
+        val previousTier = host._deviceTier.value
+        val previousBackend = host.renderEngineBackend.value
+
+        host._deviceTier.value = DeviceTier.STANDARD
+        host.renderEngineBackend.value = RenderEngineBackend.FILAMENT
+        host.registerActiveRenderEngine(parkedRenderer)
+        events.clear()
+
+        val supportedPreFlight: (Context, RenderEngineBackend, FilamentGraphicsApi) -> DressingRoomPreFlightDecision =
+            { _, backend, _ ->
+                DressingRoomPreFlightDecision(
+                    activeBackend = backend,
+                    activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                    fallbackReason = null,
+                )
+            }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineDressingRoomSheet(
+                        host = host,
+                        account = account,
+                        entry = entry,
+                        fallbackTitle = "Outfit",
+                        isQueuedForNextLogin = false,
+                        onQueueForNextLogin = {},
+                        onThumbnailSaved = {},
+                        onDismiss = {},
+                        preFlightEvaluator = supportedPreFlight,
+                        rendererFactory = { _, _, _, _ ->
+                            val _ = events.add("dressing_room_engine_construct")
+                            FakeDressingRoomRenderer().also { val _ = createdRenderers.add(it) }
+                        },
+                    )
+                }
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                createdRenderers.size == 1 && createdRenderers[0].attachedSurfaces.isNotEmpty()
+            }
+
+            val constructIndex = events.indexOf("dressing_room_engine_construct")
+            assertTrue("Dressing room renderer factory must run: $events", constructIndex > 0)
+            val preConstructEvents = events.subList(0, constructIndex)
+            assertTrue(
+                "Parked host renderer must receive NORMAL pre-launch trim before Dressing Room construction: $events",
+                preConstructEvents.contains("host_trim:${MemoryTrimTier.NORMAL}"),
+            )
+            val renderer = createdRenderers.single()
+            assertTrue(
+                "Newly constructed Dressing Room renderer must not be trimmed during launch",
+                renderer.trimmedTiers.isEmpty(),
+            )
+            assertEquals(0, renderer.destroyCount)
+        } finally {
+            host.unregisterActiveRenderEngine(parkedRenderer)
+            host._deviceTier.value = previousTier
+            host.renderEngineBackend.value = previousBackend
+        }
+    }
+
+    @Test
+    fun openingDressingRoomOnConstrainedDeviceDispatchesAggressivePreLaunchTrim() {
+        val folderId = UUID.randomUUID()
+        saveTestSnapshot(folderId)
+        val entry = OfflineOutfitEntry(
+            folderId = folderId,
+            name = "Pre-Trim Constrained Outfit",
+            itemCount = 2,
+            isPinned = false,
+            hasThumbnail = false,
+            hasAppearanceSnapshot = true,
+        )
+        val events = ArrayList<String>()
+        val parkedRenderer = object : RenderMemoryTrimmable {
+            override fun trimMemory(tier: MemoryTrimTier) {
+                val _ = events.add("host_trim:$tier")
+            }
+        }
+        val createdRenderers = ArrayList<FakeDressingRoomRenderer>()
+        val previousTier = host._deviceTier.value
+        val previousBackend = host.renderEngineBackend.value
+
+        host._deviceTier.value = DeviceTier.CONSTRAINED
+        host.renderEngineBackend.value = RenderEngineBackend.FILAMENT
+        host.registerActiveRenderEngine(parkedRenderer)
+        events.clear()
+
+        val supportedPreFlight: (Context, RenderEngineBackend, FilamentGraphicsApi) -> DressingRoomPreFlightDecision =
+            { _, backend, _ ->
+                DressingRoomPreFlightDecision(
+                    activeBackend = backend,
+                    activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                    fallbackReason = null,
+                )
+            }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineDressingRoomSheet(
+                        host = host,
+                        account = account,
+                        entry = entry,
+                        fallbackTitle = "Outfit",
+                        isQueuedForNextLogin = false,
+                        onQueueForNextLogin = {},
+                        onThumbnailSaved = {},
+                        onDismiss = {},
+                        preFlightEvaluator = supportedPreFlight,
+                        rendererFactory = { _, _, _, _ ->
+                            val _ = events.add("dressing_room_engine_construct")
+                            FakeDressingRoomRenderer().also { val _ = createdRenderers.add(it) }
+                        },
+                    )
+                }
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                createdRenderers.size == 1 && createdRenderers[0].attachedSurfaces.isNotEmpty()
+            }
+
+            val constructIndex = events.indexOf("dressing_room_engine_construct")
+            assertTrue("Dressing room renderer factory must run: $events", constructIndex > 0)
+            val preConstructEvents = events.subList(0, constructIndex)
+            assertTrue(
+                "Constrained device must dispatch AGGRESSIVE pre-launch trim before Dressing Room construction: $events",
+                preConstructEvents.contains("host_trim:${MemoryTrimTier.AGGRESSIVE}"),
+            )
+            assertTrue(
+                "Newly constructed Dressing Room renderer must not be trimmed during constrained launch",
+                createdRenderers.single().trimmedTiers.isEmpty(),
+            )
+        } finally {
+            host.unregisterActiveRenderEngine(parkedRenderer)
+            host._deviceTier.value = previousTier
+            host.renderEngineBackend.value = previousBackend
+        }
+    }
+
+    @Test
+    fun openingDressingRoomSkipsPreLaunchTrimWhenSnapshotMissingOrFilamentUnsupported() {
+        val missingSnapshotEntry = OfflineOutfitEntry(
+            folderId = UUID.randomUUID(),
+            name = "Missing Snapshot Outfit",
+            itemCount = 1,
+            isPinned = false,
+            hasThumbnail = false,
+            hasAppearanceSnapshot = false,
+        )
+        val validFolderId = UUID.randomUUID()
+        saveTestSnapshot(validFolderId)
+        val validEntry = OfflineOutfitEntry(
+            folderId = validFolderId,
+            name = "Unsupported Backend Outfit",
+            itemCount = 1,
+            isPinned = false,
+            hasThumbnail = false,
+            hasAppearanceSnapshot = true,
+        )
+        val receivedTrims = ArrayList<MemoryTrimTier>()
+        val parkedRenderer = object : RenderMemoryTrimmable {
+            override fun trimMemory(tier: MemoryTrimTier) {
+                val _ = receivedTrims.add(tier)
+            }
+        }
+        var factoryCalls = 0
+        var activeEntry by mutableStateOf(missingSnapshotEntry)
+        val previousBackend = host.renderEngineBackend.value
+        host.renderEngineBackend.value = RenderEngineBackend.FILAMENT
+        host.registerActiveRenderEngine(parkedRenderer)
+        receivedTrims.clear()
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineDressingRoomSheet(
+                        host = host,
+                        account = account,
+                        entry = activeEntry,
+                        fallbackTitle = "Outfit",
+                        isQueuedForNextLogin = false,
+                        onQueueForNextLogin = {},
+                        onThumbnailSaved = {},
+                        onDismiss = {},
+                        preFlightEvaluator = { _, backend, _ ->
+                            DressingRoomPreFlightDecision(
+                                activeBackend = backend,
+                                activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                                fallbackReason = null,
+                            )
+                        },
+                        rendererFactory = { _, _, _, _ ->
+                            factoryCalls++
+                            FakeDressingRoomRenderer()
+                        },
+                    )
+                }
+            }
+
+            composeRule.waitForIdle()
+            assertEquals("Renderer must not be created when snapshot is null", 0, factoryCalls)
+            assertTrue("Pre-launch trim must be skipped when snapshot is null", receivedTrims.isEmpty())
+
+            composeRule.runOnUiThread {
+                host.renderEngineBackend.value = RenderEngineBackend.OPENGL_ES
+                activeEntry = validEntry
+            }
+            composeRule.waitForIdle()
+
+            assertEquals("Renderer must not be created when Filament is unsupported", 0, factoryCalls)
+            assertFalse("Pre-launch trim must be skipped when Filament is unsupported", receivedTrims.isNotEmpty())
+        } finally {
+            host.unregisterActiveRenderEngine(parkedRenderer)
             host.renderEngineBackend.value = previousBackend
         }
     }
