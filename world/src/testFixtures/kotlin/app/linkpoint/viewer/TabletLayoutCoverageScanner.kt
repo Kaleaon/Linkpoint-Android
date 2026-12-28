@@ -4,7 +4,8 @@ import java.io.File
 
 /**
  * Static CI guardrail scanner enforcing tablet layout test matrix coverage, registry route
- * coverage, and `ResponsiveScreenContainer` usage on tablet routes.
+ * coverage, inset dispatch, rail contract breadth, visual snapshot portrait/multi-screen breadth,
+ * invariant checker hygiene, and `ResponsiveScreenContainer` usage on tablet routes.
  *
  * Placed in `world/src/testFixtures` alongside other viewer test fixtures so unit tests remain
  * fast, self-contained, and compliant with `tools/ci/check_source_scraping_tests.py` without
@@ -19,6 +20,17 @@ object TabletLayoutCoverageScanner {
         val fontScale: Float,
         val useSplitHost: Boolean,
         val layoutPack: String?,
+        val postureKind: String? = null,
+        val layoutDirection: String? = null,
+        val imeBottomDp: Float = 0f,
+        val statusBarTopDp: Float = 0f,
+        val navigationBarBottomDp: Float = 0f,
+        val displayCutoutTopDp: Float = 0f,
+    )
+
+    data class FlatTabletPackSweepCall(
+        val viewportWidthDp: Float?,
+        val viewportHeightDp: Float?,
     )
 
     data class ScanReport(
@@ -38,12 +50,21 @@ object TabletLayoutCoverageScanner {
     private val FORM_FACTOR_CONFIG_BLOCK_RE = Regex(
         """FormFactorMatrixConfig\s*\(([\s\S]*?)\)""",
     )
+    private val FLAT_TABLET_PACK_SWEEP_RE = Regex(
+        """runAll21NavChromePacksOnFlatTablet\s*\(([\s\S]*?)\)""",
+    )
     private val NAME_ARG_RE = Regex("""\bname\s*=\s*"([^"]+)"""")
     private val WIDTH_ARG_RE = Regex("""\bviewportWidthDp\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b""")
     private val HEIGHT_ARG_RE = Regex("""\bviewportHeightDp\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b""")
     private val FONT_SCALE_ARG_RE = Regex("""\bfontScale\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b""")
     private val SPLIT_HOST_ARG_RE = Regex("""\buseSplitHost\s*=\s*(true|false)\b""")
     private val LAYOUT_PACK_ARG_RE = Regex("""\blayoutPack\s*=\s*([A-Za-z0-9_.]+)""")
+    private val POSTURE_KIND_ARG_RE = Regex("""\bpostureKind\s*=\s*([A-Za-z0-9_.]+)""")
+    private val LAYOUT_DIRECTION_ARG_RE = Regex("""\blayoutDirection\s*=\s*([A-Za-z0-9_.]+)""")
+    private val IME_BOTTOM_ARG_RE = Regex("""\bimeBottomDp\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b""")
+    private val STATUS_BAR_TOP_ARG_RE = Regex("""\bstatusBarTopDp\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b""")
+    private val NAV_BAR_BOTTOM_ARG_RE = Regex("""\bnavigationBarBottomDp\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b""")
+    private val DISPLAY_CUTOUT_TOP_ARG_RE = Regex("""\bdisplayCutoutTopDp\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b""")
 
     fun resolveRepoRoot(): File {
         val candidates = listOf(
@@ -70,9 +91,32 @@ object TabletLayoutCoverageScanner {
                 fontScale = FONT_SCALE_ARG_RE.find(body)?.groupValues?.get(1)?.toFloatOrNull() ?: 1.0f,
                 useSplitHost = SPLIT_HOST_ARG_RE.find(body)?.groupValues?.get(1)?.toBooleanStrictOrNull() ?: false,
                 layoutPack = LAYOUT_PACK_ARG_RE.find(body)?.groupValues?.get(1),
+                postureKind = POSTURE_KIND_ARG_RE.find(body)?.groupValues?.get(1),
+                layoutDirection = LAYOUT_DIRECTION_ARG_RE.find(body)?.groupValues?.get(1),
+                imeBottomDp = IME_BOTTOM_ARG_RE.find(body)?.groupValues?.get(1)?.toFloatOrNull() ?: 0f,
+                statusBarTopDp = STATUS_BAR_TOP_ARG_RE.find(body)?.groupValues?.get(1)?.toFloatOrNull() ?: 0f,
+                navigationBarBottomDp = NAV_BAR_BOTTOM_ARG_RE.find(body)?.groupValues?.get(1)?.toFloatOrNull() ?: 0f,
+                displayCutoutTopDp = DISPLAY_CUTOUT_TOP_ARG_RE.find(body)?.groupValues?.get(1)?.toFloatOrNull() ?: 0f,
             )
         }
         .toList()
+
+    fun parseFlatTabletPackSweeps(source: String): List<FlatTabletPackSweepCall> = FLAT_TABLET_PACK_SWEEP_RE
+        .findAll(source)
+        .map { match ->
+            val body = match.groupValues[1]
+            FlatTabletPackSweepCall(
+                viewportWidthDp = WIDTH_ARG_RE.find(body)?.groupValues?.get(1)?.toFloatOrNull(),
+                viewportHeightDp = HEIGHT_ARG_RE.find(body)?.groupValues?.get(1)?.toFloatOrNull(),
+            )
+        }
+        .toList()
+
+    private fun ConfigCall.isFlatPosture(): Boolean = postureKind == null || postureKind == "DevicePostureKind.FLAT"
+
+    private fun ConfigCall.isPortraitTablet(): Boolean = isFlatPosture() &&
+        (viewportWidthDp ?: 0f) >= 768f &&
+        (viewportHeightDp ?: 0f) > (viewportWidthDp ?: 0f)
 
     fun scanMatrixTestSource(source: String): List<String> {
         val violations = mutableListOf<String>()
@@ -129,6 +173,66 @@ object TabletLayoutCoverageScanner {
                 "(useSplitHost = false) tablet matrix run with layoutPack = LayoutPacks.PRESS"
         }
 
+        // All-21-pack flat tablet Robolectric sweeps (landscape + portrait).
+        val flatTabletSweeps = parseFlatTabletPackSweeps(source)
+        val requiredFlatTabletSweepViewports = listOf(
+            1024f to 768f,
+            800f to 1280f,
+            840f to 1200f,
+        )
+        for ((width, height) in requiredFlatTabletSweepViewports) {
+            val covered = flatTabletSweeps.any { sweep ->
+                sweep.viewportWidthDp == width && sweep.viewportHeightDp == height
+            }
+            if (!covered) {
+                violations += "CatalogFormFactorMatrixComposeRobolectricTest.kt is missing a flat tablet " +
+                    "all-21-pack sweep (runAll21NavChromePacksOnFlatTablet) at ${width.toInt()}x${height.toInt()}dp"
+            }
+        }
+
+        // Portrait tablet accessibility (1.5x, 2.0x) and RTL matrix configs.
+        for (scale in listOf(1.5f, 2.0f)) {
+            val covered = configs.any { cfg ->
+                cfg.isPortraitTablet() && cfg.fontScale == scale
+            }
+            if (!covered) {
+                violations += "CatalogFormFactorMatrixComposeRobolectricTest.kt is missing a portrait tablet " +
+                    "matrix run at fontScale=${scale}f"
+            }
+        }
+        val hasPortraitTabletRtl = configs.any { cfg ->
+            cfg.isPortraitTablet() && cfg.layoutDirection == "LayoutDirection.Rtl"
+        }
+        if (!hasPortraitTabletRtl) {
+            violations += "CatalogFormFactorMatrixComposeRobolectricTest.kt is missing a portrait tablet " +
+                "RTL (layoutDirection = LayoutDirection.Rtl) matrix run"
+        }
+
+        // Flat tablet IME-open + system bar + cutout inset configs (landscape + portrait).
+        val hasFlatLandscapeTabletIme = configs.any { cfg ->
+            cfg.isFlatPosture() &&
+                cfg.viewportWidthDp == 1024f &&
+                cfg.viewportHeightDp == 768f &&
+                cfg.imeBottomDp > 0f &&
+                cfg.statusBarTopDp > 0f &&
+                cfg.navigationBarBottomDp > 0f
+        }
+        if (!hasFlatLandscapeTabletIme) {
+            violations += "CatalogFormFactorMatrixComposeRobolectricTest.kt is missing a flat landscape " +
+                "tablet (1024x768dp) IME-open config with non-zero imeBottomDp, statusBarTopDp, and navigationBarBottomDp"
+        }
+        val hasFlatPortraitTabletIme = configs.any { cfg ->
+            cfg.isPortraitTablet() &&
+                (cfg.viewportWidthDp == 800f || cfg.viewportWidthDp == 840f) &&
+                cfg.imeBottomDp > 0f &&
+                cfg.statusBarTopDp > 0f &&
+                cfg.navigationBarBottomDp > 0f
+        }
+        if (!hasFlatPortraitTabletIme) {
+            violations += "CatalogFormFactorMatrixComposeRobolectricTest.kt is missing a flat portrait " +
+                "tablet (800x1280dp or 840x1200dp) IME-open config with non-zero imeBottomDp, statusBarTopDp, and navigationBarBottomDp"
+        }
+
         return violations
     }
 
@@ -157,6 +261,77 @@ object TabletLayoutCoverageScanner {
         if (!includesRouteEntriesInAllEntries) {
             violations += "CatalogScreenRegistry.ALL_ENTRIES must include TABLET_ROUTE_ENTRIES so " +
                 "GroupDetailView and wrapped AreaSearchPanel run inside matrix suites"
+        }
+
+        violations += scanInsetConfigAndDispatch(
+            fileLabel = "CatalogScreenRegistry.kt",
+            configClassName = "FormFactorMatrixConfig",
+            source = source,
+        )
+
+        return violations
+    }
+
+    private fun extractBalancedParenBlock(source: String, openParenIndex: Int): String? {
+        if (openParenIndex !in source.indices || source[openParenIndex] != '(') return null
+        var depth = 0
+        for (i in openParenIndex until source.length) {
+            when (source[i]) {
+                '(' -> depth++
+
+                ')' -> {
+                    depth--
+                    if (depth == 0) return source.substring(openParenIndex + 1, i)
+                }
+            }
+        }
+        return null
+    }
+
+    fun scanInsetConfigAndDispatch(
+        fileLabel: String,
+        configClassName: String,
+        source: String,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        val configDeclMatch = Regex(
+            """data\s+class\s+$configClassName\s*\(""",
+        ).find(source)
+        val configDeclBody = if (configDeclMatch != null) {
+            extractBalancedParenBlock(source, configDeclMatch.range.last).orEmpty()
+        } else {
+            ""
+        }
+        val requiredFields = listOf(
+            "imeBottomDp",
+            "statusBarTopDp",
+            "navigationBarBottomDp",
+            "displayCutoutTopDp",
+        )
+        for (field in requiredFields) {
+            if (!Regex("""\bval\s+$field\s*:\s*Float""").containsMatchIn(configDeclBody)) {
+                violations += "$fileLabel $configClassName must declare Float inset field '$field'"
+            }
+        }
+
+        val requiredObservedInsets = listOf(
+            "WindowInsets.statusBars",
+            "WindowInsets.navigationBars",
+            "WindowInsets.displayCutout",
+            "WindowInsets.ime",
+        )
+        for (observed in requiredObservedInsets) {
+            if (!source.contains(observed)) {
+                violations += "$fileLabel must observe $observed in Compose host before dispatching synthetic insets"
+            }
+        }
+
+        val builderDispatchRe = Regex(
+            """WindowInsetsCompat\.Builder\(\)[\s\S]{0,600}WindowInsetsCompat\.Type\.statusBars\(\)[\s\S]{0,600}WindowInsetsCompat\.Type\.navigationBars\(\)[\s\S]{0,600}WindowInsetsCompat\.Type\.displayCutout\(\)[\s\S]{0,600}WindowInsetsCompat\.Type\.ime\(\)""",
+        )
+        if (!builderDispatchRe.containsMatchIn(source)) {
+            violations += "$fileLabel must dispatch statusBars(), navigationBars(), displayCutout(), and ime() " +
+                "together via WindowInsetsCompat.Builder()"
         }
 
         return violations
@@ -200,14 +375,15 @@ object TabletLayoutCoverageScanner {
     fun scanRailContractTestSource(source: String): List<String> {
         val violations = mutableListOf<String>()
 
-        val hasStatusAndNavInsets = source.contains("WindowInsetsCompat.Type.statusBars()") &&
-            source.contains("WindowInsetsCompat.Type.navigationBars()")
-        if (!hasStatusAndNavInsets) {
+        val hasStatusAndNavInsetsBuilder = Regex(
+            """WindowInsetsCompat\.Builder\(\)[\s\S]{0,400}WindowInsetsCompat\.Type\.statusBars\(\)[\s\S]{0,400}WindowInsetsCompat\.Type\.navigationBars\(\)""",
+        ).containsMatchIn(source)
+        if (!hasStatusAndNavInsetsBuilder) {
             violations += "TabletRailNonOverflowContractRobolectricTest.kt must dispatch realistic " +
-                "statusBars() and navigationBars() WindowInsetsCompat values"
+                "statusBars() and navigationBars() via WindowInsetsCompat.Builder()"
         }
 
-        val hasShortLandscape640 = Regex("""height\s*=\s*640\.dp""").containsMatchIn(source)
+        val hasShortLandscape640 = Regex("""height\s*=\s*640\.dp|640\.dp""").containsMatchIn(source)
         if (!hasShortLandscape640) {
             violations += "TabletRailNonOverflowContractRobolectricTest.kt must test 1024x640dp short landscape viewports"
         }
@@ -218,6 +394,97 @@ object TabletLayoutCoverageScanner {
         if (!hasNonWorldDestinations) {
             violations += "TabletRailNonOverflowContractRobolectricTest.kt must test non-World destinations " +
                 "(CHAT, RADAR, PARCEL) that add inline rail sub-views"
+        }
+
+        if (Regex("""12f\s*\*""").containsMatchIn(source)) {
+            violations += "TabletRailNonOverflowContractRobolectricTest.kt must not use a 12dp silent overflow threshold"
+        }
+
+        for (scale in listOf("1.3f", "1.5f", "2.0f")) {
+            val scaleAll21Re = Regex(
+                """NavChrome\.entries[\s\S]{0,1200}fontScale\s*=\s*$scale""",
+            )
+            if (!scaleAll21Re.containsMatchIn(source)) {
+                violations += "TabletRailNonOverflowContractRobolectricTest.kt must test all 21 NavChrome.entries " +
+                    "at fontScale = $scale"
+            }
+        }
+
+        return violations
+    }
+
+    fun scanVisualSnapshotSources(
+        catalogSnapshotSource: String,
+        layoutPackSnapshotSource: String,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        val catalogConfigs = parseFormFactorMatrixConfigs(catalogSnapshotSource)
+
+        val requiredPortraitBuckets = listOf(
+            768f to 1024f,
+            800f to 1280f,
+            840f to 1200f,
+        )
+        for ((width, height) in requiredPortraitBuckets) {
+            val covered = catalogConfigs.any { cfg ->
+                cfg.isFlatPosture() &&
+                    cfg.viewportWidthDp == width &&
+                    cfg.viewportHeightDp == height
+            }
+            if (!covered) {
+                violations += "CatalogFormFactorVisualSnapshotTest.kt is missing a portrait tablet snapshot " +
+                    "bucket at ${width.toInt()}x${height.toInt()}dp"
+            }
+        }
+
+        for (scale in listOf(1.5f, 2.0f)) {
+            val covered = catalogConfigs.any { cfg ->
+                cfg.isPortraitTablet() && cfg.fontScale == scale
+            }
+            if (!covered) {
+                violations += "CatalogFormFactorVisualSnapshotTest.kt is missing a portrait tablet snapshot " +
+                    "bucket at fontScale=${scale}f"
+            }
+        }
+        val hasPortraitRtlSnapshot = catalogConfigs.any { cfg ->
+            cfg.isPortraitTablet() && cfg.layoutDirection == "LayoutDirection.Rtl"
+        }
+        if (!hasPortraitRtlSnapshot) {
+            violations += "CatalogFormFactorVisualSnapshotTest.kt is missing a portrait tablet RTL snapshot bucket"
+        }
+
+        val hasMultiScreenPackChat = Regex("""screenId\s*=\s*"chat"""").containsMatchIn(layoutPackSnapshotSource)
+        val hasMultiScreenPackInventory = Regex("""screenId\s*=\s*"inventory"""").containsMatchIn(layoutPackSnapshotSource)
+        if (!hasMultiScreenPackChat || !hasMultiScreenPackInventory) {
+            violations += "LayoutPackMatrixVisualSnapshotTest.kt must cover representative multi-pane and " +
+                "input-heavy screens (\"chat\" and \"inventory\") beyond CANONICAL_SCREEN_ID = \"settings\" on tablets"
+        }
+
+        return violations
+    }
+
+    fun scanLayoutInvariantCheckerSource(source: String): List<String> {
+        val violations = mutableListOf<String>()
+        val optOutBlock = Regex(
+            """OVERLAY_OPT_OUT_SUBSTRINGS\s*=\s*listOf\s*\(([\s\S]*?)\)""",
+        ).find(source)?.groupValues?.get(1).orEmpty()
+        if (Regex(""""overlay"""").containsMatchIn(optOutBlock)) {
+            violations += "LayoutInvariantChecker.kt OVERLAY_OPT_OUT_SUBSTRINGS must not contain the broad " +
+                "\"overlay\" substring; use explicit scoped tags instead"
+        }
+
+        val wideSplitSig = Regex(
+            """fun\s+verifyWideSplitInvariants\s*\(([\s\S]*?)\)""",
+        ).find(source)?.groupValues?.get(1).orEmpty()
+        if (!wideSplitSig.contains("imeBottomDp")) {
+            violations += "LayoutInvariantChecker.kt verifyWideSplitInvariants must accept imeBottomDp"
+        }
+
+        val portraitSplitSig = Regex(
+            """fun\s+verifyPortraitStackedSplitInvariants\s*\(([\s\S]*?)\)""",
+        ).find(source)?.groupValues?.get(1).orEmpty()
+        if (!portraitSplitSig.contains("imeBottomDp")) {
+            violations += "LayoutInvariantChecker.kt verifyPortraitStackedSplitInvariants must accept imeBottomDp"
         }
 
         return violations
@@ -232,9 +499,25 @@ object TabletLayoutCoverageScanner {
             repoRoot,
             "app/src/test/kotlin/app/linkpoint/viewer/ui/CatalogScreenRegistry.kt",
         )
+        val overlayRegistryFile = File(
+            repoRoot,
+            "app/src/test/kotlin/app/linkpoint/viewer/ui/OverlayRegistry.kt",
+        )
         val railTestFile = File(
             repoRoot,
             "app/src/test/kotlin/app/linkpoint/viewer/ui/TabletRailNonOverflowContractRobolectricTest.kt",
+        )
+        val catalogSnapshotFile = File(
+            repoRoot,
+            "app/src/test/kotlin/app/linkpoint/viewer/ui/CatalogFormFactorVisualSnapshotTest.kt",
+        )
+        val layoutPackSnapshotFile = File(
+            repoRoot,
+            "app/src/test/kotlin/app/linkpoint/viewer/ui/LayoutPackMatrixVisualSnapshotTest.kt",
+        )
+        val layoutInvariantCheckerFile = File(
+            repoRoot,
+            "app/src/test/kotlin/app/linkpoint/viewer/ui/LayoutInvariantChecker.kt",
         )
         val rootFiles = listOf(
             File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt"),
@@ -252,6 +535,11 @@ object TabletLayoutCoverageScanner {
         val violations = mutableListOf<String>()
         violations += scanMatrixTestSource(matrixTestFile.readText(Charsets.UTF_8))
         violations += scanCatalogScreenRegistrySource(registryFile.readText(Charsets.UTF_8))
+        violations += scanInsetConfigAndDispatch(
+            fileLabel = "OverlayRegistry.kt",
+            configClassName = "OverlayMatrixConfig",
+            source = overlayRegistryFile.readText(Charsets.UTF_8),
+        )
         violations += scanTabletRouteContainers(
             rootSource = rootFiles.joinToString("\n") { it.readText(Charsets.UTF_8) },
             moreScreensSource = moreScreensFile.readText(Charsets.UTF_8),
@@ -260,6 +548,11 @@ object TabletLayoutCoverageScanner {
                 ?.readText(Charsets.UTF_8),
         )
         violations += scanRailContractTestSource(railTestFile.readText(Charsets.UTF_8))
+        violations += scanVisualSnapshotSources(
+            catalogSnapshotSource = catalogSnapshotFile.readText(Charsets.UTF_8),
+            layoutPackSnapshotSource = layoutPackSnapshotFile.readText(Charsets.UTF_8),
+        )
+        violations += scanLayoutInvariantCheckerSource(layoutInvariantCheckerFile.readText(Charsets.UTF_8))
         return ScanReport(violations)
     }
 }
