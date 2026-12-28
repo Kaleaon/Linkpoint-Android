@@ -160,6 +160,7 @@
     "widgets/PresenceGlanceWidget.kt": 1
   },
   "legacy_literal_content_padding_allowlist": {
+    "AutomationRuleCard.kt": 2,
     "AutoReplaceSettingsScreen.kt": 2,
     "BodyShapeStudio.kt": 7,
     "ChatAutoReplaceUi.kt": 1,

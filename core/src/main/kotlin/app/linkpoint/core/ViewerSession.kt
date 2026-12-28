@@ -3188,7 +3188,9 @@ class ViewerSession(
 
     fun clearScriptDialogMacroReplayStatus() = clearScriptDialogMacroReplayStatusInternal()
 
-    fun isTouchGrabActive(localId: Long): Boolean = isTouchGrabActiveImpl(localId)
+    fun isTouchGrabActive(localId: Long): Boolean = synchronized(touchGrabLock) {
+        activeTouchGrab?.localId == localId
+    }
 
     fun queryRlvaTouchReach(
         localId: Long,
@@ -3468,7 +3470,9 @@ class ViewerSession(
 
     fun setPocketModeEnabled(enabled: Boolean) = setPocketModeEnabledImpl(enabled)
     fun onBackgroundHeartbeat() = onBackgroundHeartbeatImpl()
-    suspend fun onBackgroundHeartbeatAndFlush(timeoutMs: Long = DEFAULT_BACKGROUND_HEARTBEAT_TIMEOUT_MS) = onBackgroundHeartbeatAndFlushImpl(timeoutMs)
+    suspend fun onBackgroundHeartbeatAndFlush(
+        timeoutMs: Long = DEFAULT_BACKGROUND_HEARTBEAT_TIMEOUT_MS,
+    ) = onBackgroundHeartbeatAndFlushImpl(timeoutMs)
 
     /**
      * Updates the foreground simulator UDP bandwidth cap in kbps (clamped to
@@ -3487,7 +3491,8 @@ class ViewerSession(
     fun completePendingBackgroundPause() = completePendingBackgroundPauseImpl()
 
     /** True when the current region advertises `SendUserReportWithScreenshot` for screenshot-backed abuse reports. */
-    fun hasAbuseReportScreenshotCapability(): Boolean = hasAbuseReportScreenshotCapabilityImpl()
+    fun hasAbuseReportScreenshotCapability(): Boolean = _state.value == ConnectionState.CONNECTED &&
+        !_capabilities.value["SendUserReportWithScreenshot"].isNullOrBlank()
 
     suspend fun submitAbuseReport(request: AbuseReportRequest): AbuseReportResult = submitAbuseReportImpl(request)
 
@@ -3498,10 +3503,12 @@ class ViewerSession(
     val groupChatHistoryHydrationInvocationsFlow: StateFlow<Int> = _groupChatHistoryHydrationInvocations.asStateFlow()
 
     /** Number of [hydrateChatHistory] invocations observed on this session instance. */
-    val chatHistoryHydrationInvocations: Int get() = _chatHistoryHydrationInvocations.value
+    val chatHistoryHydrationInvocations: Int
+        get() = _chatHistoryHydrationInvocations.value
 
     /** Number of [hydrateGroupChatHistory] invocations observed on this session instance. */
-    val groupChatHistoryHydrationInvocations: Int get() = _groupChatHistoryHydrationInvocations.value
+    val groupChatHistoryHydrationInvocations: Int
+        get() = _groupChatHistoryHydrationInvocations.value
 
     fun hydrateChatHistory(entries: List<ChatEntry>) = hydrateChatHistoryImpl(entries)
     fun hydrateGroupChatHistory(byGroup: Map<UUID, List<GroupChatEntry>>) = hydrateGroupChatHistoryImpl(byGroup)
