@@ -1506,6 +1506,7 @@ fun ThemedSegmentedSubViewBar(
     badgeCountProvider: (SubViewEntry) -> Int = { 0 },
     badgeTagProvider: (SubViewEntry) -> String? = { null },
     testTagProvider: (SubViewEntry) -> String = { "subview_tab_${it.id}" },
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     if (entries.isEmpty()) return
     val isHostedByLcarsRail = LocalLcarsRailHostedSubViewKey.current != null
@@ -1541,18 +1542,48 @@ fun ThemedSegmentedSubViewBar(
             )
         }
         CompositionLocalProvider(LocalFrostedBackdropHost provides inFrostedHost) {
-            ThemedSegmentedSelector(
-                options = options,
-                selectedValue = selectedId,
-                onSelect = onSelect,
-                modifier = modifier,
-                role = Role.Tab,
-                fillMaxWidth = true,
-                scrollable = scrollable,
-                compact = compact,
-                containerTestTag = "themed_segmented_subview_bar",
-                rowTestTag = rowTestTag,
-            )
+            if (trailingContent == null) {
+                ThemedSegmentedSelector(
+                    options = options,
+                    selectedValue = selectedId,
+                    onSelect = onSelect,
+                    modifier = modifier,
+                    role = Role.Tab,
+                    fillMaxWidth = true,
+                    scrollable = scrollable,
+                    compact = compact,
+                    containerTestTag = "themed_segmented_subview_bar",
+                    rowTestTag = rowTestTag,
+                )
+            } else {
+                Row(
+                    modifier = modifier
+                        .fillMaxWidth()
+                        .testTag("themed_segmented_subview_bar"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThemedSegmentedSelector(
+                        options = options,
+                        selectedValue = selectedId,
+                        onSelect = onSelect,
+                        modifier = Modifier.weight(1f),
+                        role = Role.Tab,
+                        fillMaxWidth = true,
+                        scrollable = scrollable,
+                        compact = compact,
+                        containerTestTag = null,
+                        rowTestTag = rowTestTag,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .padding(end = look.densityTokens.listSpacing)
+                            .testTag("themed_segmented_subview_bar_trailing"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing / 2),
+                        content = trailingContent,
+                    )
+                }
+            }
         }
     }
 }

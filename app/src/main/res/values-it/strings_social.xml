@@ -1990,6 +1990,7 @@
     <string name="social_voice_captions_model_download_low_storage">Spazio libero insufficiente per scaricare questo pacchetto lingua offline.</string>
     <string name="social_voice_captions_model_download_metered">I download solo Wi-Fi sono attivi su una connessione a consumo.</string>
     <string name="social_voice_captions_model_download_title">Pacchetto offline richiesto (%1$s → %2$s, ~%3$d MB)</string>
+    <string name="social_voice_captions_open_settings_action">Apri impostazioni</string>
     <string name="social_voice_captions_save_action">Salva trascrizione</string>
     <string name="social_voice_captions_save_cd">Salva trascrizione vocale</string>
     <string name="social_voice_captions_save_failed">Impossibile salvare la trascrizione</string>

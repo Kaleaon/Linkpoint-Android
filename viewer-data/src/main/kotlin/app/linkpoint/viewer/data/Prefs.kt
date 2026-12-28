@@ -1309,6 +1309,11 @@ class Prefs(
         get() = sp.getBoolean("show_favorites_bar", true)
         set(v) = editPrefs { putBoolean("show_favorites_bar", v) }
 
+    /** Explicit opt-in to also show the Favorites bar on the Chat destination (default off). */
+    var showFavoritesBarOnChat: Boolean
+        get() = sp.getBoolean("show_favorites_bar_on_chat", false)
+        set(v) = editPrefs { putBoolean("show_favorites_bar_on_chat", v) }
+
     /** Selected 3D rendering backend (`filament` or `opengl_es`; default `filament`). */
     var renderEngineBackendKey: String
         get() = sp.getString("render_engine_backend", app.linkpoint.viewer.world.RenderEngineBackend.DEFAULT.key)
