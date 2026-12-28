@@ -2991,11 +2991,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 127. VoiceUi.kt#VoiceControlsSheet
+        // 127. VoiceControlsSheet.kt#VoiceControlsSheet
         ConcreteOverlayEntry(
             surfaceId = "voice_controls_sheet",
             displayName = "Voice Controls Sheet",
-            relativeFilePath = "VoiceUi.kt",
+            relativeFilePath = "VoiceControlsSheet.kt",
             composableSymbol = "VoiceControlsSheet",
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
             rootTag = "voice_controls_sheet",
