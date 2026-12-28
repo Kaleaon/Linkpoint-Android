@@ -2120,6 +2120,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             '{"schema_version": 1, "tests": {}}\n', encoding="utf-8"
         )
         (work / "tools/ci/benchmark_baseline.json").write_text("{}\n", encoding="utf-8")
+        (work / "tools/ci/device_baseline_ratchet.json").write_text("{}\n", encoding="utf-8")
         (work / "tools/ci/canonical_workloads.json").write_text('{"schemaVersion": 1}\n', encoding="utf-8")
         (work / "tools/ci/report_junit.py").write_text("# junit helper\n", encoding="utf-8")
         (work / "tools/ci/baseline_common.py").write_text("# baseline common helper\n", encoding="utf-8")
@@ -2140,6 +2141,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "tools/ci/app_test_shard_timings.json",
             "tools/ci/baseline_common.py",
             "tools/ci/benchmark_baseline.json",
+            "tools/ci/device_baseline_ratchet.json",
             "tools/ci/canonical_workloads.json",
             "tools/ci/report_junit.py",
             "tools/ci/strict_json.py",
@@ -2156,6 +2158,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("tools/ci/app_test_shard_timings.json", result.tests_only_files)
         self.assertIn("tools/ci/baseline_common.py", result.tests_only_files)
         self.assertIn("tools/ci/benchmark_baseline.json", result.tests_only_files)
+        self.assertIn("tools/ci/device_baseline_ratchet.json", result.tests_only_files)
         self.assertIn("tools/ci/canonical_workloads.json", result.tests_only_files)
         self.assertIn("tools/ci/report_junit.py", result.tests_only_files)
         self.assertIn("tools/ci/strict_json.py", result.tests_only_files)
@@ -2172,6 +2175,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertNotIn("tools/ci/app_test_shard_timings.json", result.import_build_files)
         self.assertNotIn("tools/ci/baseline_common.py", result.import_build_files)
         self.assertNotIn("tools/ci/benchmark_baseline.json", result.import_build_files)
+        self.assertNotIn("tools/ci/device_baseline_ratchet.json", result.import_build_files)
         self.assertNotIn("tools/ci/canonical_workloads.json", result.import_build_files)
         self.assertNotIn("tools/ci/report_junit.py", result.import_build_files)
         self.assertNotIn("tools/ci/strict_json.py", result.import_build_files)

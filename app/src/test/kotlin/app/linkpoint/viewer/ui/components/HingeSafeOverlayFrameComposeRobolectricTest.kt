@@ -209,6 +209,8 @@ class HingeSafeOverlayFrameComposeRobolectricTest {
             }
 
             composeRule.waitForIdle()
+            composeRule.onNodeWithTag("quick_reply_toggle_$conversationKey").performClick()
+            composeRule.waitForIdle()
             val ltrStackBounds = composeRule.onNodeWithTag("top_overlay_stack").getUnclippedBoundsInRoot()
             assertDisjointFromBookHinge(
                 "TopOverlayStack BOOK LTR",
@@ -374,6 +376,8 @@ class HingeSafeOverlayFrameComposeRobolectricTest {
         }
 
         val fieldTag = "quick_reply_field_$conversationKey"
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("quick_reply_toggle_$conversationKey").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag(fieldTag).performClick()
         composeRule.onNodeWithTag(fieldTag).performTextInput("On my way!")
@@ -688,6 +692,8 @@ class HingeSafeOverlayFrameComposeRobolectricTest {
             }
 
             val fieldTag = "quick_reply_field_$conversationKey"
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("quick_reply_toggle_$conversationKey").performClick()
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag(fieldTag).performClick()
             composeRule.onNodeWithTag(fieldTag).performTextInput("Heading there now")

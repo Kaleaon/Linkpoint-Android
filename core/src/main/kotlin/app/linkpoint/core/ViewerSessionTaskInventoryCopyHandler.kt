@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Messages
@@ -33,4 +34,51 @@ internal fun ViewerSession.copyTaskInventoryToFolderImpl(localId: Long, folderId
         reqAgentId = reqAgentId,
         reqSessionId = reqSessionId,
     )
+}
+
+/** Capture a fence binding a confirmed bulk transfer to this circuit, resident, and object. */
+internal fun ViewerSession.captureTaskInventoryTransferFenceImpl(
+    localId: Long,
+    objectId: UUID,
+): ViewerSession.TaskInventoryTransferFence? {
+    val expectedCircuit = circuit ?: return null
+    val expectedAgent = agentIdBacking ?: return null
+    val expectedSession = sessionIdBacking ?: return null
+    if (expectedAgent == Messages.NULL_UUID || objectId == Messages.NULL_UUID) return null
+    val fence = object : ViewerSession.TaskInventoryTransferFence {
+        override fun isCurrent(): Boolean =
+            _state.value == ConnectionState.CONNECTED &&
+                circuit === expectedCircuit &&
+                agentIdBacking == expectedAgent &&
+                sessionIdBacking == expectedSession &&
+                scene.findByFullId(objectId)?.localId == localId
+
+        override fun copyToFolder(folderId: UUID, itemId: UUID): Boolean {
+            if (!isCurrent()) return false
+            if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return false
+            if (rlva.enabled && !rlva.canOpenInventory()) {
+                _notices.tryEmit(
+                    ViewerNotice.Error(
+                        "Inventory access is currently restricted by an active RLVa session.",
+                        typedReason = SessionNoticeReason.RlvaInventoryRestricted,
+                    ),
+                )
+                return false
+            }
+            requireValidInventoryDestination(destinationFolderId = folderId, allowTrash = false)
+            if (!isCurrent()) return false
+            // Send through the captured circuit with the captured IDs, never whichever
+            // account or simulator happened to replace them during the suspension.
+            expectedCircuit.send(Messages.moveTaskInventory(expectedAgent, expectedSession, folderId, localId, itemId))
+            markInventoryFolderStale(folderId)
+            scheduleTaskInventoryRefresh(
+                localId = localId,
+                expectedCircuit = expectedCircuit,
+                reqAgentId = expectedAgent,
+                reqSessionId = expectedSession,
+            )
+            return true
+        }
+    }
+    return fence.takeIf { it.isCurrent() }
 }

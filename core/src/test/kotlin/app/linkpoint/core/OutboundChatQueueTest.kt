@@ -369,6 +369,33 @@ class OutboundChatQueueTest {
     }
 
     @Test
+    fun staleTerminalDrainPreservesFailedConferenceEntryAfterReconnect() {
+        val queue = OutboundChatQueue()
+        var terminal = true
+        val delayedTerminalDrain = { queue.drainAllIf { terminal } }
+
+        // Terminal cleanup was scheduled, but a newer reconnect now owns the queue.
+        terminal = false
+        val conference = queue.enqueue(OutboundChatTarget.ConferenceChat(UUID.randomUUID()), "Still here?")!!
+        assertTrue(delayedTerminalDrain().isEmpty())
+        var dispatches = 0
+        val report = queue.flush {
+            dispatches++
+            throw NoSuchElementException("Conference ended")
+        }
+        assertEquals(listOf(conference.clientId), report.failedIds)
+        assertTrue(delayedTerminalDrain().isEmpty())
+        assertEquals(QueuedChatStatus.FAILED, queue.pendingMessages.value.single().status)
+        assertTrue(queue.flush { dispatches++ }.sentIds.isEmpty())
+        assertEquals(1, dispatches)
+
+        // Explicit terminal teardown still drains the failed entry.
+        terminal = true
+        assertEquals(listOf(conference.clientId), delayedTerminalDrain().map { it.clientId })
+        assertTrue(queue.pendingMessages.value.isEmpty())
+    }
+
+    @Test
     fun drainAllReturnsEntriesInFifoOrderAndClearsQueue() {
         var seq = 0
         val queue = OutboundChatQueue(

@@ -19,9 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.AutoFixNormal
-import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -681,7 +679,7 @@ internal fun LocalTextureSketchpadDialog(
                     label = stringResource(
                         if (isEraser) R.string.sketchpad_tool_eraser else R.string.sketchpad_tool_brush,
                     ),
-                    icon = if (isEraser) Icons.Filled.AutoFixNormal else Icons.Filled.Brush,
+                    icon = if (isEraser) Icons.Filled.AutoFixNormal else LinkpointIcons.Action.Brush,
                     selected = isEraser,
                     active = isEraser,
                     onClick = { isEraser = !isEraser },
@@ -707,7 +705,7 @@ internal fun LocalTextureSketchpadDialog(
                         .testTag("sketchpad_redo_btn"),
                 ) {
                     Icon(
-                        Icons.AutoMirrored.Filled.Redo,
+                        LinkpointIcons.Action.Redo,
                         contentDescription = stringResource(R.string.sketchpad_redo_cd),
                     )
                 }
@@ -911,6 +909,7 @@ internal fun LocalTextureSketchpadDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .clip(MaterialTheme.shapes.small)
                         .semantics {
                             contentDescription = canvasCd
                             stateDescription = canvasState

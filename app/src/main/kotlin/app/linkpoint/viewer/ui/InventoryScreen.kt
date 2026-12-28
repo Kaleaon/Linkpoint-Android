@@ -1408,6 +1408,30 @@ fun InventoryScreen(
             leadingHeaderItemCount = leadingHeaderItemCount,
             defaultLoadError = defaultLoadError,
         )
+        val shellHeaderController = LocalShellSubscreenHeaderController.current
+        val isInventoryNestedHeaderActive = isPrimaryInstance && (activePath.size > 1 || hasActiveSearch)
+        val inventoryNestedTitle = when {
+            hasActiveSearch -> filterQuery.trim().ifBlank { stringResource(R.string.more_inventory_label) }
+            else -> currentFolder?.name?.ifBlank { null } ?: stringResource(R.string.more_inventory_label)
+        }
+        val currentHandleInventoryBack by rememberUpdatedState(handleInventoryBack)
+        DisposableEffect(shellHeaderController, isInventoryNestedHeaderActive, inventoryNestedTitle) {
+            if (shellHeaderController != null && isInventoryNestedHeaderActive) {
+                shellHeaderController.set(
+                    "inventory_nested",
+                    ShellSubscreenHeader(
+                        title = inventoryNestedTitle,
+                        onBack = { currentHandleInventoryBack() },
+                        backButtonTestTag = "more_back_button",
+                    ),
+                )
+            } else {
+                shellHeaderController?.set("inventory_nested", null)
+            }
+            onDispose {
+                shellHeaderController?.set("inventory_nested", null)
+            }
+        }
         PredictiveBackContentHost(
             enabled = inventoryBackEnabled,
             previewEnabled = !mutationBusy,
