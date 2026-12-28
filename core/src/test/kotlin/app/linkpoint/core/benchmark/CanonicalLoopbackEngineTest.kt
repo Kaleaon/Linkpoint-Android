@@ -1,0 +1,204 @@
+package app.linkpoint.core.benchmark
+
+import app.linkpoint.core.image.J2kDecoder
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyMaterialCodec
+import app.linkpoint.core.scene.LlMesh
+import app.linkpoint.core.scene.ObjectChange
+import app.linkpoint.core.scene.ObjectDecoder
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SculptKind
+import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.VisualParams
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.UUID
+
+class CanonicalLoopbackEngineTest {
+
+    @Test
+    fun allCanonicalTiersEmitExactCanonicalObjectAndAssetCounts() {
+        for (tier in CanonicalWorkloads.tiers) {
+            val engine = CanonicalLoopbackEngine(tierSpec = tier)
+            assertEquals("Tier '${tier.id}' region count", tier.regionCount, engine.regions.size)
+
+            val region = engine.regions.first()
+            assertEquals(tier.textureBudgetPerRegion, region.primTextureIds.size)
+            assertEquals(tier.pbrMaterialCount, region.pbrMaterialIds.size)
+            assertEquals(tier.textureDimensions.toSet(), region.primTextureDimensions.toSet())
+
+            val plan = engine.buildRegionScene(region)
+            assertEquals(
+                "Tier '${tier.id}' object update count",
+                CanonicalLoopbackEngine.expectedRegionObjectCount(tier),
+                plan.objectUpdateCount,
+            )
+            assertEquals("Tier '${tier.id}' animesh count", tier.animeshCount, plan.animeshObjectCount)
+            assertEquals("Tier '${tier.id}' particle count", tier.particleEmitterCount, plan.particleObjectCount)
+            assertEquals(
+                "Tier '${tier.id}' avatar appearance count",
+                tier.remoteAvatarCount + 1,
+                plan.avatarAppearancePacketCount,
+            )
+            assertEquals(
+                "Tier '${tier.id}' avatar animation count",
+                tier.remoteAvatarCount + 1,
+                plan.avatarAnimationPacketCount,
+            )
+
+            // Decode every ObjectUpdate packet and verify canonical geometry counts.
+            var rootPrimCount = 0
+            var childPrimCount = 0
+            var meshCount = 0
+            var rootMeshCount = 0
+            var sculptCount = 0
+            var animeshCount = 0
+            var particleCount = 0
+            var avatarCount = 0
+            var attachmentCount = 0
+
+            for (pkt in plan.packets) {
+                if (pkt.id != Msg.ObjectUpdate) continue
+                val changes = ObjectDecoder.decode(pkt.id, pkt.body)
+                assertEquals(1, changes.size)
+                val obj = (changes.first() as ObjectChange.Full).obj
+                if (obj.pcode == PCode.AVATAR) {
+                    avatarCount += 1
+                    continue
+                }
+                if (obj.attachmentPoint != 0) {
+                    attachmentCount += 1
+                    continue
+                }
+                if (obj.parentId == 0L) {
+                    rootPrimCount += 1
+                } else {
+                    childPrimCount += 1
+                }
+                if (obj.sculpt?.kind == SculptKind.MESH) {
+                    meshCount += 1
+                    if (obj.parentId == 0L) rootMeshCount += 1
+                } else if (obj.sculpt != null) {
+                    sculptCount += 1
+                }
+                if (obj.isAnimesh) animeshCount += 1
+                if (obj.particles != null) particleCount += 1
+            }
+
+            assertEquals("Tier '${tier.id}' rootPrimCount", tier.rootPrimCount, rootPrimCount)
+            assertEquals("Tier '${tier.id}' linksetChildPrimCount", tier.linksetChildPrimCount, childPrimCount)
+            assertEquals("Tier '${tier.id}' totalPrimCount", tier.totalPrimCount, rootPrimCount + childPrimCount)
+            assertEquals("Tier '${tier.id}' meshCount", tier.meshCount, meshCount)
+            assertEquals("Tier '${tier.id}' rootMeshCount", tier.rootMeshCount, rootMeshCount)
+            assertEquals("Tier '${tier.id}' sculptCount", tier.sculptCount, sculptCount)
+            assertEquals("Tier '${tier.id}' animeshCount", tier.animeshCount, animeshCount)
+            assertEquals("Tier '${tier.id}' particleEmitterCount", tier.particleEmitterCount, particleCount)
+            assertEquals("Tier '${tier.id}' avatarCount", tier.remoteAvatarCount + 1, avatarCount)
+            assertEquals("Tier '${tier.id}' attachmentCount", tier.remoteAvatarCount, attachmentCount)
+
+            if (tier.terseUpdateIntervalMs > 0L) {
+                assertTrue("Tier '${tier.id}' should resolve terse update targets", plan.dynamicTargets.isNotEmpty())
+                val tersePackets = engine.encodeTerseUpdateStep(region, plan.dynamicTargets, step = 1)
+                assertEquals(plan.dynamicTargets.size, tersePackets.size)
+                for (terse in tersePackets) {
+                    assertEquals(Msg.ImprovedTerseObjectUpdate, terse.id)
+                    val decoded = ObjectDecoder.decode(terse.id, terse.body)
+                    assertEquals(1, decoded.size)
+                    assertTrue(decoded.first() is ObjectChange.Motion)
+                }
+            } else {
+                assertTrue("Tier '${tier.id}' should have no terse targets", plan.dynamicTargets.isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun multiRegionLocalIdsNeverCollideAcrossTwentyRegions() {
+        for (tier in CanonicalWorkloads.tiers) {
+            val engine = CanonicalLoopbackEngine(tierSpec = tier, regionCount = 20)
+            val seenNonAgentIds = HashSet<Long>()
+            for (region in engine.regions) {
+                val plan = engine.buildRegionScene(region)
+                val nonAgentIds = plan.assignedLocalIds.filter { it != CanonicalLoopbackEngine.LOCAL_AGENT_LOCAL_ID }
+                assertEquals(
+                    "Tier '${tier.id}' region ${region.index} has duplicate local IDs within region",
+                    nonAgentIds.size,
+                    nonAgentIds.toSet().size,
+                )
+                for (id in nonAgentIds) {
+                    assertTrue(
+                        "Tier '${tier.id}' region ${region.index} localId=$id collided with another region",
+                        seenNonAgentIds.add(id),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun assetsDecodeCleanlyForJ2kMeshesMaterialsAndBomVisualParams() {
+        val denseTier = CanonicalWorkloads.tierById(CanonicalWorkloads.DENSE_PBR_ID)
+        val engine = CanonicalLoopbackEngine(tierSpec = denseTier)
+        val region = engine.regions.first()
+
+        // Verify mixed texture dimensions decode cleanly.
+        val tex0 = engine.resolveTexturePayload(region.primTextureIds[0])
+        val tex1 = engine.resolveTexturePayload(region.primTextureIds[1])
+        assertNotNull(tex0)
+        assertNotNull(tex1)
+        val img0 = J2kDecoder.decode(tex0!!)
+        val img1 = J2kDecoder.decode(tex1!!)
+        assertEquals(256, img0.width)
+        assertEquals(512, img1.width)
+
+        // Verify static and rigged multi-LOD LLMesh decode cleanly.
+        val staticPayload = engine.resolveMeshPayload(region.staticMeshAssetIds.first())!!
+        val staticMesh = LlMesh.decode(staticPayload)
+        assertTrue(staticMesh.faces.isNotEmpty())
+        val riggedPayload = engine.resolveMeshPayload(region.riggedMeshAssetIds.first())!!
+        val riggedMesh = LlMesh.decode(riggedPayload)
+        assertTrue(riggedMesh.faces.isNotEmpty())
+        assertTrue(riggedMesh.hasSkin)
+        assertNotNull(riggedMesh.skin)
+
+        // Verify PBR glTF material and Legacy RenderMaterials decode cleanly.
+        val pbrBytes = engine.resolvePbrMaterialPayload(region.pbrMaterialIds.first())!!
+        val gltf = GltfMaterial.parseAsset(pbrBytes)
+        assertTrue(TextureSlot.BASE_COLOR in gltf.textures)
+        assertTrue(TextureSlot.NORMAL in gltf.textures)
+
+        val legacyReq = LegacyMaterialCodec.encodeRequest(region.legacyMaterialIds)
+        val legacyResp = engine.buildRenderMaterialsResponse(legacyReq)
+        val decodedLegacy = LegacyMaterialCodec.decodeResponse(legacyResp)
+        assertEquals(region.legacyMaterialIds.size, decodedLegacy.size)
+
+        // Verify BoM wearable visual params on crowded-avatars.
+        val crowdedTier = CanonicalWorkloads.tierById(CanonicalWorkloads.CROWDED_AVATARS_ID)
+        assertTrue(crowdedTier.usesWearableBakedVisualParams)
+        val visualParams = CanonicalLoopbackCodec.buildBomVisualParams(
+            textures = region.primTextureIds,
+            ownerId = UUID.randomUUID(),
+            offset = 1,
+        )
+        assertEquals(VisualParams.STANDARD_PARAM_COUNT, visualParams.size)
+        assertFalse(visualParams.all { it == 128.toByte() })
+    }
+
+    @Test
+    fun contractForReturnsMatchingManifestAndTierFingerprint() {
+        val manifestSha = CanonicalWorkloads.manifestSha256()
+        val fingerprints = CanonicalWorkloads.tierFingerprints()
+        for (tier in CanonicalWorkloads.tiers) {
+            val contract = CanonicalWorkloads.contractFor(tier.id)
+            assertEquals(CanonicalWorkloads.MANIFEST_REPO_PATH, contract.manifest)
+            assertEquals(CanonicalWorkloads.SCHEMA_VERSION, contract.schemaVersion)
+            assertEquals(tier.id, contract.tierId)
+            assertEquals(manifestSha, contract.manifestSha256)
+            assertEquals(fingerprints[tier.id], contract.tierFingerprint)
+        }
+    }
+}

@@ -1,11 +1,19 @@
 package app.linkpoint.viewer
 
 import android.content.Intent
+import android.content.pm.ShortcutManager
+import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.upsertSavedAccount
+import app.linkpoint.viewer.locale.AppLocaleController
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -429,5 +437,118 @@ class LauncherShortcutTrampolineRobolectricTest {
         host.setSystemSearchIndexingEnabled(true)
         assertEquals(true, host.systemSearchIndexingEnabled.value)
         assertEquals(true, host.prefs.systemSearchIndexingEnabled)
+    }
+
+    @Test
+    fun requestPinRoutineShortcutLocalizesBuiltInRoutineAndRefreshUpdatesPinnedShortcuts() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        assertNull("Precondition: ViewerHost must start uninitialized", app.hostOrNull)
+
+        // Pin a built-in routine in French and verify localized shortLabel and longLabel at pin time.
+        val frContext = AppLocaleController.createTargetLocaleContext(app, "fr")
+        val builtIn = BuiltInRoutines.PHOTO_STUDIO
+        assertTrue(LauncherShortcutPublisher.requestPinRoutineShortcut(frContext, builtIn))
+
+        val customRoutine = BuiltInRoutines.PHOTO_STUDIO.copy(
+            id = "custom_club_night",
+            name = "Club Night",
+            summary = "Custom routine",
+            steps = emptyList(),
+            isBuiltIn = false,
+        )
+        assertTrue(LauncherShortcutPublisher.requestPinRoutineShortcut(app, customRoutine))
+
+        // Add an unmanaged conversation shortcut to verify it remains untouched.
+        val unmanagedId = "conversation_unmanaged_test"
+        val unmanagedShortcut = ShortcutInfoCompat.Builder(app, unmanagedId)
+            .setShortLabel("Maya")
+            .setLongLabel("Chat with Maya")
+            .setIcon(IconCompat.createWithResource(app, R.drawable.ic_shortcut_account))
+            .setIntent(Intent(app, MainActivity::class.java).setAction(Intent.ACTION_VIEW))
+            .build()
+        val _ = ShortcutManagerCompat.addDynamicShortcuts(app, listOf(unmanagedShortcut))
+
+        val pinnedBefore = ShortcutManagerCompat.getShortcuts(app, ShortcutManagerCompat.FLAG_MATCH_PINNED)
+            .associateBy { it.id }
+        val builtInId = LauncherShortcutPlanner.pinnedRoutineShortcutId(builtIn.id)
+        val customId = LauncherShortcutPlanner.pinnedRoutineShortcutId(customRoutine.id)
+
+        val frBuiltInName = frContext.getString(R.string.quick_routine_photo_studio_name)
+        val enBuiltInName = app.getString(R.string.quick_routine_photo_studio_name)
+        assertNotEquals(enBuiltInName, frBuiltInName)
+        assertEquals(frBuiltInName, pinnedBefore[builtInId]?.shortLabel?.toString())
+        assertEquals(
+            frContext.getString(R.string.shortcut_run_routine_long, frBuiltInName),
+            pinnedBefore[builtInId]?.longLabel?.toString(),
+        )
+        assertEquals(
+            LauncherShortcutActivity::class.java.name,
+            pinnedBefore[builtInId]?.intent?.component?.className,
+        )
+
+        // Switch to Japanese and refresh localized labels without initializing ViewerHost.
+        val jaContext = AppLocaleController.createTargetLocaleContext(app, "ja")
+        LauncherShortcutPublisher.refreshLocalizedLabels(jaContext)
+
+        // Read via ShortcutManager.pinnedShortcuts because Robolectric's ShadowShortcutManager.updateShortcuts
+        // updates activePinnedShortcuts without re-applying FLAG_PINNED for getShortcuts(FLAG_MATCH_PINNED).
+        val shortcutManager = app.getSystemService(ShortcutManager::class.java)!!
+        val pinnedAfter = shortcutManager.pinnedShortcuts.associateBy { it.id }
+        val jaBuiltInName = jaContext.getString(R.string.quick_routine_photo_studio_name)
+        assertNotEquals(frBuiltInName, jaBuiltInName)
+        assertEquals(jaBuiltInName, pinnedAfter[builtInId]?.shortLabel?.toString())
+        assertEquals(
+            jaContext.getString(R.string.shortcut_run_routine_long, jaBuiltInName),
+            pinnedAfter[builtInId]?.longLabel?.toString(),
+        )
+        assertEquals("Club Night", pinnedAfter[customId]?.shortLabel?.toString())
+        assertEquals(
+            jaContext.getString(R.string.shortcut_run_routine_long, "Club Night"),
+            pinnedAfter[customId]?.longLabel?.toString(),
+        )
+
+        // Unmanaged conversation shortcut remains untouched.
+        val dynamicAfter = ShortcutManagerCompat.getDynamicShortcuts(app).associateBy { it.id }
+        assertEquals("Maya", dynamicAfter[unmanagedId]?.shortLabel?.toString())
+        assertEquals("Chat with Maya", dynamicAfter[unmanagedId]?.longLabel?.toString())
+        assertNull("refreshLocalizedLabels must not initialize ViewerHost", app.hostOrNull)
+    }
+
+    @Test
+    fun refreshLocalizedLabelsUpdatesDynamicShortcutsFromPrefsWithoutInitializingHost() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        assertNull("Precondition: ViewerHost must start uninitialized", app.hostOrNull)
+
+        val account = SavedAccountProfile(
+            gridKey = "agni",
+            gridLabel = "Second Life",
+            residentName = "Alice Resident",
+            lastLoginMs = 1_700_000_000_000L,
+        )
+        val _ = Prefs(app).upsertSavedAccount(account)
+        val landmark = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Ahern Plaza",
+            assetId = UUID.randomUUID(),
+            assetType = 3,
+            invType = 3,
+            description = "",
+        )
+        LauncherShortcutPublisher.publish(app, listOf(account), listOf(landmark))
+
+        val jaContext = AppLocaleController.createTargetLocaleContext(app, "ja")
+        LauncherShortcutPublisher.refreshLocalizedLabels(jaContext)
+
+        val dynamicAfter = ShortcutManagerCompat.getDynamicShortcuts(app).associateBy { it.id }
+        assertEquals(
+            jaContext.getString(R.string.shortcut_switch_account_long, "Alice Resident", "Second Life"),
+            dynamicAfter[LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT]?.longLabel?.toString(),
+        )
+        assertEquals(
+            jaContext.getString(R.string.shortcut_teleport_landmark_long, "Ahern Plaza"),
+            dynamicAfter[LauncherShortcutActions.ID_DYNAMIC_FAVORITE_LANDMARK]?.longLabel?.toString(),
+        )
+        assertNull("refreshLocalizedLabels must not initialize ViewerHost", app.hostOrNull)
     }
 }

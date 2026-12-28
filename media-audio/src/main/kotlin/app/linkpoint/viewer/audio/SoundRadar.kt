@@ -82,6 +82,7 @@ internal class SoundRadarTracker(
         speakerCaptions: Map<UUID, SoundRadarVoiceCaption> = emptyMap(),
         allowSpeakerNames: Boolean = true,
         allowVoiceCaptions: Boolean = true,
+        formatFallbackSpeakerLabel: (UUID) -> String = { "Avatar ${it.toString().take(8)}" },
     ): List<SoundRadarBlip> {
         if (!enabled) {
             tracked.clear()
@@ -133,6 +134,7 @@ internal class SoundRadarTracker(
             speakerCaptions = speakerCaptions,
             allowSpeakerNames = allowSpeakerNames,
             allowVoiceCaptions = allowVoiceCaptions,
+            formatFallbackSpeakerLabel = formatFallbackSpeakerLabel,
         )
         for (blip in voiceBlips) {
             tracked[blip.id] = TrackedEntry(
@@ -202,6 +204,7 @@ internal class SoundRadarTracker(
             speakerCaptions: Map<UUID, SoundRadarVoiceCaption> = emptyMap(),
             allowSpeakerNames: Boolean = true,
             allowVoiceCaptions: Boolean = true,
+            formatFallbackSpeakerLabel: (UUID) -> String = { "Avatar ${it.toString().take(8)}" },
         ): List<SoundRadarBlip> {
             val effectiveCaptions = if (allowVoiceCaptions) speakerCaptions else emptyMap()
             if (participants.isEmpty() && effectiveCaptions.isEmpty()) return emptyList()
@@ -236,7 +239,7 @@ internal class SoundRadarTracker(
                     resolveSpeakerName(agentId)?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
                         ?: caption?.speakerName?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
                         ?: avatarObj.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
-                        ?: "Avatar ${agentId.toString().take(8)}"
+                        ?: formatFallbackSpeakerLabel(agentId)
                 } else {
                     ""
                 }

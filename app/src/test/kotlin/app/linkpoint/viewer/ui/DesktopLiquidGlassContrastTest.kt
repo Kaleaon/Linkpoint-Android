@@ -11,6 +11,7 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.LiquidGlassDrawCache
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.resolveDesktopSurfaceForegroundColor
+import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -404,5 +405,81 @@ class DesktopLiquidGlassContrastTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun all64CanonicalPalettesPassDesktopBarHighContrast7To1ForStandardAndGloss() {
+        val pack = LayoutPacks.FRUTIGER_AERO
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val minRatio = ColorContrast.WCAG_HIGH_CONTRAST_TEXT
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val barContainerColor = cs.surfaceContainerHigh
+
+            for (treatment in listOf(SurfaceTreatment.STANDARD, SurfaceTreatment.GLOSS)) {
+                for (glassEnabled in listOf(true, false)) {
+                    val barColors = resolveDesktopBarForegroundColors(
+                        surfaceTreatment = treatment,
+                        barContainerColor = barContainerColor,
+                        colorScheme = cs,
+                        specularHighlight = extra.specularHighlight,
+                        isLight = extra.isLight,
+                        glassEnabled = glassEnabled,
+                        minTextContrast = minRatio,
+                    )
+                    val highlight = if (glassEnabled) {
+                        extra.specularHighlight
+                    } else {
+                        resolveFrutigerAeroGlossColors(cs).highlight
+                    }
+                    val barSurfaces = if (treatment == SurfaceTreatment.GLOSS) {
+                        listOf(
+                            "base" to barContainerColor,
+                            "glossed" to ColorContrast.aeroGlossCompositedSurface(barContainerColor, highlight),
+                        )
+                    } else {
+                        listOf("opaque" to barContainerColor)
+                    }
+                    val expandedSurfaces = if (treatment == SurfaceTreatment.GLOSS) {
+                        listOf(
+                            "base" to cs.primaryContainer,
+                            "glossed" to ColorContrast.aeroGlossCompositedSurface(cs.primaryContainer, highlight),
+                        )
+                    } else {
+                        listOf("opaque" to cs.primaryContainer)
+                    }
+                    val tag = "${palette.key}($treatment, glass=$glassEnabled)"
+
+                    for ((surfName, bg) in barSurfaces) {
+                        for ((slot, fg) in listOf(
+                            "primaryText" to barColors.primaryText,
+                            "secondaryText" to barColors.secondaryText,
+                            "accentText" to barColors.accentText,
+                        )) {
+                            val ratio = ColorContrast.contrastRatio(fg, bg)
+                            if (ratio < minRatio - epsilon) {
+                                failures += "$tag $slot vs $surfName ${"%.2f".format(ratio)}:1 < 7.0:1"
+                            }
+                        }
+                    }
+                    for ((surfName, bg) in expandedSurfaces) {
+                        val ratio = ColorContrast.contrastRatio(barColors.expandedContent, bg)
+                        if (ratio < minRatio - epsilon) {
+                            failures += "$tag expandedContent vs $surfName ${"%.2f".format(ratio)}:1 < 7.0:1"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Desktop bar 7.0:1 contrast failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
     }
 }

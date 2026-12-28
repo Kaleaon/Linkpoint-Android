@@ -8,9 +8,6 @@ import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PersistedNotifications
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.voice.IncomingVoiceCall
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,7 +21,7 @@ class MissedVoiceCallNotificationTest {
     @Test
     fun `recordMissedVoiceCall persists P2P and group call metadata and survives codec round-trip`() {
         val store = InMemoryNotificationStore()
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         try {
             val session = ViewerSession(
                 http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
