@@ -2732,4 +2732,48 @@ class HudOverlayContrastAndSafeAreaTest {
             failures.isEmpty(),
         )
     }
+
+    @Test
+    fun sharpCornerProjectedWorldLabelFrameStyleScalesBorderWidthInHighContrast() {
+        assertEquals(64, Palettes.ALL.size)
+        val sharpPacks = listOf(LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)
+        for (palette in Palettes.ALL) {
+            for (pack in sharpPacks) {
+                val standardCs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+                val standardExtra = buildLinkpointExtraColors(palette, pack, standardCs, highContrast = false)
+                val standardLook = LookResolver.resolve(pack, standardCs, standardExtra, highContrast = false)
+                val standardFrameStyle = resolveProjectedWorldLabelFrameStyle(
+                    layout = pack,
+                    look = standardLook,
+                    colorScheme = standardCs,
+                    extraColors = standardExtra,
+                )
+                assertEquals(
+                    "${palette.key}/${pack.key} standard mode should keep 1.dp borderWidthDp",
+                    1.dp,
+                    standardFrameStyle.borderWidthDp,
+                )
+
+                val highContrastCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+                val highContrastExtra = buildLinkpointExtraColors(palette, pack, highContrastCs, highContrast = true)
+                val highContrastLook = LookResolver.resolve(pack, highContrastCs, highContrastExtra, highContrast = true)
+                val highContrastFrameStyle = resolveProjectedWorldLabelFrameStyle(
+                    layout = pack,
+                    look = highContrastLook,
+                    colorScheme = highContrastCs,
+                    extraColors = highContrastExtra,
+                )
+                assertEquals(
+                    "${palette.key}/${pack.key} High Contrast should use controlBorderWidth",
+                    highContrastLook.controlBorderWidth,
+                    highContrastFrameStyle.borderWidthDp,
+                )
+                assertEquals(
+                    "${palette.key}/${pack.key} High Contrast should resolve 2.dp borderWidthDp",
+                    2.dp,
+                    highContrastFrameStyle.borderWidthDp,
+                )
+            }
+        }
+    }
 }
