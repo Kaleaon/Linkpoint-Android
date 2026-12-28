@@ -47,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -60,6 +61,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -800,6 +802,59 @@ internal fun resolveDesktopFloaterContentTarget(panelId: String): DesktopFloater
     }
 }
 
+/**
+ * Maps directly hosted multi-view [DesktopFloaterContentTarget]s to their canonical
+ * [ScreenSubViewRegistry.LIVE_SHELL_SCREENS] key.
+ *
+ * Excludes [DesktopFloaterContentTarget.FRIENDS] (`PeopleHubScreen` owns its hub bar),
+ * [DesktopFloaterContentTarget.INVENTORY] (`InventoryScreen` uses `showInlineTabs = true` for
+ * multi-window isolation), [DesktopFloaterContentTarget.SETTINGS] (hosted conditionally on root
+ * `SettingsScreen` inside [DesktopSettingsFloaterRouter]), and targets without sub-views
+ * ([DesktopFloaterContentTarget.VOICE], [DesktopFloaterContentTarget.MORE_FALLBACK]).
+ */
+internal fun resolveDesktopFloaterSubViewKey(target: DesktopFloaterContentTarget): String? = when (target) {
+    DesktopFloaterContentTarget.CHAT -> ScreenSubViewRegistry.SCREEN_CHAT
+
+    DesktopFloaterContentTarget.GROUPS -> ScreenSubViewRegistry.SCREEN_GROUPS
+
+    DesktopFloaterContentTarget.NOTICES -> ScreenSubViewRegistry.SCREEN_NOTICES
+
+    DesktopFloaterContentTarget.RADAR -> ScreenSubViewRegistry.SCREEN_RADAR
+
+    DesktopFloaterContentTarget.MAP -> ScreenSubViewRegistry.SCREEN_MAP
+
+    DesktopFloaterContentTarget.TELEPORT -> ScreenSubViewRegistry.SCREEN_TELEPORT
+
+    DesktopFloaterContentTarget.PARCEL -> ScreenSubViewRegistry.SCREEN_PARCEL
+
+    DesktopFloaterContentTarget.OUTFITS -> ScreenSubViewRegistry.SCREEN_OUTFITS
+
+    DesktopFloaterContentTarget.PROFILE -> ScreenSubViewRegistry.SCREEN_PROFILE
+
+    DesktopFloaterContentTarget.OBJECTS -> ScreenSubViewRegistry.SCREEN_OBJECTS
+
+    DesktopFloaterContentTarget.SEARCH -> ScreenSubViewRegistry.SCREEN_SEARCH
+
+    DesktopFloaterContentTarget.TRANSACTIONS -> ScreenSubViewRegistry.SCREEN_TRANSACTIONS
+
+    DesktopFloaterContentTarget.MUTE_LIST -> ScreenSubViewRegistry.SCREEN_MUTE_LIST
+
+    DesktopFloaterContentTarget.CACHE -> ScreenSubViewRegistry.SCREEN_CACHE
+
+    DesktopFloaterContentTarget.DIAGNOSTICS -> ScreenSubViewRegistry.SCREEN_DIAGNOSTICS
+
+    DesktopFloaterContentTarget.OFFLINE_GRID -> ScreenSubViewRegistry.SCREEN_OFFLINE_GRID
+
+    DesktopFloaterContentTarget.GRID_CONSOLE -> ScreenSubViewRegistry.SCREEN_GRID_CONSOLE
+
+    DesktopFloaterContentTarget.FRIENDS,
+    DesktopFloaterContentTarget.INVENTORY,
+    DesktopFloaterContentTarget.SETTINGS,
+    DesktopFloaterContentTarget.VOICE,
+    DesktopFloaterContentTarget.MORE_FALLBACK,
+    -> null
+}
+
 @Composable
 internal fun DesktopFloaterPanelContent(
     host: ViewerHost,
@@ -822,7 +877,26 @@ internal fun DesktopFloaterPanelContent(
         LocalInventoryHostContext provides inventoryHostContext,
     ) {
         val target = resolveDesktopFloaterContentTarget(panelId)
-        DesktopFloaterTargetContent(host = host, target = target, panelId = panelId)
+        val subViewKey = resolveDesktopFloaterSubViewKey(target)
+        if (subViewKey != null) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                SubViewBarHost(
+                    host = host,
+                    screenKey = subViewKey,
+                    hideOnLcars = false,
+                )
+                ThemedHorizontalDivider()
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
+                    DesktopFloaterTargetContent(host = host, target = target, panelId = panelId)
+                }
+            }
+        } else {
+            DesktopFloaterTargetContent(host = host, target = target, panelId = panelId)
+        }
     }
 }
 
