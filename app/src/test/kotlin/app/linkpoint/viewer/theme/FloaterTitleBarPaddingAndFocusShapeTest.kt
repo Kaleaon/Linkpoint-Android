@@ -5,6 +5,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.FLOATER_RESIZE_CORNER_SIZE
+import app.linkpoint.viewer.ui.floaterBottomRightCornerSize
+import app.linkpoint.viewer.ui.floaterResizeCornerInset
 import app.linkpoint.viewer.ui.shouldCollapseFloaterCaptionActions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -237,5 +240,78 @@ class FloaterTitleBarPaddingAndFocusShapeTest {
                 canClose = true,
             ),
         )
+    }
+
+    @Test
+    fun bottomCornerRadiusReflectsResolvedFloaterShapeAcrossPacksAndShadedState() {
+        val orbitalExpanded = resolveChrome(LayoutPacks.ORBITAL, isShaded = false)
+        assertEquals(26.dp, orbitalExpanded.bottomCornerRadius)
+        assertEquals(14.dp, resolveChrome(LayoutPacks.ORBITAL, isShaded = true).bottomCornerRadius)
+
+        val m3Expanded = resolveChrome(LayoutPacks.M3_EXPRESSIVE, isShaded = false)
+        assertEquals(24.dp, m3Expanded.bottomCornerRadius)
+
+        val liquidGlassExpanded = resolveChrome(LayoutPacks.LIQUID_GLASS, isShaded = false)
+        assertEquals(22.dp, liquidGlassExpanded.bottomCornerRadius)
+        assertEquals(14.dp, resolveChrome(LayoutPacks.LIQUID_GLASS, isShaded = true).bottomCornerRadius)
+
+        // Asymmetric LCARS sweep desk reports its smaller bottom radius when expanded and top radius when shaded.
+        val lcarsExpanded = resolveChrome(LayoutPacks.LCARS, isShaded = false)
+        assertEquals(14.dp, lcarsExpanded.bottomCornerRadius)
+        assertEquals(22.dp, resolveChrome(LayoutPacks.LCARS, isShaded = true).bottomCornerRadius)
+
+        // Asymmetric PILL cornerStyle reports bottomRadius = (topRadius - 8.dp).coerceAtLeast(8.dp) when expanded.
+        val pillAdaptation = LayoutPacks.POLISHED.desktopAdaptation.copy(
+            windowChrome = LayoutPacks.POLISHED.desktopAdaptation.windowChrome.copy(
+                cornerStyle = DesktopCornerStyle.PILL,
+                panelRadius = 20.dp,
+            ),
+        )
+        val colorScheme = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
+        val pillExpanded = resolveFloaterChromeInternal(
+            layout = LayoutPacks.POLISHED,
+            colorScheme = colorScheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = pillAdaptation,
+        )
+        val pillShaded = resolveFloaterChromeInternal(
+            layout = LayoutPacks.POLISHED,
+            colorScheme = colorScheme,
+            isActive = true,
+            isShaded = true,
+            desktopAdaptation = pillAdaptation,
+        )
+        assertEquals(12.dp, pillExpanded.bottomCornerRadius)
+        assertEquals(20.dp, pillShaded.bottomCornerRadius)
+
+        // Standard 10.dp pack reports 10.dp and incurs 0.dp extra resize corner inset.
+        val polishedExpanded = resolveChrome(LayoutPacks.POLISHED, isShaded = false)
+        assertEquals(10.dp, polishedExpanded.bottomCornerRadius)
+        assertEquals(0.dp, floaterResizeCornerInset(polishedExpanded.bottomCornerRadius))
+        assertEquals(FLOATER_RESIZE_CORNER_SIZE, floaterBottomRightCornerSize(polishedExpanded.bottomCornerRadius))
+
+        // Sharp, bevel, chamfer, and geometric stepped packs report 0.dp bottomCornerRadius.
+        for (sharpPack in listOf(
+            LayoutPacks.WIN95,
+            LayoutPacks.BRUTALIST,
+            LayoutPacks.SWISS,
+            LayoutPacks.RULE_RAIL,
+            LayoutPacks.STARGATE,
+        )) {
+            val chrome = resolveChrome(sharpPack, isShaded = false)
+            assertEquals(
+                "${sharpPack.key} must report 0.dp bottomCornerRadius",
+                0.dp,
+                chrome.bottomCornerRadius,
+            )
+            assertEquals(0.dp, floaterResizeCornerInset(chrome.bottomCornerRadius))
+            assertEquals(FLOATER_RESIZE_CORNER_SIZE, floaterBottomRightCornerSize(chrome.bottomCornerRadius))
+        }
+
+        // High-radius packs compute r * (1 - 1 / sqrt(2)) inset and expand the bottom-right corner size.
+        val expectedOrbitalInset = 26f * (1f - 1f / sqrt(2f))
+        assertEquals(expectedOrbitalInset, floaterResizeCornerInset(26.dp).value, 0.01f)
+        assertEquals(4f + expectedOrbitalInset + 12f, floaterBottomRightCornerSize(26.dp).value, 0.01f)
     }
 }

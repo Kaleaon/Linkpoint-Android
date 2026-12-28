@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpRect
@@ -50,6 +51,7 @@ import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedInteractiveStateOverlay
 import app.linkpoint.viewer.ui.components.themedPointerHoverIcon
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import android.view.PointerIcon as AndroidPointerIcon
 
 internal val FLOATER_RESIZE_EDGE_THICKNESS = 8.dp
@@ -57,6 +59,30 @@ internal val FLOATER_RESIZE_OUTER_OUTSET = 4.dp
 internal val FLOATER_RESIZE_TOP_INNER_LIP = 2.dp
 internal val FLOATER_RESIZE_TOP_THICKNESS = FLOATER_RESIZE_OUTER_OUTSET + FLOATER_RESIZE_TOP_INNER_LIP
 internal val FLOATER_RESIZE_CORNER_SIZE = 16.dp
+internal val FLOATER_RESIZE_GRIP_ICON_SIZE = 12.dp
+internal val FLOATER_RESIZE_CORNER_INSET_THRESHOLD = 10.dp
+
+/**
+ * Computes the extra inset needed to keep the bottom-right resize grip inside the quarter-circle
+ * arc of high-radius rounded floaters (`bottomCornerRadius > 10.dp`), while keeping `0.dp` extra
+ * inset for standard (`<= 10.dp`) and sharp packs.
+ */
+internal fun floaterResizeCornerInset(bottomCornerRadius: Dp): Dp {
+    if (bottomCornerRadius <= FLOATER_RESIZE_CORNER_INSET_THRESHOLD) return 0.dp
+    return bottomCornerRadius * (1f - 1f / sqrt(2f))
+}
+
+/**
+ * Computes the bottom-right corner handle size so the hit target expands to contain the inset
+ * `12.dp` grip icon while preserving at least [FLOATER_RESIZE_CORNER_SIZE] (`16.dp`).
+ */
+internal fun floaterBottomRightCornerSize(bottomCornerRadius: Dp): Dp {
+    val cornerInset = floaterResizeCornerInset(bottomCornerRadius)
+    return maxOf(
+        FLOATER_RESIZE_CORNER_SIZE,
+        FLOATER_RESIZE_OUTER_OUTSET + cornerInset + FLOATER_RESIZE_GRIP_ICON_SIZE,
+    )
+}
 
 /**
  * Returns true when an initial pointer press should trigger floater drag, double-click shade,
@@ -231,6 +257,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
     val edgeThickness = FLOATER_RESIZE_EDGE_THICKNESS
     val topThickness = FLOATER_RESIZE_TOP_THICKNESS
     val cornerSize = FLOATER_RESIZE_CORNER_SIZE
+    val bottomRightCornerSize = floaterBottomRightCornerSize(chrome.bottomCornerRadius)
 
     FloaterResizeHandle(
         panelId = panelId,
@@ -281,7 +308,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
-            .padding(horizontal = cornerSize)
+            .padding(start = cornerSize, end = bottomRightCornerSize)
             .height(edgeThickness),
     )
     FloaterResizeHandle(
@@ -333,7 +360,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         modifier = Modifier
             .align(Alignment.CenterEnd)
             .fillMaxHeight()
-            .padding(vertical = cornerSize)
+            .padding(top = cornerSize, bottom = bottomRightCornerSize)
             .width(edgeThickness),
     )
     FloaterResizeHandle(
@@ -527,7 +554,7 @@ internal fun BoxScope.FloaterPrimaryResizeHandle(
         onClose = onClose,
         modifier = Modifier
             .align(Alignment.BottomEnd)
-            .size(FLOATER_RESIZE_CORNER_SIZE),
+            .size(floaterBottomRightCornerSize(chrome.bottomCornerRadius)),
     )
 }
 
@@ -697,13 +724,15 @@ private fun FloaterResizeHandle(
         contentAlignment = Alignment.BottomEnd,
     ) {
         if (isPrimaryHandle) {
+            val gripInset = FLOATER_RESIZE_OUTER_OUTSET + floaterResizeCornerInset(chrome.bottomCornerRadius)
             Icon(
                 imageVector = LinkpointIcons.Layout.DragHandle,
                 contentDescription = null,
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier
-                    .padding(end = FLOATER_RESIZE_OUTER_OUTSET, bottom = FLOATER_RESIZE_OUTER_OUTSET)
-                    .size(12.dp),
+                    .padding(end = gripInset, bottom = gripInset)
+                    .size(FLOATER_RESIZE_GRIP_ICON_SIZE)
+                    .testTag("floater_resize_grip_$panelId"),
             )
         }
     }

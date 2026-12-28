@@ -33,8 +33,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
@@ -80,6 +80,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import android.graphics.Color as AndroidColor
 import android.view.PointerIcon as AndroidPointerIcon
@@ -2034,6 +2035,100 @@ class DesktopFloatersComposeRobolectricTest {
         )
         assertTrue(
             "Outer 4dp BOTTOM_RIGHT corner must resize height without a dead zone",
+            currentRect.heightDp > initialRect.heightDp,
+        )
+    }
+
+    @Test
+    fun orbitalFloaterInsetsResizeGripInside26dpCornerArcWithoutOuterDragDeadZone() {
+        val viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
+        val initialRect = LpRect(xDp = 200, yDp = 160, widthDp = 360, heightDp = 280)
+        var currentRect by mutableStateOf(initialRect)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.ORBITAL,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "orbital_resize",
+                        title = "Orbital",
+                        rect = currentRect,
+                        viewport = viewport,
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = { currentRect = it },
+                        onTransientRectChange = { currentRect = it },
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rightBounds = composeRule.onNodeWithTag("floater_resize_right_orbital_resize").getUnclippedBoundsInRoot()
+        val bottomBounds = composeRule.onNodeWithTag("floater_resize_bottom_orbital_resize").getUnclippedBoundsInRoot()
+        val bottomRightBounds = composeRule.onNodeWithTag("floater_resize_orbital_resize").getUnclippedBoundsInRoot()
+        val gripBounds = composeRule
+            .onNodeWithTag("floater_resize_grip_orbital_resize", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+
+        val expectedCornerSize = floaterBottomRightCornerSize(26.dp).value
+        assertEquals(expectedCornerSize, bottomRightBounds.width.value, 1f)
+        assertEquals(expectedCornerSize, bottomRightBounds.height.value, 1f)
+
+        // Expanded bottom-right corner handle must not overlap adjacent RIGHT or BOTTOM edge handles.
+        assertTrue(
+            "RIGHT edge handle bottom (${rightBounds.bottom}) must not overlap BOTTOM_RIGHT top (${bottomRightBounds.top})",
+            rightBounds.bottom.value <= bottomRightBounds.top.value + 0.5f,
+        )
+        assertTrue(
+            "BOTTOM edge handle right (${bottomBounds.right}) must not overlap BOTTOM_RIGHT left (${bottomRightBounds.left})",
+            bottomBounds.right.value <= bottomRightBounds.left.value + 0.5f,
+        )
+        assertTrue("RIGHT edge handle must retain positive height", rightBounds.height.value > 0f)
+        assertTrue("BOTTOM edge handle must retain positive width", bottomBounds.width.value > 0f)
+
+        // Grip icon (12dp x 12dp) bottom-right corner must stay inside the 26dp quarter-circle arc
+        // centered at (right - 26dp, bottom - 26dp) = (534dp, 414dp).
+        assertEquals(12f, gripBounds.width.value, 1f)
+        assertEquals(12f, gripBounds.height.value, 1f)
+        val arcCenterX = (initialRect.xDp + initialRect.widthDp) - 26f
+        val arcCenterY = (initialRect.yDp + initialRect.heightDp) - 26f
+        val gripOuterCornerDistance = hypot(
+            (gripBounds.right.value - arcCenterX).toDouble(),
+            (gripBounds.bottom.value - arcCenterY).toDouble(),
+        ).toFloat()
+        assertTrue(
+            "Orbital HUD resize grip outer corner (${gripBounds.right}, ${gripBounds.bottom}) " +
+                "must stay within 26dp arc radius (distance=${gripOuterCornerDistance}dp)",
+            gripOuterCornerDistance <= 26f + 0.5f,
+        )
+
+        // Dragging from the outer 4dp corner (562dp, 442dp) must still resize with no dead zone.
+        val density = composeRule.density.density
+        composeRule.onRoot().performTouchInput {
+            down(Offset(562f * density, 442f * density))
+            moveBy(Offset(24f * density, 24f * density))
+            moveBy(Offset(32f * density, 32f * density))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Outer corner drag on Orbital HUD must resize width without a dead zone",
+            currentRect.widthDp > initialRect.widthDp,
+        )
+        assertTrue(
+            "Outer corner drag on Orbital HUD must resize height without a dead zone",
             currentRect.heightDp > initialRect.heightDp,
         )
     }
