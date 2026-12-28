@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.ChatDraftStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -10,7 +11,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 /**
@@ -18,12 +18,6 @@ import java.util.UUID
  * wired through [app.linkpoint.viewer.ViewerHost] and [ChatScreen].
  */
 class ChatDraftStoreTest {
-
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
 
     @Test
     fun maintainsIndependentDraftsPerThreadTypeAndId() {
@@ -283,9 +277,8 @@ class ChatDraftStoreTest {
 
     @Test
     fun viewerHostAndChatScreenWirePerThreadDraftsAndLifecycleGuards() {
-        val viewerHostSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
-        val chatScreenSource = listOf("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt", "src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt", "src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt")
-            .joinToString("\n") { resolveAppFile(it).readText() }
+        val viewerHostSource = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
+        val chatScreenSource = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
         assertTrue(viewerHostSource.contains("val chatDrafts = ChatDraftStore()"))
         assertTrue(viewerHostSource.contains("chatDrafts.bindAccount(accountKey)"))

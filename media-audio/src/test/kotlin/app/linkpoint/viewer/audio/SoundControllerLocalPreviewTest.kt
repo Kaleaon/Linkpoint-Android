@@ -500,7 +500,7 @@ class SoundControllerLocalPreviewTest {
                 scope = bridgeScope,
                 stagedFileProvider = { id -> if (id == soundId) stagedFile else null },
                 ioDispatcher = ioDispatcher,
-                pcmDecoder = { _, _ -> FloatArray(4096) { 0.25f } },
+                pcmDecoder = { _, _, _ -> FloatArray(4096) { 0.25f } },
                 trackFactory = { fakeTrack },
                 minBufferBytesProvider = { 8192 },
             )

@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.env.DynamicCubemap
+import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentRenderPolicy
@@ -452,6 +453,179 @@ class PlanarMirrorAndLocalProbeTest {
         assertTrue("uMipLevel" in paramNames)
         assertNotNull(parsed.vertexCode)
         assertTrue(parsed.fragmentCode.contains("textureLod(materialParams_uSourceCubemap"))
+        val uvFlipIdx = parsed.fragmentCode.indexOf("uvToRenderTargetUV(variable_ndc.xy * 0.5 + vec2(0.5))")
+        val faceDirCallIdx = parsed.fragmentCode.indexOf("cubemapFaceDirection(face, faceNdc.x, faceNdc.y)")
+        assertTrue(
+            "probe_ggx_prefilter.mat must convert device NDC via uvToRenderTargetUV before cubemapFaceDirection",
+            uvFlipIdx >= 0 && faceDirCallIdx > uvFlipIdx,
+        )
+        assertTrue(
+            "probe_ggx_prefilter.mat must remap render-target UV back to [-1, 1] before cubemapFaceDirection",
+            parsed.fragmentCode.contains("faceUv * 2.0 - vec2(1.0)"),
+        )
+        assertFalse(
+            "probe_ggx_prefilter.mat must not pass raw variable_ndc directly to cubemapFaceDirection",
+            parsed.fragmentCode.contains("cubemapFaceDirection(face, variable_ndc.x, variable_ndc.y)"),
+        )
+    }
+
+    @Test
+    fun vulkanYFlippedProbeProjectionMapsCanonicalRowZeroDirectionsWithoutMirroringX() {
+        val standardProj = PlanarMirrorMath.buildPerspectiveProjectionMatrix(
+            fovYDegrees = 90.0,
+            aspect = 1.0,
+            near = 0.05,
+            far = 256.0,
+        )
+        val flippedProj = PlanarMirrorMath.buildYFlippedProjectionMatrix(standardProj)
+
+        // Rows 1, 3, and 4 must stay bit-identical so horizontal X, depth Z, and W are preserved.
+        for (col in 0 until 4) {
+            assertEquals(standardProj[col * 4], flippedProj[col * 4], 0.0)
+            assertEquals(-standardProj[col * 4 + 1], flippedProj[col * 4 + 1], 0.0)
+            assertEquals(standardProj[col * 4 + 2], flippedProj[col * 4 + 2], 0.0)
+            assertEquals(standardProj[col * 4 + 3], flippedProj[col * 4 + 3], 0.0)
+        }
+        assertEquals(-standardProj[5], flippedProj[5], 0.0)
+
+        // All 6 LocalProbeCapturePass.applyFaceLookAt poses at origin: (+X, -X, +Y, -Y, +Z, -Z).
+        val facePoses = arrayOf(
+            CameraPose(eye = Vec3(0f, 0f, 0f), center = Vec3(1f, 0f, 0f), up = Vec3(0f, -1f, 0f)),
+            CameraPose(eye = Vec3(0f, 0f, 0f), center = Vec3(-1f, 0f, 0f), up = Vec3(0f, -1f, 0f)),
+            CameraPose(eye = Vec3(0f, 0f, 0f), center = Vec3(0f, 1f, 0f), up = Vec3(0f, 0f, 1f)),
+            CameraPose(eye = Vec3(0f, 0f, 0f), center = Vec3(0f, -1f, 0f), up = Vec3(0f, 0f, -1f)),
+            CameraPose(eye = Vec3(0f, 0f, 0f), center = Vec3(0f, 0f, 1f), up = Vec3(0f, -1f, 0f)),
+            CameraPose(eye = Vec3(0f, 0f, 0f), center = Vec3(0f, 0f, -1f), up = Vec3(0f, -1f, 0f)),
+        )
+
+        val dir = DoubleArray(3)
+        val sampleCoords = doubleArrayOf(0.15, 0.5, 0.85)
+        for (face in 0 until DynamicCubemap.FACE_COUNT) {
+            val pose = facePoses[face]
+            for (v in sampleCoords) {
+                val expectedTc = 2.0 * v - 1.0
+                for (u in sampleCoords) {
+                    val expectedSc = 2.0 * u - 1.0
+                    DynamicCubemap.faceDirectionInto(face, u, v, dir)
+                    val worldPt = Vec3(
+                        (dir[0] * 10.0).toFloat(),
+                        (dir[1] * 10.0).toFloat(),
+                        (dir[2] * 10.0).toFloat(),
+                    )
+                    val glClip = projectWorldPoint(pose, standardProj, worldPt)
+                    val vkClip = projectWorldPoint(pose, flippedProj, worldPt)
+
+                    val glNdcX = glClip[0] / glClip[3]
+                    val glNdcY = glClip[1] / glClip[3]
+                    val vkNdcX = vkClip[0] / vkClip[3]
+                    val vkNdcY = vkClip[1] / vkClip[3]
+
+                    // OpenGL: (sc, tc) maps directly to (ndc.x, ndc.y).
+                    assertEquals("GL face=$face sc mismatch", expectedSc, glNdcX, 1e-5)
+                    assertEquals("GL face=$face tc mismatch", expectedTc, glNdcY, 1e-5)
+                    // Vulkan: X is NOT mirrored, while Y is negated so Filament's Vulkan clip-Y
+                    // flip lands row 0 (tc = -1: +Y sky on sides, -Z on +Y, +Z on -Y) at row 0.
+                    assertEquals("VK face=$face must preserve horizontal X", expectedSc, vkNdcX, 1e-5)
+                    assertEquals("VK face=$face must negate clip Y", -expectedTc, vkNdcY, 1e-5)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun dynamicShProjectCubemapMipFlipYMatchesVulkanBottomUpReadback() {
+        val size = 2
+        val topDownFloat = Array(DynamicCubemap.FACE_COUNT) { face ->
+            FloatArray(size * size * 4).also { pixels ->
+                for (y in 0 until size) {
+                    for (x in 0 until size) {
+                        val rgb = when (face) {
+                            // +Y face: bright upper sky with asymmetric -Z (y=0) vs +Z (y=1) tint.
+                            DynamicCubemap.FACE_POS_Y ->
+                                if (y == 0) floatArrayOf(1.0f, 0.9f, 0.8f) else floatArrayOf(0.8f, 0.7f, 0.6f)
+
+                            // -Y face: dark ground with asymmetric +Z (y=0) vs -Z (y=1) tint.
+                            DynamicCubemap.FACE_NEG_Y ->
+                                if (y == 0) floatArrayOf(0.12f, 0.10f, 0.08f) else floatArrayOf(0.06f, 0.05f, 0.04f)
+
+                            // Side faces: y=0 (tc = -1) is upper +Y sky, y=1 (tc = +1) is lower -Y ground.
+                            else ->
+                                if (y == 0) floatArrayOf(0.95f, 0.85f, 0.75f) else floatArrayOf(0.08f, 0.07f, 0.06f)
+                        }
+                        val base = (y * size + x) * 4
+                        pixels[base] = rgb[0]
+                        pixels[base + 1] = rgb[1]
+                        pixels[base + 2] = rgb[2]
+                        pixels[base + 3] = 1f
+                    }
+                }
+            }
+        }
+
+        // Simulate Filament Vulkan bottom-up readPixels: buffer row y holds framebuffer row (size - 1 - y).
+        val bottomUpFloat = Array(DynamicCubemap.FACE_COUNT) { face ->
+            FloatArray(size * size * 4).also { dst ->
+                val src = topDownFloat[face]
+                for (y in 0 until size) {
+                    val srcRow = (size - 1 - y) * size * 4
+                    val dstRow = y * size * 4
+                    src.copyInto(dst, destinationOffset = dstRow, startIndex = srcRow, endIndex = srcRow + size * 4)
+                }
+            }
+        }
+
+        val glSh = checkNotNull(DynamicSH.projectCubemapMip(size, topDownFloat, stride = 4, flipY = false))
+        val vkSh = checkNotNull(DynamicSH.projectCubemapMip(size, bottomUpFloat, stride = 4, flipY = true))
+        for (i in 0 until DynamicSH.SH_COEFFS) {
+            assertEquals("Float SH coeff[$i] must match between GL top-down and VK flipY", glSh[i], vkSh[i], 1e-6f)
+        }
+
+        // Upper (+Y) hemisphere is brighter -> vertical band-1 coefficient (sh[3..5]) is positive
+        // and +Y irradiance exceeds -Y irradiance.
+        assertTrue("Expected positive +Y band-1 R coeff, got ${vkSh[3]}", vkSh[3] > 0.1f)
+        assertTrue("Expected positive +Y band-1 G coeff, got ${vkSh[4]}", vkSh[4] > 0.1f)
+        assertTrue("Expected positive +Y band-1 B coeff, got ${vkSh[5]}", vkSh[5] > 0.1f)
+        val upIrr = DynamicSH.irradianceAt(vkSh, doubleArrayOf(0.0, 1.0, 0.0))
+        val downIrr = DynamicSH.irradianceAt(vkSh, doubleArrayOf(0.0, -1.0, 0.0))
+        assertTrue("Expected +Y irradiance (${upIrr[0]}) > -Y irradiance (${downIrr[0]})", upIrr[0] > downIrr[0] * 2.0)
+
+        // Verify RGBA8 overload behaves identically.
+        val topDownBytes = Array(DynamicCubemap.FACE_COUNT) { face ->
+            ByteArray(size * size * 4) { idx ->
+                (topDownFloat[face][idx] * 255f).toInt().coerceIn(0, 255).toByte()
+            }
+        }
+        val bottomUpBytes = Array(DynamicCubemap.FACE_COUNT) { face ->
+            ByteArray(size * size * 4) { idx ->
+                (bottomUpFloat[face][idx] * 255f).toInt().coerceIn(0, 255).toByte()
+            }
+        }
+        val glSh8 = checkNotNull(DynamicSH.projectCubemapMipRgba8(size, topDownBytes, flipY = false))
+        val vkSh8 = checkNotNull(DynamicSH.projectCubemapMipRgba8(size, bottomUpBytes, flipY = true))
+        for (i in 0 until DynamicSH.SH_COEFFS) {
+            assertEquals("RGBA8 SH coeff[$i] must match between GL top-down and VK flipY", glSh8[i], vkSh8[i], 1e-6f)
+        }
+        assertTrue("Expected positive +Y band-1 R coeff for RGBA8, got ${vkSh8[3]}", vkSh8[3] > 0.1f)
+
+        // Side-face-only upper-hemisphere gradient proves flipY=false would invert a bottom-up readback.
+        val sideBottomUp = Array(DynamicCubemap.FACE_COUNT) { face ->
+            FloatArray(size * size * 4).also { dst ->
+                if (face != DynamicCubemap.FACE_POS_Y && face != DynamicCubemap.FACE_NEG_Y) {
+                    // Bottom-up row 1 corresponds to framebuffer row 0 (+Y sky).
+                    for (x in 0 until size) {
+                        val base = (1 * size + x) * 4
+                        dst[base] = 1.0f
+                        dst[base + 1] = 1.0f
+                        dst[base + 2] = 1.0f
+                        dst[base + 3] = 1.0f
+                    }
+                }
+            }
+        }
+        val sideUnflipped = checkNotNull(DynamicSH.projectCubemapMip(size, sideBottomUp, stride = 4, flipY = false))
+        val sideFlipped = checkNotNull(DynamicSH.projectCubemapMip(size, sideBottomUp, stride = 4, flipY = true))
+        assertTrue("Unflipped bottom-up side gradient must invert to negative +Y band-1", sideUnflipped[3] < -0.05f)
+        assertTrue("Flipped bottom-up side gradient must yield positive +Y band-1", sideFlipped[3] > 0.05f)
     }
 
     private fun projectWorldPoint(
@@ -1051,5 +1225,41 @@ class PlanarMirrorAndLocalProbeTest {
                 allowDynamicRecapture = true,
             ),
         )
+    }
+
+    @Test
+    fun dynamicLocalProbeRefreshRotatesAfterEachCompletedCapture() {
+        val scheduler = LocalProbeCaptureScheduler<String>(
+            maxCachedStaticProbes = 4,
+            prefilterMipLevels = 0,
+        )
+        val candidates = listOf(10L, 20L, 30L, 40L).map {
+            LocalProbeCaptureScheduler.ProbeCaptureCandidate(localId = it, isDynamic = true)
+        }
+        val completed = mutableListOf<Long>()
+        repeat(1000) {
+            if (completed.size < 8) {
+                val next = checkNotNull(
+                    scheduler.selectNextCandidate(candidates, 1L, allowCapture = true, allowDynamicRecapture = true),
+                )
+                val action = scheduler.step(
+                    probeLocalId = next.localId,
+                    isDynamic = next.isDynamic,
+                    structuralVersion = 1L,
+                    moderateLoad = false,
+                    allowCapture = true,
+                    allowDynamicRecapture = true,
+                )
+                if (action is LocalProbeCaptureScheduler.StepAction.CaptureFace) {
+                    val promoted = scheduler.onFaceRendered(
+                        action.probeLocalId,
+                        action.faceIndex,
+                        promotedTexture = if (action.faceIndex == 5) "tex_${action.probeLocalId}_${completed.size}" else null,
+                    )
+                    if (promoted) completed += action.probeLocalId
+                }
+            }
+        }
+        assertEquals(listOf(10L, 20L, 30L, 40L, 10L, 20L, 30L, 40L), completed)
     }
 }
