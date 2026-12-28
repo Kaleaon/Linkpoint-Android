@@ -369,4 +369,90 @@ class WorldHudPaneFramingLayoutTest {
         assertEquals(HUD_SLOT_VERTICAL_GUTTER, tabletopBounds.bottomPaddingDp)
         assertEquals(440.dp - 64.dp - HUD_SLOT_VERTICAL_GUTTER, tabletopBounds.maxRailHeightDp)
     }
+
+    @Test
+    fun sideToolbarDockRailBoundsApplyExtraEndClearanceInFlatAndBookPostures() {
+        val flatWithExtra = computeWorldSideToolbarDockRailBounds(
+            viewportWidthDp = 1280.dp,
+            viewportHeightDp = 800.dp,
+            paneWidthDp = 1280.dp,
+            paneHeightDp = 800.dp,
+            isConstrained = false,
+            postureKind = DevicePostureKind.FLAT,
+            topClearanceDp = 64.dp,
+            bottomClearanceDp = 88.dp,
+            edgePaddingDp = 12.dp,
+            trailingDrawerClearanceDp = 0.dp,
+            extraEndClearanceDp = 112.dp,
+        )
+        assertEquals(112.dp, flatWithExtra.rightEndPaddingDp)
+
+        // When a docked trailing drawer reserves more space than the collapsed split chip, keep the larger clearance.
+        val flatWithLargerDrawer = computeWorldSideToolbarDockRailBounds(
+            viewportWidthDp = 1280.dp,
+            viewportHeightDp = 800.dp,
+            paneWidthDp = 1280.dp,
+            paneHeightDp = 800.dp,
+            isConstrained = false,
+            postureKind = DevicePostureKind.FLAT,
+            topClearanceDp = 64.dp,
+            bottomClearanceDp = 88.dp,
+            edgePaddingDp = 12.dp,
+            trailingDrawerClearanceDp = 360.dp,
+            extraEndClearanceDp = 112.dp,
+        )
+        assertEquals(360.dp, flatWithLargerDrawer.rightEndPaddingDp)
+
+        // Negative extraEndClearanceDp is clamped to 0.dp and falls back to edgePaddingDp.
+        val flatWithNegativeExtra = computeWorldSideToolbarDockRailBounds(
+            viewportWidthDp = 1280.dp,
+            viewportHeightDp = 800.dp,
+            paneWidthDp = 1280.dp,
+            paneHeightDp = 800.dp,
+            isConstrained = false,
+            postureKind = DevicePostureKind.FLAT,
+            topClearanceDp = 64.dp,
+            bottomClearanceDp = 88.dp,
+            edgePaddingDp = 12.dp,
+            trailingDrawerClearanceDp = 0.dp,
+            extraEndClearanceDp = (-20).dp,
+        )
+        assertEquals(12.dp, flatWithNegativeExtra.rightEndPaddingDp)
+
+        // In BOOK posture, trailingDrawerClearanceDp is still ignored while extraEndClearanceDp shifts the rail inside the trailing pane.
+        val bookWithExtra = computeWorldSideToolbarDockRailBounds(
+            viewportWidthDp = 840.dp,
+            viewportHeightDp = 768.dp,
+            paneWidthDp = 408.dp,
+            paneHeightDp = 768.dp,
+            isConstrained = true,
+            postureKind = DevicePostureKind.BOOK,
+            topClearanceDp = 64.dp,
+            bottomClearanceDp = 88.dp,
+            edgePaddingDp = 12.dp,
+            trailingDrawerClearanceDp = 360.dp,
+            extraEndClearanceDp = 112.dp,
+        )
+        assertEquals(112.dp, bookWithExtra.rightEndPaddingDp)
+        assertEquals((408f * 0.34f).dp, bookWithExtra.maxRailWidthDp)
+        assertTrue(bookWithExtra.rightEndPaddingDp + bookWithExtra.maxRailWidthDp <= 408.dp)
+
+        // In a narrow BOOK pane, clamp rightEndPaddingDp so the rail never crosses the hinge and keeps >= HUD_MIN_TOUCH_TARGET width.
+        val narrowBookBounds = computeWorldSideToolbarDockRailBounds(
+            viewportWidthDp = 320.dp,
+            viewportHeightDp = 768.dp,
+            paneWidthDp = 140.dp,
+            paneHeightDp = 768.dp,
+            isConstrained = true,
+            postureKind = DevicePostureKind.BOOK,
+            topClearanceDp = 64.dp,
+            bottomClearanceDp = 88.dp,
+            edgePaddingDp = 12.dp,
+            trailingDrawerClearanceDp = 360.dp,
+            extraEndClearanceDp = 120.dp,
+        )
+        assertEquals(140.dp - HUD_MIN_TOUCH_TARGET, narrowBookBounds.rightEndPaddingDp)
+        assertEquals(HUD_MIN_TOUCH_TARGET, narrowBookBounds.maxRailWidthDp)
+        assertTrue(narrowBookBounds.rightEndPaddingDp + narrowBookBounds.maxRailWidthDp <= 140.dp)
+    }
 }
