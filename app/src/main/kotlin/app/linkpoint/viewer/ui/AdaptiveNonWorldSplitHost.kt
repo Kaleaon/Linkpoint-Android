@@ -1243,8 +1243,13 @@ internal fun PersistentRadarMapPane(
             .background(paneBackground)
             .testTag("persistent_radar_map_pane"),
     ) {
-        val wideHeader = maxWidth.value > PERSISTENT_WIDE_HEADER_MIN_WIDTH_DP &&
-            currentEffectiveFontScale() < COMPACT_FONT_SCALE_BREAKPOINT
+        val wideHeader = (
+            maxWidth.value > PERSISTENT_WIDE_HEADER_MIN_WIDTH_DP ||
+                (
+                    maxWidth.value >= PERSISTENT_BOTH_HORIZONTAL_MIN_WIDTH_DP &&
+                        maxHeight.value < PERSISTENT_BOTH_VERTICAL_SCROLL_THRESHOLD_DP
+                    )
+            ) && currentEffectiveFontScale() < COMPACT_FONT_SCALE_BREAKPOINT
         val headerTitleBlock: @Composable (Modifier) -> Unit = { titleModifier ->
             val headerCs = MaterialTheme.colorScheme
             Column(
@@ -1394,6 +1399,7 @@ internal fun PersistentRadarMapPane(
                                 )
                                 MovableTwoPaneContainer(
                                     useTwoPane = stackHorizontally,
+                                    layoutKey = stackHorizontally,
                                     twoPaneModifier = Modifier.fillMaxSize(),
                                     stackedModifier = Modifier
                                         .fillMaxSize()

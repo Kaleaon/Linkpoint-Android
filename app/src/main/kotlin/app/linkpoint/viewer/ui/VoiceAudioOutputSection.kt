@@ -135,13 +135,13 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
 
                     VoiceAudioRouteKind.EARPIECE -> LinkpointIcons.Comms.VoiceCall
 
-                    VoiceAudioRouteKind.BLUETOOTH -> Icons.Filled.BluetoothAudio
+                    VoiceAudioRouteKind.BLUETOOTH -> LinkpointIcons.Media.VolumeOn
 
-                    VoiceAudioRouteKind.HEARING_AID -> Icons.Filled.Hearing
+                    VoiceAudioRouteKind.HEARING_AID -> LinkpointIcons.Media.AudioEqualizer
 
                     VoiceAudioRouteKind.WIRED_HEADSET,
                     VoiceAudioRouteKind.USB_HEADSET,
-                    -> Icons.Filled.Headset
+                    -> LinkpointIcons.Media.VolumeOn
                 }
                 ThemedChip(
                     label = label,
@@ -170,7 +170,7 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
                 horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                 leading = {
                     Icon(
-                        imageVector = Icons.Filled.Hearing,
+                        imageVector = LinkpointIcons.Media.AudioEqualizer,
                         contentDescription = null,
                         tint = if (isVoiceHeadTrackingActive) cs.primary else cs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),

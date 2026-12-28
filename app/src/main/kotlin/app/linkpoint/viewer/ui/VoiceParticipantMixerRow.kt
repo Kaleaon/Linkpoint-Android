@@ -1,0 +1,203 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.voice.VoiceParticipant
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedLinearTrack
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+
+@Composable
+internal fun ParticipantMixerRow(
+    participant: VoiceParticipant,
+    displayName: String,
+    volume: Float,
+    onVolumeChange: (Float) -> Unit,
+    onToggleMute: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    canModerate: Boolean = false,
+    moderationBusy: Boolean = false,
+    onModeratorToggleMute: ((Boolean) -> Unit)? = null,
+) {
+    var muted by remember(participant.agentId, participant.muted) { mutableStateOf(participant.muted) }
+    val cs = MaterialTheme.colorScheme
+    val initials = remember(displayName) {
+        val parts = displayName.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        when {
+            parts.size >= 2 -> "${parts[0].first().uppercaseChar()}${parts[1].first().uppercaseChar()}"
+            parts.size == 1 -> parts[0].take(2).uppercase()
+            else -> "?"
+        }
+    }
+    val levelDesc = stringResource(R.string.social_voice_speaker_audio_level_cd, displayName)
+    val muteDesc = if (muted) {
+        stringResource(R.string.social_voice_speaker_unmute_cd, displayName)
+    } else {
+        stringResource(R.string.social_voice_speaker_mute_cd, displayName)
+    }
+    val volumeLabel = stringResource(R.string.social_voice_speaker_volume_label, displayName)
+
+    val participantState = when {
+        muted -> stringResource(R.string.social_voice_badge_muted)
+        participant.speaking -> stringResource(R.string.social_voice_badge_speaking)
+        else -> stringResource(R.string.social_voice_badge_silent)
+    }
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
+        shape = MaterialTheme.shapes.small,
+        borderColor = if (participant.speaking) cs.primary else cs.outlineVariant,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                val initialsBadgeShape = LocalLinkpointLook.current.badgeShape
+                ThemedInitialsBadge(
+                    text = initials,
+                    baseSize = 36.dp,
+                    containerColor = if (participant.speaking) {
+                        cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+                    } else {
+                        cs.surfaceContainerHigh
+                    },
+                    contentColor = if (participant.speaking) cs.primary else cs.onSurfaceVariant,
+                    shape = initialsBadgeShape,
+                    textStyle = MaterialTheme.typography.labelMedium,
+                    border = LocalLinkpointLook.current.borderStroke(
+                        color = if (participant.speaking) cs.primary else cs.outlineVariant,
+                        width = if (participant.speaking) 2.dp else 1.dp,
+                    ),
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics(
+                            mergeDescendants = true,
+                            properties = AccessibleControlsDefaults.buildStatusSemantics(
+                                label = displayName,
+                                state = participantState,
+                            ),
+                        ),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    ) {
+                        Text(
+                            text = displayName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (participant.speaking) FontWeight.Medium else FontWeight.Normal,
+                            color = when {
+                                participant.speaking -> cs.primary
+                                muted -> cs.onSurfaceVariant
+                                else -> cs.onSurface
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (participant.speaking) {
+                            val speakingLabel = stringResource(R.string.social_voice_badge_speaking)
+                            ThemedStatusBadge(
+                                label = speakingLabel,
+                                icon = LinkpointIcons.Media.AudioEqualizer,
+                                tone = StatusBadgeTone.PRIMARY,
+                                stateDescriptionText = speakingLabel,
+                            )
+                        } else if (muted) {
+                            val mutedLabel = stringResource(R.string.social_voice_badge_muted)
+                            ThemedStatusBadge(
+                                label = mutedLabel,
+                                icon = LinkpointIcons.Media.VolumeMuted,
+                                tone = StatusBadgeTone.ERROR,
+                                stateDescriptionText = mutedLabel,
+                            )
+                        }
+                    }
+                    ThemedLinearTrack(
+                        progress = participant.level.coerceIn(0f, 1f),
+                        fillColor = if (participant.speaking) cs.primary else cs.outlineVariant,
+                        height = 6.dp,
+                        contentDescription = levelDesc,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                ThemedEntityIconButton(
+                    icon = if (muted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
+                    actionLabel = muteDesc,
+                    entityName = displayName,
+                    onClick = {
+                        muted = !muted
+                        onToggleMute(muted)
+                    },
+                    tint = if (muted) cs.error else cs.onSurface,
+                )
+                if (canModerate && onModeratorToggleMute != null) {
+                    val modCd = if (participant.muted) {
+                        stringResource(R.string.social_voice_moderation_unmute_speaker_cd, displayName)
+                    } else {
+                        stringResource(R.string.social_voice_moderation_mute_speaker_cd, displayName)
+                    }
+                    ThemedEntityIconButton(
+                        icon = LinkpointIcons.System.Moderation,
+                        actionLabel = modCd,
+                        entityName = displayName,
+                        onClick = { onModeratorToggleMute(!participant.muted) },
+                        enabled = !moderationBusy,
+                        modifier = Modifier.testTagForPersonId("voice_moderate_speaker", participant.agentId),
+                        tint = if (participant.muted) cs.error else cs.onSurfaceVariant,
+                        iconSize = 18.dp,
+                    )
+                }
+            }
+            ThemedLabeledSlider(
+                label = volumeLabel,
+                value = volume.coerceIn(0f, 1f),
+                onValueChange = onVolumeChange,
+                valueRange = 0f..1f,
+                unit = SliderValueUnit.PERCENT,
+                showHeader = false,
+            )
+        }
+    }
+}

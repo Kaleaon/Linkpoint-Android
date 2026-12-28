@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -30,6 +31,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isFinite
 import androidx.compose.ui.unit.isSpecified
@@ -458,8 +461,12 @@ internal fun resolveShellTabBadgeClearance(
 /**
  * Renders a primary navigation tab icon with an optional top-end [ShellTabBadge] overlay.
  *
- * When [badgeCount] is positive, top and end clearance is reserved inside the container so the
- * badge remains inside clipped [ShellTabSurface] boundaries across default and enlarged font scales.
+ * When [badgeCount] is positive, top clearance and symmetric horizontal clearance are reserved
+ * inside the container so the icon glyph stays horizontally centered while the top-end badge
+ * remains inside clipped [ShellTabSurface] boundaries across LTR, RTL, and enlarged font scales.
+ * If the parent's bounded width is narrower than `iconSize + 2 * clearance.end` (for example,
+ * compact phone bottom tabs displaying `99+` at enlarged font scales), full trailing badge
+ * clearance and icon width are preserved while start clearance shrinks gracefully to fit.
  */
 @Composable
 internal fun ShellBadgedTabIcon(
@@ -472,41 +479,77 @@ internal fun ShellBadgedTabIcon(
     activeTabContainerColor: Color = Color.Unspecified,
 ) {
     val showBadge = badgeCount > 0
-    val clearance = if (showBadge) {
-        resolveShellTabBadgeClearance(
-            fontScale = currentEffectiveFontScale(),
-            iconSize = iconSize,
-            badgeCount = badgeCount,
-        )
-    } else {
-        null
+    if (!showBadge) {
+        Box(
+            modifier = modifier,
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = destination.icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier
+                    .size(iconSize)
+                    .testTag("nav_tab_icon_glyph_${destination.testTagKey}"),
+            )
+        }
+        return
     }
-    Box(
+    val clearance = resolveShellTabBadgeClearance(
+        fontScale = currentEffectiveFontScale(),
+        iconSize = iconSize,
+        badgeCount = badgeCount,
+    )
+    Layout(
         modifier = modifier,
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = destination.icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier
-                .then(
-                    if (clearance != null) {
-                        Modifier.padding(top = clearance.top, end = clearance.end)
-                    } else {
-                        Modifier
-                    },
-                )
-                .size(iconSize)
-                .testTag("nav_tab_icon_glyph_${destination.testTagKey}"),
-        )
-        if (showBadge) {
+        content = {
+            Icon(
+                imageVector = destination.icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier
+                    .size(iconSize)
+                    .testTag("nav_tab_icon_glyph_${destination.testTagKey}"),
+            )
             ShellTabBadge(
                 count = badgeCount,
                 destination = destination,
                 active = active,
                 activeTabContainerColor = activeTabContainerColor,
-                modifier = Modifier.align(Alignment.TopEnd),
+            )
+        },
+    ) { measurables, constraints ->
+        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val iconPlaceable = measurables[0].measure(childConstraints)
+        val badgePlaceable = measurables.getOrNull(1)?.measure(childConstraints)
+        val topClearancePx = clearance.top.roundToPx()
+        val badgeWidth = badgePlaceable?.width ?: 0
+        val badgeHeight = badgePlaceable?.height ?: 0
+        val endClearancePx = if (iconSize <= SHELL_TAB_BADGE_COMPACT_ICON_THRESHOLD) {
+            maxOf(clearance.end.roundToPx(), badgeWidth)
+        } else {
+            clearance.end.roundToPx()
+        }
+        val maxStartClearancePx = if (constraints.hasBoundedWidth) {
+            (constraints.maxWidth - iconPlaceable.width - endClearancePx).coerceAtLeast(0)
+        } else {
+            endClearancePx
+        }
+        val startClearancePx = endClearancePx.coerceAtMost(maxStartClearancePx)
+        val iconPaddedWidth = startClearancePx + iconPlaceable.width + endClearancePx
+        val iconPaddedHeight = topClearancePx + iconPlaceable.height
+        val width = constraints.constrainWidth(maxOf(iconPaddedWidth, badgeWidth))
+        val height = constraints.constrainHeight(maxOf(iconPaddedHeight, badgeHeight))
+        layout(width, height) {
+            val paddedStart = (width - iconPaddedWidth) / 2
+            val paddedTop = (height - iconPaddedHeight) / 2
+            iconPlaceable.placeRelative(
+                x = paddedStart + startClearancePx,
+                y = paddedTop + topClearancePx,
+            )
+            badgePlaceable?.placeRelative(
+                x = width - badgeWidth,
+                y = 0,
             )
         }
     }

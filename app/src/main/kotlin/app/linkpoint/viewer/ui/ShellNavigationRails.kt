@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
@@ -19,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -62,7 +59,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -74,7 +70,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isFinite
 import androidx.compose.ui.unit.isSpecified
@@ -855,45 +850,7 @@ internal fun ShellVerticalRailItemContent(
     } else {
         Arrangement.Center
     },
-    useRowWhenCompressed: Boolean = false,
-    badgedIconStartOffset: Dp = 17.dp,
 ) {
-    if (isCompressed && useRowWhenCompressed) {
-        Row(
-            modifier = modifier,
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            leadingChrome?.invoke()
-            ShellBadgedTabIcon(
-                destination = destination,
-                badgeCount = badgeCount,
-                tint = iconTint,
-                modifier = iconModifier,
-                iconSize = iconSize,
-                active = active,
-                activeTabContainerColor = activeTabContainerColor,
-            )
-            Spacer(
-                Modifier.width(
-                    LocalLinkpointDensity.current.microSpacing,
-                ),
-            )
-            Text(
-                text = labelText,
-                style = labelStyle,
-                fontWeight = labelFontWeight,
-                color = labelColor,
-                textAlign = TextAlign.Start,
-                softWrap = labelSoftWrap,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = labelModifier.weight(1f),
-            )
-            trailingChrome?.invoke()
-        }
-        return
-    }
     ShellVerticalRailItemColumn(
         isCompressed = isCompressed,
         modifier = modifier,
@@ -907,19 +864,7 @@ internal fun ShellVerticalRailItemContent(
                 destination = destination,
                 badgeCount = badgeCount,
                 tint = iconTint,
-                // Badge sits at the icon's top-end; shift badged icons start-ward when configured
-                // so the badge clears the centered label below at enlarged font scales.
-                modifier = if (badgeCount > 0 && badgedIconStartOffset != 0.dp) {
-                    iconModifier.offset(
-                        x = if (LocalLayoutDirection.current == LayoutDirection.Rtl) {
-                            badgedIconStartOffset
-                        } else {
-                            -badgedIconStartOffset
-                        },
-                    )
-                } else {
-                    iconModifier
-                },
+                modifier = iconModifier,
                 iconSize = iconSize,
                 active = active,
                 activeTabContainerColor = activeTabContainerColor,
