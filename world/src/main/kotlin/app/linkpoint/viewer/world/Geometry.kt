@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshTangentFrames
+import app.linkpoint.core.scene.PrimGeometryNormalizer
 import app.linkpoint.core.scene.composeTrsMatrix
 import app.linkpoint.viewer.world.shared.FilamentVertexLayout
 import app.linkpoint.viewer.world.shared.PackedFilamentMeshFace
@@ -449,52 +450,14 @@ object Geometry {
     }
 
     /** Bitmask of negative object scale axes: bit 0 = X, bit 1 = Y, bit 2 = Z. */
-    fun mirrorMask(sx: Float, sy: Float, sz: Float): Int = (if (sx < 0f) 1 else 0) or (if (sy < 0f) 2 else 0) or (if (sz < 0f) 4 else 0)
+    fun mirrorMask(sx: Float, sy: Float, sz: Float): Int = PrimGeometryNormalizer.mirrorMask(sx, sy, sz)
 
     /**
      * Mirror geometry vertices and normals across negative-scaled axes in unit space and flip
      * triangle winding when an odd number of axes are mirrored, keeping positive scale determinants
      * so backface culling never turns meshes inside-out.
      */
-    fun mirrorFace(f: MeshFace, mask: Int): MeshFace {
-        if (mask == 0) return f
-        val mx = (mask and 1) != 0
-        val my = (mask and 2) != 0
-        val mz = (mask and 4) != 0
-        val p = f.positions.copyOf()
-        val n = f.normals.copyOf()
-        var i = 0
-        while (i + 2 < p.size) {
-            if (mx) {
-                p[i] = -p[i]
-                n[i] = -n[i]
-            }
-            if (my) {
-                p[i + 1] = -p[i + 1]
-                n[i + 1] = -n[i + 1]
-            }
-            if (mz) {
-                p[i + 2] = -p[i + 2]
-                n[i + 2] = -n[i + 2]
-            }
-            i += 3
-        }
-        val flipWinding = (mask.countOneBits() and 1) == 1
-        val idx = if (flipWinding) {
-            f.indices.copyOf().also { out ->
-                var t = 0
-                while (t + 2 < out.size) {
-                    val tmp = out[t + 1]
-                    out[t + 1] = out[t + 2]
-                    out[t + 2] = tmp
-                    t += 3
-                }
-            }
-        } else {
-            f.indices
-        }
-        return MeshFace(f.faceIndex, p, n, f.uvs, idx, f.skinJoints, f.skinWeights)
-    }
+    fun mirrorFace(f: MeshFace, mask: Int): MeshFace = PrimGeometryNormalizer.mirrorFace(f, mask)
 
     /** Fallback pooled direct scratch slabs when callers do not supply a shared pool. */
     private val defaultScratchPool = NativeBufferPool(
