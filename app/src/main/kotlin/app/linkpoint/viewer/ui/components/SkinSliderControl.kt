@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
@@ -111,6 +112,7 @@ fun SkinSlider(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val highContrast = LocalHighContrastEnabled.current || resolved.highContrast
     val stateTokens = rememberThemedControlStateTokens()
     val isHovered by interactionSource.collectIsHoveredAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -138,6 +140,7 @@ fun SkinSlider(
             thumb = {
                 Box(
                     modifier = Modifier
+                        .testTag("skin_slider_thumb_overlay")
                         .themedEnabledState(enabled, stateTokens.disabledAlpha)
                         .themedInteractiveStateOverlay(
                             tokens = stateTokens,
@@ -147,6 +150,7 @@ fun SkinSlider(
                             pressed = isPressed,
                             dragged = isDragged,
                             borderWidth = resolved.controlBorderWidth,
+                            drawBorder = resolved.shouldDrawInteractiveBorder(),
                         ),
                 ) {
                     when (profile.sliderThumbStyle) {
@@ -366,6 +370,11 @@ fun SkinSlider(
                         }
 
                         SliderThumbStyle.SKEUOMORPH_KNOB -> {
+                            val knobBorderWidth = if (highContrast) {
+                                resolved.controlBorderWidth.coerceAtLeast(2.dp)
+                            } else {
+                                resolved.controlBorderWidth.coerceAtLeast(1.25.dp)
+                            }
                             val knobHighlight = resolveSkeuomorphHighlightColor(
                                 isLight = lp.isLight,
                                 surfaceContainerLowest = cs.surfaceContainerLowest,
@@ -375,20 +384,32 @@ fun SkinSlider(
                                 modifier = Modifier
                                     .size(20.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
-                                    .shadow(
-                                        elevation = if (enabled) 3.dp else 0.5.dp,
-                                        shape = resolved.controlThumbShape,
-                                        ambientColor = cs.scrim,
-                                        spotColor = cs.scrim,
-                                        clip = false,
+                                    .then(
+                                        if (highContrast) {
+                                            Modifier
+                                        } else {
+                                            Modifier.shadow(
+                                                elevation = if (enabled) 3.dp else 0.5.dp,
+                                                shape = resolved.controlThumbShape,
+                                                ambientColor = cs.scrim,
+                                                spotColor = cs.scrim,
+                                                clip = false,
+                                            )
+                                        },
                                     )
                                     .clip(resolved.controlThumbShape)
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(knobHighlight, cs.surfaceContainerHigh),
-                                        ),
+                                    .then(
+                                        if (highContrast) {
+                                            Modifier.background(cs.surfaceContainerHigh)
+                                        } else {
+                                            Modifier.background(
+                                                Brush.verticalGradient(
+                                                    listOf(knobHighlight, cs.surfaceContainerHigh),
+                                                ),
+                                            )
+                                        },
                                     )
-                                    .border(1.25.dp, resolved.controlTrackOn, resolved.controlThumbShape)
+                                    .border(knobBorderWidth, resolved.controlTrackOn, resolved.controlThumbShape)
                                     .testTag("skin_slider_thumb_skeuomorph"),
                             )
                         }
@@ -441,7 +462,8 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                     .clip(resolved.controlThumbShape)
                                     .background(resolved.controlTrackOn)
-                                    .border(1.5.dp, resolved.controlThumbOn, resolved.controlThumbShape),
+                                    .border(resolved.controlBorderWidth.coerceAtLeast(1.5.dp), resolved.controlThumbOn, resolved.controlThumbShape)
+                                    .testTag("skin_slider_thumb_polished"),
                             )
                         }
                     }
@@ -650,11 +672,20 @@ fun SkinSlider(
                         SliderTrackStyle.TACTILE_GROOVE -> {
                             val h = 9.dp.toPx()
                             val r = CornerRadius(h / 2f, h / 2f)
+                            val grooveStrokePx = (
+                                if (highContrast) {
+                                    resolved.controlBorderWidth.coerceAtLeast(2.dp)
+                                } else {
+                                    resolved.controlBorderWidth
+                                }
+                                ).toPx()
                             val grooveLighting = resolveSkeuomorphRecessedLighting(
                                 isLight = lp.isLight,
                                 scrim = cs.scrim,
                                 surfaceContainerLowest = cs.surfaceContainerLowest,
                                 specularHighlight = lp.specularHighlight,
+                                highContrast = highContrast,
+                                enabled = enabled,
                             )
                             val activeWidth = resolveSliderActiveFillWidth(size.width, frac)
                             val activeStartX = resolveSliderActiveFillStartX(size.width, activeWidth, isRtl)
@@ -671,7 +702,7 @@ fun SkinSlider(
                                 cornerRadius = r,
                             )
                             // Top-lit recessed groove: dark top inner shadow + subtle bottom catchlight
-                            if (size.width > h) {
+                            if (!highContrast && size.width > h) {
                                 val startX = h / 2f
                                 val endX = size.width - h / 2f
                                 drawLine(
@@ -689,10 +720,10 @@ fun SkinSlider(
                             }
                             drawRoundRect(
                                 color = lp.trackOutline,
-                                topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
-                                size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
+                                topLeft = Offset(grooveStrokePx / 2f, centerY - h / 2f + grooveStrokePx / 2f),
+                                size = Size((size.width - grooveStrokePx).coerceAtLeast(1f), (h - grooveStrokePx).coerceAtLeast(1f)),
                                 cornerRadius = r,
-                                style = Stroke(width = strokePx),
+                                style = Stroke(width = grooveStrokePx),
                             )
                         }
 

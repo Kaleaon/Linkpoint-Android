@@ -369,6 +369,8 @@ fun resolveDesktopDockActiveIds(
         destination == NavDestination.RADAR
     }
     if (radarActive) add(DesktopDockButtonId.RADAR)
+    val voiceActive = desktopModeEnabled && desktopFloaters.any { it.id == "voice" && it.isVisibleInViewMenu }
+    if (voiceActive) add(DesktopDockButtonId.VOICE)
 }
 
 fun resolveDesktopDockAction(buttonId: DesktopDockButtonId): DesktopMenuAction = when (buttonId) {
@@ -829,6 +831,19 @@ fun resolveMenuFocusHandoff(
             DesktopMenuFocusHandoff.NONE
         }
 
+    DesktopMenuAction.OpenVoice ->
+        if (!isDesktopFloatersMode) {
+            DesktopMenuFocusHandoff.NONE
+        } else if (floaters.any { it.id == "voice" && it.isVisibleInViewMenu }) {
+            if (floaters.any { it.id != "voice" && it.isVisibleInViewMenu }) {
+                DesktopMenuFocusHandoff.FOCUS_TOP_FLOATER
+            } else {
+                DesktopMenuFocusHandoff.RELEASE_TO_VIEWPORT
+            }
+        } else {
+            DesktopMenuFocusHandoff.NONE
+        }
+
     DesktopMenuAction.OpenPreferences,
     DesktopMenuAction.OpenMyProfile,
     DesktopMenuAction.OpenPlaces,
@@ -850,7 +865,6 @@ fun resolveMenuFocusHandoff(
     DesktopMenuAction.OpenAo,
     DesktopMenuAction.OpenGestures,
     DesktopMenuAction.OpenEnvironment,
-    DesktopMenuAction.OpenVoice,
     DesktopMenuAction.OpenScriptDebug,
     DesktopMenuAction.ShowKeyboardShortcuts,
     DesktopMenuAction.OpenAvatarHealth,

@@ -16,6 +16,8 @@ val ViewerHost.shoppingWishlistController: ShoppingWishlistController
             ShoppingWishlistController(
                 store = ShoppingWishlistStore(app),
                 hopItineraryController = hopItineraryController,
+                scope = scope,
+                ioDispatcher = persistenceIoDispatcher,
             )
         }
     }

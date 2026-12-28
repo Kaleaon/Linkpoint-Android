@@ -3225,4 +3225,195 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
             1.0f,
         )
     }
+
+    @Test
+    fun compactHeightBook720dp_liquidGlassShell_collapsesSecondaryActionsAndPreservesTitleSpace() {
+        val viewportWidthInt = 720
+        val viewportHeightInt = 420
+        RuntimeEnvironment.setQualifiers("w${viewportWidthInt}dp-h${viewportHeightInt}dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val hingeHalfWidthDp = 8f
+        val hingeLeftDp = viewportWidthInt / 2f - hingeHalfWidthDp
+        val hingeRightDp = viewportWidthInt / 2f + hingeHalfWidthDp
+        app.host.setPocketModeEnabled(true)
+
+        try {
+            composeRule.setContent {
+                val density = LocalDensity.current
+                val bookPosture = WindowPostureState(
+                    kind = DevicePostureKind.BOOK,
+                    isSeparating = true,
+                    occlusionType = FoldingFeature.OcclusionType.FULL,
+                    foldState = FoldingFeature.State.HALF_OPENED,
+                    hingeBoundsPx = HingeBoundsPx(
+                        left = with(density) { hingeLeftDp.dp.roundToPx() },
+                        top = 0,
+                        right = with(density) { hingeRightDp.dp.roundToPx() },
+                        bottom = with(density) { viewportHeightInt.dp.roundToPx() },
+                    ),
+                )
+                CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                        val look = LocalLinkpointLook.current
+                        LiquidGlassShell(
+                            state = ShellChromeState(
+                                title = "Ahern Welcome Hub",
+                                subtitle = "128, 128, 25",
+                                balance = "L$ 4,250",
+                                isWide = false,
+                                isCompactHeight = true,
+                                viewportWidthDp = viewportWidthInt.dp,
+                                splitMode = SplitCockpitMode.BOOK,
+                                isSplitCockpitOpen = true,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.CHAT,
+                                onSelectDestination = {},
+                                layout = LayoutPacks.LIQUID_GLASS,
+                                look = look,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val railBounds = composeRule.onNodeWithTag("shell_liquid_glass_rail")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            composeRule.onNodeWithTag("shell_liquid_glass_dock").assertDoesNotExist()
+
+            val topBarBounds = composeRule.onNodeWithTag("shell_liquid_glass_topbar")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Compact-height book LiquidGlass canopy ($topBarBounds) must stay strictly between rail " +
+                    "(${railBounds.right}) and hinge ($hingeLeftDp)",
+                topBarBounds.left.value >= railBounds.right.value - 1f &&
+                    topBarBounds.right.value <= hingeLeftDp + 1.5f,
+            )
+
+            // Secondary status pill must collapse to compact icon-only width under useBookCompactRail.
+            val pocketPillBounds = composeRule.onNodeWithTag("topbar_pocket_mode_pill")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "PocketModeHeaderPill ($pocketPillBounds) must collapse to compact mode (width <= 60dp)",
+                pocketPillBounds.width.value <= 60f,
+            )
+
+            val titleBounds = composeRule.onNodeWithTag("shell_header_title_slot")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "shell_header_title_slot ($titleBounds) must retain readable uncrushed width (>= 36dp)",
+                titleBounds.width.value >= 36f,
+            )
+        } finally {
+            app.host.setPocketModeEnabled(false)
+        }
+    }
+
+    @Test
+    fun wideBook960dp_liquidGlassShell_clampsCanopyWithoutFrame1FallbackOverClamp() {
+        val viewportWidthInt = 960
+        val viewportHeightInt = 700
+        RuntimeEnvironment.setQualifiers("w${viewportWidthInt}dp-h${viewportHeightInt}dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val hingeLeftDp = viewportWidthInt / 2f
+        val hingeRightDp = viewportWidthInt / 2f
+        val packGeometry = LpLayoutModel.geometryFor(LayoutPacks.LIQUID_GLASS.key)
+        val panelGapDp = packGeometry.panelGapDp.toFloat()
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent {
+                val density = LocalDensity.current
+                val bookPosture = WindowPostureState(
+                    kind = DevicePostureKind.BOOK,
+                    isSeparating = true,
+                    occlusionType = FoldingFeature.OcclusionType.FULL,
+                    foldState = FoldingFeature.State.HALF_OPENED,
+                    hingeBoundsPx = HingeBoundsPx(
+                        left = with(density) { hingeLeftDp.dp.roundToPx() },
+                        top = 0,
+                        right = with(density) { hingeRightDp.dp.roundToPx() },
+                        bottom = with(density) { viewportHeightInt.dp.roundToPx() },
+                    ),
+                )
+                CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                        val look = LocalLinkpointLook.current
+                        LiquidGlassShell(
+                            state = ShellChromeState(
+                                title = "World",
+                                subtitle = "Ahern",
+                                balance = "L$ 4,250",
+                                isWide = true,
+                                isCompactHeight = false,
+                                viewportWidthDp = viewportWidthInt.dp,
+                                splitMode = SplitCockpitMode.BOOK,
+                                isSplitCockpitOpen = true,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.WORLD,
+                                onSelectDestination = {},
+                                layout = LayoutPacks.LIQUID_GLASS,
+                                look = look,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+
+            composeRule.mainClock.advanceTimeByFrame()
+            val frame1Bounds = composeRule.onNodeWithTag("shell_liquid_glass_topbar")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Wide book LiquidGlass frame-1 canopy ($frame1Bounds) must stay left of hinge ($hingeLeftDp)",
+                frame1Bounds.right.value <= hingeLeftDp + 1.5f,
+            )
+
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+
+            val railBounds = composeRule.onNodeWithTag("shell_liquid_glass_rail")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val settledBounds = composeRule.onNodeWithTag("shell_liquid_glass_topbar")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val expectedMaxCanopyWidthDp = minOf(
+                400f,
+                hingeLeftDp - railBounds.right.value - panelGapDp * 2f,
+            )
+            assertTrue(
+                "Settled wide book LiquidGlass canopy ($settledBounds) must clear start rail (${railBounds.right}) " +
+                    "and hinge ($hingeLeftDp)",
+                settledBounds.left.value >= railBounds.right.value - 1f &&
+                    settledBounds.right.value <= hingeLeftDp + 1.5f,
+            )
+            assertEquals(
+                "Settled wide book LiquidGlass canopy width must match resolved book canopy max width",
+                expectedMaxCanopyWidthDp,
+                settledBounds.width.value,
+                2.0f,
+            )
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
 }

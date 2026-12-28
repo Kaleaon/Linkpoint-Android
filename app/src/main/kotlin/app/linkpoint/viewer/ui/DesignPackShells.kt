@@ -22,14 +22,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,7 +48,6 @@ import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Canvas as ComposeCanvas
@@ -463,9 +460,16 @@ internal fun LiquidGlassShell(
 
         // Floating top canopy capsule (omitted when merged into the start rail on wide compact-height viewports)
         if (compactPolicy.mergeHeaderIntoRail) {
+            val mergedBannerMaxWidthDp = if (bookLeadingPaneWidthDp != null && useStartRail) {
+                (bookLeadingPaneWidthDp - startOverlayInsetDp).coerceAtLeast(0.dp)
+            } else {
+                bookLeadingPaneWidthDp
+            }
             ShellTopBarFrame(
                 host = state.host,
                 applyStatusBarsPadding = false,
+                clampToBookLeadingPane = false,
+                availableWidthDpOverride = mergedBannerMaxWidthDp,
                 modifier = Modifier.bookLeadingPaneOverlayHost(
                     boxScope = this,
                     bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
@@ -485,9 +489,16 @@ internal fun LiquidGlassShell(
             } else {
                 null
             }
+            val resolvedBookCanopyMaxWidthDp = when {
+                bookRailCanopyMaxWidth != null && state.isWide -> minOf(400.dp, bookRailCanopyMaxWidth)
+                bookRailCanopyMaxWidth != null -> bookRailCanopyMaxWidth
+                else -> bookLeadingPaneWidthDp
+            }
             ShellTopBarFrame(
                 host = state.host,
                 applyStatusBarsPadding = false,
+                clampToBookLeadingPane = false,
+                availableWidthDpOverride = resolvedBookCanopyMaxWidthDp,
                 modifier = Modifier.bookLeadingPaneOverlayHost(
                     boxScope = this,
                     bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
@@ -559,7 +570,7 @@ internal fun LiquidGlassShell(
                                 trailingActions = {
                                     HeaderActionIcons(
                                         state = state,
-                                        forceCollapseSecondary = state.isWide || bookDockWidthDp != null,
+                                        forceCollapseSecondary = state.isWide || bookDockWidthDp != null || useBookCompactRail,
                                     )
                                 },
                                 modifier = Modifier.padding(

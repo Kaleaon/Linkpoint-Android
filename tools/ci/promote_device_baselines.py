@@ -468,10 +468,15 @@ def validate_opensim_live_latency_candidate(
 ) -> ValidatedArtifact:
     try:
         data = load_json_strict(str(candidate_path))
+        expected_instrumentation_sha256 = report_junit.compute_live_instrumentation_digest(
+            repo_root
+        )
         validated = report_junit.validate_latency_baseline_document(
             data,
             source=str(candidate_path),
             require_run_provenance=True,
+            expected_instrumentation_sha256=expected_instrumentation_sha256,
+            allow_pending_calibration=False,
         )
         workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS["opensim_live_latency"]
         if workflow_path.is_file():
@@ -488,6 +493,7 @@ def validate_opensim_live_latency_candidate(
     commit = validated["commit"]
     metrics = validated["metrics"]
     telemetry = validated.get("telemetry") if isinstance(validated.get("telemetry"), dict) else {}
+    digest = str(commit["instrumentationSha256"])
     return ValidatedArtifact(
         artifact_key="opensim_live_latency",
         source_path=candidate_path,
@@ -496,7 +502,10 @@ def validate_opensim_live_latency_candidate(
         workflow=str(commit["workflow"]),
         run_id=str(commit["runId"]),
         commit_sha=str(commit["sha"]),
-        detail=f"{len(metrics)} latency metric(s), {len(telemetry)} telemetry entry(s)",
+        detail=(
+            f"{len(metrics)} latency metric(s), {len(telemetry)} telemetry entry(s), "
+            f"instrumentationSha256={digest[:12]}..."
+        ),
     )
 
 

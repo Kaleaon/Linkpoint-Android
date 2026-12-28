@@ -7076,7 +7076,14 @@ class LocalGridServerTest {
                 override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
                     val leaf = chain!!.first()
                     val digest = MessageDigest.getInstance("SHA-256").digest(leaf.encoded)
-                    seenFingerprint.set(digest.joinToString(":") { "%02X".format(it.toInt() and 0xFF) })
+                    seenFingerprint.set(
+                        digest.toHexString(
+                            HexFormat {
+                                upperCase = true
+                                bytes.byteSeparator = ":"
+                            },
+                        ),
+                    )
                 }
                 override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
             }

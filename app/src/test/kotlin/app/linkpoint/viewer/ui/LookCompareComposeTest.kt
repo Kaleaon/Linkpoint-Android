@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.ContentScale
@@ -48,6 +49,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLook
@@ -1344,5 +1346,459 @@ class LookCompareComposeTest {
             if (!afterBmp.isRecycled) afterBmp.recycle()
             if (!beforeBmp.isRecycled) beforeBmp.recycle()
         }
+    }
+
+    @Test
+    fun resolveSplitWipeHandleCenterYPxRelocatesAboveTabletopHingeAndFallsBackToLargerPane() {
+        val tabletopCenteredHinge = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 388, right = 800, bottom = 412),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+        )
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 388, top = 0, right = 412, bottom = 800),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+        )
+
+        // FLAT and BOOK postures keep the orb vertically centered.
+        assertEquals(
+            400f,
+            resolveSplitWipeHandleCenterYPx(
+                containerHeightPx = 800f,
+                posture = WindowPostureState.FLAT,
+                density = 1f,
+            ),
+            0.01f,
+        )
+        assertEquals(
+            400f,
+            resolveSplitWipeHandleCenterYPx(
+                containerHeightPx = 800f,
+                posture = bookPosture,
+                density = 1f,
+            ),
+            0.01f,
+        )
+
+        // Standard TABLETOP posture centers the 32dp grab orb in the upper pane (0..388 -> 194).
+        assertEquals(
+            194f,
+            resolveSplitWipeHandleCenterYPx(
+                containerHeightPx = 800f,
+                posture = tabletopCenteredHinge,
+                density = 1f,
+            ),
+            0.01f,
+        )
+
+        // When the upper pane is shorter than 32dp orb + vertical padding (48dp), place the orb in the larger lower pane.
+        val shortUpperPaneTabletop = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 36, right = 800, bottom = 60),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+        )
+        assertEquals(
+            230f,
+            resolveSplitWipeHandleCenterYPx(
+                containerHeightPx = 400f,
+                posture = shortUpperPaneTabletop,
+                density = 1f,
+            ),
+            0.01f,
+        )
+
+        // Hinge outside container bounds (container starts below the hinge) keeps orb centered.
+        assertEquals(
+            150f,
+            resolveSplitWipeHandleCenterYPx(
+                containerHeightPx = 300f,
+                posture = tabletopCenteredHinge,
+                density = 1f,
+                containerOriginYPx = 500f,
+            ),
+            0.01f,
+        )
+
+        // Non-positive container height safely returns 0f.
+        assertEquals(
+            0f,
+            resolveSplitWipeHandleCenterYPx(
+                containerHeightPx = 0f,
+                posture = tabletopCenteredHinge,
+                density = 1f,
+            ),
+            0.01f,
+        )
+    }
+
+    @Test
+    fun resolveHingeSafeSplitRatioClearsBookHingeSkipsDirectionallyAndIgnoresExternalHinges() {
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 388, top = 0, right = 412, bottom = 800),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+        )
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 388, right = 800, bottom = 412),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+        )
+
+        // FLAT and TABLETOP postures leave splitRatio unchanged.
+        assertEquals(
+            0.5f,
+            resolveHingeSafeSplitRatio(
+                splitRatio = 0.5f,
+                containerWidthPx = 800f,
+                posture = WindowPostureState.FLAT,
+                density = 1f,
+            ),
+            1e-5f,
+        )
+        assertEquals(
+            0.5f,
+            resolveHingeSafeSplitRatio(
+                splitRatio = 0.5f,
+                containerWidthPx = 800f,
+                posture = tabletopPosture,
+                density = 1f,
+            ),
+            1e-5f,
+        )
+
+        // Default 0.5f overlapping [388, 412] with 48px strip (half=24) nudges to 364/800 = 0.455f.
+        val nudgedFromCenter = resolveHingeSafeSplitRatio(
+            splitRatio = 0.5f,
+            containerWidthPx = 800f,
+            posture = bookPosture,
+            density = 1f,
+            handleStripWidthPx = 48f,
+        )
+        assertEquals(364f / 800f, nudgedFromCenter, 1e-5f)
+        // Idempotent when already clear.
+        assertEquals(
+            nudgedFromCenter,
+            resolveHingeSafeSplitRatio(
+                splitRatio = nudgedFromCenter,
+                containerWidthPx = 800f,
+                posture = bookPosture,
+                density = 1f,
+                handleStripWidthPx = 48f,
+            ),
+            1e-5f,
+        )
+
+        // Slightly right of center (0.52 -> 416px) nudges to the closer right safe edge (436/800 = 0.545f).
+        assertEquals(
+            436f / 800f,
+            resolveHingeSafeSplitRatio(
+                splitRatio = 0.52f,
+                containerWidthPx = 800f,
+                posture = bookPosture,
+                density = 1f,
+                handleStripWidthPx = 48f,
+            ),
+            1e-5f,
+        )
+
+        // Directional keyboard stepping skips across the hinge to the requested side.
+        assertEquals(
+            436f / 800f,
+            resolveHingeSafeSplitRatio(
+                splitRatio = 0.48f,
+                containerWidthPx = 800f,
+                posture = bookPosture,
+                density = 1f,
+                handleStripWidthPx = 48f,
+                preferredDirection = 1,
+            ),
+            1e-5f,
+        )
+        assertEquals(
+            364f / 800f,
+            resolveHingeSafeSplitRatio(
+                splitRatio = 0.52f,
+                containerWidthPx = 800f,
+                posture = bookPosture,
+                density = 1f,
+                handleStripWidthPx = 48f,
+                preferredDirection = -1,
+            ),
+            1e-5f,
+        )
+
+        // Seamless zero-width crease still clears resolveMinHingeGapDp (12dp) + half strip (24dp) = 30px from midpoint.
+        val seamlessCreaseBook = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 400, top = 0, right = 400, bottom = 800),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.NONE,
+            foldState = FoldingFeature.State.HALF_OPENED,
+        )
+        val seamlessNudged = resolveHingeSafeSplitRatio(
+            splitRatio = 0.5f,
+            containerWidthPx = 800f,
+            posture = seamlessCreaseBook,
+            density = 1f,
+            handleStripWidthPx = 48f,
+        )
+        assertTrue(
+            "Expected seamless crease split center (${seamlessNudged * 800f}) to clear 400 - 6 - 24 = 370px",
+            seamlessNudged * 800f <= 370f + 0.01f,
+        )
+
+        // Hinge outside the overlay container (e.g. docked cockpit confines viewport to right half) keeps 0.5f.
+        assertEquals(
+            0.5f,
+            resolveHingeSafeSplitRatio(
+                splitRatio = 0.5f,
+                containerWidthPx = 380f,
+                posture = bookPosture,
+                density = 1f,
+                containerOriginXPx = 420f,
+                handleStripWidthPx = 48f,
+            ),
+            1e-5f,
+        )
+    }
+
+    @Test
+    fun computeSplitWipeHandleExclusionRectSupportsRelocatedCenterYAndClampsBounds() {
+        val relocated = computeSplitWipeHandleExclusionRect(
+            stripSize = IntSize(width = 96, height = 800),
+            maxVerticalHalfSpanPx = 96f,
+            centerYPx = 180f,
+        )
+        assertEquals(Rect(left = 0f, top = 84f, right = 96f, bottom = 276f), relocated)
+
+        val nearTop = computeSplitWipeHandleExclusionRect(
+            stripSize = IntSize(width = 96, height = 800),
+            maxVerticalHalfSpanPx = 96f,
+            centerYPx = 20f,
+        )
+        assertEquals(Rect(left = 0f, top = 0f, right = 96f, bottom = 116f), nearTop)
+
+        val nearBottom = computeSplitWipeHandleExclusionRect(
+            stripSize = IntSize(width = 96, height = 800),
+            maxVerticalHalfSpanPx = 96f,
+            centerYPx = 790f,
+        )
+        assertEquals(Rect(left = 0f, top = 694f, right = 96f, bottom = 800f), nearBottom)
+
+        val nonFiniteFallback = computeSplitWipeHandleExclusionRect(
+            stripSize = IntSize(width = 96, height = 800),
+            maxVerticalHalfSpanPx = 96f,
+            centerYPx = Float.NaN,
+        )
+        assertEquals(Rect(left = 0f, top = 304f, right = 96f, bottom = 496f), nonFiniteFallback)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun viewportLookCompareOverlayClearsBookHingeOnOpenDragEndAndKeyboardStep() {
+        val density = composeRule.density.density
+        val overlayWidthDp = 360.dp
+        val overlayHeightDp = 240.dp
+        val hingeLeftPx = (168f * density).toInt()
+        val hingeRightPx = (192f * density).toInt()
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(
+                left = hingeLeftPx,
+                top = 0,
+                right = hingeRightPx,
+                bottom = (240f * density).toInt(),
+            ),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+        )
+        var splitRatio by mutableFloatStateOf(CinematicLook.DEFAULT_SPLIT_WIPE_RATIO)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(width = overlayWidthDp, height = overlayHeightDp)) {
+                        ViewportLookCompareOverlay(
+                            visible = true,
+                            splitRatio = splitRatio,
+                            beforeLabel = "Before",
+                            onSplitRatioChange = { splitRatio = it },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val hingeLeftDp = hingeLeftPx / density
+        val hingeRightDp = hingeRightPx / density
+        val handle = composeRule.onNodeWithTag("viewport_look_compare_handle")
+        val initialBounds = handle.getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected initial BOOK open to nudge splitRatio off 0.5f (got $splitRatio)",
+            abs(splitRatio - 0.5f) > 0.01f,
+        )
+        assertTrue(
+            "Expected 48dp handle strip ($initialBounds) to clear BOOK hinge [$hingeLeftDp, $hingeRightDp]",
+            initialBounds.right.value <= hingeLeftDp + 1.5f || initialBounds.left.value >= hingeRightDp - 1.5f,
+        )
+
+        // Keyboard stepping right across the BOOK hinge skips cleanly to the opposite side.
+        val _ = handle.requestFocus().assertIsFocused()
+        val _ = handle.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        val _ = handle.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+
+        val afterRightBounds = handle.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Key.DirectionRight to skip across BOOK hinge to right side (bounds=$afterRightBounds, hingeRight=$hingeRightDp)",
+            afterRightBounds.left.value >= hingeRightDp - 1.5f,
+        )
+
+        // Keyboard stepping left skips cleanly back to the left side of the hinge.
+        val _ = handle.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+
+        val afterLeftBounds = handle.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Key.DirectionLeft to skip across BOOK hinge to left side (bounds=$afterLeftBounds, hingeLeft=$hingeLeftDp)",
+            afterLeftBounds.right.value <= hingeLeftDp + 1.5f,
+        )
+
+        // Dragging onto the hinge midpoint snaps clear on drag end.
+        val dragDeltaPx = (180f - (afterLeftBounds.left.value + afterLeftBounds.right.value) * 0.5f) * density
+        val _ = handle.performTouchInput {
+            down(center)
+            moveBy(Offset(x = viewConfiguration.touchSlop + 1f, y = 0f))
+            moveBy(Offset(x = dragDeltaPx, y = 0f))
+            up()
+        }
+        composeRule.waitForIdle()
+
+        val afterDragBounds = handle.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected drag ending on BOOK hinge to snap handle clear (bounds=$afterDragBounds, hinge=[$hingeLeftDp, $hingeRightDp])",
+            afterDragBounds.right.value <= hingeLeftDp + 1.5f || afterDragBounds.left.value >= hingeRightDp - 1.5f,
+        )
+    }
+
+    @Test
+    fun viewportLookCompareOverlayRelocatesGrabOrbAndExclusionAboveTabletopHinge() {
+        var hostView: View? = null
+        val density = composeRule.density.density
+        val hingeTopPx = (288f * density).toInt()
+        val hingeBottomPx = (312f * density).toInt()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(
+                left = 0,
+                top = hingeTopPx,
+                right = (360f * density).toInt(),
+                bottom = hingeBottomPx,
+            ),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+        )
+        var splitRatio by mutableFloatStateOf(CinematicLook.DEFAULT_SPLIT_WIPE_RATIO)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(width = 360.dp, height = 600.dp)) {
+                        ViewportLookCompareOverlay(
+                            visible = true,
+                            splitRatio = splitRatio,
+                            beforeLabel = "Before",
+                            onSplitRatioChange = { splitRatio = it },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val hingeTopDp = hingeTopPx / density
+        val orbBounds = composeRule.onNodeWithTag("viewport_look_compare_handle_orb").getUnclippedBoundsInRoot()
+        assertEquals(0.5f, splitRatio, 1e-4f)
+        assertTrue(
+            "Expected 32dp grab orb ($orbBounds) to sit completely above TABLETOP hinge top ($hingeTopDp.dp)",
+            orbBounds.bottom.value <= hingeTopDp + 1.5f,
+        )
+        val expectedOrbCenterYDp = hingeTopDp * 0.5f
+        val actualOrbCenterYDp = (orbBounds.top.value + orbBounds.bottom.value) * 0.5f
+        assertEquals(expectedOrbCenterYDp, actualOrbCenterYDp, 2.5f)
+
+        val view = requireNotNull(hostView)
+        val rects = view.systemGestureExclusionRects
+        assertEquals("Expected one exclusion rect in TABLETOP posture", 1, rects.size)
+        val exclusionCenterYDp = ((rects.single().top + rects.single().bottom) * 0.5f) / density
+        assertEquals(expectedOrbCenterYDp, exclusionCenterYDp, 3.0f)
+    }
+
+    @Test
+    fun viewportLookCompareOverlayStaysUnchangedInFlatPostureAndWhenBookHingeIsOutsideContainer() {
+        val density = composeRule.density.density
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+        var splitRatio by mutableFloatStateOf(CinematicLook.DEFAULT_SPLIT_WIPE_RATIO)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(width = 320.dp, height = 240.dp)) {
+                        ViewportLookCompareOverlay(
+                            visible = true,
+                            splitRatio = splitRatio,
+                            beforeLabel = "Before",
+                            onSplitRatioChange = { splitRatio = it },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // In FLAT posture, ratio stays 0.5f and grab orb stays vertically centered.
+        val overlayBounds = composeRule.onNodeWithTag("viewport_look_compare_overlay").getUnclippedBoundsInRoot()
+        val orbBounds = composeRule.onNodeWithTag("viewport_look_compare_handle_orb").getUnclippedBoundsInRoot()
+        assertEquals(0.5f, splitRatio, 1e-4f)
+        assertEquals(
+            (overlayBounds.top.value + overlayBounds.bottom.value) * 0.5f,
+            (orbBounds.top.value + orbBounds.bottom.value) * 0.5f,
+            2.0f,
+        )
+
+        // When BOOK hinge bounds fall outside the overlay container, splitRatio remains 0.5f.
+        composeRule.runOnUiThread {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = (480f * density).toInt(),
+                    top = 0,
+                    right = (504f * density).toInt(),
+                    bottom = (240f * density).toInt(),
+                ),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(0.5f, splitRatio, 1e-4f)
     }
 }

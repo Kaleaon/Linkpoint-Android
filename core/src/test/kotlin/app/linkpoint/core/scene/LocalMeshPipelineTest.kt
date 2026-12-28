@@ -1,6 +1,7 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.applyLocalMeshOverride
 import app.linkpoint.core.clearLocalMeshOverride
 import app.linkpoint.core.clearLocalMeshes
@@ -25,9 +26,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.io.encoding.Base64
 
 class LocalMeshPipelineTest {
     private fun minimalRiggedCollada(): ByteArray = """
@@ -158,7 +159,7 @@ class LocalMeshPipelineTest {
             )
             for (f in id) buf.putFloat(f)
         }
-        val b64 = Base64.getEncoder().encodeToString(buf.array())
+        val b64 = Base64.encode(buf.array())
         val json = """
             {
               "asset": { "version": "2.0" },

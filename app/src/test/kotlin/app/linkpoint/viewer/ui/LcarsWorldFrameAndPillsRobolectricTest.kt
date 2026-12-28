@@ -743,6 +743,142 @@ class LcarsWorldFrameAndPillsRobolectricTest {
     }
 
     @Test
+    fun lcarsRailBaseHeaderHeight_scalesWithFontScaleAndLargeTypeInFitRailMetrics() {
+        val header10 = resolveLcarsRailBaseHeaderHeight(
+            mergeHeaderIntoRail = true,
+            effectiveFontScale = 1.0f,
+            labelSmallLineHeightSp = 16f,
+        )
+        val header15 = resolveLcarsRailBaseHeaderHeight(
+            mergeHeaderIntoRail = true,
+            effectiveFontScale = 1.5f,
+            labelSmallLineHeightSp = 16f,
+        )
+        val header20 = resolveLcarsRailBaseHeaderHeight(
+            mergeHeaderIntoRail = true,
+            effectiveFontScale = 2.0f,
+            labelSmallLineHeightSp = 16f,
+        )
+        val largeType15 = resolveLcarsRailBaseHeaderHeight(
+            mergeHeaderIntoRail = true,
+            effectiveFontScale = 1.5f,
+            labelSmallLineHeightSp = 22f,
+        )
+        val largeType20 = resolveLcarsRailBaseHeaderHeight(
+            mergeHeaderIntoRail = true,
+            effectiveFontScale = 2.0f,
+            labelSmallLineHeightSp = 22f,
+        )
+        assertEquals(72.dp, header10)
+        assertEquals(80.dp, header15)
+        assertEquals(88.dp, header20)
+        assertEquals(89.dp, largeType15)
+        assertEquals(100.dp, largeType20)
+        assertEquals(
+            0.dp,
+            resolveLcarsRailBaseHeaderHeight(
+                mergeHeaderIntoRail = false,
+                effectiveFontScale = 2.0f,
+                labelSmallLineHeightSp = 22f,
+            ),
+        )
+
+        // At 680dp available height with 12 primary items (min 48dp each = 576dp) and 2dp min gap (24dp),
+        // fixed 72dp would fit at 672dp without scrolling, whereas 80dp..100dp scaled headers exceed 680dp
+        // and must trigger scroll fallback cleanly rather than locking clipped heights.
+        for ((label, scaledHeader, fontScale) in listOf(
+            Triple("1.5x standard", header15, 1.5f),
+            Triple("2.0x standard", header20, 2.0f),
+            Triple("1.5x Large Type", largeType15, 1.5f),
+            Triple("2.0x Large Type", largeType20, 2.0f),
+        )) {
+            val metrics = computeFitRailMetrics(
+                availableHeight = 680.dp,
+                itemCount = NavDestination.ALL_ITEMS.size,
+                subItemCount = 0,
+                baseItemHeight = 58.dp,
+                baseSubItemHeight = 48.dp,
+                baseHeaderHeight = scaledHeader,
+                baseGap = 3.dp,
+                primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                primarySubItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                minHeaderHeight = scaledHeader,
+                secondaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                secondarySubItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                extraFixedHeight = 0.dp,
+                fontScale = fontScale,
+            )
+            assertEquals(
+                "$label merged header must reserve its full scaled height",
+                scaledHeader,
+                metrics.headerHeight,
+            )
+            assertTrue(
+                "$label at 680dp must enable scrolling instead of clipping bottom items",
+                metrics.requiresScroll,
+            )
+            assertTrue(
+                "$label rail items must preserve 48dp touch target floor",
+                metrics.itemHeight >= SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun lcarsMergedWorldRailAtLargeTypeAndHighFontScale_reservesScaledBadgeAndEnablesScrollWithoutClipping() {
+        runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = lcarsLayout,
+                    largeTypeEnabled = true,
+                ) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeState(
+                                isWide = true,
+                                viewportWidthDp = 1024.dp,
+                                selected = NavDestination.WORLD,
+                                onSelect = {},
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val badgeBounds = composeRule.onNodeWithTag("shell_lcars_rail_badge").getUnclippedBoundsInRoot()
+        val triggerBounds = composeRule.onNodeWithTag("shell_rail_header_actions_button").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Merged LCARS 47 badge under 2.0x + Large Type must expand past 20dp (was ${badgeBounds.height})",
+            badgeBounds.height > LCARS_RAIL_MERGED_BADGE_HEIGHT,
+        )
+        assertTrue(
+            "Merged LCARS header trigger must preserve 48dp minimum touch target (was ${triggerBounds.height})",
+            triggerBounds.height >= SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+        )
+        val railScrollNodes = composeRule.onAllNodes(
+            hasScrollAction() and hasAnyAncestor(hasTestTag("shell_lcars_rail")),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes()
+        assertTrue(
+            "World-mode merged LCARS rail at 2.0x + Large Type must expose scroll action instead of clipping bottom items",
+            railScrollNodes.isNotEmpty(),
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w640dp-h360dp-land")
     fun keypadModeAt640x360_keepsSingleLineHeaderAndBottomBar() {
         runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
