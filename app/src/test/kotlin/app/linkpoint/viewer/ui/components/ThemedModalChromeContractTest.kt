@@ -22,6 +22,7 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.ui.resolveDesktopCameraHudShadowElevation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1934,5 +1935,144 @@ class ThemedModalChromeContractTest {
             6.dp,
             resolveDesktopCameraHudShadowElevation(skeuoPack.cameraHud, flatOverlayChrome = skeuoLook.flatOverlayChrome),
         )
+    }
+
+    @Test
+    fun chromeSurfaceDecorationPolicyDowngradesFrostedInHostAndPreservesNonFrostedPacksAcrossAll21Packs() {
+        assertEquals(21, LayoutPacks.ALL.size)
+        val palette = Palettes.byKey("noir")
+
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val look = LookResolver.resolve(pack, cs, extra, palette.effects, palette.desktopAdaptation)
+            val treatment = LookResolver.surfaceTreatmentFor(pack)
+            val insetColor = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = extra.isLight)
+            val sampleBorder = look.borderStroke(color = cs.outlineVariant, width = 1.dp)
+
+            if (treatment == SurfaceTreatment.FROSTED) {
+                assertEquals(
+                    "${pack.key} standalone must resolve FROSTED",
+                    ChromeSurfaceDecorationKind.FROSTED,
+                    resolveChromeSurfaceDecorationKind(pack = pack, glassEnabled = true, inFrostedHost = false),
+                )
+                assertEquals(
+                    "${pack.key} inFrostedHost must downgrade to STANDARD",
+                    ChromeSurfaceDecorationKind.STANDARD,
+                    resolveChromeSurfaceDecorationKind(pack = pack, glassEnabled = true, inFrostedHost = true),
+                )
+                assertTrue(
+                    "${pack.key} standalone must use shader backdrop",
+                    chromeSurfaceUsesShaderBackdrop(pack = pack, glassEnabled = true, inFrostedHost = false),
+                )
+                assertFalse(
+                    "${pack.key} inFrostedHost must skip shader backdrop",
+                    chromeSurfaceUsesShaderBackdrop(pack = pack, glassEnabled = true, inFrostedHost = true),
+                )
+                assertEquals(
+                    "${pack.key} standalone container must be Transparent",
+                    Color.Transparent,
+                    resolveChromeSurfaceContainerColor(pack = pack, fallbackContainerColor = insetColor, glassEnabled = true, inFrostedHost = false),
+                )
+                assertEquals(
+                    "${pack.key} inFrostedHost container must preserve translucent inset fill",
+                    insetColor,
+                    resolveChromeSurfaceContainerColor(pack = pack, fallbackContainerColor = insetColor, glassEnabled = true, inFrostedHost = true),
+                )
+                assertNull(
+                    "${pack.key} standalone border must be null",
+                    resolveChromeSurfaceBorder(pack = pack, border = sampleBorder, glassEnabled = true, inFrostedHost = false),
+                )
+                assertEquals(
+                    "${pack.key} inFrostedHost border must be preserved",
+                    sampleBorder,
+                    resolveChromeSurfaceBorder(pack = pack, border = sampleBorder, glassEnabled = true, inFrostedHost = true),
+                )
+                val nestedHudPolicy = resolveHudSurfaceBorderPolicy(
+                    pack = pack,
+                    styleBorder = null,
+                    fallbackBorder = sampleBorder,
+                    glassEnabled = true,
+                    inFrostedHost = true,
+                )
+                assertEquals("${pack.key} nested HUD border policy must restore fallback border", sampleBorder, nestedHudPolicy.surfaceBorder)
+                assertNull("${pack.key} nested HUD border policy must omit frosted rim color", nestedHudPolicy.rimBorderColor)
+            } else {
+                assertEquals(
+                    "${pack.key} ($treatment) decoration kind must be unchanged by inFrostedHost",
+                    resolveChromeSurfaceDecorationKind(pack = pack, glassEnabled = true, inFrostedHost = false),
+                    resolveChromeSurfaceDecorationKind(pack = pack, glassEnabled = true, inFrostedHost = true),
+                )
+                assertEquals(
+                    "${pack.key} ($treatment) shader backdrop must be unchanged by inFrostedHost",
+                    chromeSurfaceUsesShaderBackdrop(pack = pack, glassEnabled = true, inFrostedHost = false),
+                    chromeSurfaceUsesShaderBackdrop(pack = pack, glassEnabled = true, inFrostedHost = true),
+                )
+                assertEquals(
+                    "${pack.key} ($treatment) container color must be unchanged by inFrostedHost",
+                    resolveChromeSurfaceContainerColor(pack = pack, fallbackContainerColor = look.panelSurface, glassEnabled = true, inFrostedHost = false),
+                    resolveChromeSurfaceContainerColor(pack = pack, fallbackContainerColor = look.panelSurface, glassEnabled = true, inFrostedHost = true),
+                )
+                assertEquals(
+                    "${pack.key} ($treatment) border must be unchanged by inFrostedHost",
+                    resolveChromeSurfaceBorder(pack = pack, border = sampleBorder, glassEnabled = true, inFrostedHost = false),
+                    resolveChromeSurfaceBorder(pack = pack, border = sampleBorder, glassEnabled = true, inFrostedHost = true),
+                )
+                assertEquals(
+                    "${pack.key} ($treatment) HUD border policy must be unchanged by inFrostedHost",
+                    resolveHudSurfaceBorderPolicy(pack = pack, styleBorder = sampleBorder, fallbackBorder = sampleBorder, glassEnabled = true, inFrostedHost = false),
+                    resolveHudSurfaceBorderPolicy(pack = pack, styleBorder = sampleBorder, fallbackBorder = sampleBorder, glassEnabled = true, inFrostedHost = true),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun nestedFrostedChromeBorderAndHudInkMeetWcagAaAcrossAll64PalettesAndFourFrostedPacks() {
+        assertEquals(64, Palettes.ALL.size)
+        val frostedPacks = LayoutPacks.ALL.filter { LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.FROSTED }
+        assertEquals(4, frostedPacks.size)
+        val typography = Typography()
+
+        for (palette in Palettes.ALL) {
+            for (pack in frostedPacks) {
+                val tag = "${palette.key} × ${pack.key}"
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack, cs)
+                val look = LookResolver.resolve(pack, cs, extra, palette.effects, palette.desktopAdaptation)
+                val insetColor = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = extra.isLight)
+                val nestedBorder = resolveNestedFrostedChromeBorder(
+                    look = look,
+                    colorScheme = cs,
+                    isLight = extra.isLight,
+                    insetColor = insetColor,
+                )
+                assertEquals("$tag nested border width must be 1.dp", 1.dp, nestedBorder.width)
+                val borderColor = (nestedBorder.brush as SolidColor).value
+                val insetEnvelope = resolveNestedFrostedInsetEnvelope(
+                    look = look,
+                    colorScheme = cs,
+                    isLight = extra.isLight,
+                    insetColor = insetColor,
+                )
+                insetEnvelope.forEachIndexed { idx, bg ->
+                    assertMinContrast("$tag nested border vs inset[$idx]", borderColor, bg, ColorContrast.WCAG_AA_CHROME)
+                }
+
+                val (hudFg, _) = hudSurfaceColors(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = look,
+                    glassEnabled = true,
+                    inFrostedHost = true,
+                )
+                insetEnvelope.forEachIndexed { idx, bg ->
+                    assertMinContrast("$tag nested HUD fg vs inset[$idx]", hudFg, bg, ColorContrast.WCAG_AA_TEXT)
+                }
+            }
+        }
     }
 }

@@ -89,6 +89,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
 import app.linkpoint.viewer.theme.hudRecessedOverlayColors
 import app.linkpoint.viewer.theme.hudRecessedOverlayContentColor
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 
 /**
  * Applies [LocalLinkpointLook.current.monoFontFamily] and tabular numerals (`tnum`) so live
@@ -114,12 +115,14 @@ internal fun resolveHudSurfaceBorderPolicy(
     hasContainerColorOverride: Boolean = false,
     glassEnabled: Boolean = true,
     highContrast: Boolean = false,
+    inFrostedHost: Boolean = false,
 ): HudSurfaceBorderPolicy {
     val usesFrostedShader = resolveChromeSurfaceDecorationKind(
         pack = pack,
         hasContainerColorOverride = hasContainerColorOverride,
         glassEnabled = glassEnabled,
         highContrast = highContrast,
+        inFrostedHost = inFrostedHost,
     ) == ChromeSurfaceDecorationKind.FROSTED
     if (usesFrostedShader) {
         val overrideSolidColor = (borderOverride?.brush as? SolidColor)?.value
@@ -156,7 +159,7 @@ internal fun resolveHudSurfaceBorderPolicy(
         ?: styleBorder
         ?: if (
             needsLcarsFrame ||
-            (baseTreatment == SurfaceTreatment.FROSTED && (hasContainerColorOverride || !glassEnabled || highContrast)) ||
+            (baseTreatment == SurfaceTreatment.FROSTED && (hasContainerColorOverride || !glassEnabled || highContrast || inFrostedHost)) ||
             (baseTreatment == SurfaceTreatment.GLOSS && highContrast)
         ) {
             fallbackBorder
@@ -295,6 +298,8 @@ internal fun Modifier.rememberThemedChromeSurfaceDecoration(
     topSurfaceColor: Color? = null,
     frameContainerColor: Color? = null,
     frameSurfaceBackground: Color = containerColorOverride ?: colorScheme.surfaceContainerLow,
+    allowFrostedBackdropInHost: Boolean = false,
+    inFrostedHost: Boolean = if (allowFrostedBackdropInHost) false else LocalFrostedBackdropHost.current,
 ): Modifier {
     val highContrast = LocalLinkpointLook.current.highContrast
     val artDecoMetallicStyle = rememberChromeArtDecoMetallicStyle(
@@ -321,6 +326,7 @@ internal fun Modifier.rememberThemedChromeSurfaceDecoration(
         showChevronNotches = showChevronNotches,
         topSurfaceColor = topSurfaceColor,
         frameContainerColor = frameContainerColor,
+        inFrostedHost = inFrostedHost,
     )
 }
 
@@ -342,6 +348,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     showChevronNotches: Boolean = true,
     topSurfaceColor: Color? = null,
     frameContainerColor: Color? = null,
+    inFrostedHost: Boolean = false,
 ): Modifier {
     val treatmentModifier = when (
         resolveChromeSurfaceDecorationKind(
@@ -349,6 +356,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
             hasContainerColorOverride = containerColorOverride != null,
             glassEnabled = glassEnabled,
             highContrast = highContrast,
+            inFrostedHost = inFrostedHost,
         )
     ) {
         ChromeSurfaceDecorationKind.FROSTED -> {
@@ -592,6 +600,7 @@ internal fun hudSurfaceColors(
     contentColorOverride: Color? = null,
     resolvedLook: ResolvedLook? = null,
     glassEnabled: Boolean = true,
+    inFrostedHost: Boolean = false,
 ): Pair<Color, Color> {
     val resolved = resolveLookOrDefault(pack, colorScheme, extra, resolvedLook)
     val surfaceTreatment = resolved.surfaceTreatment
@@ -636,6 +645,25 @@ internal fun hudSurfaceColors(
                 isLight = isLight,
                 refractionStrength = 0.95f,
             )
+            val nestedInsetEnvelope = if (
+                inFrostedHost &&
+                (
+                    containerColorOverride == null ||
+                        (
+                            containerColorOverride != Color.Transparent &&
+                                isNeutralSurfaceRoleColor(containerColorOverride.copy(alpha = 1f), colorScheme)
+                            )
+                    )
+            ) {
+                resolveNestedFrostedInsetEnvelope(
+                    look = resolved,
+                    colorScheme = colorScheme,
+                    isLight = isLight,
+                    insetColor = resolveFrostedInsetContainerColor(colorScheme = colorScheme, isLight = isLight),
+                )
+            } else {
+                emptyList()
+            }
             val frostedHudEnvelope = listOf(refBg) +
                 frostedPanelCompositeEnvelope(
                     baseSurface = baseBg,
@@ -648,7 +676,8 @@ internal fun hudSurfaceColors(
                     highlight = glossHighlight,
                     isLight = isLight,
                     refractionStrength = 0.95f,
-                )
+                ) +
+                nestedInsetEnvelope
             val preferred = preferredFg.copy(alpha = 1f)
             val alternate = colorScheme.onSurface.copy(alpha = 1f)
             when {
@@ -699,6 +728,7 @@ fun ThemedHudSurface(
     showTopStrip: Boolean = false,
     paneTitle: String? = null,
     onDismissRequest: (() -> Unit)? = null,
+    allowFrostedBackdropInHost: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -706,6 +736,10 @@ fun ThemedHudSurface(
     val lp = LocalLinkpoint.current
     val resolvedLook = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val inFrostedHost = if (allowFrostedBackdropInHost) false else LocalFrostedBackdropHost.current
+    val nestedInFrostedHost = inFrostedHost &&
+        glassEnabled &&
+        resolvedLook.surfaceTreatment == SurfaceTreatment.FROSTED
     val style = panelChromeStyle(
         pack = pack,
         accentColor = accentColor,
@@ -725,13 +759,30 @@ fun ThemedHudSurface(
         contentColorOverride = contentColorOverride,
         resolvedLook = resolvedLook,
         glassEnabled = glassEnabled,
+        inFrostedHost = inFrostedHost,
     )
+    val nestedInsetColor = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = lp.isLight)
+    val fallbackContainerColor = if (
+        nestedInFrostedHost &&
+        (
+            containerColorOverride == null ||
+                (
+                    containerColorOverride != Color.Transparent &&
+                        isNeutralSurfaceRoleColor(containerColorOverride.copy(alpha = 1f), cs)
+                    )
+            )
+    ) {
+        nestedInsetColor
+    } else {
+        containerColorOverride ?: style.containerColor
+    }
     val effectiveContainerColor = resolveChromeSurfaceContainerColor(
         pack = pack,
-        fallbackContainerColor = containerColorOverride ?: style.containerColor,
+        fallbackContainerColor = fallbackContainerColor,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
+        inFrostedHost = inFrostedHost,
     )
     val isLcarsHud = pack.navChrome == NavChrome.LCARS_SPLIT_FRAME || pack.look.card == CardStyle.CAP
     val lcarsFallbackBorder = if (isLcarsHud) {
@@ -755,14 +806,24 @@ fun ThemedHudSurface(
     val borderPolicy = resolveHudSurfaceBorderPolicy(
         pack = pack,
         styleBorder = style.border,
-        fallbackBorder = resolvedLook.viewportOverlayBorder
-            ?: resolvedLook.panelBorder
-            ?: lcarsFallbackBorder
-            ?: resolvedLook.borderStroke(color = cs.outlineVariant, width = 1.dp),
+        fallbackBorder = if (nestedInFrostedHost) {
+            resolveNestedFrostedChromeBorder(
+                look = resolvedLook,
+                colorScheme = cs,
+                isLight = lp.isLight,
+                insetColor = if (effectiveContainerColor != Color.Transparent) effectiveContainerColor else nestedInsetColor,
+            )
+        } else {
+            resolvedLook.viewportOverlayBorder
+                ?: resolvedLook.panelBorder
+                ?: lcarsFallbackBorder
+                ?: resolvedLook.borderStroke(color = cs.outlineVariant, width = 1.dp)
+        },
         borderOverride = borderOverride,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
+        inFrostedHost = inFrostedHost,
     )
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
     val performUiAudio = rememberUiAudioPerformer()
@@ -821,13 +882,15 @@ fun ThemedHudSurface(
             glassEnabled = glassEnabled,
             cornerRadii = overrideCornerRadii,
             frameSurfaceBackground = effectiveContainerColor,
+            allowFrostedBackdropInHost = allowFrostedBackdropInHost,
+            inFrostedHost = inFrostedHost,
         )
 
     val elevation = chromeElevationFor(
         shadowPolicy = style.shadowPolicy,
         elevatedShadow = 8.dp,
         bevelShadow = 2.dp,
-        isTransparentSurface = effectiveContainerColor == Color.Transparent,
+        isTransparentSurface = effectiveContainerColor == Color.Transparent || nestedInFrostedHost,
         flatOverlayChrome = style.flatOverlayChrome,
         suppressTonalElevation = style.suppressTonalElevation,
     )
@@ -837,6 +900,7 @@ fun ThemedHudSurface(
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
+        inFrostedHost = inFrostedHost,
     ) == ChromeSurfaceDecorationKind.FROSTED
 
     ThemedSurface(

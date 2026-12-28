@@ -1302,6 +1302,7 @@ internal fun ThemedDialog(
                         topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
                         frameContainerColor = frameContainerColor,
                         frameSurfaceBackground = tokens.surfaceColor,
+                        inFrostedHost = false,
                     )
 
                     val dialogColumn: @Composable (Modifier) -> Unit = { colModifier ->
@@ -1484,6 +1485,7 @@ internal fun ThemedDialog(
                                 pack = pack,
                                 glassEnabled = glassEnabled,
                                 highContrast = resolvedLook.highContrast,
+                                inFrostedHost = false,
                             ) == ChromeSurfaceDecorationKind.FROSTED,
                             containerTint = cs.surfaceContainerHigh,
                             rawContentColor = resolvedContentColor,

@@ -12,6 +12,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 
 internal enum class ChromeSurfaceDecorationKind {
     FROSTED,
@@ -26,12 +27,13 @@ internal fun resolveChromeSurfaceDecorationKind(
     hasContainerColorOverride: Boolean = false,
     glassEnabled: Boolean = true,
     highContrast: Boolean = false,
+    inFrostedHost: Boolean = false,
 ): ChromeSurfaceDecorationKind {
     // Keep hasContainerColorOverride for API stability; both FROSTED and GLOSS pass
     // containerColorOverride through as a custom tint instead of skipping their surface decoration.
     val _ = hasContainerColorOverride
     return when (LookResolver.effectiveSurfaceTreatment(pack, highContrast)) {
-        SurfaceTreatment.FROSTED -> if (glassEnabled) {
+        SurfaceTreatment.FROSTED -> if (glassEnabled && !inFrostedHost) {
             ChromeSurfaceDecorationKind.FROSTED
         } else {
             ChromeSurfaceDecorationKind.STANDARD
@@ -52,16 +54,25 @@ internal fun resolveChromeSurfaceDecorationKind(
  * Keyed on [resolveChromeSurfaceDecorationKind] (which delegates to [LookResolver.effectiveSurfaceTreatment]),
  * returning `true` when an `onDrawBehind` shader owns the container fill.
  *
- * When [hasContainerColorOverride] is `true` or [glassEnabled] is `false` on a
- * [SurfaceTreatment.FROSTED] pack, or when [highContrast] is `true`, the shader is disabled so
- * the caller's opaque container color owns the fill (`false`).
+ * When [glassEnabled] is `false`, [inFrostedHost] is `true`, or [highContrast] is `true` on a
+ * [SurfaceTreatment.FROSTED] pack, the shader is disabled so the caller's container color owns the
+ * fill (`false`).
  */
 internal fun chromeSurfaceUsesShaderBackdrop(
     pack: LayoutPack,
     hasContainerColorOverride: Boolean = false,
     glassEnabled: Boolean = true,
     highContrast: Boolean = false,
-): Boolean = when (resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride, glassEnabled, highContrast)) {
+    inFrostedHost: Boolean = false,
+): Boolean = when (
+    resolveChromeSurfaceDecorationKind(
+        pack = pack,
+        hasContainerColorOverride = hasContainerColorOverride,
+        glassEnabled = glassEnabled,
+        highContrast = highContrast,
+        inFrostedHost = inFrostedHost,
+    )
+) {
     ChromeSurfaceDecorationKind.FROSTED,
     ChromeSurfaceDecorationKind.GLOSS,
     -> true
@@ -78,7 +89,8 @@ internal fun chromeSurfaceUsesShaderBackdrop(
  * falling back to [fallbackContainerColor] otherwise (promoted to opaque `alpha = 1f` for disabled
  * or high-contrast [SurfaceTreatment.FROSTED]/[SurfaceTreatment.AQUA_PORCELAIN] and high-contrast
  * [SurfaceTreatment.GLOSS] surfaces with any non-transparent fallback color so elevated shadows
- * and backdrops never bleed through).
+ * and backdrops never bleed through). When [inFrostedHost] is `true` on an active frosted pack,
+ * translucent tonal inset fills retain their alpha.
  */
 internal fun resolveChromeSurfaceContainerColor(
     pack: LayoutPack,
@@ -86,6 +98,7 @@ internal fun resolveChromeSurfaceContainerColor(
     hasContainerColorOverride: Boolean = false,
     glassEnabled: Boolean = true,
     highContrast: Boolean = false,
+    inFrostedHost: Boolean = false,
 ): Color {
     val baseTreatment = LookResolver.effectiveSurfaceTreatment(pack, highContrast = false)
     val promoteOpaque = ((!glassEnabled || highContrast) && (baseTreatment == SurfaceTreatment.FROSTED || baseTreatment == SurfaceTreatment.AQUA_PORCELAIN)) ||
@@ -96,6 +109,7 @@ internal fun resolveChromeSurfaceContainerColor(
             hasContainerColorOverride = hasContainerColorOverride,
             glassEnabled = glassEnabled,
             highContrast = highContrast,
+            inFrostedHost = inFrostedHost,
         ) -> Color.Transparent
 
         promoteOpaque && fallbackContainerColor != Color.Transparent ->
@@ -109,8 +123,8 @@ internal fun resolveChromeSurfaceContainerColor(
  * Resolves the `Surface` border for a chrome surface decorated by [themedChromeSurfaceDecoration],
  * omitting the outer `Surface` border whenever the frosted shader or a frame-owned corner frame
  * (such as Stargate tactical framing or Art Deco stepped framing) already paints its own perimeter
- * stroke, and restoring [border] when glass effects are disabled or an opaque override is active
- * on frosted packs.
+ * stroke, and restoring [border] when glass effects are disabled, [inFrostedHost] is `true`, or
+ * high contrast is active on frosted packs.
  */
 internal fun resolveChromeSurfaceBorder(
     pack: LayoutPack,
@@ -118,13 +132,74 @@ internal fun resolveChromeSurfaceBorder(
     hasContainerColorOverride: Boolean = false,
     glassEnabled: Boolean = true,
     highContrast: Boolean = false,
+    inFrostedHost: Boolean = false,
 ): BorderStroke? = if (
     LookResolver.toolPanelChromeFor(pack).frameOwnsOuterBorder ||
-    resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride, glassEnabled, highContrast) == ChromeSurfaceDecorationKind.FROSTED
+    resolveChromeSurfaceDecorationKind(
+        pack = pack,
+        hasContainerColorOverride = hasContainerColorOverride,
+        glassEnabled = glassEnabled,
+        highContrast = highContrast,
+        inFrostedHost = inFrostedHost,
+    ) == ChromeSurfaceDecorationKind.FROSTED
 ) {
     null
 } else {
     border
+}
+
+/**
+ * Resolves a contrast-calibrated `1.dp` border for a nested chrome container (`ThemedToolPanel` or
+ * `ThemedHudSurface`) rendered inside an active frosted glass host (`LocalFrostedBackdropHost == true`).
+ *
+ * Calibrates the border color against both the outer frosted glass host envelope and the nested
+ * tonal inset envelope so it satisfies [ResolvedLook.chromeFloor] (`>= 3.0:1` standard, `>= 4.5:1`
+ * high contrast) across all 64 palettes and all 4 frosted packs.
+ */
+internal fun resolveNestedFrostedChromeBorder(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isLight: Boolean,
+    insetColor: Color = resolveFrostedInsetContainerColor(colorScheme = colorScheme, isLight = isLight),
+): BorderStroke {
+    val rawBorder = if (look.liquidGlassRimBorder != Color.Unspecified) {
+        look.liquidGlassRimBorder
+    } else {
+        colorScheme.outlineVariant
+    }
+    val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+    val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+    val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+    val hostEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+        baseSurface = look.cardSurface.copy(alpha = 1f),
+        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+        highlight = look.specularHighlight,
+        isLight = isLight,
+        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+    ) + ColorContrast.frostedControlCompositeEnvelope(
+        baseSurface = colorScheme.surfaceContainerHigh.copy(alpha = 1f),
+        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+        highlight = look.specularHighlight,
+        isLight = isLight,
+        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+    )
+    val insetEnvelope = hostEnvelope.map { bg -> ColorContrast.compositeOver(insetColor, bg) }
+    val calibratedBorder = ColorContrast.ensureMinContrastAgainstAll(
+        fg = rawBorder.copy(alpha = 1f),
+        backgrounds = hostEnvelope + insetEnvelope,
+        minRatio = look.chromeFloor,
+    )
+    return look.borderStroke(
+        color = calibratedBorder,
+        width = 1.dp,
+        enforceContrast = false,
+    )
 }
 
 internal fun resolvePanelChromeBorder(

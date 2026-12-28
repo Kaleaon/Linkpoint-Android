@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -56,6 +57,7 @@ import app.linkpoint.viewer.theme.resolveFrostedAccentInk
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
+import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.FrostedSurfaceContentTheme
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -73,10 +75,17 @@ import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.calibrateNestedFrostedForeground
+import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
+import app.linkpoint.viewer.ui.components.hudSurfaceColors
+import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
+import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
+import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveFrostedTextFieldCompositeEnvelope
 import app.linkpoint.viewer.ui.components.resolveFrostedTextFieldRimColor
+import app.linkpoint.viewer.ui.components.resolveHudSurfaceBorderPolicy
+import app.linkpoint.viewer.ui.components.resolveNestedFrostedChromeBorder
 import app.linkpoint.viewer.ui.components.resolveNestedFrostedInsetEnvelope
 import app.linkpoint.viewer.ui.components.resolveParcelAudioBarFrostedSurface
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
@@ -2063,6 +2072,220 @@ class FrostedHostScopeAndInkContrastTest {
                     insetColor = insetFill,
                 )
                 assertEnvelopeContrast("$tag nested tonal icon button fg", tonalIconFg, insetEnvelope)
+            }
+        }
+    }
+
+    @Test
+    fun nestedToolPanelAndHudSurfaceSuppressRedundantFrostedBackdropScopeWhileModalsAndOptOutResetBoundary() {
+        val palette = Palettes.byKey("noir")
+        val sentinelPrimary = Color(0xFF123456)
+
+        var standalonePanelHost = false
+        var standalonePanelOverwroteSentinel = false
+        var nestedPanelInSheetHost = false
+        var nestedPanelInSheetPreservedSentinel = false
+        var nestedPanelInParentPanelHost = false
+        var nestedPanelInParentPanelPreservedSentinel = false
+        var nestedHudHost = false
+        var nestedHudPreservedSentinel = false
+        var optOutHudHost = false
+        var optOutHudOverwroteSentinel = false
+        var modalDialogInsideFrostedHost = false
+        var modalDialogOverwroteSentinel = false
+        var modalSheetInsideFrostedHost = false
+        var modalSheetOverwroteSentinel = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS) {
+                val baseScheme = MaterialTheme.colorScheme
+                val sentinelScheme = baseScheme.copy(primary = sentinelPrimary)
+
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    Box(Modifier.fillMaxSize()) {
+                        // 1. Standalone ThemedToolPanel enters FrostedBackdropScope and sets LocalFrostedBackdropHost = true
+                        MaterialTheme(colorScheme = sentinelScheme) {
+                            ThemedToolPanel(title = "Standalone Panel") {
+                                standalonePanelHost = LocalFrostedBackdropHost.current
+                                standalonePanelOverwroteSentinel = MaterialTheme.colorScheme.primary != sentinelPrimary
+                            }
+                        }
+
+                        // 2. Nested ThemedToolPanel inside ThemedDockedSheetSurface skips redundant FrostedBackdropScope
+                        ThemedDockedSheetSurface(paneTitleText = "Outer Sheet") {
+                            MaterialTheme(colorScheme = sentinelScheme) {
+                                ThemedToolPanel(title = "Nested Sheet Panel") {
+                                    nestedPanelInSheetHost = LocalFrostedBackdropHost.current
+                                    nestedPanelInSheetPreservedSentinel = MaterialTheme.colorScheme.primary == sentinelPrimary
+                                }
+                            }
+                        }
+
+                        // 3. Nested ThemedToolPanel inside parent ThemedToolPanel skips redundant FrostedBackdropScope
+                        ThemedToolPanel(title = "Parent Panel") {
+                            MaterialTheme(colorScheme = sentinelScheme) {
+                                ThemedToolPanel(title = "Child Panel") {
+                                    nestedPanelInParentPanelHost = LocalFrostedBackdropHost.current
+                                    nestedPanelInParentPanelPreservedSentinel = MaterialTheme.colorScheme.primary == sentinelPrimary
+                                }
+                            }
+                        }
+
+                        // 4. Nested ThemedHudSurface suppresses frosted host, while allowFrostedBackdropInHost = true opts out
+                        ThemedHudSurface {
+                            MaterialTheme(colorScheme = sentinelScheme) {
+                                ThemedHudSurface {
+                                    nestedHudHost = LocalFrostedBackdropHost.current
+                                    nestedHudPreservedSentinel = MaterialTheme.colorScheme.primary == sentinelPrimary
+                                }
+                                ThemedHudSurface(allowFrostedBackdropInHost = true) {
+                                    optOutHudHost = LocalFrostedBackdropHost.current
+                                    optOutHudOverwroteSentinel = MaterialTheme.colorScheme.primary != sentinelPrimary
+                                }
+                            }
+                        }
+
+                        // 5. Independent modal window boundaries (ThemedDialog and ThemedDockedSheetSurface) inside a frosted host
+                        CompositionLocalProvider(LocalFrostedBackdropHost provides true) {
+                            MaterialTheme(colorScheme = sentinelScheme) {
+                                ThemedDockedSheetSurface(paneTitleText = "Nested Window Sheet") {
+                                    modalSheetInsideFrostedHost = LocalFrostedBackdropHost.current
+                                    modalSheetOverwroteSentinel = MaterialTheme.colorScheme.primary != sentinelPrimary
+                                }
+                                ThemedDialog(
+                                    onDismissRequest = {},
+                                    title = "Modal From Frosted Host",
+                                ) {
+                                    modalDialogInsideFrostedHost = LocalFrostedBackdropHost.current
+                                    modalDialogOverwroteSentinel = MaterialTheme.colorScheme.primary != sentinelPrimary
+                                    Text("Dialog body")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue("Standalone ThemedToolPanel must provide LocalFrostedBackdropHost=true", standalonePanelHost)
+        assertTrue("Standalone ThemedToolPanel must enter FrostedBackdropScope", standalonePanelOverwroteSentinel)
+
+        assertTrue("Nested ThemedToolPanel in sheet must inherit LocalFrostedBackdropHost=true", nestedPanelInSheetHost)
+        assertTrue("Nested ThemedToolPanel in sheet must skip redundant FrostedBackdropScope", nestedPanelInSheetPreservedSentinel)
+
+        assertTrue("Nested ThemedToolPanel in parent panel must inherit LocalFrostedBackdropHost=true", nestedPanelInParentPanelHost)
+        assertTrue("Nested ThemedToolPanel in parent panel must skip redundant FrostedBackdropScope", nestedPanelInParentPanelPreservedSentinel)
+
+        assertTrue("Nested ThemedHudSurface must inherit LocalFrostedBackdropHost=true", nestedHudHost)
+        assertTrue("Nested ThemedHudSurface must skip redundant FrostedBackdropScope", nestedHudPreservedSentinel)
+
+        assertTrue("Opt-out ThemedHudSurface must provide LocalFrostedBackdropHost=true", optOutHudHost)
+        assertTrue("Opt-out ThemedHudSurface(allowFrostedBackdropInHost=true) must enter FrostedBackdropScope", optOutHudOverwroteSentinel)
+
+        assertTrue("ThemedDockedSheetSurface inside frosted host must provide LocalFrostedBackdropHost=true", modalSheetInsideFrostedHost)
+        assertTrue("ThemedDockedSheetSurface inside frosted host must reset boundary and enter FrostedBackdropScope", modalSheetOverwroteSentinel)
+
+        assertTrue("ThemedDialog inside frosted host must provide LocalFrostedBackdropHost=true", modalDialogInsideFrostedHost)
+        assertTrue("ThemedDialog inside frosted host must reset boundary and enter FrostedBackdropScope", modalDialogOverwroteSentinel)
+    }
+
+    @Test
+    fun all64PalettesAcrossAllFourFrostedPacksPassWcagAaForNestedToolPanelAndHudSurfaceChrome() {
+        assertEquals(64, Palettes.ALL.size)
+        val typography = androidx.compose.material3.Typography()
+
+        for (palette in Palettes.ALL) {
+            for (pack in frostedPacks) {
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack, scheme)
+                val look = LookResolver.resolve(pack, scheme, extra, palette.effects, palette.desktopAdaptation)
+                val tag = "${palette.key}/${pack.key}"
+
+                assertEquals(
+                    "$tag nested decoration kind must downgrade FROSTED to STANDARD",
+                    ChromeSurfaceDecorationKind.STANDARD,
+                    resolveChromeSurfaceDecorationKind(pack = pack, glassEnabled = true, inFrostedHost = true),
+                )
+                assertFalse(
+                    "$tag nested chrome surface must not use shader backdrop",
+                    chromeSurfaceUsesShaderBackdrop(pack = pack, glassEnabled = true, inFrostedHost = true),
+                )
+
+                val insetColor = resolveFrostedInsetContainerColor(colorScheme = scheme, isLight = extra.isLight)
+                assertEquals(
+                    "$tag nested chrome container must preserve translucent tonal inset fill",
+                    insetColor,
+                    resolveChromeSurfaceContainerColor(
+                        pack = pack,
+                        fallbackContainerColor = insetColor,
+                        glassEnabled = true,
+                        inFrostedHost = true,
+                    ),
+                )
+
+                val nestedBorder = resolveNestedFrostedChromeBorder(
+                    look = look,
+                    colorScheme = scheme,
+                    isLight = extra.isLight,
+                    insetColor = insetColor,
+                )
+                assertEquals(
+                    "$tag resolveChromeSurfaceBorder must preserve nested inset border",
+                    nestedBorder,
+                    resolveChromeSurfaceBorder(
+                        pack = pack,
+                        border = nestedBorder,
+                        glassEnabled = true,
+                        inFrostedHost = true,
+                    ),
+                )
+                val hudBorderPolicy = resolveHudSurfaceBorderPolicy(
+                    pack = pack,
+                    styleBorder = null,
+                    fallbackBorder = nestedBorder,
+                    glassEnabled = true,
+                    inFrostedHost = true,
+                )
+                assertEquals(
+                    "$tag resolveHudSurfaceBorderPolicy must emit nested inset border",
+                    nestedBorder,
+                    hudBorderPolicy.surfaceBorder,
+                )
+                assertEquals(
+                    "$tag resolveHudSurfaceBorderPolicy must omit shader rim when nested",
+                    null,
+                    hudBorderPolicy.rimBorderColor,
+                )
+
+                val insetEnvelope = resolveNestedFrostedInsetEnvelope(
+                    look = look,
+                    colorScheme = scheme,
+                    isLight = extra.isLight,
+                    insetColor = insetColor,
+                )
+                val borderColor = (nestedBorder.brush as SolidColor).value
+                val worstBorderContrast = insetEnvelope.minOf { ColorContrast.contrastRatio(borderColor, it) }
+                assertTrue(
+                    "$tag nested chrome border contrast must be >= ${ColorContrast.WCAG_AA_CHROME} (worst=%.2f)".format(worstBorderContrast),
+                    worstBorderContrast >= ColorContrast.WCAG_AA_CHROME,
+                )
+
+                val (hudFg, _) = hudSurfaceColors(
+                    pack = pack,
+                    accentColor = scheme.primary,
+                    colorScheme = scheme,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = look,
+                    glassEnabled = true,
+                    inFrostedHost = true,
+                )
+                assertEnvelopeContrast("$tag nested ThemedHudSurface fg", hudFg, insetEnvelope)
+
+                val primaryInk = resolveFrostedPrimaryInk(isFrosted = true, look = look, fallback = scheme.onSurface)
+                val secondaryInk = resolveFrostedSecondaryInk(isFrosted = true, look = look, fallback = scheme.onSurfaceVariant)
+                assertEnvelopeContrast("$tag nested ThemedToolPanel primary ink", primaryInk, insetEnvelope)
+                assertEnvelopeContrast("$tag nested ThemedToolPanel secondary ink", secondaryInk, insetEnvelope)
             }
         }
     }

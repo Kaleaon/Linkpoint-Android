@@ -91,6 +91,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -107,9 +108,11 @@ import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.theme.SectionTitleLeadingIndicator
 import app.linkpoint.viewer.theme.SectionTitleTypographyRole
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.ToolPanelLeadingBadge
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.ui.LocalShellOverlayInsets
 
 internal enum class PanelSpineStyle { NONE, LCARS_ELBOW, ART_DECO_RULE }
@@ -900,6 +903,10 @@ fun ThemedToolPanel(
     val lp = LocalLinkpoint.current
     val resolvedLook = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val inFrostedHost = LocalFrostedBackdropHost.current
+    val nestedInFrostedHost = inFrostedHost &&
+        glassEnabled &&
+        resolvedLook.surfaceTreatment == SurfaceTreatment.FROSTED
     val style = panelChromeStyle(
         pack = pack,
         accentColor = accentColor,
@@ -938,11 +945,29 @@ fun ThemedToolPanel(
         }
     }
 
-    val effectiveBorder = resolveChromeSurfaceBorder(
+    val nestedInsetColor = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = lp.isLight)
+    val effectiveContainerColor = resolveChromeSurfaceContainerColor(
         pack = pack,
-        border = style.border,
+        fallbackContainerColor = if (nestedInFrostedHost) nestedInsetColor else resolvedLook.panelSurface,
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
+        inFrostedHost = inFrostedHost,
+    )
+    val effectiveBorder = resolveChromeSurfaceBorder(
+        pack = pack,
+        border = if (nestedInFrostedHost) {
+            resolveNestedFrostedChromeBorder(
+                look = resolvedLook,
+                colorScheme = cs,
+                isLight = lp.isLight,
+                insetColor = nestedInsetColor,
+            )
+        } else {
+            style.border
+        },
+        glassEnabled = glassEnabled,
+        highContrast = resolvedLook.highContrast,
+        inFrostedHost = inFrostedHost,
     )
     val baseSurfaceModifier = modifier.semantics { paneTitle = title }
     val surfaceModifier = baseSurfaceModifier.rememberThemedChromeSurfaceDecoration(
@@ -954,11 +979,8 @@ fun ThemedToolPanel(
         glassEnabled = glassEnabled,
         topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
         frameContainerColor = resolvedLook.panelSurface,
-        frameSurfaceBackground = resolveChromeSurfaceContainerColor(
-            pack = pack,
-            fallbackContainerColor = resolvedLook.panelSurface,
-            glassEnabled = glassEnabled,
-        ),
+        frameSurfaceBackground = effectiveContainerColor,
+        inFrostedHost = inFrostedHost,
     )
 
     val panelColumn: @Composable (Modifier) -> Unit = { colModifier ->
@@ -1243,17 +1265,11 @@ fun ThemedToolPanel(
             content = panelColumn,
         )
     } else {
-        val effectiveContainerColor = resolveChromeSurfaceContainerColor(
-            pack = pack,
-            fallbackContainerColor = resolvedLook.panelSurface,
-            glassEnabled = glassEnabled,
-            highContrast = resolvedLook.highContrast,
-        )
         val elevation = chromeElevationFor(
             shadowPolicy = style.shadowPolicy,
             elevatedShadow = 8.dp,
             bevelShadow = 2.dp,
-            isTransparentSurface = effectiveContainerColor == Color.Transparent,
+            isTransparentSurface = effectiveContainerColor == Color.Transparent || nestedInFrostedHost,
             flatOverlayChrome = style.flatOverlayChrome,
             suppressTonalElevation = style.suppressTonalElevation,
         )
@@ -1261,6 +1277,7 @@ fun ThemedToolPanel(
             pack = pack,
             glassEnabled = glassEnabled,
             highContrast = resolvedLook.highContrast,
+            inFrostedHost = inFrostedHost,
         ) == ChromeSurfaceDecorationKind.FROSTED
         ThemedSurface(
             modifier = surfaceModifier,

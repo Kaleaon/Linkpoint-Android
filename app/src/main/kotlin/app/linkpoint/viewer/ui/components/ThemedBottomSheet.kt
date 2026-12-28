@@ -557,6 +557,7 @@ fun ThemedDockedSheetSurface(
         hasContainerColorOverride = false,
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
+        inFrostedHost = false,
     ) == ChromeSurfaceDecorationKind.FROSTED
 
     Surface(
@@ -582,6 +583,7 @@ fun ThemedDockedSheetSurface(
                     cornerRadii = shaderCornerRadii,
                     frameSurfaceBackground = tokens.surfaceColor,
                     showChevronNotches = dragHandle == null && !showDragHandle,
+                    inFrostedHost = false,
                 )
                 .then(
                     when {
