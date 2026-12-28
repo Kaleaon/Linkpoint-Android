@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.activeLayoutPack
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -145,6 +146,7 @@ fun LanguagePickerSheet(
             ThemedTextField(
                 value = query,
                 onValueChange = { query = it },
+                accessibilityLabel = stringResource(R.string.settings_language_search_placeholder),
                 placeholder = { Text(stringResource(R.string.settings_language_search_placeholder)) },
                 leadingIcon = {
                     Icon(

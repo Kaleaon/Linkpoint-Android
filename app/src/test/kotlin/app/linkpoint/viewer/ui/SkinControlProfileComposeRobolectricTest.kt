@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.res.Configuration
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
@@ -16,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -42,6 +44,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -55,9 +58,11 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.MotionProfile
 import app.linkpoint.viewer.theme.MotionResolver
 import app.linkpoint.viewer.theme.Palettes
@@ -68,6 +73,7 @@ import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.HairlineSliderTrackColors
 import app.linkpoint.viewer.ui.components.MacAquaSliderOrbColors
 import app.linkpoint.viewer.ui.components.PanelLeadingBadge
@@ -157,6 +163,8 @@ class SkinControlProfileComposeRobolectricTest {
         for (tag in expectedTags) {
             val _ = composeRule.onNodeWithTag(tag).assertExists()
         }
+        val _ = composeRule.onNodeWithTag("skin_slider_thumb_orbital", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("skin_slider_thumb_compact", useUnmergedTree = true).assertExists()
 
         // MAC_AQUA uses AQUA_GEL indicators; FRUTIGER_AERO uses AERO_GLOSS; LIQUID_GLASS uses FROSTED_GLASS.
         val aquaGlassTags = listOf(
@@ -175,6 +183,47 @@ class SkinControlProfileComposeRobolectricTest {
         for (tag in frostedGlassTags) {
             val _ = composeRule.onNodeWithTag(tag).assertExists()
         }
+    }
+
+    @Test
+    fun orbitalFrostedBackdropScopeAlignsLocalLinkpointLookControlTokens() {
+        val palette = Palettes.byKey("stargate_atlantis")
+        var capturedPrimary: Color? = null
+        var capturedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                LinkpointTheme(palette = palette, layout = LayoutPacks.ORBITAL) {
+                    FrostedBackdropScope(active = true) {
+                        capturedPrimary = MaterialTheme.colorScheme.primary
+                        capturedLook = LocalLinkpointLook.current
+                        Column {
+                            SkinSwitchIndicator(checked = true, enabled = true)
+                            SkinCheckboxIndicator(checked = true, enabled = true)
+                            SkinRadioIndicator(selected = true, enabled = true)
+                            SkinSlider(value = 0.5f, onValueChange = {})
+                        }
+                    }
+                }
+            }
+        }
+
+        val primary = requireNotNull(capturedPrimary)
+        val look = requireNotNull(capturedLook)
+        assertEquals(
+            "FrostedBackdropScope must align LocalLinkpointLook.controlTrackOn with calibrated MaterialTheme.colorScheme.primary",
+            primary,
+            look.controlTrackOn,
+        )
+        val thumbContrast = ColorContrast.contrastRatio(look.controlThumbOn, look.controlTrackOn)
+        assertTrue(
+            "FrostedBackdropScope controlThumbOn contrast ${"%.2f".format(thumbContrast)}:1 must be >= 4.5:1",
+            thumbContrast >= ColorContrast.WCAG_AA_TEXT - 0.01,
+        )
+        val _ = composeRule.onNodeWithTag("skin_switch_orbital").assertExists()
+        val _ = composeRule.onNodeWithTag("skin_checkbox_orbital").assertExists()
+        val _ = composeRule.onNodeWithTag("skin_radio_orbital").assertExists()
+        val _ = composeRule.onNodeWithTag("skin_slider_thumb_orbital", useUnmergedTree = true).assertExists()
     }
 
     @Test
@@ -265,7 +314,7 @@ class SkinControlProfileComposeRobolectricTest {
                         val expectedText = expectedCtx.getString(if (checked) resPair.first else resPair.second)
                         val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
                         val _ = node.assertExists()
-                        if (style == SwitchControlStyle.LCARS_PILL) {
+                        if (style == SwitchControlStyle.LCARS_PILL || style == SwitchControlStyle.TERMINAL_BRACKET) {
                             val _ = node.assert(
                                 !hasText(expectedText, substring = true) and
                                     !hasAnyDescendant(hasText(expectedText, substring = true)),
@@ -546,7 +595,10 @@ class SkinControlProfileComposeRobolectricTest {
                     capturedOrbColors = resolveMacAquaSliderOrbColors(
                         colorScheme = MaterialTheme.colorScheme,
                         specularHighlight = LocalLinkpoint.current.specularHighlight,
-                        glassEnabled = glassEnabled,
+                        policy = MacAquaAccessibilityPolicy.from(
+                            LocalLinkpointLook.current,
+                            glassEnabled = glassEnabled,
+                        ),
                     )
                     SkinSlider(
                         value = 0.5f,
@@ -1608,6 +1660,19 @@ class SkinControlProfileComposeRobolectricTest {
                 "LCARS checkbox checkmark contrast ($ratio) must meet WCAG AA text (>= ${ColorContrast.WCAG_AA_TEXT}) for ${palette.key}",
                 ratio >= ColorContrast.WCAG_AA_TEXT,
             )
+
+            assertEquals(
+                "LCARS checkbox highContrast=false must match default for ${palette.key}",
+                checkedColors,
+                resolveLcarsCheckboxColors(colorScheme, checked = true, highContrast = false),
+            )
+            val hcScheme = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = true)
+            val hcCheckedColors = resolveLcarsCheckboxColors(hcScheme, checked = true, highContrast = true)
+            val hcRatio = ColorContrast.contrastRatio(hcCheckedColors.checkTint, hcCheckedColors.boxFill)
+            assertTrue(
+                "LCARS checkbox high-contrast checkmark contrast ($hcRatio) must meet WCAG AAA text (>= ${ColorContrast.WCAG_HIGH_CONTRAST_TEXT}) for ${palette.key}",
+                hcRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+            )
         }
 
         val customBorderPack = LayoutPacks.LCARS.copy(key = "lcars_custom_border", borderWidth = 2.dp)
@@ -1828,6 +1893,358 @@ class SkinControlProfileComposeRobolectricTest {
                 "Expected $thumbTag to move left in RTL as value increases from 0.5f (${centers[1]}) to 1f (${centers[2]})",
                 centers[2] < centers[1],
             )
+        }
+    }
+
+    private fun extractSubtreeBorderWidthsDp(rootLayoutInfo: LayoutInfo): List<Dp> {
+        val widths = mutableListOf<Dp>()
+        val queue = ArrayDeque<LayoutInfo>()
+        queue.add(rootLayoutInfo)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            for (info in current.getModifierInfo()) {
+                val modifier = info.modifier
+                if (!modifier.javaClass.name.contains("BorderModifier")) continue
+                val widthField = generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+                    .mapNotNull { cls -> runCatching { cls.getDeclaredField("width") }.getOrNull() }
+                    .firstOrNull()
+                val widthDp = widthField?.let { field ->
+                    field.isAccessible = true
+                    when (val value = field.get(modifier)) {
+                        is Dp -> value
+                        is Float -> value.dp
+                        else -> null
+                    }
+                }
+                if (widthDp != null) {
+                    widths.add(widthDp)
+                }
+            }
+            val childrenMethod = runCatching { current.javaClass.getMethod("getChildren\$ui_release") }.getOrNull()
+                ?: runCatching { current.javaClass.getMethod("getChildren") }.getOrNull()
+            val children = childrenMethod?.let { runCatching { it.invoke(current) as? List<*> }.getOrNull() }.orEmpty()
+            for (child in children) {
+                if (child is LayoutInfo) {
+                    queue.add(child)
+                }
+            }
+        }
+        return widths
+    }
+
+    @Test
+    fun compactDockControlsHonorHighContrastAndCustomBorderWidthsAcrossStates() {
+        val palette = Palettes.ALL.first()
+        var activePack by mutableStateOf(LayoutPacks.COMPACT)
+        var highContrast by mutableStateOf(false)
+        var checked by mutableStateOf(false)
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = activePack,
+                highContrastOverride = highContrast,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                Column {
+                    SkinSwitchIndicator(checked = checked, enabled = true)
+                    SkinCheckboxIndicator(checked = checked, enabled = true)
+                    SkinRadioIndicator(selected = checked, enabled = true)
+                    Box(modifier = Modifier.width(200.dp)) {
+                        SkinSlider(value = 0.5f, onValueChange = {})
+                    }
+                }
+            }
+        }
+
+        fun assertCompactBorders(
+            label: String,
+            expectedSwitch: Dp,
+            expectedCheckbox: Dp,
+            expectedRadio: Dp,
+            expectedSliderThumb: Dp,
+        ) {
+            val controls = listOf(
+                Triple("skin_switch_compact", false, expectedSwitch),
+                Triple("skin_checkbox_compact", false, expectedCheckbox),
+                Triple("skin_radio_compact", false, expectedRadio),
+                Triple("skin_slider_thumb_compact", true, expectedSliderThumb),
+            )
+            for ((tag, useUnmerged, expectedWidth) in controls) {
+                val node = composeRule.onNodeWithTag(tag, useUnmergedTree = useUnmerged)
+                val bounds = node.assertExists().getBoundsInRoot()
+                assertTrue("$label $tag width must be > 0.dp", (bounds.right - bounds.left) > 0.dp)
+                assertTrue("$label $tag height must be > 0.dp", (bounds.bottom - bounds.top) > 0.dp)
+                val widths = extractSubtreeBorderWidthsDp(node.fetchSemanticsNode().layoutInfo)
+                assertEquals("$label $tag border width", expectedWidth, widths.firstOrNull())
+            }
+        }
+
+        // Default contrast (borderWidth = 1.dp): baseline stroke widths stay unchanged across states
+        for (state in listOf(false, true)) {
+            composeRule.runOnUiThread {
+                activePack = LayoutPacks.COMPACT
+                highContrast = false
+                checked = state
+            }
+            composeRule.waitForIdle()
+            assertEquals(1.dp, requireNotNull(capturedLook).controlBorderWidth)
+            assertCompactBorders(
+                label = "default-contrast(checked=$state)",
+                expectedSwitch = 1.dp,
+                expectedCheckbox = 1.25.dp,
+                expectedRadio = if (state) 1.75.dp else 1.25.dp,
+                expectedSliderThumb = 1.25.dp,
+            )
+        }
+
+        // High contrast: all four Compact Dock controls elevate border width to 2.dp across states
+        for (state in listOf(false, true)) {
+            composeRule.runOnUiThread {
+                activePack = LayoutPacks.COMPACT
+                highContrast = true
+                checked = state
+            }
+            composeRule.waitForIdle()
+            assertEquals(2.dp, requireNotNull(capturedLook).controlBorderWidth)
+            assertCompactBorders(
+                label = "high-contrast(checked=$state)",
+                expectedSwitch = 2.dp,
+                expectedCheckbox = 2.dp,
+                expectedRadio = 2.dp,
+                expectedSliderThumb = 2.dp,
+            )
+        }
+
+        // Custom Compact Dock pack with wider borderWidth (> 2.dp) scales cleanly through resolved.controlBorderWidth
+        composeRule.runOnUiThread {
+            activePack = LayoutPacks.COMPACT.copy(borderWidth = 3.dp)
+            highContrast = false
+            checked = true
+        }
+        composeRule.waitForIdle()
+        assertEquals(3.dp, requireNotNull(capturedLook).controlBorderWidth)
+        assertCompactBorders(
+            label = "custom-3dp(checked=true)",
+            expectedSwitch = 3.dp,
+            expectedCheckbox = 3.dp,
+            expectedRadio = 3.dp,
+            expectedSliderThumb = 3.dp,
+        )
+    }
+
+    @Test
+    fun frutigerAeroControlsRenderInNormalNonGlassAndHighContrastModes() {
+        val palette = Palettes.byKey("aero")
+        var glassEnabled by mutableStateOf(true)
+        var highContrast by mutableStateOf(false)
+        var checked by mutableStateOf(false)
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = LayoutPacks.FRUTIGER_AERO,
+                    highContrastOverride = highContrast,
+                ) {
+                    capturedLook = LocalLinkpointLook.current
+                    Column {
+                        SkinSwitchIndicator(checked = checked, enabled = true)
+                        SkinCheckboxIndicator(checked = checked, enabled = true)
+                        SkinRadioIndicator(selected = checked, enabled = true)
+                    }
+                }
+            }
+        }
+
+        val aeroTags = listOf("skin_switch_aero", "skin_checkbox_aero", "skin_radio_aero")
+
+        // 1. Normal glossed mode (glassEnabled = true, highContrast = false)
+        for (state in listOf(false, true)) {
+            composeRule.runOnUiThread {
+                glassEnabled = true
+                highContrast = false
+                checked = state
+            }
+            composeRule.waitForIdle()
+            assertEquals(1.dp, requireNotNull(capturedLook).controlBorderWidth)
+            for (tag in aeroTags) {
+                val node = composeRule.onNodeWithTag(tag)
+                val bounds = node.assertExists().getBoundsInRoot()
+                assertTrue("normal(checked=$state) $tag width > 0.dp", (bounds.right - bounds.left) > 0.dp)
+                assertTrue("normal(checked=$state) $tag height > 0.dp", (bounds.bottom - bounds.top) > 0.dp)
+            }
+        }
+
+        // 2. Non-glass fallback (glassEnabled = false, highContrast = false): opaque fill + 1.dp controlBorderWidth
+        for (state in listOf(false, true)) {
+            composeRule.runOnUiThread {
+                glassEnabled = false
+                highContrast = false
+                checked = state
+            }
+            composeRule.waitForIdle()
+            assertEquals(1.dp, requireNotNull(capturedLook).controlBorderWidth)
+            for (tag in aeroTags) {
+                val node = composeRule.onNodeWithTag(tag)
+                val bounds = node.assertExists().getBoundsInRoot()
+                assertTrue("non-glass(checked=$state) $tag width > 0.dp", (bounds.right - bounds.left) > 0.dp)
+                assertTrue("non-glass(checked=$state) $tag height > 0.dp", (bounds.bottom - bounds.top) > 0.dp)
+                val widths = extractSubtreeBorderWidthsDp(node.fetchSemanticsNode().layoutInfo)
+                assertEquals("non-glass(checked=$state) $tag border width", 1.dp, widths.firstOrNull())
+            }
+        }
+
+        // 3. High-contrast mode (highContrast = true, both glassEnabled = true and false): opaque fill + 2.dp border
+        for (glass in listOf(true, false)) {
+            for (state in listOf(false, true)) {
+                composeRule.runOnUiThread {
+                    glassEnabled = glass
+                    highContrast = true
+                    checked = state
+                }
+                composeRule.waitForIdle()
+                assertEquals(2.dp, requireNotNull(capturedLook).controlBorderWidth)
+                for (tag in aeroTags) {
+                    val node = composeRule.onNodeWithTag(tag)
+                    val bounds = node.assertExists().getBoundsInRoot()
+                    assertTrue("high-contrast(glass=$glass, checked=$state) $tag width > 0.dp", (bounds.right - bounds.left) > 0.dp)
+                    assertTrue("high-contrast(glass=$glass, checked=$state) $tag height > 0.dp", (bounds.bottom - bounds.top) > 0.dp)
+                    val widths = extractSubtreeBorderWidthsDp(node.fetchSemanticsNode().layoutInfo)
+                    assertEquals("high-contrast(glass=$glass, checked=$state) $tag border width", 2.dp, widths.firstOrNull())
+                }
+            }
+        }
+    }
+
+    @Test
+    fun compactDockLoginHeaderStaysSingleLineWithGapOnNarrowScreensAcrossLocalesAndFontScales() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = Palettes.ALL.first()
+        var currentLocaleTag by mutableStateOf("es")
+        var currentFontScale by mutableFloatStateOf(2.0f)
+        var currentLargeType by mutableStateOf(true)
+        var currentWidth by mutableStateOf(320.dp)
+        var capturedListSpacing by mutableStateOf(0.dp)
+
+        fun localizedContextFor(tag: String) = app.createConfigurationContext(
+            Configuration(app.resources.configuration).apply {
+                setLocale(Locale.forLanguageTag(tag))
+            },
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val localizedContext = localizedContextFor(currentLocaleTag)
+            val layoutDirection = if (localizedContext.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
+                LayoutDirection.Rtl
+            } else {
+                LayoutDirection.Ltr
+            }
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedContext.resources.configuration,
+                LocalLayoutDirection provides layoutDirection,
+                LocalDensity provides Density(baseDensity.density, fontScale = currentFontScale),
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = LayoutPacks.COMPACT,
+                    largeTypeEnabled = currentLargeType,
+                ) {
+                    capturedListSpacing = LocalLinkpointDensity.current.listSpacing
+                    Column(modifier = Modifier.width(currentWidth)) {
+                        LoginBrandHeader(brandHeader = "Linkpoint")
+                    }
+                }
+            }
+        }
+
+        val locales = listOf("es", "ru", "ar")
+        val testCases = listOf(
+            Triple(320.dp, 2.0f, true),
+            Triple(220.dp, 2.0f, true),
+        )
+        for (localeTag in locales) {
+            val expectedCtx = localizedContextFor(localeTag)
+            val isRtl = expectedCtx.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+            val expectedLayoutName = expectedCtx.getString(R.string.settings_theme_pack_compact_name)
+            val expectedSignIn = expectedCtx.getString(R.string.shell_login_tab_sign_in)
+            for ((width, fontScale, largeType) in testCases) {
+                composeRule.runOnUiThread {
+                    currentLocaleTag = localeTag
+                    currentWidth = width
+                    currentFontScale = fontScale
+                    currentLargeType = largeType
+                }
+                composeRule.waitForIdle()
+
+                val ctx = "locale=$localeTag width=$width fontScale=$fontScale largeType=$largeType rtl=$isRtl"
+                assertTrue("$ctx expected positive listSpacing (got $capturedListSpacing)", capturedListSpacing > 0.dp)
+
+                val headerNode = composeRule.onNodeWithTag("login_header_compact", useUnmergedTree = true)
+                val _ = headerNode.assertExists()
+                val headerBounds = headerNode.getBoundsInRoot()
+                assertTrue(
+                    "$ctx header width (${headerBounds.right - headerBounds.left}) must fit within $width",
+                    (headerBounds.right - headerBounds.left) <= width + 0.5.dp,
+                )
+
+                val leadingNode = composeRule.onNodeWithText(expectedLayoutName, useUnmergedTree = true)
+                val trailingNode = composeRule.onNodeWithText(expectedSignIn, useUnmergedTree = true)
+                val _ = leadingNode.assertExists()
+                val _ = trailingNode.assertExists()
+
+                val leadingResults = mutableListOf<TextLayoutResult>()
+                val _ = leadingNode
+                    .fetchSemanticsNode()
+                    .config[SemanticsActions.GetTextLayoutResult]
+                    .action
+                    ?.invoke(leadingResults)
+                assertEquals("$ctx leading label expected single TextLayoutResult", 1, leadingResults.size)
+                assertEquals(
+                    "$ctx leading label must stay on a single line",
+                    1,
+                    leadingResults.single().lineCount,
+                )
+
+                val trailingResults = mutableListOf<TextLayoutResult>()
+                val _ = trailingNode
+                    .fetchSemanticsNode()
+                    .config[SemanticsActions.GetTextLayoutResult]
+                    .action
+                    ?.invoke(trailingResults)
+                assertEquals("$ctx trailing label expected single TextLayoutResult", 1, trailingResults.size)
+                assertEquals(
+                    "$ctx trailing label must stay on a single line",
+                    1,
+                    trailingResults.single().lineCount,
+                )
+
+                val leadingBounds = leadingNode.getBoundsInRoot()
+                val trailingBounds = trailingNode.getBoundsInRoot()
+                val horizontalGap = if (isRtl) {
+                    leadingBounds.left - trailingBounds.right
+                } else {
+                    trailingBounds.left - leadingBounds.right
+                }
+                assertTrue(
+                    "$ctx labels must not overlap and must preserve >= $capturedListSpacing gap (got $horizontalGap, leading=$leadingBounds, trailing=$trailingBounds)",
+                    horizontalGap >= capturedListSpacing - 0.5.dp,
+                )
+                assertTrue(
+                    "$ctx leading label ($leadingBounds) must stay inside header ($headerBounds)",
+                    leadingBounds.left >= headerBounds.left - 0.5.dp &&
+                        leadingBounds.right <= headerBounds.right + 0.5.dp,
+                )
+                assertTrue(
+                    "$ctx trailing label ($trailingBounds) must stay inside header ($headerBounds)",
+                    trailingBounds.left >= headerBounds.left - 0.5.dp &&
+                        trailingBounds.right <= headerBounds.right + 0.5.dp,
+                )
+            }
         }
     }
 }

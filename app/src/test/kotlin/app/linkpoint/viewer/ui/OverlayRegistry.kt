@@ -1,10 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -19,6 +21,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -80,7 +83,7 @@ import java.util.UUID
 
 /**
  * The four canonical overlay archetypes defined in `linkpoint-design/docs/screen-catalog.json`
- * and mirrored in `app/src/test/resources/canonical-overlay-catalog.json`.
+ * and mirrored in `app/src/test/resources/screen-catalog.json`.
  */
 enum class OverlayArchetype(
     val catalogId: String,
@@ -94,7 +97,7 @@ enum class OverlayArchetype(
 
 /**
  * Canonical catalog overlay entry mapping one of the 22 `androidOverlays` in
- * `canonical-overlay-catalog.json` (or the shared `ThemedCommerceConfirmationDialog` shell) to its
+ * `screen-catalog.json` (or the shared `ThemedCommerceConfirmationDialog` shell) to its
  * archetype, source file, deterministic fixture setup, root tag, and composable renderer.
  */
 data class CatalogOverlayEntry(
@@ -204,6 +207,13 @@ fun OverlayMatrixHost(
         viewportHeightPx = (config.viewportHeightDp * baseDensity.density).toInt(),
         hingeThicknessPx = (24f * baseDensity.density).toInt(),
     )
+    val windowLayoutClass = remember(config.viewportWidthDp, config.viewportHeightDp, postureState) {
+        classifyWindowLayout(
+            widthDp = config.viewportWidthDp,
+            heightDp = config.viewportHeightDp,
+            posture = postureState,
+        )
+    }
     val hostView = LocalView.current
     val imeBottomPx = with(baseDensity) { config.imeBottomDp.dp.roundToPx() }
     DisposableEffect(hostView, imeBottomPx) {
@@ -238,7 +248,23 @@ fun OverlayMatrixHost(
                 color = MaterialTheme.colorScheme.background,
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    content()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .let { if (config.imeBottomDp > 0f) it.padding(bottom = config.imeBottomDp.dp) else it },
+                    ) {
+                        content()
+                    }
+                    if (config.imeBottomDp > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(config.imeBottomDp.dp)
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f))
+                                .testTag("ime_keyboard_scrim"),
+                        )
+                    }
                 }
             }
         }
@@ -248,6 +274,7 @@ fun OverlayMatrixHost(
         LocalDensity provides scaledDensity,
         LocalLayoutDirection provides config.layoutDirection,
         LocalWindowPosture provides postureState,
+        LocalWindowLayoutClass provides windowLayoutClass,
     ) {
         if (config.keypadActive && softKeyHost != null) {
             CompositionLocalProvider(
@@ -788,7 +815,7 @@ object OverlayFixtureFactory {
 
 /**
  * Central overlay registry mirroring [CatalogScreenRegistry] for:
- * - All 22 canonical overlays in `canonical-overlay-catalog.json` ([CATALOG_ENTRIES])
+ * - All 22 canonical overlays in `screen-catalog.json` ([CATALOG_ENTRIES])
  * - The shared [ThemedCommerceConfirmationDialog] shell ([COMMERCE_CONFIRMATION_SHELL_ENTRY])
  * - All 91 concrete overlay files under `app/src/main/kotlin/app/linkpoint/viewer/ui/`
  *   ([CONCRETE_ENTRIES])
@@ -796,7 +823,7 @@ object OverlayFixtureFactory {
 @OptIn(ExperimentalMaterial3Api::class)
 object OverlayRegistry {
 
-    const val HOST_ROOT_TAG_PREFIX = "overlay_matrix_root_"
+    const val HOST_ROOT_TAG_PREFIX = "matrix_surface_host_root_"
 
     /**
      * Standalone snapshot entry for the shared [ThemedCommerceConfirmationDialog] shell so its
@@ -849,7 +876,7 @@ object OverlayRegistry {
     )
 
     /**
-     * All 22 canonical overlays from `canonical-overlay-catalog.json` (synced from
+     * All 22 canonical overlays from `screen-catalog.json` (synced from
      * `linkpoint-design/docs/screen-catalog.json`).
      */
     val CATALOG_ENTRIES: List<CatalogOverlayEntry> = listOf(

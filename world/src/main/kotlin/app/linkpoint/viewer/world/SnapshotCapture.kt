@@ -27,6 +27,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.view.PixelCopy
 import android.view.SurfaceView
+import android.view.View
 import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
@@ -2460,25 +2461,17 @@ object SnapshotCapture {
         hdrLinearFrameProvider: (suspend () -> HdrLinearFrame?)? = null,
         customSize: CustomSnapshotSize? = null,
         thermalProtectionActive: Boolean = false,
+        showUiInSnapshot: Boolean = false,
+        hostWindowView: View? = null,
     ): ByteArray? {
         val effectiveResolution = clampResolutionForTier(resolution, deviceTier)
-        val effectiveFormat = clampFormatForDevice(
-            format = format,
-            deviceTier = deviceTier,
-            batterySaverEnabled = batterySaverEnabled,
-            thermalProtectionActive = thermalProtectionActive,
-        )
-        val bmp = captureSurfaceBitmap(
-            surfaceView = surfaceView,
-            preferredColorSpace = preferredColorSpace,
-        ) ?: return null
+        val effectiveFormat = clampFormatForDevice(format, deviceTier, batterySaverEnabled, thermalProtectionActive = thermalProtectionActive)
+        val bmp = captureSnapshotSourceBitmap(surfaceView, showUiInSnapshot, hostWindowView, preferredColorSpace) ?: return null
         return try {
-            if (effectiveFormat == SnapshotFormat.ULTRA_HDR && hdrLinearFrameProvider != null) {
+            if (!showUiInSnapshot && effectiveFormat == SnapshotFormat.ULTRA_HDR && hdrLinearFrameProvider != null) {
                 val hdrFrame = hdrLinearFrameProvider()
                 if (hdrFrame != null) {
-                    val _ = withContext(Dispatchers.Default) {
-                        attachUltraHdrGainmap(bmp, hdrFrame)
-                    }
+                    val _ = withContext(Dispatchers.Default) { attachUltraHdrGainmap(bmp, hdrFrame) }
                 }
             }
             renderSnapshotBytes(
@@ -2695,13 +2688,10 @@ object SnapshotCapture {
         journalStore: WorldSnapshotJournalSink? = null,
         accountScope: String? = null,
         thermalProtectionActive: Boolean = false,
+        showUiInSnapshot: Boolean = false,
+        hostWindowView: View? = null,
     ): String? {
-        val effectiveFormat = clampFormatForDevice(
-            format = format,
-            deviceTier = deviceTier,
-            batterySaverEnabled = batterySaverEnabled,
-            thermalProtectionActive = thermalProtectionActive,
-        )
+        val effectiveFormat = clampFormatForDevice(format, deviceTier, batterySaverEnabled, thermalProtectionActive = thermalProtectionActive)
         val rawBytes = capture2dBytes(
             surfaceView = surfaceView,
             format = effectiveFormat,
@@ -2712,11 +2702,11 @@ object SnapshotCapture {
             hdrLinearFrameProvider = hdrLinearFrameProvider,
             customSize = customSize,
             thermalProtectionActive = thermalProtectionActive,
+            showUiInSnapshot = showUiInSnapshot,
+            hostWindowView = hostWindowView,
         ) ?: return null
         val bytes = if ((effectiveFormat == SnapshotFormat.JPEG || effectiveFormat == SnapshotFormat.ULTRA_HDR) && metadata != null) {
-            withContext(Dispatchers.Default) {
-                injectJpegMetadata(rawBytes, metadata)
-            }
+            withContext(Dispatchers.Default) { injectJpegMetadata(rawBytes, metadata) }
         } else {
             rawBytes
         }

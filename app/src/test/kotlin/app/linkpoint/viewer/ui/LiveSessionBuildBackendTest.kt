@@ -357,7 +357,10 @@ class LiveSessionBuildBackendTest {
                 ),
             )
 
-            val backend = LiveSessionBuildBackend(session = session)
+            val backend = LiveSessionBuildBackend(
+                session = session,
+                taskPermissionError = { "Localized permission failure" },
+            )
             val errors = mutableListOf<String>()
             val recordError: (String) -> Unit = { errors += it }
             val inventoryItem = InventoryItem(
@@ -379,7 +382,7 @@ class LiveSessionBuildBackendTest {
             assertEquals(5, errors.size)
             assertTrue(
                 "Expected non-blank permission error messages, got: $errors",
-                errors.all { it.isNotBlank() && it != backend.disconnectedMessage },
+                errors.all { it == "Localized permission failure" },
             )
             assertTrue(pendingPacketBytes(circuit).isEmpty())
         } finally {

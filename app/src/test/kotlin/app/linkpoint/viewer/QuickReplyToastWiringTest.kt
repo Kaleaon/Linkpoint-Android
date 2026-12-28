@@ -3,7 +3,9 @@ package app.linkpoint.viewer
 import app.linkpoint.core.model.ConnectionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -12,6 +14,16 @@ import org.junit.Test
 import java.util.UUID
 
 class QuickReplyToastWiringTest {
+    private val managedScopes = ArrayList<CoroutineScope>()
+
+    @After
+    fun tearDownManagedScopes() {
+        managedScopes.forEach { it.cancel() }
+        managedScopes.clear()
+    }
+
+    private fun newManagedScope(): CoroutineScope = CoroutineScope(Dispatchers.Unconfined).also { val _ = managedScopes.add(it) }
+
     private val peerId: UUID = UUID.fromString("11111111-1111-1111-1111-111111111111")
     private val groupId: UUID = UUID.fromString("22222222-2222-2222-2222-222222222222")
     private val nowMs = 100_500L
@@ -27,7 +39,7 @@ class QuickReplyToastWiringTest {
         bubbleKeys: Set<String> = emptySet(),
         shield: Boolean = false,
     ) = QuickReplyToastWiring(
-        scope = CoroutineScope(Dispatchers.Unconfined),
+        scope = newManagedScope(),
         controller = controller,
         chat = MutableStateFlow(emptyList()),
         groupChat = MutableStateFlow(emptyMap()),
@@ -151,7 +163,7 @@ class QuickReplyToastWiringTest {
         val draftStore = ChatDraftStore()
         val controller = QuickReplyToastController(draftStore = draftStore)
         val w = QuickReplyToastWiring(
-            scope = CoroutineScope(Dispatchers.Unconfined),
+            scope = newManagedScope(),
             controller = controller,
             chat = MutableStateFlow(emptyList()),
             groupChat = MutableStateFlow(emptyMap()),

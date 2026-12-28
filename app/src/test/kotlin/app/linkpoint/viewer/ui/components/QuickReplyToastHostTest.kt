@@ -187,6 +187,16 @@ class QuickReplyToastHostTest {
         }
 
         val key = "im:$peerId"
+        // Starts collapsed: reply field and send button are hidden until reply toggle is tapped
+        composeRule.onNodeWithTag("quick_reply_field_$key").assertDoesNotExist()
+        composeRule.onNodeWithTag("quick_reply_send_$key").assertDoesNotExist()
+        assertFalse(controller.items.value.single().expiryPaused)
+
+        // Tapping reply toggle expands inline composer and pauses auto-dismiss
+        composeRule.onNodeWithTag("quick_reply_toggle_$key").performClick()
+        composeRule.waitForIdle()
+        assertTrue(controller.items.value.single().expiryPaused)
+
         composeRule.onNodeWithTag("quick_reply_field_$key").performTextInput("On my way")
         assertEquals("On my way", draftStore.draftFor(ChatDraftKey.Im(peerId)))
 
@@ -238,6 +248,8 @@ class QuickReplyToastHostTest {
         }
 
         val key = "im:$peerId"
+        composeRule.onNodeWithTag("quick_reply_toggle_$key").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("quick_reply_field_$key").performTextInput("Cannot send yet")
         composeRule.waitForIdle()
 
@@ -248,7 +260,7 @@ class QuickReplyToastHostTest {
         composeRule.onNodeWithTag("quick_reply_open_$key").assertIsEnabled()
         composeRule.onNodeWithTag("quick_reply_dismiss_$key").assertIsEnabled()
 
-        // Tapping Open dismisses the toast while preserving the shared draft
+        // Tapping card body opens conversation and dismisses the toast while preserving the shared draft
         composeRule.onNodeWithTag("quick_reply_open_$key").performClick()
         composeRule.waitForIdle()
         assertEquals(peerId, openedItem?.replyTargetId)
@@ -274,6 +286,8 @@ class QuickReplyToastHostTest {
         }
 
         val key = "group:$groupId"
+        composeRule.onNodeWithTag("quick_reply_toggle_$key").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("quick_reply_field_$key").performTextInput("Keep this draft")
         composeRule.waitForIdle()
 

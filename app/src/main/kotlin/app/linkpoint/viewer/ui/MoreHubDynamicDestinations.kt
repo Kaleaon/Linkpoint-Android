@@ -1,0 +1,106 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.theme.LayoutPack
+
+/**
+ * Resolves the effective [MoreSection] for [screen] given the active [visibleNavDestinations].
+ *
+ * [MoreScreen.INVENTORY] is deduplicated (`null`) while [NavDestination.INVENTORY] is visible
+ * in the active primary bar or rail, and dynamically surfaces under [MoreSection.WORLD_AND_ASSETS]
+ * whenever [NavDestination.INVENTORY] is hidden.
+ */
+internal fun resolveMoreScreenSection(
+    screen: MoreScreen,
+    visibleNavDestinations: Collection<NavDestination> = NavDestination.COMPACT_ITEMS,
+): MoreSection? = when (screen) {
+    MoreScreen.INVENTORY ->
+        if (NavDestination.INVENTORY !in visibleNavDestinations) {
+            MoreSection.WORLD_AND_ASSETS
+        } else {
+            null
+        }
+
+    else -> screen.section
+}
+
+/**
+ * Returns all [MoreScreen] entries rendered under [section] for the given [visibleNavDestinations].
+ */
+internal fun resolveMoreSectionScreens(
+    section: MoreSection,
+    visibleNavDestinations: Collection<NavDestination> = NavDestination.COMPACT_ITEMS,
+): List<MoreScreen> = MoreScreen.entries.filter { screen ->
+    resolveMoreScreenSection(screen, visibleNavDestinations) == section
+}
+
+/**
+ * Returns non-pinned primary [NavDestination]s (excluding [NavDestination.INVENTORY], which is
+ * already represented by [MoreScreen.INVENTORY]) that are hidden from [visibleNavDestinations]
+ * and should dynamically surface under [section] in the More hub.
+ */
+internal fun resolveHiddenPrimaryDestinationsForSection(
+    section: MoreSection,
+    visibleNavDestinations: Collection<NavDestination> = NavDestination.COMPACT_ITEMS,
+): List<NavDestination> = NavDestination.COMPACT_ITEMS.filter { dest ->
+    dest !in visibleNavDestinations &&
+        !dest.isPinnedRecovery &&
+        dest != NavDestination.INVENTORY &&
+        hiddenPrimaryMoreSection(dest) == section
+}
+
+private fun hiddenPrimaryMoreSection(destination: NavDestination): MoreSection? = when (destination) {
+    NavDestination.MAP -> MoreSection.WORLD_AND_ASSETS
+    NavDestination.CHAT, NavDestination.FRIENDS, NavDestination.RADAR -> MoreSection.SOCIAL_AND_GRID
+    else -> null
+}
+
+@Composable
+internal fun buildHiddenPrimaryMetroTileModel(
+    destination: NavDestination,
+    onClick: () -> Unit,
+): MetroMoreTileModel = MetroMoreTileModel(
+    testTag = "more_item_nav_${destination.testTagKey}",
+    title = stringResource(destination.labelRes),
+    subtitle = stringResource(destination.railLabelRes),
+    icon = destination.icon,
+    onClick = onClick,
+)
+
+@Composable
+internal fun buildHiddenPrimaryHubTileModel(
+    destination: NavDestination,
+    layout: LayoutPack,
+    onClick: () -> Unit,
+): MoreHubTileModel = MoreHubTileModel(
+    testTag = "more_item_nav_${destination.testTagKey}",
+    title = SettingsThemeStyle.formatTitle(stringResource(destination.labelRes), layout),
+    subtitle = stringResource(destination.railLabelRes),
+    icon = destination.icon,
+    onClick = onClick,
+)
+
+@Composable
+internal fun buildMoreHubTileModel(
+    screen: MoreScreen,
+    layout: LayoutPack,
+    unreadNotifications: Int,
+    unreadGroupNotices: Int,
+    onClick: () -> Unit,
+): MoreHubTileModel {
+    val (badgeCount, badgeTag) = when (screen) {
+        MoreScreen.NOTICES -> unreadNotifications to "more_item_notices_badge"
+        MoreScreen.GROUPS -> unreadGroupNotices to "more_item_groups_badge"
+        else -> 0 to null
+    }
+    return MoreHubTileModel(
+        testTag = "more_item_${screen.name.lowercase()}",
+        title = SettingsThemeStyle.formatTitle(stringResource(screen.shortTitleRes), layout),
+        subtitle = stringResource(screen.subtitleRes),
+        icon = screen.icon,
+        badgeCount = badgeCount,
+        badgeTag = badgeTag,
+        onClick = onClick,
+    )
+}
