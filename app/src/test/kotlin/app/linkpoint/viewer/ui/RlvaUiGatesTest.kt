@@ -742,4 +742,56 @@ class RlvaUiGatesTest {
         val blankSubtitleRecord = baseRecord.copy(subtitle = "")
         assertEquals("", resolveNotificationCardSubtitle(blankSubtitleRecord, hideNames = true, anonymousResidentLabel = "A resident"))
     }
+
+    @Test
+    fun `offer sheet teleport request rlva gate enforces tprequest sec rules exceptions and linden exemption`() {
+        val rlva = RlvaEngine(enabled = true)
+        val collarId = UUID.randomUUID()
+        val otherObjId = UUID.randomUUID()
+        val residentId = UUID.randomUUID()
+        val lindenId = UUID.randomUUID()
+
+        val residentRequest = PendingOffer.TeleportRequest(
+            id = UUID.randomUUID(),
+            fromName = "Alice Resident",
+            text = "TP me",
+            fromId = residentId,
+        )
+        val lindenRequest = PendingOffer.TeleportRequest(
+            id = UUID.randomUUID(),
+            fromName = "Support Linden",
+            text = "Staff TP",
+            fromId = lindenId,
+        )
+        val friendOffer = PendingOffer.Friend(
+            id = UUID.randomUUID(),
+            fromName = "Alice Resident",
+            text = "Be friends",
+            fromId = residentId,
+        )
+
+        // Unrestricted by default.
+        assertFalse(isTeleportRequestBlockedByRlva(rlvaEnabled = true, rlva = rlva, offer = residentRequest))
+
+        // @tprequest=n blocks regular resident requests, exempts Linden staff, and ignores non-TeleportRequest offers.
+        val _ = rlva.processCommand(collarId, "Collar", "@tprequest=n")
+        assertTrue(isTeleportRequestBlockedByRlva(rlvaEnabled = true, rlva = rlva, offer = residentRequest))
+        assertFalse(isTeleportRequestBlockedByRlva(rlvaEnabled = false, rlva = rlva, offer = residentRequest))
+        assertFalse(isTeleportRequestBlockedByRlva(rlvaEnabled = true, rlva = rlva, offer = lindenRequest))
+        assertFalse(isTeleportRequestBlockedByRlva(rlvaEnabled = true, rlva = rlva, offer = friendOffer))
+
+        // Per-sender exception unblocks residentRequest.
+        val _ = rlva.processCommand(collarId, "Collar", "@tprequest:$residentId=add")
+        assertFalse(isTeleportRequestBlockedByRlva(rlvaEnabled = true, rlva = rlva, offer = residentRequest))
+
+        // @tprequest_sec=n rejects cross-object exceptions and honors same-object exceptions.
+        rlva.clearAll()
+        val _ = rlva.processCommand(collarId, "Collar", "@tprequest_sec=n")
+        val _ = rlva.processCommand(otherObjId, "Other", "@tprequest:$residentId=add")
+        assertTrue(isTeleportRequestBlockedByRlva(rlvaEnabled = true, rlva = rlva, offer = residentRequest))
+        assertFalse(isTeleportRequestBlockedByRlva(rlvaEnabled = true, rlva = rlva, offer = lindenRequest))
+
+        val _ = rlva.processCommand(collarId, "Collar", "@tprequest:$residentId=add")
+        assertFalse(isTeleportRequestBlockedByRlva(rlvaEnabled = true, rlva = rlva, offer = residentRequest))
+    }
 }

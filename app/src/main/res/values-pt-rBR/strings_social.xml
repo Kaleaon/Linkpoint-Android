@@ -2137,4 +2137,5 @@
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
     <string name="system_dialog_queue_counter">1 DE %1$d</string>
     <string name="system_dialog_script_owner">Proprietário: %1$s</string>
+    <string name="system_dialog_tp_request_rlva_blocked">Bloqueado por restrição ativa de RLVa @tprequest.</string>
 </resources>
