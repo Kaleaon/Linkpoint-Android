@@ -6,10 +6,10 @@ import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
-import kotlin.math.sqrt
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.util.UUID
+import kotlin.math.sqrt
 
 internal fun ViewerSession.cancelPendingSit(stopWalkToSitAutoPilot: Boolean = false) {
     synchronized(sitStateLock) {

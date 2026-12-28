@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -61,9 +62,11 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -244,6 +247,35 @@ internal fun VoiceLiveCaptionsMixerSection(
             onCheckedChange = onToggleEnabled,
             modifier = Modifier.testTag("voice_live_captions_switch"),
         )
+        val captionError = state.error
+        if (captionError != null) {
+            // Mirror c1192 (Apple s2133 parity): voice-mixer
+            // live-captions error -> ThemedInline WARNING with
+            // assertive override, incumbent bodySmall explicit,
+            // voice_mixer_live_captions_error tag, no bottom
+            // action. Settings-button sibling is Android
+            // catch-up (new string + app-settings intent).
+            val errorRes = when (captionError) {
+                VoiceCaptionError.LANGUAGE_UNAVAILABLE ->
+                    R.string.social_voice_captions_error_language_unavailable
+
+                VoiceCaptionError.RECOGNIZER_BUSY ->
+                    R.string.social_voice_captions_error_recognizer_busy
+
+                VoiceCaptionError.AUDIO_INTERRUPTED ->
+                    R.string.social_voice_captions_error_audio_interrupted
+
+                VoiceCaptionError.UNAVAILABLE ->
+                    R.string.social_voice_captions_error_unavailable
+            }
+            ThemedInlineStatusBanner(
+                message = stringResource(errorRes),
+                tone = StatusBadgeTone.WARNING,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("voice_mixer_live_captions_error"),
+            )
+        }
         if (state.enabled) {
             VoiceCaptionLayoutModeChips(
                 layoutMode = state.layoutMode,
